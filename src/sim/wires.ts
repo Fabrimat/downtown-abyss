@@ -29,8 +29,8 @@ const BACK: Sag = { arch: ARCH.wirehang, turn: 0 };
 const FRONT: Sag = { arch: ARCH.wirehang, turn: Math.PI };
 
 export class Wires {
-  /** Those on their way down, for how many seconds, and what becomes of them. */
-  private readonly falling: { o: Obj; it: Item; t: number }[] = [];
+  /** Those on their way down, for how many seconds, and what becomes of them, also when the other mast goes in the meantime. */
+  private readonly falling: { o: Obj; it: Item; s: Sag; t: number }[] = [];
   private readonly known = new Map<string, readonly (readonly [number, Item])[]>();
   /** Another number whenever a mast or a wire has gone. */
   version = 0;
@@ -106,8 +106,9 @@ export class Wires {
           const o = chunk.objs[i];
           if (!it.hung || !o || (Math.hypot(it.hung[0] - x, it.hung[1] - z) >= HELD && Math.hypot(it.hung[2] - x, it.hung[3] - z) >= HELD)) continue;
           // Up on one side only, or on neither: is there anything left that can fall?
-          if (o.arch === this.sag(it).arch) continue;
-          if (!this.falling.some((f) => f.o === o)) this.falling.push({ o, it, t: 0 });
+          const s = this.sag(it);
+          if (o.arch === s.arch) continue;
+          if (!this.falling.some((f) => f.o === o)) this.falling.push({ o, it, s, t: 0 });
         }
       }
     }
@@ -122,7 +123,7 @@ export class Wires {
     const { falling, world } = this;
     for (let k = falling.length - 1; k >= 0; k--) {
       const f = falling[k]!;
-      const { o, it } = f;
+      const { o, it, s } = f;
       const chunk = o.chunk;
       // Swallowed on the way, or out of sight.
       const lost = o.state !== State.Still || !chunk || chunk.data.items[o.index] !== it;
@@ -130,10 +131,9 @@ export class Wires {
       const down = (GRAVITY * f.t * f.t) / 2;
       if (lost || down >= WIRE) {
         falling.splice(k, 1);
-        if (!lost) this.settle(chunk, o.index, it);
+        if (!lost) this.settle(chunk, o.index, it, s);
         continue;
       }
-      const s = this.sag(it);
       const half = (it.sz * it.arch.d) / 2;
       if (s.arch === ARCH.wirehang) {
         // Around the end that is still up. The model has the wire at its full height.
@@ -149,9 +149,12 @@ export class Wires {
     }
   }
 
-  private settle(chunk: Chunk, i: number, it: Item): void {
-    const s = this.sag(it);
-    if (chunk.objs[i]?.arch !== s.arch) this.world.swap(chunk, i, { ...it, arch: s.arch, yaw: it.yaw + s.turn });
+  private settle(chunk: Chunk, i: number, it: Item, s: Sag): void {
+    this.world.swap(chunk, i, { ...it, arch: s.arch, yaw: it.yaw + s.turn });
+    // The other mast went while it swung down: now the rest of it falls.
+    const now = this.sag(it);
+    const o = chunk.objs[i];
+    if (o && now.arch !== s.arch) this.falling.push({ o, it, s: now, t: 0 });
   }
 }
 

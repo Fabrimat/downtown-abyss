@@ -155,7 +155,7 @@ export function worldPage(kit: Kit, h: Handle, act: Actions, search: Search): No
   size.setAttribute('aria-label', 'Scale');
 
   return [
-    kit.section('Go to the next', kit.row(...(Object.keys(PLACES) as Place[]).map((k) => kit.button(PLACES[k], () => go(k)))), hint('Every tap goes one further. There are no hospitals in this city.')),
+    kit.section('Go to the next', kit.row(...(Object.keys(PLACES) as Place[]).map((k) => kit.button(PLACES[k], () => go(k)))), hint('Every tap goes one further.')),
     kit.section(
       'Put a thing in front of the hole',
       el(

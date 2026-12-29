@@ -70,7 +70,7 @@ test.describe('on an iPhone', () => {
       await page.locator('.title .primary').tap();
       await expect.poll(() => mode(page)).toBe('play');
       await page.locator('.round.pause').tap();
-      await expect(page.locator('.doors .tile')).toHaveCount(own ? 4 : 5);
+      await expect(page.locator('.doors .tile')).toHaveCount(own ? 5 : 6);
       if (own) return;
       await page.locator('.doors').getByRole('button', { name: t('full.name') }).tap();
       await expect(page.locator('.steps li')).toHaveCount(3);

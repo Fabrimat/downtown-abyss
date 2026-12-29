@@ -13,7 +13,13 @@ import { aside, courses, type Gate } from './yards';
 import { TURN, turning, WALK, clearance, junction, type Arm, type Junction } from './streets';
 import { GAUGE, bends, crossover, railed, terminus, trackAt, tracks, type TramStop } from './tracks';
 
-export const SURFACE = { plain: 0, loose: 1, grass: 2, asphalt: 3, paving: 4, ballast: 5, cobble: 6, concrete: 7, wild: 8 } as const;
+/** Added to a surface, and to the corners of a drift: here lies snow in every season. */
+export const SNOWED = 16;
+/** Added to the corners of a drift that is none: here that snow runs out, and the grass shows in patches. */
+export const THAW = 32;
+/** So many metres before the end of the village it begins to do so. */
+const THAWED = 7;
+export const SURFACE = { plain: 0, loose: 1, grass: 2, asphalt: 3, paving: 4, ballast: 5, cobble: 6, concrete: 7, wild: 8, snowyGrass: 18, snowyTrail: 19, snowyCobble: 22 } as const;
 export type Surface = (typeof SURFACE)[keyof typeof SURFACE];
 
 /**
@@ -62,6 +68,24 @@ const GROUND: Record<Area, readonly [Surface, readonly number[]]> = {
   fishing: [SURFACE.cobble, [0xc9bda3, 0xc2b79f]],
   mountain: [SURFACE.wild, [0x86a95f]],
   food: [SURFACE.cobble, [0xdcc3a0, 0xd6b995, 0xe0c9a8]],
+  camping: [SURFACE.grass, [0x86b45e, 0x7fae5a]],
+  power: [SURFACE.grass, [0xa3b46a, 0x9aad66]],
+  landfill: [SURFACE.grass, [0xaeae6c, 0xa5a768]],
+  site: [SURFACE.paving, [0xb4bcc6, 0xadb8c2]],
+  hospital: [SURFACE.grass, [0x8fb56a, 0x98ba6c]],
+  precinct: [SURFACE.grass, [0x8fb56a, 0x87b066]],
+  firestation: [SURFACE.grass, [0x8fb56a, 0x98ba6c]],
+  prison: [SURFACE.grass, [0xb3b86e, 0xabb269]],
+  school: [SURFACE.grass, [0x8fb56a, 0x87b066]],
+  sports: [SURFACE.grass, [0x87b066, 0x8fb56a]],
+  cemetery: [SURFACE.grass, [0x7fa860, 0x86ad64]],
+  airfield: [SURFACE.grass, [0x9dc068, 0xa8c66f]],
+  walled: [SURFACE.cobble, [0xcdb48c, 0xc6ad86]],
+  alpine: [SURFACE.grass, [0x8cbf62, 0x94c468]],
+  yule: [SURFACE.snowyGrass, [0x9dba68, 0x93b565]],
+  dam: [SURFACE.grass, [0x9bb56a, 0x93ae63]],
+  funfair: [SURFACE.grass, [0x93bd66, 0x9bc46d]],
+  launch: [SURFACE.grass, [0x9ab865, 0xa2be6b]],
 };
 
 export class Painter {
@@ -76,6 +100,8 @@ export class Painter {
   /**
    * Slush along the kerbs, only drawn in snow. One convex piece after the other: number of
    * corners, then a, b and c, which give the thickness a * x + b * z + c, then the corners.
+   * With SNOWED added to the number of corners it is there in every season. With THAW instead it is
+   * grass that shows through such snow, and the thickness is how much of it.
    */
   readonly drifts: number[] = [];
   /** Do the next pieces stay on level 0 above the water? */
@@ -127,7 +153,7 @@ export class Painter {
   }
 
   /** Where the plough leaves its slush: a strip along a line, thick at the kerb and thin towards the road. `side` is 1 on the right. */
-  slush(p: Pts, half: number, side: number): void {
+  slush(p: Pts, half: number, side: number, snowed = 0): void {
     const a = offset(p, side * half);
     const b = offset(p, side * (half + KERB));
     const c = offset(p, side * (half - PLOUGHED));
@@ -141,9 +167,17 @@ export class Painter {
       if (!q) continue;
       const nx = (-dz / d) * (side / PLOUGHED);
       const nz = (dx / d) * (side / PLOUGHED);
-      this.drifts.push(q.length / 2, nx, nz, 1 - nx * (ax - this.x0) - nz * (az - this.z0));
+      this.drifts.push(q.length / 2 + snowed, nx, nz, 1 - nx * (ax - this.x0) - nz * (az - this.z0));
       for (const v of q) this.drifts.push(v);
     }
+  }
+
+  /** Snow that lies in every season runs out here: from all of it THAWED metres inside to none at the line through (ax, az), `half` metres from its middle. (nx, nz) points inwards. */
+  thaw(p: Pts, ax: number, az: number, nx: number, nz: number, half: number): void {
+    const q = this.crop(p);
+    if (!q) return;
+    this.drifts.push(q.length / 2 + THAW, -nx / THAWED, -nz / THAWED, 1 + (nx * (ax - this.x0) + nz * (az - this.z0) + half) / THAWED);
+    for (const v of q) this.drifts.push(v);
   }
 
   /** The part of a convex piece inside the square, from its corner, in the order that is seen from above. */
@@ -270,12 +304,58 @@ export function paintBlock(g: Painter, b: Block, area: Area): void {
     const piece = [pts[p]!, pts[p + 1]!, pts[q]!, pts[q + 1]!, pts[r]!, pts[r + 1]!];
     if (rivers.length > 0) g.squares(piece, LAYER.block, surface, colour, low);
     else g.piece(piece, LAYER.block, surface, colour);
+    if (area === 'yule') for (const s of b.ring) if (thaws(b, s.line)) thaw(g, piece, s.line, s.ahead);
   }
 }
 
-/** Car parks, forecourts and squares of what is laid out as a whole. Call right after the block. */
-export function paintPads(g: Painter, pads: readonly { pts: Pts; surface: Surface; colour: number; layer: 0 | 1 | 2 }[]): void {
+/** Does the snow of Christmas end at this line? A street has its pavement in between, and water its bank. */
+function thaws(b: Block, l: Line): boolean {
+  if (paved(l) || l.kind === 'river' || l.kind === 'shore') return false;
+  return !(l.right === b ? l.left : l.right)?.festive;
+}
+
+/** Lets the snow run out over the last metres of one triangle of a block, towards one of its sides. */
+function thaw(g: Painter, piece: Pts, l: Line, ahead: boolean): void {
+  const p = ahead ? l.pts : reversed(l.pts);
+  for (let k = 2; k < p.length; k += 2) {
+    const [ax, az] = [p[k - 2]!, p[k - 1]!];
+    if (!g.near(ax, az, l.length + THAWED)) continue;
+    const long = Math.sqrt((p[k]! - ax) * (p[k]! - ax) + (p[k + 1]! - az) * (p[k + 1]! - az)) || 1;
+    const [ux, uz] = [(p[k]! - ax) / long, (p[k + 1]! - az) / long];
+    // The block is on the right. At its corners the strips reach over each other, in a bend only a little.
+    const from = k === 2 ? THAWED : 1;
+    const to = long + (k + 2 === p.length ? THAWED : 1);
+    let q = beyond(piece, -uz, ux, az * ux - ax * uz + l.half);
+    q = beyond(q, uz, -ux, ax * uz - az * ux - l.half - THAWED);
+    q = beyond(q, ux, uz, ax * ux + az * uz - from);
+    q = beyond(q, -ux, -uz, -(ax * ux + az * uz) - to);
+    if (q.length >= 6) g.thaw(q, ax, az, -uz, ux, l.half);
+  }
+}
+
+/** Keeps the part of a convex piece where a * x + b * z is at least `limit`. */
+function beyond(p: Pts, a: number, b: number, limit: number): Pts {
+  const out: Pts = [];
+  const n = p.length;
+  for (let k = 0; k < n; k += 2) {
+    const j = k + 2 === n ? 0 : k + 2;
+    const u = a * p[k]! + b * p[k + 1]! - limit;
+    const v = a * p[j]! + b * p[j + 1]! - limit;
+    if (u >= 0) out.push(p[k]!, p[k + 1]!);
+    if (u >= 0 !== v >= 0) {
+      const t = u / (u - v);
+      out.push(p[k]! + (p[j]! - p[k]!) * t, p[k + 1]! + (p[j + 1]! - p[k + 1]!) * t);
+    }
+  }
+  return out;
+}
+
+/** Lanes, car parks, squares and lawns of what is laid out as a whole. Call right after the block. */
+export function paintPads(g: Painter, pads: readonly { pts: Pts; surface: Surface; colour: number; layer: 0 | 1 | 2 }[], heaps: readonly { pts: Pts; side: 1 | -1 }[] = []): void {
+  g.deck = false;
   for (const p of pads) g.piece(p.pts, [LAYER.river, LAYER.yard, LAYER.verge][p.layer]!, p.surface, p.colour);
+  // Only up to the line: a heap to both sides of it must not lie over itself.
+  for (const h of heaps) g.slush(h.pts, -KERB, h.side, SNOWED);
 }
 
 /** Is there a town around, with pavements, crossings and lights? */

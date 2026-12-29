@@ -126,7 +126,7 @@ for (const bigText of [false, true]) {
       found.push(...(await rules(page, where)), ...(await walk(page, where)));
     };
     await look('title');
-    for (const [k, where] of ['permits', 'mutations', 'looks', 'records', 'settings'].entries()) {
+    for (const [k, where] of ['permits', 'mutations', 'looks', 'records', 'museum', 'settings'].entries()) {
       await page.locator('.title .files .dossier').nth(k).click();
       await expect(page.locator('header .back')).toBeVisible();
       await look(where);
@@ -220,8 +220,8 @@ test('keys can be changed, and a run listens to them', async ({ page }) => {
   await play(page);
   const from = await page.evaluate(() => window.abyss.game.hole.z);
   await page.keyboard.down('i');
-  // Nothing else moves it. How far it gets depends on how many pictures the machine draws.
-  await expect.poll(() => page.evaluate(() => window.abyss.game.hole.z)).toBeLessThan(from - 0.2);
+  // On a slow machine a metre can take more than twenty seconds.
+  await expect.poll(() => page.evaluate(() => window.abyss.game.hole.z), { timeout: 60_000 }).toBeLessThan(from - 1);
   await page.keyboard.up('i');
   await page.keyboard.press('c');
   await expect.poll(() => mode(page)).toBe('map');

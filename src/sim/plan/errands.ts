@@ -32,7 +32,7 @@ function bays(p: Plot, a0: number, a1: number, b: number, share: number): void {
   for (let k = 0; k <= n; k++) p.pad(a0 + k * BAY - 0.07, a0 + k * BAY + 0.07, b - 2.3, b + 2.3, SURFACE.asphalt, PAINT, 2);
   for (let k = 0; k < n; k++) {
     const a = a0 + (k + 0.5) * BAY;
-    const there = rng.chance(share) && p.put(rng.chance(0.5) ? 'car' : 'sedan', a, b, 0, rng.chance(0.5) ? 1 : -1, rng.pick(CARS), 0.05);
+    const there = rng.chance(share) && p.put(rng.chance(0.5) ? 'car' : 'sedan', a, b, 0, rng.chance(0.5) ? 1 : -1, rng.pick(CARS), 1, 0.05);
     p.stand('space', a, b, 0, into, 4.8, 2, !!there);
   }
 }
@@ -56,7 +56,7 @@ function petrol(l: Lot): boolean {
   if (!p) return false;
   const { rng } = l;
   const brand = rng.pick(BRANDS);
-  p.pad(-14, 14, 0, 17, SURFACE.asphalt, ASPHALT);
+  p.pad(-14, 14, 0, 17, SURFACE.asphalt, ASPHALT, 0);
   const aisle = [-10.5, 0, -10.5, 2, 8, 2, 8, 0];
   p.drive(-10.5, 5, aisle, 'in');
   p.drive(8, 5, aisle, 'out');
@@ -74,7 +74,7 @@ function petrol(l: Lot): boolean {
   p.need(p.put('fuelshop', 8.6, 12.6, 0, -1, brand));
   p.put('priceboard', 12.8, 1.2, 0, -1, brand);
   p.put('bin', 4, 9, 0, -1);
-  for (const a of [5.4, 6.3, 7.2]) p.put('barrel', a, 9.2, 0, -1, brand, 0.02);
+  for (const a of [5.4, 6.3, 7.2]) p.put('barrel', a, 9.2, 0, -1, brand, 1, 0.02);
   walkers(p, 2, 6, 11, 8.6);
   p.close();
   return true;
@@ -84,10 +84,10 @@ function supermarket(l: Lot): boolean {
   const p = plot(l, 32, 32, undefined, [[0, 6]]);
   if (!p) return false;
   const { rng } = l;
-  p.pad(-16, 16, 0, 32, SURFACE.asphalt, ASPHALT);
+  p.pad(-16, 16, 0, 32, SURFACE.asphalt, ASPHALT, 0);
   const brand = rng.pick(BRANDS);
   p.need(p.put('supermarket', 0, 25, 0, -1, brand));
-  p.put('pylon', 5, 0.4, 0, -1, brand, 0.02);
+  p.put('pylon', 5, 0.45, 0, -1, brand, 1, 0.02);
   p.pad(-11, 11, 16.5, 18.4, SURFACE.concrete, PAVE, 1);
   // In between the first row, then to both sides along all spaces.
   p.drive(0, 6, [0, 0, 0, LANE, -14, LANE, 14, LANE]);
@@ -98,7 +98,7 @@ function supermarket(l: Lot): boolean {
   trolleys(p, 5.5, 17.7, 5);
   trolleys(p, -9.5, 17.7, 3);
   walkers(p, 3, -4, 4, 17.9);
-  for (const a of [-15.3, 15.3]) p.put('lamp', a, 7, a < 0 ? 1 : -1, 0, WHITE, 0.02);
+  for (const a of [-15.3, 15.3]) p.put('lamp', a, 7, a < 0 ? 1 : -1, 0, WHITE, 1, 0.02);
   p.put('bin', 12.5, 17.4, 0, -1);
   p.close();
   return true;
@@ -108,16 +108,16 @@ function retail(l: Lot): boolean {
   const p = plot(l, 50, 38, 'link', [[-7, 6]]);
   if (!p) return false;
   const { rng } = l;
-  p.pad(-25, 25, 0, 38, SURFACE.asphalt, ASPHALT);
+  p.pad(-25, 25, 0, 38, SURFACE.asphalt, ASPHALT, 0);
   const brand = rng.pick(BRANDS);
   p.need(p.put('mall', -6.5, 28.6, 0, -1, brand));
   p.pad(-23.5, 10.5, 17.2, 19.4, SURFACE.concrete, PAVE, 1);
   // A restaurant of its own at the corner of the car park.
   p.put('burgerbar', 16.6, 7, -1, 0, rng.pick(BRANDS));
   figure(l);
-  p.put('pylon', -1.7, 0.4, 0, -1, brand, 0.02);
+  p.put('pylon', -1.7, 0.45, 0, -1, brand, 1, 0.02);
   for (const b of [3, 7.5]) {
-    p.put('table', 9.4, b + 0.3, 0, -1, rng.pick(CLOTH), 0.05);
+    p.put('table', 9.4, b + 0.3, 0, -1, rng.pick(CLOTH), 1, 0.05);
     p.under('person', 8.6, b + 0.3, 1, 0, rng.pick(CLOTHES), { act: Act.Sit });
   }
   p.drive(-7, 6, [-7, 0, -7, LANE, -22.5, LANE, 5.5, LANE]);
@@ -127,12 +127,12 @@ function retail(l: Lot): boolean {
   bays(p, -7.2, 4.4, ROWS[1], 0.55);
   // Behind the restaurant, where no car gets to.
   p.pad(12, 24, 13.4, 19, SURFACE.grass, 0x8fb56a, 1);
-  for (const a of [14, 18, 22]) p.put('tree', a, 16.2, 0, -1, 0x79b052, 0.02);
+  for (const a of [14, 18, 22]) p.put('tree', a, 16.2, 0, -1, 0x79b052, 1, 0.02);
   trolleys(p, -16.5, 18.3, 6);
   trolleys(p, 1.5, 18.3, 4);
   walkers(p, 5, -15, 6, 18);
   p.put('billboard', 21, 33, 0, -1, rng.pick(BRANDS));
-  for (const [a, b] of [[-24.4, 7], [8.6, 14], [24.4, 21]] as const) p.put('lamp', a, b, a < 0 ? 1 : -1, 0, WHITE, 0.02);
+  for (const [a, b] of [[-24.4, 7], [8.6, 14], [24.4, 21]] as const) p.put('lamp', a, b, a < 0 ? 1 : -1, 0, WHITE, 1, 0.02);
   p.close();
   return true;
 }
@@ -141,9 +141,9 @@ function cinema(l: Lot): boolean {
   const p = plot(l, 17, 16);
   if (!p) return false;
   const { rng } = l;
-  p.pad(-8.5, 8.5, 0, 16, SURFACE.paving, PAVE);
+  p.pad(-8.5, 8.5, 0, 16, SURFACE.paving, PAVE, 0);
   p.pad(-1.6, 1.6, 0, 3, SURFACE.paving, 0xb8324a, 1);
-  p.put('cinema', 0, 9.2, 0, -1, rng.pick([0x8c2f45, 0x35404a, 0x5b3a6e, 0x2f5a8a]), 0);
+  p.put('cinema', 0, 9.2, 0, -1, rng.pick([0x8c2f45, 0x35404a, 0x5b3a6e, 0x2f5a8a]), 1, 0);
   // The queue for the evening show.
   for (let k = 0; k < 5; k++) p.under('person', -2.6 - k * 0.85, 0.9, 1, 0, rng.pick(CLOTHES), { act: k % 2 ? Act.Use : Act.Free, day: k > 2 });
   p.close();
@@ -156,7 +156,7 @@ function market(l: Lot): boolean {
   if (!p) return false;
   const { rng } = l;
   const half = p.wide / 2;
-  p.pad(-half, half, 0, p.deep, SURFACE.cobble, 0xc7b091);
+  p.pad(-half, half, 0, p.deep, SURFACE.cobble, 0xc7b091, 0);
   const cloth = rng.int(CLOTH.length);
   for (let row = 0, b = 2.6; b < p.deep - 3; row++, b += 5.2) {
     for (let k = 0, a = -half + 2.4; a < half - 2; k++, a += 4) {
@@ -164,7 +164,7 @@ function market(l: Lot): boolean {
       if (rng.chance(0.55)) p.under('person', a + rng.range(-1, 1), b - 1.9, 0, 1, rng.pick(CLOTHES), { act: Act.Use, held: rng.chance(0.5) ? 'groceries' : 'bag', day: true });
       if (rng.chance(0.35)) p.under('person', a + rng.range(-0.5, 0.5), b + 1.5, 0, -1, rng.pick(CLOTHES), { act: Act.Rest, held: 'none', day: true });
     }
-    for (let a = -half + 4.4; a < half - 3; a += 8) p.put(rng.chance(0.5) ? 'crate' : 'barrel', a, b + 2.3, 0, -1, rng.chance(0.5) ? WHITE : 0x9d6b45, 0.02);
+    for (let a = -half + 4.4; a < half - 3; a += 8) p.put(rng.chance(0.5) ? 'crate' : 'barrel', a, b + 2.3, 0, -1, rng.chance(0.5) ? WHITE : 0x9d6b45, 1, 0.02);
   }
   p.close();
   return true;
