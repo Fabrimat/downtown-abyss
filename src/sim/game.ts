@@ -31,6 +31,7 @@ import {
   CLOSING_TIME,
   PERSON_RATIO,
   Chain,
+  CLOCK,
   attentionDecay,
   attentionGain,
   canSwallow,
@@ -60,9 +61,11 @@ import { Field, type FieldEvent } from './field';
 import { Funfair, type FairEvent } from './funfair';
 import { Launch, type LaunchEvent } from './launch';
 import { Shopping, type MallEvent } from './mall';
+import { Match, type MatchEvent } from './stadium';
 import { Services, type Fire, type Service } from './services';
 import { Tender, type PlugEvent } from './tender';
 import { Trains, type Train } from './trains';
+import { UNSEEN, Witnesses, loud, watchers } from './watch';
 import { Trams } from './trams';
 import { DAWN_OFFSET, State, World, type Obj, type Stage } from './world';
 
@@ -73,8 +76,8 @@ export type CityEvent = 'rush' | 'party' | 'gravy';
 
 /** Everything the outside world may react to. */
 export interface GameHooks {
-  /** `people` is how many of them went down: the object itself, or everybody inside it. */
-  swallowed(o: Obj, points: number, multiplier: number, ratio: number, people: number): void;
+  /** `people` is how many of them went down: the object itself, or everybody inside it. `unseen` when nobody will report it. */
+  swallowed(o: Obj, points: number, multiplier: number, ratio: number, people: number, unseen: boolean): void;
   squareMeal(bonus: number): void;
   levelUp(level: number): void;
   /** Something new fits. */
@@ -127,6 +130,8 @@ export interface GameHooks {
   launch(e: LaunchEvent, x: number, z: number, n: number): void;
   /** The large shopping centre, its alarm and its sale. */
   mall(e: MallEvent, x: number, z: number, points: number): void;
+  /** Something has happened in the stadium. `n` is what it was worth. */
+  match(e: MatchEvent, x: number, z: number, n: number): void;
   /** Something large has broken to pieces here: `size` is about how wide. */
   wrecked(x: number, z: number, size: number): void;
   /** Something heavy meets the water: `r` is about how wide. */
@@ -184,6 +189,7 @@ export const NO_HOOKS: GameHooks = {
   fair: noop,
   launch: noop,
   mall: noop,
+  match: noop,
   wrecked: noop,
   splash: noop,
   bubbles: noop,
@@ -297,6 +303,12 @@ export class Game {
   readonly aftermath: Consequences;
   readonly field: Field;
   readonly tender: Tender;
+  /** People who would report the next bite. */
+  readonly witnesses = new Witnesses();
+  /** Did anybody have the hole in sight at the last look around? */
+  private noticed = false;
+  /** Seconds that the Department has known about the hole. They pass more slowly while nobody sees it. */
+  known = 0;
   /** The dam nearby, and the water around it. */
   readonly reservoir: Reservoir;
   /** The amusement park nearby. */
@@ -305,6 +317,8 @@ export class Game {
   readonly launch: Launch;
   /** The large shopping centre nearby. */
   readonly shopping: Shopping;
+  /** The match in the stadium nearby. */
+  readonly match: Match;
   /** What the mutations do. */
   readonly organs: Organs;
   /** What there is to eat around. */
@@ -495,6 +509,7 @@ export class Game {
     const calm = !this.rules.hunger;
     this.funfair = new Funfair(this.world, this.people, { fair: (e, x, z) => this.amused(e, x, z), thrown: (o, vx, vy, vz) => void this.claim(o, vx, vz, null, 0, vy), crushed: (o) => this.crushed(o) }, calm);
     this.launch = new Launch(this.world, this.people, { launch: (e, x, z) => this.launched(e, x, z), crushed: (o) => this.crushed(o) }, calm);
+    this.match = new Match(this.world, this.people, { match: (e, x, z) => this.played(e, x, z) });
     this.reservoir = new Reservoir(this.world, this.people, { dam: (e, x, z) => this.dammed(e, x, z), swept: (o, vx, vz) => this.swept(o, vx, vz) }, calm);
     // Slowly at first: the water does the rest.
     const slid = (o: Obj, dx: number, dz: number): boolean => this.bodies.count < MAX_BODIES / 3 && this.claim(o, dx * 2, dz * 2, null, SLIDING);
@@ -538,6 +553,7 @@ export class Game {
       dice: [this.dealer.state, organs.rng.state],
       waits: [this.gulpWait, ...organs.waits],
       time: this.time,
+      known: this.known,
       x: hole.x,
       z: hole.z,
       startX: this.startX,
@@ -572,11 +588,13 @@ export class Game {
       trail: packPairs(this.trail),
       taken: packTaken(this.world.missing()),
       ferries: this.ferries.timetable.save(),
+      matches: packPairs(this.match.ended),
     };
   }
 
   private thaw(f: Frozen): void {
     this.time = f.time;
+    this.known = f.known;
     this.startYear = f.year;
     weatherAt(f.year + f.time / SEASON_LENGTH, this.weather);
     this.season = seasonAt(this.weather.year);
@@ -622,6 +640,7 @@ export class Game {
     for (const [cx, cz] of unpackPairs(f.trail)) this.trail.mark(cx, cz);
     this.world.miss(unpackTaken(f.taken));
     if (f.ferries) this.ferries.timetable.load(f.ferries);
+    this.match.ended.push(...unpackPairs(f.matches ?? ''));
     this.dealer.state = f.dice[0];
     this.organs.rng.state = f.dice[1];
     this.gulpWait = f.waits[0];
@@ -679,7 +698,7 @@ export class Game {
 
   /** From how many metres away one sees all of what goes on around the hole: a dam that breaks, a wheel that rolls, a rocket. 0 when there is nothing. */
   get spectacle(): number {
-    return Math.max(this.reservoir.show(this.hole), this.funfair.show(this.hole), this.launch.show(this.hole));
+    return Math.max(this.reservoir.show(this.hole), this.funfair.show(this.hole), this.launch.show(this.hole), this.match.show(this.hole));
   }
 
   /** The picture has changed at once, for example because the phone was turned. */
@@ -804,7 +823,7 @@ export class Game {
     // Roughly constant density: the living area grows with the camera.
     const area = (this.range / 62) ** 2;
     const { night } = this;
-    this.traffic.target = Math.round(clamp(20 * area, 14, 62) * this.density * (1 - 0.35 * night) * (this.rush > 0 ? 1.7 : 1));
+    this.traffic.target = Math.round(clamp(20 * area, 14, 62) * this.density * (1 - 0.35 * night) * (this.rush > 0 ? 1.7 : this.match.busy > 0 ? 1.5 : 1));
     this.boats.density = this.density * (1 - 0.35 * night);
     this.trams.density = Math.min(1, this.density) * (1 - 0.5 * night);
     this.cycles.target = Math.round(clamp(9 * area, 7, 26) * this.density * (1 - 0.6 * night) * (1 - 0.75 * this.weather.cold));
@@ -937,11 +956,14 @@ export class Game {
     this.services.update(dt, env, this.attention, quiet);
     this.field.update(dt, this.hole, this.attention, quiet, busy, this.range);
     this.tender.update(dt, this.hole, this.attention, quiet, busy, snap, env);
+    if (this.witnesses.update(dt, this)) this.noticed = watchers(this).length > 0;
+    this.known += dt * (this.noticed ? CLOCK.seen : CLOCK.unseen);
     this.reservoir.update(dt, this.hole);
     this.funfair.update(dt, this.hole);
     this.launch.update(dt, this.hole);
     this.shopping.update(dt, this.hole);
     this.traffic.visits.alarmed =this.shopping.shut;
+    this.match.update(dt, this.hole);
     this.capture();
     if (this.people.screams > 0) this.hooks.scream(this.people.screams);
     if (this.animals.scared > 0) this.hooks.startled(this.animals.scaredKey, this.animals.scaredX, this.animals.scaredZ);
@@ -1129,6 +1151,15 @@ export class Game {
       const m = boarding.movers[k]!;
       if (canSwallow(m.obj.need, h.r, bite) && this.under(m.obj, rim) && this.take(m.obj, 0, 0)) boarding.lose(m);
     }
+    // Those on the pitch, and the ball. With the last ball the match ends, and most of them are not on the list any more.
+    const { near } = this.match;
+    for (let k = near.length - 1; k >= 0; k--) {
+      const o = near[k];
+      if (!o || !canSwallow(o.need, h.r, bite) || !this.under(o, rim)) continue;
+      if (o.need < crumb) this.world.destroy(o);
+      else if (!this.take(o, 0, 0)) continue;
+      this.match.eaten(o);
+    }
     for (const w of this.people.list) {
       if (!w.active || !this.under(w.obj, rim)) continue;
       if (this.take(w.obj, 0, 0)) this.people.release(w);
@@ -1215,6 +1246,11 @@ export class Game {
     return true;
   }
 
+  /** Does anybody see this go down who would report it? What goes down itself does not. */
+  private reported(o: Obj): boolean {
+    return this.witnesses.sees(o) || watchers(this).some((w) => w.who !== 'driver' && w.who !== 'passer' && Math.hypot(w.x - o.x, w.z - o.z) > 0.01);
+  }
+
   private swallow(o: Obj): void {
     const a = o.arch;
     const h = this.hole;
@@ -1243,7 +1279,8 @@ export class Game {
       this.biggestNeed = o.need;
       this.biggest = a.key;
     }
-    this.attention = Math.min(5, this.attention + attentionGain(a.cat, o.need, h.r) * this.traits.notice);
+    const unseen = !loud(a, o.need) && !this.reported(o);
+    this.attention = Math.min(5, this.attention + attentionGain(a.cat, o.need, h.r) * this.traits.notice * (unseen ? UNSEEN : 1));
     if (a === ARCH.lid) this.crews.air.eaten(o);
     if (a === ARCH.stake) this.field.eaten(o);
     if (a.cat === 'buildings') this.services.collapse(o);
@@ -1252,7 +1289,7 @@ export class Game {
     if (dish) this.serve(ARCH[dish], h.x, h.z, h.r);
     if (a === ARCH.gasbottle) this.pop(o.x, o.z);
     meal = organs.swallowed(o, ratio, people) || meal;
-    this.hooks.swallowed(o, points, mult, ratio, people);
+    this.hooks.swallowed(o, points, mult, ratio, people, unseen);
     if (meal) {
       this.meals++;
       const bonus = this.reward(250 * this.level);
@@ -1369,7 +1406,7 @@ export class Game {
     if (air.final) this.attention = 5;
     else {
       // While a patrol is looking, the file stays open on the desk.
-      const eased = attentionDecay(this.attention, this.time, this.night, dt);
+      const eased = attentionDecay(this.attention, this.known, this.night, dt);
       this.attention += (eased - this.attention) * (eased < this.attention && this.services.watched ? 0.35 : 1);
       if (air.truce > 0 || this.gentle) this.attention = Math.min(this.attention, UNNOTICED);
     }
@@ -1564,6 +1601,16 @@ export class Game {
     else if (e === 'down') points = this.reward(2500 + 500 * this.level);
     if (e === 'alarm' || e === 'down') this.attention = Math.min(5, this.attention + 0.5);
     this.hooks.mall(e, x, z, points);
+  }
+
+  /** The stadium reports. */
+  private played(e: MatchEvent, x: number, z: number): void {
+    let n = 0;
+    if (e === 'ball') n = this.reward(900 + 200 * this.level);
+    else if (e === 'won') n = this.reward(3000 + 600 * this.level);
+    else if (e === 'panic') n = this.reward(1500 + 300 * this.level);
+    if (e === 'won' || e === 'panic') this.attention = Math.min(5, this.attention + 0.6);
+    this.hooks.match(e, x, z, n);
   }
 
   /** Water takes something along: what is small tumbles on, what is large breaks. */
