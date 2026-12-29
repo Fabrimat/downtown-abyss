@@ -47,6 +47,8 @@ export function clear(game: Game): void {
     if (!c.active) continue;
     // Nobody is thrown off: they are gone with it.
     game.traffic.saddles.vanish(c.obj);
+    if (c.tow) game.world.destroy(c.tow.obj);
+    c.tow = null;
     game.traffic.release(c);
     game.world.destroy(c.obj);
   }

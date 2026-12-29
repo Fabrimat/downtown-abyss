@@ -977,6 +977,12 @@ export class Trains {
           gap = d;
           what = c.obj;
         }
+        if (!c.tow) continue;
+        const e = this.meet(c.tow.obj.x, c.tow.obj.z, c.tow.len / 2 + 1.7) - PITCH / 2 - 3;
+        if (e < gap) {
+          gap = e;
+          what = c.tow.obj;
+        }
       }
     }
     for (const o of this.trams?.list ?? []) {
@@ -1008,23 +1014,25 @@ export class Trains {
     if (!onward(first.line, first.dir > 0 ? first.line.a : first.line.b)) gap = tail - PITCH / 2 - first.from - 3 - (first.line.layout?.head ?? 0);
     this.look(t, tail, -1);
     for (const o of this.world.strays) if (o.need > 0.8) gap = Math.min(gap, this.meet(o.x, o.z, 2.6) - PITCH / 2 - o.reach - 1);
-    if (this.traffic) for (const c of this.traffic.cars) if (c.active) gap = Math.min(gap, this.meet(c.obj.x, c.obj.z, c.len / 2 + 1.7) - PITCH / 2 - 3);
+    if (this.traffic) for (const c of this.traffic.cars) if (c.active) gap = Math.min(gap, this.meet(c.obj.x, c.obj.z, c.len / 2 + 1.7) - PITCH / 2 - 3, c.tow ? this.meet(c.tow.obj.x, c.tow.obj.z, c.tow.len / 2 + 1.7) - PITCH / 2 - 3 : Infinity);
     for (const o of this.list) if (o !== t && o.active) for (const c of o.cars) gap = Math.min(gap, this.meet(c.x, c.z, 1.6) - PITCH - 2);
     for (const o of this.trams?.list ?? []) for (const c of o.coaches) gap = Math.min(gap, this.meet(c.obj.x, c.obj.z, c.box.hd + 1.7) - PITCH / 2 - 3);
     return gap;
   }
 
   /** Patience has run out: push small things aside, back away from big ones. */
-  private clearWay(t: Train, what: Obj | null): void {
+  private clearWay(t: Train, block: Obj | null): void {
     t.blocked = 0;
+    let what = block;
     if (!what) return;
     if (what.arch.cat === 'rail' && what.need > 2) {
       this.shutDoors(t);
       t.retreat = true;
       return;
     }
-    const car = this.traffic?.cars.find((c) => c.active && c.obj === what);
-    if (car) this.traffic!.release(car);
+    const car = this.traffic?.cars.find((c) => c.active && (c.obj === what || c.tow?.obj === what));
+    if (car) what = this.traffic!.leave(car, car.obj === what ? car.box : car.tow!.box);
+    if (!what) return;
     // Off to the outer side, never onto the other track, and hard enough to clear this one.
     const [x, z, dx, dz] = this.point(t, t.at + PITCH);
     const right = -(what.x - x) * dz + (what.z - z) * dx;

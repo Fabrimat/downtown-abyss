@@ -63,7 +63,7 @@ const drawn = (page: Page): Promise<void> =>
     )
     .toBe(true);
 
-const enter = (page: Page, room: Room): Promise<void> => page.getByRole('tab', { name: t(`museum.room_${room}`) }).click();
+const enter = (page: Page, room: Room): Promise<void> => page.getByRole('tab', { name: t(`museum.tab_${room}`) }).click();
 const large = (page: Page): Promise<string> => page.locator('.more canvas').evaluate((c: HTMLCanvasElement) => c.toDataURL());
 
 test('what was eaten can be turned, and what is missing keeps its name to itself', async ({ page }) => {
@@ -130,7 +130,7 @@ test('the filter keeps the focus, and a new piece is new until somebody has look
   await page.keyboard.press('ArrowRight');
   await expect(page.locator('.card')).toHaveCount(here.length);
 
-  const tab = page.getByRole('tab', { name: t('museum.room_street') });
+  const tab = page.getByRole('tab', { name: t('museum.tab_street') });
   await expect(tab.locator('.fresh-mark')).toHaveCount(1);
   await tab.click();
   const mark = page.locator('.card .new');
@@ -173,6 +173,8 @@ if (shots)
           await open(page, `&lang=${lang}`, { theme, text });
           await page.screenshot({ path: `shots/museum-${screen}-${lang}-${theme}-title.png` });
           await page.locator('.title .dossier').nth(4).click();
+          await drawn(page);
+          await page.screenshot({ path: `shots/museum-${screen}-${lang}-${theme}-rooms.png` });
           for (const room of pick('ROOM', ROOMS)) {
             await page.getByRole('tab').nth(ROOMS.indexOf(room as Room)).click();
             await drawn(page);

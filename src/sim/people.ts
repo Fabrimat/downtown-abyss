@@ -253,7 +253,7 @@ export class People {
   onKnock: (x: number, z: number) => void = () => undefined;
   alive = 0;
   /** Vehicles that people have to go round when they stand still. */
-  cars: readonly { readonly active: boolean; readonly v: number; readonly box: Box }[] = [];
+  cars: readonly { readonly active: boolean; readonly v: number; readonly box: Box; readonly tow?: { readonly box: Box } | null }[] = [];
   /** Cyclists, who take their place on the path and at a light as well. */
   cycles: People['cars'] = [];
   /** Is there a bicycle on the crossing of this stop, or too close to stop in front of it? */
@@ -391,7 +391,7 @@ export class People {
   /** Is there room for somebody to stand here? Friends stand closer to each other than strangers. */
   private vacant(x: number, z: number, but: Walker | null = null): boolean {
     if (this.world.solids.hit(x, z, BODY)) return false;
-    for (const c of this.cars) if (c.active && sunk(c.box, x, z, BODY) > 0) return false;
+    for (const c of this.cars) if (c.active && (sunk(c.box, x, z, BODY) > 0 || (c.tow && sunk(c.tow.box, x, z, BODY) > 0))) return false;
     for (const q of this.list) if (q.active && q !== but && Math.abs(q.obj.x - x) < ELBOW && Math.abs(q.obj.z - z) < ELBOW) return false;
     return true;
   }
@@ -1272,7 +1272,10 @@ export class People {
     if (!rover && !cars && close.length === 0) return walls;
     for (const t of walls) close.push(t);
     if (rover) close.push(crawler);
-    if (cars) for (const c of this.cars) if (c.active && c.v < 1.5 && sunk(c.box, x, z, REACH) > 0) close.push(c.box);
+    if (cars) for (const c of this.cars) if (c.active && c.v < 1.5) {
+      if (sunk(c.box, x, z, REACH) > 0) close.push(c.box);
+      if (c.tow && sunk(c.tow.box, x, z, REACH) > 0) close.push(c.tow.box);
+    }
     return close;
   }
 

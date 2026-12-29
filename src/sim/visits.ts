@@ -203,9 +203,9 @@ export class Visits {
     }
   }
 
-  /** Does this car ever turn in, and may one more of them do it now? */
+  /** Does this car ever turn in, and may one more of them do it now? Nobody gets out of a yard again with something behind them. */
   private willing(c: Car): boolean {
-    return this.list.length < this.most + MORE && c.len <= LONGEST && !c.hunter && !c.duty && !c.route;
+    return this.list.length < this.most + MORE && c.len <= LONGEST && !c.tow && !c.hunter && !c.duty && !c.route;
   }
 
   /** How much better a road looks to somebody who chooses between two at a junction: is there a yard that can be seen? */
@@ -592,7 +592,7 @@ export class Visits {
     const to = at + Visits.room(v.car) + 1;
     for (const o of this.cars) {
       if (!o.active || o === v.car || o.line !== line || o.dir !== side || o.turn >= 0 || o.lane !== line.lanes - 1 || o.v > CREEP) continue;
-      if (o.s - o.len / 2 < to && o.s + o.len / 2 > at - HOLDS + 0.5) return true;
+      if (o.s - o.tail < to && o.s + o.len / 2 > at - HOLDS + 0.5) return true;
     }
     return false;
   }
@@ -614,7 +614,7 @@ export class Visits {
       else if (o.next === line && o.nextDir === side && (o.turn >= 0 || o.over)) s = o.turn >= 0 ? o.turn - o.turnLen : -o.turnLen;
       else continue;
       if (o.line === line && o.lane !== lane && Math.abs(o.pull) < 0.1) continue;
-      if (s - o.len / 2 > to + 1) continue;
+      if (s - o.tail > to + 1) continue;
       // Behind it, with enough room to see it and to brake.
       if (s + o.len / 2 < at - c.wide / 2 - 5 - o.v * (v.waits > 25 ? 1.3 : 2.4)) continue;
       return false;
