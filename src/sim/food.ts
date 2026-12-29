@@ -5,6 +5,7 @@
  * Whoever knows of another kind of place only has to name it in `MENUS`, or to map it to one that
  * is there: `foodOf` gives the food for it.
  */
+import { hypot } from '../core/exact';
 import { hash01 } from '../core/rng';
 import type { ArchKey } from './archetypes';
 import { AID, AIDS, HELD, HOLD, ROLES, type Held, type Role } from './folk';
@@ -93,7 +94,7 @@ export function sellerNear(lists: readonly (readonly (Placed | null)[])[], x: nu
     for (const it of list) {
       const seller = it && SELLERS[it.arch.key];
       if (!seller) continue;
-      const d = Math.hypot(it.x - x, it.z - z) - Math.max(it.arch.w, it.arch.d) / 2;
+      const d = hypot(it.x - x, it.z - z) - Math.max(it.arch.w, it.arch.d) / 2;
       if (d < least) {
         least = d;
         best = seller;

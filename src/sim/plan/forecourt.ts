@@ -3,6 +3,7 @@
  * their way, and greenery along the tracks. Only where the plan has left open ground, so whatever
  * a block already has there comes first.
  */
+import { atan2 } from '../../core/exact';
 import { hash } from '../../core/rng';
 import { ARCH, type ArchKey } from '../archetypes';
 import type { Area } from './face';
@@ -46,7 +47,7 @@ export function forecourt(line: Line, seed: number, open: (x: number, z: number,
     const tint = key === 'tree' || key === 'bush' || key === 'pine' ? LEAVES[turn % 3]! : key === 'stall' || key === 'kiosk' || key === 'icekiosk' || key === 'flowerkiosk' ? CANVAS[turn % 4]! : key === 'person' || key === 'worker' ? CLOTHES[turn % 6]! : key === 'taxi' ? 0xf6b820 : 0xffffff;
     const scale = key === 'tree' || key === 'pine' ? 0.8 + (turn % 40) / 100 : 1;
     // Taxis stand in a row along the tracks. Everything else looks away from them, and people look anywhere.
-    const yaw = key === 'taxi' ? Math.atan2(dx, dz) : key === 'person' || key === 'worker' ? (turn % 628) / 100 : Math.atan2(-dz, dx);
+    const yaw = key === 'taxi' ? atan2(dx, dz) : key === 'person' || key === 'worker' ? (turn % 628) / 100 : atan2(-dz, dx);
     out.push({ arch: ARCH[key], x, z, yaw, sx: scale, sy: scale, sz: scale, tint });
   };
   let n = 0;
