@@ -228,7 +228,7 @@ describe.each(PLACES)('city %i at %s',(seed, _place, atX, atZ) => {
         for (const o of added) if (o.whole) pieces.set(o.whole, [...(pieces.get(o.whole) ?? []), o]);
         for (const list of pieces.values()) {
           if (Math.abs(list.reduce((n, o) => n + o.share, 0) - 1) > 0.01) continue;
-          const k = removed.findIndex((q) => list.every((o) => q.kind === o.arch.key && Math.hypot(q.x - o.x, q.y - o.y, q.z - o.z) + o.reach < q.reach + 0.5));
+          const k = removed.findIndex((q) => list.every((o) => q.kind === o.arch.key && Math.hypot(q.x - o.x, q.y - o.y, q.z - o.z) + Math.max(o.arch.w * o.sx, o.arch.d * o.sz) / 2 < q.reach + 0.5));
           if (k < 0) continue;
           for (const o of list) added.delete(o);
           removed.splice(k, 1);
