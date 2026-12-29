@@ -852,6 +852,13 @@ export class Game {
     return n;
   }
 
+  /** The same for a piece of something. */
+  private credit(whole: Whole, share: number): number {
+    const n = whole.pay(share, this.shopping.factor * this.traits.score);
+    this.score += n;
+    return n;
+  }
+
   /** Deals the cards on the table again, if there is a try left. */
   reroll(): boolean {
     if (!this.choice || this.rerolls <= 0) return false;
@@ -1205,14 +1212,17 @@ export class Game {
     if (mine) tender.release(true);
   }
 
+  /** Lets something go that the opening has caught. Returns false when there is no room. */
+  private fell(o: Obj, vx = 0, vz = 0): boolean {
+    const b = this.bodies.add(o, vx, vz);
+    // The solver pulls as far as an ordinary gulp goes. Whatever a wider one has caught needs a hand.
+    if (b && this.gulpTime > 0 && this.organs.breadth > 1) b.tow = Math.max(b.tow, GULP);
+    return b !== null;
+  }
+
   private take(o: Obj, vx: number, vz: number): boolean {
     if (this.split(o)) return true;
-    const b = this.bodies.add(o, vx, vz);
-    if (b) {
-      // The solver pulls as far as an ordinary gulp goes. Whatever a wider one has caught needs a hand.
-      if (this.gulpTime > 0 && this.organs.breadth > 1) b.tow = Math.max(b.tow, GULP);
-      return true;
-    }
+    if (this.fell(o, vx, vz)) return true;
     // Solver is full: small fry over the opening goes down without ceremony, the rest waits its turn.
     if (o.need > this.hole.r * 0.35 || Math.hypot(o.x - this.hole.x, o.z - this.hole.z) > this.hole.r * 0.9) return false;
     this.swallow(o);
@@ -1240,7 +1250,7 @@ export class Game {
       const over = world.wires.tear(o, hole.x, hole.z, rim);
       if (!over) return false;
       this.hooks.snap(over.x, WIRE, over.z, 0.3);
-      this.bodies.add(over);
+      this.fell(over);
       return true;
     }
     const slices = slicesOf(o.arch);
@@ -1267,7 +1277,7 @@ export class Game {
     });
     pieces.forEach((q, k) => {
       if (k > 0 && falls[k] !== falls[k - 1]) this.hooks.snap((q.x + pieces[k - 1]!.x) / 2, (q.arch.h * sy) / 2, (q.z + pieces[k - 1]!.z) / 2, 1);
-      if (falls[k]) this.bodies.add(q);
+      if (falls[k]) this.fell(q);
     });
     return true;
   }
@@ -1276,7 +1286,7 @@ export class Game {
   private morsel(o: Obj, whole: Whole): void {
     const { hole: h, organs } = this;
     const worth = o.arch.worth * organs.worth(o);
-    const points = this.reward(whole.pay(o.share) * this.shopping.factor);
+    const points = this.credit(whole, o.share);
     this.mass += massOf(o.need, worth) * o.share * this.traits.growth;
     this.feed(feedOf(organs.size(o), h.r, worth) * o.share);
     this.hooks.morsel(o, points, o.need / h.r);
@@ -1298,12 +1308,10 @@ export class Game {
     const each = organs.riderWorth;
     if (people > 0) meal = this.chain.bite('people', ARCH.person.need, h.r, window) || meal;
     const mult = this.chain.multiplier;
-    let score = scoreFor(o.need, worth, mult);
-    if (o.whole) {
-      o.whole.points = score;
-      score = o.whole.pay(o.share);
-    }
-    const points = this.reward((score + people * scoreFor(ARCH.person.need, each, mult)) * this.shopping.factor);
+    const score = scoreFor(o.need, worth, mult);
+    if (o.whole) o.whole.points = score;
+    // Nobody is inside of something that breaks.
+    const points = o.whole ? this.credit(o.whole, o.share) : this.reward((score + people * scoreFor(ARCH.person.need, each, mult)) * this.shopping.factor);
     this.mass += (massOf(o.need, worth) * o.share + people * massOf(ARCH.person.need, each)) * this.traits.growth;
     this.counts[a.cat]++;
     if (a.cat === 'people') people = 1;

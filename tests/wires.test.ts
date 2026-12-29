@@ -214,6 +214,21 @@ describe.each(SEEDS)('tram wires in city %i', (seed) => {
     };
     // Nothing else is there to be eaten.
     for (const c of world.chunks.values()) for (const o of [...c.objs]) if (o && o.arch !== ARCH.trammast && o.arch !== ARCH.tramwire) world.destroy(o);
+    // What each wire is worth, and what was paid for it.
+    const paid = new Map<unknown, { times: number; worth: number; points: number }>();
+    game.hooks = {
+      ...game.hooks,
+      swallowed: (o, p, mult) => {
+        if (!o.whole) return;
+        expect(paid.has(o.whole)).toBe(false);
+        paid.set(o.whole, { times: 1, worth: Math.round(scoreFor(o.need, o.arch.worth, mult)), points: p });
+      },
+      morsel: (o, p) => {
+        const bill = paid.get(o.whole)!;
+        bill.times++;
+        bill.points += p;
+      },
+    };
     look();
     const ends = (): Obj[] => world.strays.filter((o) => o.stands && Math.hypot(o.x - it.x, o.z - it.z) < 30 && Math.abs((o.x - it.x) * cos - (o.z - it.z) * sin) < 0.1);
     expect(ends().map((o) => o.arch.key)).toEqual(['tramwire', 'tramwire']);
@@ -249,8 +264,6 @@ describe.each(SEEDS)('tram wires in city %i', (seed) => {
     for (let t = 0; t < 2; t += DT) world.wires.update(DT);
     expect(ends().map((o) => o.arch.key).sort()).toEqual(['wireflat', 'wirehang']);
     // All of it together is worth one wire. The other wires that go down on the way count for themselves.
-    let points = 0;
-    game.hooks = { ...game.hooks, morsel: (o, p) => void (o.whole === whole && (points += p)) };
     for (const o of ends()) {
       for (let t = 0; t < 4; t += DT) {
         [hole.x, hole.z] = [o.x, o.z];
@@ -258,8 +271,13 @@ describe.each(SEEDS)('tram wires in city %i', (seed) => {
       }
     }
     expect(ends().filter((o) => o.whole === whole)).toEqual([]);
-    expect(points).toBeGreaterThan(0);
-    expect(points).toBeLessThan(scoreFor(0.8 * it.sz, 1, 1));
+    const bill = paid.get(whole)!;
+    expect(bill.times).toBe(3);
+    expect(bill.points).toBeGreaterThan(0);
+    expect(bill.points).toBe(bill.worth);
+    // It does not come back, and there is no power in it.
+    expect(world.wires.live(it)).toBe(false);
+    expect(pieces(game).some((k) => Math.hypot(k.it.x - it.x, k.it.z - it.z) < 0.01)).toBe(false);
   }, 60_000);
 
   test('in a curve come down on both sides when one piece of it is gone', () => {
@@ -267,14 +285,17 @@ describe.each(SEEDS)('tram wires in city %i', (seed) => {
     const game = start(seed, ...knot);
     const list = pieces(game);
     const pairs = list.flatMap((a) => list.filter((b) => a.o !== b.o && a.it.hung!.every((v, k) => v === b.it.hung![k])).map((b) => [a, b] as const));
+    let looked = 0;
     for (const [a, b] of pairs) {
       if (a.o.arch !== ARCH.tramwire || b.o.arch !== ARCH.tramwire || !a.o.chunk || !b.o.chunk) continue;
+      looked++;
       const { chunk, index } = b.o;
       game.world.destroy(a.o);
       wait(game, 1.5);
       expect(chunk.objs[index]!.arch).toBe(ARCH.wirehang);
       expect(game.world.wires.live(b.it)).toBe(false);
     }
+    expect(looked).toBeGreaterThan(0);
   });
 
   test('can be eaten from the ground, and a hole that takes the mast leaves none in the air', () => {

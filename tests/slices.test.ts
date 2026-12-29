@@ -96,14 +96,40 @@ describe.each(KINDS)('%s', (key) => {
     }
   });
 
-  test('counts once, and its pieces are worth as much as all of it', () => {
+  test('carries people where it is left, and nowhere else', () => {
+    const { game } = table(key);
+    put(game, key, 0.7);
+    eat(game, 5);
+    const { hole, world } = game;
+    if (key !== 'platform') return expect(world.ledge(hole.x, hole.z)).toBe(false);
+    for (const q of world.strays) {
+      expect(world.ledge(q.x, q.z)).toBe(true);
+      expect(world.ledge(q.x, q.z + 40)).toBe(false);
+    }
+    expect(world.ledge(hole.x, hole.z)).toBe(false);
+  });
+
+  test('all pieces that a wide gulp has caught are pulled in', () => {
+    const { game } = table(key);
+    put(game, key, 0.4);
+    Object.defineProperty(game.organs, 'breadth', { value: 1.5 });
+    game.gulpTime = 1;
+    (game as unknown as { capture(): void }).capture();
+    const falling = game.bodies.list.filter((b) => b.active);
+    expect(falling.length).toBeGreaterThan(0);
+    for (const b of falling) expect(b.tow).toBeGreaterThan(0);
+  });
+
+  test.each([1, 1.5, 0.7])('counts once, and its pieces are worth as much as all of it, at %f times the points', (times) => {
     const { game: one, bites: all } = table(key);
+    (one as unknown as { traits: { score: number } }).traits.score = times;
     const before = one.mass;
     expect(one.claim(put(one, key, 0.4, 0), 0, 0)).toBe(true);
     for (let t = 0; t < 5; t += DT) one.bodies.step(DT, one.hole, 1);
     expect(all.whole).toEqual([key]);
 
     const { game, bites } = table(key);
+    (game as unknown as { traits: { score: number } }).traits.score = times;
     const { mass } = game;
     const { r } = game.hole;
     put(game, key, 0.4);

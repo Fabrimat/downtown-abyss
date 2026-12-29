@@ -416,6 +416,16 @@ export class World {
     return o;
   }
 
+  /** Is there a piece of a platform left below this place? */
+  ledge(x: number, z: number): boolean {
+    return this.strays.some((q) => {
+      if (!q.stands || q.arch.key !== 'platform') return false;
+      const [sin, cos] = [2 * q.qw * q.qy, 1 - 2 * q.qy * q.qy];
+      const [dx, dz] = [x - q.x, z - q.z];
+      return Math.abs(dx * cos - dz * sin) < (q.arch.w * q.sx) / 2 && Math.abs(dx * sin + dz * cos) < (q.arch.d * q.sz) / 2;
+    });
+  }
+
   /** What has come to rest inside something else slides out of it, by the shortest way. */
   ease(dt: number): void {
     const { easing, solids } = this;

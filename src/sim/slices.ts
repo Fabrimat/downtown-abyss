@@ -45,16 +45,18 @@ export class Whole {
   /** What all of it is worth in points. That is settled with the first bite. */
   points = NaN;
   private eaten = 0;
+  private paid = 0;
 
   get bitten(): boolean {
     return this.eaten > 0;
   }
 
-  /** The points for another piece of it. However many there are, the sum is never more than the whole. */
-  pay(share: number): number {
-    const paid = (): number => Math.round(this.points * Math.min(1, this.eaten));
-    const before = paid();
-    this.eaten += share;
-    return paid() - before;
+  /** The points for another piece of it, `times` as many as usual. Rounded in the sum, so all pieces together are never worth more than the whole. */
+  pay(share: number, times: number): number {
+    const before = Math.round(this.paid);
+    const more = Math.min(share, 1 - this.eaten);
+    this.eaten += more;
+    this.paid += this.points * more * times;
+    return Math.round(this.paid) - before;
   }
 }

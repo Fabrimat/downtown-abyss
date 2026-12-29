@@ -258,7 +258,9 @@ async function boot(): Promise<void> {
       else if (ratio > 0.25) buzz(7);
     },
     morsel(o, points, ratio) {
-      const { x, z, r } = game.hole;
+      const { hole, world: { land } } = game;
+      const { x, z, r } = Math.hypot(o.x - hole.x, o.z - hole.z) > hole.r * 1.3 ? { x: o.x, z: o.z, r: Math.max(o.need, hole.r * 0.3) } : hole;
+      if (land.ground(x, z) < land.tide(x, z) && !land.deck(x, z)) view.splash(x, z, r * (0.35 + 0.65 * clamp(ratio * o.share, 0, 1)));
       view.crumble(x, z, o.arch.need * o.share, o.tint === 0xffffff ? 0xb98556 : o.tint, r);
       view.bump(0.12);
       if (mode !== 'play') return;
