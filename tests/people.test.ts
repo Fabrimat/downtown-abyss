@@ -621,8 +621,8 @@ describe('people of the plan', () => {
     };
     const who = (l: Look): unknown => [l.seed, l.age, l.size, l.girth, l.wide, l.head, l.dyes[DYE.skin], l.dyes[DYE.hair]];
     const before = looks();
-    // Otherwise this would prove nothing.
-    expect(before.some((l, k) => l.seed !== team[k]!.look)).toBe(true);
+    // However much they look alike, only the clothes give way.
+    expect(before.map((l) => l.seed)).toEqual(team.map((o) => o.look));
     // Whoever covers their head for faith or custom wears that instead, all year round, and only cloth goes under a helmet.
     for (const l of before) if (!l.cover) expect(l.hair).toBe('cap');
     for (const o of team) o.job = JOB.batter;

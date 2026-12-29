@@ -86,6 +86,8 @@ export class Walker {
   seat: Box | null = null;
   /** There was no room behind it when they got up, so they get away over it or past it. */
   pinned = false;
+  /** On the way out of a stadium, with others behind them: no stops before the road. */
+  led = false;
   /** The place it walks to now, how close it has come, seconds since it came any closer, and seconds of squeezing through. */
   goalX = 0;
   goalZ = 0;
@@ -751,6 +753,7 @@ export class People {
     // The wall they come out of does not hold them.
     w.seat = this.world.solids.hit(x, z, BODY);
     w.pinned = true;
+    w.led = true;
     if (hurry) {
       if (slow(w.obj)) w.obj.aid = AID.none;
       w.speed = this.rng.range(3.4, 4.6);
@@ -895,6 +898,7 @@ export class People {
     w.deck = null;
     w.under = null;
     w.pinned = false;
+    w.led = false;
     w.bend = w.bent = w.lost = w.vain = w.thin = w.tries = w.alit = 0;
     w.goalX = w.goalZ = NaN;
     w.seat = null;
@@ -1045,8 +1049,7 @@ export class People {
     const { whim } = this;
     const o = w.obj;
     w.mind = whim.range(7, 24);
-    // Those who are led somewhere do not stop on the way: others are behind them.
-    if (w.via.length > 0 || w.exposed || w.halt || w.over || w.dash || w.base > 0 || !w.line || o.act !== Act.Free || d < fear + 6 || o.job === JOB.sport || w.line.kind === 'lane') return;
+    if ((w.led && w.via.length > 0) || w.exposed || w.halt || w.over || w.dash || w.base > 0 || !w.line || o.act !== Act.Free || d < fear + 6 || o.job === JOB.sport || w.line.kind === 'lane') return;
     const s = Math.sin(w.yaw);
     const c = Math.cos(w.yaw);
     // From the road to the houses.
@@ -1062,7 +1065,7 @@ export class People {
     if (o.job === JOB.cleaner && o.held > 0) return stop(Act.Sweep, whim.range(9, 18), wall + whim.range(-0.6, 0.6));
     if (o.held === HOLD.parcel) return stop(Act.Use, 3, wall);
     for (const q of this.list) {
-      if (q === w || !q.active || q.mode !== 'walk' || q.via.length > 0 || q.exposed || q.halt || q.over || q.dash || q.base > 0 || q.obj.act !== Act.Free || q.obj.job === JOB.sport) continue;
+      if (q === w || !q.active || q.mode !== 'walk' || (q.led && q.via.length > 0) || q.exposed || q.halt || q.over || q.dash || q.base > 0 || q.obj.act !== Act.Free || q.obj.job === JOB.sport) continue;
       const dx = q.obj.x - o.x;
       const dz = q.obj.z - o.z;
       const near = Math.hypot(dx, dz);
@@ -1526,7 +1529,7 @@ export class People {
   private beg(w: Walker): void {
     if (!this.whim.chance(0.55)) return;
     for (const q of this.list) {
-      if (q === w || !q.active || q.mode !== 'walk' || q.via.length > 0 || q.exposed || q.halt || q.over || q.dash || q.base > 0 || !helps(q.obj) || q.obj.act !== Act.Free) continue;
+      if (q === w || !q.active || q.mode !== 'walk' || (q.led && q.via.length > 0) || q.exposed || q.halt || q.over || q.dash || q.base > 0 || !helps(q.obj) || q.obj.act !== Act.Free) continue;
       const d = Math.hypot(q.obj.x - w.obj.x, q.obj.z - w.obj.z);
       if (d > 11 || !this.safe(q.obj.x, q.obj.z, w.obj.x, w.obj.z) || !this.open(q.obj.x, q.obj.z, w.obj.x, w.obj.z, d) || !this.ashoreTo(q.obj.x, q.obj.z, w.obj.x, w.obj.z, d)) continue;
       q.mode = 'help';
