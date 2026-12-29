@@ -222,7 +222,8 @@ test.each([5, 10, 18])('city %i: the engine never waits for somebody who waits f
     game.attention = 0;
     game.update(DT, 0, 0);
     const job = game.services.jobs.find((j) => j.what === 'engine');
-    still = job && !job.duty.there && job.car.v < 0.3 ? still + DT : 0;
+    // After an accident it stands there like anybody else. That is not waiting.
+    still = job && !job.duty.there && job.car.v < 0.3 && job.car.crash <= 0 ? still + DT : 0;
     longest = Math.max(longest, still);
   }
   expect(end).toBe('engine');
