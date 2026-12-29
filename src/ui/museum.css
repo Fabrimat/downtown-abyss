@@ -892,6 +892,29 @@
   .placard .exhibit.large {
     width: 9rem;
   }
+
+  /* With two lines on the button for the others below it. */
+  :root.huge-text .placard .exhibit.large {
+    width: 6.5rem;
+  }
+
+  /* Nor is there room for the drawing. */
+  :root.huge-text .measured {
+    display: none;
+  }
+
+  :root.huge-text .sizes .other {
+    position: static;
+  }
+
+  :root.huge-text .telling .large-as {
+    position: static;
+    width: auto;
+    height: auto;
+    overflow: visible;
+    clip-path: none;
+    font-size: var(--text-s);
+  }
 }
 
 /* Room for everything at once: the halls, the list and the sheet. The same numbers are in museum.ts. */
