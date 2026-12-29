@@ -4,6 +4,7 @@
  *   node scripts/parts.ts 3/12 > part.txt             what the third of twelve machines has to run
  *   npm run e2e -- --test-list=part.txt               runs it
  *   node scripts/parts.ts --measure e2e/times.json *.txt   new times, from the logs of all machines of a run
+ *   node scripts/parts.ts --units tests/times.json *.txt   the same for the unit tests, see units.ts
  *
  * Every machine divides all tests in the same way and takes its own part, so none is left out and none
  * runs twice. A test that nobody has measured yet counts as much as the others of its file.
@@ -99,11 +100,19 @@ export function measure(logs: string): Times {
   return out;
 }
 
+/** Seconds of each file with unit tests in these logs, one for those that are left out there. Where there is more than one, the most: machines and branches differ. */
+export function unitsIn(logs: string): Times {
+  const files = new Map<string, number>();
+  // eslint-disable-next-line no-control-regex
+  for (const m of logs.replace(/\x1b\[[0-9;]*m/g, '').matchAll(/[✓↓] tests\/(\S+\.test\.ts) \(.*?\)(?: (\d+)ms)?\s*$/gm)) files.set(m[1]!, Math.max(files.get(m[1]!) ?? 1, Math.round(Number(m[2] ?? 0) / 1000)));
+  return Object.fromEntries([...files].sort(([a], [b]) => (a < b ? -1 : 1)));
+}
+
 if (import.meta.main) {
   const [what = '', ...files] = process.argv.slice(2);
-  if (what === '--measure') {
+  if (what === '--measure' || what === '--units') {
     const [to, ...logs] = files;
-    const times = measure(logs.map((f) => readFileSync(f, 'utf8')).join('\n'));
+    const times = (what === '--units' ? unitsIn : measure)(logs.map((f) => readFileSync(f, 'utf8')).join('\n'));
     writeFileSync(to!, `${JSON.stringify(times, null, 2)}\n`);
   } else {
     const [part, parts] = what.split('/').map(Number);

@@ -1,7 +1,9 @@
 /** How the browser tests are divided among the machines, see scripts/parts.ts. */
 import { readdirSync, readFileSync } from 'node:fs';
 import { expect, test } from 'vitest';
-import { differing, divide, measure, secondsOf, testsIn, totalOf, WHOLE, type Times } from '../scripts/parts';
+import type { TestSpecification, Vitest } from 'vitest/node';
+import { differing, divide, measure, secondsOf, testsIn, totalOf, unitsIn, WHOLE, type Times } from '../scripts/parts';
+import { ByTime, nameOf } from '../scripts/units';
 
 const times = JSON.parse(readFileSync('e2e/times.json', 'utf8')) as Times;
 const LIST = `
@@ -58,4 +60,28 @@ test('it reads what Playwright prints', () => {
     '2026-01-01T10:00:00.0000000Z   ✘  13 [smoke] › e2e/b.spec.ts:14:1 › a red one (3.0m)',
   ].join('\n');
   expect(measure(log)).toEqual({ 'a.spec.ts': 10, 'a.spec.ts › a long one (really)': 300 });
+});
+
+test('every file with unit tests runs on one machine', async () => {
+  const names = readdirSync('tests', { recursive: true, encoding: 'utf8' }).filter((f) => f.endsWith('.test.ts')).map((f) => f.replaceAll('\\', '/'));
+  expect(names.length).toBeGreaterThan(100);
+  const files = [...names, 'new.test.ts', 'deep/new.test.ts'].map((f) => ({ moduleId: `/somewhere/tests/of/the/game/tests/${f}` }) as TestSpecification);
+  const part = (index: number, all: TestSpecification[]): TestSpecification[] => new ByTime({ config: { shard: { index, count: 5 } } } as Vitest).shard(all);
+  const parts = [1, 2, 3, 4, 5].map((k) => part(k, files));
+  expect(parts.flat().map((f) => nameOf(f.moduleId)).sort()).toEqual(files.map((f) => nameOf(f.moduleId)).sort());
+  // Each machine finds the files in an order of its own.
+  for (const k of [1, 2, 3, 4, 5]) expect(new Set(part(k, [...files].reverse()))).toEqual(new Set(parts[k - 1]));
+  expect(new ByTime({ config: {} } as Vitest).shard(files)).toHaveLength(files.length);
+  expect(new ByTime({ config: {} } as Vitest).sort(files)).toHaveLength(files.length);
+});
+
+test('it reads how long the files with unit tests have taken', () => {
+  const log = [
+    '2026-01-01T10:00:00.0000000Z  \x1b[32m✓\x1b[39m tests/a.test.ts (55 tests) 63668ms',
+    '2026-01-01T10:00:00.0000000Z  ✓ tests/b.test.ts (16 tests | 5 skipped) 30ms',
+    '2026-01-01T10:00:00.0000000Z  ✓ tests/a.test.ts (55 tests) 70100ms',
+    '2026-01-01T10:00:00.0000000Z  ↓ tests/d.test.ts (1 test | 1 skipped)',
+    '2026-01-01T10:00:00.0000000Z  ❯ tests/c.test.ts (3 tests | 1 failed) 9000ms',
+  ].join('\n');
+  expect(unitsIn(log)).toEqual({ 'a.test.ts': 70, 'b.test.ts': 1, 'd.test.ts': 1 });
 });
