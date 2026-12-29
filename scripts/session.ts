@@ -11,6 +11,9 @@ import type * as Saves from '../src/save.ts';
 const PATH = '/session';
 /** More than the largest report has. */
 const LARGEST = 4096;
+/** Milliseconds between two looks at the clock, and how many of them until the pages are told what moves. */
+const TICK = 1000 / 30;
+const TELL = 3;
 const HERE = new Set(['127.0.0.1', '::1', '::ffff:127.0.0.1']);
 /** Any other name could be one that somebody else has pointed at this computer. */
 const NAMES = /^(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$/;
@@ -33,11 +36,39 @@ export function session(): Plugin {
       const lines = new WebSocketServer({ noServer: true, maxPayload: LARGEST });
       let referee: Promise<Referee> | null = null;
       const pages = new Map<number, WebSocket>();
-      const cost = { reports: 0, ms: 0, worst: 0, got: 0, sent: 0 };
+      const cost = { reports: 0, ms: 0, worst: 0, got: 0, sent: 0, steps: 0, stepMs: 0, stepWorst: 0, tells: 0, tellMs: 0, moves: 0 };
+      let clock: NodeJS.Timeout | null = null;
       const begin = async (): Promise<Referee> => {
         const { Referee } = (await server.ssrLoadModule('/src/net/referee.ts')) as typeof Net;
         const { WORLD } = (await server.ssrLoadModule('/src/save.ts')) as typeof Saves;
         return new Referee(Number(process.env['SEED'] ?? 1), WORLD, () => performance.now() / 1000);
+      };
+      const run = (r: Referee): void => {
+        if (clock) return;
+        let n = 0;
+        clock = setInterval(() => {
+          const t = performance.now();
+          r.step();
+          const ms = performance.now() - t;
+          cost.steps++;
+          cost.stepMs += ms;
+          cost.stepWorst = Math.max(cost.stepWorst, ms);
+          if (++n % TELL > 0) return;
+          for (const [id, list] of r.tell()) {
+            const page = pages.get(id);
+            if (!page) continue;
+            for (const m of list) {
+              post(page, m);
+              cost.moves += m.length;
+            }
+          }
+          cost.tells++;
+          cost.tellMs += performance.now() - t - ms;
+        }, TICK);
+      };
+      const stop = (): void => {
+        if (clock) clearInterval(clock);
+        clock = referee = null;
       };
       const post = (to: WebSocket, m: Uint8Array | string): void => {
         if (to.readyState !== to.OPEN) return;
@@ -64,6 +95,7 @@ export function session(): Plugin {
         if (news.t !== 'welcome') return page.close();
         const { id } = news;
         pages.set(id, page);
+        run(r);
         tell(JSON.stringify({ t: 'joined', id }), id);
         page.on('message', (data, packed) => {
           const t = performance.now();
@@ -82,7 +114,7 @@ export function session(): Plugin {
           r.leave(id);
           tell(JSON.stringify({ t: 'left', id }), id);
           // Nobody is left: the next one begins a new city.
-          if (pages.size === 0) referee = null;
+          if (pages.size === 0) stop();
         });
       };
       server.httpServer?.on('upgrade', (req, socket, head) => {
@@ -100,8 +132,12 @@ export function session(): Plugin {
         void Promise.resolve(referee).then((r) => {
           res.setHeader('content-type', 'application/json');
           res.end(JSON.stringify({ ...cost, gone: r?.gone, sum: r?.sum(), players: r && [...r.players] }));
+        }, () => {
+          res.statusCode = 503;
+          res.end();
         });
       });
+      server.httpServer?.on('close', stop);
     },
   };
 }

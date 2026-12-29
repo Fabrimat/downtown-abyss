@@ -146,6 +146,11 @@ export function chunkKey(cx: number, cz: number): number {
   return (cx + OFFSET) * SPAN + (cz + OFFSET);
 }
 
+/** And which chunk that was. */
+export function placeOf(key: number): [cx: number, cz: number] {
+  return [Math.floor(key / SPAN) - OFFSET, (key % SPAN) - OFFSET];
+}
+
 /** Height of the tallest thing that stands in each area, in metres. */
 export const SKYLINE: Record<Area, number> = { water: 14, shore: 12, beach: 10, fishing: 24, fields: 16, meadow: 14, forest: 14, village: 24, suburbs: 12, oldtown: 24, park: 14, downtown: 75, harbour: 24, industrial: 28, mountain: 14, food: 16, camping: 12, power: 30, landfill: 28, site: 75, hospital: 17, precinct: 14, firestation: 17, prison: 14, school: 13, sports: 16, cemetery: 12, airfield: 17, walled: 26, alpine: 21, yule: 18, dam: 18, funfair: 27, launch: 28, mall: 14 };
 /** On a slope a building stands on its highest corner, which lifts it by a part of its width. */
@@ -172,6 +177,8 @@ export const AHEAD = 1700;
 export class World {
   /** What the player can see. Nothing comes or goes in there. */
   readonly lens: Lens;
+  /** Everybody who looks at the city. Only a shared one has others than the lens above. */
+  looking: readonly Lens[];
   readonly land: Land;
   readonly plan: Plan;
   readonly cutter: Cutter;
@@ -191,9 +198,8 @@ export class World {
   private readonly queue: number[] = [];
   /** Where the traffic light for each arm of a junction stands. */
   private readonly lamps = new Map<number, { chunk: Chunk; item: number }>();
-  private lastX = NaN;
-  private lastZ = NaN;
-  private lastRadius = 0;
+  /** The places that the city was last built around, and how far. */
+  private around: readonly (readonly [x: number, z: number, radius: number])[] = [];
   /** The dam whose water `land.pool` is: the one closest by, of those the city has been built around. */
   dam: Dam | null = null;
   /** The amusement park, the launch site and the large shopping centre closest by, of those the city has been built around. */
@@ -216,6 +222,7 @@ export class World {
     this.land = new Land(this.plan);
     this.cutter = new Cutter(this.plan, this.land);
     this.lens = new Lens(this.land);
+    this.looking = [this.lens];
     stage.begin(this.land);
   }
 
@@ -253,7 +260,7 @@ export class World {
 
   /** Everything that was taken from the city, the chunks visited longest ago first. */
   *missing(): Generator<Taken> {
-    for (const [key, bits] of this.taken) yield [Math.floor(key / SPAN) - OFFSET, (key % SPAN) - OFFSET, bits];
+    for (const [key, bits] of this.taken) yield [...placeOf(key), bits];
   }
 
   /** Chunks that somebody has cut already and that are going to be loaded. */
@@ -267,7 +274,9 @@ export class World {
   }
 
   /** Told about everything that is gone from a chunk for good, while it is still where it was. */
-  onForfeit: ((loan: Loan, o: Obj) => void) | null = null;
+  onForfeit: ((loan: Loan, o: Obj | null, runs: boolean) => void) | null = null;
+  /** Told when something is only away for a while, and when it stands there again. */
+  onLend: ((loan: Loan, away: boolean) => void) | null = null;
 
   /** Where the power is out, for `t` more seconds. */
   readonly dark = { x: 0, z: 0, r: 0, t: 0 };
@@ -313,15 +322,15 @@ export class World {
     this.solids.add(q);
   }
 
-  /** Takes an object out of its chunk. The chunk remembers that it is gone. */
-  detach(o: Obj): void {
+  /** Takes an object out of its chunk. The chunk remembers that it is gone. `runs`: somebody who has just got up and left. */
+  detach(o: Obj, runs = false): void {
     if (o.base) o.base = o.base.top = null;
     this.solids.remove(o);
     this.easing.delete(o);
     if (o.chunk) {
-      const loan = this.lend(o);
+      const loan = this.pull(o);
       this.forfeit(loan);
-      this.onForfeit?.(loan, o);
+      this.onForfeit?.(loan, o, runs);
       if (SEATS.has(o.arch.key)) this.unseat(o.x, o.z);
       if (o.arch === ARCH.trammast) this.wires.lost(o.x, o.z);
       else if (o.arch === ARCH.tramwire) this.wires.version++;
@@ -336,6 +345,25 @@ export class World {
 
   /** Takes something out of its chunk that will be back: it stands there again when the chunk is loaded the next time. */
   lend(o: Obj): Loan {
+    const loan = this.pull(o);
+    this.onLend?.(loan, true);
+    return loan;
+  }
+
+  /** What was lent has been lost out there. */
+  keepOut(loan: Loan): void {
+    this.forfeit(loan);
+    this.onForfeit?.(loan, null, false);
+  }
+
+  /** Something that was thought to be gone is there again. True when there is nothing left to do. */
+  giveBack(loan: Loan): boolean {
+    const bits = this.taken.get(loan.key);
+    if (bits) bits[loan.index >> 3]! &= ~(1 << (loan.index & 7));
+    return this.restore(loan);
+  }
+
+  private pull(o: Obj): Loan {
     const c = o.chunk!;
     const loan = { key: c.key, index: o.index, of: c.objs.length };
     this.solids.remove(o);
@@ -377,6 +405,7 @@ export class World {
     const o = this.stand(c, it, loan.index);
     c.objs[loan.index] = o;
     if (o && it.roam === undefined) this.solids.add(o);
+    this.onLend?.(loan, false);
     return true;
   }
 
@@ -424,18 +453,20 @@ export class World {
 
   /** Is this place out of the picture, with some room to spare? Only there may things come and go. */
   hidden(x: number, z: number, reach: number, height: number): boolean {
-    return !this.lens.sees(x, z, reach, height, this.lens.margin);
+    for (const l of this.looking) if (l.sees(x, z, reach, height, l.margin)) return false;
+    return true;
   }
 
   /** Is this place in the picture, and not only just? */
   shown(x: number, z: number): boolean {
-    return this.lens.sees(x, z, -1, 0);
+    return this.looking.some((l) => l.sees(x, z, -1, 0));
   }
 
   /** Can any part of a chunk be seen, or soon? Towers show long before the ground they stand on. */
   private inView(cx: number, cz: number, margin: number): boolean {
     const top = this.cutter.tallest(cx, cz, SKYLINE) + (this.land.level(cx, cz) ? 0 : RAISED);
-    return this.lens.seesBox(cx * CH, cz * CH, (cx + 1) * CH, (cz + 1) * CH, this.land.low(cx, cz), this.land.high(cx, cz) + top, this.lens.margin + margin);
+    for (const l of this.looking) if (l.seesBox(cx * CH, cz * CH, (cx + 1) * CH, (cz + 1) * CH, this.land.low(cx, cz), this.land.high(cx, cz) + top, l.margin + margin)) return true;
+    return false;
   }
 
   /** Works on the plan and on the blocks further out for some milliseconds, so that streaming never has to wait. */
@@ -453,11 +484,18 @@ export class World {
    * chunks per call, closest first.
    */
   stream(x: number, z: number, radius: number, budget: number): void {
-    if (!(Math.hypot(x - this.lastX, z - this.lastZ) < STRIDE && Math.abs(radius - this.lastRadius) < 4)) {
-      this.lastX = x;
-      this.lastZ = z;
-      this.lastRadius = radius;
-      this.plan_(x, z, radius);
+    this.streamAll([[x, z, radius]], budget);
+  }
+
+  /** The same around several places. */
+  streamAll(places: World['around'], budget: number): void {
+    const same = places.length === this.around.length && places.every(([x, z, radius], k) => {
+      const [ax, az, by] = this.around[k]!;
+      return Math.hypot(x - ax, z - az) < STRIDE && Math.abs(radius - by) < 4;
+    });
+    if (!same) {
+      this.around = places;
+      this.plan_();
     }
     while (budget > 0 && this.queue.length > 0) {
       const kz = this.queue.pop()!;
@@ -478,30 +516,40 @@ export class World {
     return Math.hypot(dx, dz);
   }
 
-  private plan_(x: number, z: number, radius: number): void {
+  private plan_(): void {
     for (const c of this.chunks.values()) {
-      if (World.distance(c.cx, c.cz, x, z) > radius + CH * 1.3 && !this.inView(c.cx, c.cz, 40)) this.unload(c);
+      if (this.around.every(([x, z, radius]) => World.distance(c.cx, c.cz, x, z) > radius + CH * 1.3) && !this.inView(c.cx, c.cz, 40)) this.unload(c);
     }
+    const wanted: [number, number, number][] = [];
+    const known = new Set<number>();
+    for (const p of this.around) this.want(...p, wanted, known);
+    wanted.sort((a, b) => b[0] - a[0]);
+    this.queue.length = 0;
+    for (const w of wanted) this.queue.push(w[1], w[2]);
+  }
+
+  /** Which chunks are missing around a place? */
+  private want(x: number, z: number, radius: number, wanted: [number, number, number][], known: Set<number>): void {
     // Towers can be seen from further away than the ground below them, and valleys from further away than plains.
-    const n = Math.ceil(Math.max(radius, this.lens.open ? this.lens.range : 0) / CH) + 2;
+    const far = Math.max(0, ...this.looking.map((l) => (l.open ? l.range : 0)));
+    const n = Math.ceil(Math.max(radius, far) / CH) + 2;
     const cx = Math.floor(x / CH);
     const cz = Math.floor(z / CH);
     // Back at a place whose streets never went away, while another of its kind was closer.
     this.fair = this.land.fairsAt(cx, cz)[0] ?? this.fair;
     this.pad = this.land.padsAt(cx, cz)[0] ?? this.pad;
     this.mall = this.land.mallsAt(cx, cz)[0] ?? this.mall;
-    const wanted: [number, number, number][] = [];
     const want = radius + CH * 0.8;
     for (let i = cx - n; i <= cx + n; i++) {
       for (let j = cz - n; j <= cz + n; j++) {
-        if (this.chunks.has(chunkKey(i, j))) continue;
+        const key = chunkKey(i, j);
+        if (this.chunks.has(key) || known.has(key)) continue;
         const d = World.distance(i, j, x, z);
-        if (d < want || this.inView(i, j, 24)) wanted.push([d, i, j]);
+        if (d >= want && !this.inView(i, j, 24)) continue;
+        known.add(key);
+        wanted.push([d, i, j]);
       }
     }
-    wanted.sort((a, b) => b[0] - a[0]);
-    this.queue.length = 0;
-    for (const w of wanted) this.queue.push(w[1], w[2]);
   }
 
   private load(cx: number, cz: number): void {
@@ -544,8 +592,8 @@ export class World {
 
   /** Is the first of them closer to the hole than the other one? */
   private nearer(a: { x: number; z: number }, b: { x: number; z: number }): boolean {
-    const { lastX, lastZ } = this;
-    return Math.hypot(a.x - lastX, a.z - lastZ) < Math.hypot(b.x - lastX, b.z - lastZ);
+    const [x, z] = this.around[0]!;
+    return Math.hypot(a.x - x, a.z - z) < Math.hypot(b.x - x, b.z - z);
   }
 
   /** Looks after the water of a dam, before anything is put down there. */

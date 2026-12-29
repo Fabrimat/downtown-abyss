@@ -13,6 +13,7 @@
  */
 import { clamp, damp } from '../core/math';
 import type { Rng } from '../core/rng';
+import { emptiest, forAll, nearest } from './around';
 import { ARCH, BIRDS, FLAT, type ArchKey } from './archetypes';
 import { OFFING, wetAt, type Wet } from './plan/afloat';
 import { CH, WATER } from './terrain';
@@ -57,6 +58,9 @@ const KINDS: Readonly<Record<Name, Kind>> = {
   whale: { key: 'whale', habit: 'dive', pace: 2, turn: 0.16, depth: 7.4, riders: [0, 0], tints: [0xffffff] },
   tender: { key: 'tender', habit: 'hunt', pace: 6.5, turn: 0.9, depth: 1.3, riders: [3, 3], tints: [0xf2a03a] },
 };
+
+/** What kind of boat is this? The car ferries go by a timetable of their own, and look like the other ones from here. */
+export const sortOf = (key: ArchKey): Kind => Object.values(KINDS).find((k) => k.key === key) ?? KINDS.ferry;
 
 type Mix = readonly (readonly [Name, number])[];
 
@@ -140,6 +144,8 @@ export interface WaterEnv {
   z: number;
   r: number;
   range: number;
+  /** Every hole in the city, when there are several. */
+  readonly all?: readonly WaterEnv[] | undefined;
 }
 
 export class Boats {
@@ -184,16 +190,18 @@ export class Boats {
     }
     for (const b of this.list) {
       if (!b.active) continue;
-      this.sail(b, dt, env);
+      this.sail(b, dt, nearest(env, b.obj.x, b.obj.z));
       const o = b.obj;
-      const dx = o.x - env.x;
-      const dz = o.z - env.z;
-      const far = Math.hypot(dx, dz);
-      const leaving = dx * Math.sin(b.yaw) + dz * Math.cos(b.yaw) > 0;
+      const far = forAll(env, (e) => {
+        const dx = o.x - e.x;
+        const dz = o.z - e.z;
+        const leaving = dx * Math.sin(b.yaw) + dz * Math.cos(b.yaw) > 0;
+        return Math.hypot(dx, dz) > (leaving ? e.range * 0.95 + 8 : e.range * 1.2 + 16);
+      });
       const lost = b.idle > PATIENCE * 3;
       // Nobody sees an animal that is stuck in a pit below the surface.
       const sunk = b.idle > PATIENCE && o.y < -1;
-      if ((far > (leaving ? env.range * 0.95 + 8 : env.range * 1.2 + 16) || lost || sunk) && (sunk || this.world.hidden(o.x, o.z, b.r, o.arch.h))) {
+      if ((far || lost || sunk) && (sunk || this.world.hidden(o.x, o.z, b.r, o.arch.h))) {
         this.world.destroy(o);
         b.active = false;
       } else if (b.kind.habit !== 'hunt') alive++;
@@ -201,13 +209,14 @@ export class Boats {
     this.again -= dt;
     if (this.again > 0) return;
     this.again = 0.08;
-    for (let tries = 0; tries < 3 && alive < this.target; tries++) if (this.spawn(env, 0.6)) alive++;
+    const at = alive < this.target ? emptiest(env, this.list) : env;
+    for (let tries = 0; tries < 3 && alive < this.target; tries++) if (this.spawn(at, 0.6)) alive++;
   }
 
   /** Boats that are out already when a run begins. */
   prefill(env: WaterEnv): void {
     this.survey(env);
-    for (let k = 0; k < this.target * 6 && this.active < this.target; k++) this.spawn(env, 0.15);
+    for (let k = 0; k < this.target * 6 && this.active < this.target; k++) this.spawn(emptiest(env, this.list), 0.15);
   }
 
   release(b: Boat): void {

@@ -1,15 +1,15 @@
 /**
  * Decides what is gone from a shared city. It knows the seed, the clock, where every hole is and what
- * was taken, and asks the plan whether a bite can be. Everything that moves by itself is not its
- * business: each page has its own cars and people. No sockets in here, see scripts/session.ts.
+ * was taken, and asks the plan whether a bite can be. Everything that moves by itself is in its
+ * streets, see street.ts. No sockets in here, see scripts/session.ts.
  */
 import { packTaken, type Taken } from '../sim/frozen';
-import { Game } from '../sim/game';
 import type { Tile } from '../sim/plan/chunk';
 import type { Season } from '../sim/seasons';
 import { CH } from '../sim/terrain';
-import { World, chunkKey } from '../sim/world';
-import { MOST_PLAYERS, PROTOCOL, kindOf, packPassed, packRefused, unpackReport, type Bite, type News, type Spot } from './protocol';
+import { chunkKey, type Obj } from '../sim/world';
+import { Fate, MOST_BITES, MOST_PLAYERS, PROTOCOL, STREETS, kindOf, nameOf, packPassed, packRefused, unpackReport, type Bite, type News, type Spot } from './protocol';
+import { STEP, Street } from './street';
 
 /** Chunks of which the plan stays in memory. */
 const KNOWN = 200;
@@ -24,6 +24,10 @@ const SLACK = 16;
 const FAR = 1200;
 /** A gulp takes what is a little too large. */
 const GULPED = 1.3;
+/** Steps of the streets at once, when the last ones took too long, and seconds that are left out after more than that. */
+const MOST_STEPS = 4;
+const LOST = 0.5;
+const NOBODY: Spot = { x: 0, z: 0, r: 0, vx: 0, vz: 0 };
 
 interface Player {
   spot: Spot;
@@ -40,7 +44,7 @@ export interface Answer {
 
 export class Referee {
   readonly players = new Map<number, Player>();
-  private readonly world: World;
+  readonly street: Street;
   private readonly taken = new Map<number, { cx: number; cz: number; bits: Uint8Array }>();
   private readonly tiles = new Map<number, Tile>();
   private readonly x: number;
@@ -57,12 +61,14 @@ export class Referee {
     private readonly christmas = false,
   ) {
     // Where a run in this city begins, and what is left out there.
-    const first = new Game({ seed, season, christmas });
-    this.x = first.hole.x;
-    this.z = first.hole.z;
-    this.world = new World(seed, undefined, first.plan);
-    for (const [cx, cz, bits] of first.world.missing()) this.taken.set(chunkKey(cx, cz), { cx, cz, bits: bits.slice() });
-    this.began = now();
+    this.street = new Street(seed, season, christmas, now);
+    const { hole } = this.street.game;
+    this.x = hole.x;
+    this.z = hole.z;
+    for (const [cx, cz, bits] of this.street.missing()) this.taken.set(chunkKey(cx, cz), { cx, cz, bits: bits.slice() });
+    // Never at the very start: only a run of its own begins with a breakfast.
+    this.street.game.time = 1;
+    this.began = now() - 1;
   }
 
   /** How many things are gone. */
@@ -74,6 +80,11 @@ export class Referee {
 
   private list(): Taken[] {
     return [...this.taken.values()].slice(-TOLD).map(({ cx, cz, bits }) => [cx, cz, bits]);
+  }
+
+  /** Seconds, the same for all. */
+  private get time(): number {
+    return this.now() - this.began;
   }
 
   /** The same text as `Company.gone`, to compare the two. */
@@ -88,14 +99,38 @@ export class Referee {
     // One beside the other.
     const x = this.x + (id - 1) * 4;
     const others = [...this.players.keys()];
-    this.players.set(id, { spot: { x, z: this.z, r: 0, vx: 0, vz: 0 }, eaten: 0, refused: 0 });
-    // Never at the very start: only a run of its own begins with a breakfast.
-    const time = 1 + this.now() - this.began;
-    return { t: 'welcome', protocol: PROTOCOL, world: this.version, id, seed: this.seed, x, z: this.z, time, season: this.season, christmas: this.christmas, taken: packTaken(this.list()), others };
+    const spot = { x, z: this.z, r: 0, vx: 0, vz: 0 };
+    this.players.set(id, { spot, eaten: 0, refused: 0 });
+    this.street.sit(id, spot);
+    return { t: 'welcome', protocol: PROTOCOL, world: this.version, id, seed: this.seed, x, z: this.z, time: this.time, season: this.season, christmas: this.christmas, taken: packTaken(this.list()), lent: [...this.street.lent.values()], others };
   }
 
   leave(id: number): void {
     this.players.delete(id);
+    this.street.leave(id);
+  }
+
+  /** Lets the streets go on until now. */
+  step(): void {
+    const { game } = this.street;
+    for (let n = 0; n < MOST_STEPS && game.time + STEP <= this.time; n++) this.street.step();
+    if (this.time - game.time > LOST) game.time = this.time;
+  }
+
+  /** What the streets have to say to each player, the packed messages in the order in which they are sent. */
+  tell(): Map<number, Uint8Array<ArrayBuffer>[]> {
+    const { street } = this;
+    const bites = street.changes();
+    for (const b of bites) if (b.fate === Fate.Gone) this.mark(b);
+    const all: Uint8Array<ArrayBuffer>[] = [];
+    for (let k = 0; k < bites.length; k += MOST_BITES) all.push(packPassed(STREETS, { spot: NOBODY, bites: bites.slice(k, k + MOST_BITES) }));
+    street.scan();
+    const out = new Map<number, Uint8Array<ArrayBuffer>[]>();
+    for (const id of this.players.keys()) {
+      const m = street.tell(id);
+      out.set(id, m ? [...all, m] : all);
+    }
+    return out;
   }
 
   /** Null when it is not a report, or from nobody. */
@@ -107,12 +142,22 @@ export class Referee {
     const good: Bite[] = [];
     const bad: Bite[] = [];
     for (const b of report.bites) (this.take(b, report.spot) ? good : bad).push(b);
-    for (const b of good) if (b.fell) player.eaten++;
+    for (const b of good) {
+      if (b.fate === Fate.Fell) player.eaten++;
+      this.street.take(b);
+    }
+    this.street.look(id, report);
+    const { spot } = report;
+    const caught = this.street.caught(id, report.caught, (o) => fits(o, spot));
+    player.eaten += caught;
+    player.refused += report.caught.length - caught;
     player.refused += bad.length;
     return { others: packPassed(id, { spot: report.spot, bites: good }), back: bad.length > 0 ? packRefused(bad) : null };
   }
 
   private take(b: Bite, spot: Spot): boolean {
+    // Only the streets lend something, and what is on its way to a ferry cannot be eaten here.
+    if (b.fate > Fate.Fell || this.street.lent.has(nameOf(b))) return false;
     // Before anything is worked out: no page has things so far from its hole.
     if (Math.hypot((b.cx + 0.5) * CH - spot.x, (b.cz + 0.5) * CH - spot.z) > FAR + spot.r * REACH) return false;
     const { items } = this.tile(b.cx, b.cz);
@@ -120,12 +165,17 @@ export class Referee {
     const it = items[b.index];
     // What the season adds is not in the plan: that it is close has to do.
     if (it && kindOf(it.arch.key) !== b.kind) return false;
-    if (b.fell) {
+    if (b.fate === Fate.Fell) {
       const [x, z] = it ? [it.x, it.z] : [(b.cx + 0.5) * CH, (b.cz + 0.5) * CH];
       const wide = it ? Math.hypot(it.arch.w * it.sx, it.arch.d * it.sz) / 2 + (it.roam ?? 0) : CH;
       if (Math.hypot(x - spot.x, z - spot.z) > spot.r * REACH + wide + SLACK) return false;
       if (it && it.arch.need * Math.max(it.sx, it.sz) > spot.r * GULPED) return false;
     }
+    return this.mark(b);
+  }
+
+  /** From now on it is gone. False when it was before. */
+  private mark(b: Bite): boolean {
     const at = chunkKey(b.cx, b.cz);
     let t = this.taken.get(at);
     if (!t) this.taken.set(at, (t = { cx: b.cx, cz: b.cz, bits: new Uint8Array((b.of + 7) >> 3) }));
@@ -140,7 +190,7 @@ export class Referee {
     const at = chunkKey(cx, cz);
     let t = this.tiles.get(at);
     if (t) return t;
-    t = this.world.cutter.cut(cx, cz);
+    t = this.street.game.world.cutter.cut(cx, cz);
     this.tiles.set(at, t);
     if (this.tiles.size > KNOWN) {
       const [oldest] = this.tiles.keys();
@@ -148,4 +198,9 @@ export class Referee {
     }
     return t;
   }
+}
+
+/** Can somebody who is there have this? What it was on their page is a little older than what it is here. */
+function fits(o: Obj, spot: Spot): boolean {
+  return Math.hypot(o.x - spot.x, o.z - spot.z) <= spot.r * REACH + o.reach + SLACK && o.need <= spot.r * GULPED;
 }

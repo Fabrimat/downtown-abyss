@@ -17,6 +17,7 @@ import type { Area } from './plan/face';
 import type { Node } from './plan/net';
 import { Plan } from './plan/plan';
 import { corner } from './plan/streets';
+import { shares, type Eye } from './around';
 import { cradle } from './cradle';
 import { Larder } from './larder';
 import type { Lens } from './lens';
@@ -196,6 +197,17 @@ export const NO_HOOKS: GameHooks = {
   over: noop,
 };
 
+/** Everything that moves by itself in a city that a session looks after: shown here, and driven elsewhere. */
+export interface Cast {
+  /** Puts everybody where they are now. */
+  update(dt: number): void;
+  /** All of them go past the hole: `takes` says whether it got one. Those on rails only drop in with their middle. */
+  offer(takes: (o: Obj, vx: number, vz: number, rail: boolean) => boolean): void;
+}
+
+/** Far away from everything, for what falls over in a city without a hole of its own. */
+const NOWHERE = { x: 1e7, z: 1e7, r: 0.01, vx: 0, vz: 0 };
+
 export interface GameOptions {
   seed: number;
   stage?: Stage;
@@ -220,6 +232,8 @@ export interface GameOptions {
   christmas?: boolean;
   /** A city that others are in already: what they have taken from it, and its time. No cards there, because nobody can stop it. */
   joined?: { taken: Iterable<Taken>; time: number; season: Season; christmas: boolean };
+  /** How many times the usual number of cars and people there is room for. A session looks after several players. */
+  room?: number;
   /** A run that was put away. It decides about everything above, apart from the density. */
   from?: Frozen;
 }
@@ -277,6 +291,18 @@ export interface Beacon {
   z: number;
   follow: Obj | null;
   time: number;
+}
+
+/** What everything that moves is told about a hole in each step. */
+interface Env {
+  x: number;
+  z: number;
+  r: number;
+  time: number;
+  range: number;
+  tick: number;
+  railClosed(node: Node): boolean;
+  all?: readonly Env[] | undefined;
 }
 
 export class Game {
@@ -401,6 +427,9 @@ export class Game {
   /** Year position at the start; see seasons.ts. */
   private startYear: number;
   private menuIndex = 0;
+  /** In a shared city: who drives and walks there. Then nobody of our own does. */
+  cast: Cast | null = null;
+  private readonly guest: boolean;
   private attentionStep = 0;
   private eventWait = 38;
   private lastEvent = -1;
@@ -418,7 +447,9 @@ export class Game {
     this.seed = opts.seed;
     this.mode = opts.mode ?? 'hungry';
     this.rules = RULES[this.mode];
+    this.guest = !!opts.joined;
     this.cards = !opts.joined && (opts.cards ?? true);
+    const room = opts.room ?? 1;
     this.hooks = opts.hooks ?? NO_HOOKS;
     this.density = opts.density ?? 1;
     this.rng = new Rng(hash(opts.seed, 99));
@@ -438,14 +469,14 @@ export class Game {
     this.bodies.onSplash = (x, z, r) => this.hooks.splash(x, z, r);
     this.bodies.onBubbles = (x, z, r) => this.hooks.bubbles(x, z, r);
     this.flotsam = new Flotsam(this.world, this.bodies);
-    this.traffic = new Traffic(this.world, rng);
-    this.cycles = new Cycles(this.world, this.traffic, new Rng(hash(opts.seed, 94)));
+    this.traffic = new Traffic(this.world, rng, 90 * room);
+    this.cycles = new Cycles(this.world, this.traffic, new Rng(hash(opts.seed, 94)), 30 * room);
     this.trains = new Trains(this.world, rng);
     // Luck of their own, so that a city without them stays as it was.
     this.trams = new Trams(this.world, new Rng(hash(opts.seed, 93)));
-    this.people = new People(this.world, rng);
+    this.people = new People(this.world, rng, 150 * room);
     // The water has luck of its own, so that the streets do not notice it.
-    this.boats = new Boats(this.world, new Rng(hash(opts.seed, 98)));
+    this.boats = new Boats(this.world, new Rng(hash(opts.seed, 98)), 30 * room);
     this.people.swimming.hulls = this.boats.list;
     this.people.swimming.onSplash = (x, z, r) => this.hooks.splash(x, z, r);
     this.ferries = new CarFerries(this.world, this.boats, this.people, this.traffic);
@@ -723,8 +754,12 @@ export class Game {
   prepare(): void {
     this.surround(Infinity);
     if (this.mass === 0 && this.time === 0) this.breakfast();
+    if (this.guest) return;
     this.population();
-    const env = this.env();
+    this.prefill(this.env());
+  }
+
+  private prefill(env: Env): void {
     this.traffic.prefill(env);
     this.cycles.prefill(env);
     this.people.prefill(env);
@@ -761,9 +796,9 @@ export class Game {
     });
   }
 
-  private readonly envCache = { x: 0, z: 0, r: 0, time: 0, range: 0, tick: 0, railClosed: (node: Node): boolean => this.trains.closed(node) };
+  private readonly envCache: Env = { x: 0, z: 0, r: 0, time: 0, range: 0, tick: 0, railClosed: (node: Node): boolean => this.trains.closed(node) };
 
-  private env(): typeof this.envCache {
+  private env(): Env {
     const e = this.envCache;
     e.x = this.hole.x;
     e.z = this.hole.z;
@@ -776,7 +811,7 @@ export class Game {
   private readonly calmEnv = { ...this.envCache };
 
   /** What people see of the hole. If they are not afraid of it, it has no size to run from. */
-  private crowdEnv(env: typeof this.envCache): typeof this.envCache {
+  private crowdEnv(env: Env): Env {
     if (this.organs.scary) return env;
     return Object.assign(this.calmEnv, env, { r: -3 });
   }
@@ -819,15 +854,16 @@ export class Game {
     return 5.5;
   }
 
-  private population(): void {
+  /** `wide`: how far one sees, and how much of that nobody else looks at. */
+  private population(wide: readonly (readonly [range: number, own: number])[] = [[this.range, 1]]): void {
     // Roughly constant density: the living area grows with the camera.
-    const area = (this.range / 62) ** 2;
+    const of = (by: number, least: number, most: number): number => wide.reduce((n, [range, own]) => n + clamp(by * (range / 62) ** 2, least, most) * own, 0);
     const { night } = this;
-    this.traffic.target = Math.round(clamp(20 * area, 14, 62) * this.density * (1 - 0.35 * night) * (this.rush > 0 ? 1.7 : 1));
+    this.traffic.target = Math.round(of(20, 14, 62) * this.density * (1 - 0.35 * night) * (this.rush > 0 ? 1.7 : 1));
     this.boats.density = this.density * (1 - 0.35 * night);
     this.trams.density = Math.min(1, this.density) * (1 - 0.5 * night);
-    this.cycles.target = Math.round(clamp(9 * area, 7, 26) * this.density * (1 - 0.6 * night) * (1 - 0.75 * this.weather.cold));
-    this.people.target = Math.round(Math.min(clamp(38 * area, 22, 90) * this.density, this.crowd) * (1 - 0.6 * night) * crowdOf(this.weather));
+    this.cycles.target = Math.round(of(9, 7, 26) * this.density * (1 - 0.6 * night) * (1 - 0.75 * this.weather.cold));
+    this.people.target = Math.round(Math.min(of(38, 22, 90) * this.density, this.crowd * wide.length) * (1 - 0.6 * night) * crowdOf(this.weather));
   }
 
   gulp(): void {
@@ -931,17 +967,25 @@ export class Game {
     this.population();
     this.envCache.tick++;
     const env = this.env();
-    this.trains.update(dt, env);
-    this.trams.update(dt, env);
-    this.cycles.update(dt, env);
-    this.meet();
-    this.traffic.update(dt, env);
+    if (this.guest) {
+      this.cast?.update(dt);
+      // Only whoever has jumped off a ride of ours.
+      this.people.target = 0;
+    } else {
+      this.trains.update(dt, env);
+      this.trams.update(dt, env);
+      this.cycles.update(dt, env);
+      this.meet();
+      this.traffic.update(dt, env);
+    }
     this.people.screams = 0;
     this.people.update(dt, this.crowdEnv(env));
-    this.animals.update(dt, this.hole, this.range, !this.organs.hushed);
-    this.ferries.update(dt, env);
-    // To a boat that sees no hole it is as small as this, and there is nothing to steer around.
-    this.boats.update(dt, this.organs.level.glide ? Object.assign(this.calmEnv, env, { r: -1.2 }) : env);
+    if (!this.guest) {
+      this.animals.update(dt, this.hole, this.range, !this.organs.hushed);
+      this.ferries.update(dt, env);
+      // To a boat that sees no hole it is as small as this, and there is nothing to steer around.
+      this.boats.update(dt, this.organs.level.glide ? Object.assign(this.calmEnv, env, { r: -1.2 }) : env);
+    }
     this.birds.update(dt, env);
     // One thing at a time. The helicopter waits for the others, they wait for its lid, and during the big operation they stay away.
     const { heli, lid } = this.crews;
@@ -953,7 +997,7 @@ export class Game {
     const busy = lid.phase !== 'idle';
     const quiet = this.crews.air.final || this.crews.air.truce > 0;
     this.aftermath.update(dt);
-    this.services.update(dt, env, this.attention, quiet);
+    if (!this.guest) this.services.update(dt, env, this.attention, quiet);
     this.field.update(dt, this.hole, this.attention, quiet, busy, this.range);
     this.tender.update(dt, this.hole, this.attention, quiet, busy, snap, env);
     if (this.witnesses.update(dt, this)) this.noticed = watchers(this).length > 0;
@@ -991,6 +1035,111 @@ export class Game {
         if (Math.hypot(o.x - this.hole.x, o.z - this.hole.z) > this.range * 1.3 + 30 && this.world.hidden(o.x, o.z, o.reach, o.arch.h * o.sy)) this.world.destroy(o);
       }
     }
+  }
+
+  /**
+   * A step of a city without a hole of its own, for everybody who is in it: what drives, walks, sails and
+   * grazes there. Nothing is eaten here, see `surrender`.
+   */
+  tend(dt: number, eyes: readonly Eye[]): void {
+    const { world } = this;
+    this.time += dt;
+    this.turnYear();
+    if (eyes.length === 0) return;
+    this.envCache.tick++;
+    const all = this.watch(eyes, 2);
+    const env = all[0]!;
+    this.trains.update(dt, env);
+    this.trams.update(dt, env);
+    this.cycles.update(dt, env);
+    this.meet();
+    this.traffic.update(dt, env);
+    this.people.update(dt, env);
+    this.animals.update(dt, env, env.range);
+    this.ferries.update(dt, env);
+    this.boats.update(dt, env);
+    for (const e of all) this.frighten(e);
+    this.bodies.step(dt, NOWHERE, 1);
+    this.flotsam.update(dt, null);
+    world.ease(dt);
+    world.wires.update(dt);
+    this.sweep += dt;
+    if (this.sweep < 1) return;
+    this.sweep = 0;
+    for (const o of [...world.strays]) if (all.every((e) => Math.hypot(o.x - e.x, o.z - e.z) > e.range * 1.3 + 30) && world.hidden(o.x, o.z, o.reach, o.arch.h * o.sy)) world.destroy(o);
+  }
+
+  /** Somebody new looks at the city. Where nobody else does, its streets are full at once. */
+  welcome(eyes: readonly Eye[], e: Eye): void {
+    const all = this.watch(eyes, Infinity);
+    const at = all[eyes.indexOf(e)]!;
+    if (all.some((o) => o !== at && Math.hypot(o.x - at.x, o.z - at.z) < o.range + at.range)) return;
+    this.prefill({ ...at, all: undefined });
+  }
+
+  /** Builds the city around everybody, and says how full it should be. */
+  private watch(eyes: readonly Eye[], budget: number): Env[] {
+    const { world } = this;
+    world.hour = this.dayPhase;
+    world.night = this.night;
+    world.looking = eyes.map((e) => e.lens);
+    world.streamAll(eyes.map(({ x, z, lens }) => [x, z - lens.near * 0.12, Math.min(lens.range, lens.near)] as const), budget);
+    const { tick, railClosed } = this.envCache;
+    const all: Env[] = [];
+    for (const { x, z, r, lens } of eyes) all.push({ x, z, r, time: this.time, range: lens.range, tick, railClosed, all });
+    const own = shares(all);
+    this.population(all.map((e, k) => [e.range, own[k]!]));
+    return all;
+  }
+
+  /** Whoever sits or stands close to a hole gets up and runs. */
+  private frighten({ x, z, r }: Env): void {
+    const fear = r * 1.5 + 4.5;
+    const alert = 3 + r * 0.6;
+    const span = fear + alert;
+    for (let cx = Math.floor((x - span) / CH); cx <= Math.floor((x + span) / CH); cx++) {
+      for (let cz = Math.floor((z - span) / CH); cz <= Math.floor((z + span) / CH); cz++) {
+        const chunk = this.world.chunkAt((cx + 0.5) * CH, (cz + 0.5) * CH);
+        if (chunk) for (const o of chunk.objs) if (o && o.arch.cat === 'people' && Math.hypot(o.x - x, o.z - z) < fear + alert * hash01(o.look, 61)) this.people.startle(o);
+      }
+    }
+  }
+
+  /** Somebody's hole has got this. Whoever sat in it, or hung on it, is left behind as usual. */
+  surrender(o: Obj): void {
+    if (o.state === State.Gone) return;
+    const { boarding } = this.ferries;
+    const { saddles } = this.traffic;
+    const body = this.bodies.list.find((b) => b.active && b.obj === o);
+    if (body) body.active = false;
+    const drives = o.state === State.Driven;
+    // It is on its way down, so nobody holds on to it.
+    o.state = State.Loose;
+    if (saddles.riders.includes(o)) {
+      const on = o.carrier!;
+      saddles.leave(o);
+      if (!saddles.driven(on)) {
+        this.traffic.unmanned(on);
+        this.cycles.unmanned(on);
+      }
+    } else if (drives) {
+      this.traffic.offer((q) => q === o);
+      for (const c of this.cycles.list) if (c.active && c.obj === o) this.cycles.release(c);
+      for (const w of this.people.list) if (w.active && w.obj === o) this.people.release(w);
+      for (const b of this.boats.list) if (b.active && b.obj === o) this.boats.release(b);
+      for (const s of this.ferries.ships) if (s.obj === o) this.ferries.lose(s);
+      for (const m of [...boarding.movers]) if (m.obj === o) boarding.lose(m);
+      for (const t of this.trains.list) {
+        if (t.loads.includes(o)) this.trains.unload(t, o);
+        const k = t.cars.indexOf(o);
+        if (k >= 0) this.trains.uncouple(t, k);
+      }
+      for (const t of this.trams.list) {
+        const k = t.coaches.findIndex((c) => c.obj === o);
+        if (k >= 0) this.trams.uncouple(t, k);
+      }
+    }
+    this.world.destroy(o);
   }
 
   /** Tells the traffic what else is on the move: the crawler, and large things that slide about. */
@@ -1095,7 +1244,7 @@ export class Game {
           if (!o) continue;
           if (o.arch.cat === 'people') {
             // Everybody runs. When the streets are too full for that, they go down where they stand.
-            if (Math.hypot(o.x - h.x, o.z - h.z) < fear + alert * hash01(o.look, 61) && !(scary && this.people.startle(o)) && this.under(o, rim)) this.take(o, 0, 0);
+            if (Math.hypot(o.x - h.x, o.z - h.z) < fear + alert * hash01(o.look, 61) && !(scary && !this.guest && this.people.startle(o)) && this.under(o, rim)) this.take(o, 0, 0);
             continue;
           }
           if (!canSwallow(o.need, h.r, bite)) continue;
@@ -1115,6 +1264,15 @@ export class Game {
       // Whoever escaped from the rim gets up and runs.
       else if (o.arch.cat === 'people') this.people.startle(o);
     }
+    if (this.guest) {
+      for (const w of this.people.list) if (w.active && this.under(w.obj, rim) && this.take(w.obj, 0, 0)) this.people.release(w);
+      this.cast?.offer((o, vx, vz, rail) => {
+        const over = rail ? Math.hypot(o.x - h.x, o.z - h.z) <= rim + o.reach * 0.45 : this.under(o, rim);
+        return over && (o.arch.cat === 'people' || canSwallow(o.need, h.r, bite)) && this.take(o, vx, vz);
+      });
+      this.graze(bite, rim, crumb);
+      return;
+    }
     // Whoever sits on two wheels can go down without them. The other way round they are thrown off.
     const { saddles } = this.traffic;
     for (let k = saddles.riders.length - 1; k >= 0; k--) {
@@ -1131,11 +1289,7 @@ export class Game {
     this.traffic.offer((o, vx, vz) => canSwallow(o.need, h.r, bite) && this.under(o, rim) && this.take(o, vx, vz));
     const { rover } = this.field;
     if (rover.active && canSwallow(rover.obj!.need, h.r, bite) && this.under(rover.obj!, rim) && this.take(rover.obj!, Math.sin(rover.yaw) * rover.v, Math.cos(rover.yaw) * rover.v)) this.field.release(true);
-    for (const o of this.animals.near) {
-      if (o.state !== State.Still || !canSwallow(o.need, h.r, bite) || !this.under(o, rim)) continue;
-      if (o.need < crumb) this.world.destroy(o);
-      else this.take(o, 0, 0);
-    }
+    this.graze(bite, rim, crumb);
     for (const b of this.boats.list) {
       // On its own chain it has an end of its own.
       if (b === this.tender.boat && this.tender.plug.phase === 'pull') continue;
@@ -1185,6 +1339,15 @@ export class Game {
         this.trams.uncouple(t, k);
         break;
       }
+    }
+  }
+
+  /** Animals and machines on the fields. */
+  private graze(bite: number, rim: number, crumb: number): void {
+    for (const o of this.animals.near) {
+      if (o.state !== State.Still || !canSwallow(o.need, this.hole.r, bite) || !this.under(o, rim)) continue;
+      if (o.need < crumb) this.world.destroy(o);
+      else this.take(o, 0, 0);
     }
   }
 
@@ -1273,7 +1436,7 @@ export class Game {
     this.attention = Math.min(5, this.attention + attentionGain(a.cat, o.need, h.r) * this.traits.notice * (unseen ? UNSEEN : 1));
     if (a === ARCH.lid) this.crews.air.eaten(o);
     if (a === ARCH.stake) this.field.eaten(o);
-    if (a.cat === 'buildings') this.services.collapse(o);
+    if (a.cat === 'buildings' && !this.guest) this.services.collapse(o);
     this.miss(o);
     const dish = DISH[a.key] ?? SPILL[a.key];
     if (dish) this.serve(ARCH[dish], h.x, h.z, h.r);

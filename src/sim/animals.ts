@@ -7,9 +7,20 @@
 import { Rng } from '../core/rng';
 import { wing } from '../core/wings';
 import type { ArchKey } from './archetypes';
+import { nearest, type Around } from './around';
 import { sunk } from './boxes';
 import { lengthOf, onRound, type Round, type Spot } from './rounds';
+import { CH } from './terrain';
 import { State, World, type Obj } from './world';
+
+/** A hole, and all of them when there are several. */
+interface Hole {
+  readonly x: number;
+  readonly z: number;
+  readonly r: number;
+  readonly all?: readonly Herder[] | undefined;
+}
+type Herder = Around<Herder>;
 
 /** Walking and running speed in metres per second. */
 const PACE: Partial<Record<ArchKey, readonly [walk: number, run: number]>> = {
@@ -69,14 +80,17 @@ export class Animals {
   }
 
   /** `shy` is off when the hole frightens nobody. */
-  update(dt: number, hole: { x: number; z: number; r: number }, range: number, shy = true): void {
+  update(dt: number, main: Hole, range: number, shy = true): void {
     this.near.length = 0;
     this.backing.length = 0;
     this.scared = 0;
-    const reach = hole.r * 2.4 + 6;
     for (const chunk of this.world.chunks.values()) {
       const { herd } = chunk;
-      if (herd.length === 0 || World.distance(chunk.cx, chunk.cz, hole.x, hole.z) > range + TETHER) continue;
+      if (herd.length === 0) continue;
+      const by = main.all ? nearest(main.all[0]!, (chunk.cx + 0.5) * CH, (chunk.cz + 0.5) * CH, main.all) : null;
+      const hole = by ?? main;
+      if (World.distance(chunk.cx, chunk.cz, hole.x, hole.z) > (by?.range ?? range) + TETHER) continue;
+      const reach = hole.r * 2.4 + 6;
       let minds = this.minds.get(chunk);
       if (!minds) {
         minds = herd.map((i) => ({ yaw: chunk.data.items[i]!.yaw, tx: 0, tz: 0, wait: this.rng.range(0, 9), going: false, fear: 0, phase: this.rng.range(0, 6), s: 0, v: 0, way: this.rng.chance(0.5) ? 1 : -1 }));

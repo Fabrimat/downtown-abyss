@@ -215,6 +215,8 @@ async function boot(): Promise<void> {
   let goal: Goal | null = null;
   /** The others in a shared city. */
   let company: Company | null = null;
+  /** On the way into a shared city: no run may begin before that. */
+  let joining = false;
 
   const buzz = (pattern: number | number[]): void => {
     if (save.settings.haptics && mode === 'play' && 'vibrate' in navigator) navigator.vibrate(pattern);
@@ -788,7 +790,7 @@ async function boot(): Promise<void> {
 
   /** Begins a run, or goes on with the one that was left. A new one counts the old one as it is. */
   const start = (from: Kept | null = null): void => {
-    if (lost || !upToDate()) return;
+    if (lost || joining || !upToDate()) return;
     // The city goes on without this run, so whoever wants another one joins again.
     if (company?.busy) return void location.reload();
     if (updater.ready) return void updater.apply();
@@ -1341,7 +1343,10 @@ async function boot(): Promise<void> {
         }
       }
       game.update(dt, want.x, want.z);
-      if (mode === 'play') company?.update(dt);
+      if (mode === 'play' && company) {
+        company.aspect = view.camera.aspect;
+        company.update(dt);
+      }
       if (mode === 'play') {
         ledger?.update(dt);
         // The camera takes a few steps back when something large goes on. Slow devices see a little less of it.
@@ -1484,8 +1489,16 @@ async function boot(): Promise<void> {
   attract();
   applySettings();
   if (coop) {
-    const { Company } = await import('./net/company');
-    company = await Company.join(`ws://${location.host}/session`, WORLD);
+    joining = true;
+    try {
+      const { Company } = await import('./net/company');
+      company = await Company.join(`ws://${location.host}/session`, WORLD);
+      joining = false;
+    } catch (e) {
+      // The title stays, and says why nothing begins.
+      console.error(e);
+      document.title = e instanceof Error ? e.message : String(e);
+    }
   }
   if (autoplay || company) start();
   requestAnimationFrame(frame);

@@ -4,6 +4,7 @@
  */
 import { TAU, clamp, damp, turnTo } from '../core/math';
 import { Rng, hash, hash01 } from '../core/rng';
+import { emptiest, forAll, nearest } from './around';
 import { Box, cover, sunk } from './boxes';
 import { ARCH, type ArchKey, type Archetype } from './archetypes';
 import { AID, Act, FALL, FREE, HOLD, JOB, RISE, TRIP, ageOf, cast, dropOf, helps, slow, AIDS, ROLES } from './folk';
@@ -169,6 +170,8 @@ export interface PeopleEnv {
   /** Number of this step. */
   tick: number;
   railClosed(node: Node): boolean;
+  /** Every hole in the city, when there are several. */
+  readonly all?: readonly PeopleEnv[] | undefined;
 }
 
 /** Pace of people on a pedestrian crossing. */
@@ -231,6 +234,8 @@ function backwards(t: Box, o: Obj): number {
 
 export class People {
   readonly list: Walker[] = [];
+  /** Those who walk through a shared city. They are only shown here. */
+  readonly visitors: { readonly n: number; readonly active: boolean; readonly obj: Obj }[] = [];
   target = 40;
   /** Set when somebody starts running, for the sound of it. */
   screams = 0;
@@ -942,7 +947,7 @@ export class People {
     // Whoever has nowhere else to go is in the picture already, so there is room for one more.
     if (!w && must) this.list.push((w = new Walker()));
     if (!w) return null;
-    this.world.detach(o);
+    this.world.detach(o, true);
     o.state = State.Driven;
     this.start(w, o);
     w.seat = this.world.solids.hit(o.x, o.z, BODY);
@@ -996,7 +1001,7 @@ export class People {
   }
 
   prefill(env: PeopleEnv): void {
-    for (let k = 0; k < this.target * 5 && this.count < this.target; k++) this.spawn(env, 0.08);
+    for (let k = 0; k < this.target * 5 && this.count < this.target; k++) this.spawn(emptiest(env, this.list), 0.08);
   }
 
   update(dt: number, env: PeopleEnv): void {
@@ -1009,15 +1014,17 @@ export class People {
     for (const w of this.list) {
       if (!w.active) continue;
       const o = w.obj;
-      const dx = o.x - env.x;
-      const dz = o.z - env.z;
+      const by = nearest(env, o.x, o.z);
+      const dx = o.x - by.x;
+      const dz = o.z - by.z;
       const d = Math.hypot(dx, dz);
-      if (d > env.range * 1.15 + 8 && !(w.car && w.mode === 'busy') && this.world.hidden(o.x, o.z, 0.5, 2)) {
+      if (forAll(env, (e) => Math.hypot(o.x - e.x, o.z - e.z) > e.range * 1.15 + 8) && !(w.car && w.mode === 'busy') && this.world.hidden(o.x, o.z, 0.5, 2)) {
         this.release(w);
         this.world.destroy(o);
         continue;
       }
-      this.step(w, dt, env, dx, dz, d);
+      this.r = by.r;
+      this.step(w, dt, by, dx, dz, d);
       if (!w.active) continue;
       if (w.base === 0 && !w.deck && !w.under && !GOING.has(w.mode) && w.mode !== 'queue') this.flinch(w, dt);
       alive++;
@@ -1026,7 +1033,8 @@ export class People {
       else if (w.mode === 'walk' && w.base === 0 && !w.over && !w.dash) this.part(w, dt);
     }
     this.jostle(dt);
-    for (let tries = 0; tries < 5 && alive < this.target; tries++) if (this.spawn(env, 0.7)) alive++;
+    const at = alive < this.target ? emptiest(env, this.list) : env;
+    for (let tries = 0; tries < 5 && alive < this.target; tries++) if (this.spawn(at, 0.7)) alive++;
     this.alive = alive;
   }
 

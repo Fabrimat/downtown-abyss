@@ -19,6 +19,7 @@
  */
 import { clamp } from '../core/math';
 import type { Rng } from '../core/rng';
+import { emptiest, forAll, nearest } from './around';
 import { ARCH, type ArchKey } from './archetypes';
 import { Box, cover, depth, sunk } from './boxes';
 import { aboard, cast, paint, topOf } from './fleet';
@@ -384,6 +385,8 @@ export interface TrafficEnv {
   /** Number of this step. */
   tick: number;
   railClosed(node: Node): boolean;
+  /** Every hole in the city, when there are several. */
+  readonly all?: readonly TrafficEnv[] | undefined;
 }
 
 /** Share of those on two wheels who have somebody behind them. */
@@ -489,13 +492,16 @@ export class Traffic {
     this.visits.update(env, this.target);
     for (const c of this.cars) {
       if (!c.active) continue;
-      this.drive(c, dt, env);
+      this.drive(c, dt, nearest(env, c.obj.x, c.obj.z));
       if (c.tow && dt > 0) this.haul(c.tow, dt);
       const o = c.obj;
-      const far = Math.hypot(o.x - env.x, o.z - env.z);
       // On its way out and out of sight: somebody else can have the place.
-      const leaving = !c.hunter && !c.duty && c.turn < 0 && c.dwell < 0 && (o.x - env.x) * Math.sin(c.yaw) + (o.z - env.z) * Math.cos(c.yaw) > 0;
-      if (far > (leaving ? env.range * 0.9 + 6 : env.range * 1.18 + 12) && this.world.hidden(o.x, o.z, o.reach, o.arch.h) && (!c.tow || this.world.hidden(c.tow.obj.x, c.tow.obj.z, c.tow.obj.reach, c.tow.obj.arch.h))) {
+      const free = !c.hunter && !c.duty && c.turn < 0 && c.dwell < 0;
+      const far = forAll(env, (e) => {
+        const leaving = free && (o.x - e.x) * Math.sin(c.yaw) + (o.z - e.z) * Math.cos(c.yaw) > 0;
+        return Math.hypot(o.x - e.x, o.z - e.z) > (leaving ? e.range * 0.9 + 6 : e.range * 1.18 + 12);
+      });
+      if (far && this.world.hidden(o.x, o.z, o.reach, o.arch.h) && (!c.tow || this.world.hidden(c.tow.obj.x, c.tow.obj.z, c.tow.obj.reach, c.tow.obj.arch.h))) {
         this.saddles.vanish(o);
         this.world.destroy(o);
         if (c.tow) this.world.destroy(c.tow.obj);
@@ -504,7 +510,9 @@ export class Traffic {
       } else if (!c.hunter) alive++;
     }
     this.collide();
-    for (let tries = 0; tries < 8 && alive < this.target; tries++) if (this.spawn(env, 0.7)) alive++;
+    if (alive >= this.target) return;
+    const at = emptiest(env, this.cars);
+    for (let tries = 0; tries < 8 && alive < this.target; tries++) if (this.spawn(at, 0.7)) alive++;
   }
 
   private note(o: Obj, from: Guest | null = null): void {
@@ -528,7 +536,7 @@ export class Traffic {
 
   /** Fills the streets at the start of a run. */
   prefill(env: TrafficEnv): void {
-    for (let k = 0; k < this.target * 4 && this.count < this.target; k++) this.spawn(env, 0.12);
+    for (let k = 0; k < this.target * 4 && this.count < this.target; k++) this.spawn(emptiest(env, this.cars), 0.12);
   }
 
   /** It is no longer driven. Whoever sat on it, in the open, comes off with the speed it had, or the one given. */

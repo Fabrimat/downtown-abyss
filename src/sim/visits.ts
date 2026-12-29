@@ -8,6 +8,7 @@
  * it, and is free again as soon as the visit is over, for whatever reason.
  */
 import { Rng, hash } from '../core/rng';
+import { nearest } from './around';
 import { Box, depth } from './boxes';
 import type { People, Walker } from './people';
 import { atEnd, type Drive } from './plan/drives';
@@ -462,7 +463,7 @@ export class Visits {
 
   /** Is something in the way there that does not move away by itself: things, holes, and those who stand in a yard? */
   blocked(b: Box, c: Car): boolean {
-    if (this.sinks(b, this.env)) return true;
+    if (this.sinks(b, nearest(this.env, b.x, b.z))) return true;
     for (const o of this.list) if (o.car !== c && o.phase === 'stay' && o.car.active && depth(b, o.car.box) > 0) return true;
     return this.walled(b);
   }
@@ -580,6 +581,7 @@ export class Visits {
   }
 
   private near(x: number, z: number, by: number, env: TrafficEnv): boolean {
-    return Math.hypot(x - env.x, z - env.z) < env.r + by;
+    const e = nearest(env, x, z);
+    return Math.hypot(x - e.x, z - e.z) < e.r + by;
   }
 }
