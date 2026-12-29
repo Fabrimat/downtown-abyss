@@ -319,7 +319,6 @@ test('a lost connection keeps its place for a while', () => {
 test('signs arrive, but not too many, and nonsense breaks the line', () => {
   const { table, a, b } = two();
   const signs = (): number => table.said.get(a)!.filter((n) => n.t === 'sign').length;
-  table.time += 2;
   table.say(b, { t: 'sign', sign: 1 });
   table.say(b, { t: 'sign', sign: 2 });
   expect(signs()).toBe(1);

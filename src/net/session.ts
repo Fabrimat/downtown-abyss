@@ -12,7 +12,7 @@ import { STEP } from './street';
 /** Seconds until a hole that has closed opens again, and for which the place of a lost connection is kept: in the city, and before it has begun. */
 export const REOPEN = 15;
 export const HOLD = 120;
-const HOLD_BEFORE = 600;
+const HOLD_BEFORE = 300;
 /** Seconds after which a city without any sign of life ends, and the longest that one can last. */
 const IDLE = 900;
 const LONGEST = 6 * 3600;
@@ -111,7 +111,7 @@ export class Session {
     } else {
       id = this.referee.join(Math.min(this.places, MOST_PLAYERS));
       if (!id) return this.refuse(line, 'full');
-      this.members.set(id, { token: token(), line, lost: 0, score: 0, told: 0, toldAt: 0, signed: 0, opens: 0 });
+      this.members.set(id, { token: token(), line, lost: 0, score: 0, told: 0, toldAt: 0, signed: -Infinity, opens: 0 });
     }
     this.heard = this.now();
     this.lines.set(line, { id, left: BURST, at: this.now() });
