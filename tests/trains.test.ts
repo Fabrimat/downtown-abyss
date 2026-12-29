@@ -8,10 +8,10 @@ import { ARCH } from '../src/sim/archetypes';
 import type { Halt } from '../src/sim/halts';
 import type { People, Walker } from '../src/sim/people';
 import type { Line, Node } from '../src/sim/plan/net';
-import { crossing, ways } from '../src/sim/plan/rails';
+import { CURVE, crossing, onward, ways, zone } from '../src/sim/plan/rails';
 import { along } from '../src/sim/plan/shape';
 import { RAMP, aside, furnish, reach, semaphores } from '../src/sim/plan/yards';
-import { MAKES, Train, Trains, type Make } from '../src/sim/trains';
+import { MAKES, Train, Trains, type Make, type RailEnv } from '../src/sim/trains';
 import { World, type Obj } from '../src/sim/world';
 import { empty, live } from './places';
 
@@ -28,13 +28,26 @@ interface Inside {
   timer: number;
   sent: number;
   put(t: Train, make: Make, line: Line, dir: number, s: number, n: number): boolean;
-  closes(t: Train): boolean;
-  dead(node: Node, l: Line): boolean;
+  closes(t: Train, env: RailEnv): boolean;
+  leads(node: Node, l: Line): 'on' | 'end' | 'yard';
+  route(t: Train, line: Line, node: Node): Line | null;
+  bound(t: Train, env: RailEnv): boolean;
 }
 const inside = (trains: Trains): Inside => trains as unknown as Inside;
+/** The hole is at this node. */
+const beside = ({ x, z }: Node): RailEnv => ({ x, z, range: 200, tick: 0 });
 
 const rails = (world: World): Line[] => world.plan.around(-2500, -2500, 2500, 2500).flatMap((f) => f.net.lines.filter((l) => l.kind === 'rail'));
-const yards = (world: World): Line[] => rails(world).filter((l) => l.layout);
+const yards = (world: World): Line[] => rails(world).filter((l) => l.layout && !l.layout.goods);
+/** Those of container terminals, which may be further away. */
+function goodsYards(world: World): Line[] {
+  const { plan } = world;
+  const out: Line[] = [];
+  for (let i = -5; i <= 5; i++) for (let j = -5; j <= 5; j++) if ([false, true].some((south) => plan.macro.link(i, j, south).large)) out.push(...plan.face(i, j).net.lines.filter((l) => l.layout?.goods));
+  return out;
+}
+/** Vehicles that stand on the sidings. */
+const PARKED = new Set([ARCH.loco, ARCH.carriage, ARCH.boxcar, ARCH.tankcar, ARCH.hopper, ARCH.flatcar]);
 
 const cities = new Map<number, World>();
 /** Planning a city takes a while, so all who leave it as it was share one. */
@@ -131,7 +144,7 @@ describe('large stations', () => {
     const known = new Set(Object.values(ARCH));
     let parked = 0;
     for (const seed of new Set([...SEEDS, 7, 8, 9])) {
-      for (const l of yards(city(seed))) {
+      for (const l of [...yards(city(seed)), ...goodsYards(city(seed))]) {
         for (const it of furnish(l, seed)) {
           expect(known.has(it.arch)).toBe(true);
           expect(Number.isInteger(it.tint) && it.tint >= 0 && it.tint <= 0xffffff, `${it.arch.key} in city ${seed}`).toBe(true);
@@ -145,7 +158,13 @@ describe('large stations', () => {
     expect(parked).toBeGreaterThan(50);
   });
 
-  test.each([1, -1, 0] as const)('trains come and go without touching: end %i', (end) => {
+  test.each([
+    [1, 'station'],
+    [-1, 'station'],
+    [0, 'station'],
+    [1, 'goods yard'],
+  ] as const)('trains come and go without touching: end %i, %s', (end, what) => {
+    const goods = what === 'goods yard';
     let looked = 0;
     let turned = 0;
     let beside = 0;
@@ -153,7 +172,7 @@ describe('large stations', () => {
     const bad: string[] = [];
     for (const seed of SEEDS) {
       const world = city(seed);
-      for (const line of yards(world).filter((l) => l.layout!.end === end).slice(0, 2)) {
+      for (const line of (goods ? goodsYards : yards)(world).filter((l) => l.layout!.end === end).slice(0, 2)) {
         looked++;
         const [x, z] = along(line.pts, line.length / 2);
         const here = `city ${seed}, ${x.toFixed(0)},${z.toFixed(0)}`;
@@ -162,7 +181,7 @@ describe('large stations', () => {
         const fault = (kind: string, text: string): void => void (faults.has(kind) || faults.set(kind, `${here}${text}`));
         // The city around it is there, so that there are platforms.
         world.stream(x, z, 170, 9999);
-        const parked = [...world.chunks.values()].flatMap((c) => c.objs.filter((o) => o && (o.arch === ARCH.loco || o.arch === ARCH.carriage))) as Obj[];
+        const parked = [...world.chunks.values()].flatMap((c) => c.objs.filter((o) => o && PARKED.has(o.arch))) as Obj[];
         const trains = quiet(world, seed);
         const env = { x, z, range: 5000, tick: 0 };
         // From outside, on the way through from both sides.
@@ -189,7 +208,7 @@ describe('large stations', () => {
           const door = doors[sent % doors.length]!;
           // More than there are tracks. Never on top of another: the longest reaches 76 m back from here.
           if (sent < 7 && time > sent * 9 && trains.list.every((t) => !t.active || t.cars.every((o) => Math.hypot(o.x - door.hx, o.z - door.hz) > 90))) {
-            if (trains.launch(sent % 3 === 2 && end === 0 ? 'freight' : 'passenger', door.from, door.way, door.s, 3 + (sent % 3))) sent++;
+            if (trains.launch(goods || (sent % 3 === 2 && end === 0) ? 'freight' : 'passenger', door.from, door.way, door.s, 3 + (sent % 3))) sent++;
           }
           trains.update(DT, env);
           const all = trains.list.filter((t) => t.active);
@@ -244,7 +263,7 @@ describe('large stations', () => {
         }
         if (world.strays.some((o) => o.arch.cat === 'rail')) fault('wreck', ': a wreck');
         if (sent < 7) fault('sent', `: only ${sent} trains got in`);
-        if (lanes.size < (end === 0 ? 2 : 3)) fault('lanes', `: ${lanes.size} tracks in use`);
+        if (lanes.size < (end === 0 || goods ? 2 : 3)) fault('lanes', `: ${lanes.size} tracks in use`);
         // As many as there are platforms have to leave before the last ones get one.
         if (end !== 0 && away.size < 4) fault('away', `: only ${away.size} trains left again`);
         turned += away.size;
@@ -357,6 +376,92 @@ test('two sorts of fast trains share the lines, each with carriages of its own',
   expect([a, ...b, ...c]).not.toEqual([d, ...e, ...f]);
 });
 
+test('short goods trains turn off to the goods yard, and nobody else', () => {
+  const bad: string[] = [];
+  let chosen = 0;
+  let closed = 0;
+  // In the last cities some yards hang on a railway that leads nowhere else already from the site before.
+  for (const seed of [...SEEDS, 84, 163]) {
+    const world = city(seed);
+    const { plan } = world;
+    for (const yard of goodsYards(world).slice(0, SEEDS.includes(seed) ? 3 : Infinity)) {
+      const trains = quiet(world, seed);
+      // Back along the siding to where it leaves the other railways.
+      let line = yard;
+      let node = yard.layout!.end > 0 ? yard.a : yard.b;
+      for (let k = 0; k < 20 && !crossing(node); k++) {
+        plan.around(node.x - 1, node.z - 1, node.x + 1, node.z + 1);
+        line = onward(line, node)!;
+        node = line.a === node ? line.b : line.a;
+      }
+      const at = `city ${seed}, ${node.x.toFixed(0)},${node.z.toFixed(0)}`;
+      if (!crossing(node)) bad.push(`${at}: the siding comes from nowhere`);
+      const start = (make: Make, n: number): Train => trains.launch(make.kind, line, line.b === node ? -1 : 1, 0, n, make)!;
+      const trainsOf = { passenger: start(MAKES.regional, 3), short: start(MAKES.shuttle, 4), long: start(MAKES.containers, 8) };
+      // On the siding, everything leads to the yard and nowhere else.
+      if (!inside(trains).bound(trainsOf.passenger, beside(node))) bad.push(`${at}: nobody knows where the siding ends`);
+      // All of the junction: whoever comes in on another railway goes on from switch to switch until he is out of it.
+      // The middle belongs to it even where nothing crosses there.
+      const inner = (o: Node): boolean => o.lines.every((l) => l.kind !== 'rail' || (l.length < CURVE + 1 && crossing(l.a === o ? l.b : l.a)));
+      const own = new Set([node]);
+      for (const n of own) for (const l of n.lines) for (const o of [l.a, l.b]) if (l.kind === 'rail' && ((crossing(o) && zone(o) === zone(node)) || inner(o))) own.add(o);
+      for (const n of own) {
+        for (const from of n.lines) {
+          if (from.kind !== 'rail' || from === line || (own.has(from.a) && own.has(from.b))) continue;
+          const goes = (t: Train | null): Set<Line> => {
+            const out = new Set<Line>();
+            const look = (l: Line, at: Node): void => {
+              for (const next of t ? [inside(trains).route(t, l, at)] : ways(l, at)) {
+                if (!next) continue;
+                const far = next.a === at ? next.b : next.a;
+                if (own.has(far)) look(next, far);
+                else out.add(next);
+              }
+            };
+            look(from, n);
+            return out;
+          };
+          const all = goes(null);
+          if (!all.has(line)) continue;
+          if (all.size < 2) {
+            closed++;
+            continue;
+          }
+          chosen++;
+          if (!goes(trainsOf.short).has(line)) bad.push(`${at}: a short goods train passes the yard`);
+          for (const key of ['passenger', 'long'] as const) if (goes(trainsOf[key]).has(line)) bad.push(`${at}: a ${key} train goes to the yard`);
+        }
+      }
+      sweep(world, trains);
+    }
+  }
+  expect(bad).toEqual([]);
+  expect(chosen).toBeGreaterThan(5);
+  expect(closed, 'railways that lead to a yard only').toBe(0);
+});
+
+test('a railway that goes straight over a crossing of four and then only to a yard is known as one', () => {
+  const none = [false, false, false, false];
+  /** From the first site east to a crossing of four, and from there to a site with nothing else but a yard in its south. */
+  const known = (curve: [number, number]): string => {
+    const hubs = [
+      { ux: 1, uz: 0, arms: [true, true, true, false], count: 3, yard: -1, curves: [] },
+      { ux: 1, uz: 0, arms: [true, true, true, true], count: 4, yard: -1, curves: [curve] },
+      { ux: 1, uz: 0, arms: [false, true, true, false], count: 2, yard: 1, curves: [[1, 2]] },
+    ];
+    const world = { plan: { macro: { hub: (i: number, j: number) => (j === 0 && hubs[i]) || { ux: 1, uz: 0, arms: none, count: 0, yard: -1, curves: [] } } } };
+    const trains = Object.assign(Object.create(Trains.prototype) as Trains, { world });
+    const node = { id: (32768 * 65536 + 32768) * 16384 } as Node;
+    return inside(trains).leads(node, { a: node, pts: [0, 0, 50, 0], length: 50 } as unknown as Line);
+  };
+  // Who comes from the west has no switch here.
+  expect(known([0, 1])).toBe('yard');
+  expect(known([3, 0])).toBe('yard');
+  // And here he may turn.
+  expect(known([2, 3])).toBe('on');
+  expect(known([1, 2])).toBe('on');
+});
+
 test('long trains do not set out where others only join and buffers follow', () => {
   let looked = 0;
   for (const seed of SEEDS) {
@@ -384,7 +489,7 @@ test('long trains do not set out where others only join and buffers follow', () 
         looked++;
         const t = new Train();
         inside(trains).put(t, MAKES.containers, line, line.b === node ? 1 : -1, Math.max(5, line.length - 60), 8);
-        expect(inside(trains).closes(t), `city ${seed}, ${node.x.toFixed(0)},${node.z.toFixed(0)}`).toBe(true);
+        expect(inside(trains).closes(t, beside(node)), `city ${seed}, ${node.x.toFixed(0)},${node.z.toFixed(0)}`).toBe(true);
       }
     }
   }
@@ -448,12 +553,12 @@ describe('a switch without its lamp', () => {
     for (const seed of [2, 3]) {
       const world = new World(seed);
       const trains = quiet(world, seed);
-      for (const { node, line, lamp } of switches(world, (n, l) => inside(trains).dead(n, ways(l, n)[0]!))) {
+      for (const { node, line, lamp } of switches(world, (n, l) => inside(trains).leads(n, ways(l, n)[0]!) !== 'on')) {
         looked++;
         const closes = (): boolean => {
           const t = new Train();
           inside(trains).put(t, MAKES.containers, line, line.b === node ? 1 : -1, Math.max(5, line.length - 60), 8);
-          return inside(trains).closes(t);
+          return inside(trains).closes(t, beside(node));
         };
         expect(closes()).toBe(false);
         world.destroy(lamp);

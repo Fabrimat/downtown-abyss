@@ -47,6 +47,17 @@ export const PAINT: Partial<Record<ArchKey, number>> = {
   picnic: RED,
   icecart: 0xf2a7b8,
   cornershop: 0xf0cf8e,
+  // The large shopping centre
+  fashionshop: RED,
+  toyshop: YELLOW,
+  soundshop: BLUE,
+  gardenshop: TEAL,
+  stockroom: RED,
+  mallgate: RED,
+  mallend: RED,
+  saleboard: RED,
+  palmpot: GREEN,
+  clothesrack: 0x6a4c93,
   // Homes
   trampoline: BLUE,
   swing: 0xe4574c,
