@@ -129,6 +129,8 @@ const HOLD = 7;
 /** Seconds that it stands nose to nose with somebody before it backs up, how far, and how fast. */
 const LOCKED = 1.5;
 const RETREAT = 4;
+/** Nobody drives onto a crossing behind somebody who is slower than this and leaves them no room on the other side. */
+const CRAWL = 2;
 /** Whoever got less far than this has no room behind it, and tries again after so many seconds. */
 const BUDGED = 0.5;
 const VAIN = 3;
@@ -1281,13 +1283,14 @@ export class Traffic {
     return (c.dir > 0 ? at : c.line.length - at) - ZEBRA - 0.6 - front;
   }
 
-  /** Metres in front of a crossing to a platform, when somebody is on it or wants to step onto it. */
-  private zebra(c: Car, front: number): number {
+  /** Metres in front of a crossing to a platform, when somebody is on it or wants to step onto it, or when there are only `queue` metres to those who stand behind it. */
+  private zebra(c: Car, front: number, queue: number): number {
     const { people } = this;
     if (!people || c.turn >= 0 || c.rushing || c.line.profile !== 'tram') return Infinity;
     for (const b of this.world.cutter.bays(c.line)) {
       const left = this.toZebra(c, b, front);
       if (left === null || left > 30 || left < (c.v * c.v) / (2 * SOFT) - 0.3) continue;
+      if (queue < left + 0.6 + 2 * ZEBRA + c.len) return Math.max(0, left);
       const far = pathAt(c.line, b.side, crossAt(b), [b]) + SLIM / 2 + 1.1;
       for (const w of people.list) {
         if (!w.active || !w.cross?.deck || w.cross.side !== b.side || w.line !== c.line) continue;
@@ -1419,6 +1422,8 @@ export class Traffic {
     }
     // Before the lanes become fewer they become one queue.
     let queue = Infinity;
+    /** The last one of that queue. */
+    let before: Car | null = null;
     let brushes = false;
     let asked = false;
     const merging = c.line.lanes > next.lanes && c.s > c.line.length - 30;
@@ -1435,7 +1440,10 @@ export class Traffic {
       }
       // Somebody in front has to back up, and cannot because of this one.
       if (o.vain > 0 && o.turn < 0 && o.lane === c.lane && os > cs && os - cs - (o.len + c.len) / 2 < BUDGED + 2) asked = true;
-      if (os > cs || (os === cs && this.cars.indexOf(o) < this.cars.indexOf(c))) queue = Math.min(queue, os - cs - (o.len + c.len) / 2 - (rush && c.turn < 0 && o.lane === 0 && !o.rushing ? ROUND : 1.3));
+      if (os > cs || (os === cs && this.cars.indexOf(o) < this.cars.indexOf(c))) {
+        const left = os - cs - (o.len + c.len) / 2 - (rush && c.turn < 0 && o.lane === 0 && !o.rushing ? ROUND : 1.3);
+        if (left < queue) [queue, before] = [left, o];
+      }
     }
     gap = Math.min(gap, queue);
     // Behind a tram with open doors.
@@ -1456,7 +1464,7 @@ export class Traffic {
       this.visits.scout(c, env);
     }
     if (c.visit) cap = Math.min(cap, this.visits.approach(c, c.visit, dt));
-    gap = Math.min(gap, this.across(c), this.zebra(c, front));
+    gap = Math.min(gap, this.across(c), this.zebra(c, front, before !== null && before.v < CRAWL ? queue : Infinity));
     if (c.turn < 0 && !duty && !c.hunter) gap = Math.min(gap, this.visits.lets(c, front));
     if (o.arch === ARCH.bus) cap = Math.min(cap, this.serve(c, dt, env));
     if (duty) {

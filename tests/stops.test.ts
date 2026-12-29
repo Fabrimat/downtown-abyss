@@ -288,6 +288,36 @@ test('trams stop at a platform beside their track: cars drive around it, and sto
   expect(waited.size).toBeGreaterThan(0);
 });
 
+test('a queue leaves the crossing to a platform free', { timeout: 60_000 }, () => {
+  const { game, halt } = place(true, (_, trams) => trams);
+  const { line, side } = halt;
+  const b = halt.bay!;
+  game.mass = massFor(0.3);
+  Object.defineProperty(game.traffic, 'target', { get: () => 0, set: () => undefined });
+  // One of them stands behind the crossing for good, and another one arrives.
+  const at = crossAt(b);
+  const s = side > 0 ? at : line.length - at;
+  const first = driver(game, 'car', line, side, s + 6);
+  const start = clearance(line, side > 0) + 3;
+  const cars: Car[] = [];
+  let on = 0;
+  for (let t = 0; t < 14; t += DT) {
+    if (cars.length === 0) cars.push(driver(game, 'car', line, side, start));
+    [first.v, first.s] = [0, s + 6];
+    game.hunger = 90;
+    game.attention = 0;
+    game.update(DT, 0, 0);
+    if (game.choice) game.decline();
+    const c = cars[0]!;
+    if (t > 8 && c.active && c.line === line && c.turn < 0 && Math.abs(c.s - s) < ZEBRA + c.len / 2) on++;
+    if (t > 8) expect(c.v).toBeLessThan(0.1);
+  }
+  expect(on).toBe(0);
+  expect(cars[0]!.line).toBe(line);
+  // Close to it, and not far away.
+  expect(s - ZEBRA - cars[0]!.s - cars[0]!.len / 2).toBeLessThan(2);
+});
+
 test('no island reaches into the way in to a park', () => {
   const seek = ({ cutter }: World): Line => [...linesAround({ cutter }, 0, 0, 20)].find((l) => (l.right ?? l.left) && cutter.bays(l).some((b) => b.island))!;
   const old = new World(1);
