@@ -210,6 +210,14 @@ describe.each(PLACES)('city %i at %s', (seed, _place, atX, atZ) => {
           added.delete(o);
           removed.splice(k, 1);
         }
+        // A caravan that has lost its car stands on its own legs from then on, in the very same place.
+        for (const o of added) {
+          if (o.arch.key !== 'caravan') continue;
+          const k = removed.findIndex((q) => q.kind === 'caravan' && Math.hypot(q.x - o.x, q.z - o.z) < 0.5);
+          if (k < 0) continue;
+          added.delete(o);
+          removed.splice(k, 1);
+        }
         // Behind the door of a station, or on its stairs.
         const indoors = (x: number, z: number): boolean => {
           for (const c of game.world.chunks.values()) for (const o of c.objs) if (o && (o.arch.key === 'terminus' || o.arch.key === 'stairs') && sunk(cover(o, new Box()), x, z, o.arch.key === 'stairs' ? 1.5 : 0) > 0) return true;
