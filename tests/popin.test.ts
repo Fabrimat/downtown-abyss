@@ -207,7 +207,11 @@ describe.each(PLACES)('city %i at %s',(seed, _place, atX, atZ) => {
           for (const q of game.trams.list) if (q.v < 0.5) for (const { obj: o } of q.coaches) doors.push([o.x, o.z]);
         };
         if (typeof (game as { aboard?: number }).aboard === 'number') collect();
+        const coupled = game.trams.list.flatMap((q) => q.coaches.map((k) => k.obj));
         game.update(DT, ix, iz);
+        // People also climb out of a coach that is wrecked and goes down in the same step.
+        const still = new Set(game.trams.list.flatMap((q) => q.coaches.map((k) => k.obj)));
+        for (const o of coupled) if (!still.has(o)) doors.push([o.x, o.z]);
         if (game.choice) game.choose(game.choice[0]!);
         if (!zoom) lens.wish = game.time % 11 < 5.5 ? ZOOM.max : 1.25;
         if (zoom === EVENT) lens.event = game.time % 14 < 8 ? 145 : 0;
@@ -217,7 +221,8 @@ describe.each(PLACES)('city %i at %s',(seed, _place, atX, atZ) => {
         // A kitchen that goes down throws its dishes out of the hole.
         // What somebody drops starts in the hand of a person who has been there before.
         for (const o of added) if (o.held > 0 && o.arch.cat !== 'people') {
-          for (const q of last.keys()) if (q.arch.cat === 'people' && q.look === o.look && q.held === 0 && !added.has(q) && Math.hypot(q.x - o.x, q.z - o.z) < 1.5) added.delete(o);
+          // Whoever stood still until now has not moved yet, so only the list of those who walk knows them.
+          for (const q of [...last.keys(), ...game.people.list.filter((w) => w.active).map((w) => w.obj)]) if (q.arch.cat === 'people' && q.look === o.look && q.held === 0 && !added.has(q) && Math.hypot(q.x - o.x, q.z - o.z) < 1.5) added.delete(o);
         }
         // A wire that has come down lies there from now on: another shape of the same thing, but only once it is down.
         for (const o of added) {
@@ -229,6 +234,8 @@ describe.each(PLACES)('city %i at %s',(seed, _place, atX, atZ) => {
         }
         for (const o of added) {
           const k = removed.findIndex((q) => {
+            // A caravan that has lost its car stands on its own legs from then on, in the very same place.
+            if (q.kind === 'caravan' && o.arch.key === 'caravan') return Math.hypot(q.x - o.x, q.z - o.z) < 0.5;
             const into = q.kind === o.arch.key ? [q.kind, 0.5] as const : TURNS[q.kind];
             return TURNS[q.kind] && into && into[0] === o.arch.key && Math.hypot(q.x - o.x, q.z - o.z) <= into[1];
           });

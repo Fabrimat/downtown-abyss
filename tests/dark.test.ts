@@ -80,6 +80,14 @@ test('what keeps the ink of the day has the colours of the light theme', () => {
   for (const name of ['ink', 'ink-soft', 'chalk', 'sheet', 'ledger', 'pink']) expect(light[`day-${name}`], name).toBe(light[name]);
 });
 
+test('a yellow sign with an edge of ink stands out from any ground of the city', () => {
+  const night = { ...light, ...block(':root.night') };
+  // On the worst ground, halfway between the two, both have the root of the contrast that they have to each other.
+  for (const [when, theme] of [['day', light], ['night', night], ['dark', dark], ['dark at night', late]] as const) {
+    expect(Math.sqrt(ratio(theme['yellow']!, theme['day-ink']!)), when).toBeGreaterThanOrEqual(3);
+  }
+});
+
 test('names on the map can be read in every season', () => {
   for (const [fresh, fall, snow] of [[0, 0, 0], [1, 0, 0], [0, 1, 0], [0, 0, 1]] as const) {
     const tint = dyed(tintOf({ fresh, fall, snow } as Parameters<typeof tintOf>[0]));
@@ -157,7 +165,7 @@ test('every part with a bright background is on the list of those that keep the 
   // Every entry stands on a line of its own.
   const list = text.split(/,\n/).flatMap((line) => apart(line).map((entry) => ({ entry, not: [...line.matchAll(NOT)].flatMap((m) => apart(m[1]!)) })));
   const missing: string[] = [];
-  for (const f of ['title', 'pages', 'slips', 'map', 'hud', 'folder', 'parts', 'style']) {
+  for (const f of ['title', 'pages', 'museum', 'slips', 'map', 'hud', 'folder', 'parts', 'style']) {
     const rules = plain(readFileSync(`src/ui/${f}.css`, 'utf8'));
     for (const [, head, body] of rules.matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
       if (!bright(body!)) continue;
@@ -221,6 +229,6 @@ describe.each(Object.entries(BLIND))('the dark theme for eyes %s', (_, m) => {
 });
 
 test('no page has a colour of its own for the dark theme', () => {
-  for (const f of ['title', 'pages', 'slips', 'map', 'hud', 'folder', 'parts', 'style']) expect(readFileSync(`src/ui/${f}.css`, 'utf8'), f).not.toMatch(/\.dark\b/);
+  for (const f of ['title', 'pages', 'museum', 'slips', 'map', 'hud', 'folder', 'parts', 'style']) expect(readFileSync(`src/ui/${f}.css`, 'utf8'), f).not.toMatch(/\.dark\b/);
   expect(readFileSync('src/ui/dark.css', 'utf8')).not.toMatch(/#[0-9a-f]{3,8}\b(?! )|rgb\(/i);
 });

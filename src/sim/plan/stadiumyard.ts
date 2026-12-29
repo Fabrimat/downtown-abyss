@@ -402,10 +402,9 @@ export function layStadium(l: Lot, q: Stadium): void {
       p.pad(Math.min(s * a0, s * a1), Math.max(s * a0, s * a1), b - BAY / 2, b + BAY / 2, SURFACE.asphalt, ASPHALT);
       for (let a = a0 + 0.3; a < a1; a += 3) {
         p.pad(s * a - 0.06, s * a + 0.06, b - BAY / 2 + 0.3, b + BAY / 2 - 0.3, SURFACE.asphalt, LINE, 2);
-        // On the day of a match hardly a space is left.
-        if (a + 3 < a1 && rng.chance(0.82)) {
+        if (a + 3 < a1) {
           const [key, tint] = parked(rng, 'visit');
-          p.put(key, s * (a + 1.5), b, 0, rng.chance(0.7) ? look : -look, tint);
+          p.car('fun', rng.next(), key, s * (a + 1.5), b, rng.chance(0.7) ? look : -look, tint);
         }
       }
     }

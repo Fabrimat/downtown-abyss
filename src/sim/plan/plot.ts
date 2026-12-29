@@ -1,8 +1,9 @@
 /** A rectangle beside a road with a frame of its own, for places that are laid out as a whole. */
 import type { ArchKey } from '../archetypes';
-import { room, type Berth, type Drive } from './drives';
+import { crowdMost, type Crowd } from './crowds';
+import { always, room, type Berth, type Drive } from './drives';
 import type { Item, Lot } from './fill';
-import type { Surface } from './ground';
+import { SURFACE, type Surface } from './ground';
 import { ROADS, type Block, type Line, type LineKind } from './net';
 import { along, away, inside, reversed, type Pts } from './shape';
 import { STANDS, type Need, type Stand } from './stands';
@@ -30,6 +31,7 @@ const FEW = [0.5, 0.38, 0.62, 0.26, 0.74] as const;
 const MANY = [...FEW, 0.44, 0.56, 0.32, 0.68, 0.2, 0.8] as const;
 /** Metres between the places where the ground is looked at. */
 const PROBE = 5;
+const ASPHALT = 0x6a6e79;
 
 export class Plot {
   private readonly drives: Drive[] = [];
@@ -65,6 +67,13 @@ export class Plot {
     const [x, z] = this.at(a, b);
     if (!this.lot.place(key, x, z, this.ux * fa - this.uz * fb, this.uz * fa + this.ux * fb, tint, scale, scale, scale, gap)) return null;
     return this.lot.out[this.lot.out.length - 1]!;
+  }
+
+  /** A car in a space, if anybody ever parks there: `rank` comes from `ranks()`. */
+  car(when: Crowd, rank: number, key: ArchKey, a: number, b: number, look: number, tint: number): boolean {
+    const it = rank < crowdMost(when) ? this.put(key, a, b, 0, look, tint, 1, 0.02) : null;
+    if (it) it.busy = [when, rank];
+    return it !== null;
   }
 
   /** The same without asking for room: under a roof, or somebody who needs hardly any. */
@@ -119,16 +128,20 @@ export class Plot {
     this.lot.heaps.push({ pts: this.row(pts), side });
   }
 
-  /** A place for one vehicle that drives in along (fa, fb). At a pump: which one, where somebody stands who fills up, and the lanes to it and away from it. */
-  stand(kind: Stand['kind'], a: number, b: number, fa: number, fb: number, long: number, wide: number, taken: boolean, pump?: { at: readonly [number, number]; beside: readonly [number, number]; into: Pts; out: Pts }): void {
+  /** A place for one vehicle that drives in along (fa, fb). `through` are the lanes to it and away from it, and at a pump also which one, and where somebody stands who fills up. */
+  stand(kind: Stand['kind'], a: number, b: number, fa: number, fb: number, long: number, wide: number, taken: boolean, through?: { into: Pts; out: Pts; pump?: { at: readonly [number, number]; beside: readonly [number, number] } }): void {
     const [x, z] = this.at(a, b);
-    const s: Stand = { id: this.lot.block.id * STANDS + this.stands.length, kind, x, z, fx: this.ux * fa - this.uz * fb, fz: this.uz * fa + this.ux * fb, long, wide, taken };
-    if (pump) {
-      const [px, pz] = this.at(...pump.at);
+    // A block may have more than one yard.
+    const n = this.lot.yards.reduce((k, y) => k + y.stands.length, this.stands.length);
+    const s: Stand = { id: this.lot.block.id * STANDS + n, kind, x, z, fx: this.ux * fa - this.uz * fb, fz: this.uz * fa + this.ux * fb, long, wide, taken };
+    if (through) {
+      s.into = this.row(through.into);
+      s.out = this.row(through.out);
+    }
+    if (through?.pump) {
+      const [px, pz] = this.at(...through.pump.at);
       s.need = { key: 'pump', x: px, z: pz };
-      s.beside = this.at(...pump.beside);
-      s.into = this.row(pump.into);
-      s.out = this.row(pump.out);
+      s.beside = this.at(...through.pump.beside);
     }
     this.stands.push(s);
   }
@@ -161,9 +174,9 @@ export class Plot {
 /** Where vehicles come in: metres from the middle of the plot, and how wide. */
 export type Way = readonly [a: number, wide: number];
 
-/** A plot of this size beside one of the roads of a block, the main roads first, or null if there is none. Each of `ways` has to have its place at the road. */
-export function plot(l: Lot, wide: number, deep: number, only?: LineKind, ways: readonly Way[] = []): Plot | null {
-  const sides = l.block.ring.filter((s) => ROADS[s.line.kind] && s.line.length >= wide * 0.8 && (!only || s.line.kind === only));
+/** A plot of this size beside one of the roads of a block, the main roads first, or null if there is none. Each of `ways` has to have its place at the road, which bends by no more than `bend` metres there. `fit` says which roads will do. */
+export function plot(l: Lot, wide: number, deep: number, only?: LineKind, ways: readonly Way[] = [], bend = Infinity, fit: (line: Line) => boolean = () => true): Plot | null {
+  const sides = l.block.ring.filter((s) => ROADS[s.line.kind] && fit(s.line) && s.line.length >= wide * 0.8 && (!only || s.line.kind === only));
   sides.sort((a, b) => Number(b.line.kind === 'link') - Number(a.line.kind === 'link') || b.line.length - a.line.length);
   for (const { line, ahead } of sides) {
     const berths = ways.length > 0 ? l.berths(line) : [];
@@ -174,12 +187,28 @@ export function plot(l: Lot, wide: number, deep: number, only?: LineKind, ways: 
       const from = line.length * t;
       if (!ways.every(([a, w]) => room(line, side, ahead ? from + a : line.length - from - a, w, berths, l.drives))) continue;
       const [x, z, dx, dz] = along(pts, from);
+      if (bend < Infinity && [-0.75, -0.5, 0.5, 0.75].some((k) => strays(pts, from + wide * k, x, z, dx, dz) > bend)) continue;
       const [px, pz] = [x - dz * inset, z + dx * inset];
       if (!open(l, px, pz, dx, dz, wide, deep) || !l.fits(px - (dz * deep) / 2, pz + (dx * deep) / 2, dx, dz, wide / 2, deep / 2, 0)) continue;
       return new Plot(l, px, pz, dx, dz, wide, deep, inset - line.half, line, ahead, from);
     }
   }
   return null;
+}
+
+/** Metres between a road and the straight line through (x, z), `at` metres along it. */
+function strays(pts: Pts, at: number, x: number, z: number, dx: number, dz: number): number {
+  const [px, pz] = along(pts, at);
+  return Math.abs((pz - z) * dx - (px - x) * dz);
+}
+
+/** A way in for a yard that is not laid out as a whole: asphalt, `deep` metres long, on which nothing stands. */
+export function entrance(l: Lot, wide: number, deep: number): void {
+  const p = plot(l, wide + 0.6, deep, undefined, [[0, wide]]);
+  if (!p) return;
+  p.pad(-wide / 2, wide / 2, 0, deep, SURFACE.asphalt, ASPHALT);
+  p.drive(0, wide, [0, 0, 0, deep - 1.5]);
+  p.close();
 }
 
 /** The ways into a plot, which is as wide as this in the end. */
@@ -225,7 +254,8 @@ export function seat(b: Block, limits: Limits, inset: (l: Line) => number, wide:
     const pts = ahead ? line.pts : reversed(line.pts);
     return (ways === ON_FOOT ? FOOT : WHEELS).some((t) => {
       const from = line.length * t;
-      if (!opens(line, ahead, from, ways(wide * least), [], [])) return false;
+      // The regions around this one may not be there yet, and must not make a difference.
+      if (!ways(wide * least).every(([a, w]) => always(line, ahead ? from + a : line.length - from - a, w))) return false;
       const [x, z, dx, dz] = along(pts, from);
       const by = inset(line);
       return open({ block: b, limits }, x - dz * by, z + dx * by, dx, dz, wide * least, deep * least);

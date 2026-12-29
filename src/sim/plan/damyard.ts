@@ -57,9 +57,9 @@ export function layDam(l: Lot, q: Dam): void {
     p.pad(-RIM + 1, -WAY / 2 - 1, b - BAY / 2, b + BAY / 2, SURFACE.asphalt, ASPHALT);
     for (let a = -RIM + 1.4; a < -WAY / 2 - 0.9; a += 3) {
       p.pad(a - 0.06, a + 0.06, b - BAY / 2 + 0.3, b + BAY / 2 - 0.3, SURFACE.asphalt, LINE, 2);
-      if (a + 3 < -WAY / 2 - 0.9 && rng.chance(0.62)) {
+      if (a + 3 < -WAY / 2 - 0.9) {
         const [key, tint] = parked(rng, 'visit');
-        p.put(key, a + 1.5, b, 0, rng.chance(0.7) ? look : -look, tint);
+        p.car('leisure', rng.next(), key, a + 1.5, b, rng.chance(0.7) ? look : -look, tint);
       }
     }
   }

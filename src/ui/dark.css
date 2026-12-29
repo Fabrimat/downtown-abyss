@@ -15,8 +15,10 @@
     .today,
     .spare,
     .file:is([data-alarm='2'], [data-alarm='3']) .case-state,
+    .watch.open,
     .folk,
     .arrow,
+    .gazes,
     .cravings,
     .heard,
     .heave,
@@ -24,6 +26,7 @@
     .banner,
     .pop,
     .flag,
+    .stick,
     .tape,
     .hud .gulp,
     .guide-ring,
@@ -43,13 +46,15 @@
     .copy.c2:not(.evolved),
     .records li:first-child,
     .card.look.on small,
+    .fresh-mark,
+    .tag.new,
     .sticker.t4,
     .swatch,
     .in-summer .seal,
     .in-autumn .seal,
     .in-spring .seal,
     .seal:is(.plain, .bronze, .silver, .gold, .great),
-    .map-swatch:is(.event, .meal, .civic, .you)
+    .map-swatch:is(.event, .ferry, .meal, .civic, .you)
   ) {
   --ink: var(--day-ink);
   --ink-soft: var(--day-ink-soft);
@@ -70,6 +75,7 @@
     .plate.full,
     .tug,
     .today,
+    .watch.open,
     .news,
     .modes .mode:has(:checked),
     .options .set small,
@@ -77,9 +83,10 @@
     .offer,
     .records li:first-child,
     .card.look.on small,
+    .tag.new,
     .file[data-alarm='2'] .case-state,
     .stamp-card:not([aria-checked='true']):is(.in-spring, .in-summer, .in-autumn) .seal,
-    .map-swatch:is(.event, .meal, .civic)
+    .map-swatch:is(.event, .ferry, .meal, .civic)
   ) {
   color: var(--ink);
 }
@@ -87,6 +94,11 @@
 /* What is said about a card is large and always there: a slip from the folder, so that yellow is left for what matters. */
 :root.dark .more {
   background: var(--manila);
+}
+
+/* What the museum still misses is a pale shape on dark paper. */
+:root.dark :is(.card.unknown, .exhibit.large:not([role])) canvas {
+  filter: brightness(0) invert(0.8) opacity(0.6);
 }
 
 /* The stripes of a gauge that is low stay dark between the orange ones. */

@@ -33,19 +33,21 @@ const SAVE = {
   permits: { size: 4, days: 2, hours: 2, score: 2, meal: 3 },
 };
 type Settings = Record<string, unknown>;
+/** For a page that loads, a run that begins, and a hole that has to get somewhere: a slow machine takes its time for those. */
+const PATIENT = { timeout: 60_000 };
 
 async function open(page: Page, settings: Settings = {}): Promise<void> {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.addInitScript((s) => (localStorage['downtown-abyss'] ??= JSON.stringify(s)), { ...SAVE, settings: { motion: 'reduced', ...settings } });
   await page.goto('./?debug&nosw&fixed=low&seed=7&mass=900&lang=en');
-  await expect(page.locator('.title .primary')).toBeVisible({ timeout: 60_000 });
+  await expect(page.locator('.title .primary')).toBeVisible(PATIENT);
 }
 
 const mode = (page: Page): Promise<string> => page.evaluate(() => window.abyss.mode);
 
 async function play(page: Page): Promise<void> {
   await page.locator('.title .primary').click();
-  await expect.poll(() => mode(page)).toBe('play');
+  await expect.poll(() => mode(page), PATIENT).toBe('play');
 }
 
 /** Rules a program can check. What stands on the moving city cannot be measured, and tests/interface.test.ts has the colours. */
@@ -126,7 +128,7 @@ for (const bigText of [false, true]) {
       found.push(...(await rules(page, where)), ...(await walk(page, where)));
     };
     await look('title');
-    for (const [k, where] of ['permits', 'mutations', 'looks', 'records', 'settings'].entries()) {
+    for (const [k, where] of ['permits', 'mutations', 'looks', 'records', 'museum', 'settings'].entries()) {
       await page.locator('.title .files .dossier').nth(k).click();
       await expect(page.locator('header .back')).toBeVisible();
       await look(where);
@@ -220,7 +222,8 @@ test('keys can be changed, and a run listens to them', async ({ page }) => {
   await play(page);
   const from = await page.evaluate(() => window.abyss.game.hole.z);
   await page.keyboard.down('i');
-  await expect.poll(() => page.evaluate(() => window.abyss.game.hole.z)).toBeLessThan(from - 1);
+  // On a slow machine a metre can take more than twenty seconds.
+  await expect.poll(() => page.evaluate(() => window.abyss.game.hole.z), PATIENT).toBeLessThan(from - 1);
   await page.keyboard.up('i');
   await page.keyboard.press('c');
   await expect.poll(() => mode(page)).toBe('map');
@@ -234,9 +237,9 @@ test('without holding, the hole goes on until it is told to stop, and a window b
   const x = (): Promise<number> => page.evaluate(() => window.abyss.game.hole.x);
   const from = await x();
   await page.keyboard.press('ArrowRight');
-  await expect.poll(x).toBeGreaterThan(from + 2);
+  await expect.poll(x, PATIENT).toBeGreaterThan(from + 2);
   await page.keyboard.press('ArrowRight');
-  await expect.poll(() => page.evaluate(() => Math.hypot(window.abyss.game.hole.vx, window.abyss.game.hole.vz))).toBeLessThan(0.2);
+  await expect.poll(() => page.evaluate(() => Math.hypot(window.abyss.game.hole.vx, window.abyss.game.hole.vz)), PATIENT).toBeLessThan(0.2);
   const [gulp, file] = await Promise.all([page.locator('.gulp').boundingBox(), page.locator('.file').boundingBox()]);
   expect(gulp!.x).toBeLessThan(file!.x);
   await page.evaluate(() => (globalThis as never as { dispatchEvent(e: Event): void }).dispatchEvent(new Event('blur')));
