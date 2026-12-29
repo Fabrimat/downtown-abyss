@@ -11,6 +11,7 @@ import type { Service } from './sim/services';
 import type { DamEvent } from './sim/dam';
 import type { FairEvent } from './sim/funfair';
 import type { LaunchEvent } from './sim/launch';
+import type { MallEvent } from './sim/mall';
 import type { PlugEvent } from './sim/tender';
 import { MUTATIONS } from './sim/mutations';
 import { SEASONS } from './sim/seasons';
@@ -21,7 +22,7 @@ const BOATS: ReadonlySet<ArchKey> = new Set<ArchKey>(['boat', 'barge', 'rowboat'
 const CATCH: ReadonlySet<ArchKey> = new Set<ArchKey>(['nets', 'netrack', 'pots', 'fishbox']);
 const TOWELS: ReadonlySet<ArchKey> = new Set<ArchKey>(['towel', 'parasol', 'deckchair']);
 const CROPS: ReadonlySet<ArchKey> = new Set<ArchKey>(['wheat', 'corn', 'cabbage', 'pumpkin', 'sunflower', 'vine', 'bale', 'haystack']);
-const WAGONS: ReadonlySet<ArchKey> = new Set<ArchKey>(['carriage', 'gravy', 'flatcar', 'expresscar', 'railcoach', 'oldcoach', 'boxcar', 'tankcar', 'hopper', 'railcrane']);
+const WAGONS: ReadonlySet<ArchKey> = new Set<ArchKey>(['carriage', 'gravy', 'flatcar', 'expresscar', 'crimsoncar', 'railcoach', 'oldcoach', 'boxcar', 'tankcar', 'hopper', 'railcrane']);
 
 /** Seconds between two looks at the books. */
 const PAUSE = 0.5;
@@ -172,6 +173,11 @@ export class Ledger {
     if (e === 'up' || e === 'thrust') this.add('launches');
     if (e === 'thrust') this.best('thrust', 1);
     else if (e === 'topple') this.best('toppled', 1);
+  }
+
+  mall(e: MallEvent): void {
+    if (e === 'down') this.add('malls');
+    else if (e === 'sale') this.best('bargain', 1);
   }
 
   doused(by: Service | 'hole' | 'none'): void {

@@ -33,7 +33,7 @@ export const HINTS = [
   'rails', 'crossing', 'station', 'passenger', 'goods', 'works', 'gravy', 'steam', 'hands', 'snack', 'phones', 'party', 'summer', 'mild', 'autumn', 'winter',
   'charging', 'snow', 'food', 'dish', 'errands', 'petrol', 'market', 'beach_road', 'country', 'tram',
   'walled', 'alpine', 'christmas', 'spill', 'power', 'landfill', 'site', 'hospital', 'precinct', 'firestation', 'prison', 'school', 'sports', 'cemetery', 'crypt', 'airfield',
-  'dam', 'breach', 'fair', 'launch', 'flight',
+  'dam', 'breach', 'fair', 'launch', 'flight', 'mall',
   'stamp_1', 'crawler', 'stamp_3', 'stamp_5', 'tender', 'emergency', 'worried',
 ] as const;
 export type Hint = (typeof HINTS)[number];
@@ -227,6 +227,8 @@ const PLACES = {
   platform: ['rail', 'station'],
   express: ['rail', 'passenger'],
   expresscar: ['rail', 'passenger'],
+  crimson: ['rail', 'passenger'],
+  crimsoncar: ['rail', 'passenger'],
   railcar: ['rail', 'passenger'],
   railcoach: ['rail', 'passenger'],
   steamer: ['rail', 'steam', 'rare'],
@@ -480,6 +482,22 @@ const PLACES = {
   rocketcarrier: ['launch', 'launch', 'rare'],
   radardish: ['launch', 'launch', 'rare'],
   spyglass: ['launch', 'launch'],
+  // The large shopping centre
+  fashionshop: ['shops', 'mall', 'rare'],
+  toyshop: ['shops', 'mall', 'rare'],
+  soundshop: ['shops', 'mall', 'rare'],
+  gardenshop: ['shops', 'mall', 'rare'],
+  stockroom: ['shops', 'mall', 'rare'],
+  mallgate: ['shops', 'mall', 'rare'],
+  mallend: ['shops', 'mall', 'rare'],
+  glassroof: ['shops', 'mall', 'rare'],
+  glasspost: ['shops', 'mall', 'rare'],
+  mallfountain: ['shops', 'mall', 'rare'],
+  saleboard: ['shops', 'mall', 'rare'],
+  escalator: ['shops', 'mall', 'rare'],
+  podium: ['shops', 'mall', 'rare'],
+  palmpot: ['shops', 'mall', 'rare'],
+  clothesrack: ['shops', 'mall', 'rare'],
 } as const satisfies Record<ArchKey, Place | null>;
 
 /** What is only another state of something else, and counts as that. A tram wire hangs, or lies there, and so may a rocket. */

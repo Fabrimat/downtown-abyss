@@ -531,10 +531,15 @@ export class Ui {
     }
 
     const closing = g.hunger <= 0 && !g.over;
-    if (this.alarm.classList.contains('on') !== closing) {
+    // The same panel counts down a sale, smaller and in a calmer colour.
+    const sale = !closing && !g.over && g.shopping.sale > 0;
+    const shown = closing || sale;
+    if (this.alarm.classList.contains('on') !== shown || (shown && this.alarm.classList.contains('sale') !== sale)) {
       this.passing.change(() => {
-        if (!closing) this.passing.leave(this.alarm);
-        this.alarm.classList.toggle('on', closing);
+        // What leaves keeps its colour.
+        if (!shown) this.passing.leave(this.alarm);
+        this.alarm.classList.toggle('on', shown);
+        this.alarm.classList.toggle('sale', sale);
       });
     }
     const quiet = closing || now < this.bannerUntil;
@@ -564,6 +569,9 @@ export class Ui {
     if (closing) {
       this.set(this.alarmText, 'alarm', t('hud.closing'));
       this.set(this.alarmCount, 'alarmN', String(Math.max(0, Math.ceil(g.closing))));
+    } else if (sale) {
+      this.set(this.alarmText, 'alarm', t('hud.sale'));
+      this.set(this.alarmCount, 'alarmN', String(Math.ceil(g.shopping.sale)));
     }
 
     this.siege(g, project);

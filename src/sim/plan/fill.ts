@@ -12,18 +12,19 @@ import { civic, isCivic } from './civic';
 import { layDam } from './damyard';
 import { layFair } from './fairground';
 import { layPad } from './launchyard';
+import { layMall } from './mallyard';
 import type { Berth, Drive } from './drives';
 import type { Area } from './face';
 import { eatery, figure, food } from './eats';
 import { errand } from './errands';
 import { camp, field, meadow, settle } from './farm';
+import { entrance, type Heap, type Pad } from './plot';
 import type { Round } from '../rounds';
 import type { Yard } from './stands';
 import { settleIn, takeSeats } from './folk';
 import type { Climb } from './macro';
 import { LANDING } from './ferries';
 import { pitches } from './pitches';
-import type { Heap, Pad } from './plot';
 import { OVER_SHIPS, REACH_OUT, STRIP, wharf, type Port } from './port';
 import { ROADS, type Block, type Line } from './net';
 import { laneFor } from './profile';
@@ -531,6 +532,8 @@ function yards(l: Lot, port: Port | null): void {
   const large = port !== null && wharf(port.quay, mx, mz);
   // Nothing else in front of the stacks, not even a crate.
   if (large) l.hem(STRIP);
+  // A shop or a petrol station in it has brought its own.
+  if (!port && l.drives.length === 0) entrance(l, 6.5, 20);
   row(
     l,
     () => {
@@ -768,6 +771,9 @@ export function fillBlock(b: Block, area: Area, seed: number, grand: number, obs
     } else if (area === 'launch') {
       if (b.pad) layPad(l, b.pad);
       meadow(l);
+    } else if (area === 'mall') {
+      if (b.mall) layMall(l, b.mall);
+      meadow(l);
     } else if (area === 'walled' || area === 'alpine' || area === 'yule') {
       square(l);
       row(l, () => home(l), () => l.rng.range(0.5, 2.4), () => l.rng.range(1.4, 5.5));
@@ -808,6 +814,7 @@ export function wild(area: Area, seed: number, i: number, j: number, high = 0, s
     case 'dam':
     case 'funfair':
     case 'launch':
+    case 'mall':
     case 'meadow':
       if (r < 0.03) return ['bigtree', 0.9 + 0.3 * s, tint(LEAVES)];
       if (r < 0.06) return ['rock', 0.6 + 0.8 * s, 0xb9b4aa];

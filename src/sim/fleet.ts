@@ -52,7 +52,8 @@ const MAKES = {
   postvan: { paint: [0xe0982e] },
   icevan: { paint: [0xf2a7b8, 0x8fd0c4, 0xa9c9f0], top: HEAVY },
   foodtruck: { paint: [0xf4b942, 0xe98a6b, 0x3f8f86, 0xe4574c] },
-  caravan: { paint: [0x3a7ca5, 0xc8443c, 0x4aa38a, 0xf0b23a, 0xa9835e] },
+  // Wherever one stands it has its legs down. On the road it comes without them, see towing.ts.
+  caravan: { paint: [0x3a7ca5, 0xc8443c, 0x4aa38a, 0xf0b23a, 0xa9835e], kits: [0, 1] },
   tourer: { paint: [0x3a7ca5, 0xc8443c, 0x4aa38a, 0xf0b23a, 0x7a3b48], top: 7.2, seats: [2, 3] },
   minibus: { paint: [0x4aa38a, 0x3a7ca5, 0xd97f52, 0xb9c7d6], seats: [3, 6] },
   coach: { paint: [0x2f5f9a, 0x9a3048, 0x2f8f7d, 0xc9ced4, 0x6a4c93, 0xe07f3a], top: HEAVY, seats: [8, 20] },
@@ -121,6 +122,7 @@ export const MIXES: Readonly<Record<Area, Mix>> = {
   dam: { motorbike: 1.4, cruiser: 1, suv: 2.4, estate: 2.4, car: 2.6, coach: 1.2, tourer: 0.8, cabrio: 0.7, minibus: 0.7, van: 0.8, pickup: 0.8, bus: 1 },
   funfair: { scooter: 1.6, motorbike: 0.8, estate: 3, car: 3.2, suv: 2, minibus: 1.4, coach: 1.6, mini: 1.4, taxi: 1.2, van: 1, truck: 0.6, bus: 3 },
   launch: { motorbike: 0.6, car: 3, sedan: 2, estate: 2, suv: 1.4, coach: 1, minibus: 0.8, van: 1.8, truck: 1.4, tanker: 1.4, electric: 0.8, bus: 1 },
+  mall: { scooter: 1.4, motorbike: 0.6, car: 3.4, estate: 2.8, sedan: 2, suv: 2, mini: 1.6, electric: 1.2, taxi: 1.4, van: 1.4, truck: 1, bus: 3 },
 };
 
 /** What the time of the year does to them. `snow` is how much of it lies on this road, 0 to 1. */
@@ -192,6 +194,8 @@ export function paint(rng: Rng, key: Kind, kit = roll(rng, make(key)?.kits)): nu
 
 function roll(rng: Rng, shares: readonly number[] = []): number {
   if (shares.length === 0) return 0;
+  // All the same: nothing to draw.
+  if (shares.length === 2 && shares[0] === 0) return 1;
   let r = rng.next() * shares.reduce((a, b) => a + b, 0);
   for (const [k, w] of shares.entries()) if ((r -= w) < 0) return k;
   return 0;

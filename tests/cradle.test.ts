@@ -81,13 +81,13 @@ test('a city has one place to start, in every season and every mode', { timeout:
 });
 
 test('a rare place is noticed as well where the start has cut the city before', { timeout: 600_000 }, () => {
-  const seen = { dam: 0, fair: 0, pad: 0 };
+  const seen = { dam: 0, fair: 0, pad: 0, mall: 0 };
   for (const seed of [1, 2, 3, 5]) {
     const plan = new Plan(seed);
     for (let i = -3; i <= 3; i++) {
       for (let j = -3; j <= 3; j++) {
         for (const b of plan.face(i, j).net.blocks) {
-          for (const what of ['dam', 'fair', 'pad'] as const) {
+          for (const what of ['dam', 'fair', 'pad', 'mall'] as const) {
             const q = b[what];
             if (!q) continue;
             const { world } = new Game({ seed, plan, x: q.x, z: q.z });
