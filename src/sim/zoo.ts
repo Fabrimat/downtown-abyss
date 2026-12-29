@@ -412,19 +412,23 @@ export class Zoo {
       vz -= (ex / far) * side;
     }
     for (const p of this.out) if (p !== w && p.wait <= 0) this.apart(o, p.obj, (o.arch.w + p.obj.arch.w) / 2 + 0.5, (x, z) => ((vx += x), (vz += z)));
-    for (const { active, box } of this.traffic.cars) {
-      if (!active) continue;
+    const room = (o.arch.w + o.arch.d) / 4 + 0.7;
+    const around = (box: Box): void => {
       const [ax, az] = [o.x - box.x, o.z - box.z];
-      const room = (o.arch.w + o.arch.d) / 4 + 0.7;
-      if (Math.abs(ax) + Math.abs(az) > (box.hd + room) * 1.5) continue;
+      if (Math.abs(ax) + Math.abs(az) > (box.hd + room) * 1.5) return;
       // Along the car and across it. Whoever comes from the front goes around it on the side where it is already.
       const [u, v] = [(ax * box.fx + az * box.fz) / (box.hd + room), (ax * box.fz - az * box.fx) / (box.hw + room)];
       const deep = 1 - Math.hypot(u, v);
-      if (deep <= 0) continue;
+      if (deep <= 0) return;
       const side = (v < 0 ? -1 : 1) * pace * Math.min(1.5, deep * 4);
       const back = Math.sign(u) * pace * Math.min(1, deep * 2) * Math.abs(u);
       vx += box.fz * side + box.fx * back;
       vz += -box.fx * side + box.fz * back;
+    };
+    for (const { active, box, tow } of this.traffic.cars) {
+      if (!active) continue;
+      around(box);
+      if (tow) around(tow.box);
     }
     const soft = damp(4, dt);
     w.vx += (vx - w.vx) * soft;
