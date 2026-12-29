@@ -100,15 +100,17 @@ Attention goes from 0 to 5. Every bite adds to it, vehicles, buildings and Depar
 
 ### Bites that nobody sees
 
-A bite adds only half (`UNSEEN` in `src/sim/watch.ts`) when nobody would report it. Somebody does who has the hole in sight in two looks around in a row, a quarter of a second apart (`GLANCE`): people on foot, on benches and at stalls, drivers, and whoever of the Department watches or takes aim. The bite itself does not count, so whoever eats the only witness has none.
+A bite adds only half (`UNSEEN` in `src/sim/watch.ts`) when nobody would report it. Somebody does who has the hole in sight in two looks around in a row, a quarter of a second apart (`GLANCE`): people on foot, on two wheels, on benches and at stalls, and drivers. Whoever of the Department watches or takes aim does so at once. Passengers of trams, trains and boats do not. The bite itself does not count, so whoever eats the only witness has none.
 
 - People see the hole from 7 m away plus 2 m for each metre of its radius, and never from more than 45 m (`SIGHT`). In the middle of the night half of that is left, and 80% beside a street lamp (`DARK`, `LAMPLIT`).
-- Houses, walls, parked cars and trees are in the way, when they are higher than the line from the eyes down to the rim. Posts, parasols and stalls hide nobody.
+- Houses, walls, parked cars and trees are in the way, when they are higher than the line from the eyes down to the closest place at the rim. Close to the rim that line is low, so there a bench or a bin is enough. Posts, parasols and stalls hide nobody.
 - With "Night shift" nobody in the street notices the hole after dark, so nobody there reports it either.
 - A car that everybody has got out of sees nothing, and a helicopter on its way home does not look any more.
 - Buildings, trains and everything of size 3 or more are heard going down and always count in full, also while the eye is closed (`LOUD`).
-- The eye on the folder shows the same list, only 0.3 to 0.9 seconds later, so that it does not blink.
+- The eye on the folder shows the same list, only 0.3 to 0.9 seconds later, so that it does not blink. It is only heard for the Department.
 - The clock from which the file settles somewhere (`game.known`) runs at 1.3 times while somebody sees the hole or takes aim, and at half speed while nobody does (`CLOCK` in `rules.ts`). Without it hiding is worth nothing: whoever hides eats little and is always at that lower limit. It still gets to 2.2, only later, so nobody can keep the file empty for good.
+
+Measured in twelve cities (seeds 11 to 22), ten minutes each, by a hand that knows nothing of the rule, in both modes and against the same runs without it: 21% of the bites by day and 65% of those at night are unseen, and 11% of what the bites would add is saved. The file stands at 2.14 on average instead of 2.23, and the points stay within what chance makes of them (3.75 instead of 3.83 million). So whoever just plays has about the same game. Fewer cities than that say nothing about the points: from run to run they differ by a factor of three.
 
 ### On the cable
 

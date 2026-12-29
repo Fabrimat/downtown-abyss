@@ -7,7 +7,7 @@
 export const en = {
   title: {
     pitch: 'You are a very young hole under a very large city. Eat it, one street at a time.',
-    news: '*New places.* Trams, cycle paths, restaurants, camp sites, public buildings and villages. *Hiding helps.* The file fills more slowly while nobody sees you. A city name you used before now builds a different city. Your records are kept.',
+    news: '*New places.* Trams, cycle paths, restaurants, camp sites, public buildings and villages. *Hiding helps.* What nobody sees you eat counts only half, and the file fills more slowly. A city name you used before now builds a different city. Your records are kept.',
     news_close: 'Close',
     stamps: { one: '*{n} stamp for your earlier runs.* See Permits.', other: '*{n} stamps for your earlier runs.* See Permits.' },
     start: 'Open up',

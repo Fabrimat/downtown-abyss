@@ -4,7 +4,7 @@ import type { Watcher, Who } from '../src/sim/watch';
 import { CLOSES, Lookout, MARKS, OPENS } from '../src/ui/eye';
 
 const DT = 0.1;
-const at = (who: Who, x = 9): Watcher => ({ who, x, z: 0, holds: who === 'patrol', aims: who !== 'patrol', sees: true });
+const at = (who: Who, x = 9): Watcher => ({ who, x, z: 0, holds: who === 'patrol', aims: who !== 'patrol' });
 
 /** Looks for a while, and counts how often it wants to be heard. */
 function during(l: Lookout, from: number, seconds: number, ...seen: Watcher[]): { now: number; rings: number } {
@@ -67,6 +67,12 @@ describe('the eye', () => {
     expect(l.who).toBe('patrol');
     expect(r.rings).toBe(0);
     r = during(l, r.now, 10);
-    expect(during(l, r.now, 2, at('patrol')).rings).toBe(1);
+    r = during(l, r.now, 2, at('patrol'));
+    expect(r.rings).toBe(1);
+    // People in the street open it without a sound, and do not cover the one that matters.
+    r = during(l, r.now, 12, at('passer'), at('driver'));
+    expect(l.who).toBe('driver');
+    expect(r.rings).toBe(0);
+    expect(during(l, r.now, 2, at('passer'), at('patrol')).rings).toBe(1);
   });
 });

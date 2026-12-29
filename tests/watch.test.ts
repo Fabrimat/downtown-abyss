@@ -6,7 +6,7 @@ import { parseFrozen } from '../src/sim/frozen';
 import { CLOCK, attentionDecay } from '../src/sim/rules';
 import { AIM_TIME } from '../src/sim/tender';
 import { ARCH, type ArchKey } from '../src/sim/archetypes';
-import { GLANCE, SIGHT, UNSEEN, WATCHERS, watchers, type Who } from '../src/sim/watch';
+import { ENOUGH, GLANCE, LOUD, SIGHT, UNSEEN, WATCHERS, watchers, type Who } from '../src/sim/watch';
 import { State, type Obj } from '../src/sim/world';
 import { empty, herds, massFor, walker, waters } from './places';
 
@@ -176,7 +176,7 @@ describe('who would report a bite', () => {
   };
   const glance = (game: Game, night = 0, times = 2, hushed = false): boolean => {
     for (let k = 0; k < times; k++) game.witnesses.update(GLANCE, { hole: game.hole, night, people: game.people, traffic: game.traffic, world: game.world, organs: { hushed } });
-    return watchers(game).some((w) => w.sees);
+    return watchers(game).length > 0;
   };
   const bite = (game: Game, key: ArchKey, need?: number): { gain: number; unseen: boolean } => {
     let unseen = false;
@@ -241,6 +241,43 @@ describe('who would report a bite', () => {
     obj.y = -1;
     expect(watchers(game)).toEqual([]);
     expect(bite(game, 'bench').unseen).toBe(true);
+  });
+
+  test('whoever sits on two wheels', () => {
+    const game = meadow();
+    const bike = game.world.spawn(ARCH.cycle, game.hole.x + 6, game.hole.z, 0, 1, 1, 1, 0, State.Driven);
+    game.traffic.saddles.mount(bike, 1);
+    expect(glance(game)).toBe(true);
+    expect(watchers(game).map((w) => w.who)).toEqual(['passer']);
+    expect(bite(game, 'bench').unseen).toBe(false);
+  });
+
+  test('those behind them are still there when the closest go down', () => {
+    const game = meadow();
+    const all = Array.from({ length: ENOUGH }, (_, k) => walker(game, game.hole.x + 5 + (k % 3) * 0.1, game.hole.z - 3 + k * 0.5).obj);
+    glance(game);
+    for (const o of all.slice(0, ENOUGH - 1)) o.y = -1;
+    expect(bite(game, 'bench').unseen).toBe(false);
+    all[ENOUGH - 1]!.y = -1;
+    expect(bite(game, 'bench').unseen).toBe(true);
+  });
+
+  test('whatever is large or runs on rails is heard, whoever looks', () => {
+    const game = meadow();
+    expect(bite(game, 'bench', LOUD).unseen).toBe(false);
+    expect(bite(game, 'bench', LOUD - 0.1).unseen).toBe(true);
+    expect(bite(game, 'carriage').unseen).toBe(false);
+  });
+
+  test('past a mast that lies in the grass, but not through one that is thick', () => {
+    for (const [key, sees] of [['lamp', true], ['silo', false]] as const) {
+      const game = meadow();
+      walker(game, game.hole.x + 11, game.hole.z);
+      const o = game.world.spawn(ARCH[key], game.hole.x + 6.8, game.hole.z, 0, 1, 1, 1, 0, State.Still);
+      Object.assign(o, { qx: Math.SQRT1_2, qw: Math.SQRT1_2 });
+      game.world.solids.add(o);
+      expect(glance(game), key).toBe(sees);
+    }
   });
 
   test('not past a hedge that is high enough, but under a parasol and past a post', () => {

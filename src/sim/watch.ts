@@ -28,8 +28,6 @@ export interface Watcher {
   holds: boolean;
   /** Is about to strike, or can from where it is. */
   aims: boolean;
-  /** Would report the next bite. */
-  sees: boolean;
 }
 
 export interface Watched {
@@ -44,7 +42,7 @@ export interface Watched {
 /** The most dangerous first, and of the same kind the closest. */
 export function watchers({ hole, crews, services, field, tender, witnesses }: Watched): Watcher[] {
   const out: Watcher[] = [];
-  const add = (who: Who, at: { x: number; z: number }, holds: boolean, aims: boolean): void => void out.push({ who, x: at.x, z: at.z, holds, aims, sees: true });
+  const add = (who: Who, at: { x: number; z: number }, holds: boolean, aims: boolean): void => void out.push({ who, x: at.x, z: at.z, holds, aims });
   // Something else may be taken for the hole. A lid goes where it was aimed, a mixer decides when it pours.
   const { heli, lid, air } = crews;
   if (heli.active && !air.fooled && !air.away) add('helicopter', heli, false, lid.phase === 'aim' || lid.phase === 'fall');
@@ -85,8 +83,8 @@ const TREES: ReadonlySet<ArchKey> = new Set<ArchKey>(['tree', 'pine', 'poplar', 
 const POST = 0.3;
 /** A roof on legs: people stand under it and look out. */
 const OPEN: ReadonlySet<ArchKey> = new Set<ArchKey>(['parasol', 'stall', 'marketstall', 'xmasstall']);
-/** More of them make no difference. */
-const ENOUGH = 6;
+/** So many are kept in mind that one gulp does not take them all, while others stand behind them. */
+export const ENOUGH = 12;
 
 export const loud = (a: Archetype, need: number): boolean => a.cat === 'buildings' || a.cat === 'rail' || need >= LOUD;
 
@@ -143,6 +141,8 @@ export class Witnesses {
         for (const o of world.chunks.get(chunkKey(i, j))?.objs ?? []) if (o?.arch.cat === 'people') add(o, 'passer');
     // Everybody has got out of some that are parked.
     for (const c of traffic.cars) if (c.active && c.obj.riders > 0) add(c.obj, 'driver');
+    // Whoever sits on two wheels, in the open.
+    for (const o of traffic.saddles.riders) add(o, 'passer');
     near.sort((a, b) => a.d - b.d);
     const before = this.list;
     this.list = [];
@@ -173,6 +173,9 @@ export class Witnesses {
 /** On the ground, or in the air. */
 const DAZED: ReadonlySet<number> = new Set<number>([Act.Fall, Act.Floor, Act.Fly, Act.Flat]);
 
+/** What has fallen over is only as high as it is thick. */
+const height = (o: Obj): number => (Math.abs(1 - 2 * (o.qx * o.qx + o.qz * o.qz)) < 0.5 ? Math.min(o.arch.w * o.sx, o.arch.d * o.sz) : o.arch.h * o.sy);
+
 /** Is there nothing in the way between somebody and the closest place at the rim? The line falls from the eyes to the ground. */
 export function clear(solids: Solids, o: Obj, hole: { x: number; z: number; r: number }, d: number): boolean {
   const l = d + hole.r || 1;
@@ -183,10 +186,10 @@ export function clear(solids: Solids, o: Obj, hole: { x: number; z: number; r: n
   for (let s = 0; s < end + STEP; s += STEP) {
     const at = Math.min(s, end);
     for (const w of solids.at(o.x + ux * at, o.z + uz * at)) {
-      if (w.o === o || OPEN.has(w.o.arch.key)) continue;
+      if (w.o === o || w.o === o.carrier || OPEN.has(w.o.arch.key)) continue;
       const out = leaves(w, o.x, o.z, ux, uz, end);
       // The line is at its lowest where it comes out behind.
-      if (out > 0 && w.o.y + w.o.arch.h * w.o.sy > EYES * (1 - out / d) + 0.1) return false;
+      if (out > 0 && w.o.y + height(w.o) > EYES * (1 - out / d) + 0.1) return false;
     }
   }
   return true;
