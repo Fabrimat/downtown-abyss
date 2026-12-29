@@ -276,7 +276,7 @@ export class Cutter {
   /** Where buses and trams stop: nobody turns into a yard there. A tram is longer, and people wait on the road itself. */
   private berths(l: Line): Berth[] {
     // An island is longer than the bus, and the path swings around it.
-    const half = (h: { side: number; s: number }, usual: number): number => (bay(l, h)?.island ? Math.max(usual, ISLE + SWING + 1) : usual);
+    const half = (h: { side: number; s: number }, usual: number): number => (this.shape(l, h)?.island ? Math.max(usual, ISLE + SWING + 1) : usual);
     return [...this.halts(l).map(({ side, s }) => ({ side, s, half: half({ side, s }, BERTH) })), ...this.tramStops(l).map(({ side, s }) => ({ side, s, half: half({ side, s }, BERTH * 2) }))];
   }
 
@@ -343,8 +343,8 @@ export class Cutter {
     return this.stopsOf.get(l.id, () => {
       this.junction(l.a);
       this.junction(l.b);
-      // The way in to a dam, a park or a launch site has its place already. Whoever wanted a stop there walks to the next one.
-      return stopsOn(this.plan, l).filter((q) => ![l.right, l.left].some((b) => blocks(b?.dam, l, q.side, q.s, BERTH) || blocksWay(b?.fair, PARK_WAY, l, q.side, q.s, BERTH) || blocksWay(b?.pad, PAD_WAY, l, q.side, q.s, BERTH)));
+      // Whoever wanted a stop in front of such an entrance walks to the next one.
+      return stopsOn(this.plan, l).filter((q) => !this.fronts(l, q, BERTH));
     });
   }
 
@@ -352,7 +352,18 @@ export class Cutter {
   bays(l: Line): readonly Bay[] {
     if (l.profile === undefined || l.profile === 'path' || !paved(l)) return PLAIN;
     this.refresh();
-    return this.baysOf.get(l.id, () => [...this.halts(l), ...this.tramStops(l)].flatMap((h) => bay(l, h) ?? []));
+    return this.baysOf.get(l.id, () => [...this.halts(l), ...this.tramStops(l)].flatMap((h) => this.shape(l, h) ?? []));
+  }
+
+  /** Is a stop here in the way of the entrance to a dam, a park or a launch site? Those have their place before there are stops. */
+  private fronts(l: Line, { side, s }: { side: number; s: number }, half: number): boolean {
+    return [l.right, l.left].some((b) => blocks(b?.dam, l, side, s, half) || blocksWay(b?.fair, PARK_WAY, l, side, s, half) || blocksWay(b?.pad, PAD_WAY, l, side, s, half));
+  }
+
+  /** What a stop looks like. An island that would reach into such an entrance is none: the path rises instead, which takes less room. */
+  private shape(l: Line, h: { side: number; s: number }): Bay | null {
+    const b = bay(l, h);
+    return b?.island && this.fronts(l, h, ISLE + SWING + 1) ? { ...b, island: false } : b;
   }
 
   /** Tram stops along a road. */
