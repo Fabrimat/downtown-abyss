@@ -681,14 +681,14 @@ export class Ui {
 
   private readonly spot = { x: 0, y: 0 };
 
-  /** Floating points over something that was just swallowed. */
-  pop(x: number, y: number, text: string, big: boolean): void {
+  /** Floating points over something that was just swallowed, with a closed eye if nobody will report it. */
+  pop(x: number, y: number, text: string, big: boolean, unseen = false): void {
     const now = performance.now();
     const p = this.pops[this.popAt++ % POPS]!;
     if (!big && (now < p.busy || now - this.lastPop < 170)) return;
     this.lastPop = now;
     p.busy = now + 500;
-    p.el.textContent = text;
+    p.el.replaceChildren(text, ...(unseen ? [icon(ICON.unseen)] : []));
     p.el.className = big ? 'pop big' : 'pop';
     p.el.style.left = `${x}px`;
     p.el.style.top = `${y}px`;

@@ -4,6 +4,7 @@
  * hundreds of them without a second connection to the graphics card, and the city never sees it.
  */
 import {
+  Box3,
   BoxGeometry,
   type BufferGeometry,
   Color,
@@ -15,6 +16,7 @@ import {
   InstancedMesh,
   Matrix4,
   Mesh,
+  MeshBasicMaterial,
   MeshLambertMaterial,
   PerspectiveCamera,
   SRGBColorSpace,
@@ -25,17 +27,21 @@ import {
   type WebGLRenderer,
 } from 'three';
 import type { ArchKey } from '../sim/archetypes';
+import { NOON } from './daylight';
+import { above, facing } from './facing';
 import { Crowd, Person, type Figure } from './figures';
 import { buildModel } from './geometry';
+import { BAR, LAMP, LAMPS, barGeometry, lampLight } from './lamps';
 import { cityMaterial, shared } from './materials';
-import { PAINT, sitter } from './sitters';
+import { colourOf, sitter } from './sitters';
 
-/** Seen a little from the side and from above. */
+/** Seen a little from the side. */
 const YAW = -0.62;
-const PITCH = 0.36;
 const LENS = 26;
 /** Part of the picture that stays free around a thing. */
 const MARGIN = 1.06;
+/** At its full length the bar of a crossing would be the whole picture. */
+const BAR_LONG = 0.5;
 
 type Shared = typeof shared;
 /** What the shaders are told about a place without a hole, at noon in summer. */
@@ -112,9 +118,9 @@ export class Exhibits {
   private bytes = new Uint8Array(0);
 
   constructor(private readonly renderer: WebGLRenderer) {
-    const sun = new DirectionalLight(0xfff1d8, 2.5);
+    const sun = new DirectionalLight(NOON.sun, NOON.sunPower);
     sun.position.set(-3, 5, 4);
-    this.scene.add(new HemisphereLight(0xe8f4ff, 0x9a8f86, 1.9), sun);
+    this.scene.add(new HemisphereLight(NOON.up, NOON.down, NOON.fill), sun);
     // The programs of the city know a fog. This one begins behind everything.
     this.scene.fog = new Fog(0xffffff, 1e5, 2e5);
   }
@@ -131,7 +137,7 @@ export class Exhibits {
     const n = canvas.width;
     const stand = this.place(key);
     for (const s of stand.steps) s.visible = !bare;
-    stand.group.rotation.y = YAW + (turn ?? 0);
+    stand.group.rotation.y = YAW + facing(key) + (turn ?? 0);
     stand.group.updateMatrixWorld(true);
     this.aim(stand, turn !== undefined);
     if (stand.figure || this.crowd) this.pose(stand);
@@ -180,12 +186,24 @@ export class Exhibits {
       figure = { of: guest.figure, at: new Vector3(-x, -lo[1], -z) };
     } else {
       const { geometry } = buildModel(key);
-      const thing = this.single(geometry, this.city, PAINT[key] ?? 0xffffff);
+      const thing = this.single(geometry, this.city, colourOf(key));
+      const more = this.moving(key);
       geometry.computeBoundingBox();
       ({ min, max } = geometry.boundingBox!);
       own = geometry.getAttribute('position').array as Float32Array<ArrayBuffer>;
-      group.add(thing);
-      done = () => (geometry.dispose(), void thing.dispose());
+      for (const m of more) {
+        const { min: lo, max: hi } = new Box3().setFromObject(m);
+        min.min(lo);
+        max.max(hi);
+      }
+      group.add(thing, ...more);
+      done = () => {
+        for (const m of [thing, ...more]) {
+          m.geometry.dispose();
+          if (m instanceof InstancedMesh) m.dispose();
+          else m.material.dispose();
+        }
+      };
     }
     const size = max.clone().sub(min);
     const high = 0.05 * Math.max(size.x, size.y, size.z);
@@ -235,6 +253,22 @@ export class Exhibits {
     return c;
   }
 
+  /** What the city draws beside the model: a signal shows red, and the bar of a crossing is down. */
+  private moving(key: ArchKey): (InstancedMesh | Mesh<BoxGeometry, MeshBasicMaterial>)[] {
+    if (key === 'gate') {
+      const bar = this.single(barGeometry(), this.city, 0xffffff);
+      bar.scale.x = BAR_LONG;
+      bar.position.y = BAR.high;
+      return [bar];
+    }
+    if (key !== 'signal' && key !== 'railsignal') return [];
+    return [false, true].map((lower) => {
+      const lamp = new Mesh(new BoxGeometry(LAMP.size, LAMP.size, LAMP.deep), new MeshBasicMaterial({ color: new Color(...lampLight(lower, !lower)), fog: false }));
+      lamp.position.set(0, LAMPS[key] - (lower ? LAMP.step : 0), LAMP.out);
+      return lamp;
+    });
+  }
+
   /** One instance, as the shader of the city wants it: standing on level ground at height 0. */
   private single(geometry: BufferGeometry, material: Material, tint: number): InstancedMesh {
     geometry.setAttribute('aLand', new InstancedBufferAttribute(new Float32Array(4), 4));
@@ -253,7 +287,8 @@ export class Exhibits {
   /** As near as possible, with every corner in the picture. */
   private aim(s: Stand, round: boolean): void {
     const { camera, right, up, back, at } = this;
-    back.set(0, Math.sin(PITCH), Math.cos(PITCH));
+    const pitch = above(s.key);
+    back.set(0, Math.sin(pitch), Math.cos(pitch));
     right.set(1, 0, 0);
     up.crossVectors(back, right);
     const tan = Math.tan((LENS * Math.PI) / 360);
@@ -286,7 +321,7 @@ export class Exhibits {
     camera.position.set(0, middle.y, 0).addScaledVector(back, dist);
     camera.near = dist * 0.05;
     camera.far = dist * 4;
-    camera.rotation.set(-PITCH, 0, 0);
+    camera.rotation.set(-pitch, 0, 0);
     camera.updateProjectionMatrix();
     camera.updateMatrixWorld();
   }
