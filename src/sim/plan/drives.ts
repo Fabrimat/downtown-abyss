@@ -50,12 +50,27 @@ const APART = 3;
 export const walkOf = (line: Line): number => (line.kind === 'link' || line.kind === 'street' ? WALK : 0);
 
 /** Can a drive open onto this side of a road here? Two at one place are fine if they have some pavement between them. */
-export function room(line: Line, side: number, s: number, wide: number, berths: readonly Berth[] = [], drives: readonly Drive[] = []): boolean {
+export function room(line: Line, side: number, s: number, wide: number, berths: readonly Berth[] = [], drives: readonly Drive[] = [], box: (l: Line, atStart: boolean) => number = boxAt): boolean {
   if ((line.kind !== 'link' && line.kind !== 'street' && line.kind !== 'lane') || line.climb) return false;
   const half = wide / 2 + FLARE;
-  if (s - half < clearance(line, true) + boxAt(line, true) + CROSSING || s + half > line.length - clearance(line, false) - boxAt(line, false) - CROSSING) return false;
+  if (s - half < clearance(line, true) + box(line, true) + CROSSING || s + half > line.length - clearance(line, false) - box(line, false) - CROSSING) return false;
   if (berths.some((b) => b.side === side && Math.abs(b.s - s) < b.half + half)) return false;
   return drives.every((d) => d.line !== line || d.side !== side || Math.abs(d.s - s) >= half + d.wide / 2 + FLARE + APART);
+}
+
+/** No crossing takes more of a road than this. */
+const WIDEST = 17;
+
+/**
+ * The same for whoever chooses a place while the plan is still being made. A crossing at the edge of a region grows when
+ * the region behind it is made, and the choice may not depend on which of them came first.
+ */
+export function always(line: Line, s: number, wide: number): boolean {
+  if (!room(line, 0, s, wide)) return false;
+  const keep = WIDEST + CROSSING + wide / 2 + FLARE;
+  // Lines that two regions share have a fixed set of nodes.
+  const edge = (n: Line['a']): boolean => n.lines.some((l) => !l.open);
+  return (s >= keep || !edge(line.a)) && (s <= line.length - keep || !edge(line.b));
 }
 
 /** The place closest to `s`, and at most `by` metres away from it, where a drive can open. Null if there is none. */

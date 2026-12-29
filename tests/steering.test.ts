@@ -15,7 +15,7 @@ import type { Car, TrafficEnv } from '../src/sim/traffic';
 import { State, type Obj } from '../src/sim/world';
 import { Watch, report, tally } from './overlaps';
 import { empty } from './places';
-import { play, slides, Slips, table, type Run } from './slides';
+import { play, slides, Slips, table, TURNERS, type Run } from './slides';
 
 const DT = 1 / 30;
 const SEEDS = process.env['SEEDS']?.split(',').map(Number) ?? [7, 11, 21];
@@ -35,13 +35,7 @@ describe('vehicles move sideways only by steering', () => {
     expect(out.jumps).toEqual([]);
     // Nobody stands across the road for long.
     expect(out.slowest, table(run, out)).toBeLessThan(45);
-    // There are only a few of the long ones, so they count together.
-    if (run === 'blocks') {
-      for (const kinds of [['car'], ['sedan'], ['taxi'], ['van', 'postvan', 'icevan', 'foodtruck', 'truck', 'bus']]) {
-        const turned = kinds.reduce((n, key) => n + (out.turns.get(key) ?? 0), 0);
-        expect(turned, `${kinds.join(', ')}\n${table(run, out)}`).toBeGreaterThan(1);
-      }
-    }
+    if (run === 'blocks') for (const alike of TURNERS) expect(alike.reduce((n, key) => n + (out.turns.get(key) ?? 0), 0), `${alike.join(' or ')}\n${table(run, out)}`).toBeGreaterThan(1);
     for (const [what, r] of [...out.kinds, ...out.causes]) {
       // Whoever is hit may slide.
       if (what === 'accident') continue;
@@ -231,11 +225,13 @@ describe('turning round', () => {
     // Whatever is longer than a car cannot turn round between two kerbs that are 7.2 m apart. Every street is that
     // narrow, but some of the roads between the areas are wider.
     const least = kind === 'link' && ARCH[key].d > 5 ? 4.4 : 0;
+    // The way back has to be long enough to straighten up before the next light, which stays red: time stands still here.
+    const back = least > 0 ? 36 : 20;
     for (let seed = 1; seed <= 80; seed++) {
       const game = new Game({ seed, mode: 'sated' });
       game.prepare();
       const { traffic } = game;
-      const c = traffic.cars.find((k) => k.active && k.turn < 0 && k.obj.arch === ARCH[rare ? 'car' : key] && k.line.kind === kind && k.line.half > least && k.s > 20 && k.s < k.line.length - 32);
+      const c = traffic.cars.find((k) => k.active && k.turn < 0 && k.obj.arch === ARCH[rare ? 'car' : key] && k.line.kind === kind && k.line.half > least && k.s > back && k.s < k.line.length - 32);
       if (!c) continue;
       if (rare) {
         const { x, z } = c.obj;

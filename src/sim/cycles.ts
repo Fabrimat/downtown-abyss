@@ -51,6 +51,9 @@ const AROUND = 2.5;
 const ENOUGH = 14;
 /** Metres in front of the hole where they want to stand. */
 const BRINK = 2.4;
+/** Metres around the hole at the start of a run in which there is nobody, and in which nobody is clumsy: the fastest come that far in two seconds. */
+const CALM = 8;
+const STEADY = 18;
 /** Seconds that somebody stares into it before they get off and run. */
 const NERVE = 0.8;
 /** Metres between two of a group, from middle to middle. */
@@ -348,6 +351,8 @@ export class Cycles {
     const bays = world.cutter.bays(line);
     const [x, z, dx, dz] = ride(line, dir, s, bays.length > 0 ? off + this.bend(line, dir, s, bays) : off);
     if (Math.hypot(x - env.x, z - env.z) > env.range * 1.12 + 6 || (from > 0.5 && !world.hidden(x, z, 2, 2))) return null;
+    const near = from < 0.5 ? Math.hypot(x - env.x, z - env.z) - env.r : Infinity;
+    if (near < CALM) return null;
     const arch = ARCH[kind.key];
     const b = this.probe;
     const v = top * 0.8;
@@ -357,7 +362,7 @@ export class Cycles {
     if (this.traffic.covered(b) > 0) return null;
     Object.assign(b, { x, z, hd: arch.d / 2 + 0.5 });
     for (const o of this.list) if (o.active && depth(b, o.box) > 0) return null;
-    Object.assign(c, { active: true, line, dir, s, off, top, v, vx: 0, vz: 0, next: null, turn: -1, pass: false, over: false, ready: false, waited: 0, queued: 0, slot: -1, born: c.born + 1, stuck: 0, tugs: 0, turns: 0, lent: 0, dodge: 0, dodging: 0, faced: 0, clumsy: rng.chance(0.4), leader: null, before: null });
+    Object.assign(c, { active: true, line, dir, s, off, top, v, vx: 0, vz: 0, next: null, turn: -1, pass: false, over: false, ready: false, waited: 0, queued: 0, slot: -1, born: c.born + 1, stuck: 0, tugs: 0, turns: 0, lent: 0, dodge: 0, dodging: 0, faced: 0, clumsy: rng.chance(0.4) && near > STEADY, leader: null, before: null });
     c.yaw = Math.atan2(dx, dz);
     c.obj = world.spawn(arch, x, z, c.yaw, 1, 1, 1, rng.pick(kind.tints), State.Driven);
     this.place(c);

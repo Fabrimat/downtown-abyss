@@ -380,7 +380,7 @@ function city(s: Shader, figure: boolean, more = ''): void {
   );
   f = swap(
     f,
-    'glowOut = lamp * lit * uNight * mix(cover * .55, win, keepDetail) * .85;',
+    'glowOut = lamp * lit * light * mix(cover * .55, win, keepDetail) * .85;',
     /* glsl */ `
     glassy = mix(cover, win, keepDetail);
     stuff = mix(stuff, vec3(.05, 0., 1.), glassy);
@@ -395,7 +395,7 @@ function city(s: Shader, figure: boolean, more = ''): void {
     // Somebody is at home: warm rooms, brighter near the lamp, now and then a curtain.
     float shut = step(.72, hash12(id + 21.)) * smoothstep(.02, .06, abs(f.x) - .1);
     vec3 room = lamp * lamp * (1.5 + 1.5 * smoothstep(.45, -.1, length(f - vec2(.05, .2)))) * (1. - .55 * shut);
-    glowOut = room * lit * uNight * mix(cover * .45, win, keepDetail);`,
+    glowOut = room * lit * light * mix(cover * .45, win, keepDetail);`,
   );
   // Whatever hides the hole is left out of some of the four samples of a pixel, instead of whole pixels.
   // The dots only help between two steps. People are small, they keep the dots.
@@ -403,7 +403,7 @@ function city(s: Shader, figure: boolean, more = ''): void {
     f = swap(f, 'if (cutShare() > sieve(gl_FragCoord.xy)) discard;', 'sheer = cutShare();\n  if (sheer > .99) discard;\n  sheer = sheer > .01 ? clamp(sheer + (sieve(gl_FragCoord.xy) - .5) * .25, 0., 1.) : 0.;');
     f = swap(f, '#include <opaque_fragment>', '#include <opaque_fragment>\ngl_FragColor.a = 1. - sheer;');
   }
-  f = swap(f, 'glowOut = diffuseColor.rgb * uNight * 1.25;', 'glowOut = diffuseColor.rgb * (uNight * 5. + .1);');
+  f = swap(f, 'glowOut = diffuseColor.rgb * light * 1.25;', 'glowOut = diffuseColor.rgb * (light * 5. + .1);');
   f = swap(f, 'glowOut = diffuseColor.rgb * .9;', 'glowOut = diffuseColor.rgb * mix(1.1, 2.6, uNight);');
   f = swap(f, 'glowOut *= 1. - s;', 'glowOut *= 1. - s; soak *= 1. - s; glassy *= 1. - s; tilt *= 1. - s; stuff = mix(stuff, vec3(.62, 0., .05), s); relief = mix(relief, .05 * n, s); diffuseColor.rgb *= mix(1., .87 + .1 * n, s);');
   // The passes find the corners by themselves.
@@ -620,7 +620,7 @@ const TO_LIGHT = /* glsl */ `
 function decal(s: Shader): void {
   let f = s.fragmentShader;
   // Pools of light are part of the light now, see `Lustre.lamps`.
-  f = swap(f, 'o.rgb = warm * g * .62 * uNight;', 'o.rgb = vec3(0.);');
+  f = swap(f, 'o.rgb = warm * g * .62 * uNight * power(vW);', 'o.rgb = vec3(0.);');
   f = swap(f, 'o.rgb = vec3(1., .86, .58) * cone * .6 * uNight;', 'o.rgb = vec3(0.);');
   // Contact shadows are softer, because corners darken on their own.
   f = swap(f, 'o.a = s * s * vTint.a;', 'o.a = s * s * vTint.a * .7;');
