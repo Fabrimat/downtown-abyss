@@ -7,6 +7,7 @@ import { Autoplayer } from '../src/sim/autoplayer';
 import { Game } from '../src/sim/game';
 import { GROWTH_BASE, GROWTH_POWER, START_RADIUS } from '../src/sim/rules';
 import { ARCH } from '../src/sim/archetypes';
+import { along } from '../src/sim/plan/shape';
 import type { Arm } from '../src/sim/plan/streets';
 import type { Line, Node } from '../src/sim/plan/net';
 import { depth } from '../src/sim/boxes';
@@ -129,7 +130,8 @@ test('nobody meets a bus nose to nose in a road that is too short for the two', 
     /** Somebody who comes to one end of the short road and wants to turn into it. */
     const comes = (key: 'car' | 'bus', a: Arm, dir: number, left: number): Car => {
       const c = driver(game, key, a.line, a.start ? -1 : 1, a.line.length - a.clear - ARCH[key].d / 2 - left);
-      Object.assign(c, { next: short, nextDir: dir, nextLane: 0, way: 1 });
+      // It may have been let in already, for the road that it chose by itself.
+      Object.assign(c, { next: short, nextDir: dir, nextLane: 0, way: 1, pass: false, over: false });
       const t = game.traffic as unknown as { trace(c: Car): void; learn(c: Car): void };
       t.trace(c);
       if (key === 'bus') t.learn(c);
@@ -175,6 +177,9 @@ function straight(game: Game): Line {
 test('whoever meets somebody nose to nose with a queue behind it gets the queue to back up, and lets them past', { timeout: 60_000 }, () => {
   const game = empty({ seed: 7 });
   const line = straight(game);
+  // Whoever drives away from the hole and is far from it leaves the scene.
+  const [x, z, dx, dz] = along(line.pts, line.length / 2);
+  Object.assign(game.hole, { x: x - dz * 80, z: z + dx * 80 });
   const { d } = ARCH.car;
   const s = line.length / 2 + 8;
   const first = driver(game, 'car', line, 1, s);
