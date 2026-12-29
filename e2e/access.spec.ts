@@ -140,7 +140,7 @@ for (const bigText of [false, true]) {
         await page.locator('.card:not(.unknown)').first().click();
         await look('sheet');
         await page.keyboard.press('Escape');
-        await expect(page.locator('.about')).toBeHidden();
+        await expect(page.locator('.placard')).toBeHidden();
         await page.keyboard.press('Escape');
         await page.locator('.seek').click();
         await look('search');

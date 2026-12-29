@@ -121,7 +121,7 @@ export function museumPage(h: Keeper, leave: () => void, open: Open): void {
     const cards = new Map<Piece, HTMLButtonElement>();
     const heads = new Map<Room, HTMLElement>();
     const ways = new Map<Room, HTMLButtonElement>();
-    /** Look again whether there is still something new in a room. */
+    /** Looks again whether there is still something new in a room. */
     const marks: (() => void)[] = [];
     let now: Room | null = null;
     /** Where a jump has ended: a short room at the end never gets to the upper edge. */
@@ -150,8 +150,10 @@ export function museumPage(h: Keeper, leave: () => void, open: Open): void {
       if (room === now) return;
       now = room;
       for (const [r, b] of ways) {
-        if (r === room) b.setAttribute('aria-current', 'true');
-        else b.removeAttribute('aria-current');
+        if (r === room) {
+          b.setAttribute('aria-current', 'true');
+          b.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+        } else b.removeAttribute('aria-current');
       }
     };
     const jump = (room: Room): void => {
@@ -205,7 +207,7 @@ export function museumPage(h: Keeper, leave: () => void, open: Open): void {
 
     const where = el('p', 'where');
     const stage = el('div', 'stage');
-    const words = el('div', 'words');
+    const words = el('div', 'telling');
     words.setAttribute('role', 'status');
     const step = (by: number): void => {
       const at = order.indexOf(told.get(here)!) + by;
@@ -229,7 +231,7 @@ export function museumPage(h: Keeper, leave: () => void, open: Open): void {
     };
     const veil = el('div', 'veil');
     veil.addEventListener('click', shut);
-    const sheet = el('aside', 'about', el('div', 'top', where, signButton(ICON.close, t('museum.shut'), shut, 'shut')), stage, words, el('div', 'leaves', button(t('museum.before'), () => step(-1)), after));
+    const sheet = el('aside', 'placard', where, stage, words, signButton(ICON.close, t('museum.shut'), shut, 'shut'), el('div', 'leaves', button(t('museum.before'), () => step(-1)), after));
     sheet.hidden = veil.hidden = true;
     sheet.tabIndex = -1;
     if (!wide.matches) {
@@ -262,7 +264,9 @@ export function museumPage(h: Keeper, leave: () => void, open: Open): void {
       return el('div', 'other', b, said);
     };
 
-    const tell = (p: Piece): void => {
+    /** `asked` is false for what stands beside a list by itself: that is not read out, or it would talk into every letter of a search. */
+    const tell = (p: Piece, asked = true): void => {
+      words.setAttribute('aria-live', asked ? 'polite' : 'off');
       cards.get(told.get(here)!)?.removeAttribute('aria-current');
       told.set(here, p);
       cards.get(p)!.setAttribute('aria-current', 'true');
@@ -296,7 +300,7 @@ export function museumPage(h: Keeper, leave: () => void, open: Open): void {
       sheet.hidden = veil.hidden = true;
       const before = told.get(here);
       const p = before && order.includes(before) ? before : (order.find((q) => has(museum, q) && !isNew(q)) ?? order.find((q) => !has(museum, q)));
-      if (wide.matches && p) tell(p);
+      if (wide.matches && p) tell(p, false);
     };
 
     // The way finder
@@ -319,17 +323,20 @@ export function museumPage(h: Keeper, leave: () => void, open: Open): void {
       marks.push(again);
       return b;
     };
-    /** On a wide screen every hall is there, and the rooms of this one below it. */
-    const hallWay = (hall: Hall): HTMLElement[] => {
+    const hallWay = (hall: Hall): HTMLElement => {
       const b = el('button', 'way of-hall', el('b', '', t(`museum.hall_${hall}`)), el('small', '', sum(inRooms(COUNTED, HALLS[hall].rooms))));
       b.type = 'button';
       b.addEventListener('click', () => (hall === here ? (list.scrollTop = 0) : go(hall)));
-      if (hall !== here) return [b];
-      b.setAttribute('aria-current', 'page');
-      return [b, el('div', 'ways', ...HALLS[hall].rooms.map(way))];
+      if (hall === here) {
+        b.setAttribute('aria-current', 'page');
+        b.dataset['focus'] = '';
+      }
+      return b;
     };
+    /** On a wide screen every hall is there, and the rooms of this list below them. */
     const guide = (rooms: readonly Room[]): HTMLElement => {
-      const nav = el('nav', 'names', ...(wide.matches ? NAMES.flatMap(hallWay) : rooms.map(way)));
+      const all = rooms.map(way);
+      const nav = el('nav', rooms.length > 4 ? 'names many' : 'names', ...(wide.matches ? [...NAMES.map(hallWay), all.length > 0 ? el('div', 'ways', ...all) : null] : all));
       nav.setAttribute('aria-label', t('museum.rooms'));
       return nav;
     };

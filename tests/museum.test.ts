@@ -1,6 +1,6 @@
 /** The museum: every kind has its place, and what was eaten is counted and never lost. */
 import { readFileSync, readdirSync } from 'node:fs';
-import { describe, expect, test } from 'vitest';
+import { describe, expect, test, vi } from 'vitest';
 import { en } from '../src/lang/en';
 import { it as italian } from '../src/lang/it';
 import { COUNTED, HALLS, HINTS, MUSEUM_KEY, PIECES, ROOMS, SAME, dump, found, loadMuseum, openMuseum, parseMuseum, storeMuseum, swallow, today, type Museum } from '../src/museum';
@@ -136,6 +136,12 @@ describe('whoever else is of a kind', () => {
     expect(guest('pine')).toBeNull();
   });
 
+  test('is the same in the next visit, whoever was met first', async () => {
+    vi.resetModules();
+    const later = await import('../src/render/guests');
+    for (const key of Object.keys(PEOPLE).reverse() as ArchKey[]) for (const n of [7, 2]) expect(later.guest(key, n), `${key} ${n}`).toEqual(guest(key, n));
+  });
+
   test('is of every age, and some have a stick, a wheelchair, a pram or a dog', () => {
     const all = some.map((n) => guest('person', n)!.look);
     expect([...new Set(all.map((l) => l.age))].sort()).toEqual(['adult', 'child', 'old']);
@@ -146,6 +152,18 @@ describe('whoever else is of a kind', () => {
 });
 
 describe('the halls', () => {
+  test('are styled by names that nothing else on the screen has', () => {
+    // All sheets are there at once: a rule for one page would change every other part with the same name.
+    const read = (file: string): string => readFileSync(`src/ui/${file}`, 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+    const selectors = [...read('museum.css').matchAll(/([^{}]+)\{/g)].flatMap((m) => m[1]!.split(',')).map((s) => s.trim().replace(/^:root\S* /, ''));
+    const own = new Set(selectors.flatMap((s) => /^\.([\w-]+)/.exec(s)?.[1] ?? []));
+    // A card looks like all cards, and is only changed as `.card.piece`.
+    own.delete('card');
+    expect(own.size).toBeGreaterThan(10);
+    const others = readdirSync('src/ui').filter((f) => f.endsWith('.css') && f !== 'museum.css' && f !== 'dark.css').map(read).join('\n');
+    expect([...own].filter((name) => new RegExp(`\\.${name}(?![\\w-])`).test(others))).toEqual([]);
+  });
+
   test('lead to every room once', () => {
     const all = Object.values(HALLS);
     expect(all.flatMap((h) => h.rooms).sort()).toEqual([...ROOMS].sort());

@@ -46,14 +46,14 @@ function trouble(): string[] {
   if (more && innerHeight > innerWidth && more.height > innerHeight * (document.documentElement.classList.contains('huge-text') ? 0.5 : 0.45)) out.push(`the slip takes ${Math.round(more.height)} of ${innerHeight}`);
   const words = document.querySelector('.more > div')?.getBoundingClientRect();
   if (more && words && (words.bottom > (low ? more.bottom : Math.min(more.bottom, innerHeight)) + 1 || words.top < more.top - 1)) out.push('the slip is cut off');
-  const about = document.querySelector('.about:not([hidden])')?.getBoundingClientRect();
+  const about = document.querySelector('.placard:not([hidden])')?.getBoundingClientRect();
   if (about && (about.top < 0 || about.bottom > innerHeight + 1 || about.left < -1 || about.right > innerWidth + 1)) out.push(`the sheet is not in sight: ${Math.round(about.top)} to ${Math.round(about.bottom)}`);
   for (const e of document.querySelectorAll<HTMLElement>('.screen button, .screen .choice label, .records li, .facts > div, .more *, .count')) {
     const b = e.getBoundingClientRect();
     if (b.width === 0) continue;
     const name = `${e.className} ${e.textContent}`.trim();
-    // The names of the rooms go by sideways.
-    if ((b.left < -0.5 || b.right > innerWidth + 0.5) && !e.closest('.names')) out.push(`off the screen: ${name}`);
+    // The names of the rooms go by sideways, if there are many.
+    if ((b.left < -0.5 || b.right > innerWidth + 0.5) && !e.closest('.names.many')) out.push(`off the screen: ${name}`);
     if (e.matches('button, label') && (b.width < 44 || b.height < 44)) out.push(`too small: ${name} ${b.width}x${b.height}`);
     if (e.tagName !== 'SPAN' && e.scrollWidth > e.clientWidth + 1 && getComputedStyle(e).display !== 'inline') out.push(`cut off: ${name}`);
   }
@@ -108,7 +108,7 @@ for (const screen of pick('SCREEN', Object.keys(SCREENS))) {
               for (const [k, one] of (n === 0 ? ['.card:not(.unknown)', '.card.unknown'] : []).entries()) {
                 await page.locator(one).first().click();
                 await look(`${where}-sheet-${k}`);
-                if (screen !== 'pc') await page.locator('.about .shut').click();
+                if (screen !== 'pc') await page.locator('.placard .shut').click();
               }
               await page.locator('header .back').click();
             }

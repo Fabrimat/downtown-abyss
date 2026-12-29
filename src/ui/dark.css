@@ -94,7 +94,7 @@
 }
 
 /* What is said about a card is large and always there: a slip from the folder, so that yellow is left for what matters. */
-:root.dark :is(.more, .about) {
+:root.dark :is(.more, .placard) {
   background: var(--manila);
 }
 
