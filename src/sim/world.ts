@@ -485,6 +485,7 @@ export class World {
     this.fair = this.land.fairsAt(cx, cz)[0] ?? this.fair;
     this.pad = this.land.padsAt(cx, cz)[0] ?? this.pad;
     this.mall = this.land.mallsAt(cx, cz)[0] ?? this.mall;
+    this.arena = this.land.arenasAt(cx, cz)[0] ?? this.arena;
     const wanted: [number, number, number][] = [];
     const want = radius + CH * 0.8;
     for (let i = cx - n; i <= cx + n; i++) {
