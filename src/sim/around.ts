@@ -26,6 +26,8 @@ export interface Eye {
   vx: number;
   vz: number;
   readonly lens: Lens;
+  /** How many mixers the Department wants to have after this hole. */
+  wanted?: number;
 }
 
 /** The one whose rim is closest to a place. */

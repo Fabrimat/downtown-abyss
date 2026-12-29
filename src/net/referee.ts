@@ -165,6 +165,7 @@ export class Referee {
     if (!p) return;
     p.spot = { ...p.spot, vx: 0, vz: 0 };
     this.street.put(id, p.spot);
+    this.street.spare(id);
   }
 
   /** The hole is gone, and whoever had it still looks at the city. */
@@ -174,6 +175,7 @@ export class Referee {
     p.largest = p.spot.r;
     p.spot = { ...p.spot, r: 0, vx: 0, vz: 0 };
     this.street.put(id, p.spot);
+    this.street.spare(id);
   }
 
   /** The hole opens again beside that of a friend, at most half as large. */

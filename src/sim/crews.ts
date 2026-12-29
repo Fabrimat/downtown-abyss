@@ -35,7 +35,14 @@ const PATCH_LIFE = 15;
 /** Most mixers at the same time as the cork. */
 const ESCORT = 3;
 
+/** A mixer has to fit the hole it comes for. */
+export const mixerScale = (r: number): number => clamp(1 + (r - 4) * 0.03, 1, 1.35);
+/** Seconds until the next one is sent. */
+export const sending = (attention: number): number => 9 - attention;
+
 export class Crews {
+  /** In a shared city the session sends the mixers, see chase.ts. */
+  remote = false;
   readonly patches: Patch[] = [];
   readonly air: Airlift;
   private readonly reload = new Map<Car, number>();
@@ -90,12 +97,22 @@ export class Crews {
     return g;
   }
 
+  /** How many mixers there should be. */
+  wanted(attention: number): number {
+    return attention < 1 || this.air.truce > 0 ? 0 : Math.min(this.air.siege.phase === 'none' ? 5 : ESCORT, Math.floor(attention + 0.2));
+  }
+
+  /** The hole has closed: nothing more to do here. */
+  quit(): void {
+    for (const p of this.patches) p.active = false;
+    this.air.quit();
+  }
+
   update(dt: number, h: Target, attention: number, gulping: boolean, env: TrafficEnv): void {
-    const wanted = attention < 1 || this.air.truce > 0 ? 0 : Math.min(this.air.siege.phase === 'none' ? 5 : ESCORT, Math.floor(attention + 0.2));
+    const wanted = this.wanted(attention);
     this.spawnTimer -= dt;
-    if (this.spawnTimer <= 0 && this.mixers < wanted) {
-      const scale = clamp(1 + (h.r - 4) * 0.03, 1, 1.35);
-      if (this.traffic.spawn(env, 0.8, true, scale)) this.spawnTimer = 9 - attention;
+    if (!this.remote && this.spawnTimer <= 0 && this.mixers < wanted) {
+      if (this.traffic.spawn(env, 0.8, true, mixerScale(h.r))) this.spawnTimer = sending(attention);
       else this.spawnTimer = 0.1;
     }
     for (const c of this.traffic.cars) {

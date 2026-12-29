@@ -209,12 +209,11 @@ export class Company {
 
   attach(game: Game): void {
     this.game = game;
-    game.unwatched = true;
     game.world.memory = REMEMBERED;
     game.score = Math.max(game.score, this.welcome.score);
     if (this.opens) game.over = true;
     game.world.onForfeit = (loan, o, runs) => this.lost(loan, o, runs);
-    this.streets = new Streets(game, this.now, (id) => this.friends.get(id)?.gap ?? null);
+    this.streets = new Streets(game, this.now, (id) => this.friends.get(id)?.gap ?? null, this.welcome.id);
     game.cast = this.streets;
     for (const m of this.early.splice(0)) this.streets.hear(m);
   }
@@ -269,11 +268,12 @@ export class Company {
     const game = this.game!;
     if (!this.open || this.line.readyState !== OPEN) return;
     const bites = this.bites.splice(0, MOST_BITES);
-    const m = packReport({ spot: game.hole, bites, aspect: this.aspect, zoom: game.lens.wish, caught: this.streets!.caught() });
+    const m = packReport({ spot: game.hole, bites, aspect: this.aspect, zoom: game.lens.wish, caught: this.streets!.caught(), wanted: game.crews.wanted(game.attention) });
     this.line.send(m);
     this.stats.sent++;
     this.stats.sentBytes += m.length;
     this.stats.told += bites.length;
+    for (const n of this.streets!.dismissed()) this.say({ t: 'home', n });
   }
 
   private hear(data: unknown): void {

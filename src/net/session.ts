@@ -213,7 +213,8 @@ export class Session {
       if (this.now() - m.signed < SIGN) return true;
       m.signed = this.now();
       this.tell({ t: 'sign', id, sign: a.sign }, id);
-    } else if (!m.opens) {
+    } else if (a.t === 'home') this.referee.street.dismiss(id, a.n);
+    else if (!m.opens) {
       m.opens = this.now() + REOPEN;
       this.referee.close(id);
       if ([...this.members.values()].every((o) => o.opens)) this.end();

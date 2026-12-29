@@ -152,8 +152,3 @@
 .friend-page .form p {
   margin: 0;
 }
-
-/* Nobody hunts here yet, so there is no file to look at. */
-.shared-city .hud .file {
-  display: none;
-}

@@ -19,7 +19,7 @@
  */
 import { clamp } from '../core/math';
 import type { Rng } from '../core/rng';
-import { emptiest, forAll, nearest } from './around';
+import { emptiest, forAll, nearest, type Eye } from './around';
 import { ARCH, type ArchKey } from './archetypes';
 import { Box, cover, depth, sunk } from './boxes';
 import { aboard, cast, paint, topOf } from './fleet';
@@ -227,6 +227,8 @@ export class Car {
   yaw = 0;
   /** Sent by the Department: follows the hole. */
   hunter = false;
+  /** The one it was sent for, when there are several. */
+  prey: Eye | null = null;
   honk = 0;
   /** Bus stop on this stretch of road, and whether the driver has looked for one. */
   halt: Halt | null = null;
@@ -387,6 +389,8 @@ export interface TrafficEnv {
   railClosed(node: Node): boolean;
   /** Every hole in the city, when there are several. */
   readonly all?: readonly TrafficEnv[] | undefined;
+  /** Whose hole it is, in a city with several. */
+  readonly eye?: Eye | undefined;
 }
 
 /** Share of those on two wheels who have somebody behind them. */
@@ -492,7 +496,7 @@ export class Traffic {
     this.visits.update(env, this.target);
     for (const c of this.cars) {
       if (!c.active) continue;
-      this.drive(c, dt, nearest(env, c.obj.x, c.obj.z));
+      this.drive(c, dt, (c.prey && env.all?.find((e) => e.eye === c.prey)) || nearest(env, c.obj.x, c.obj.z));
       if (c.tow && dt > 0) this.haul(c.tow, dt);
       const o = c.obj;
       // On its way out and out of sight: somebody else can have the place.
@@ -728,6 +732,7 @@ export class Traffic {
     c.gear = 1;
     c.waited = c.queued = c.ceded = c.due = 0;
     c.hunter = false;
+    c.prey = null;
     c.halt = null;
     c.looked = false;
     c.dwell = -1;

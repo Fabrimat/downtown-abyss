@@ -1,19 +1,18 @@
 /** Two pages in one city, without sockets: what one eats is gone for the other, and nothing counts twice. */
 import { expect, test } from 'vitest';
 import { local, ownPage } from '../scripts/session';
-import { Company, type Line, type Welcome } from '../src/net/company';
+import type { Company, Welcome } from '../src/net/company';
 import { Role, Sign, packMoves, rounded, unpackMoves, type Known, type Look } from '../src/net/moves';
-import { Fate, MOST_BITES, PROTOCOL, kindOf, packPassed, packRefused, packReport, readAsk, readCode, readHello, unpackPassed, unpackRefused, unpackReport, type Ask, type Bite, type News, type Own } from '../src/net/protocol';
+import { Fate, MOST_BITES, PROTOCOL, kindOf, packPassed, packRefused, packReport, readAsk, readCode, readHello, unpackPassed, unpackRefused, unpackReport, type Bite, type News, type Own } from '../src/net/protocol';
 import { Referee } from '../src/net/referee';
-import { HOLD, REOPEN, Session } from '../src/net/session';
+import { HOLD, REOPEN } from '../src/net/session';
 import { scratch } from '../src/net/scratch';
-import { Autoplayer } from '../src/sim/autoplayer';
-import { Game, NO_HOOKS } from '../src/sim/game';
 import { State, chunkKey, type Obj } from '../src/sim/world';
+import { Table } from './table';
 
 const BITE: Bite = { cx: -3, cz: 70000, index: 5, of: 40, kind: kindOf('can'), fate: Fate.Fell };
 const SPOT = { x: -1234.56, z: 2_000_010.25, r: 3.21, vx: -7.5, vz: 12.25 };
-const own = (spot: Own['spot'], bites: Bite[], caught: number[] = []): Own => ({ spot, bites, aspect: 1.6, zoom: 1.15, caught });
+const own = (spot: Own['spot'], bites: Bite[], caught: number[] = []): Own => ({ spot, bites, aspect: 1.6, zoom: 1.15, caught, wanted: 3 });
 
 test('messages arrive as they were sent', () => {
   const report = own(SPOT, [BITE, { ...BITE, index: 6, fate: Fate.Gone }], [1, 65535]);
@@ -64,99 +63,6 @@ test('a shared city leaves the saves alone', () => {
   expect(s.read('a')).toBeNull();
   expect(kept.get('a')).toBe('1');
 });
-
-/** A session and its pages in one process, with a clock of their own. */
-class Table {
-  time = 0;
-  /** What each line was told in JSON. */
-  readonly said = new Map<number, News[]>();
-  readonly shut = new Set<number>();
-  private readonly lines = new Map<number, Line>();
-  readonly session: Session;
-  readonly pages: { id: number; line: number; company: Company; game: Game; auto: Autoplayer; own: number }[] = [];
-  private last = 0;
-
-  constructor(places = 4) {
-    this.session = new Session(
-      { seed: 1, season: 'summer', christmas: false },
-      41,
-      () => this.time,
-      {
-        post: (line, m) => {
-          if (typeof m === 'string') this.said.get(line)!.push(JSON.parse(m) as News);
-          this.lines.get(line)?.onmessage?.({ data: typeof m === 'string' ? m : m.slice().buffer } as MessageEvent);
-        },
-        shut: (line) => void this.shut.add(line),
-      },
-      'ABC234',
-      places,
-    );
-  }
-
-  get referee(): Referee {
-    return this.session.referee;
-  }
-
-  tick(): void {
-    this.time += 1 / 30;
-    this.session.tick();
-  }
-
-  /** Another connection, and the first thing that it hears. */
-  enter(token = ''): { line: number; news: News } {
-    const line = ++this.last;
-    this.said.set(line, []);
-    this.session.enter(line, token);
-    return { line, news: this.said.get(line)!.at(-1)! };
-  }
-
-  say(line: number, a: Ask): boolean {
-    return this.session.hear(line, JSON.stringify(a));
-  }
-
-  sit(heading: number): void {
-    const { line } = this.enter();
-    // The first one does not wait for a friend.
-    if (this.said.get(line)!.at(-1)!.t === 'waiting') this.say(line, { t: 'begin' });
-    this.play_(line, this.said.get(line)!.at(-1) as Welcome, heading);
-  }
-
-  private play_(line: number, welcome: Welcome, heading: number): void {
-    expect(welcome.t).toBe('welcome');
-    const socket: Line = { readyState: 1, onmessage: null, onclose: null, send: (m) => void expect(this.session.hear(line, m)).toBe(true) };
-    this.lines.set(line, socket);
-    const company = new Company(socket, welcome, () => this.time);
-    const page = { id: welcome.id, line, company, own: 0 } as (typeof this.pages)[number];
-    page.game = new Game({ ...company.opening(), hooks: { ...NO_HOOKS, swallowed: () => void page.own++ } });
-    page.game.range = 78;
-    company.attach(page.game);
-    page.game.prepare();
-    page.auto = new Autoplayer(page.game, heading);
-    this.pages.push(page);
-  }
-
-  play(seconds: number): void {
-    for (let k = 0; k < seconds * 30; k++) {
-      this.tick();
-      for (const p of this.pages) {
-        p.auto.update(1 / 30);
-        p.game.update(1 / 30, p.auto.ix, p.auto.iz);
-        p.company.update(1 / 30);
-      }
-    }
-  }
-
-  /** Stands still until everything has been told. */
-  rest(): void {
-    for (let k = 0; k < 60; k++) {
-      this.tick();
-      for (const p of this.pages) {
-        p.company.update(1 / 30);
-        p.company.streets!.update();
-      }
-    }
-  }
-}
 
 test('two holes eat from one city', () => {
   const table = new Table();

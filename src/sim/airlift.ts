@@ -150,6 +150,17 @@ export class Airlift {
     this.grounded = WELCOME;
   }
 
+  /** The hole has closed. The helicopter flies home, and there is some peace for whoever opens again. */
+  quit(): void {
+    const { lid, siege } = this;
+    siege.phase = 'none';
+    this.pending = false;
+    this.carried = this.strain = 0;
+    this.truce = Math.max(this.truce, TRUCE_HELD);
+    this.obj = null;
+    if (lid.phase !== 'idle') this.rewind(REPLACEMENT, false);
+  }
+
   /** The lid went down while it was still on the cable. */
   eaten(o: Obj): void {
     if (o !== this.obj || this.lid.phase !== 'rest') return;

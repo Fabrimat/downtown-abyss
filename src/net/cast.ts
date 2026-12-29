@@ -40,6 +40,9 @@ class Actor {
   heir: Actor | null = null;
   /** Our own hole has it. When the session was told so, by its clock. */
   eaten = false;
+  /** It is after our hole, or was until it had enough. */
+  hunts = false;
+  done = false;
   told = Infinity;
   car: Car | null = null;
   boat: Boat | null = null;
@@ -61,6 +64,7 @@ export class Streets implements Cast {
   private readonly ids = new Map<number, Actor>();
   private readonly shut: { time: number; at: Set<number> }[] = [];
   private catches: number[] = [];
+  private sent: number[] = [];
   /** What our clock shows when that of the session is at 0. */
   private ahead = NaN;
   private heard = -Infinity;
@@ -73,6 +77,8 @@ export class Streets implements Cast {
     private readonly now: () => number,
     /** The hole of another player. */
     private readonly hole: (id: number) => Gap | null,
+    /** Our own number. */
+    private readonly me: number,
   ) {
     game.trains.told = new Set();
   }
@@ -131,6 +137,11 @@ export class Streets implements Cast {
     return list;
   }
 
+  /** The numbers of the mixers that were sent home here. */
+  dismissed(): number[] {
+    return this.sent.splice(0);
+  }
+
   update(): void {
     const { game } = this;
     if (Number.isNaN(this.ahead)) return;
@@ -177,6 +188,7 @@ export class Streets implements Cast {
     if (a.car) {
       a.car.active = false;
       a.car.duty = null;
+      a.car.hunter = false;
     }
     if (a.boat) a.boat.active = false;
     a.car = a.boat = null;
@@ -189,6 +201,7 @@ export class Streets implements Cast {
     if (heir && o && heir.look.arch === look.arch && heir.look.role !== Role.Animal && look.role !== Role.Animal) {
       heir.obj = o;
       o.riders = heir.look.riders;
+      if (a.car) a.car.hunter = false;
       if (heir.look.role === look.role) [heir.car, heir.boat, heir.coach, a.car, a.boat] = [a.car, a.boat, a.coach, null, null];
     } else if (o && look.role !== Role.Animal) {
       const gap = heir ? null : this.hole(a.by);
@@ -298,6 +311,12 @@ export class Streets implements Cast {
     if (role === Role.Car) {
       const c = (a.car ??= game.traffic.cars.find((k) => !k.active) ?? null);
       if (!c) return;
+      // What the crews make of it here goes back to the session: they decide when one has had enough.
+      if (a.hunts && !c.hunter) {
+        a.done = true;
+        this.sent.push(a.id);
+      }
+      a.hunts = c.hunter = of === this.me && !a.done;
       const siren = (p.sign & Sign.Siren) !== 0;
       const there = (p.sign & Sign.There) !== 0;
       if (!siren) c.duty = null;

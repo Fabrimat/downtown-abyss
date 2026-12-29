@@ -10,6 +10,7 @@ import { Bodies, MAX_BODIES, type HoleShape } from './bodies';
 import { CarFerries } from './carferries';
 import { Flotsam } from './flotsam';
 import { FULL_ATTENTION, craftScale, type Landing, type Lid, type SiegeEvent } from './airlift';
+import { Chase } from './chase';
 import { Crews, type Patch } from './crews';
 import { CH } from './terrain';
 import { spotOf } from './plan/dam';
@@ -308,6 +309,7 @@ interface Env {
   tick: number;
   railClosed(node: Node): boolean;
   all?: readonly Env[] | undefined;
+  eye?: Eye | undefined;
 }
 
 export class Game {
@@ -328,6 +330,7 @@ export class Game {
   readonly ferries: CarFerries;
   readonly birds: Birds;
   readonly crews: Crews;
+  readonly chase: Chase;
   readonly services: Services;
   readonly aftermath: Consequences;
   readonly field: Field;
@@ -399,8 +402,6 @@ export class Game {
 
   /** Somebody is still learning how to move and to eat: the Department looks away, and hunger waits. Set from outside. */
   gentle = false;
-  /** Nobody hunts here, and that is all: there is no Department for several holes yet. */
-  unwatched = false;
   /** Waiting for the player to pick one of these. */
   choice: Mutation[] | null = null;
   /** The cards on offer are a gift, not a new level. */
@@ -512,6 +513,8 @@ export class Game {
       siege: (e) => this.siege(e),
     });
     this.crews.air.plugging = this.rules.plug;
+    this.crews.remote = this.guest;
+    this.chase = new Chase(this.traffic);
     this.organs = new Organs(this, new Rng(hash(opts.seed, 97)));
     const shove = (o: Obj, vx: number, vz: number): void => {
       if (this.bodies.add(o, vx, vz)) return;
@@ -1007,7 +1010,8 @@ export class Game {
     this.aftermath.update(dt);
     if (!this.guest) this.services.update(dt, env, this.attention, quiet);
     this.field.update(dt, this.hole, this.attention, quiet, busy, this.range);
-    this.tender.update(dt, this.hole, this.attention, quiet, busy, snap, env);
+    // Boats are driven by the session, and it has none of these yet.
+    if (!this.guest) this.tender.update(dt, this.hole, this.attention, quiet, busy, snap, env);
     if (this.witnesses.update(dt, this)) this.noticed = watchers(this).length > 0;
     this.known += dt * (this.noticed ? CLOCK.seen : CLOCK.unseen);
     this.reservoir.update(dt, this.hole);
@@ -1062,6 +1066,7 @@ export class Game {
     this.trams.update(dt, env);
     this.cycles.update(dt, env);
     this.meet();
+    this.chase.update(dt, all);
     this.traffic.update(dt, env);
     this.people.update(dt, env);
     this.animals.update(dt, env, env.range);
@@ -1095,7 +1100,7 @@ export class Game {
     world.streamAll(eyes.map(({ x, z, lens }) => [x, z - lens.near * 0.12, Math.min(lens.range, lens.near)] as const), budget);
     const { tick, railClosed } = this.envCache;
     const all: Env[] = [];
-    for (const { x, z, r, lens } of eyes) all.push({ x, z, r, time: this.time, range: lens.range, tick, railClosed, all });
+    for (const eye of eyes) all.push({ x: eye.x, z: eye.z, r: eye.r, time: this.time, range: eye.lens.range, tick, railClosed, all, eye });
     const own = shares(all);
     this.population(all.map((e, k) => [e.range, own[k]!]));
     return all;
@@ -1543,6 +1548,13 @@ export class Game {
     hole.r = Math.max(SHUT, hole.r - dt * hole.r * 3);
     this.surround(1);
     this.cast?.update(dt);
+    if (this.attention > 0) {
+      this.attention = 0;
+      this.crews.quit();
+      this.field.quit();
+    }
+    this.crews.update(dt, hole, 0, false, this.env());
+    this.field.update(dt, hole, 0, true, false, this.range);
     this.bodies.gulp = 0;
     this.bodies.step(dt, NOWHERE, 1, this.organs.gaps);
     this.organs.gaps.update(dt, this.bodies);
@@ -1553,7 +1565,7 @@ export class Game {
   /** In a shared city: a hole that has closed opens again somewhere else, as large as it is told to. */
   reopen(x: number, z: number, r: number): void {
     const { hole } = this;
-    this.over = false;
+    this.over = this.corked = false;
     this.mass = Math.min(this.mass, massForRadius(r));
     Object.assign(hole, { x, z, vx: 0, vz: 0, r: radiusForMass(this.mass) });
     this.hunger = AGAIN;
@@ -1599,7 +1611,7 @@ export class Game {
       // While a patrol is looking, the file stays open on the desk.
       const eased = attentionDecay(this.attention, this.known, this.night, dt);
       this.attention += (eased - this.attention) * (eased < this.attention && this.services.watched ? 0.35 : 1);
-      if (air.truce > 0 || this.gentle || this.unwatched) this.attention = Math.min(this.attention, UNNOTICED);
+      if (air.truce > 0 || this.gentle) this.attention = Math.min(this.attention, UNNOTICED);
     }
     const step = this.attention >= FULL_ATTENTION ? 5 : Math.floor(this.attention);
     // Hysteresis, so the stamps do not flicker around a threshold.

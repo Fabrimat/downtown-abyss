@@ -64,7 +64,7 @@ export interface Look {
   /** The other one of the pair that it came in, by its number, see `pair` in world.ts. */
   pair: number;
   role: Role;
-  /** The number of its train or tram. */
+  /** The number of its train or tram. For a car that of the player it hunts, or 0. */
   of: number;
   /** What it goes along with, or 0, and how far in front of the middle of that. For the vehicles of a train: which one it is. */
   carrier: number;

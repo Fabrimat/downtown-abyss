@@ -11,13 +11,15 @@ import { SEASONS, type Season } from '../sim/seasons';
  */
 export const REMEMBERED = 4000;
 /** Goes up when an older page and a newer session would not understand each other. */
-export const PROTOCOL = 3;
+export const PROTOCOL = 4;
 /** Seconds between two reports. */
 export const BEAT = 0.1;
 export const MOST_PLAYERS = 4;
 /** Bites in one report, and things that moved among them. The rest goes with the next one. */
 export const MOST_BITES = 200;
 export const MOST_CATCHES = 200;
+/** Most mixers after one hole. */
+export const MOST_WANTED = 5;
 /** The number of the streets themselves: what happens there without any player. */
 export const STREETS = 0;
 
@@ -69,6 +71,8 @@ export interface Own extends Report {
   zoom: number;
   /** The numbers of those that moved by themselves until they fell in, see `moves.ts`. */
   caught: number[];
+  /** How many mixers the Department wants to have after this hole. */
+  wanted: number;
 }
 
 /** What the players can say to each other. Nothing else, so there is nothing to watch over. */
@@ -98,7 +102,7 @@ export interface Hello {
 }
 
 /** What else a page says in JSON. */
-export type Ask = { t: 'begin' | 'closed' | 'bye' } | { t: 'score'; n: number } | { t: 'sign'; sign: number };
+export type Ask = { t: 'begin' | 'closed' | 'bye' } | { t: 'score'; n: number } | { t: 'sign'; sign: number } | { t: 'home'; n: number };
 
 /** Another player, for somebody who comes in. `wait`: seconds until the hole opens again, or 0. */
 export interface Mate {
@@ -174,6 +178,7 @@ export function readAsk(text: string): Ask | null {
   if (t === 'begin' || t === 'closed' || t === 'bye') return { t };
   if (t === 'score' && whole(n, Number.MAX_SAFE_INTEGER)) return { t, n };
   if (t === 'sign' && whole(sign, 255)) return { t, sign };
+  if (t === 'home' && whole(n, 65535)) return { t, n };
   return null;
 }
 
@@ -245,15 +250,16 @@ function readBites(v: DataView, from: number, n = (v.byteLength - from) / BITE):
 const view = (b: Uint8Array): DataView => new DataView(b.buffer, b.byteOffset, b.byteLength);
 
 /** Where the bites of a report begin. */
-const HEAD = 1 + SPOT + VIEW + 1;
+const HEAD = 1 + SPOT + VIEW + 2;
 
-export function packReport({ spot, bites, aspect, zoom, caught }: Own): Uint8Array<ArrayBuffer> {
+export function packReport({ spot, bites, aspect, zoom, caught, wanted }: Own): Uint8Array<ArrayBuffer> {
   const v = new DataView(new ArrayBuffer(HEAD + bites.length * BITE + caught.length * 2));
   v.setUint8(0, REPORT);
   writeSpot(v, 1, spot);
   // A window can have any shape.
   v.setUint16(1 + SPOT, share(Math.max(NARROWEST, Math.min(WIDEST, aspect))));
   v.setUint16(3 + SPOT, share(zoom));
+  v.setUint8(HEAD - 2, wanted);
   v.setUint8(HEAD - 1, bites.length);
   writeBites(v, HEAD, bites);
   caught.forEach((id, k) => v.setUint16(HEAD + bites.length * BITE + k * 2, id));
@@ -270,8 +276,9 @@ export function unpackReport(b: Uint8Array): Own | null {
   if (!bites || !Number.isInteger(left) || left < 0 || left > MOST_CATCHES) return null;
   const aspect = v.getUint16(1 + SPOT) / 1000;
   const zoom = v.getUint16(3 + SPOT) / 1000;
-  if (aspect < NARROWEST || aspect > WIDEST || zoom < 0.5 || zoom > 2) return null;
-  return { spot: readSpot(v, 1), aspect, zoom, bites, caught: Array.from({ length: left }, (_, k) => v.getUint16(from + k * 2)) };
+  const wanted = v.getUint8(HEAD - 2);
+  if (aspect < NARROWEST || aspect > WIDEST || zoom < 0.5 || zoom > 2 || wanted > MOST_WANTED) return null;
+  return { spot: readSpot(v, 1), aspect, zoom, wanted, bites, caught: Array.from({ length: left }, (_, k) => v.getUint16(from + k * 2)) };
 }
 
 /** The report of one player for all the others. */

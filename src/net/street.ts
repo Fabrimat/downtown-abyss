@@ -170,6 +170,24 @@ export class Street {
     s.lens.follow(s, 0, s.aspect);
   }
 
+  /** The hole of a player, as the streets see it. */
+  eye(id: number): Eye | undefined {
+    return this.seats.get(id);
+  }
+
+  /** Nobody hunts a hole that cannot defend itself. */
+  spare(id: number): void {
+    const s = this.seats.get(id);
+    if (s) s.wanted = 0;
+  }
+
+  /** The page of a player says that this mixer has had enough of its hole. */
+  dismiss(id: number, n: number): void {
+    const o = this.ids.get(n)?.o;
+    const c = this.game.traffic.cars.find((k) => k.active && k.obj === o);
+    if (c?.prey && c.prey === this.seats.get(id)) this.game.chase.dismiss(c);
+  }
+
   /** Works on the city around a place, for some milliseconds. */
   ahead(x: number, z: number, budget: number): void {
     this.game.world.prepare(x, z, budget, () => performance.now());
@@ -180,10 +198,10 @@ export class Street {
   }
 
   /** Where a player is now, and what the page of that player shows. */
-  look(id: number, { spot, aspect, zoom }: Own): void {
+  look(id: number, { spot, aspect, zoom, wanted }: Own): void {
     const s = this.seats.get(id);
     if (!s) return;
-    Object.assign(s, spot, { silent: 0, aspect });
+    Object.assign(s, spot, { silent: 0, aspect, wanted });
     s.lens.wish = zoom;
   }
 
@@ -254,10 +272,11 @@ export class Street {
     this.scanned = game.time;
     this.scans++;
     const note = (o: Obj, role: Role, sign = 0, of = 0, offset = 0, home: Look['home'] = null): void => this.note(o, role, sign, of, null, offset, home, dt);
+    const names = new Map<Eye | null, number>([...this.seats].map(([id, s]) => [s, id]));
     for (const c of traffic.cars) {
       if (!c.active) continue;
       const doors = Math.round(Math.max(0, Math.min(1, c.doors)) * 7) << 5;
-      note(c.obj, Role.Car, doors | (c.crash > 0 ? Sign.Crash : 0) | (c.duty ? Sign.Siren : 0) | (c.duty?.there ? Sign.There : 0) | (c.gear < 0 ? Sign.Reverse : 0) | (c.dwell >= 0 ? Sign.Stop : 0));
+      note(c.obj, Role.Car, doors | (c.crash > 0 ? Sign.Crash : 0) | (c.duty ? Sign.Siren : 0) | (c.duty?.there ? Sign.There : 0) | (c.gear < 0 ? Sign.Reverse : 0) | (c.dwell >= 0 ? Sign.Stop : 0), names.get(c.prey) ?? 0);
       if (c.tow) note(c.tow.obj, Role.Tow);
     }
     for (const c of cycles.list) if (c.active) note(c.obj, Role.Cycle);
