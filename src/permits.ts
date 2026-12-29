@@ -18,11 +18,11 @@ export const FEATS = [
   // The best so far
   'radius', 'level', 'day', 'score', 'chain', 'file', 'mutant', 'maxed', 'crops', 'lamps', 'night', 'skated',
   // Added up
-  'boats', 'dodged', 'saved', 'returned', 'cut', 'plugs', 'campers', 'fires', 'snowmen', 'cranes', 'towels', 'catch',
+  'boats', 'dodged', 'saved', 'returned', 'cut', 'plugs', 'campers', 'fires', 'snowmen', 'cranes', 'towels', 'catch', 'dams', 'wheels', 'launches', 'malls',
   // Which ones, one bit for each
   'seasons', 'kitchens',
   // Done once is done
-  'train', 'bus', 'ship', 'ferry', 'summit', 'sea', 'camp', 'far', 'twice', 'nogulp', 'hungry', 'lid', 'clean', 'meatless', 'fast', 'convoy', 'buffers', 'trio', 'witness', 'lighthouse', 'pure',
+  'train', 'bus', 'ship', 'ferry', 'summit', 'sea', 'camp', 'far', 'twice', 'nogulp', 'hungry', 'lid', 'clean', 'meatless', 'fast', 'convoy', 'buffers', 'trio', 'witness', 'lighthouse', 'pure', 'caught', 'toppled', 'thrust', 'bargain',
 ] as const;
 export type Feat = (typeof FEATS)[number];
 
@@ -108,6 +108,14 @@ const LIST = {
     areas: [[5, 8, 11], (t) => t.feats.areas.length],
     summit: [ONE, 'summit'],
     sea: [ONE, 'sea'],
+    dam: [[1, 5], 'dams'],
+    wheels: [[1, 5], 'wheels'],
+    caught: [ONE, 'caught'],
+    launches: [[1, 5], 'launches'],
+    toppled: [ONE, 'toppled'],
+    thrust: [ONE, 'thrust'],
+    malls: [[1, 5], 'malls'],
+    bargain: [ONE, 'bargain'],
     lighthouse: [ONE, 'lighthouse'],
     towels: [[5, 50, 300], 'towels'],
     farm: [[100], 'crops'],
@@ -219,12 +227,12 @@ export function settle(save: Save, live: Live | null = null): Grant[] {
   return out;
 }
 
-/** Counts what older versions have left behind: best runs, with and without hunger. */
+/** Counts what older versions have left behind: best runs, in every mode. */
 export function catchUp(save: Save, dayOf: (time: number) => number): void {
   const { n } = save.feats;
   n.radius = Math.max(n.radius, save.totals.bestRadius);
   n.day = Math.max(n.day, save.totals.bestDay);
-  for (const r of [...save.records, ...save.relaxed]) {
+  for (const r of Object.values(save.modes).flatMap((m) => m.records)) {
     n.radius = Math.max(n.radius, r.radius);
     n.score = Math.max(n.score, r.score);
     n.day = Math.max(n.day, dayOf(r.time));

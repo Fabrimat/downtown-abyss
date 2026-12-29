@@ -11,7 +11,7 @@ const SEEDS = (process.env['SEEDS'] ?? '3,5,6,7,8,11').split(',').map(Number);
 const LONGEST = 78;
 
 test.each(SEEDS)('queues in city %i move on', { timeout: 120_000 }, (seed) => {
-  const game = new Game({ seed, mass: massFor(0.85), relaxed: true });
+  const game = new Game({ seed, mass: massFor(0.85), mode: 'sated' });
   const look = (dt: number): void => {
     game.lens.follow(game.hole, dt, 390 / 844);
     game.range = game.lens.range;
@@ -27,7 +27,8 @@ test.each(SEEDS)('queues in city %i move on', { timeout: 120_000 }, (seed) => {
     if (game.choice) game.choose(game.choice[0]!);
     game.attention = 0;
     for (const c of game.traffic.cars) {
-      const t = c.active && c.v <= 0.05 && !c.hunter ? (still.get(c) ?? 0) + DT : 0;
+      // Not those in a yard: they park there, and the tests of the yards have their own limits.
+      const t = c.active && c.v <= 0.05 && !c.hunter && !c.inside ? (still.get(c) ?? 0) + DT : 0;
       still.set(c, t);
       worst = Math.max(worst, t);
       if (t > 45) long.set(c, `${t.toFixed(0)} s until ${time.toFixed(0)} s ${c.obj.arch.key} at ${c.obj.x.toFixed(1)}, ${c.obj.z.toFixed(1)}`);

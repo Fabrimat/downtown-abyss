@@ -443,7 +443,7 @@ export function dress(seed: number, role: Role = ROLES[hash(seed, 11) % ROLES.le
     legs(look.dyes[DYE.skirt]!);
   }
   // The back of the chair is where a bag would hang.
-  if (aid === 'wheelchair' && look.load !== 'hood' && look.load !== 'tie' && look.load !== 'stripes') look.load = null;
+  if (aid === 'wheelchair' && look.load !== 'hood' && look.load !== 'tie' && look.load !== 'stripes' && look.load !== 'bars') look.load = null;
   if (aid === 'dog') look.gait = 'walk';
   return look;
 

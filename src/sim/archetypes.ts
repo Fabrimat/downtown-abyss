@@ -190,8 +190,8 @@ const rows = {
   buoy: ['street', 1.1, 2.0, 1.1],
   post: ['street', 0.5, 1.5, 0.5],
   jetty: ['street', 2.4, 0.9, 12.0, S],
-  gull: ['nature', 2.0, 0.6, 0.95, { need: 0.42 }],
-  swan: ['nature', 1.1, 1.3, 1.5, { need: 0.6 }],
+  gull: ['nature', 0.7, 0.6, 0.95, { need: 0.42 }],
+  swan: ['nature', 0.85, 1.3, 1.5, { need: 0.6 }],
   lilies: ['nature', 2.4, 0.3, 2.2],
   shoal: ['nature', 2.4, 0.4, 2.4, { need: 0.9 }],
   dolphin: ['nature', 0.9, 1.0, 2.6],
@@ -213,6 +213,16 @@ const rows = {
   linkspan: ['street', 7.0, 4.6, 9.0, S],
   harbourmaster: ['buildings', 9.0, 13.0, 8.0, S],
   bollard: ['street', 0.6, 0.7, 0.6],
+  // The large terminal. A ship of 120 m is made of sections, each with its containers, so it can be eaten bit by bit.
+  shipbow: ['vehicles', 18.0, 16.5, 24.0, { worth: 1.3 }],
+  shipmid: ['vehicles', 18.0, 18.4, 24.0, { worth: 1.3 }],
+  shipstern: ['vehicles', 18.0, 28.0, 24.0, { worth: 1.5 }],
+  boxbay: ['street', 16.3, 10.4, 6.3, S],
+  quaycrane: ['buildings', 15.4, 44.0, 52.0, { solid: true, need: 12.5 }],
+  yardcrane: ['buildings', 10.1, 18.1, 24.0, { solid: true, need: 7.5 }],
+  straddle: ['vehicles', 5.0, 12.0, 9.0],
+  carferry: ['vehicles', 14.0, 16.6, 64.0, { need: 12.5, worth: 1.6 }],
+  ferryflap: ['street', 8.4, 0.6, 7.0],
   // Where the fish comes ashore
   fishhall: ['buildings', 18.0, 7.0, 10.0, S],
   icehouse: ['buildings', 5.4, 9.5, 5.4, S],
@@ -248,6 +258,8 @@ const rows = {
   platform: ['rail', 30.0, 4.2, 3.0, { need: 7.0 }],
   express: ['rail', 2.8, 3.8, 12.0, { worth: 1.8 }],
   expresscar: ['rail', 2.8, 3.7, 12.0, { worth: 1.5 }],
+  crimson: ['rail', 2.8, 3.8, 12.0, { worth: 1.8 }],
+  crimsoncar: ['rail', 2.8, 3.8, 12.0, { worth: 1.5 }],
   railcar: ['rail', 2.8, 3.7, 12.0, { worth: 1.2 }],
   railcoach: ['rail', 2.8, 3.8, 12.0, { worth: 1.2 }],
   steamer: ['rail', 2.8, 4.0, 12.0, { worth: 2.2 }],
@@ -364,7 +376,7 @@ const rows = {
   playtower: ['street', 3.6, 3.4, 2.0],
   bigtent: ['street', 3.7, 2.0, 4.7, { need: 1.5 }],
   grill: ['street', 0.7, 0.95, 0.7],
-  // Villages: old walls, mountain, and the one where it is always Christmas
+  // Villages: old walls, mountain, and the one that keeps Christmas, see calendar.ts
   timberhouse: ['buildings', 8.6, 9.8, 9.0, S],
   townwall: ['street', 8.0, 5.2, 1.6, { solid: true, need: 2.6 }],
   walltower: ['buildings', 5.4, 11.6, 5.4, S],
@@ -424,22 +436,81 @@ const rows = {
   lightplane: ['vehicles', 9.6, 2.9, 7.0, { need: 2.4, worth: 1.6 }],
   controltower: ['buildings', 5.8, 14.6, 5.8, S],
   windsock: ['street', 1.8, 4.95, 0.7, { need: 0.6 }],
+  // The dam. Three pieces of wall make one, and the outer two are half in the ground.
+  damwall: ['buildings', 19.0, 13.2, 5.0, { solid: true, worth: 1.6 }],
+  buttress: ['buildings', 2.4, 9.0, 5.0, { solid: true, worth: 1.3 }],
+  winchhouse: ['buildings', 4.4, 5.6, 4.4, { solid: true, worth: 1.4 }],
+  powerhouse: ['buildings', 14.0, 7.4, 8.0, { solid: true, worth: 1.4 }],
+  sirenmast: ['street', 1.4, 7.0, 1.0, { need: 0.8 }],
+  spyglass: ['street', 0.7, 1.6, 0.9, { need: 0.55, worth: 1.5 }],
+  steeple: ['buildings', 4.2, 12.0, 4.2, { solid: true, worth: 2 }],
+  damblock: ['street', 2.8, 2.2, 2.4, S],
+  // The amusement park. The wheel is held by two frames, and once it is loose it is another thing, twice.
+  ferriswheel: ['buildings', 23.4, 24.8, 3.0, { need: 6.8, solid: true, worth: 1.6 }],
+  wheelframe: ['street', 11.4, 13.9, 1.0, { need: 2.4, worth: 1.4 }],
+  loosewheel: ['street', 23.0, 23.0, 3.0, { need: 6.8, solid: true, worth: 2.4 }],
+  wheelwreck: ['street', 23.0, 2.8, 23.0, { need: 6.8, solid: true, worth: 1.6 }],
+  coaster: ['buildings', 34.6, 11.0, 20.4, { need: 7.6, solid: true, worth: 1.6 }],
+  coasterpost: ['street', 1.2, 5.0, 1.2, { need: 1.0, worth: 1.4 }],
+  coastercar: ['vehicles', 1.5, 1.6, 2.6, { need: 1.2, worth: 2 }],
+  carousel: ['buildings', 9.4, 6.5, 9.4, { need: 3.6, solid: true, worth: 1.6 }],
+  swingship: ['buildings', 4.6, 8.4, 9.4, { need: 3.4, solid: true, worth: 1.6 }],
+  droptower: ['buildings', 4.8, 22.0, 4.8, { need: 2.8, solid: true, worth: 1.6 }],
+  fairgate: ['street', 11.4, 6.8, 1.5, { need: 2.4 }],
+  ticketbooth: ['street', 2.3, 3.3, 2.1, S],
+  fusebox: ['street', 1.0, 1.6, 0.7, { need: 0.6, worth: 2 }],
+  fairstall: ['street', 4.6, 3.0, 2.4, S],
+  balloonstand: ['street', 1.4, 3.7, 1.1, { need: 0.7, worth: 1.5 }],
+  // The launch site. The rocket is another thing once it lies there, and what it drops is one more, with and without a parachute.
+  rocket: ['buildings', 3.9, 24.7, 3.9, { need: 7, solid: true, worth: 2.2 }],
+  fallenrocket: ['street', 3.9, 4.0, 24.7, { need: 5, solid: true, worth: 2 }],
+  stagedrop: ['street', 5.8, 8.9, 5.8, { need: 1.2 }],
+  rocketstage: ['street', 2.7, 3.3, 2.7, { need: 1.2, worth: 3 }],
+  launchtower: ['buildings', 5.0, 26.2, 5.0, { need: 5, solid: true, worth: 1.6 }],
+  launcharm: ['street', 1.9, 1.4, 5.8, { need: 2.6, worth: 1.5 }],
+  fueltank: ['buildings', 6.0, 6.9, 6.0, { need: 3.6, solid: true, worth: 1.4 }],
+  fuelhose: ['street', 1.1, 1.8, 12.0, { need: 0.8, worth: 1.5 }],
+  launchbutton: ['street', 1.3, 1.9, 1.5, { need: 0.7, worth: 3 }],
+  assemblyhall: ['buildings', 18.2, 22.2, 15.9, { solid: true, worth: 1.4 }],
+  rocketcarrier: ['vehicles', 6.6, 3.8, 9.2, { worth: 1.4 }],
+  bunker: ['buildings', 9.0, 5.8, 6.4, { solid: true, worth: 1.3 }],
+  launchboard: ['street', 5.2, 4.6, 0.7, { need: 1.6 }],
+  radardish: ['street', 4.9, 6.7, 4.4, { need: 2.0, worth: 1.3 }],
+  // The large shopping centre, in pieces: shops, the way in, both ends of the hall, and the glass over it on its posts.
+  fashionshop: ['buildings', 11.9, 8.3, 9.0, { need: 4.4, solid: true, worth: 1.3 }],
+  toyshop: ['buildings', 11.9, 8.1, 9.0, { need: 4.4, solid: true, worth: 1.3 }],
+  soundshop: ['buildings', 11.9, 8.2, 9.0, { need: 4.4, solid: true, worth: 1.3 }],
+  gardenshop: ['buildings', 11.9, 8.1, 9.0, { need: 4.4, solid: true, worth: 1.3 }],
+  stockroom: ['buildings', 12.0, 7.9, 8.8, { need: 4.8, solid: true, worth: 1.2 }],
+  mallgate: ['buildings', 12.0, 11.4, 9.0, { need: 6.5, worth: 1.5 }],
+  mallend: ['buildings', 13.9, 8.0, 0.8, { need: 5.6, solid: true, worth: 1.3 }],
+  glassroof: ['street', 11.9, 2.9, 13.8, { need: 3.0, worth: 1.2 }],
+  glasspost: ['street', 0.6, 7.2, 0.6, { need: 0.9 }],
+  mallfountain: ['street', 5.2, 3.8, 5.2, { need: 2.2, solid: true, worth: 1.5 }],
+  saleboard: ['street', 3.2, 4.5, 0.7, { need: 1.1, worth: 2 }],
+  escalator: ['street', 1.9, 5.0, 9.4, { need: 2.4, solid: true, worth: 1.4 }],
+  podium: ['street', 5.0, 2.8, 5.0, { need: 1.9, solid: true, worth: 1.8 }],
+  palmpot: ['nature', 2.1, 2.8, 2.1, { need: 0.7 }],
+  clothesrack: ['street', 1.7, 1.6, 0.6],
   // Signs. The first four stand on a roof.
   burgersign: ['street', 2.6, 2.8, 2.6, { need: 0.9, worth: 2 }],
   conesign: ['street', 1.3, 3.2, 1.3, { need: 0.7, worth: 2 }],
   doughnutsign: ['street', 2.8, 3.25, 1.0, { need: 0.9, worth: 2 }],
   pizzasign: ['street', 2.9, 3.2, 0.6, { need: 0.8, worth: 2 }],
   pylon: ['street', 2.7, 6.4, 0.6, { need: 1.0 }],
+  parksign: ['street', 0.9, 3.0, 0.3],
 } satisfies Record<string, Row>;
 
 export type ArchKey = keyof typeof rows;
 
 /** Besides people and buildings. */
-const UPRIGHT = new Set<ArchKey>(['charger', 'burgersign', 'conesign', 'doughnutsign', 'pizzasign', 'pylon', 'trammast', 'tramsign', 'tramlight', 'townwall', 'walltower', 'towngate', 'belfry', 'well', 'pretzelcart', 'onionchurch', 'maypole', 'cheesestand', 'yuletree', 'candycane', 'reindeer', 'cocoastand', 'nutcracker', 'powerpylon','transformer', 'windturbine', 'solarpanel', 'towercrane', 'scaffold', 'sitehut', 'prisonwall', 'watchpost', 'prisongate', 'goal', 'floodlight', 'scoreboard', 'crypt', 'grave', 'ghost', 'windsock', 'menuboard', 'garland', 'pump', 'priceboard', 'trolley', 'icekiosk', 'flowerkiosk', 'marketstall', 'chestnuts', 'xmasstall', 'awning', 'powerpost', 'pitchsign', 'playtower', 'hydrant', 'postbox', 'lamp', 'signal', 'sign', 'table', 'stall', 'kiosk', 'busstop', 'stopsign', 'statue', 'fountain', 'billboard', 'gate', 'tree', 'pine', 'poplar', 'bigtree', 'crag', 'portal', 'scarecrow', 'sprinkler', 'beehive', 'corn', 'sunflower', 'vine', 'appletree', 'cow', 'sheep', 'pig', 'hen', 'horse', 'post', 'jetty', 'stake', 'mole', 'beacon', 'linkspan', 'pontoon', 'boatlift', 'parasol', 'volleynet', 'points', 'railsignal']);
+const UPRIGHT = new Set<ArchKey>(['charger', 'burgersign', 'conesign', 'doughnutsign', 'pizzasign', 'pylon', 'parksign', 'trammast', 'tramsign', 'tramlight', 'townwall', 'walltower', 'towngate', 'belfry', 'well', 'pretzelcart', 'onionchurch', 'maypole', 'cheesestand', 'yuletree', 'candycane', 'reindeer', 'cocoastand', 'nutcracker', 'powerpylon', 'transformer', 'windturbine', 'solarpanel', 'towercrane', 'scaffold', 'sitehut', 'prisonwall', 'watchpost', 'prisongate', 'goal', 'floodlight', 'scoreboard', 'crypt', 'grave', 'ghost', 'windsock', 'menuboard', 'garland', 'pump', 'priceboard', 'trolley', 'icekiosk', 'flowerkiosk', 'marketstall', 'chestnuts', 'xmasstall', 'awning', 'powerpost', 'pitchsign', 'playtower', 'hydrant', 'postbox', 'lamp', 'signal', 'sign', 'table', 'stall', 'kiosk', 'busstop', 'stopsign', 'statue', 'fountain', 'billboard', 'gate', 'tree', 'pine', 'poplar', 'bigtree', 'crag', 'portal', 'scarecrow', 'sprinkler', 'beehive', 'corn', 'sunflower', 'vine', 'appletree', 'cow', 'sheep', 'pig', 'hen', 'horse', 'post', 'jetty', 'stake', 'mole', 'beacon', 'linkspan', 'pontoon', 'boatlift', 'parasol', 'volleynet', 'points', 'railsignal', 'sirenmast', 'spyglass', 'wheelframe', 'loosewheel', 'coasterpost', 'fairgate', 'ticketbooth', 'fusebox', 'fairstall', 'balloonstand', 'stagedrop', 'rocketstage', 'launcharm', 'fuelhose', 'launchbutton', 'launchboard', 'radardish', 'glassroof', 'glasspost', 'mallfountain', 'saleboard', 'escalator', 'podium', 'palmpot', 'clothesrack']);
 const ROUND = new Set<ArchKey>(['can', 'barrel', 'rock', 'log', 'pumpkin', 'bale', 'beachball', 'pizza', 'doughnut', 'gasbottle', 'cheesewheel', 'football']);
 
 /** Everything that belongs on the water. Birds fly up, the rest makes way for nobody. */
-export const AFLOAT: ReadonlySet<ArchKey> = new Set<ArchKey>(['boat', 'barge', 'buoy', 'post', 'jetty', 'gull', 'swan', 'lilies', 'shoal', 'dolphin', 'whale', 'rowboat', 'pedalo', 'sailboat', 'tug', 'trawler', 'ferry', 'freighter', 'tender', 'mole', 'pontoon', 'yacht', 'stilthouse']);
+export const AFLOAT: ReadonlySet<ArchKey> = new Set<ArchKey>(['boat', 'barge', 'buoy', 'post', 'jetty', 'gull', 'swan', 'lilies', 'shoal', 'dolphin', 'whale', 'rowboat', 'pedalo', 'sailboat', 'tug', 'trawler', 'ferry', 'freighter', 'tender', 'mole', 'pontoon', 'yacht', 'stilthouse', 'shipbow', 'shipmid', 'shipstern', 'carferry']);
+/** Belongs on the water as well, but stands on the bottom: on posts, or on a heap of rocks. */
+export const FOOTED: ReadonlySet<ArchKey> = new Set<ArchKey>(['jetty', 'post', 'mole', 'stilthouse']);
 export const BIRDS: ReadonlySet<ArchKey> = new Set<ArchKey>(['gull', 'swan']);
 /** Flat enough for a boat to pass over. */
 export const FLAT: ReadonlySet<ArchKey> = new Set<ArchKey>(['lilies', 'shoal']);

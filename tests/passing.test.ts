@@ -10,6 +10,8 @@ import type { Walker } from '../src/sim/people';
 import type { Line } from '../src/sim/plan/net';
 import { laneAt, ride } from '../src/sim/plan/streets';
 import type { Car } from '../src/sim/traffic';
+import { Box, depth } from '../src/sim/boxes';
+import { PULLED } from '../src/sim/towing';
 import { State } from '../src/sim/world';
 import { driver, live, onStreet } from './places';
 
@@ -126,6 +128,33 @@ test('with a van at the kerb a siren stays on its side until another one has com
   expect(least, 'it goes to the middle in front of the other one').toBeGreaterThan(-0.5);
   expect(siren.line !== line || siren.s > at + 10, 'it gets past the van after that').toBe(true);
   expect(traffic.crashes).toBe(0);
+});
+
+test('a car with a caravan stays out until the caravan is past the van as well', () => {
+  const { game, line } = onStreet(3, 110);
+  const { traffic, world } = game;
+  const at = line.length / 2;
+  const [x, z, dx, dz] = ride(line, 1, at, line.half - 0.03 - VAN.w / 2);
+  const van = world.spawn(VAN, x, z, Math.atan2(dx, dz), 1, 1, 1, 0xffffff, State.Driven);
+  world.abandon(van);
+  van.idle = van.awaited = true;
+  traffic.parked.push({ line, dir: 1, s: at, len: VAN.d, edge: line.half - 0.03 - VAN.w });
+  const c = wheel(game, 'car', line, 1, at - 24);
+  traffic.hitch(c, PULLED.tourer!);
+  const stands = new Box();
+  Object.assign(stands, { x, z, fx: dx, fz: dz, hw: VAN.w / 2, hd: VAN.d / 2 });
+  let [touched, beside] = [0, 0];
+  live(game, 30, () => {
+    if (!c.tow) return true;
+    if (c.line === line && Math.abs((c.tow.box.x - x) * dx + (c.tow.box.z - z) * dz) < 2) beside++;
+    touched = Math.max(touched, depth(stands, c.box), depth(stands, c.tow.box));
+    return c.line !== line || c.s > at + 16;
+  }, ['traffic']);
+  expect(c.tow, 'the caravan is gone').not.toBeNull();
+  expect(c.line !== line || c.s > at + 16, 'it never got past').toBe(true);
+  expect(beside, 'it was never beside the van, so this shows nothing').toBeGreaterThan(10);
+  expect(touched).toBeLessThan(0.02);
+  expect(Math.hypot(van.x - x, van.z - z), 'it has pushed the van').toBeLessThan(0.1);
 });
 
 test('a van whose driver has run away does not block the road, even with its lamps off', () => {

@@ -37,6 +37,10 @@ export const DISTRICT_PATH: Record<Area, string> = {
   walled: 'M4 21V6h3v3h3V6h4v3h3V6h3v15zM9.500 21v-5a2.500 2.500 0 0 1 5 0v5',
   alpine: 'M2 12l10-7 10 7M5 10v10h14V10M5 15h14M10 20v-5M14 20v-5',
   yule: 'M12 5l4 5h-2l4 5h-2.500l3 4h-13l3-4H6l4-5H8zM12 19v3M12 5V2M10.500 3.500h3',
+  dam: 'M3 5h18M6 5v14h12V5M10 5v8M14 5v8M3 9h3M2 22c2-2 4-2 6 0s4 2 6 0 4-2 6 0',
+  funfair: 'M12 3a7 7 0 0 1 0 14a7 7 0 0 1 0-14M12 3v14M5 10h14M7 5l10 10M17 5L7 15M12 10l-5 11M12 10l5 11M5 21h14',
+  launch: 'M12 2c3 3 4 6 4 10v4H8v-4c0-4 1-7 4-10M8 12l-3 4v3l3-2M16 12l3 4v3l-3-2M10 19v3M14 19v3M12 7v2',
+  mall: 'M4 8h16l-1.500 13h-13zM8 11V7a4 4 0 0 1 8 0v4M9 18l6-4M9.500 14.200v.1M14.500 17.800v.1',
   water: 'M3 9c2-2 4-2 6 0s4 2 6 0 4-2 6 0M3 15c2-2 4-2 6 0s4 2 6 0 4-2 6 0',
 };
 
@@ -47,6 +51,7 @@ export const MAP_PATH = {
   mixer: 'M3 16V9h4v7M3 16h18M9 13l2-6 9 2v5zM7 19.500a1.500 1.500 0 0 1 0-3a1.500 1.500 0 0 1 0 3M17 19.500a1.500 1.500 0 0 1 0-3a1.500 1.500 0 0 1 0 3',
   crawler: 'M4 15h16v2a2.500 2.500 0 0 1-2.500 2.500h-11A2.500 2.500 0 0 1 4 17zM6 15V9h6v6M12 12h6v3M14 12V5M17 12V6',
   tender: 'M3 14h18l-3 5H6zM7 14V9h5v5M16 14V4M16 5l3 5M19 10v1',
+  ferry: 'M2 14h20l-3 5H5zM5 14V9h13v5M9 9V5h4v4M9 11.500h1M13 11.500h1',
   fire: 'M12 3c1 4 5.500 6 5.500 11a5.500 5.500 0 0 1-11 0c0-2.500 1.500-4 2.500-5 .500 1.500 1 2 2 2.500C11 8.500 10.500 6 12 3',
   heli: 'M5 5h14M12 5v4M8 9h6a5 5 0 0 1 5 5v1h-9a4 4 0 0 1-4-4L3 9.500M9 19h10M12 15v4M16 15v4',
 } as const;
@@ -70,6 +75,7 @@ export const SEASON_ICON: Record<Season, string> = {
 };
 
 export const ICON = {
+  full: svg('<path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/>'),
   up: svg('<path d="M12 20V5M5.500 11.500L12 5l6.500 6.500"/>'),
   again: svg('<path d="M19.500 9A8 8 0 0 0 5 8M4.500 3.500V8.500h5M4.500 15A8 8 0 0 0 19 16M19.500 20.500V15.500h-5"/>'),
   pause: svg('<path d="M8.500 5v14M15.500 5v14"/>'),
@@ -87,5 +93,31 @@ export const ICON = {
   home: svg('<circle cx="12" cy="12" r="5"/><path d="M12 2.500v4M12 17.500v4M2.500 12h4M17.500 12h4"/>'),
   course: svg('<path d="M4 12h15M13 5.500l6.500 6.500-6.500 6.500"/>'),
   flag: svg('<path d="M7 21V4l11 4-11 4"/>'),
+  /** Three sliders: a cog would look like the sun of the summer. */
+  settings: svg('<path d="M4 6.500h8M17 6.500h3M4 12h2M11 12h9M4 17.500h9M18 17.500h2"/><circle cx="14.500" cy="6.500" r="2.300"/><circle cx="8.500" cy="12" r="2.300"/><circle cx="15.500" cy="17.500" r="2.300"/>'),
+  cards: svg('<path d="M4 6l9-2.500 4 14.500-9 2.500zM16.500 7.500H21V21H12"/>'),
+  city: svg('<path d="M12 21c-5-6-7-8.500-7-12a7 7 0 0 1 14 0c0 3.500-2 6-7 12z"/><circle cx="12" cy="9" r="2.500"/>'),
+  looks: svg('<ellipse cx="12" cy="12" rx="9.500" ry="6.500"/><path d="M9 11.300v1.500M15 11.300v1.500"/>'),
+  /** Columns below a gable. */
+  museum: svg('<path d="M3 9.500L12 4l9 5.500zM5.500 9.500V17M10 9.500V17M14 9.500V17M18.500 9.500V17M3.500 17h17M2.500 20.500h19"/>'),
+  bag: svg('<path d="M4.500 8.500h15L18 20.500H6zM8.500 8.500V7a3.500 3.500 0 0 1 7 0v1.500"/>'),
+  lorry: svg('<path d="M2.500 16V6H14v10zM14 9.500h4l3.500 3.500v3H14"/><circle cx="7" cy="17.500" r="2"/><circle cx="17.500" cy="17.500" r="2"/>'),
+  records: svg('<path d="M7 4h10v6a5 5 0 0 1-10 0zM7 6H3.500c0 3 1 5 4 5M17 6h3.500c0 3-1 5-4 5M12 15v4M8 20h8"/>'),
+  police: svg('<path d="M3 17v-4l3-1 2-3.500h8L18 12l3 1v4zM10 5.500h4M12 2.500v1M7.500 4l.700.800M16.500 4l-.700.800"/><circle cx="7.500" cy="17.500" r="2"/><circle cx="16.500" cy="17.500" r="2"/>'),
+  /** Knife and fork: how full the hole is. */
+  eat: svg('<path d="M8 3v18M5 3v4a3 3 0 0 0 6 0V3M18 21V3c-3 1-4 5-4 10h4"/>'),
+  /** A cup between two meals. */
+  cup: svg('<path d="M4 9h12v6a4 4 0 0 1-4 4H8a4 4 0 0 1-4-4zM16 10.500h2a2.300 2.300 0 0 1 0 4.600h-2M8 3v2.500M12 3v2.500"/>'),
+  /** What the hand does in the tutorial: drag, tap, move the mouse, or only look. */
+  drag: svg('<circle cx="12" cy="12" r="3.500"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4M10 4l2-2 2 2M10 20l2 2 2-2M4 10l-2 2 2 2M20 10l2 2-2 2"/>'),
+  tap: svg('<path d="M10 21l-4.500-6c-1-1.500 1-2.800 2-1.500L9 15V7.500a1.500 1.500 0 0 1 3 0V13l5 1c1.500.300 2 1.200 1.700 2.700L18 21zM6.500 8a4 4 0 0 1 8 0"/>'),
+  mouse: svg('<path d="M12 3a6 6 0 0 1 6 6v6a6 6 0 0 1-12 0V9a6 6 0 0 1 6-6zM12 3v7M6 10h12"/>'),
+  look: svg('<path d="M2 12c3-5 6-7 10-7s7 2 10 7c-3 5-6 7-10 7s-7-2-10-7z"/><circle cx="12" cy="12" r="3"/>'),
+  /** The same eye, closed: a lid with its lashes. */
+  unseen: svg('<path d="M2.500 10c3 4 6 5.500 9.500 5.500s6.500-1.500 9.500-5.500M12 15.500V19M6.800 14.200L5 17.200M17.200 14.200l1.800 3"/>'),
+  /** A letter from the Department, and what is called out in the street. */
+  letter: svg('<path d="M3 6h18v12H3zM3.500 6.500L12 13l8.500-6.500"/>'),
+  news: svg('<path d="M4 10v4h3l8 5V5l-8 5zM18.500 9a4 4 0 0 1 0 6"/>'),
+  minister: svg('<path d="M7 16V5h10v11M3 16h18v2.500H3zM7 12.500h10"/>'),
   lock: svg('<path d="M6 11h12v9H6zM8.500 11V8a3.500 3.500 0 0 1 7 0v3"/>'),
 };

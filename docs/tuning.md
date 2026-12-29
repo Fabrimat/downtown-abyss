@@ -52,9 +52,35 @@ The ways that still end badly are longer than 2.5 km, except for a hole of 4 m t
 
 The exponent of the food value decides how quickly small things stop being food; at 1.7 something a tenth of your size is worth almost nothing. People are the exception: they count at every size (`PERSON_RATIO`).
 
-In a relaxed run there is no drain, a gulp is free, and a lid holds you for longer instead of costing food. Relaxed runs have their own list of records and do not unlock looks that ask for size or days. They do count for permits, except for the few that are about hunger.
+In the mode without hunger there is no drain, a gulp is free, and a lid holds you for longer instead of costing food. Its runs do not unlock looks that ask for size or days. They do count for permits, except for the few that are about hunger. See [modes.md](modes.md).
 
-A hole that takes no mutation has nothing to answer the rising drain with, so every one it could have had and went without slows its hunger a little: the drain is divided by `1 + 0.05 * without` (`STEADY` in `rules.ts`). A new level fills it up by 12 with or without a mutation. In whole runs with the automatic player this is enough for some cities to get past Operation Cork after 13 to 18 minutes, and for others not. The permit "As built" asks for exactly that; a relaxed run counts for it too.
+There the Department shovels the hole shut all the time (`rules.ts`):
+
+| What | Constant | Now |
+| --- | --- | --- |
+| From nothing to level with the street, at any size, without a bite | `FILL_TIME` | 540 s |
+| What a bite undoes of it, for each point of fullness it would restore | `DIG` | 2% |
+| The least that a bite undoes within some seconds after the player moved or gulped | `DIG_LEAST`, `DIG_TIME` | 30%, 4 s |
+| The crew comes, and goes again | `COME`, `GO` in `diggers.ts` | 6%, below 2% |
+| Radius at the end | `SHUT` | 0.35 m |
+
+The radius that is left is `r - (r - SHUT) * filled ^ 2`: hardly less at first, so that a hole that is moved now and then can still eat. Things that fall in by themselves only count with their food value, or a large hole in a busy street would never close. So does what a mutation catches on its own, unless the player has moved or gulped within those seconds. The least counts for everything that feeds, each time: once more for the people inside, and once more for a square meal, so a car with somebody in it undoes 60%.
+
+Measured with automatic players over 900 seconds of a run, city 1 (and 2 where two numbers are given):
+
+| Player | Radius at the start | Ends | Most of the hole that was full |
+| --- | --- | --- | --- |
+| does nothing at all | 0.85 m | filled after 722 and 540 s; in the first city 2 things fell in | all |
+| does nothing at all | 16 m | filled after 542 s in both | all |
+| a push of 1.5 s every 25 s, towards food | 0.85, 4, 16, 30 m | goes on | 19, 9, 5, 4% |
+| the same push in any direction, without looking | 0.85 m | still open, having eaten 6 and 8 things | 70 and 67%, at the end |
+| the same push in any direction, without looking | 16 m | goes on | 9 and 14% |
+| always straight on, never steering | 0.85, 4, 16, 30 m | goes on, or Operation Cork | 3% or less |
+| a quarter of the usual speed | 0.85, 4, 16, 30 m | goes on | 3% or less |
+
+The one that pushes without looking at the smallest size is the hard case: it hardly meets anything to eat, and may be filled in when it goes on like that for longer.
+
+A hole that takes no mutation has nothing to answer the rising drain with, so every one it could have had and went without slows its hunger a little: the drain is divided by `1 + 0.05 * without` (`STEADY` in `rules.ts`). A new level fills it up by 12 with or without a mutation. In whole runs with the automatic player this is enough for some cities to get past Operation Cork after 13 to 18 minutes, and for others not. The permit "As built" asks for exactly that; a run without hunger counts for it too.
 
 The goals of the permits are in `src/permits.ts`. Steps that have been released stay as they are.
 
@@ -68,8 +94,8 @@ Attention goes from 0 to 5. Every bite adds to it, vehicles, buildings and Depar
 
 - From 1: cement mixers, up to one per point. Reload time is `4.6 - 0.35 * attention` seconds.
 - From 3: a helicopter drops lids, with 1.9 seconds of warning (`src/sim/airlift.ts`).
-- From 2: a patrol comes to look, two from 3.5. While it watches, attention falls at 35% of its usual speed, at 60% in a relaxed run. One that cannot get near looks on from where it stands, in a junction for 8 seconds at most (`PASS`).
-- From 2, in the country: the survey crawler. From 2, on the water: the harbour tender. Both from 3 in a relaxed run.
+- From 2: a patrol comes to look, two from 3.5. While it watches, attention falls at 35% of its usual speed. One that cannot get near looks on from where it stands, in a junction for 8 seconds at most (`PASS`).
+- From 2, in the country: the survey crawler. From 2, on the water: the harbour tender.
 - At 5: Operation Cork.
 
 ### On the cable
@@ -94,7 +120,6 @@ A gulp just before the lid lands catches it, and one in the last 0.6 seconds bef
 | Warning before the plug, and its swing | `AIM_TIME`, `SWING` in `tender.ts` | 1.9 s, 1.7 s |
 | Half of the arc | `SWEEP` | 1.15 rad |
 | Until the next one | `REST` | about 40 s, longer when it was eaten |
-| What changes in a relaxed run | `CALM` in both | longer warnings, longer breaks, tape for less than half the time |
 
 Neither of them comes for a hole smaller than 1.3 metres. `tests/threats.test.ts` checks at four sizes that whoever leaves at the warning gets away.
 
@@ -111,6 +136,8 @@ Neither of them comes for a hole smaller than 1.3 metres. `tests/threats.test.ts
 ### Operation Cork
 
 Six seconds of warning, then the carrier comes with a cork that is a quarter wider than the hole. A cork that misses can be bitten; three bites, one more each time it comes back (at most five), and it goes down like the helicopter. Otherwise the budget runs out after 75 seconds. Winning gives a mutation, 9% growth, points and 80 quiet seconds, holding out gives some points and 35. Afterwards the attention starts again near zero. The automatic player meets the first operation after 4 to 9 minutes and the next ones every 2 to 3 minutes.
+
+Without hunger it can end the run (see [modes.md](modes.md)). There the circle follows the hole, ahead of it by as far as it gets until the cork lands, and stops 1.75 seconds before that, 1.5 in the second operation and 1.3 later (`SETTLED` in `airlift.ts`). Whoever goes straight on is hit, whoever turns away is not. `PLUG=idle,beginner,busy,good npx vitest run tests/plug.test.ts --silent=false` plays single operations with players of different skill, and `PLUG_RUNS=beginner` whole runs.
 
 ## Life in the streets
 
@@ -138,16 +165,21 @@ Six seconds of warning, then the carrier comes with a cork that is a quarter wid
 | What cars push away, and what they stop for | `HINDERS`, `HEAVY` in `traffic.ts` |
 | How gently vehicles change lanes, how slanted they get, and how much they lean | `COMFORT`, `SLANT`, `LEAN`, `MOST` in `steering.ts` |
 | How far the front wheels turn, and how many moves somebody needs at most to turn round | `LOCK`, `MOVES` in `steering.ts` |
+| What pulls what, where the hook is, and how far a caravan folds towards its car at most | `PULLED` in `towing.ts`, `FOLD` in `steering.ts` |
 | Speed while turning round, distance to the hole there, and how far somebody backs up first | `SWING`, `RIM`, `BACK` in `traffic.ts` |
 | How long somebody stands across the road before pushing something away, changing direction, or being given up | `NUDGE`, `ACROSS`, `JAMMED`, `LOST` in `traffic.ts` |
 | How close sirens pass others, how far they go to the wrong side, and when they back up | `BY`, `OVER`, `LOCKED`, `RETREAT` in `traffic.ts` |
 | How many cars turn in at a yard, and what share of the traffic may stand there | `SHARE`, `PART` in `visits.ts` |
+| How much more often they do it where it can be seen, and how much drivers like the road to such a yard | `CLOSE`, `MORE`, `LURE` in `visits.ts` |
+| Where small car parks and bays for coaches are, and how many | `LOOKS`, `DEEP`, `SQUARES`, `COACHES` in `plan/carparks.ts` |
+| How full car parks are at which time of the day | `SHARE` in `plan/crowds.ts` |
 | Seconds in a parking space and at a pump | `PARKED`, `FILLING` in `visits.ts` |
 | How long drivers wait before a way in, and for a gap on the way out until others let them in | `PATIENT`, `ASKS`, `LETS` in `visits.ts` |
 | How far from the hole nobody turns in, and when parked cars leave because of it | `WARY`, `FRIGHT` in `visits.ts` |
-| Room around a car on its way into a space, and how long it looks for a way | `ROOM`, `MOST` in `ways.ts` |
+| Room around a car on its way into a space, how long it looks for a way, and how many places it looks at in one step | `ROOM`, `MOST`, `AT_ONCE` in `ways.ts` |
 | Width of a parking space, and where the rows are | `BAY`, `ROWS` in `plan/errands.ts` |
-| Speed of the machines on the fields, and in reverse | `PACE`, `REVERSE` in `animals.ts` |
+| Speed of the machines on the fields, and in a bend | `PACE`, `BEND` in `animals.ts` |
+| Rows of a machine: least distance between them, and least length | `BOW`, `WORTH` in `plan/farm.ts` |
 | Share of freight trains | `chance(0.36)` in `trains.ts` |
 | Kinds of trains: vehicles, speed, length, stops, and how often each comes | `MAKES`, `TRAFFIC` in `trains.ts` |
 | How hard trains lean into curves | `SIDEWAYS`, `EASE` in `trains.ts` |
@@ -169,12 +201,68 @@ Pictures of people: `npx playwright test --project=shots people.spec.ts folk.spe
 | What | Where |
 | --- | --- |
 | Speed, turning, depth and crew of each boat | `KINDS` in `boats.ts` |
-| The ferry of a port | `ASHORE`, `BETWEEN`, `ABOUT` in `boats.ts`: how long it lies at its berth, when the next one comes, where it turns |
+| The car ferries | `PACE`, `LEAVE`, `BOARD`, `CARS` in `ferries.ts`: how fast they sail, how long they lie at a berth, how many are aboard |
+| Who comes ashore from one | `CARS`, `FEW` in `boarding.ts` |
+| What floats, and how deep | `buoyancy.ts` |
 | Which boats are met where | `HARBOUR`, `COAST`, `OPEN`, `LAKE`, `RIVER` in `boats.ts` |
 | How many there are | `ROOM` in `boats.ts`, and `busy` in `survey()` |
 | What floats in open water | `COAST`, `OFFSHORE`, `LAKE` in `plan/afloat.ts` |
 
 `npx vitest run tests/boats.test.ts` sails for minutes on every kind of water. `SEEDS=1,2,3 MINUTES=20` makes it more thorough, `REPORT=1` prints the numbers.
+
+## The dam
+
+| What | Constant | Now |
+| --- | --- | --- |
+| Which lakes have one | `SHARE` in `plan/dam.ts` | 9 of 10 that have room for it, never two next to each other |
+| Depth of the gorge, and how far the wall is from the road | `FLOOR`, `SHORT`, `LONG` in `plan/dam.ts` | 11 m, 106 to 200 m |
+| Parts that may be missing before the siren | `WEAK`, `BARE` in `sim/dam.ts` | 4 of any kind, 2 buttresses |
+| Siren until the wall gives way | `WARNING` | 6 s, 10 s in a relaxed run. Without a piece of the wall there is no warning |
+| Until the gorge is full | `FILLING` | 40 s |
+| Points and attention | `dammed()` in `game.ts` | 3000 and 600 more for each level, 0.8 |
+
+`tests/dam.test.ts` looks at the places in many cities, `tests/breach.test.ts` brings the dam down in several ways and with holes of four sizes. `npx playwright test --project=shots dam.spec.ts` takes pictures of every step. In the developer tools there is the place "Dam" and the event "Dam gives way".
+
+## The amusement park
+
+| What | Where | Now |
+| --- | --- | --- |
+| Which regions have one | `SHARE`, `EDGE` in `plan/funfair.ts` | 9 of 10 that have room for it at the edge of a town, never two next to each other |
+| Warning before the wheel comes loose | `WARNING`, `PATIENT` in `sim/funfair.ts` | 5 s, and 4 s more in a relaxed run |
+| How fast it rolls, and how quickly it gets there | `FASTEST`, `PUSH`, `DRAG` in `sim/funfair.ts` | 8.5 m/s |
+| How large a hole has to be to catch it | `loosewheel` in `archetypes.ts` | 6.8 m |
+| Hills of the coaster, and the posts that can be taken away | `HILLS`, `POSTS` in `plan/funfair.ts` | up to 10.5 m, 4 posts |
+| Points | `amused` in `game.ts` | more for each level of the hole |
+
+`tests/funfair.test.ts` looks at the parks of many cities and takes them apart in several orders. `npx playwright test --project=shots funfair.spec.ts` takes pictures. In the developer tools there is the place "Amusement park" and the event "Big wheel comes loose".
+
+## The launch site
+
+| What | Where | Now |
+| --- | --- | --- |
+| Which regions have one | `SHARE` in `plan/launch.ts` | 0.45 of those that have room for it in the open country, 0.95 on a coast, never two next to each other |
+| Countdown | `COUNT`, `PATIENT` in `sim/launch.ts` | 15 s, and 6 s more in a relaxed run |
+| So close the rocket falls over | `CLOSE` in `sim/launch.ts` | 16 m from the edge of the hole |
+| How far the engines blow the hole | `KICK`, `FLIGHT`, `DRAG` in `sim/launch.ts` | 40 m/s for 1.7 s, slower and slower |
+| How far the fallen rocket slides | `SLIDE` in `plan/launch.ts` | 21 m |
+| What comes back, and when | `PIECES`, `RETURN` in `sim/launch.ts` | 3 pieces, sized so that the hole can take them |
+| Points | `launched` in `game.ts` | more for each level of the hole |
+
+`tests/launch.test.ts` looks at the sites of several cities and ends the countdown in every way. `npx playwright test --project=shots launch.spec.ts` takes pictures. In the developer tools there is the place "Launch site" and the event "Countdown".
+
+## The large shopping centre
+
+| What | Where | Now |
+| --- | --- | --- |
+| Which regions have one | `SHARE` in `plan/mall.ts` | 0.8 of those that have room for it near houses, at a road wide enough to turn in, never two next to each other |
+| The car park | `SPACES`, `ISLANDS` in `plan/mallyard.ts` | 44 spaces in two rows, and a strip of trees beside the road. When the alarm rings everybody drives away, and nobody else turns in |
+| From the alarm to the water, and how long it runs | `PIPES`, `SPRAY` in `sim/mall.ts` | 3 s, 24 s |
+| What slides, and how often | `SLIP`, `RANGE` in `sim/mall.ts`, `SLIDING` in `game.ts` | one thing every 0.35 s, up to 26 m from the edge of the hole |
+| The sale | `SALE`, `DOUBLE` in `sim/mall.ts` | 30 s in which everything counts double. Only points, not growth |
+| When the rest gives way | `ENOUGH`, `WARNING`, `PATIENT` in `sim/mall.ts` | after 8 of 11 shops, 4 s of warning, 4 s more in a relaxed run |
+| Points | `shopped` in `game.ts` | more for each level of the hole |
+
+`tests/mall.test.ts` looks at the centres of several cities and takes them apart in several orders. `npx playwright test --project=shots mall.spec.ts` takes pictures. In the developer tools there is the place "Large shopping centre" and the event "Shopping centre gives way".
 
 ## Mutations (`src/sim/mutations.ts`)
 
@@ -183,7 +271,7 @@ The table in that file is the source of every number below. Each level of a muta
 ### How cards are dealt
 
 - Three cards of three different kinds. Common ones come up three times as often as rare ones, upgrades 1.6 times as often as something new, and the missing half of a pair 1.8 times as often.
-- Nothing is dealt that would do nothing here and now. `fits` gets a `Situation`: size, time of day, whether the Department is about, how many things of each kind stand around or float, and how much of the land around is water or steep. Relaxed runs never see a card about hunger.
+- Nothing is dealt that would do nothing here and now. `fits` gets a `Situation`: size, time of day, whether the Department is about, how many things of each kind stand around or float, and how much of the land around is water or steep. A mode without hunger never sees a card about it.
 - When both halves of a pair are worn, what they evolve into is always one of the three cards, as long as it would do something here. The halves keep working.
 - When there is nothing left to grow, the gaps are filled with a treat that works at once: Second dessert, Expense claim or Second opinion.
 - One new deal per run. The cards that were refused do not come back in it.
@@ -203,7 +291,7 @@ Two numbers are the first and the second level. "Early" is a hole up to 3 m, "la
 | Pothole pup | Shape | Rare | One / two small holes follow you and eat | | The small holes themselves | Everywhere | Slippery rim |
 | Loose seam | Shape | Unusual | The street stays open behind you for 3 / 5 seconds | | The open trail behind you | Circling, being followed | Trapdoor |
 | Slippery rim | Shape | Common | Up to 3 / 6 small things a second slide in | | Drops of water | Early, parks and terraces | Pothole pup |
-| Second stomach | Shape | Common | Food eaten while full is kept, up to 20 / 35 / 50 | Not in relaxed runs | A bag with a handle | Late, long ways between meals | |
+| Second stomach | Shape | Common | Food eaten while full is kept, up to 20 / 35 / 50 | Not without hunger | A bag with a handle | Late, long ways between meals | |
 | Deep breath | Gulp | Common | One / two gulps in reserve | | A pair of lungs, dots on the button | Dodging, chasing | |
 | Long throat | Gulp | Unusual | Gulp reaches 1.8 / 2.3 times as far ahead | Half as far to the sides | A funnel that points ahead and swells | Avenues, trains, crowds that run | Echo |
 | Echo | Gulp | Unusual | Every gulp comes back once / twice for free | | A gong, rings that repeat | Dense streets | Long throat |
@@ -223,19 +311,19 @@ Two numbers are the first and the second level. "Early" is a hole up to 3 m, "la
 | Lost paperwork | Department | Common | A square meal takes a stamp off your file, every 60 / 35 seconds | | A pile of forms | Mixed districts | |
 | Offshore account | Department | Unusual | On water your file loses a stamp every 18 / 10 seconds | You have to stay out there | A small island with a briefcase | Coast and lakes, from one stamp | |
 | Long lunch | Chain | Common | A chain that runs out loses one kind every 1.5 / 2.5 seconds | | An alarm clock | Thin suburbs, long ways | People person |
-| Dish of the day | Chain | Unusual | One kind of thing counts 2 / 2.5 times and changes every 25 seconds | You have to go where it is | A silver dome, and the dish next to the stamps | Mixed districts | Third eye |
+| Dish of the day | Chain | Unusual | One kind of thing counts 2 / 2.5 times and changes every 25 seconds | You have to go where it is | A silver dome, and the dish next to the stamps | Mixed districts | Sudden craving |
 | Grand finale | Chain | Unusual | When a chain of 4 / 3 kinds or more ends, what stands around falls in | | Three rockets | Dense districts | |
-| Hot metabolism | Risk | Unusual | You grow 25 / 45% more | Hungry a tenth faster, not in relaxed runs | Flames | Early | |
-| Gluttony | Risk | Unusual | Gulp reaches 60 / 110% further | Costs 6 fullness instead of 3, not in relaxed runs | A burger | Rich districts | |
+| Hot metabolism | Risk | Unusual | You grow 25 / 45% more | Hungry a tenth faster, not without hunger | Flames | Early | |
+| Gluttony | Risk | Unusual | Gulp reaches 60 / 110% further | Costs 6 fullness instead of 3, not without hunger | A burger | Rich districts | |
 | Wanted | Risk | Common | 60 / 120% more points | The Department notices you twice as fast | A poster | With something from the Department kind | |
-| Lean and mean | Risk | Unusual | Below 30 / 45 fullness a quarter faster, everything counts double | You live on the edge, not in relaxed runs | A bone | Late, when hunger bites | |
+| Lean and mean | Risk | Unusual | Below 30 / 45 fullness a quarter faster, everything counts double | You live on the edge, not without hunger | A bone | Late, when hunger bites | |
 | Night shift | Time and place | Common | After dark no person or animal runs and everything counts 30 / 60% more | Nothing by day | An owl | Dealt from the late afternoon on | |
 | Sightseer | Time and place | Common | Arriving in another district makes you 2 / 3% bigger, every 40 seconds | You have to travel | A camera | Where districts meet | |
 | Landslide | Time and place | Common | On a slope, gulp also brings down up to 6 / 12 things from above you | Nothing on flat ground | A mountain with loose rocks | Hills, mountains, towns on a slope | |
 | Rumbling tummy | Oddity | Common | A tremor every 9 / 5 seconds shakes nearby food loose | | Two leaning houses | Dense streets | Undermining |
 | Painted hole | Oddity | Unusual | Gulp paints a hole for 5 / 8 seconds. The Department aims at it, and every load it wastes there gives 9 fullness | A lid on the painting is no helicopter to drag down | A tin of paint, and the painting | From one stamp | |
 | Hiccups | Oddity | Common | Every 8 / 5 seconds a free small gulp | And a jump to one side | Bubbles | Open places | |
-| Third eye | Oddity | Rare | It stares at one thing nearby, which counts 2.5 / 4 times | It picks, not you | An eye that looks at its choice, and a mark there | Everywhere | Dish of the day |
+| Sudden craving | Oddity | Rare | One thing nearby counts 2.5 / 4 times, another one every 16 seconds | It picks, not you | A tag with the factor over it, a ring on the ground, an arrow when it is out of sight. With the looks of mutations on, an eye on the rim | Everywhere | Dish of the day |
 
 Evolved. These have one level and always need both halves.
 
@@ -250,7 +338,7 @@ Evolved. These have one level and always need both halves.
 | Fault line | Undermining, Rumbling tummy | Every tremor makes the buildings around you 25% easier to swallow | Ground that is split in two |
 | Own goal | Acid lining, Bad breath | Cement that fizzes away lands on a mixer and sends it home | A football |
 | Fishing licence | Rubber lip, Sticky tongue | A lid that bounces off leaves its helicopter on your hook | A fish |
-| Restaurant critic | Third eye, Dish of the day | The eye finds the dish of the day, and swallowing that takes a stamp off your file | A star with ribbons |
+| Restaurant critic | Sudden craving, Dish of the day | The mark always finds the dish of the day, and swallowing that takes a stamp off your file | A star with ribbons |
 | Kraken | Sea legs, Seafood platter | On water gulp reaches twice as far on every side | Eight arms around the rim |
 
 ### Keeping them in line
@@ -322,8 +410,12 @@ A new one needs its line in the table, what it does in `organs.ts`, an icon, a c
 | How often there is a petrol station, a supermarket, a retail park, a cinema or a market square, and how much room each needs | `ERRANDS` in `places.ts` |
 | How often there is a hospital, a school, a prison and so on, how much room each needs and what it wants to be near | `PLACES` in `civic.ts` |
 | What stands in each of them, and where | one function per place in `civic.ts` |
-| Which villages have old walls, chalets or Christmas all year | `WALLED`, `ALPINE`, `YULE` in `villages.ts` |
+| Which villages have old walls, chalets or keep Christmas | `WALLED`, `ALPINE`, `YULE` in `villages.ts` |
+| How large the one market of a Christmas village is, and how many blocks are asked for it | `FAIR`, `TRIES` in `villages.ts` |
+| From when to when it is Christmas, by the date of the device | `CHRISTMAS` in `calendar.ts` |
 | What grows wild | `wild()` in `fill.ts` |
+| Room around the hole at the start of a run, and how far from the corner it looks for that | `CRADLE`, `APART`, `BESIDE`, `FAR` in `sim/cradle.ts` |
+| Metres without anybody walking at the start | `CALM` in `people.ts` |
 | Level land around the start, and where the hills reach full size | `CALM`, `ROLLING` in `land.ts` |
 | What a port consists of | `build()` in `port.ts` |
 | Which places fish, and which shores are beaches | `VILLAGE`, `FISHING` and `classify()` in `face.ts` |
@@ -341,7 +433,7 @@ Look at the result from above before judging it. `OVERVIEW=1 npx vitest run test
 
 ## Look (`src/render`)
 
-- `view.ts`: `SKY` holds sun, sky and fill colours for moments of the day. The camera distance is `23 + 5 * radius` times what the player has chosen (`ZOOM` in `sim/lens.ts`, limited by `zoom` in `render/quality.ts`), and more on a mountain: see `HIGH`, `TILT` and `PULL`.
+- `view.ts`: `SKY` holds sun, sky and fill colours for moments of the day. The camera distance is `23 + 5 * radius` times what the player has chosen (`ZOOM` in `sim/lens.ts`, limited by `zoom` in `render/quality.ts`), and more on a mountain: see `HIGH`, `TILT` and `PULL`. When a dam breaks, a wheel rolls or a rocket starts within `STANDS` metres and four radii, it is at least `WHOLE` metres (`dam.ts`, `funfair.ts` and `launch.ts` in `sim`), but at most `LOST` times the plain distance.
 - `START`, `END`, `AHEAD`, `HOLD`, `OPENS` and `CLOSES` in `curtain.ts` say when a building opens in front of the hole and how fast. There, `NEED` says how much the opening grows with the covered share, and `LOOM` how close a tower comes to the camera before it is left out as a whole. `PORT` in `sim/lens.ts` is the shape of the opening: `ground` and `fade` are metres around the hole, `clear` and `whole` the room around the camera as parts of the way to the hole, `past` and `beyond` the same in things that are open, `screen` and `brink` belong to narrow things such as trees. The shader and the test both read it. `TABLE=1 npx vitest run tests/view.test.ts` prints how much is hidden, how much of the picture is cut open and how often that happens for nothing, next to the two rules of earlier versions, with `LONG=1` for more cities and every screen. `TAG=after npx playwright test --project=shots e2e/view.spec.ts` takes pictures of the worst places.
 - `quality.ts`: `LEVELS`.
 - `looks.ts`: colours of the abyss and the goal that unlocks them.

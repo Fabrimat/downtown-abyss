@@ -1,0 +1,65 @@
+# Interface
+
+Everything a player sees over the city is made of the same few parts, in the same few sizes.
+
+```
+src/ui/tokens.css   colours, type, space, targets and times: the only place with such numbers
+src/ui/dark.css     what keeps the ink of the day in the dark theme
+src/ui/parts.css    how the parts look, in all their states
+src/ui/parts.ts     the parts: buttons, tiles, choices, bars, tabs, drawn numbers
+src/ui/hud.css      the play view: receipt, slips, chain, folder, buttons
+src/ui/folder.ts    the Department: the folder in the corner and the case file (folder.css)
+src/ui/eye.ts       whether somebody sees the hole: the eye on the folder, the marks at the rim
+src/ui/casefile.ts  what the case file says about a run, without any page
+src/ui/title.ts     the title: the form for the next run, and the files (title.css)
+src/ui/pages.ts     permits, mutations, looks and records: tabs and cards of binder.ts (pages.css)
+src/ui/museum.ts    the museum: a binder with a picture of everything that was eaten (museum.css, museum.md)
+src/ui/slips.ts     what lies over a run: pause, choice of a mutation, report, questions (slips.css)
+src/ui/map.ts       the city map, a survey sheet that is drawn, with slips on it (map.css)
+e2e/parts           a page with each part once, for tests and for looking at them
+```
+
+A slip is signed at its lower edge: the button for what one does next is in sight without scrolling, however long the slip is. `e2e/title.spec.ts`, `e2e/pages.spec.ts` and `e2e/slips.spec.ts` check that on all shapes of screen, and take pictures with `SHOTS=1`.
+
+The look is the paperwork of the Department of Subsidence: a receipt for the gauges, manila folders, pink letters from the Department, yellow slips from the city, round stamps in rust. `SCREEN=phone SCENE=night npx playwright test --project=shots interface.spec.ts` takes pictures of the play view, see the top of that file.
+
+`npm run dev`, then open `/e2e/parts/index.html`. `?text=200` doubles the text, `?lang=it` and `?lang=xx` change the language, `?calm` takes the movement out.
+
+## A step of the tutorial
+
+`ui.guide(note, skip)` shows a step and `ui.guide(null)` takes it away. It is one slip in the column of the news, with a picture of the hand or a key, and always with "Skip tutorial". News goes first; the step comes back after it. A ring stands around the part that `note.at` names. The hole, a threat and a place are in the city, so `ui.guideAt(x, y, r)` says where they are, in every frame. The arrows on what fits are their own marker, and a step about the cards stands on their page.
+
+The text has 32 characters at most and the note 45, in every language, or the slip gets too high for a small phone.
+
+What is explained, and when, is in three files:
+
+- `src/guide.ts` has the steps in `STEPS`: the reason to show each one, and how it is done. It knows nothing about the page or the city.
+- `src/coach.ts` watches a run for it, and knows where the thing is that a step is about.
+- `src/ui/steps.ts` has the words and the picture, for a finger, a mouse or the keyboard.
+
+A step goes away when the player has done it, and somebody who does it already never sees it. Steps with `core` belong to the first run, the others wait until there is a reason, also in later runs. An `urgent` one takes the place of what can wait, and then the news about the same thing stays silent. No time passes for a step while something else is in its place.
+
+A new feature that needs explaining gets a row in `STEPS`, two texts in every language (`lesson.<id>` and `lesson.<id>_note`), and a line in `where()` of the coach if it is in the city.
+
+## The eye
+
+The eye on the folder is open while somebody keeps the file open or is about to strike, and closed otherwise. Who that is comes from `watchers` in `src/sim/watch.ts`, which reads the same conditions as the rules: a patrol that looks on, a mixer that can pour from where it is, a helicopter, a crawler or a tender that takes aim. People in the street do not count. `tests/watch.test.ts` compares it with the rules while the game is played. Whoever gets a rule of this kind goes into that list, and the eye follows.
+
+It opens after 0.3 seconds and closes after 0.9, so it does not blink. The flag has one size, open or closed. Up to three marks at the rim point to those who look, the most dangerous first. It makes a sound when it opens, and not again within 8 seconds. A screen reader finds it in the name of the folder; it is not called out.
+
+## Rules
+
+- **Colour.** Text is ink on paper, or chalk on ink. Text has a contrast of at least 4.5 to 1, edges and signs of 3 to 1. `tests/interface.test.ts` measures it. Orange belongs to the Department and means danger.
+- **Night.** The papers dim with the city (`:root.night` in `tokens.css`), the ink does not. A paper is `--sheet`, `--ledger`, `--manila`, `--pink` or `--yellow`; `--chalk` is for letters and lines and never dims.
+- **Dark theme.** `:root.dark` in `tokens.css` lets paper and ink change places: papers are dyed dark, the writing on them is pale, and only yellow and orange keep their light. A slip in a bright colour, and what is drawn straight onto the city, keeps the ink of the day: `dark.css` is the one list of those, and a new bright part has to go into it. What marks something filled with ink is `--spark`, not `--yellow`. The city does not change. `index.html` sets the class before the first picture and repeats two of the colours, `map.ts` repeats those of its drawing; `tests/dark.test.ts` compares them and measures the contrast, and that every bright part is on the list; `e2e/dark.spec.ts` measures it on the pages and the slips of a run.
+- **Never colour alone.** A state also has a word, a shape, a pattern or a line. The folder of the Department gets louder in four steps: another word and one more exclamation mark each time, a frame from the third on, and stripes for the last.
+- **The left edge flows.** Receipt, operation and slips stand below each other in one column and push each other down. Nothing there has a place of its own on the screen, so nothing can lie on anything.
+- **Type.** Six sizes, in `rem`, so that they follow the text size of the player. Headings, the score and nothing else are in the lettering of the game.
+- **Targets.** At least 44 by 44 pixels, whatever the text size is.
+- **Words.** One idea to a line. Details come with a tap. All words are in `src/lang`, see [languages.md](languages.md).
+- **Movement** answers a finger or shows what has changed. It takes its times from the tokens, which are nearly nothing with reduced motion.
+- **Slips leave.** No slip in the left column vanishes at once or jumps. Whoever takes a slip away does it inside `passing.change()` and calls `passing.leave()` right before (`passing.ts`): a copy that nobody can touch or hear fades out to the side, and the others move up. With reduced motion it only fades.
+- **What counts stands still.** A box whose text changes while it is shown has its size from the start: digits of equal width, and `reserve()` in `parts.ts` holds the room for the longest text it can get, in the language that is on. `e2e/steady.spec.ts` measures the operation from its first to its last word.
+- **Keyboard.** The focus is always visible, in two colours, so that one of them stands out on any ground. Arrow keys move inside a choice and between tabs.
+- **Screen readers.** A part brings its own name, role and state. What only decorates is hidden from them.
+- **The hole keeps the middle.** Nothing that stays may cover it or the food around it, on any shape of screen.

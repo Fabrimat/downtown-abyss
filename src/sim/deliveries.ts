@@ -340,7 +340,7 @@ export class Deliveries {
     const fleet = FLEET[o.arch.key];
     // The sign is on already: this one is certainly on its way.
     const sign = typeof fleet?.kit === 'number' && (o.tint & 7) === fleet.kit;
-    if (!c.active || this.off || !fleet || !(sign || this.rng.chance(fleet.share)) || ('hunter' in c && (c.hunter || c.duty))) return;
+    if (!c.active || this.off || !fleet || !(sign || this.rng.chance(fleet.share)) || ('hunter' in c && (c.hunter || c.duty || c.tow))) return;
     this.learn();
     const hour = hourOf(this.world.hour);
     const all = fleet.goods.filter((g) => ware(g).depot || this.shops.has(g)).map((g) => [g, ware(g).when[hour]] as const);
@@ -816,7 +816,8 @@ export class Deliveries {
     const near = (o: Ride): boolean => {
       if (!o.active || o.line !== ride.line || o.dir !== ride.dir || o.turn >= 0) return false;
       const by = ride.s - o.s;
-      return by > -4 && by < 5 + o.v * 2.4;
+      // What somebody pulls has to be past as well.
+      return by > ('tow' in o && o.tow ? -4 - o.tail + o.len / 2 : -4) && by < 5 + o.v * 2.4;
     };
     return !this.traffic.cars.some(near) && !this.cycles.list.some(near);
   }

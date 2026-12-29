@@ -1,25 +1,14 @@
 /*
   Paperwork of the Department of Subsidence: ledger green forms with pink and yellow
-  carbon copies, violet ink, road marking letters.
+  carbon copies, violet ink, road marking letters. Measures and colours are in tokens.css, and every
+  screen has a sheet of its own, see docs/interface.md. Here is what they share, and what lies on the city.
 */
 :root {
-  --ink: #261a3f;
-  --ledger: #e2f1df;
-  --ledger-deep: #bcd9bf;
-  --pink: #f9c6d2;
-  --yellow: #ffe07a;
-  --hazard: #f2703a;
-  --chalk: #fffdf3;
-  --font: ui-rounded, 'SF Pro Rounded', 'Hiragino Maru Gothic ProN', Nunito, 'Varela Round', 'Segoe UI', Roboto, system-ui, sans-serif;
-  --top: max(12px, env(safe-area-inset-top));
-  --bottom: max(14px, env(safe-area-inset-bottom));
-  --left: max(14px, env(safe-area-inset-left));
-  --right: max(14px, env(safe-area-inset-right));
   font-size: 16px;
 }
 
 :root.big-text {
-  font-size: 19.5px;
+  font-size: 20px;
 }
 
 * {
@@ -37,9 +26,10 @@ body {
   height: 100%;
   overflow: hidden;
   overscroll-behavior: none;
-  background: #cfe6e4;
+  background: var(--ground);
   color: var(--ink);
   font-family: var(--font);
+  font-size: var(--text-m);
   line-height: 1.35;
   user-select: none;
   -webkit-user-select: none;
@@ -50,6 +40,8 @@ body {
 #app {
   position: fixed;
   inset: 0;
+  /* About as bright as the city. If a picture is ever missing, that is no flash. */
+  background: #7d7062;
 }
 
 canvas {
@@ -85,9 +77,11 @@ button {
   touch-action: manipulation;
 }
 
+/* In two colours: one of them stands out on any ground. */
 :focus-visible {
-  outline: 3px solid var(--hazard);
-  outline-offset: 3px;
+  outline: 3px solid var(--ring);
+  outline-offset: 2px;
+  box-shadow: 0 0 0 2px var(--yellow), 0 0 0 8px var(--yellow);
 }
 
 .sr-only {
@@ -119,89 +113,6 @@ button {
   stroke-linejoin: round;
 }
 
-/* Heads-up display */
-
-.hud {
-  position: absolute;
-  inset: 0;
-  z-index: 2;
-  pointer-events: none;
-  color: var(--chalk);
-  padding: var(--top) var(--right) var(--bottom) var(--left);
-  /* Also has to be readable on snow and sand. */
-  text-shadow: 0 1px 0 var(--ink), 0 0 2px var(--ink), 0 0 3px rgb(38 26 63 / 0.8), 0 0 7px rgb(38 26 63 / 0.55);
-}
-
-.hud button {
-  pointer-events: auto;
-}
-
-.top,
-.bottom {
-  display: flex;
-  justify-content: space-between;
-}
-
-.tally {
-  display: grid;
-  min-width: 0;
-  gap: 0.3rem;
-  justify-items: start;
-}
-
-.score {
-  font-size: 1.9rem;
-  font-weight: 800;
-  line-height: 1;
-  font-variant-numeric: tabular-nums;
-}
-
-.row {
-  display: flex;
-  align-items: center;
-  gap: 0.55rem;
-}
-
-.head {
-  flex-wrap: wrap;
-  gap: 0 0.8rem;
-}
-
-.crowd {
-  display: flex;
-  align-items: center;
-  gap: 0.15rem;
-  font-size: 1.05rem;
-  font-variant-numeric: tabular-nums;
-}
-
-.crowd .icon svg {
-  width: 1.25rem;
-  height: 1.25rem;
-}
-
-.crowd.go {
-  animation: bump 0.35s;
-}
-
-@keyframes bump {
-  40% {
-    transform: scale(1.35);
-    color: var(--yellow);
-  }
-}
-
-.hud.relaxed .fullness {
-  display: none;
-}
-
-.size {
-  font-size: 0.9rem;
-  font-weight: 700;
-  font-variant-numeric: tabular-nums;
-  min-width: 3.4rem;
-}
-
 .gauge {
   position: relative;
   overflow: hidden;
@@ -219,11 +130,6 @@ button {
   transform-origin: left;
 }
 
-.gauge.low i {
-  background: var(--hazard);
-  animation: throb 0.5s infinite alternate;
-}
-
 .gauge.slim {
   height: 0.32rem;
   width: 100%;
@@ -231,55 +137,6 @@ button {
 
 .gauge.slim i {
   background: var(--yellow);
-}
-
-.gauge.bite {
-  width: 13.2rem;
-}
-
-.caption {
-  font-size: 0.82rem;
-  font-weight: 700;
-  min-width: 3.4rem;
-}
-
-.file {
-  display: grid;
-  gap: 0.25rem;
-  justify-items: start;
-  padding: 0.5rem 0.5rem 0.4rem 0;
-  margin: 0 0 -0.4rem;
-  text-align: left;
-  color: inherit;
-  text-shadow: inherit;
-  background: none;
-}
-
-.hud button.file {
-  pointer-events: none;
-}
-
-.file .caption {
-  text-decoration: underline;
-  text-decoration-thickness: 1px;
-  text-underline-offset: 0.2em;
-}
-
-.hud .fresh {
-  position: absolute;
-  top: calc(var(--top) + 3.7rem);
-  right: var(--right);
-  display: grid;
-  max-width: 11.5rem;
-  min-height: 3rem;
-  padding: 0.5rem 0.8rem;
-  text-align: left;
-  font-size: 0.85rem;
-  color: var(--ink);
-  background: var(--yellow);
-  text-shadow: none;
-  border-radius: 3px;
-  box-shadow: 3px 4px 0 rgb(38 26 63 / 0.5);
 }
 
 .line b {
@@ -292,11 +149,6 @@ button {
   padding-bottom: 0.6rem;
 }
 
-/* Nothing but the cards matters while choosing. */
-.hud.away {
-  visibility: hidden;
-}
-
 /* What kind of card it is: a label on the lower edge. */
 .step {
   display: flex;
@@ -304,7 +156,7 @@ button {
   gap: 0.3rem;
   justify-self: start;
   margin-top: 0.3rem;
-  font-size: 0.85rem;
+  font-size: calc(0.85rem * var(--grow));
   font-weight: 700;
 }
 
@@ -329,190 +181,6 @@ button {
   border-radius: 50%;
   background: var(--ink);
   color: var(--ledger);
-  text-shadow: none;
-}
-
-.bottom {
-  position: absolute;
-  left: var(--left);
-  right: var(--right);
-  bottom: var(--bottom);
-  align-items: flex-end;
-}
-
-.gulp {
-  position: relative;
-  width: 4.9rem;
-  height: 4.9rem;
-  gap: 0;
-  align-content: center;
-  background: conic-gradient(rgb(38 26 63 / 0.55) calc(var(--wait, 0) * 360deg), var(--ink) 0);
-  opacity: 0.85;
-}
-
-.gulp.ready {
-  opacity: 1;
-  background: var(--ink);
-  box-shadow: 0 0 0 3px var(--yellow);
-}
-
-.gulp:active {
-  transform: scale(0.93);
-}
-
-.gulp-label {
-  font-size: 0.85rem;
-  font-weight: 700;
-  line-height: 1;
-}
-
-.case {
-  display: flex;
-  gap: 0.3rem;
-}
-
-.stamp {
-  display: grid;
-  place-items: center;
-  width: 1.65rem;
-  height: 1.65rem;
-  border-radius: 50%;
-  border: 2px dashed rgb(255 253 243 / 0.75);
-  background: rgb(38 26 63 / 0.42);
-  font-size: 0.8rem;
-  font-weight: 700;
-  opacity: 0.85;
-}
-
-.stamp.on {
-  opacity: 1;
-  border: 2px solid var(--ink);
-  background: var(--hazard);
-  color: var(--ink);
-  text-shadow: none;
-  transform: rotate(-9deg);
-  animation: thump 0.3s;
-}
-
-.diet {
-  position: absolute;
-  left: 50%;
-  bottom: calc(var(--bottom) + 5.7rem);
-  transform: translateX(-50%);
-  display: grid;
-  grid-template-columns: auto auto;
-  align-items: center;
-  gap: 0.25rem 0.5rem;
-  opacity: 0;
-  transition: opacity 0.2s;
-}
-
-.diet.on {
-  opacity: 1;
-}
-
-.diet.aside {
-  opacity: 0;
-}
-
-.diet .chain {
-  grid-column: 1 / -1;
-}
-
-.multiplier {
-  font-size: 1.7rem;
-  line-height: 1;
-  font-weight: 800;
-}
-
-.plates {
-  display: flex;
-  gap: 0.22rem;
-}
-
-.plate {
-  display: grid;
-  place-items: center;
-  width: 1.75rem;
-  height: 1.75rem;
-  border-radius: 50%;
-  background: rgb(38 26 63 / 0.5);
-  opacity: 0.6;
-}
-
-.plate .icon svg {
-  width: 1.15rem;
-  height: 1.15rem;
-}
-
-.plate.full {
-  opacity: 1;
-  background: var(--yellow);
-  color: var(--ink);
-  box-shadow: 0 0 0 2px var(--ink);
-}
-
-.notices {
-  position: absolute;
-  top: calc(var(--top) + 6.3rem);
-  left: var(--left);
-  right: var(--right);
-  display: grid;
-  justify-items: start;
-  gap: 0.4rem;
-}
-
-.plan {
-  position: absolute;
-  top: calc(var(--top) + 6.3rem);
-  left: var(--left);
-  display: none;
-  grid-template-columns: auto auto;
-  align-items: center;
-  gap: 0.1rem 0.8rem;
-  padding: 0.4rem 0.8rem 0.45rem;
-  border-radius: 2px;
-  background: var(--hazard);
-  color: var(--ink);
-  text-shadow: none;
-  font-size: 0.85rem;
-  font-weight: 700;
-  box-shadow: 3px 4px 0 rgb(38 26 63 / 0.45);
-}
-
-.plan strong {
-  font-weight: 800;
-}
-
-.plan > span:last-child {
-  grid-column: 1 / -1;
-}
-
-.plan b {
-  font-variant-numeric: tabular-nums;
-}
-
-/* One cork per bite that is still to be taken. */
-.plan-bites {
-  display: flex;
-  gap: 0.2rem;
-}
-
-.plan-bites i {
-  width: 0.62rem;
-  height: 0.85rem;
-  border-radius: 0.12rem 0.12rem 0.22rem 0.22rem;
-  border: 2px solid var(--ink);
-  background: var(--ledger);
-}
-
-.plan-bites i.gone {
-  background: none;
-  border-style: dotted;
-}
-
-.besieged .plan {
-  display: grid;
 }
 
 /* Barrier tape along the top and the bottom of the screen. */
@@ -553,45 +221,11 @@ button {
 }
 
 .besieged .banner {
-  top: max(24%, calc(var(--top) + 10.4rem));
+  top: max(24%, calc(var(--top) + 12.5rem));
 }
 
-.besieged .notices {
-  top: calc(var(--top) + 10rem);
-}
-
-.tug {
-  position: absolute;
-  left: 50%;
-  bottom: calc(var(--bottom) + 5.7rem);
-  transform: translateX(-50%);
-  display: none;
-  gap: 0.35rem;
-  justify-items: center;
-  width: 11rem;
-  font-weight: 800;
-}
-
-.tug .gauge {
-  width: 100%;
-  height: 0.95rem;
-}
-
-.tug .gauge i {
-  background: var(--yellow);
-  transform: scaleX(0);
-}
-
-.tug .gauge.slim {
-  height: 0.32rem;
-}
-
-.tug .gauge.slim i {
-  background: var(--chalk);
-}
-
-.tug.on {
-  display: grid;
+.decisive .banner {
+  top: max(24%, calc(var(--top) + 15rem));
 }
 
 /* Three chevrons on the street that say which way to go. */
@@ -615,7 +249,8 @@ button {
   height: 1.8rem;
   border: solid var(--yellow);
   border-width: 0.5rem 0.5rem 0 0;
-  filter: drop-shadow(0 0 1px var(--ink)) drop-shadow(0 0 1px var(--ink));
+  /* Yellow alone is lost on snow. */
+  filter: var(--edge);
   transform: rotate(45deg) skew(8deg, 8deg);
   animation: heave 0.7s infinite;
 }
@@ -636,38 +271,6 @@ button {
   }
 }
 
-/* The closing alarm takes the same spot and matters more. */
-.notices.quiet {
-  opacity: 0;
-}
-
-.notice {
-  display: grid;
-  max-width: min(20rem, 100%);
-  padding: 0.4rem 0.8rem 0.45rem;
-  background: var(--ledger);
-  color: var(--ink);
-  text-shadow: none;
-  font-size: 0.88rem;
-  border-radius: 2px;
-  box-shadow: 3px 4px 0 rgb(38 26 63 / 0.45);
-  transform: rotate(-1deg);
-  animation: slip 0.28s cubic-bezier(0.2, 0.9, 0.3, 1.15);
-}
-
-.notice strong {
-  font-weight: 800;
-}
-
-.notice.pink {
-  background: var(--pink);
-}
-
-.notice.yellow {
-  background: var(--yellow);
-}
-
-
 .banner {
   position: absolute;
   left: 50%;
@@ -677,53 +280,48 @@ button {
   justify-items: center;
   gap: 0.5rem;
   opacity: 0;
+  color: var(--chalk);
   font-weight: 700;
   text-align: center;
 }
 
+/* A hard edge of ink for what lies straight on the city: a soft one is too weak on snow and sand. */
+.heave,
+.banner,
+.flag {
+  --edge: drop-shadow(1.5px 0 0 var(--ink)) drop-shadow(-1.5px 0 0 var(--ink)) drop-shadow(0 1.5px 0 var(--ink)) drop-shadow(0 -1.5px 0 var(--ink));
+}
+
+/* Chalk alone would be lost on snow, sand and light roofs. */
 .banner svg {
   width: min(76vw, 25rem);
   height: auto;
-  filter: drop-shadow(0 3px 0 var(--ink));
+  filter: var(--edge) drop-shadow(0 2px 0 var(--ink));
+}
+
+.banner span {
+  padding: 0.25rem 0.7rem;
+  border-radius: var(--corner);
+  background: var(--ink);
+}
+
+.banner span:empty {
+  display: none;
 }
 
 .banner.go {
   animation: shout 1.7s both;
 }
 
-.alarm {
-  position: absolute;
-  left: 50%;
-  top: 28%;
-  transform: translateX(-50%);
-  display: none;
-  align-items: center;
-  gap: 0.7rem;
-  padding: 0.5rem 1rem;
-  border-radius: 2px;
-  background: var(--hazard);
-  color: var(--ink);
-  text-shadow: none;
-  font-weight: 700;
-  width: max-content;
-  max-width: calc(100vw - 1.6rem);
-}
-
-.alarm b {
-  font-size: 1.8rem;
-  line-height: 1;
-}
-
-.alarm.on {
-  display: flex;
-}
-
 .pop {
   position: absolute;
   left: 0;
   top: 0;
+  color: var(--chalk);
+  /* Also has to be readable on snow and sand. */
+  text-shadow: 1.5px 0 var(--ink), -1.5px 0 var(--ink), 0 1.5px var(--ink), 0 -1.5px var(--ink), 1px 1px var(--ink), -1px 1px var(--ink), 1px -1px var(--ink), -1px -1px var(--ink);
   font-weight: 800;
-  font-size: 0.95rem;
+  font-size: calc(0.95rem * var(--grow));
   opacity: 0;
   white-space: nowrap;
 }
@@ -766,7 +364,7 @@ button {
 }
 
 .pop.big {
-  font-size: 1.5rem;
+  font-size: var(--text-xl);
   color: var(--yellow);
 }
 
@@ -783,7 +381,8 @@ button {
   display: none;
   border-radius: 50%;
   background: var(--yellow);
-  box-shadow: 0 0 0 3px var(--ink);
+  /* Ink for light ground, chalk for the walls of the night. */
+  box-shadow: 0 0 0 3px var(--ink), 0 0 0 4.5px var(--chalk);
 }
 
 .arrow.on {
@@ -804,6 +403,193 @@ button {
   transform: rotate(45deg);
 }
 
+/* From where the hole is seen: wedges at its rim, on the ground. */
+.gazes i {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 0;
+  height: 0;
+  opacity: 0;
+  transition: opacity 0.2s;
+}
+
+.gazes i.on {
+  opacity: 1;
+}
+
+.gazes i::before,
+.gazes i::after {
+  content: '';
+  position: absolute;
+  top: -0.8rem;
+  left: 0;
+  width: 1rem;
+  height: 1.6rem;
+  background: var(--ink);
+  clip-path: polygon(0 0, 100% 50%, 0 100%, 25% 50%);
+}
+
+.gazes i::after {
+  top: -0.5rem;
+  left: 0.18rem;
+  width: 0.62rem;
+  height: 1rem;
+  background: var(--yellow);
+}
+
+/*
+  What the hole fancies: a dark tag with the factor over the thing, its point down. At the edge an
+  arrow goes round it instead. Dark, and wider than high, so nobody takes it for a warning.
+*/
+.craving {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 0;
+  height: 0;
+  opacity: 0;
+  transition: opacity 0.3s;
+}
+
+.craving.on {
+  opacity: 1;
+}
+
+.craving-tag {
+  position: absolute;
+  left: 0;
+  bottom: 0.55rem;
+  display: flex;
+  align-items: center;
+  gap: 0.2rem;
+  padding: 0.15rem 0.55rem 0.15rem 0.35rem;
+  border: 2px solid var(--yellow);
+  border-radius: 1rem;
+  background: var(--ink);
+  color: var(--yellow);
+  font-weight: var(--strong);
+  white-space: nowrap;
+  transform: translateX(-50%);
+}
+
+.craving.on:not(.far) .craving-tag {
+  animation: craving 1.6s ease-in-out infinite alternate;
+}
+
+.craving-tag svg {
+  display: block;
+  width: 1.15rem;
+  height: 1.15rem;
+}
+
+.craving i::after {
+  content: '';
+  position: absolute;
+  left: -0.5rem;
+  bottom: 0;
+  border: 0.5rem solid transparent;
+  border-top-color: var(--yellow);
+  border-bottom-width: 0;
+}
+
+.craving.far .craving-tag {
+  bottom: auto;
+  transform: translate(-50%, -50%);
+}
+
+.craving.far i {
+  position: absolute;
+  transform: rotate(var(--turn));
+}
+
+/* Round the tag, which is wider than high. */
+.craving.far i::after {
+  left: 2.6rem;
+  top: -0.6rem;
+  bottom: auto;
+  border: 0.6rem solid transparent;
+  border-left-color: var(--yellow);
+  border-right-width: 0;
+  filter: drop-shadow(0 0 1px var(--ink)) drop-shadow(0 0 1px var(--ink));
+}
+
+:root.calm .craving.on .craving-tag {
+  animation: none;
+}
+
+@keyframes craving {
+  to {
+    transform: translate(-50%, -0.25rem);
+  }
+}
+
+/* What is heard and not seen: a sign on the side it comes from, with a point that shows the way. */
+.heard > div:not(.hole-ring) {
+  position: absolute;
+  left: -1.2rem;
+  top: -1.2rem;
+  display: grid;
+  place-items: center;
+  width: 2.4rem;
+  height: 2.4rem;
+  border: 3px solid var(--ink);
+  border-radius: 50%;
+  background: var(--chalk);
+  color: var(--ink);
+  transition: none;
+}
+
+.heard > div[hidden] {
+  display: none;
+}
+
+.heard .icon svg {
+  width: 1.5rem;
+  height: 1.5rem;
+}
+
+.heard i {
+  position: absolute;
+  inset: 0;
+  transform: rotate(var(--turn));
+}
+
+.heard i::after {
+  content: '';
+  position: absolute;
+  top: calc(50% - 0.5rem);
+  left: calc(100% + 1px);
+  border: 0.5rem solid transparent;
+  border-left-color: var(--ink);
+  border-right-width: 0;
+}
+
+/* In the picture it stands over the thing itself, and its point shows down. */
+.heard > div.here:not(.hole-ring) {
+  --turn: 90deg !important;
+  background: var(--hazard);
+}
+
+.hole-ring {
+  position: absolute;
+  left: 0;
+  top: 0;
+  border: 4px solid var(--chalk);
+  border-radius: 50%;
+  box-shadow: 0 0 0 3px var(--ink), inset 0 0 0 2px var(--ink);
+  transition: none;
+}
+
+.hole-ring[hidden] {
+  display: none;
+}
+
+.heard .close {
+  background: var(--yellow);
+  box-shadow: 0 0 0 3px var(--yellow), 0 0 0 5px var(--ink);
+}
+
 .stick {
   position: absolute;
   z-index: 1;
@@ -812,7 +598,9 @@ button {
   width: 7.2rem;
   height: 7.2rem;
   border-radius: 50%;
-  border: 2px solid rgb(255 253 243 / 0.5);
+  border: 2px solid rgb(255 253 243 / 0.7);
+  /* Chalk for the streets, ink for snow and sand. */
+  box-shadow: 0 0 0 1.5px var(--ink), inset 0 0 0 1.5px var(--ink);
   opacity: 0;
   pointer-events: none;
 }
@@ -826,6 +614,7 @@ button {
   inset: 2.2rem;
   border-radius: 50%;
   background: rgb(255 253 243 / 0.55);
+  box-shadow: 0 0 0 2px var(--ink);
 }
 
 /* Screens */
@@ -845,6 +634,12 @@ button {
   display: grid;
 }
 
+/* A page that opened by itself marks nothing, until a key moves the focus. A text field keeps its mark. This has to win over the ring of every part. */
+.screen.still :focus-visible:not([type='text'], textarea) {
+  outline: none !important;
+  box-shadow: none !important;
+}
+
 /* On a page that scrolls, a row would only be as high as the least height of a button, and not as two lines of its text. */
 .title,
 .sheet,
@@ -852,47 +647,12 @@ button {
   grid-auto-rows: max-content;
 }
 
-/* Never wider than the screen, however long a word is. */
-.title,
-.dialog {
-  grid-template-columns: minmax(0, 1fr);
-}
-
-.slip {
-  position: relative;
-  width: min(100%, 23rem);
-  padding: 2.1rem 1.5rem 1.3rem;
-  background: var(--ledger);
-  border-radius: 3px;
-  box-shadow: 5px 7px 0 rgb(38 26 63 / 0.5);
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: 0.9rem;
-}
-
-/* Two binder holes: the only holes the Department approves of. */
-.slip::before,
-.slip::after {
-  content: '';
-  position: absolute;
-  top: 0.75rem;
-  left: calc(50% - 2.4rem);
-  width: 0.75rem;
-  height: 0.75rem;
-  border-radius: 50%;
-  background: var(--ink);
-}
-
-.slip::after {
-  left: calc(50% + 1.65rem);
-}
-
 .primary {
   min-height: 3.4rem;
   padding: 0.6rem 1.2rem;
   background: var(--ink);
   color: var(--ledger);
-  font-size: 1.25rem;
+  font-size: calc(1.25rem * var(--grow));
   font-weight: 800;
   border-radius: 0.35rem;
 }
@@ -918,365 +678,9 @@ button {
   overflow-wrap: break-word;
 }
 
-.title {
-  align-content: space-between;
-  justify-items: center;
-}
-
-.logo {
-  width: min(82vw, 25rem);
-  margin-top: 3vh;
-  color: var(--chalk);
-  filter: drop-shadow(0 4px 0 var(--ink));
-}
-
-.logo svg {
-  width: 100%;
-}
-
-/* The second word is cut off by the ground it is sinking into. */
-.sink {
-  display: block;
-  overflow: hidden;
-  margin: 0.7rem -0.6rem 0;
-  padding: 0.2rem 0.8rem 0;
-  border-bottom: 0.5rem solid var(--chalk);
-}
-
-.title .slip {
-  margin-bottom: 1vh;
-}
-
-.pitch {
-  font-size: 1.05rem;
-  font-weight: 600;
-}
-
-.news {
-  padding: 0.5rem 0.7rem;
-  background: var(--yellow);
-  color: var(--ink);
-  font-size: 0.9rem;
-  font-weight: 600;
-}
-
-.line.mode {
-  gap: 0.5rem;
-  min-height: 3.2rem;
-  padding: 0 0.3rem;
-  border-bottom: 0;
-}
-
-.line.mode label {
-  padding: 0.2rem 0 0;
-}
-
-/* White lettering needs more ink around it when the city is white too. */
-.hud.snowy {
-  text-shadow: 0 0 2px var(--ink), 0 1px 1px var(--ink), 0 0 5px var(--ink), 0 0 9px rgb(38 26 63 / 0.7);
-}
-
-.hud.snowy .head .icon,
-.hud.snowy .file .stamp:not(.on) {
-  filter: drop-shadow(0 0 1px var(--ink)) drop-shadow(0 0 2px var(--ink));
-}
-
-.hud.snowy .file .stamp:not(.on) {
-  background: rgb(38 26 63 / 0.45);
-}
-
-/* One strip of five stamps, big enough for a thumb. */
-.seasons {
-  display: flex;
-  flex: none;
-  border: 2px solid var(--ink);
-  border-radius: 0.5rem;
-  overflow: hidden;
-  background: var(--chalk);
-}
-
-.line.mode .seasons label {
-  position: relative;
-  display: grid;
-  place-items: center;
-  width: 2rem;
-  height: 2.6rem;
-  padding: 0;
-  cursor: pointer;
-}
-
-.seasons .icon svg {
-  display: block;
-  width: 1.4rem;
-  height: 1.4rem;
-}
-
-.seasons label:has(:checked) {
-  background: var(--ink);
-  color: var(--yellow);
-}
-
-.seasons label:has(:focus-visible) {
-  box-shadow: inset 0 0 0 3px var(--hazard);
-}
-
-.season .icon svg {
-  display: block;
-  width: 1.25rem;
-  height: 1.25rem;
-}
-
 .aside {
-  font-size: 0.9rem;
+  font-size: calc(0.9rem * var(--grow));
   font-weight: 600;
-}
-
-.best,
-.left {
-  text-align: center;
-  font-variant-numeric: tabular-nums;
-}
-
-.dialog {
-  place-items: center;
-  background: rgb(38 26 63 / 0.45);
-}
-
-.slip h2 svg {
-  height: 2.1rem;
-  max-width: 100%;
-}
-
-.sheet {
-  background: var(--ledger);
-  align-content: start;
-  justify-content: center;
-  grid-template-columns: minmax(0, 34rem);
-  gap: 1.2rem;
-}
-
-.sheet header {
-  display: flex;
-  align-items: center;
-  gap: 1rem;
-  padding: 0.4rem 0;
-}
-
-.sheet h2 {
-  min-width: 0;
-}
-
-.sheet h2 svg {
-  height: 1.7rem;
-  max-width: 100%;
-}
-
-.levels {
-  display: grid;
-  gap: 0.4rem;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.levels li {
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr);
-  gap: 0.9rem;
-  align-items: start;
-  padding: 0.6rem 0.8rem;
-  border-radius: 3px;
-}
-
-.levels li.now {
-  background: var(--pink);
-}
-
-.levels p {
-  margin: 0.1rem 0 0;
-  font-size: 0.92rem;
-}
-
-.levels em {
-  margin-left: 0.6rem;
-  font-size: 0.85rem;
-  font-weight: 700;
-}
-
-.levels .stamp {
-  animation: none;
-  color: var(--ink);
-  border-color: var(--ink);
-}
-
-.levels .stamp:not(.on) {
-  background: none;
-}
-
-/* New stamps, below the other slips: away from the hole, the gauges and the thumbs. */
-.grant {
-  display: flex;
-  align-items: center;
-  gap: 0.5rem;
-  max-width: 11.5rem;
-  padding: 0.3rem 0.65rem 0.3rem 0.35rem;
-  background: var(--ledger);
-  color: var(--ink);
-  text-shadow: none;
-  font-size: 0.78rem;
-  line-height: 1.2;
-  border-radius: 2px;
-  box-shadow: 3px 4px 0 rgb(38 26 63 / 0.45);
-  animation: slip 0.3s cubic-bezier(0.2, 0.9, 0.3, 1.1);
-}
-
-@media (orientation: portrait) {
-  .grant {
-    max-width: min(20rem, 100%);
-  }
-}
-
-.grant strong,
-.grant div > span {
-  display: block;
-}
-
-.grant .seal {
-  width: 2.1rem;
-  height: 2.1rem;
-}
-
-.grant .seal .icon svg {
-  width: 1.2rem;
-  height: 1.2rem;
-}
-
-.seal {
-  display: grid;
-  place-items: center;
-  flex: none;
-  width: 3rem;
-  height: 3rem;
-  border-radius: 50%;
-  border: 2px solid var(--ink);
-  background: var(--chalk);
-  transform: rotate(-8deg);
-}
-
-.seal .icon svg {
-  width: 1.7rem;
-  height: 1.7rem;
-  stroke-width: 1.8;
-}
-
-.seal.blank,
-.shut .seal {
-  background: none;
-  border-style: dashed;
-}
-
-.seal.plain,
-.dots i.plain {
-  background: #f7a9bb;
-}
-
-.seal.bronze,
-.dots i.bronze {
-  background: #dfa06c;
-}
-
-.seal.silver,
-.dots i.silver {
-  background: #cfd6e2;
-}
-
-.seal.gold,
-.dots i.gold {
-  background: #ffd24a;
-}
-
-.seal.great,
-.dots i.great {
-  background: #a51f38;
-  color: var(--chalk);
-}
-
-.permit-total {
-  display: grid;
-  gap: 0.4rem;
-}
-
-.permit-total b {
-  font-size: 1.5rem;
-}
-
-.permit-group {
-  display: flex;
-  justify-content: space-between;
-  align-items: baseline;
-  margin-bottom: -0.6rem;
-}
-
-.permits {
-  display: grid;
-  gap: 0.3rem;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.permit {
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr);
-  gap: 0.9rem;
-  align-items: start;
-  padding: 0.7rem 0;
-  border-bottom: 2px solid var(--ledger-deep);
-}
-
-.permit > div {
-  display: grid;
-  gap: 0.15rem;
-  justify-items: start;
-}
-
-.permit p,
-.permit em {
-  font-size: 0.9rem;
-}
-
-.progress {
-  display: flex;
-  width: 100%;
-  align-items: center;
-  gap: 0.6rem;
-  font-size: 0.82rem;
-  font-variant-numeric: tabular-nums;
-}
-
-.dots {
-  display: flex;
-  gap: 0.3rem;
-  margin-top: 0.2rem;
-}
-
-.dots i {
-  width: 0.8rem;
-  height: 0.8rem;
-  border-radius: 50%;
-  border: 2px solid var(--ink);
-}
-
-.progress .gauge {
-  flex: 0 1 9rem;
-}
-
-.progress span {
-  white-space: nowrap;
-}
-
-.sheet .gauge.slim {
-  border-color: var(--ink);
 }
 
 .links.start {
@@ -1291,111 +695,11 @@ button {
   background: var(--chalk);
   color: inherit;
   font: inherit;
-  font-size: 1rem;
+  font-size: var(--text-m);
   user-select: text;
   -webkit-user-select: text;
   word-break: break-all;
-  resize: vertical;
-}
-
-.looks {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(9.5rem, 1fr));
-  gap: 1.2rem 1rem;
-}
-
-.look {
-  display: grid;
-  gap: 0.15rem;
-  text-align: left;
-  align-content: start;
-}
-
-.look strong {
-  margin-top: 0.4rem;
-}
-
-.goal {
-  font-size: 0.88rem;
-}
-
-.swatch {
-  position: relative;
-  display: block;
-  height: 7rem;
-  border-radius: 0.3rem 0.3rem 3.5rem 3.5rem;
-  overflow: hidden;
-}
-
-.look[aria-pressed='true'] .swatch {
-  box-shadow: 0 0 0 4px var(--ledger), 0 0 0 8px var(--ink);
-}
-
-.look[aria-disabled='true'] .swatch-eyes {
-  display: none;
-}
-
-.look[aria-disabled='true'] {
-  cursor: default;
-}
-
-.look[aria-disabled='true'] .swatch::before {
-  content: '';
-  position: absolute;
-  inset: 0;
-  background: rgb(38 26 63 / 0.55);
-}
-
-.swatch-eyes {
-  position: absolute;
-  left: 50%;
-  bottom: 1.2rem;
-  display: flex;
-  gap: 0.5rem;
-  transform: translateX(-50%);
-}
-
-.swatch-eyes i {
-  width: 1.15rem;
-  height: 1.15rem;
-  border-radius: 50%;
-  background: radial-gradient(circle at 50% 45%, var(--ink) 34%, currentColor 38%);
-}
-
-.padlock {
-  position: absolute;
-  inset: 0;
-  display: grid;
-  place-items: center;
-  color: var(--ledger);
-}
-
-.records {
-  padding: 0 0 0 1.6rem;
-  display: grid;
-  gap: 0.5rem;
-}
-
-.records b {
-  font-size: 1.2rem;
-  margin-right: 0.7rem;
-  font-variant-numeric: tabular-nums;
-}
-
-.sums {
-  display: grid;
-  grid-template-columns: 1fr auto;
-  gap: 0.3rem 1rem;
-}
-
-.sums dd {
-  /* A long word breaks before it pushes all the numbers off a narrow screen. */
-  overflow-wrap: anywhere;
-  font-weight: 700;
-  text-align: right;
-  font-variant-numeric: tabular-nums;
-  overflow-wrap: anywhere;
-  hyphens: auto;
+  resize: none;
 }
 
 .form {
@@ -1424,13 +728,59 @@ button {
 }
 
 .line small {
-  font-size: 0.85rem;
+  font-size: calc(0.85rem * var(--grow));
 }
 
+/* A line that fills up, with a stamp for a handle. */
 input[type='range'] {
+  appearance: none;
   width: 11rem;
   height: 3rem;
-  accent-color: var(--ink);
+  margin: 0;
+  background: none;
+  cursor: pointer;
+}
+
+input[type='range']::-webkit-slider-runnable-track {
+  height: 0.75rem;
+  border: 2px solid var(--ink);
+  border-radius: 3px;
+  background: linear-gradient(var(--ink), var(--ink)) 0 / calc(var(--share, 0) * 100%) 100% no-repeat var(--chalk);
+}
+
+input[type='range']::-moz-range-track {
+  box-sizing: border-box;
+  height: 0.75rem;
+  border: 2px solid var(--ink);
+  border-radius: 3px;
+  background: linear-gradient(var(--ink), var(--ink)) 0 / calc(var(--share, 0) * 100%) 100% no-repeat var(--chalk);
+}
+
+input[type='range']::-webkit-slider-thumb {
+  appearance: none;
+  width: 1.4rem;
+  height: 2rem;
+  /* The middle of the line, inside its frame. */
+  margin-top: calc(-0.625rem - 2px);
+  border: 3px solid var(--ring);
+  border-radius: 3px;
+  background: var(--yellow);
+}
+
+input[type='range']::-moz-range-thumb {
+  box-sizing: border-box;
+  width: 1.4rem;
+  height: 2rem;
+  border: 3px solid var(--ring);
+  border-radius: 3px;
+  background: var(--yellow);
+}
+
+/* What scrolls has a thin line in ink. */
+.screen,
+.screen * {
+  scrollbar-width: thin;
+  scrollbar-color: var(--ink-soft) transparent;
 }
 
 /* The city shows through while the camera is being moved. */
@@ -1439,6 +789,7 @@ input[type='range'] {
 }
 
 .sheet.peek header,
+.sheet.peek h3,
 .sheet.peek .line:not(.held) {
   /* Still there for the keyboard. */
   opacity: 0;
@@ -1450,13 +801,12 @@ input[type='range'] {
   box-shadow: 0 0 0 0.6rem var(--ledger);
 }
 
-input[type='text'],
-select {
+input[type='text'] {
   height: 2.7rem;
   width: 11rem;
   padding: 0 0.7rem;
   /* At least 16px, or iOS zooms in on focus. */
-  font-size: max(16px, 1rem);
+  font-size: max(16px, var(--text-m));
   background: var(--chalk);
   border: 2px solid var(--ink);
   border-radius: 0.3rem;
@@ -1464,11 +814,16 @@ select {
   -webkit-user-select: text;
 }
 
-/* Some languages need more room for a choice. */
-select {
-  width: auto;
-  min-width: 11rem;
-  max-width: 100%;
+input::placeholder,
+textarea::placeholder {
+  color: var(--ink-soft);
+  opacity: 1;
+}
+
+/* Buttons side by side need the whole width of the form, below their name. */
+.line > .choice {
+  flex: 1 1 100%;
+  margin-bottom: 0.6rem;
 }
 
 :root.big-text input[type='text'] {
@@ -1512,123 +867,24 @@ select {
 }
 
 .switch:checked::after {
-  background: var(--yellow);
+  background: var(--spark);
   transform: translateX(1.45rem);
-}
-
-.mutate {
-  align-content: safe center;
-  justify-items: center;
-  gap: 1.1rem;
-  background: rgb(38 26 63 / 0.6);
-}
-
-.mutate-head {
-  color: var(--chalk);
-  display: grid;
-  gap: 0.4rem;
-  justify-items: center;
-  font-weight: 700;
-}
-
-.mutate-head svg {
-  width: min(80vw, 21rem);
-}
-
-.table {
-  display: grid;
-  justify-items: center;
-  gap: 1rem;
-  width: 100%;
-}
-
-.copies {
-  display: grid;
-  gap: 0.8rem;
-  width: min(100%, 24rem);
-}
-
-.copy {
-  position: relative;
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr);
-  align-content: start;
-  gap: 0.1rem 0.85rem;
-  padding: 0.75rem 1rem 0.8rem 0.85rem;
-  text-align: left;
-  border-radius: 3px;
-  background: var(--ledger);
-  box-shadow: 4px 5px 0 rgb(20 12 36 / 0.6);
-  animation: deal 0.3s backwards;
-}
-
-.copy.c0 {
-  transform: rotate(-0.7deg);
-}
-
-.copy.c1 {
-  background: var(--pink);
-  transform: rotate(0.6deg);
-  animation-delay: 0.06s;
-}
-
-.copy.c2 {
-  background: var(--yellow);
-  transform: rotate(-0.3deg);
-  animation-delay: 0.12s;
-}
-
-.copy > * {
-  grid-column: 2;
-  min-width: 0;
-  overflow-wrap: break-word;
-}
-
-.copy > .sticker {
-  grid-column: 1;
-  grid-row: 1 / span 6;
-}
-
-.copy strong {
-  font-size: 1.2rem;
-  line-height: 1.2;
-}
-
-.copy .effect {
-  margin-top: 0.15rem;
-  font-weight: 600;
-  line-height: 1.25;
-}
-
-.copy em {
-  font-size: 0.9rem;
-}
-
-/* An evolved one is printed the other way round, in gold. */
-.copy.evolved {
-  background: var(--ink);
-  color: var(--chalk);
-  box-shadow: 0 0 0 3px var(--yellow), 4px 5px 0 3px rgb(20 12 36 / 0.6);
-}
-
-.copy.evolved strong,
-.copy.evolved .rarity {
-  color: var(--yellow);
 }
 
 .about {
   display: flex;
   flex-wrap: wrap;
   gap: 0 0.7rem;
-  font-size: 0.85rem;
+  font-size: calc(0.85rem * var(--grow));
   font-weight: 700;
 }
 
 .rarity {
   display: inline-flex;
   align-items: center;
-  gap: 0.3rem;
-  font-size: 0.85rem;
+  flex-wrap: wrap;
+  gap: 0 0.3rem;
+  font-size: calc(0.85rem * var(--grow));
   font-weight: 700;
 }
 
@@ -1692,238 +948,8 @@ select {
 }
 
 .sticker.unknown {
-  background: rgb(38 26 63 / 0.22);
+  background: color-mix(in srgb, var(--wash) 22%, transparent);
   color: var(--ink);
-}
-
-.others {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: center;
-  gap: 0.6rem;
-}
-
-.enough {
-  min-height: 2.75rem;
-  color: var(--chalk);
-}
-
-.again {
-  display: grid;
-  grid-template-columns: auto auto;
-  align-items: center;
-  gap: 0 0.6rem;
-  min-height: 3rem;
-  padding: 0.35rem 1.2rem 0.35rem 1rem;
-  border: 2px solid var(--chalk);
-  border-radius: 2rem;
-  color: var(--chalk);
-  font-weight: 700;
-  text-align: left;
-}
-
-.again .icon {
-  grid-row: 1 / span 2;
-}
-
-.again small {
-  grid-column: 2;
-  font-size: 0.8rem;
-  line-height: 1;
-}
-
-.worn,
-.album {
-  display: grid;
-  gap: 0.9rem;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.worn li,
-.album li {
-  display: flex;
-  gap: 0.9rem;
-  align-items: flex-start;
-}
-
-.worn .sticker {
-  width: 2.4rem;
-  height: 2.4rem;
-  margin: 0;
-}
-
-.worn .sticker svg {
-  width: 1.45rem;
-  height: 1.45rem;
-}
-
-.worn small {
-  margin-left: 0.5rem;
-  font-weight: 700;
-}
-
-.worn p,
-.album p {
-  margin: 0.1rem 0 0;
-  font-size: 0.95rem;
-  line-height: 1.3;
-}
-
-.album {
-  grid-template-columns: repeat(auto-fill, minmax(min(100%, 15.5rem), 1fr));
-  gap: 1.2rem 1.4rem;
-}
-
-.album strong,
-.album small {
-  display: block;
-}
-
-.album small {
-  margin-top: 0.2rem;
-  font-size: 0.85rem;
-}
-
-.collection {
-  grid-template-columns: minmax(0, 44rem);
-}
-
-.collection h3 {
-  margin: 0.6rem 0 -0.4rem;
-}
-
-.title .links {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  justify-items: center;
-}
-
-.title .left + .links {
-  grid-template-columns: minmax(0, 1fr);
-}
-
-/* As many in a row as fit: how long they are depends on the language and the font. */
-:root.big-text .title .links {
-  display: flex;
-  justify-content: center;
-}
-
-.desk {
-  display: grid;
-  /* The buttons on the right come first. */
-  min-width: 0;
-  justify-items: start;
-  gap: 0.6rem;
-}
-
-.today {
-  display: flex;
-  align-items: center;
-  gap: 0.35rem;
-  padding: 0.1rem 0.6rem 0.1rem 0.4rem;
-  border-radius: 3px;
-  background: var(--yellow);
-  color: var(--ink);
-  font-size: 0.9rem;
-  font-weight: 700;
-  text-shadow: none;
-}
-
-.today[hidden] {
-  display: none;
-}
-
-.today .icon svg {
-  width: 1.15rem;
-  height: 1.15rem;
-}
-
-.spare {
-  position: absolute;
-  top: -0.2rem;
-  right: -0.2rem;
-  display: grid;
-  place-items: center;
-  width: 1.5rem;
-  height: 1.5rem;
-  border-radius: 50%;
-  background: var(--yellow);
-  color: var(--ink);
-  font-size: 0.95rem;
-}
-
-.spare[hidden] {
-  display: none;
-}
-
-.total {
-  font-size: min(2.9rem, 13vw);
-  font-weight: 800;
-  line-height: 1;
-  font-variant-numeric: tabular-nums;
-}
-
-.rank {
-  font-weight: 700;
-}
-
-.report {
-  gap: 0.7rem;
-}
-
-.epitaph {
-  font-style: italic;
-}
-
-.unlock {
-  display: flex;
-  align-items: center;
-  gap: 0.8rem;
-  font-weight: 700;
-}
-
-.unlock .swatch {
-  width: 2.8rem;
-  height: 3rem;
-}
-
-.unlock .swatch-eyes {
-  display: none;
-}
-
-/* The map button sits above Gulp and above the row of plates, where the thumb already is. */
-.hands {
-  display: grid;
-  justify-items: end;
-  gap: 0.7rem;
-}
-
-.chart {
-  width: 3.25rem;
-  height: 3.25rem;
-  margin-bottom: 2.9rem;
-  opacity: 0.9;
-}
-
-.course {
-  display: flex;
-  align-items: center;
-  gap: 0.35rem;
-  min-height: 2.75rem;
-  padding: 0 0.8rem 0 0.6rem;
-  border-radius: 1.4rem;
-  background: var(--ink);
-  color: var(--ledger);
-  font-weight: 700;
-  font-variant-numeric: tabular-nums;
-  text-shadow: none;
-  white-space: nowrap;
-}
-
-.course .icon {
-  color: var(--yellow);
 }
 
 .flag {
@@ -1931,7 +957,7 @@ select {
   left: -0.6rem;
   top: -1.9rem;
   display: none;
-  filter: drop-shadow(0 0 1.5px var(--ink)) drop-shadow(0 0 1.5px var(--ink));
+  filter: var(--edge);
 }
 
 .flag.on {
@@ -1945,518 +971,16 @@ select {
   stroke: var(--chalk);
 }
 
-/* The city map: a survey sheet. */
-
-.map {
-  position: absolute;
-  inset: 0;
-  z-index: 4;
-  overflow: hidden;
-  background: var(--ledger);
-}
-
-.map:focus {
-  outline: none;
-}
-
-.map button.round {
-  box-shadow: 0 0 0 2px var(--ledger);
-}
-
-.map-title {
-  position: absolute;
-  top: var(--top);
-  left: var(--left);
-  display: grid;
-  grid-template-columns: minmax(0, max-content);
-  justify-items: start;
-  gap: 0.35rem;
-  max-width: calc(100% - var(--left) - var(--right) - 4rem);
-  padding: 0.65rem 0.8rem 0.55rem;
-  background: var(--ledger);
-  border-radius: 3px;
-  box-shadow: 3px 4px 0 rgb(38 26 63 / 0.45);
-  pointer-events: none;
-}
-
-.map-title h2 {
-  max-width: 100%;
-}
-
-.map-title svg {
-  height: 1.15rem;
-  max-width: 100%;
-}
-
-.map-sheet,
-.map-scale {
-  font-size: 0.82rem;
-  font-weight: 600;
-  font-variant-numeric: tabular-nums;
-}
-
-.map-scale {
-  display: flex;
-  align-items: flex-end;
-  gap: 0.4rem;
-  line-height: 1;
-}
-
-.map-scale i {
-  height: 0.45rem;
-  border: solid var(--ink);
-  border-width: 0 2px 2px;
-}
-
-.map-close {
-  position: absolute;
-  top: var(--top);
-  right: var(--right);
-}
-
-.map-foot {
-  position: absolute;
-  left: var(--left);
-  right: var(--right);
-  bottom: var(--bottom);
-  display: flex;
-  flex-direction: column-reverse;
-  gap: 0.8rem;
-  pointer-events: none;
-}
-
-.map-tools {
-  display: grid;
-  gap: 0.55rem;
-  align-self: flex-end;
-}
-
-.map-tools button,
-.map-card button {
-  pointer-events: auto;
-}
-
-.map-card {
-  align-self: flex-end;
-  width: 100%;
-  display: grid;
-  gap: 0.3rem;
-  padding: 0.8rem 1rem;
-  background: var(--ledger);
-  border-radius: 3px;
-  box-shadow: 4px 5px 0 rgb(38 26 63 / 0.5);
-  font-size: 0.92rem;
-}
-
-.map-card h3 {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 0 0.5rem;
-  font-size: 1.15rem;
-  line-height: 1.2;
-}
-
-.map-card h3 small {
-  margin-left: auto;
-  font-size: 0.85rem;
-  font-weight: 600;
-}
-
-.map-grade {
-  display: flex;
-  align-items: center;
-  gap: 0.5rem;
-  font-weight: 700;
-}
-
-.pips {
-  display: inline-flex;
-  gap: 0.2rem;
-}
-
-.pips i {
-  width: 0.7rem;
-  height: 0.7rem;
-  border: 2px solid var(--ink);
-  border-radius: 50%;
-}
-
-.pips i.on {
-  background: var(--ink);
-}
-
-.map-hint {
-  font-weight: 600;
-}
-
-.map-act {
-  display: flex;
-  align-items: center;
-  gap: 0.6rem;
-  margin-top: 0.3rem;
-}
-
-.map-go {
-  flex: 1;
-  min-height: 2.9rem;
-  border-radius: 0.35rem;
-  background: var(--ink);
-  color: var(--ledger);
-  font-size: 1.05rem;
-  font-weight: 800;
-}
-
-.map-legend {
-  position: absolute;
-  left: var(--left);
-  right: var(--right);
-  top: var(--top);
-  bottom: var(--bottom);
-  width: fit-content;
-  height: fit-content;
-  max-height: calc(100% - var(--top) - var(--bottom));
-  margin: auto;
-  padding: 0.9rem 1.1rem;
-  overflow: auto;
-  overscroll-behavior: contain;
-  touch-action: pan-y;
-  background: var(--ledger);
-  border-radius: 3px;
-  box-shadow: 5px 7px 0 rgb(38 26 63 / 0.5);
-}
-
-.map-legend header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  margin-bottom: 0.4rem;
-}
-
-/* The legend is read on its own. */
-.map.keyed .map-foot,
-.map.keyed .map-title,
-.map.keyed .map-close {
-  visibility: hidden;
-}
-
-.map-legend ul {
-  display: grid;
-  grid-template-columns: auto;
-  gap: 0.45rem 1.4rem;
-  padding: 0;
-  list-style: none;
-}
-
-.map-legend li {
-  display: flex;
-  align-items: center;
-  gap: 0.7rem;
-  font-size: 0.92rem;
-  font-weight: 600;
-}
-
-.map-legend .pips {
-  width: 2.5rem;
-  justify-content: space-between;
-}
-
-.map-swatch {
-  position: relative;
-  display: grid;
-  place-items: center;
-  flex: none;
-  width: 2.5rem;
-  height: 1.7rem;
-  border-radius: 2px;
-}
-
-.map-swatch .icon svg {
-  width: 1.3rem;
-  height: 1.3rem;
-}
-
-.map-swatch.contours {
-  background: repeating-radial-gradient(circle at 50% 130%, transparent 0 0.3rem, rgb(110 72 40 / 0.75) 0.3rem 0.38rem) #b9b59a;
-}
-
-.map-swatch.roads {
-  background: linear-gradient(transparent 20%, var(--chalk) 20% 50%, transparent 50% 70%, var(--chalk) 70% 84%, transparent 84%) #b4cfd8;
-}
-
-.map-swatch.rails {
-  background:
-    linear-gradient(transparent 44%, var(--ink) 44% 56%, transparent 56%),
-    repeating-linear-gradient(90deg, transparent 0 0.35rem, var(--ink) 0.35rem 0.47rem) center / 100% 45% no-repeat;
-}
-
-.map-swatch.buses {
-  background:
-    radial-gradient(circle at 25% 50%, var(--chalk) 0 0.13rem, #c8402f 0.14rem 0.24rem, transparent 0.25rem),
-    radial-gradient(circle at 75% 50%, var(--chalk) 0 0.13rem, #c8402f 0.14rem 0.24rem, transparent 0.25rem),
-    linear-gradient(transparent 42%, #c8402f 42% 58%, transparent 58%),
-    #b4cfd8;
-}
-
-.map-swatch.been {
-  background: repeating-linear-gradient(135deg, rgb(38 26 63 / 0.6) 0 1.5px, transparent 1.5px 7px) #cfe39a;
-}
-
-.map-swatch.station,
-.map-swatch.event,
-.map-swatch.meal,
-.map-swatch.civic,
-.map-swatch.you {
-  width: 1.8rem;
-  height: 1.8rem;
-  margin: 0 0.35rem;
-  border: 2px solid var(--ink);
-  border-radius: 50%;
-}
-
-.map-swatch.station {
-  background: var(--ink);
-  color: var(--chalk);
-}
-
-.map-swatch.event {
-  background: var(--yellow);
-}
-
-.map-swatch.meal {
-  background: var(--pink);
-}
-
-.map-swatch.civic {
-  background: var(--hazard);
-}
-
-.map-swatch.you {
-  background: var(--ink);
-  box-shadow: inset 0 0 0 2px var(--chalk);
-}
-
-.map-swatch.you::after {
-  content: '';
-  position: absolute;
-  left: calc(100% + 1px);
-  border: 0.4rem solid transparent;
-  border-left-color: var(--hazard);
-  border-right-width: 0;
-}
-
-@media (min-width: 600px) and (min-height: 561px) {
-  .map-legend ul {
-    grid-template-columns: auto auto;
-  }
-
-  .map-card {
-    width: 22rem;
-    align-self: flex-start;
-  }
-}
-
-/* Two lines have to fit above the slips. */
-@media (max-width: 430px) {
-  :root.big-text .bite-label {
-    font-size: 0.82rem;
-    line-height: 1.1;
-  }
-}
-
-/* The slip and the course button share a line on the narrowest phones. */
-@media (max-width: 340px) and (orientation: portrait) {
-  .grant {
-    max-width: calc(100% - 4rem);
-  }
-}
-
-/* Small phones: the buttons go in one row. */
-@media (orientation: portrait) and (max-height: 700px) {
-  .mutate {
-    gap: 0.7rem;
-  }
-
-  .mutate-head svg {
-    width: min(70vw, 16rem);
-  }
-
-  .copies {
-    gap: 0.6rem;
-  }
-
-  .copy {
-    padding-block: 0.5rem 0.55rem;
-  }
-
-  .copy:not(.evolved) em {
-    display: none;
-  }
-
-
-  .map-tools {
-    grid-auto-flow: column;
-  }
-}
-
-@media (orientation: landscape) and (max-height: 400px) {
-  .copy:not(.evolved) em {
-    display: none;
-  }
-}
-
 /* Landscape phones: little height, plenty of width. */
-/* Larger text on a phone on its side: the slips of an operation need the whole left edge. */
-@media (orientation: landscape) and (max-height: 430px) {
-  :root.big-text .alarm {
-    top: calc(var(--top) + 7rem);
-  }
-
-  :root.big-text .besieged .today {
-    display: none;
-  }
-
-  :root.big-text .besieged .desk {
-    margin-left: 12.5rem;
-  }
-}
-
 @media (orientation: landscape) and (max-height: 560px) {
-  .title {
-    grid-template-columns: 1fr auto;
-    /* Safe: what is taller than the screen starts at its top, or nobody could scroll there. */
-    align-content: safe center;
-    align-items: center;
-    gap: 2rem;
-  }
-
-  .logo {
-    width: min(42vw, 25rem);
-    margin-top: 0;
-  }
-
-  .title .slip {
-    width: 21rem;
-    margin: 0;
-  }
-
-  .copies {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-    width: min(100%, 50rem);
-  }
-
-  .copy .sticker {
-    width: 2.4rem;
-    height: 2.4rem;
-    margin: 0;
-  }
-
-  .mutate {
-    gap: 0.6rem;
-  }
-
-  .mutate-head svg {
-    width: 17rem;
-  }
-
-  .mutate-head {
-    gap: 0.2rem;
-  }
-
-  .table {
-    gap: 0.7rem;
-  }
-
-  .again {
-    grid-template-columns: repeat(3, auto);
-    min-height: 2.75rem;
-  }
-
-  .again .icon {
-    grid-row: 1;
-  }
-
-  .again small {
-    grid-column: 3;
-  }
-
-  .title .links {
-    grid-template-columns: repeat(4, auto);
-  }
-
-  .title .link {
-    padding: 0.4rem 0.2rem;
-  }
-
-  .report {
-    width: min(100%, 40rem);
-    grid-template-columns: 1fr 1fr;
-    column-gap: 2rem;
-  }
-
-  .report h2,
-  .report .unlock {
-    grid-column: 1 / -1;
-  }
-
-  .report .sums {
-    grid-row: 2 / span 3;
-    grid-column: 2;
-  }
-
-  .diet {
-    bottom: var(--bottom);
-  }
-
-  .chart {
-    margin-bottom: 0.3rem;
-  }
-
-  .map-foot {
-    flex-direction: row;
-    justify-content: space-between;
-  }
-
-  .map-card {
-    width: 18rem;
-  }
-
-  .map-legend ul {
-    grid-template-columns: repeat(3, auto);
-  }
-
-  :root.big-text .map-tools {
-    grid-template-columns: auto auto;
-  }
-
   .banner,
-  .besieged .banner {
-    top: 20%;
-  }
-
-  .tug {
-    bottom: var(--bottom);
+  .besieged .banner,
+  .decisive .banner {
+    top: 24%;
   }
 
   .banner svg {
     width: 17rem;
-  }
-
-  .slip {
-    padding-top: 1.9rem;
-    gap: 0.6rem;
-  }
-}
-
-@keyframes throb {
-  to {
-    opacity: 0.45;
-  }
-}
-
-@keyframes thump {
-  from {
-    transform: scale(2.2) rotate(8deg);
   }
 }
 
@@ -2515,7 +1039,7 @@ select {
 :root.calm *::after {
   animation-duration: 0.01s !important;
   animation-delay: 0s !important;
-  transition-duration: 0.01s !important;
+  transition-duration: 0s !important;
 }
 
 :root.calm .banner.go {
@@ -2550,7 +1074,7 @@ select {
   display: grid;
   overflow-y: auto;
   padding: var(--top) var(--right) var(--bottom) var(--left);
-  background: #cfe6e4;
+  background: var(--ground);
 }
 
 .gone-sheet {
@@ -2566,7 +1090,7 @@ select {
 }
 
 .gone-sheet h1 {
-  font-size: 1.5rem;
+  font-size: var(--text-xl);
   line-height: 1.15;
 }
 
@@ -2590,7 +1114,7 @@ select {
 .gone code {
   user-select: text;
   -webkit-user-select: text;
-  font-size: 1.05rem;
+  font-size: calc(1.05rem * var(--grow));
 }
 
 .gone summary {

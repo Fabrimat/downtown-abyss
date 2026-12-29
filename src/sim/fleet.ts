@@ -44,16 +44,17 @@ const MAKES = {
   classic: { paint: [0x7a2f38, 0x2f5a4c, 0xd9c48c, 0x3b5f8a, 0xb5654a, 0x9fb7a6], top: 7.4 },
   pickup: { paint: [0xc8443c, 0xe9e6de, 0x3a7ca5, 0x5f7f6a, 0xd97f52, 0x4a4f5c], kits: [2, 3, 2, 1, 0, 2] },
   electric: { paint: [0xf4f6f4, 0xbfe3dc, 0xa9c9e8, 0xd9d3ee, 0x59627a, 0xe98a6b], kits: [12, 0, 0, 1] },
-  taxi: { paint: [0xf6b820] },
   scooter: { paint: [0x6fae9a, 0xe9e6de, 0xd9574a, 0xf0b23a, 0x3a7ca5], top: HEAVY },
   delivery: { paint: [0xe4574c, 0x4aa38a, 0xf0b23a, 0x7d6a9c, 0xe07f3a], top: HEAVY },
   motorbike: { paint: [0xc8443c, 0x2f3c4f, 0x3a7ca5, 0xd97f52] },
   cruiser: { paint: [0x2f3c4f, 0x7a2f34, 0x8c8f99] },
+  taxi: { paint: [0xf6b820] },
   van: { paint: FIRMS, kits: [4, 1.3, 1.2, 1, 1] },
   postvan: { paint: [0xe0982e] },
   icevan: { paint: [0xf2a7b8, 0x8fd0c4, 0xa9c9f0], top: HEAVY },
   foodtruck: { paint: [0xf4b942, 0xe98a6b, 0x3f8f86, 0xe4574c] },
-  caravan: { paint: [0x3a7ca5, 0xc8443c, 0x4aa38a, 0xf0b23a, 0xa9835e] },
+  // Wherever one stands it has its legs down. On the road it comes without them, see towing.ts.
+  caravan: { paint: [0x3a7ca5, 0xc8443c, 0x4aa38a, 0xf0b23a, 0xa9835e], kits: [0, 1] },
   tourer: { paint: [0x3a7ca5, 0xc8443c, 0x4aa38a, 0xf0b23a, 0x7a3b48], top: 7.2, seats: [2, 3] },
   minibus: { paint: [0x4aa38a, 0x3a7ca5, 0xd97f52, 0xb9c7d6], seats: [3, 6] },
   coach: { paint: [0x2f5f9a, 0x9a3048, 0x2f8f7d, 0xc9ced4, 0x6a4c93, 0xe07f3a], top: HEAVY, seats: [8, 20] },
@@ -116,6 +117,10 @@ export const MIXES: Readonly<Record<Area, Mix>> = {
   walled: { scooter: 1.8, delivery: 0.6, mini: 2.6, car: 3, classic: 1.6, coach: 1.4, estate: 1.4, van: 1.4, taxi: 0.8, cabrio: 0.7, postvan: 0.6, minibus: 0.6, bus: 2 },
   alpine: { motorbike: 1.1, cruiser: 0.7, suv: 2.8, estate: 2.4, car: 2.4, coach: 1, pickup: 1, tractor: 0.8, tourer: 0.5, classic: 0.5, minibus: 0.6, van: 0.9, bus: 1 },
   yule: { suv: 2.2, estate: 2.4, car: 2.8, coach: 1.6, minibus: 1, postvan: 1.6, classic: 0.7, van: 1.4, mini: 1, bus: 2 },
+  dam: { motorbike: 1.4, cruiser: 1, suv: 2.4, estate: 2.4, car: 2.6, coach: 1.2, tourer: 0.8, cabrio: 0.7, minibus: 0.7, van: 0.8, pickup: 0.8, bus: 1 },
+  funfair: { scooter: 1.6, motorbike: 0.8, estate: 3, car: 3.2, suv: 2, minibus: 1.4, coach: 1.6, mini: 1.4, taxi: 1.2, van: 1, truck: 0.6, bus: 3 },
+  launch: { motorbike: 0.6, car: 3, sedan: 2, estate: 2, suv: 1.4, coach: 1, minibus: 0.8, van: 1.8, truck: 1.4, tanker: 1.4, electric: 0.8, bus: 1 },
+  mall: { scooter: 1.4, motorbike: 0.6, car: 3.4, estate: 2.8, sedan: 2, suv: 2, mini: 1.6, electric: 1.2, taxi: 1.4, van: 1.4, truck: 1, bus: 3 },
 };
 
 /** What the time of the year does to them. `snow` is how much of it lies on this road, 0 to 1. */
@@ -128,7 +133,7 @@ export interface Climate {
 }
 
 /** Where people stop for an ice cream. */
-const SWEET: Readonly<Partial<Record<Area, number>>> = { park: 2.4, beach: 2.6, shore: 1.6, suburbs: 0.6, village: 0.5, oldtown: 0.4 };
+const SWEET: Readonly<Partial<Record<Area, number>>> = { park: 2.4, funfair: 2.6, dam: 1.2, beach: 2.6, shore: 1.6, suburbs: 0.6, village: 0.5, oldtown: 0.4 };
 
 export function weight(key: Kind, area: Area, c: Climate): number {
   if (key === 'plough') return c.snow > 0.5 ? 1.6 * c.snow : 0;
@@ -188,6 +193,8 @@ export function paint(rng: Rng, key: Kind, kit = roll(rng, make(key)?.kits)): nu
 
 function roll(rng: Rng, shares: readonly number[] = []): number {
   if (shares.length === 0) return 0;
+  // All the same: nothing to draw.
+  if (shares.length === 2 && shares[0] === 0) return 1;
   let r = rng.next() * shares.reduce((a, b) => a + b, 0);
   for (const [k, w] of shares.entries()) if ((r -= w) < 0) return k;
   return 0;
@@ -215,7 +222,7 @@ export function cast(rng: Rng, world: World, line: Line, bus = true): Looks {
 export const topOf = (key: ArchKey): number => make(key)?.top ?? LIGHT_FOOT;
 
 /** Heavy engines, which can be heard. */
-export const GROWLS: ReadonlySet<ArchKey> = new Set<ArchKey>([...KINDS.filter((k) => topOf(k) <= HEAVY && !['classic', 'tourer', 'icevan'].includes(k)), 'engine']);
+export const GROWLS: ReadonlySet<ArchKey> = new Set<ArchKey>([...KINDS.filter((k) => topOf(k) <= HEAVY && !['classic', 'tourer', 'icevan', 'scooter'].includes(k)), 'engine']);
 
 /** How many people sit in it. */
 export function aboard(rng: Rng, key: ArchKey): number {
@@ -229,11 +236,13 @@ export const PARKED = {
   drive: { car: 3, estate: 3, suv: 2.8, sedan: 2, mini: 0.8, electric: 1.6, cabrio: 0.6, pickup: 0.5, sports: 0.4, classic: 0.4, caravan: 0.7 },
   /** At the foot of a mountain, and along the road up. */
   trail: { suv: 3, estate: 2.6, car: 3, minibus: 0.6, cabrio: 0.5, pickup: 0.5 },
-  /** In front of the ferry. */
-  ferry: { car: 3, estate: 2.6, suv: 2, tourer: 1.6, van: 1.2, cabrio: 0.6, minibus: 0.8, coach: 0.7, truck: 0.7, classic: 0.3, sports: 0.3 },
+  /** In front of the ferry. Nothing longer than a truck: two of them would touch where they turn onto the ramp, see boarding.ts. */
+  ferry: { car: 3, estate: 2.6, suv: 2, van: 1.6, cabrio: 0.6, minibus: 1.2, truck: 0.7, classic: 0.3, sports: 0.3 },
   yard: { truck: 4, tipper: 2.4, van: 1.2, pickup: 1.2, tanker: 1, transporter: 0.8 },
   beach: { car: 3, estate: 2, cabrio: 1.2, suv: 1.4, mini: 1.2, electric: 0.6, caravan: 0.7 },
   town: { mini: 3, car: 2, classic: 1, van: 0.8, electric: 0.4 },
+  /** At a dam, an amusement park or a launch site. Nothing that is longer than the spaces there. */
+  visit: { car: 3, estate: 2.4, sedan: 2, suv: 1.6, mini: 1.4, electric: 0.8, van: 0.7, cabrio: 0.5, classic: 0.3 },
 } as const satisfies Record<string, Mix>;
 
 /** Always the same for the same numbers: the plan has no seasons. Nobody sits in a parked car. */

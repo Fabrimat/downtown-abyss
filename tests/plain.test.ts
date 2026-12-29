@@ -8,6 +8,7 @@ import { LOOKS } from '../src/looks';
 import { defaultSave, parseSave } from '../src/save';
 import { Autoplayer } from '../src/sim/autoplayer';
 import { Game, NO_HOOKS } from '../src/sim/game';
+import type { ModeId } from '../src/sim/modes';
 import { massForLevel } from '../src/sim/rules';
 import { empty } from './places';
 
@@ -89,12 +90,12 @@ const SEEDS = (process.env['SEEDS'] ?? '1,2,3').split(',').map(Number);
 const MINUTES = Number(process.env['MINUTES'] ?? 20);
 
 describe.runIf(process.env['PLAIN'])('a whole run without mutations', () => {
-  test.each(SEEDS.flatMap((seed) => (process.env['PLAIN'] === 'hunger' ? [false] : [false, true]).map((relaxed) => ({ seed, relaxed }))))('city $seed, relaxed $relaxed', { timeout: 1_800_000 }, ({ seed, relaxed }) => {
+  test.each(SEEDS.flatMap((seed) => ((process.env['PLAIN'] === 'hunger' ? ['hungry'] : ['hungry', 'sated']) as ModeId[]).map((mode) => ({ seed, mode }))))('city $seed, $mode', { timeout: 1_800_000 }, ({ seed, mode }) => {
     const diary: string[] = [];
     const at = (): string => `${game.time.toFixed(0)} s`;
     const game: Game = new Game({
       seed,
-      relaxed,
+      mode,
       cards: false,
       hooks: { ...NO_HOOKS, siege: (e) => void diary.push(`${e} ${at()}`), downed: (big) => void diary.push(`${big ? 'carrier' : 'helicopter'} down ${at()}`) },
     });
@@ -116,7 +117,7 @@ describe.runIf(process.env['PLAIN'])('a whole run without mutations', () => {
       else longest = Math.max(longest, (still += 1 / 30));
       if (i % 5400 === 5399) sizes.push(game.hole.r.toFixed(1));
     }
-    console.log(`city ${seed}${relaxed ? ' relaxed' : ''}: ends ${game.over} at ${at()}, r ${game.hole.r.toFixed(1)} (${sizes.join(' ')}), level ${game.level}, ${game.corks} won, ${game.downs} down, longest wait ${longest.toFixed(0)} s\n  ${diary.join(', ')}`);
+    console.log(`city ${seed}${mode === 'sated' ? ' run without hunger' : ''}: ends ${game.over} at ${at()}, r ${game.hole.r.toFixed(1)} (${sizes.join(' ')}), level ${game.level}, ${game.corks} won, ${game.downs} down, longest wait ${longest.toFixed(0)} s\n  ${diary.join(', ')}`);
     expect(game.pure).toBe(true);
     expect(top).toBe(5);
     expect(longest).toBeLessThan(60);

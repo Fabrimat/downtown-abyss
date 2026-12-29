@@ -4,11 +4,12 @@
  * are from one step to the next, never at what the simulation says about it.
  */
 import { Autoplayer } from '../src/sim/autoplayer';
-import { ARCH } from '../src/sim/archetypes';
+import { ARCH, type ArchKey } from '../src/sim/archetypes';
 import { Game } from '../src/sim/game';
 import { ROADS } from '../src/sim/plan/net';
 import { away } from '../src/sim/plan/shape';
 import { laneAt, ride } from '../src/sim/plan/streets';
+import { axleOf } from '../src/sim/rounds';
 import type { Car } from '../src/sim/traffic';
 import { State, type Obj } from '../src/sim/world';
 import { massFor } from './places';
@@ -124,7 +125,7 @@ export class Slips {
     for (const chunk of game.world.chunks.values()) {
       for (const k of chunk.herd) {
         const o = chunk.objs[k];
-        if (o?.arch.cat === 'vehicles' && o.state === State.Still) this.one(o, o, 'field', dt, AXLE, game.animals.backing.includes(o));
+        if (o?.arch.cat === 'vehicles' && o.state === State.Still) this.one(o, o, 'field', dt, axleOf(o.arch.key) / o.arch.d, game.animals.backing.includes(o));
       }
     }
   }
@@ -144,8 +145,8 @@ export class Slips {
     const a = o.arch.d * o.sz * axle;
     const sum = Math.hypot(fx + was.fx, fz + was.fz) || 1;
     // Wheels go halfway between the old and the new direction. What turns around its middle turns first and then drives.
-    const mx = axle > 0 ? (fx + was.fx) / sum : fx;
-    const mz = axle > 0 ? (fz + was.fz) / sum : fz;
+    const mx = axle !== 0 ? (fx + was.fx) / sum : fx;
+    const mz = axle !== 0 ? (fz + was.fz) / sum : fz;
     const side = (by: number): number => (o.x + fx * by - was.x - was.fx * by) * mz - (o.z + fz * by - was.z - was.fz * by) * mx;
     const rear = Math.abs(side(-a));
     const front = side(a);
@@ -168,7 +169,7 @@ export class Slips {
       }
       if (ahead / dt < -SLIP && !reverse) r.back += dt;
       r.standing = Math.max(r.standing, now.still);
-      if (axle > 0 && speed > 0.3 && Math.abs(front) > Math.abs(ahead) * 1.19) r.wrung += dt;
+      if (axle !== 0 && speed > 0.3 && Math.abs(front) > Math.abs(ahead) * 1.19) r.wrung += dt;
     }
   }
 }
@@ -185,7 +186,7 @@ export type Run = 'calm' | 'driving' | 'sirens' | 'chase' | 'blocks';
 
 /** A place well away from any road, not far from where a run would start. */
 function aside(seed: number): [number, number] {
-  const game = new Game({ seed, relaxed: true });
+  const game = new Game({ seed, mode: 'sated' });
   let best = 0;
   let at: [number, number] = [game.hole.x, game.hole.z];
   for (let i = -8; i <= 8; i++) {
@@ -222,7 +223,14 @@ function trouble(game: Game, fire: boolean): void {
 const EVERY = 3;
 const STAYS = 25;
 
-/** Puts a broken down truck into the lane in front of somebody who may turn round there, each kind as often as the others. */
+/** Kinds of about the same length, some of which have to turn round in front of a road block. */
+export const TURNERS: readonly (readonly ArchKey[])[] = [['car', 'mini', 'sports', 'cabrio'], ['sedan', 'estate', 'suv'], ['taxi'], ['van', 'postvan', 'icevan']];
+const group = (key: ArchKey): string => TURNERS.find((alike) => alike.includes(key))?.[0] ?? key;
+
+/**
+ * Puts a broken down truck into the lane in front of somebody who may turn round there. Those of the same length count
+ * together and get as many as the others: there are so many kinds that vans, one by one, would hardly get any.
+ */
 class Blocks {
   private readonly list: { obj: Obj; car: Car; who: Obj; until: number }[] = [];
   private readonly count = new Map<string, number>();
@@ -240,7 +248,7 @@ class Blocks {
     }
     if (t < this.next) return;
     this.next = t + EVERY;
-    const times = (c: Car): number => this.count.get(c.obj.arch.key) ?? 0;
+    const times = (c: Car): number => this.count.get(group(c.obj.arch.key)) ?? 0;
     let best: Car | null = null;
     for (const c of traffic.cars) {
       if (!c.active || c.turn >= 0 || c.swing > 0 || c.over || c.duty || c.hunter || c.crash > 0 || c.len > 8 || c.s < 18 || c.s > c.line.length - 36) continue;
@@ -251,7 +259,7 @@ class Blocks {
     }
     if (!best) return;
     const n = times(best);
-    this.count.set(best.obj.arch.key, n + 1);
+    this.count.set(group(best.obj.arch.key), n + 1);
     const [x, z, fx, fz] = ride(best.line, best.dir, best.s + 16, laneAt(best.line, best.lane));
     const obj = world.spawn(ARCH.truck, x, z, Math.atan2(fx, fz), 1, 1, 1, 0xffffff, State.Still);
     world.abandon(obj);
@@ -269,13 +277,17 @@ class Blocks {
 export function play(run: Run, seed: number, seconds: number, dt: number, watch: (game: Game) => { look(dt: number): void }[]): void {
   const [x, z] = run === 'calm' ? aside(seed) : [undefined, undefined];
   const r = run === 'calm' ? 0.85 : run === 'sirens' ? 2.4 : 3;
-  const game = new Game({ seed, x, z, mass: massFor(r), relaxed: run === 'calm' || run === 'driving' || run === 'blocks' });
+  const game = new Game({ seed, x, z, mass: massFor(r), mode: run === 'calm' || run === 'driving' || run === 'blocks' ? 'sated' : 'hungry' });
   const look = (): void => {
     game.lens.follow(game.hole, dt, seed % 2 ? 390 / 844 : 844 / 390);
     game.range = game.lens.range;
   };
   look();
   game.prepare();
+  // The last operation must not end the run before the time is up.
+  game.crews.air.plugging = false;
+  // Nor does anybody shovel: the size of the hole is set below, as hunger is.
+  Object.assign(game, { rules: { ...game.rules, fill: false } });
   const auto = new Autoplayer(game);
   const list = watch(game);
   const blocks = new Blocks(game);

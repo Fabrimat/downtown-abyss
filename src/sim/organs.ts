@@ -5,14 +5,14 @@
  */
 import { TAU, clamp, damp } from '../core/math';
 import type { Rng } from '../core/rng';
-import { AFLOAT, CATEGORIES, type ArchKey, type Category } from './archetypes';
+import { AFLOAT, CATEGORIES, FOOTED, type Category } from './archetypes';
 import { MAX_BODIES } from './bodies';
 import type { Patch } from './crews';
 import type { Game } from './game';
 import { Gaps, type Gap } from './gaps';
 import { MUTATIONS, TREATS, type Mutation, type MutationId, type Situation } from './mutations';
 import { massForLevel, speedFor } from './rules';
-import { CH, WATER } from './terrain';
+import { CH } from './terrain';
 import { State, type Obj } from './world';
 
 /** Seconds a gulp lasts, and how much of it catches lids and cement. */
@@ -32,12 +32,10 @@ const SIGHT_WAIT = 40;
 export const DISH_TIME = 25;
 /** Fullness for every load of cement and every lid that the painted hole gets. */
 const WASTE = 9;
-/** Seconds the third eye stares before it gets bored. */
+/** Seconds the hole fancies one thing before it gets bored. */
 const STARE = 16;
 /** Something for the solver to keep free for what the hole itself takes. */
 const SPARE_BODIES = 30;
-/** Built into the shore, so it is not seafood. */
-const FIXED: ReadonlySet<ArchKey> = new Set<ArchKey>(['jetty', 'post']);
 /** Metres up per metre that make a slope. */
 const STEEP = 0.12;
 
@@ -75,7 +73,7 @@ export class Organs {
   readonly fuses: Fuse[] = Array.from({ length: 3 }, () => ({ x: 0, z: 0, r: 1, t: 0 }));
   dish: Category | null = null;
   dishTime = 0;
-  /** What the third eye looks at. */
+  /** What the hole fancies: it counts more, and has a mark. */
   gaze: Obj | null = null;
   private stare = 0;
   /** The building that is being undermined, and for how long. */
@@ -185,7 +183,7 @@ export class Organs {
 
   /** Below the line at which everything counts double. */
   get mean(): boolean {
-    return this.level.lean > 0 && !this.game.relaxed && this.game.hunger < this.dose('lean');
+    return this.level.lean > 0 && this.game.rules.hunger && this.game.hunger < this.dose('lean');
   }
 
   /** How strongly cement holds on. */
@@ -352,14 +350,14 @@ export class Organs {
     // An undermined building went in like something smaller, but there is just as much of it.
     const whole = o.arch.need * Math.max(o.sx, o.sz);
     const rest = this.level.rot && cat === 'buildings' && o.need < whole ? (whole / o.need) ** 1.7 - 1 : 0;
-    const sea = this.level.seafood && AFLOAT.has(o.arch.key) && !FIXED.has(o.arch.key) ? this.dose('seafood') - 1 : 0;
+    const sea = this.level.seafood && AFLOAT.has(o.arch.key) && !FOOTED.has(o.arch.key) ? this.dose('seafood') - 1 : 0;
     return this.extra(cat) + rest + sea + (cat === 'rail' && this.level.fare ? this.dose('fare') - 1 : 0) + (o === this.gaze ? this.dose('eye') - 1 : 0);
   }
 
   /** Is this open water? Bridges, quays and ice are not. */
-  private wet(x: number, z: number): boolean {
+  wet(x: number, z: number): boolean {
     const { world } = this.game;
-    return world.land.ground(x, z) < WATER && !world.land.deck(x, z) && !world.frozen(x, z);
+    return world.land.ground(x, z) < world.land.tide(x, z) && !world.land.deck(x, z) && !world.frozen(x, z);
   }
 
   /** The same for one person inside of something. */
@@ -579,7 +577,7 @@ export class Organs {
     this.tell('dish', hole.x, hole.z, 0);
   }
 
-  /** Picks something for the third eye to stare at. */
+  /** Picks something to fancy. */
   private watch(dt: number): void {
     if (!this.level.eye) return;
     const h = this.game.hole;
@@ -604,9 +602,9 @@ export class Organs {
     if (this.gaze) this.stare = STARE;
   }
 
-  /** Trains slow down to look. */
+  /** Trains and trams slow down to look. */
   private brake(dt: number): void {
-    const { hole, trains } = this.game;
+    const { hole, trains, trams } = this.game;
     const reach = hole.r * 2 + 28;
     for (const t of trains.list) {
       if (!t.active || t.retreat || t.v < 3) continue;
@@ -615,6 +613,10 @@ export class Organs {
         t.v = Math.max(3, t.v - 26 * dt);
         break;
       }
+    }
+    for (const t of trams.list) {
+      if (!t.active || t.v < 3) continue;
+      if (t.coaches.some(({ obj: o }) => Math.abs(o.x - hole.x) < reach && Math.abs(o.z - hole.z) < reach)) t.v = Math.max(3, t.v - 26 * dt);
     }
   }
 
@@ -718,7 +720,7 @@ export class Organs {
     };
     const k = all ? 0 : reach / 2;
     this.around(h.x + this.dx * k, h.z + this.dz * k, all ? reach : reach * 0.6, pull);
-    for (const c of game.traffic.cars) if (c.active && pull(c.obj)) game.traffic.release(c);
+    game.traffic.offer(pull);
     for (const c of game.cycles.list) if (c.active && pull(c.obj)) game.cycles.release(c);
     for (const b of game.boats.list) game.sip(b, pull);
     for (const w of game.people.list) if (w.active && pull(w.obj)) game.people.release(w);
@@ -882,7 +884,7 @@ export class Organs {
     const { game } = this;
     this.mouth = g;
     this.around(g.x, g.z, g.r + Math.hypot(g.ax, g.az), this.taste);
-    for (const c of game.traffic.cars) if (c.active && this.taste(c.obj)) game.traffic.release(c);
+    game.traffic.offer(this.taste);
     for (const c of game.cycles.list) if (c.active && this.taste(c.obj)) game.cycles.release(c);
     for (const b of game.boats.list) game.sip(b, this.taste);
     for (const w of game.people.list) if (w.active && this.taste(w.obj)) game.people.release(w);
@@ -944,7 +946,7 @@ export class Organs {
     let adrift = 0;
     this.around(h.x, h.z, h.r * 4 + 45, (o) => {
       near[o.arch.cat]++;
-      if (AFLOAT.has(o.arch.key) && !FIXED.has(o.arch.key)) adrift++;
+      if (AFLOAT.has(o.arch.key) && !FOOTED.has(o.arch.key)) adrift++;
       if (o.arch.cat === 'buildings' && o.need > h.r && o.need < h.r * 1.4) almost++;
     });
     const reach = h.r * 4 + 60;
@@ -967,10 +969,11 @@ export class Organs {
     }
     for (const w of game.people.list) if (w.active && Math.hypot(w.obj.x - h.x, w.obj.z - h.z) < reach) near.people++;
     for (const t of game.trains.list) if (t.active) near.rail += t.cars.length;
+    for (const t of game.trams.list) if (t.active) near.rail += t.coaches.length;
     const p = game.dayPhase;
     return {
       r: h.r,
-      relaxed: game.relaxed,
+      hunger: game.rules.hunger,
       hunted: game.attention > 0.7 || game.time > 110,
       airborne: game.attention > 2.4 || game.crews.heli.active || game.downs + game.corks > 0 || game.time > 330,
       dusk: p > 0.3 && p < 0.85,

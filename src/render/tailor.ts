@@ -435,7 +435,7 @@ const LOAD = {
   },
   stripes: (s) => void band(band(s, 0.05, 0.045, fixed('shine'), 0.004), 0.2, 0.045, fixed('shine'), 0.006),
   bars: (s) => {
-    for (const y of s.far ? [0.02, 0.22] : [0, 0.14, 0.28]) band(s, y, s.far ? 0.07 : 0.06, fixed('ink'), 0.005);
+    for (const y of s.far ? [0.02, 0.22] : [0, 0.13, 0.26]) band(s, y, s.far ? 0.07 : 0.06,fixed('ink'), 0.005);
   },
   belt: (s) => void band(s, -0.02, 0.055, fixed('ink'), 0.004).fine(() => s.box(C, 0.11, 0.27, 0.12, 0.05, 0.06, 0.03, fixed('sun')).box(C, -0.18, -0.08, 0.02, 0.05, 0.12, 0.1, fixed('ink'))),
   tie: (s) => void s.box(C, 0, 0.1, 0.118, 0.05, 0.34, 0.02, DYE.hat, 0.6),

@@ -11,6 +11,7 @@ import type { Block } from '../src/sim/plan/net';
 import { Plan } from '../src/sim/plan/plan';
 import { away, centroid, inside } from '../src/sim/plan/shape';
 import { VILLAGES } from '../src/sim/plan/villages';
+import { lengthOf, onRound } from '../src/sim/rounds';
 
 const SEEDS = [1, 7, 11];
 const SPAN = 4;
@@ -40,7 +41,8 @@ interface Found {
 const found = new Map<Area, Found[]>();
 let faces = 0;
 for (const seed of SEEDS) {
-  const plan = new Plan(seed);
+  const plan = new Plan(seed, true);
+  const cutter = new Cutter(plan, new Land(plan));
   for (let i = -SPAN; i <= SPAN; i++) {
     for (let j = -SPAN; j <= SPAN; j++) {
       const f = plan.face(i, j);
@@ -52,7 +54,7 @@ for (const seed of SEEDS) {
         expect(block.ring.some((s) => s.line.kind === 'shore'), `${area} at the water`).toBe(false);
         const keys = new Map<ArchKey, number>();
         const [x, z] = centroid(block.pts);
-        const { items } = fillBlock(block, area, seed, plan.macro.density(x, z), []);
+        const { items } = fillBlock(block, area, seed, plan.macro.density(x, z), [], null, undefined, { heart: block.festive ? cutter.heart(block) : null });
         for (const it of items) {
           // Whoever joins a group or a queue may put a foot over the line to the next field, but not onto a road.
           const step = it.arch.cat === 'people' && block.ring.some((s) => s.line.kind === 'edge' && away(s.line.pts, it.x, it.z) < 1);
@@ -76,6 +78,40 @@ describe('public buildings', () => {
       const with_ = list.filter((f) => f.keys.has(key)).length;
       expect(with_ / list.length, `${key} at ${area}`).toBeGreaterThan(0.93);
     }
+  });
+
+  test('the machine on a landfill goes round without touching anything, and never backwards', () => {
+    /** Half of the length of a box along an axis. */
+    const half = (it: { yaw: number }, w: number, d: number, x: number, z: number): number => (Math.abs(Math.cos(it.yaw) * x - Math.sin(it.yaw) * z) * w + Math.abs(Math.sin(it.yaw) * x + Math.cos(it.yaw) * z) * d) / 2;
+    const faults: string[] = [];
+    let still = 0;
+    const list = found.get('landfill')!;
+    for (const { items, block } of list) {
+      for (const c of items.filter((it) => it.arch.key === 'compactor')) {
+        if (!c.round) {
+          expect(c.roam, 'it stands').toBeUndefined();
+          still++;
+          continue;
+        }
+        const { w, d } = c.arch;
+        for (let s = 0; s < lengthOf(c.round); s += 0.5) {
+          const at = onRound({ x: 0, z: 0, yaw: 0, bend: false }, 'compactor', c.round, c.x, c.z, c.yaw, s);
+          expect(Math.hypot(at.x - c.x, at.z - c.z)).toBeLessThanOrEqual(c.roam! + 0.1);
+          if (!inside(block.pts, at.x, at.z)) faults.push(`out of block ${block.id}`);
+          for (const it of items) {
+            if (it === c) continue;
+            const apart = [at.yaw, at.yaw + Math.PI / 2, it.yaw, it.yaw + Math.PI / 2].some((yaw) => {
+              const [x, z] = [Math.sin(yaw), Math.cos(yaw)];
+              return Math.abs((it.x - at.x) * x + (it.z - at.z) * z) > half(at, w, d, x, z) + half(it, it.arch.w * it.sx, it.arch.d * it.sz, x, z);
+            });
+            if (!apart) faults.push(`${it.arch.key} in block ${block.id}`);
+          }
+        }
+      }
+    }
+    console.info(`${list.length} landfills, ${still} machines stand still`);
+    expect([...new Set(faults)]).toEqual([]);
+    expect(still).toBeLessThan(list.length / 4);
   });
 
   test('a prison has a wall all around, with one gate', () => {

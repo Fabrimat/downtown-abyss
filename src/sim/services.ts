@@ -75,6 +75,8 @@ const ALL: readonly Service[] = ['ambulance', 'police', 'engine'];
 
 /** Seconds that somebody looks for a free vehicle, and that a vehicle tries to get through. */
 const RINGING = 8;
+/** Seconds that they look for one on the right side of the hole. After that any will do. */
+const CHOOSY = 2.5;
 const TRYING = 45;
 /** Seconds of work at an accident and at a fire, and seconds that a patrol stays on the case. */
 const CARE = 6;
@@ -132,7 +134,12 @@ export class Services {
 
   /** Is a patrol looking at the hole right now? */
   get watched(): boolean {
-    return this.jobs.some((j) => j.what === 'police' && j.duty.there);
+    return this.lookingOn().length > 0;
+  }
+
+  /** The patrols that look at the hole right now. */
+  lookingOn(): Obj[] {
+    return this.jobs.filter((j) => j.what === 'police' && j.duty.there).map((j) => j.obj);
   }
 
   /** Is this the patrol that was looking? */
@@ -248,7 +255,7 @@ export class Services {
       }
       if (this.jobs.length >= MOST) continue;
       const duty: Duty = { x: c.x, z: c.z, near: c.near, there: false };
-      const car = this.traffic.spawn(env, 0.7, false, 1, { ...LOOKS[c.what], duty });
+      const car = this.traffic.spawn(env, 0.7, false, 1, { ...LOOKS[c.what], duty, choosy: c.t < CHOOSY });
       if (!car) continue;
       car.top = 13;
       this.jobs.push({ car, obj: car.obj, duty, what: c.what, fire: c.fire, t: 0, at: 0, best: Infinity, held: 0, around: 0, x: car.obj.x, z: car.obj.z });

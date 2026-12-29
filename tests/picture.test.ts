@@ -30,6 +30,17 @@ test('faults are remembered over a reload and heal one by one', () => {
   expect(new PictureLog(b).caution).toBe(2);
 });
 
+test('a page that died of the rich light leaves a note for the next one', () => {
+  const b = box();
+  const log = new PictureLog(b);
+  expect(log.trial).toBe(false);
+  log.trial = true;
+  expect(new PictureLog(b).trial).toBe(true);
+  log.trial = false;
+  expect(new PictureLog(b).trial).toBe(false);
+  expect(new PictureLog(box('{"trial":"yes"}')).trial).toBe(false);
+});
+
 test('works without storage, with a broken one and with nonsense in it', () => {
   const shut = {
     getItem: (): string | null => {

@@ -137,7 +137,7 @@ describe('who is out there', () => {
       }
     }
     // What is left out on purpose, see the comments in folk.ts.
-    expect(ROLES.filter((r) => !WHEELS.has(r))).toEqual(['builder', 'farmer', 'cleaner', 'biker', 'racer', 'prisoner']);
+    expect(ROLES.filter((r) => !WHEELS.has(r))).toEqual(['builder', 'farmer', 'cleaner', 'biker', 'racer']);
     for (const place of ROUGH) expect(wheels('casual', Act.Rest, true, place)).toBe(0);
     expect(wheels('casual', Act.Free, false, 'suburbs', true)).toBe(0);
   }, 60_000);

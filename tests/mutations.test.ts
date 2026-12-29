@@ -10,7 +10,8 @@ import { KINDS, MUTATIONS, TREATS, offer, traitsOf, type Mutation, type Mutation
 import { GROWTH_BASE, GROWTH_POWER, START_RADIUS, massForLevel, speedFor } from '../src/sim/rules';
 import { State, World, type Obj } from '../src/sim/world';
 import { effectText } from '../src/ui/texts';
-import { mountain, waters } from './places';
+import type { ModeId } from '../src/sim/modes';
+import { clear as deserted, mountain, waters } from './places';
 
 const DT = 1 / 30;
 const massFor = (r: number): number => GROWTH_BASE * (Math.pow(r / START_RADIUS, 1 / GROWTH_POWER) - 1);
@@ -18,7 +19,7 @@ const byId = (id: string): Mutation => MUTATIONS.find((m) => m.id === id)!;
 
 const situation = (over: Partial<Situation> = {}, near = 40): Situation => ({
   r: 4,
-  relaxed: false,
+  hunger: true,
   hunted: true,
   airborne: true,
   dusk: true,
@@ -36,9 +37,9 @@ interface Heard {
 }
 
 /** A run that stays at one size, wearing exactly these. */
-function wearing(worn: [string, number][], r = 4, opts: { seed?: number; at?: readonly [number, number]; relaxed?: boolean; hooks?: Partial<GameHooks> } = {}): { game: Game; heard: Heard[]; run: (seconds: number, ix?: number, iz?: number, each?: () => void) => void } {
+function wearing(worn: [string, number][], r = 4, opts: { seed?: number; at?: readonly [number, number]; mode?: ModeId; hooks?: Partial<GameHooks> } = {}): { game: Game; heard: Heard[]; run: (seconds: number, ix?: number, iz?: number, each?: () => void) => void } {
   const heard: Heard[] = [];
-  const game: Game = new Game({ seed: opts.seed ?? 4, x: opts.at?.[0] ?? 28, z: opts.at?.[1] ?? 28, mass: massFor(r), relaxed: opts.relaxed ?? false, hooks: { ...NO_HOOKS, mutation: (id) => void heard.push({ id, t: game.time }), ...opts.hooks } });
+  const game: Game = new Game({ seed: opts.seed ?? 4, x: opts.at?.[0] ?? 28, z: opts.at?.[1] ?? 28, mass: massFor(r), mode: opts.mode ?? 'hungry', hooks: { ...NO_HOOKS, mutation: (id) => void heard.push({ id, t: game.time }), ...opts.hooks } });
   game.range = 78;
   game.prepare();
   game.wear(worn);
@@ -80,6 +81,14 @@ describe('the list', () => {
     }
   });
 
+  test('does not speak of feeding where there is no hunger', () => {
+    for (const m of MUTATIONS.filter((k) => !k.hungry)) {
+      const lines = m.dose.map((_, k) => effectText(m, k + 1, false));
+      expect(new Set(lines).size, m.id).toBe(m.max);
+      for (const line of lines) expect(line).not.toMatch(/feed|hung|starv|fullness|undefined|NaN/i);
+    }
+  });
+
   test('every evolved one grows out of two others, and nothing is a half of three', () => {
     for (const m of MUTATIONS) {
       expect(m.from !== null).toBe(m.tier === 4);
@@ -95,14 +104,14 @@ describe('cards', () => {
     for (let round = 0; round < 60; round++) {
       const owned = new Map<string, number>();
       for (let pick = 0; pick < 110; pick++) {
-        const s = situation({ r: rng.range(0.85, 20), relaxed: round % 3 === 0, hunted: rng.next() < 0.5, airborne: rng.next() < 0.3, dusk: rng.next() < 0.5, almost: rng.next() < 0.5 ? 0 : 2, water: rng.next() < 0.5 ? 0 : 0.6, steep: rng.next() < 0.5 ? 0 : 0.6, adrift: rng.next() < 0.5 ? 0 : 9 }, rng.next() < 0.3 ? 0 : 20);
+        const s = situation({ r: rng.range(0.85, 20), hunger: round % 3 !== 0, hunted: rng.next() < 0.5, airborne: rng.next() < 0.3, dusk: rng.next() < 0.5, almost: rng.next() < 0.5 ? 0 : 2, water: rng.next() < 0.5 ? 0 : 0.6, steep: rng.next() < 0.5 ? 0 : 0.6, adrift: rng.next() < 0.5 ? 0 : 9 }, rng.next() < 0.3 ? 0 : 20);
         const cards = offer(owned, rng, s);
         expect(cards).toHaveLength(3);
         expect(new Set(cards.map((c) => c.kind)).size).toBe(3);
         for (const c of cards) {
           if (c.treat) continue;
           expect(owned.get(c.id) ?? 0, c.id).toBeLessThan(c.max);
-          expect(s.relaxed && c.hungry, `${c.id} in a relaxed run`).toBe(false);
+          expect(!s.hunger && c.hungry, `${c.id} in a run without hunger`).toBe(false);
           if (c.from) expect(c.from.every((k) => owned.has(k))).toBe(true);
           expect(c.fits(s), `${c.id} is of no use here`).toBe(true);
         }
@@ -124,7 +133,7 @@ describe('cards', () => {
 
   test('are dealt from what the city really has around the hole', () => {
     for (const [seed, r] of [[1, 0.85], [2, 3], [3, 9]] as const) {
-      const { game, run } = wearing([], r, { seed, relaxed: seed === 2 });
+      const { game, run } = wearing([], r, { seed, mode: seed === 2 ? 'sated' : 'hungry' });
       run(1);
       const s = game.organs.situation();
       expect(s.near.street + s.near.nature + s.near.buildings).toBeGreaterThan(5);
@@ -320,8 +329,13 @@ describe('what they do', () => {
     const ahead = put(game, 'crate', far);
     const behind = put(game, 'crate', -far);
     game.gulp();
-    run(2.5);
-    expect(ahead.state).toBe(State.Gone);
+    // No car may push the crate away meanwhile. What is gone may be used again for somebody else at once.
+    let gone = false;
+    run(2.5, 0, 0, () => {
+      gone ||= ahead.state === State.Gone;
+      deserted(game);
+    });
+    expect(gone).toBe(true);
     expect(behind.state).toBe(State.Still);
   });
 
@@ -593,7 +607,7 @@ describe('living together', () => {
     const pairs: [Mutation, Mutation][] = [];
     MUTATIONS.forEach((a, i) => MUTATIONS.slice(i + 1).forEach((b) => pairs.push([a, b])));
     const sizes = [1.3, 4, 9];
-    const cities = sizes.map((r, k) => wearing([], r, { seed: 20 + k, relaxed: k === 1 }));
+    const cities = sizes.map((r, k) => wearing([], r, { seed: 20 + k, mode: k === 1 ? 'sated' : 'hungry' }));
     pairs.forEach(([a, b], k) => {
       const { game, run } = cities[k % 3]!;
       game.organs.lipWait = 0;

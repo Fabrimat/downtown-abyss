@@ -20,10 +20,19 @@ export const ICE = 0xcfe6ee;
 
 /** Tint and glow kinds, as in geometry.ts, which imports the files with the models. */
 export const T = 1;
+/** Containers in one stack: the first of eight tints that each give a colour of their own, another one in every stack. See season.ts. */
+export const BOXED = 9;
 export const WINDOWS = 1;
 export const PANES = 2;
 export const LAMP = 3;
 export const ALWAYS = 4;
+
+/**
+ * Moving parts, see SHAPE_BODY in season.ts: what runs along the arm of a container crane, what hangs
+ * from it, and all that turns on a dock crane. All of a bird is one of the last four: what stays as it
+ * is, a wing, and the neck and head of a swan.
+ */
+export const MOVES = { trolley: 1, load: 2, jib: 3, bird: 4, wing: 5, neck: 6, head: 7 } as const;
 
 export type P = readonly [number, number, number];
 

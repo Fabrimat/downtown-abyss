@@ -36,6 +36,10 @@ const FILL: Record<Area, string> = {
   walled: '#a0522d',
   alpine: '#7a4fd0',
   yule: '#e01fa0',
+  dam: '#00ffe0',
+  funfair: '#ff00c8',
+  launch: '#101010',
+  mall: '#ff7a00',
 };
 
 const SEEDS = (process.env.SEEDS ?? '1,2,3,4').split(',').map(Number);
@@ -45,7 +49,7 @@ test.runIf(process.env.OVERVIEW)('overview', () => {
   mkdirSync('shots', { recursive: true });
   const parts: string[] = [];
   for (const seed of SEEDS) {
-    const plan = new Plan(seed);
+    const plan = new Plan(seed, true);
     const out: string[] = [];
     let worst = 0;
     let total = 0;

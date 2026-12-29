@@ -5,13 +5,16 @@ import { ARCH, type ArchKey } from '../src/sim/archetypes';
 import type { Game } from '../src/sim/game';
 import { Cutter, type Tile } from '../src/sim/plan/chunk';
 import { CIVIC } from '../src/sim/plan/civic';
+import { spotOf } from '../src/sim/plan/dam';
 import type { Area } from '../src/sim/plan/face';
 import { Land } from '../src/sim/plan/land';
 import { ROADS } from '../src/sim/plan/net';
 import { Plan } from '../src/sim/plan/plan';
 import { along, centroid } from '../src/sim/plan/shape';
 import { away } from '../src/sim/plan/shape';
+import { siteOf } from '../src/sim/plan/site';
 import { VILLAGES } from '../src/sim/plan/villages';
+import { lengthOf, onRound } from '../src/sim/rounds';
 import { CH, WATER } from '../src/sim/terrain';
 import { State, type Obj } from '../src/sim/world';
 import { DT, empty, massFor } from './places';
@@ -53,9 +56,13 @@ const LEAST: Readonly<Record<Exclude<Area, 'water' | 'shore'>, readonly [mean: n
   walled: [35, 0.02, 0.8],
   alpine: [35, 0.02, 0.8],
   yule: [35, 0.02, 0.8],
+  dam: [20, 0.04, 0.8],
+  funfair: [30, 0.03, 1],
+  launch: [25, 0.04, 0.8],
+  mall: [30, 0.04, 1],
 };
 /** Small, and only here and there: every one of them is looked at. */
-const RARE: ReadonlySet<Area> = new Set<Area>(['beach', 'fishing', 'food', 'camping', ...CIVIC, ...VILLAGES]);
+const RARE: ReadonlySet<Area> = new Set<Area>(['beach', 'fishing', 'food', 'camping', 'dam', 'funfair', 'launch', 'mall', ...CIVIC, ...VILLAGES]);
 const SIZES = [
   ['the smallest hole', 0, 0.8],
   ['a hole of 1 to 2 m', 0.8, 1.6],
@@ -65,7 +72,7 @@ const SIZES = [
 describe('no area is ever empty', () => {
   const seen = new Map<string, Tile[]>();
   for (const seed of SEEDS) {
-    const plan = new Plan(seed);
+    const plan = new Plan(seed, true);
     const cutter = new Cutter(plan, new Land(plan));
     const look = (cx: number, cz: number): void => {
       const a = cutter.areaAt((cx + 0.5) * CH, (cz + 0.5) * CH);
@@ -84,6 +91,10 @@ describe('no area is ever empty', () => {
           if (!area || !RARE.has(area)) continue;
           const [x, z] = centroid(b.pts);
           look(Math.floor(x / CH), Math.floor(z / CH));
+          // Hardly any city has more than two of these.
+          if (b.dam) for (let d = 20; d < b.dam.deep; d += CH) for (const a of [-16, 16]) look(...(spotOf(b.dam, a, d).map((v) => Math.floor(v / CH)) as [number, number]));
+          if (b.pad) for (const u of [-34, 26]) for (const v of [20, 60]) look(...(siteOf(b.pad, u, v).map((v) => Math.floor(v / CH)) as [number, number]));
+          if (b.mall) for (const u of [-28, 28]) for (const v of [14, 54]) look(...(siteOf(b.mall, u, v).map((v) => Math.floor(v / CH)) as [number, number]));
           for (const { line, ahead } of b.ring) {
             if (line.kind !== 'shore' || area !== 'beach') continue;
             for (let s = 30; s < line.length; s += 60) {
@@ -218,14 +229,21 @@ describe('life on the fields', () => {
               beastsSeen++;
               if (it.roam < 1.5) cramped++;
             }
-            const s = Math.sin(it.yaw);
-            const c = Math.cos(it.yaw);
+            const way: [number, number, number, number][] = [];
+            if (machine) {
+              expect(it.round, `${it.arch.key} without a way in ${seed}`).toBeDefined();
+              for (let d = 0; d < lengthOf(it.round!); d += 1) {
+                const spot = onRound({ x: 0, z: 0, yaw: 0, bend: false }, it.arch.key, it.round!, it.x, it.z, it.yaw, d);
+                way.push([spot.x, spot.z, Math.sin(spot.yaw), Math.cos(spot.yaw)]);
+              }
+            }
             for (const q of around) {
               const dx = q.x - it.x;
               const dz = q.z - it.z;
               if (machine) {
-                // As wide as the wheels, over the whole way.
-                if (Math.abs(dx * c - dz * s) < 1 && Math.abs(dx * s + dz * c) < it.roam + it.arch.d / 2) faults.push(`${it.arch.key} drives over a ${q.arch.key} in ${seed} at ${it.x.toFixed(0)}, ${it.z.toFixed(0)}`);
+                // As wide as the machine, over the whole way, and the middle of nothing may be there.
+                if (dx * dx + dz * dz > 2500 || !way.some(([x, z, sin, cos]) => Math.abs((q.x - x) * cos - (q.z - z) * sin) < it.arch.w / 2 && Math.abs((q.x - x) * sin + (q.z - z) * cos) < it.arch.d / 2)) continue;
+                faults.push(`${it.arch.key} drives over a ${q.arch.key} in ${seed} at ${it.x.toFixed(0)}, ${it.z.toFixed(0)}`);
               } else if (q.arch.cat === 'buildings' || q.arch.key === 'coop' || q.arch.key === 'haystack') {
                 const u = Math.abs(dx * Math.cos(q.yaw) - dz * Math.sin(q.yaw)) - (q.arch.w * q.sx) / 2;
                 const v = Math.abs(dx * Math.sin(q.yaw) + dz * Math.cos(q.yaw)) - (q.arch.d * q.sz) / 2;

@@ -81,6 +81,10 @@ const LARGE = {
   park: ['Park', area('park')],
   forest: ['Forest', area('forest')],
   mountain: ['Mountain', area('mountain')],
+  dam: ['Dam', area('dam')],
+  funfair: ['Amusement park', area('funfair')],
+  launch: ['Launch site', area('launch')],
+  mall: ['Large shopping centre', area('mall')],
   water: ['Open water', area('water')],
 } satisfies Record<string, [string, Finder]>;
 

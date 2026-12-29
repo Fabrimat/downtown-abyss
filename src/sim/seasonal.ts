@@ -89,9 +89,9 @@ const QUEUE = [1.8, 2.7] as const;
 
 type Stand = [key: ArchKey, tint: number, scale: number, folk?: Item['folk']];
 
-/** The two things of a corner of a square. Winter has the stalls, and one stand for chestnuts in the first corner. */
-function market(season: Season, corner: number, j: number): Stand {
-  if (season === 'winter') return j === 1 && corner === 0 ? ['chestnuts', 0xffffff, 1] : ['xmasstall', 0xffffff, 1];
+/** The two things of a corner of a square. Winter has the stalls, and one stand for chestnuts in the first corner. When it is not Christmas, they sell pretzels. */
+function market(season: Season, corner: number, j: number, christmas: boolean): Stand {
+  if (season === 'winter') return j === 1 && corner === 0 ? ['chestnuts', 0xffffff, 1] : christmas ? ['xmasstall', 0xffffff, 1] : ['pretzelcart', corner ? 0x3f8f86 : 0xd9574a, 1];
   if (season === 'summer') return j === 0 ? ['icecart', CARTS[corner % CARTS.length]!, 1] : ['person', 0xffffff, 1, { held: 'icecream', day: true }];
   if (season === 'autumn') return j === 0 ? ['pumpkin', 0xffffff, 1.2] : ['crate', 0xffffff, 1];
   return ['planter', 0xffffff, 0.8];
@@ -127,7 +127,7 @@ function anchored(out: Item[], data: Tile, cutter: Cutter, season: Season, date:
       const z = it.z + Math.sin(a) * d;
       const area = here(x, z) && clear(data.items, out, x, z, ROOM) ? cutter.open(x, z, ROOM) : null;
       if (!area || !TOWN.has(area)) continue;
-      put(out, market(stalls, corners.length, placed++), x, z, Math.atan2(it.x - x, it.z - z));
+      put(out, market(stalls, corners.length, placed++, cutter.plan.christmas), x, z, Math.atan2(it.x - x, it.z - z));
     }
     if (placed > 0) corners.push(it);
   }
