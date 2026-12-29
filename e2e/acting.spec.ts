@@ -48,6 +48,17 @@ async function begin(page: Page, settings: Record<string, unknown> = {}): Promis
   await expect(page.locator('.acting')).toBeVisible({ timeout: 60_000 });
 }
 
+/** From now on the game only draws when the test calls `next`. */
+const holdFrames = (page: Page): Promise<void> =>
+  page.evaluate(() => {
+    const w = window as never as Win;
+    w.at = performance.now();
+    w.requestAnimationFrame = (draw) => {
+      w.next = draw;
+      return 0;
+    };
+  });
+
 const place = (page: Page): Promise<{ x: number; z: number }> => page.evaluate(() => ({ x: (window as never as Win).abyss.game.hole.x, z: (window as never as Win).abyss.game.hole.z }));
 
 test('the stick moves by itself, the hole follows it, and both make room for the player', async ({ browser }) => {
@@ -81,6 +92,33 @@ test('the stick moves by itself, the hole follows it, and both make room for the
   await context.close();
 });
 
+for (const motion of ['full', 'reduced'])
+  test(`the ring of the touch is never seen without the knob, motion ${motion}`, async ({ browser }) => {
+    const context = await browser.newContext({ viewport: UPRIGHT, hasTouch: true, isMobile: true });
+    const page = await context.newPage();
+    await begin(page, { motion });
+    await holdFrames(page);
+    await expect.poll(() => page.evaluate(() => (window as never as Win).next !== undefined)).toBe(true);
+    // One whole showing, with its beginning and its end.
+    const seen = await page.evaluate(() => {
+      const w = window as never as Win;
+      const all: { ring: number; knob: number }[] = [];
+      for (let k = 0; k < 50; k++) {
+        w.abyss.advance(0.15, 1 / 30, false);
+        w.next!((w.at += 50));
+        const acting = document.querySelector<HTMLElement>('.acting')!;
+        all.push({
+          ring: acting.hidden ? 0 : Number(acting.style.getPropertyValue('--here')),
+          knob: Number(getComputedStyle(document.querySelector('.stick')!).opacity),
+        });
+      }
+      return all;
+    });
+    expect(seen.some(({ ring }) => ring > 0.9)).toBe(true);
+    for (const { ring, knob } of seen) expect(knob).toBeCloseTo(ring, 2);
+    await context.close();
+  });
+
 test('drawn keys go down with those of the player', async ({ page }) => {
   await begin(page);
   // Every key has a place of its own.
@@ -108,14 +146,7 @@ if (shots)
       await begin(page, settings);
       if (touch && settings?.['motion'] !== 'reduced') {
         // The stick at each of its four stops. The game stands still between two looks, so a slow machine misses none of them.
-        await page.evaluate(() => {
-          const w = window as never as Win;
-          w.at = performance.now();
-          w.requestAnimationFrame = (draw) => {
-            w.next = draw;
-            return 0;
-          };
-        });
+        await holdFrames(page);
         for (const [k, side] of (['up', 'right', 'down', 'left'] as const).entries()) {
           await expect
             .poll(

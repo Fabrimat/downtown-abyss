@@ -33,6 +33,8 @@ export class Acting {
   readonly el = el('div', 'acting');
   /** Drawn as the one of the player. */
   readonly stick: Stick = { active: false, ox: 0, oy: 0, x: 0, y: 0 };
+  /** 0 to 1: how far the stick has come in. */
+  here = 1;
   private by: Hand | null = null;
   private caps: { e: HTMLElement; act: Act; code: string }[] = [];
   private labels = '';
@@ -65,7 +67,9 @@ export class Acting {
     stick.oy = height * (by === 'mouse' ? 0.72 : wide ? 0.52 : 0.69);
     stick.x = stick.ox + m.x * reach;
     stick.y = stick.oy + m.z * reach;
-    stick.active = m.down;
+    // On the glass the stick comes and goes with the ring of the touch, so that is never seen without the knob.
+    stick.active = by === 'touch' ? m.here > 0 : m.down;
+    this.here = by === 'touch' ? m.here : 1;
     s.setProperty('--at', `${stick.x.toFixed(1)}px, ${stick.y.toFixed(1)}px`);
   }
 

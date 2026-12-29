@@ -589,6 +589,7 @@ export class Ui {
     if (idle) stick = this.acting.stick;
     this.stick.classList.toggle('shown', idle);
     this.stick.classList.toggle('on', stick.active);
+    this.stick.style.opacity = idle && stick.active ? this.acting.here.toFixed(3) : '';
     if (stick.active) {
       this.stick.style.transform = `translate(${stick.ox}px, ${stick.oy}px)`;
       (this.stick.firstChild as HTMLElement).style.transform = `translate(${stick.x - stick.ox}px, ${stick.y - stick.oy}px)`;
