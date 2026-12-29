@@ -477,7 +477,7 @@ export class Ufo {
     const { rng, size: s, r } = this;
     const { o } = c;
     const reach = r + 8 * s;
-    let [x, z] = [0, 0];
+    let x: number, z: number;
     const found = tries < 4 ? this.thing(reach) : null;
     if (found) {
       const d = Math.hypot(found.x - o.x, found.z - o.z) || 1;
