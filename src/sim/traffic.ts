@@ -981,7 +981,9 @@ export class Traffic {
       const dx = t.box.x - x;
       const dz = t.box.z - z;
       if (dx > r || dx < -r || dz > r || dz < -r) continue;
-      const g = this.until(c, t.box, looks);
+      // The same for whoever moves on as well, and for bicycles and lamps, which give way. A car that stands there after an accident does not.
+      const wreck = t.from === null && t.obj.arch.cat === 'vehicles' && !saddled(t.obj.arch.key);
+      const g = this.until(c, t.box, looks, wreck || c.inside || c.swing > 0);
       if (g >= gap) continue;
       gap = g;
       c.foe = null;
@@ -991,7 +993,7 @@ export class Traffic {
   }
 
   /** Metres along the way of a car until it gets into this box, or deeper into it. */
-  private until(c: Car, o: Box, looks: number, exact = true): number {
+  private until(c: Car, o: Box, looks: number, exact: boolean): number {
     const b = this.probe;
     const now = depth(c.box, o);
     const limit = Math.max(GRAZE, now + 0.02);
