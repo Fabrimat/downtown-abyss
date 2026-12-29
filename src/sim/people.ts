@@ -84,7 +84,7 @@ export class Walker {
   lost = 0;
   /** The table or the bench that somebody is getting up from. */
   seat: Box | null = null;
-  /** No room behind that seat, so they get away over it or past it. */
+  /** There was no room behind it when they got up, so they get away over it or past it. */
   pinned = false;
   /** The place it walks to now, how close it has come, seconds since it came any closer, and seconds of squeezing through. */
   goalX = 0;
@@ -1227,8 +1227,8 @@ export class People {
     }
     const walls = this.around(w, runs, dt);
     const near = this.bystanders(w);
-    // Off the bench already?
-    if (w.seat && sunk(w.seat, o.x, o.z, BODY) <= 0) w.seat = null;
+    // Off the bench already, or has the table gone?
+    if (w.seat && (sunk(w.seat, o.x, o.z, BODY) <= 0 || !walls.includes(w.seat))) w.seat = null;
     // Whoever is inside something already gets out of it first, and is not held by it.
     const room = w.thin > 0 ? SLIM : BODY;
     for (const t of walls) if (t !== w.seat && sunk(t, o.x, o.z, room - 0.03) > 0) this.shake(o, t, dt);

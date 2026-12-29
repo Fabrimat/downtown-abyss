@@ -7,6 +7,7 @@ import type { Archetype } from '../src/sim/archetypes';
 import type { Act } from '../src/sim/folk';
 import type { Game } from '../src/sim/game';
 import type { Walker } from '../src/sim/people';
+import { SEATS } from '../src/sim/plan/folk';
 import { Wall } from '../src/sim/solids';
 import { CH } from '../src/sim/terrain';
 import type { Car } from '../src/sim/traffic';
@@ -60,7 +61,7 @@ function solid(o: Obj): Solid & { act: Act } {
 /** Whoever sits on a bench is this far inside the outline of table and benches, and still is when they get up. */
 const BENCH = 0.5;
 /** Is this where they have been sitting until now? */
-const rises = (w: Walker | null | undefined, o: Obj): boolean => w?.seat instanceof Wall && w.seat.o === o;
+const rises = (w: Walker | null | undefined, o: Obj): boolean => w?.seat instanceof Wall && w.seat.o === o && (SEATS.has(o.arch.key) || o.arch.key === 'beertable');
 
 const upright = (o: Obj): boolean => 1 - 2 * (o.qx * o.qx + o.qz * o.qz) > 0.9;
 const reachOf = (o: Obj): number => (upright(o) ? reach(solid(o)) : Math.hypot(o.arch.w * o.sx, o.arch.h * o.sy, o.arch.d * o.sz));
