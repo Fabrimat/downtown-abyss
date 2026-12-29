@@ -85,6 +85,7 @@ export const ICON = {
   /** Round the year, to whatever comes next. */
   next: svg('<path d="M19.500 12a7.500 7.500 0 1 1-2.400-5.500M17.500 2.500v4.300h-4.300"/>'),
   minus: svg('<path d="M5 12h14"/>'),
+  search: svg('<circle cx="10.500" cy="10.500" r="6"/><path d="M15 15l5.500 5.500"/>'),
   /** A folded sheet. */
   map: svg('<path d="M3 6l6-2 6 2 6-2v14l-6 2-6-2-6 2zM9 4v14M15 6v14"/>'),
   legend: svg('<path d="M4 6h2M4 12h2M4 18h2M10 6h10M10 12h10M10 18h10"/>'),

@@ -10,6 +10,18 @@ import { CHRISTMAS_ONLY } from './sim/calendar';
 export const ROOMS = ['people', 'animals', 'wild', 'farm', 'street', 'food', 'shops', 'vehicles', 'lorries', 'rail', 'port', 'beach', 'camp', 'homes', 'villages', 'city', 'public', 'fair', 'launch', 'office'] as const;
 export type Room = (typeof ROOMS)[number];
 
+export type Hall = 'living' | 'town' | 'wheels' | 'water' | 'houses' | 'special';
+
+/** The way in: six large halls, each with a few rooms one below the other, and three things that stand at its door. */
+export const HALLS: Readonly<Record<Hall, { rooms: readonly Room[]; door: readonly ArchKey[] }>> = {
+  living: { rooms: ['people', 'animals', 'wild', 'farm'], door: ['worker', 'cow', 'tree'] },
+  town: { rooms: ['street', 'food', 'shops'], door: ['signal', 'pizzeria', 'hydrant'] },
+  wheels: { rooms: ['vehicles', 'lorries'], door: ['taxi', 'bus', 'tractor'] },
+  water: { rooms: ['rail', 'port', 'beach'], door: ['sailboat', 'steamer', 'lighthouse'] },
+  houses: { rooms: ['homes', 'villages', 'city', 'camp'], door: ['tent', 'house', 'church'] },
+  special: { rooms: ['public', 'fair', 'launch', 'office'], door: ['rocket', 'ferriswheel', 'chopper'] },
+};
+
 /** Where to look for something that is still missing. The words are in the museum section of src/lang. */
 export const HINTS = [
   'streets', 'gardens', 'oldtown', 'downtown', 'park', 'industry', 'village', 'farm', 'forest', 'meadow', 'mountain',

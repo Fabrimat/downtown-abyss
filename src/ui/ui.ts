@@ -28,7 +28,7 @@ import { Signs } from './heard';
 import { lettering } from './lettering';
 import { fullDoor, fullLine, homeSlip } from './full';
 import type { Goal } from './map';
-import { museumPage, type Curator } from './museum';
+import { museumPage, type Keeper } from './museum';
 import { Figures, bar, choice as pickOne, fill, reserve, signButton } from './parts';
 import { Passing } from './passing';
 import { DOOR, known, tools, turn } from '../tools';
@@ -38,7 +38,7 @@ import { copies, messageSlip, pauseSlip, questionSlip, reportSlip } from './slip
 import { clockText, offlineText, type Sounds } from './texts';
 import { titlePage, type Seat } from './title';
 
-export interface Actions extends Curator {
+export interface Actions extends Keeper {
   start(): void;
   /** The run that was left, if there is one, and going on with it. */
   left(): Kept | null;
@@ -1035,7 +1035,7 @@ export class Ui {
   }
 
   /** One of the files: see pages.ts for what is in it. */
-  private openFile(name: 'permits' | 'mutations' | 'looks' | 'records' | 'museum', back: () => void, page: { count?: HTMLElement; body: HTMLElement[] }): void {
+  private openFile(name: 'permits' | 'mutations' | 'looks' | 'records', back: () => void, page: { count?: HTMLElement; body: HTMLElement[] }): void {
     this.open(`sheet binder ${name}-page`, back, this.header(t(`page.${name}`), back, page.count), ...page.body);
   }
 
@@ -1064,7 +1064,10 @@ export class Ui {
 
   private museum(back: () => void): void {
     this.page = () => this.museum(back);
-    this.openFile('museum', back, museumPage(this.actions));
+    // It has several pages: how one gets from one to the other is up to the museum.
+    museumPage(this.actions, back, (title, leave, count, beside, ...body) =>
+      this.open('sheet museum-page', leave, el('div', 'guide', this.header(title, leave, count), ...beside), ...body),
+    );
   }
 
   private records(): void {
