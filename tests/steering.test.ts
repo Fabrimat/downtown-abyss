@@ -227,11 +227,13 @@ describe('turning round', () => {
     // Whatever is longer than a car cannot turn round between two kerbs that are 7.2 m apart. Every street is that
     // narrow, but some of the roads between the areas are wider.
     const least = kind === 'link' && ARCH[key].d > 5 ? 4.4 : 0;
+    // The way back has to be long enough to straighten up before the next light, which stays red: time stands still here.
+    const back = least > 0 ? 36 : 20;
     for (let seed = 1; seed <= 80; seed++) {
       const game = new Game({ seed, mode: 'sated' });
       game.prepare();
       const { traffic } = game;
-      const c = traffic.cars.find((k) => k.active && k.turn < 0 && k.obj.arch === ARCH[rare ? 'car' : key] && k.line.kind === kind && k.line.half > least && k.s > 20 && k.s < k.line.length - 32);
+      const c = traffic.cars.find((k) => k.active && k.turn < 0 && k.obj.arch === ARCH[rare ? 'car' : key] && k.line.kind === kind && k.line.half > least && k.s > back && k.s < k.line.length - 32);
       if (!c) continue;
       if (rare) {
         const { x, z } = c.obj;

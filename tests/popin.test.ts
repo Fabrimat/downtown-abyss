@@ -206,7 +206,11 @@ describe.each(PLACES)('city %i at %s',(seed, _place, atX, atZ) => {
           for (const q of game.trams.list) if (q.v < 0.5) for (const { obj: o } of q.coaches) doors.push([o.x, o.z]);
         };
         if (typeof (game as { aboard?: number }).aboard === 'number') collect();
+        const coupled = game.trams.list.flatMap((q) => q.coaches.map((k) => k.obj));
         game.update(DT, ix, iz);
+        // People also climb out of a coach that is wrecked and goes down in the same step.
+        const still = new Set(game.trams.list.flatMap((q) => q.coaches.map((k) => k.obj)));
+        for (const o of coupled) if (!still.has(o)) doors.push([o.x, o.z]);
         if (game.choice) game.choose(game.choice[0]!);
         if (!zoom) lens.wish = game.time % 11 < 5.5 ? ZOOM.max : 1.25;
         if (zoom === EVENT) lens.event = game.time % 14 < 8 ? 145 : 0;
