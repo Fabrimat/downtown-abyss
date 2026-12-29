@@ -133,7 +133,7 @@ test('nobody meets a bus nose to nose in a road that is too short for the two', 
     /** Somebody who comes to one end of the short road and wants to turn into it. */
     const comes = (key: 'car' | 'bus', a: Arm, dir: number, left: number): Car => {
       const c = driver(game, key, a.line, a.start ? -1 : 1, a.line.length - a.clear - ARCH[key].d / 2 - left);
-      // It may have been let in already, for the road that it chose by itself.
+      // It has not looked yet whether it may go there: what it was allowed when it was put here was another way.
       Object.assign(c, { next: short, nextDir: dir, nextLane: 0, way: 1, pass: false, over: false });
       const t = game.traffic as unknown as { trace(c: Car): void; learn(c: Car): void };
       t.trace(c);
