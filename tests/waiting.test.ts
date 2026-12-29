@@ -93,8 +93,8 @@ function watch(game: Game, line: Line, dir: number, node: Node, seconds: number)
     if (!green && wasGreen) {
       // The next cars come a little later than the first cyclists, or there is no way past them to the box.
       car = Math.max(car, t + 6);
-      // Whoever is in the middle of the box behind slow cyclists when the light changes may wait at the line.
-      caught = new Set(cars.filter((c) => c.s + c.len / 2 > end - BOX + 0.7));
+      // Whoever is in the box behind somebody slow when the light changes may wait at the line, from the same place on as in the traffic.
+      caught = new Set(cars.filter((c) => c.s + c.len / 2 > end - 1 - BOX + 0.6));
     }
     // A tram may hold up those who turn, and not those who go straight on.
     if (game.trams.ways(node).length > 0) drove = false;
