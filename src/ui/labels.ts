@@ -3,7 +3,7 @@
  * knows, a stamp for how often it was eaten, and the label of the first one. Everything has the same
  * place for every thing. None of it is read out: museum.ts says the same in plain sentences.
  */
-import { date, metres, number, t } from '../lang';
+import { date, length, metres, t } from '../lang';
 import type { Piece } from '../museum';
 import { ARCH, type ArchKey } from '../sim/archetypes';
 import { el } from './dom';
@@ -33,7 +33,16 @@ const BELOW = 10;
 const TOP = 2;
 const GAP = 7;
 
+/** Beside a thing these are only a shape, or their eyes would look like a second piece. */
+const LIVING: ReadonlySet<string> = new Set(['people', 'animals']);
+
 const longOf = (key: ArchKey): number => Math.max(ARCH[key].w, ARCH[key].d);
+
+/** Below this an arrow with two heads is only a blot. */
+const SHORT = 5;
+
+/** One head only, pointing down at something flat. */
+const down = (x: number, y: number): string => `M${x + 0.3} ${(y - 10).toFixed(1)}L${x} ${y.toFixed(1)}M${x - 2.5} ${(y - 3.1).toFixed(1)}L${x} ${y.toFixed(1)}L${x + 2.6} ${(y - 2.9).toFixed(1)}`;
 
 /** An arrow with two heads between two points that lie on one line, drawn by a quick hand. */
 function arrow(x1: number, y1: number, x2: number, y2: number): string {
@@ -48,14 +57,24 @@ function arrow(x1: number, y1: number, x2: number, y2: number): string {
   ].join('');
 }
 
-/** The number in the letters of the game. They have no small ones, and M is not a metre. */
-function sign(n: number): HTMLElement {
-  const [, figure, unit] = /^([\d.,\s]*\d)\s*(.*)$/.exec(metres(n))!;
-  return el('span', '', lettering(figure!, { gap: 1.6 }), el('b', '', unit!));
+/** A length in pieces: before the point, the point, after it, the unit. From ten metres on nobody needs tenths. */
+export function figures(n: number): string[] {
+  const [, whole = '', point = '', part = '', unit = ''] = /^(\d+)(?:([.,])(\d+))?\s*(.*)$/.exec(n < 9.95 ? metres(n) : length(Math.round(n))) ?? [];
+  return [whole, point, part, unit];
 }
 
-/** The thing and what everybody knows on one ground, in the same scale. Nobody is as long as their feet, so people only have a height. */
-export function measured(h: Curator, p: Piece): HTMLElement {
+/**
+ * A length in the letters of the game. They have no small ones, and M is not a metre; and their point is
+ * so thin that 1.8 would read as 18, so it is drawn larger here.
+ */
+function sign(n: number): HTMLElement {
+  const [whole, point, part, unit] = figures(n);
+  const figure = (s: string): SVGSVGElement => lettering(s, { gap: 1.6 });
+  return el('span', '', figure(whole!), ...(point ? [el('i', point === ',' ? 'point comma' : 'point'), figure(part!)] : []), el('b', '', unit!));
+}
+
+/** The thing and what everybody knows on one ground, in the same scale. Nobody is as long as their feet, so people only have a height. `instead` stands where the length of the others is. */
+export function measured(h: Curator, p: Piece, instead: HTMLElement | null = null): HTMLElement {
   const other = beside(p);
   const people = p.room === 'people';
   const { h: high } = ARCH[p.key];
@@ -64,6 +83,7 @@ export function measured(h: Curator, p: Piece): HTMLElement {
   const put = (key: ArchKey, middle: number, className: string): HTMLElement => {
     const { node, metres: span, ground } = side(h, key);
     node.classList.add(className);
+    if (LIVING.has(ARCH[key].cat)) node.classList.add('living');
     const size = span * scale;
     node.style.left = `${((LEFT + middle - size / 2) / (LEFT + WIDE)) * 100}%`;
     node.style.top = `${((TOP + HIGH - size * (1 - ground)) / (TOP + HIGH + BELOW)) * 100}%`;
@@ -80,8 +100,10 @@ export function measured(h: Curator, p: Piece): HTMLElement {
     lines.append(path);
   };
   draw(`M${-LEFT + 1} ${HIGH + 0.6}Q${WIDE * 0.3} ${HIGH - 0.1} ${WIDE * 0.6} ${HIGH + 0.7}T${WIDE - 1} ${HIGH + 0.4}`, 'ground');
-  draw(arrow(-6, HIGH - 0.8, -6, HIGH - Math.max(high * scale, 2.5)), 'span');
-  if (!people) draw(arrow(0, HIGH + 6, Math.max(w, 2.5), HIGH + 6), 'span');
+  const top = HIGH - high * scale;
+  draw(HIGH - top < SHORT ? down(-4.5, Math.min(top, HIGH - 1.5)) : arrow(-4.5, HIGH - 0.8, -4.5, top), 'span');
+  const half = Math.max(w, SHORT) / 2;
+  if (!people) draw(arrow(w / 2 - half, HIGH + 6, w / 2 + half, HIGH + 6), 'span');
 
   const drawing = el('div', 'drawing', put(other, w + GAP + (longOf(other) * scale) / 2, 'known'), put(p.key, w / 2, 'piece'));
   drawing.append(lines);
@@ -92,12 +114,15 @@ export function measured(h: Curator, p: Piece): HTMLElement {
   if (people) wide.classList.add('none');
   const box = el('div', 'measured', el('div', 'beside', tall), drawing, wide);
   box.setAttribute('aria-hidden', 'true');
-  return box;
+  return el('div', 'sizes', box, instead);
 }
 
-/** How often it was eaten: a round stamp that comes down when the sheet opens. */
+/** How often it was eaten: a round stamp that comes down when the sheet opens. A separator would be as thin as the point, so there is none. */
 export function stamped(n: number): HTMLElement {
-  const box = el('span', 'eaten-stamp', lettering(`${number(n)}x`.replace(/\s/g, ' '), { gap: 1.6 }));
+  // A long number needs the whole width, and the sign goes below it.
+  const long = n > 9999;
+  const figure = (s: string): SVGSVGElement => lettering(s, { gap: 1.6 });
+  const box = el('span', long ? 'eaten-stamp long' : 'eaten-stamp', ...(long ? [figure(String(n)), figure('x')] : [figure(`${n}x`)]));
   box.setAttribute('aria-hidden', 'true');
   return box;
 }

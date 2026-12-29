@@ -15,8 +15,8 @@ export interface Curator {
 }
 
 /** The same as SIDE in render/exhibit.ts, which the pages do not load. */
-const ROOM = 1.3;
-const GROUND = 0.1;
+export const ROOM = 1.3;
+export const GROUND = 0.1;
 
 /** Pixels along each side of a picture on a card, and of the large one. */
 const SMALL = 144;

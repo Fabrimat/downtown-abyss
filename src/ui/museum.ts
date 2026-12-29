@@ -285,17 +285,23 @@ export function museumPage(h: Keeper, leave: () => void, open: Open): void {
       const known = has(museum, p);
       const name = known ? t(`thing.${p.key}`) : t('museum.unknown');
       sheet.setAttribute('aria-label', name);
-      where.textContent = t(`museum.room_${p.room}`);
+      where.replaceChildren(el('span', '', t(`museum.room_${p.room}`)));
       if (here === 'news') where.append(' ', el('small', '', t('permits.of', { n: at + 1, all: order.length })));
       stage.replaceChildren(known ? turntable(h, p.key) : shape(h, p.key));
       if (known) {
         const { n, day, city } = museum.kinds[p.key]!;
-        const drawn = measured(h, p);
+        const drawn = measured(h, p, p.room === 'people' ? someone(p.key) : null);
         stage.append(...[pinned(day, city), stamped(n)].filter((c) => c !== null), drawn);
-        if (p.room === 'people') stage.append(someone(p.key));
       }
       words.replaceChildren(el('strong', '', name));
-      for (const line of [...(known ? facts(p) : [el('p', '', t(`museum.hint_${p.hint}`))]), rare(p)]) if (line) words.append(line);
+      words.append(...(known ? facts(p) : [el('p', '', t(`museum.hint_${p.hint}`))]));
+      // Beside the room it can always be seen. It is said where it was.
+      const mark = rare(p);
+      if (mark) {
+        mark.setAttribute('aria-hidden', 'true');
+        where.append(' ', mark);
+        words.append(el('p', 'sr-only', t('museum.rare')));
+      }
       words.scrollTop = 0;
       after.querySelector('.btn-text')!.textContent = here === 'news' && at === order.length - 1 ? t('museum.done') : t('museum.after');
       if (isNew(p)) {

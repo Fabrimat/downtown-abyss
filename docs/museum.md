@@ -5,6 +5,7 @@ Every kind of thing that the hole can swallow has a place in the museum: a pictu
 ```
 src/museum.ts           which kinds there are, in which room, with which hint; the count and how it is kept
 src/ui/museum.ts        the page: entrance, halls, sheet, news and search (museum.css)
+src/ui/labels.ts        the drawings on a sheet: the size beside something that everybody knows, the stamp, the label of the first one
 src/ui/pictures.ts      when which picture is drawn, and the thing that can be turned
 src/render/exhibit.ts   draws one thing on its pedestal into an ordinary canvas
 src/render/sitters.ts   in which colour a thing stands there
@@ -15,6 +16,7 @@ src/render/lamps.ts     what the city draws beside a model: the lamps of signals
 src/render/daylight.ts  the light of the city along a day; the museum has its noon
 src/lang                museum: rooms and hints; thing: names; piece: descriptions
 tests/museum.test.ts    every kind has a place, a name, a description and a hint in every language
+tests/labels.test.ts    what stands beside a thing, and the numbers on the arrows
 e2e/museum.spec.ts      the page in a browser, and pictures of it
 ```
 
@@ -27,6 +29,10 @@ On a phone held upright, back, filter and search are at the bottom, for the thum
 What is new has a tag that says so, its hall says how many there are, and one button at the entrance goes through all of them. A thing is new until somebody has looked at it. The search knows the names of what was eaten, and never tells the name of something that is missing. A kind of people is called by what it does, so that the name suits anybody; `also_<name>` in `museum` has more words by which the search finds it.
 
 Of people the museum shows one for each kind, chosen by hand. "Someone else" shows as many others as anybody wants to meet, dressed like the people of the city. Nothing is counted for that.
+
+The facts on a sheet are drawn (`labels.ts`). The thing stands on one ground with something that everybody knows, in the same scale: a hen, a person, a bus or a lighthouse, whichever suits its size (`BESIDE`). A person or an animal that stands there for comparison is only a shape, because its eyes would make it look like a second piece. People stand beside a car and only have a height. How often a thing was eaten is a stamp, and the first one has a label with a pin, with day and city; without a known day there is no label but a sentence. All of this has the same place for every thing, so nothing jumps on the way to the next one. The drawings are hidden from screen readers, which hear the same facts as plain sentences (`facts` in `museum.ts`).
+
+The letters of the game have a very thin point, so 1.8 would read as 18. On the labels the point and the comma are drawn larger, and from ten metres on there are no tenths.
 
 ## Adding a kind
 

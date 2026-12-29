@@ -5,9 +5,10 @@
  * TONGUE, THEME and HALL pick some of them.
  */
 import { expect, test, type Page } from '@playwright/test';
+import { metres } from '../src/lang';
 import { COUNTED, HALLS, MUSEUM_KEY, PIECES, ROOMS, type Hall } from '../src/museum';
 import { WORLD } from '../src/save';
-import type { ArchKey } from '../src/sim/archetypes';
+import { ARCH, type ArchKey } from '../src/sim/archetypes';
 import { t } from './words';
 
 const shots = process.env['SHOTS'] !== undefined;
@@ -75,7 +76,7 @@ const drawn = (page: Page): Promise<void> =>
 const museum = (page: Page): Promise<void> => page.getByRole('button', { name: t('page.museum') }).click();
 const enter = (page: Page, hall: Hall): Promise<void> => page.locator('.hall').filter({ hasText: t(`museum.hall_${hall}`) }).click();
 const back = (page: Page): Promise<void> => page.getByRole('button', { name: t('page.back') }).click();
-const large = (page: Page): Promise<string> => page.locator('.placard canvas').evaluate((c: HTMLCanvasElement) => c.toDataURL());
+const large = (page: Page): Promise<string> => page.locator('.placard .large canvas').evaluate((c: HTMLCanvasElement) => c.toDataURL());
 const spot = (page: Page): Promise<number> => page.locator('.list').evaluate((e) => e.scrollTop);
 const card = (page: Page, key: ArchKey) => page.locator('.card').filter({ has: page.locator('b').getByText(t(`thing.${key}`), { exact: true }) });
 
@@ -306,6 +307,44 @@ test('a kind of people has many faces', async ({ page }) => {
   expect(seen.size).toBe(7);
   // Nobody has found more for it.
   await expect(page.locator('.museum-page .count')).toHaveText(count!);
+  expect(errors).toEqual([]);
+});
+
+test('sizes and counts are drawn at the same place for everything, and said as plain sentences', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 568 });
+  const day = '2026-12-28';
+  const errors = await open(page, '', { motion: 'reduced' }, { ...MUSEUM, kinds: { person: [3, day, 'Lower Subsidence', 0], cow: [123456, day, 'Lower Subsidence', 0], tree: [1, '', '', 0] } });
+  await museum(page);
+  await enter(page, 'living');
+  const heights = new Set<number>();
+  for (const key of ['person', 'cow', 'tree'] as const) {
+    await card(page, key).click();
+    const about = page.locator('.placard');
+    await expect(about.locator('strong')).toHaveText(t(`thing.${key}`));
+    heights.add(Math.round((await about.locator('strong').boundingBox())!.y));
+    // The thing and what stands beside it are in the drawing, and nothing of it is read out.
+    await expect(about.locator('.drawing canvas')).toHaveCount(2);
+    await drawn(page);
+    await expect(about.locator('.eaten-stamp')).toHaveCount(1);
+    await expect(about.locator('.find-label')).toHaveCount(key === 'tree' ? 0 : 1);
+    for (const part of await about.locator('.measured, .eaten-stamp, .find-label').all()) await expect(part).toHaveAttribute('aria-hidden', 'true');
+    // Whoever listens hears all of it.
+    const { w, h, d } = ARCH[key];
+    const heard = await about.ariaSnapshot();
+    expect(heard).toContain(key === 'person' ? t('museum.tall', { high: metres(h) }) : t('museum.size', { long: metres(Math.max(w, d)), high: metres(h) }));
+    expect(heard).toContain(t('museum.times', { n: { person: 3, cow: 123456, tree: 1 }[key] }));
+    if (key !== 'tree') expect(heard).toContain('Lower Subsidence');
+    // Nothing sticks out of the sheet at its sides.
+    const sheet = (await about.boundingBox())!;
+    for (const part of await about.locator('.metres:not(.none), .eaten-stamp, .find-label').all()) {
+      const box = (await part.boundingBox())!;
+      expect(box.x).toBeGreaterThanOrEqual(sheet.x);
+      expect(box.x + box.width).toBeLessThanOrEqual(sheet.x + sheet.width);
+    }
+    await page.keyboard.press('Escape');
+    await expect(about).toBeHidden();
+  }
+  expect(heights.size).toBe(1);
   expect(errors).toEqual([]);
 });
 
