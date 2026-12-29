@@ -52,7 +52,7 @@ export const BROAD: { readonly [K in ArchKey]?: number } = {
 const longOf = (key: ArchKey): number => Math.max(ARCH[key].w, ARCH[key].d);
 
 /** Below this an arrow with two heads is only a blot. */
-const SHORT = 5;
+const SHORT = 7;
 
 /** One head only, pointing down at something flat. */
 const down = (x: number, y: number): string => `M${x + 0.3} ${(y - 10).toFixed(1)}L${x} ${y.toFixed(1)}M${x - 2.5} ${(y - 3.1).toFixed(1)}L${x} ${y.toFixed(1)}L${x + 2.6} ${(y - 2.9).toFixed(1)}`;

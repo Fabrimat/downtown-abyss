@@ -29,7 +29,7 @@ import {
 } from 'three';
 import { ARCH, type ArchKey } from '../sim/archetypes';
 import { NOON } from './daylight';
-import { above, aslant, facing } from './facing';
+import { TURN, above, aslant, facing } from './facing';
 import { Crowd, Person, type Figure } from './figures';
 import { buildModel } from './geometry';
 import { BAR, LAMP, LAMPS, barGeometry, lampLight } from './lamps';
@@ -178,7 +178,9 @@ export class Exhibits {
     if (stand.bar) stand.bar.visible = false;
     const { group, middle, low, figure, size } = stand;
     const held = figure !== null && !(figure.of instanceof Person);
-    group.rotation.y = cat !== 'people' && !held && d > w ? Math.PI / 2 : 0;
+    // The long side, and of both long sides the one it is known by.
+    const telling = facing(key);
+    group.rotation.y = cat === 'people' || held ? 0 : d > w ? (telling === TURN.other ? TURN.other : TURN.side) : telling === TURN.back ? TURN.back : TURN.front;
     group.position.set(0, 0, 0);
     group.updateMatrixWorld(true);
     // Without its bar a crossing stands where it was built, around 0.
