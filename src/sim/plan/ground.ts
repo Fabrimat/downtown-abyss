@@ -513,7 +513,7 @@ function paintDrive(g: Painter, d: Drive): void {
   if (cycles) {
     const long = d.wide + FLARE * 2;
     const m = Math.floor(long / 0.9);
-    for (const v of [cycles.at - cycles.wide / 2 - d.line.half, -0.42]) {
+    for (const v of [cycles.at - cycles.wide / 2 - d.line.half, -GUTTER - 0.3]) {
       for (let k = 0; k < m; k++) {
         const u = ((k + 0.5) / m - 0.5) * long;
         g.piece([...spot(d, u - 0.22, v), ...spot(d, u + 0.22, v), ...spot(d, u + 0.22, v + 0.3), ...spot(d, u - 0.22, v + 0.3)], LAYER.mark, SURFACE.plain, MARKING);
