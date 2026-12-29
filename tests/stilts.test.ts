@@ -4,9 +4,10 @@
  */
 import type { InstancedBufferAttribute } from 'three';
 import { describe, expect, test } from 'vitest';
-import { FOOTING } from '../src/render/materials';
+import { ANCHORED, FOOTING } from '../src/render/materials';
 import { CityStage, floats } from '../src/render/stage';
 import { AFLOAT, ARCH, ARCHETYPES, FOOTED, type ArchKey, type Archetype } from '../src/sim/archetypes';
+import { ROOTED } from '../src/sim/plan/dam';
 import { CH, WATER } from '../src/sim/terrain';
 import { State, World, type Obj } from '../src/sim/world';
 import { DT, empty, shore, waters } from './places';
@@ -31,7 +32,7 @@ const read = (o: Obj): { ground: number; drop: number } => {
   return { ground: a.getX(o.slot), drop: a.getW(o.slot) };
 };
 /** The same as FLOAT in materials.ts: how much of the way down it goes with the water. */
-const along = (o: Obj): number => Math.min(1, Math.max(0, (WATER + FOOTING - read(o).ground) / FOOTING));
+const along = (o: Obj): number => read(o).ground <= WATER + FOOTING - ANCHORED ? 0 : Math.min(1, Math.max(0, (WATER + FOOTING - read(o).ground) / FOOTING));
 
 describe('over open water', () => {
   test('every kind of thing either floats or stands on the bottom', () => {
@@ -44,6 +45,12 @@ describe('over open water', () => {
       const stands = arch.key === 'hedge' || (arch.cat !== 'animals' && arch.upright && (!AFLOAT.has(arch.key) || FOOTED.has(arch.key)));
       const share = along(o);
       if (Math.abs(share - (stands ? 0 : 1)) > 0.01) wrong.push(`${arch.key} goes ${share.toFixed(2)} of the way with the water`);
+      // A dam is as high as its lake is deep: it stands on the bottom itself, without a foundation.
+      if (ROOTED.has(arch.key)) {
+        if (stage.pools[arch.id]!.mesh.instanceMatrix.array[o.slot * 16 + 13]! > world.land.ground(o.x, o.z) + 0.01) wrong.push(`${arch.key} hangs over the bottom`);
+        world.destroy(o);
+        continue;
+      }
       // And what stands there reaches down to the bottom.
       if (stands && arch.upright && arch.key !== 'crag' && arch.key !== 'portal' && read(o).drop < Math.min(11.9, WATER - world.land.ground(o.x, o.z))) wrong.push(`${arch.key} hangs over the bottom`);
       // Once it has fallen over nothing holds it any more.

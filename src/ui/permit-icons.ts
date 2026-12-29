@@ -27,7 +27,17 @@ export const PERMIT_ICON: Readonly<Record<string, string>> = {
   boats: path('M11 3v11M11 4c4 2 6 5 7 9h-7M8.500 6.500C6 9 5 11 4.500 13H8.500zM3 16h18l-3 4.500H6z'),
   ship: path('M2.500 15h19l-3 5.500H5.500zM5 15v-5h4v5M10.500 15v-3h7v3M10.500 12V9h7v3M7 10V6'),
   cranes: path('M3 21h9M5 21V6h5v15M5 13h5M2 6h20M10 3l9 3M10 3L4 6M17 6v5M14.500 11h5v4h-5z'),
+  campers: path('M3 17V7h12l4 5h2v5zM3 12h12M15 7v5h4M6 9.500h3M7.500 19.500a2 2 0 0 1 0-4a2 2 0 0 1 0 4M17 19.500a2 2 0 0 1 0-4a2 2 0 0 1 0 4'),
   catch: path('M3 9h18l-2 11H5zM3 9l4-5M21 9l-4-5M8 9l1.500 11M12 9v11M16 9l-1.500 11M4 13h16M4.500 17h15'),
+  // A wall with a gap in it, and what comes through
+  dam: path('M3 5h5v10H3zM16 5h5v10h-5zM8 8c4 0 3 5 4 11M16 8c-3 0-2 5-2 11M3 20c2-1.500 4-1.500 6 0s4 1.500 6 0 4-1.500 6 0'),
+  // A big wheel on its way, and one that did not get far
+  wheels: path('M14 4a7 7 0 0 1 0 14a7 7 0 0 1 0-14M14 4v14M7 11h14M9 6l10 10M19 6L9 16M2 21h20M2 8h3M1 11h3M2 14h3'),
+  caught: path('M12 3a5 5 0 0 1 0 10a5 5 0 0 1 0-10M12 3v10M7 8h10M3 16c3 6 15 6 18 0M3 16h3M18 16h3'),
+  // A rocket that flies, one that lies there, and one with a hole below it
+  launches: path('M12 2c3 3 4 5 4 9v3H8v-3c0-4 1-6 4-9M8 11l-3 3v3l3-2M16 11l3 3v3l-3-2M12 17v5M9 18v2M15 18v2'),
+  toppled: path('M3 15c3-3 5-4 9-4h3v8h-3c-4 0-6-1-9-4M12 11l3-3h3l-2 3M12 19l3 3h3l-2-3M18 13l3-1M18 17l3 1M2 5l4 3M9 3l1 4'),
+  thrust: path('M12 1c2 2 3 4 3 7v2H9V8c0-3 1-5 3-7M12 12v3M9 12l-1 2M15 12l1 2M3 18c3 5 15 5 18 0c-3-3-15-3-18 0M1 14l3 1M23 14l-3 1'),
   lighthouse: path('M9 21l1-12h4l1 12zM9.500 9V5h5v4M9.500 5L12 2.500 14.500 5M8.500 9h7M9.500 14.500h5M6.500 6L2.500 4.500M6.500 8l-4 1.500M17.500 6l4-1.500M17.500 8l4 1.500'),
   menu: path('M6 3v6a2 2 0 0 0 4 0V3M8 3v18M17 21v-7M17 14c-3 0-3-11 0-11z'),
   towels: path('M12 4v13M4 11c.500-4.500 4-7 8-7s7.500 2.500 8 7zM12 4c-2 2-3 4-3 7M12 4c2 2 3 4 3 7M3 20h18M5 17h6'),

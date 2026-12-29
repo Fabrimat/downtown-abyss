@@ -157,7 +157,7 @@ test('every part with a bright background is on the list of those that keep the 
   // Every entry stands on a line of its own.
   const list = text.split(/,\n/).flatMap((line) => apart(line).map((entry) => ({ entry, not: [...line.matchAll(NOT)].flatMap((m) => apart(m[1]!)) })));
   const missing: string[] = [];
-  for (const f of ['title', 'pages', 'slips', 'map', 'hud', 'folder', 'parts', 'style']) {
+  for (const f of ['title', 'pages', 'museum', 'slips', 'map', 'hud', 'folder', 'parts', 'style']) {
     const rules = plain(readFileSync(`src/ui/${f}.css`, 'utf8'));
     for (const [, head, body] of rules.matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
       if (!bright(body!)) continue;
@@ -221,6 +221,6 @@ describe.each(Object.entries(BLIND))('the dark theme for eyes %s', (_, m) => {
 });
 
 test('no page has a colour of its own for the dark theme', () => {
-  for (const f of ['title', 'pages', 'slips', 'map', 'hud', 'folder', 'parts', 'style']) expect(readFileSync(`src/ui/${f}.css`, 'utf8'), f).not.toMatch(/\.dark\b/);
+  for (const f of ['title', 'pages', 'museum', 'slips', 'map', 'hud', 'folder', 'parts', 'style']) expect(readFileSync(`src/ui/${f}.css`, 'utf8'), f).not.toMatch(/\.dark\b/);
   expect(readFileSync('src/ui/dark.css', 'utf8')).not.toMatch(/#[0-9a-f]{3,8}\b(?! )|rgb\(/i);
 });

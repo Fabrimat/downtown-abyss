@@ -18,9 +18,10 @@ import {
 import { clamp } from '../core/math';
 import { AFLOAT, ARCH, ARCHETYPES, BIRDS, FOOTED, type ArchKey, type Archetype } from '../sim/archetypes';
 import { CRUMB } from '../sim/game';
+import { ROOTED } from '../sim/plan/dam';
 import type { Weather } from '../sim/seasons';
 import { spoken, t } from '../lang';
-import { CH, Level, WATER, type Terrain } from '../sim/terrain';
+import { CH, Level, type Terrain } from '../sim/terrain';
 import { ENGINES } from '../sim/trains';
 import { State, type Chunk, type Obj, type Stage } from '../sim/world';
 import { buildModel, KIT, type Parts } from './geometry';
@@ -30,7 +31,7 @@ import { Folk, type Bed } from './folk';
 import { Fronts } from './fronts';
 import { paintSigns, signTexture } from './signs';
 import { footprintOf, type Footprint } from './footprint';
-import { DECAL, DECK, FOOTING, cityMaterial, cityShadowMaterial, decalMaterial, groundMaterial } from './materials';
+import { ANCHORED, DECAL, DECK, FOOTING, cityMaterial, cityShadowMaterial, decalMaterial, groundMaterial } from './materials';
 import { LAMP } from './models/parts';
 import { Relief } from './relief';
 import type { Veil } from './veil';
@@ -81,18 +82,25 @@ function settle(o: Obj, land: Terrain): void {
   const cx = Math.floor(x / CH);
   const cz = Math.floor(z / CH);
   const { arch } = o;
+  if (ROOTED.has(arch.key)) {
+    seat.y = seat.ground = land.ground(x, z);
+    const level = land.tide(x, z);
+    if (seat.ground < level) seat.ground = Math.min(seat.ground, level - ANCHORED);
+    return;
+  }
   const wide = arch.upright && arch.cat !== 'people' && o.lean < 1;
   if (land.level(cx, cz) && (!wide || o.reach < 2)) {
     const low = land.low(cx, cz);
-    seat.y = seat.ground = Math.max(low, WATER);
-    if (low > WATER) return;
+    const level = land.tide(x, z);
+    seat.y = seat.ground = Math.max(low, level);
+    if (low > level) return;
     if (!wide) {
       seat.ground += FOOTING * (1 - floats(o));
       return;
     }
   }
   seat.y = seat.ground = land.surface(x, z);
-  const wet = seat.ground <= WATER;
+  const wet = seat.ground <= land.tide(x, z);
   if (wet) seat.ground += FOOTING * (1 - floats(o));
   if (arch.cat === 'people' && o.lean === 0) return;
   land.slope(x, z);
@@ -699,12 +707,12 @@ export class CityStage implements Stage {
       margin = 0.4;
       x += (sin / n) * 1.2;
       z += (cos / n) * 1.2;
-    } else if (a.key === 'garland') {
-      // Strings of little lights: a warm patch on the ground under them after dark.
+    } else if (a.key === 'campfire' || a.key === 'garland') {
+      // A fire, or strings of little lights: a warm patch on the ground after dark.
       kind = DECAL.lamp;
-      hw = hd = 4.2;
+      hw = hd = a.key === 'campfire' ? 5 : 4.2;
       margin = 0.4;
-    } else if (lamps && a.cat === 'vehicles' && a.key !== 'caravan' && !AFLOAT.has(a.key) && !vacant(o)) {
+    } else if (lamps && a.cat === 'vehicles' && !AFLOAT.has(a.key) && a.key !== 'caravan' && a.key !== 'canoe' && !vacant(o)) {
       kind = DECAL.car;
       margin = 7;
     } else if (a.key === 'tree' || a.key === 'bigtree' || a.key === 'poplar' || a.key === 'appletree') {
