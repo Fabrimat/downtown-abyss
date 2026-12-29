@@ -648,6 +648,13 @@ function marks(g: Painter, l: Line, bays: readonly Bay[]): void {
     if (deep > 0) {
       const [bx, bz, bdx, bdz] = at(c + 0.8 + deep / 2);
       paintBox(g, l, bx, bz, -right * bdx, -right * bdz, deep / 2);
+      // The path goes on into the box, past the end of the line of the cars. It follows the bends of the street, and the box is straight.
+      const lane = laneFor(l, 'cycle');
+      if (lane) {
+        const [from, to] = start ? [c + deep, c + deep + 2] : [l.length - c - deep - 2, l.length - c - deep];
+        const [o0, o1] = [right * (lane.at - lane.wide / 2), right * (l.half - 0.12)];
+        g.ribbon(slice(l.pts, from, to), Math.min(o0, o1), Math.max(o0, o1), LAYER.strip, SURFACE.asphalt, CYCLING);
+      }
       continue;
     }
     bar(g, sx, sz, sdx, sdz, 0, 0.4, right > 0 ? 0.2 : -l.half + 0.1, right > 0 ? l.half - 0.1 : -0.2);
@@ -690,11 +697,10 @@ function paintBox(g: Painter, l: Line, x: number, z: number, dx: number, dz: num
   const [o0, o1] = [-l.half + 0.12, -boxFrom(l)];
   g.piece(boxed(x, z, dx, dz, -h, h, o0, o1), LAYER.strip, SURFACE.asphalt, CYCLING);
   bar(g, x, z, dx, dz, -h - 0.2, -h, o0, o1);
-  // The line of the cars ends at the cycle path, which goes on into the box.
+  // The line of the cars ends at the cycle path.
   const cycles = laneFor(l, 'cycle');
   const edge = cycles ? cycles.wide / 2 - cycles.at : o0;
   bar(g, x, z, dx, dz, h, h + 0.4, edge, o1);
-  if (cycles) g.piece(boxed(x, z, dx, dz, h, h + 0.4, o0, edge), LAYER.strip, SURFACE.asphalt, CYCLING);
   // Two wheels, the frame between them, and the handlebar.
   const mid = (o1 + Math.max(o0, o1 - LINE)) / 2;
   const c = (u: number, o: number): [number, number] => [x + dx * u - dz * (mid + o), z + dz * u + dx * (mid + o)];
@@ -1051,8 +1057,8 @@ function paintRoute(g: Painter, n: Node, j: Junction): void {
     const wide = half + (over ? 0 : 0.9);
     const c = (s: number, o: number): [number, number] => [n.x + dx * s - dz * o, n.z + dz * s + dx * o];
     g.piece([...c(edge(0, -wide), -wide), ...c(edge(WALK + 0.1, -half), -half), ...c(edge(WALK + 0.1, half), half), ...c(edge(0, wide), wide)], LAYER.strip, SURFACE.asphalt, CYCLING);
-    // Some of them bend right behind the kerb.
-    redden(g, l, n, Math.max(edge(0, -half), edge(0, half)), Math.max(edge(WALK, -half), edge(WALK, half)) + 0.1);
+    // Some of them bend right behind the kerb, or even before it, and then more of the pavement lies on them.
+    redden(g, l, n, over ? 0 : Math.max(edge(0, -half), edge(0, half)), Math.max(edge(WALK, -half), edge(WALK, half)) + 2);
     if (over) {
       g.piece([...c(0, -half), ...c(edge(0, -half), -half), ...c(edge(0, half), half), ...c(0, half)], LAYER.strip, SURFACE.asphalt, CYCLING);
       for (const o of [-half - 0.28, half + 0.28]) for (let s = 0.2; s + 0.5 < edge(0, o); s += 0.95) bar(g, n.x, n.z, dx, dz, s, s + 0.5, o - 0.25, o + 0.25);

@@ -158,7 +158,8 @@ test('whoever finds every other road blocked turns back after a while', { timeou
       game.world.destroy(o.obj);
       game.traffic.release(o);
     }
-    game.traffic.target = 0;
+    // Nor does anybody else come: whoever gets stuck in the junction in front of a bus would keep it from turning. The game sets this number in every step.
+    Object.defineProperty(game.traffic, 'target', { get: () => 0, set: () => undefined });
     // A bus lies across every other road.
     const buses: { bus: Obj; x: number; z: number }[] = [];
     for (const a of cutter.junction(c.ahead).arms) {
@@ -176,6 +177,12 @@ test('whoever finds every other road blocked turns back after a while', { timeou
       step(game);
       if (c.turn >= 0) expect(c.next, 'it went in without a way out').toBe(line);
       if (c.line === line && c.dir === -dir) back = t;
+      if (TELL > 1 && Math.floor(t / 4) > Math.floor((t - DT) / 4)) {
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        const q = game.cycles as any;
+        const n = c.ahead;
+        console.log('=turn', t.toFixed(0), JSON.stringify({ v: c.v, left: c.line.length - q.clear(c.line, c.dir, true) - c.s, turn: c.turn, slot: c.slot, pass: c.pass, ready: c.ready, barred: c.barred, waited: c.waited, turns: c.turns, host: !!c.host, back: c.next === line, tram: q.derailed(c, n), stopped: q.stopped(c), blocked: q.blocked(c), inside: game.traffic.inside(n, c.path, 0.6, 1.2), stuck: c.stuck, signal: cutter.junction(n).signal, at: [c.box.x, c.box.z, n.x, n.z] }));
+      }
     }
     if (TELL) console.log('city', seed, 'back after', back, 'active', c.active, 'turns', c.turns);
     expect(back).toBeGreaterThan(20);

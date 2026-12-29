@@ -146,6 +146,7 @@ function busy(game: Game, halt: Halt, seconds: number): Seen {
     if (game.choice) game.decline();
     const open = halt.kind === 'tram' && tram?.active === true && tram.halt === halt && tram.dwell > 0.5;
     if (open) seen.open += DT;
+    if (TELL && tram && Math.floor(t / 4) > Math.floor((t - DT) / 4)) console.log(`=tram ${t.toFixed(0)} active ${tram.active} v ${tram.v.toFixed(1)} dwell ${tram.dwell.toFixed(1)} waited ${tram.waited.toFixed(1)} at ${tram.at.toFixed(1)} tail ${tram.tail.toFixed(1)} here ${tram.path.some((p) => p.line === line)}`);
     if (bus?.active && bus.line === line && bus.dwell > 0.5) {
       seen.open += DT;
       // At the kerb, and not on the path. A hand further over after it has made room for a siren: cyclists keep four times as much.
@@ -169,7 +170,8 @@ function busy(game: Game, halt: Halt, seconds: number): Seen {
       if (by > 8) past.add(c.obj);
       if (!open) behind.clear();
       else if (by < -tram!.len / 2 - 1.5) behind.add(c.obj);
-      else if (by > 0 && behind.has(c.obj)) along.add(c.obj);
+      // Whoever had to wait for the tram would stop behind its tail.
+      else if (by > 3 - tram!.len / 2 && behind.has(c.obj)) along.add(c.obj);
     }
   }
   seen.passed = past.size;
@@ -207,7 +209,8 @@ describe.each([
 ] as const)('%s', (name, island, fits) => {
   test('people get on and off, cyclists let them cross, and nobody touches anybody', { timeout: 120_000 }, () => {
     const { game, halt } = place(island, fits);
-    const seen = busy(game, halt, 100);
+    // A tram has its doors open for a few seconds only.
+    const seen = busy(game, halt, halt.kind === 'tram' ? 200 : 100);
     if (TELL) console.log(`BUSY ${name}: ${JSON.stringify({ ...seen, touched: seen.touched.length, berth: seen.berth.length })} ${seen.touched.slice(0, 6).join('; ')} ${[...new Set(seen.berth)].slice(0, 6).join(' ')}`);
     expect(seen.touched).toEqual([]);
     expect(seen.berth).toEqual([]);

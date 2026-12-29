@@ -54,7 +54,8 @@ test.each(SEEDS)('city %i has boxes at its lights where a cycle path leads into 
       const [far, off] = [clearance(l, start), (start ? -1 : 1) * path.at];
       for (let s = far + 4; s < far + 6.5; s += 0.1) {
         const [x, z, dx, dz] = along(l.pts, start ? s : l.length - s);
-        if (colour(x - dz * off, z + dx * off) !== CYCLING) gaps.push(`${x.toFixed(1)},${z.toFixed(1)}, ${(s - far).toFixed(1)} m from the junction`);
+        const [px, pz] = [x - dz * off, z + dx * off];
+        if (colour(px, pz) !== CYCLING) gaps.push(`${px.toFixed(1)},${pz.toFixed(1)}, ${(s - far).toFixed(1)} m from the junction`);
       }
       const track = laneFor(l, 'tram');
       if (track) expect(boxFrom(l)).toBeGreaterThan(track.at + track.wide / 2);

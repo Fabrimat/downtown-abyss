@@ -2036,6 +2036,7 @@ export class Traffic {
       this.expect(c);
       let gap = this.sight(c);
       const clear = this.yieldTo(c, dt, c.box.fx * gear, c.box.fz * gear);
+      const folk = clear < gap;
       // Its patience ends with people, never with a car that stands in front of it.
       gap = Math.min(gap, c.held > PATIENCE ? Math.max(clear, 0.3) : clear);
       b.hw = c.box.hw;
@@ -2047,8 +2048,8 @@ export class Traffic {
       cap = gap <= 0.05 || c.shock > 0 || c.jammed < 0 ? 0 : Math.min(cap, Math.sqrt(2 * 4 * gap));
       if (c.v < 0.05) {
         c.jammed += dt;
-        // The hole moves on, and then there is a way again.
-        if (!brink) c.lost += dt;
+        // The hole moves on, and then there is a way again. So do people.
+        if (!brink && !folk) c.lost += dt;
       } else c.jammed = 0;
       // Behind a queue on the road it only waits, however long that takes.
       const foe = c.foe as Car | null;
