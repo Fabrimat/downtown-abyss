@@ -281,6 +281,41 @@ describe('when something happens', () => {
     expect(deliveries.eaten(next)).toBe(0);
   });
 
+  test('the place of a vehicle whose driver is at a door is not given to a car from a ferry', () => {
+    const game = start(SEEDS[0]!);
+    const { world, traffic, deliveries } = game;
+    let r: Round | undefined;
+    for (let k = 0; k < 240 * 30 && !r; k++) {
+      game.update(DT, 0, 0);
+      r = deliveries.rounds.find((q) => q.phase === 'go' && !q.yard && traffic.cars.some((c) => c === q.ride));
+    }
+    const { obj, ride } = r!;
+    // Nobody else has a place to give.
+    const free = traffic.cars.filter((c) => !c.active && c !== ride);
+    for (const c of free) c.active = true;
+    const comes = (): boolean => {
+      for (const line of world.cutter.lines(obj.x, obj.z)) {
+        if (line.kind !== 'street') continue;
+        for (let s = 12; s < line.length - 12; s += 6) {
+          const e = { line, dir: 1, s };
+          const [x, z, dx, dz] = traffic.lane(e, ARCH.car.w);
+          const o = world.spawn(ARCH.car, x, z, Math.atan2(dx, dz), 1, 1, 1, 0xffffff, State.Driven);
+          if (traffic.join(o, e, 0)) return true;
+          world.destroy(o);
+        }
+      }
+      return false;
+    };
+    expect(comes(), 'it has taken the only place, which is not free').toBe(false);
+    expect(ride.kept && !ride.active).toBe(true);
+    // With another place there is a way in, so it was not for want of room on the road.
+    const other = free[0] ?? traffic.cars.find((c) => c.active && c.obj !== obj)!;
+    other.active = false;
+    expect(comes()).toBe(true);
+    expect(other.active).toBe(true);
+    expect(ride.active).toBe(false);
+  });
+
   /** Somebody with a parcel, in a city where so many things lie around already. */
   function laden(things: number): { game: Game; w: Walker; lying(): number } {
     const game = start(3);

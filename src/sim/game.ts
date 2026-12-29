@@ -1,4 +1,5 @@
 /** One run of the game. Knows nothing about drawing, sound or input devices. */
+import { cos, sin } from '../core/exact';
 import { TAU, clamp, damp, smoothstep } from '../core/math';
 import { Rng, hash, hash01 } from '../core/rng';
 import { ARCH, MENU, type ArchKey, type Archetype, type Category, type Milestone } from './archetypes';
@@ -651,7 +652,7 @@ export class Game {
       const n = Math.max(1, ring * 6);
       for (let k = 0; k < n && !best; k++) {
         const a = (k / n) * 6.2832;
-        for (const l of cutter.lines(Math.cos(a) * ring * CH, Math.sin(a) * ring * CH)) {
+        for (const l of cutter.lines(cos(a) * ring * CH, sin(a) * ring * CH)) {
           if (l.kind !== 'street') continue;
           const j = cutter.junction(l.a);
           if (j.rail || j.arms.length < 3) continue;

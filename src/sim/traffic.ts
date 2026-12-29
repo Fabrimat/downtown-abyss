@@ -772,7 +772,8 @@ export class Traffic {
 
   /** Somebody from outside the streets, who has come to that place at this pace, drives on in the traffic. False while there is no room. */
   join(o: Obj, e: Entry, v: number): boolean {
-    const c = this.cars.find((k) => !k.active);
+    // Not the place of somebody who has parked and is at a door.
+    const c = this.cars.find((k) => !k.active && !k.kept);
     if (!c) return false;
     cover(o, this.probe);
     // Those who stand behind it have left some room.
