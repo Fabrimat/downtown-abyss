@@ -19,6 +19,7 @@ interface Win {
       hole: Spot & { r: number };
       services: { lookingOn(): Spot[] };
       crews: { inReach(): { obj: Spot }[] };
+      witnesses: { list: unknown[]; update(): boolean };
     };
   };
 }
@@ -37,7 +38,7 @@ async function play(page: Page, settings: Record<string, unknown>, lang: 'en' | 
   await expect.poll(() => page.evaluate(() => (window as never as Win).abyss.mode)).toBe('play');
 }
 
-/** Puts patrols that look on, and mixers in reach, on these sides of the hole. */
+/** Puts patrols that look on, and mixers in reach, on these sides of the hole. Nobody else looks, whoever walks past. */
 const around = (page: Page, patrols: [number, number][], mixers: [number, number][] = [], attention = 0): Promise<void> =>
   page.evaluate(
     ([p, m, a]) => {
@@ -46,6 +47,8 @@ const around = (page: Page, patrols: [number, number][], mixers: [number, number
       game.attention = a;
       game.services.lookingOn = () => p.map(at);
       game.crews.inReach = () => m.map((s) => ({ obj: at(s) }));
+      game.witnesses.list = [];
+      game.witnesses.update = () => true;
     },
     [patrols, mixers, attention] as const,
   );

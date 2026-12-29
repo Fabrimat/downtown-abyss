@@ -31,6 +31,7 @@ import {
   CLOSING_TIME,
   PERSON_RATIO,
   Chain,
+  CLOCK,
   attentionDecay,
   attentionGain,
   canSwallow,
@@ -64,6 +65,7 @@ import { Match, type MatchEvent } from './stadium';
 import { Services, type Fire, type Service } from './services';
 import { Tender, type PlugEvent } from './tender';
 import { Trains, type Train } from './trains';
+import { UNSEEN, Witnesses, loud, watchers } from './watch';
 import { Trams } from './trams';
 import { DAWN_OFFSET, State, World, type Obj, type Stage } from './world';
 
@@ -74,8 +76,8 @@ export type CityEvent = 'rush' | 'party' | 'gravy';
 
 /** Everything the outside world may react to. */
 export interface GameHooks {
-  /** `people` is how many of them went down: the object itself, or everybody inside it. */
-  swallowed(o: Obj, points: number, multiplier: number, ratio: number, people: number): void;
+  /** `people` is how many of them went down: the object itself, or everybody inside it. `unseen` when nobody will report it. */
+  swallowed(o: Obj, points: number, multiplier: number, ratio: number, people: number, unseen: boolean): void;
   squareMeal(bonus: number): void;
   levelUp(level: number): void;
   /** Something new fits. */
@@ -301,6 +303,12 @@ export class Game {
   readonly aftermath: Consequences;
   readonly field: Field;
   readonly tender: Tender;
+  /** People who would report the next bite. */
+  readonly witnesses = new Witnesses();
+  /** Did anybody have the hole in sight at the last look around? */
+  private noticed = false;
+  /** Seconds that the Department has known about the hole. They pass more slowly while nobody sees it. */
+  known = 0;
   /** The dam nearby, and the water around it. */
   readonly reservoir: Reservoir;
   /** The amusement park nearby. */
@@ -546,6 +554,7 @@ export class Game {
       dice: [this.dealer.state, organs.rng.state],
       waits: [this.gulpWait, ...organs.waits],
       time: this.time,
+      known: this.known,
       x: hole.x,
       z: hole.z,
       startX: this.startX,
@@ -586,6 +595,7 @@ export class Game {
 
   private thaw(f: Frozen): void {
     this.time = f.time;
+    this.known = f.known;
     this.startYear = f.year;
     weatherAt(f.year + f.time / SEASON_LENGTH, this.weather);
     this.season = seasonAt(this.weather.year);
@@ -947,6 +957,8 @@ export class Game {
     this.services.update(dt, env, this.attention, quiet);
     this.field.update(dt, this.hole, this.attention, quiet, busy, this.range);
     this.tender.update(dt, this.hole, this.attention, quiet, busy, snap, env);
+    if (this.witnesses.update(dt, this)) this.noticed = watchers(this).length > 0;
+    this.known += dt * (this.noticed ? CLOCK.seen : CLOCK.unseen);
     this.reservoir.update(dt, this.hole);
     this.funfair.update(dt, this.hole);
     this.launch.update(dt, this.hole);
@@ -1235,6 +1247,11 @@ export class Game {
     return true;
   }
 
+  /** Does anybody see this go down who would report it? What goes down itself does not. */
+  private reported(o: Obj): boolean {
+    return this.witnesses.sees(o) || watchers(this).some((w) => w.who !== 'driver' && w.who !== 'passer' && Math.hypot(w.x - o.x, w.z - o.z) > 0.01);
+  }
+
   private swallow(o: Obj): void {
     const a = o.arch;
     const h = this.hole;
@@ -1263,7 +1280,8 @@ export class Game {
       this.biggestNeed = o.need;
       this.biggest = a.key;
     }
-    this.attention = Math.min(5, this.attention + attentionGain(a.cat, o.need, h.r) * this.traits.notice);
+    const unseen = !loud(a, o.need) && !this.reported(o);
+    this.attention = Math.min(5, this.attention + attentionGain(a.cat, o.need, h.r) * this.traits.notice * (unseen ? UNSEEN : 1));
     if (a === ARCH.lid) this.crews.air.eaten(o);
     if (a === ARCH.stake) this.field.eaten(o);
     if (a.cat === 'buildings') this.services.collapse(o);
@@ -1272,7 +1290,7 @@ export class Game {
     if (dish) this.serve(ARCH[dish], h.x, h.z, h.r);
     if (a === ARCH.gasbottle) this.pop(o.x, o.z);
     meal = organs.swallowed(o, ratio, people) || meal;
-    this.hooks.swallowed(o, points, mult, ratio, people);
+    this.hooks.swallowed(o, points, mult, ratio, people, unseen);
     if (meal) {
       this.meals++;
       const bonus = this.reward(250 * this.level);
@@ -1389,7 +1407,7 @@ export class Game {
     if (air.final) this.attention = 5;
     else {
       // While a patrol is looking, the file stays open on the desk.
-      const eased = attentionDecay(this.attention, this.time, this.night, dt);
+      const eased = attentionDecay(this.attention, this.known, this.night, dt);
       this.attention += (eased - this.attention) * (eased < this.attention && this.services.watched ? 0.35 : 1);
       if (air.truce > 0 || this.gentle) this.attention = Math.min(this.attention, UNNOTICED);
     }
