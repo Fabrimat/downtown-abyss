@@ -17,7 +17,7 @@ import { TRAM_MAKES } from './trams';
 /** Wagons that get a colour of their own, whatever pulls them. */
 const LOADED: readonly ArchKey[] = ['boxcar', 'tankcar', 'hopper'];
 
-/** Every colour that a run may give to this kind. Empty if it gives none. */
+/** The colours that a run gives to this kind, empty if it gives none. Not in it: what only leaves a ship or a wagon, that has a colour in PAINT, see render/sitters.ts. */
 export function tints(key: ArchKey): readonly number[] {
   const out = new Set<number>();
   const add = (list: readonly number[]): void => list.forEach((c) => out.add(c));
