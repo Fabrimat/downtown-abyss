@@ -18,6 +18,8 @@ interface Run {
   eaten: string[];
   /** Goes on for so many seconds with the hole held in its place, or where `at` says. */
   step(seconds: number, at?: () => readonly [number, number], each?: () => void): void;
+  /** They come. As in a real run they look again when there is no place, and by then the hole is somewhere else, where it stays. */
+  come(each?: () => void): boolean;
 }
 
 function run(seed: number, r: number, mode: 'hungry' | 'sated' = 'hungry'): Run {
@@ -27,7 +29,7 @@ function run(seed: number, r: number, mode: 'hungry' | 'sated' = 'hungry'): Run 
   game.prepare();
   // Only when the test asks for them.
   game.ufo.due = -1;
-  const still = [game.hole.x, game.hole.z] as const;
+  let still = [game.hole.x, game.hole.z] as const;
   const step = (seconds: number, at: () => readonly [number, number] = () => still, each?: () => void): void => {
     for (let t = 0; t < seconds; t += DT) {
       game.mass = massFor(r);
@@ -39,8 +41,16 @@ function run(seed: number, r: number, mode: 'hungry' | 'sated' = 'hungry'): Run 
       each?.();
     }
   };
+  const come = (each?: () => void): boolean => {
+    for (let k = 0; k < 12; k++) {
+      if (game.ufo.begin(game.hole)) return true;
+      still = [still[0] + 9 + r, still[1]];
+      step(0.5, undefined, each);
+    }
+    return false;
+  };
   step(1);
-  return { game, said, eaten, step };
+  return { game, said, eaten, step, come };
 }
 
 const left = (game: Game): Obj[] => game.world.strays.filter((o) => o.arch.key === 'alien' || o.arch.key === 'ufo');
@@ -78,7 +88,7 @@ describe('how often they come', () => {
   test('there is nearly always a place for them within their time', { timeout: 240_000 }, () => {
     let [found, all] = [0, 0];
     for (const seed of [1, 2, 3, 7, 11, 21]) {
-      for (const [r, dx, dz] of [[1, 0, 0], [2, 160, 0], [4, 0, 220]] as const) {
+      for (const [r, dx, dz] of [[1, 0, 0], [2, 160, 0], [5, 0, 220], [14, -160, 0]] as const) {
         const { game, step } = run(seed, r);
         const [x, z] = [game.hole.x + dx, game.hole.z + dz];
         step(1, () => [x, z]);
@@ -90,6 +100,7 @@ describe('how often they come', () => {
         }
         all++;
         if (there) found++;
+        if (there && r > 9) console.log(`city ${seed}: for ${r} m one of ${game.ufo.size.toFixed(2)}`);
         else console.log(`no place in city ${seed} near ${x.toFixed(0)}, ${z.toFixed(0)} for ${r} m`);
       }
     }
@@ -107,9 +118,9 @@ describe('how often they come', () => {
 
 describe.each([[7, 0.85], [11, 1.5], [21, 6], [3, 16]] as const)('city %i, a hole of %f m', { timeout: 240_000 }, (seed, r) => {
   test('a whole visit: they land where nothing stands, look around and leave nothing behind', () => {
-    const { game, said, step } = run(seed, r);
+    const { game, said, step, come } = run(seed, r);
     const { ufo, world } = game;
-    expect(ufo.begin(game.hole), 'there is room').toBe(true);
+    expect(come(), 'there is room').toBe(true);
     const { x, z } = ufo;
     expect(Math.hypot(x - game.hole.x, z - game.hole.z)).toBeGreaterThan(game.hole.r + ufo.r);
     expect(world.cutter.onRoad(x, z, ufo.r * 0.7)).toBe(false);
@@ -137,7 +148,8 @@ describe.each([[7, 0.85], [11, 1.5], [21, 6], [3, 16]] as const)('city %i, a hol
         if (o.state !== State.Driven) bad.add('somebody is gone and still on the list');
         if (Math.hypot(o.x - x, o.z - z) < ufo.r) continue;
         if (world.cutter.onRoad(o.x, o.z)) bad.add('on the road');
-        if (world.solids.hit(o.x, o.z, 0.05)) bad.add('in a wall');
+        const wall = world.solids.hit(o.x, o.z, 0.05);
+        if (wall) bad.add(`in a wall: ${wall.o.arch.key}`);
         if (world.land.ground(o.x, o.z) < world.land.tide(o.x, o.z)) bad.add('in the water');
       }
     });
@@ -152,9 +164,9 @@ describe.each([[7, 0.85], [11, 1.5], [21, 6], [3, 16]] as const)('city %i, a hol
   });
 
   test('the hole can have the craft once it stands', () => {
-    const { game, said, step } = run(seed, r);
+    const { game, said, step, come } = run(seed, r);
     const { ufo } = game;
-    expect(ufo.begin(game.hole)).toBe(true);
+    expect(come()).toBe(true);
     const { x, z } = ufo;
     step(COME + LIFT + 10);
     expect(ufo.phase).toBe('stay');
@@ -241,16 +253,20 @@ test('when the hole comes while they are out they hurry back, and leave earlier'
 
 test('nobody sees them appear or vanish', { timeout: 240_000 }, () => {
   for (const [seed, r] of [[7, 0.85], [21, 6], [3, 16]] as const) {
-    const { game, step } = run(seed, r);
+    const { game, step, come } = run(seed, r);
     const { ufo, world } = game;
     const { lens } = world;
-    const look = (): void => lens.follow(game.hole, DT, 9 / 16);
+    // A phone held upright. The camera steps back as in the game.
+    const look = (): void => {
+      lens.event = game.spectacle;
+      lens.follow(game.hole, DT, 9 / 16);
+    };
     step(3, undefined, look);
     const seen = (o: Obj): boolean => {
       const y = world.land.ground(o.x, o.z) + o.y;
       return lens.seesBox(o.x, o.z, o.x, o.z, y, y + o.arch.h * o.sy, ufo.r);
     };
-    expect(ufo.begin(game.hole)).toBe(true);
+    expect(come(look)).toBe(true);
     expect(seen(ufo.craft!), 'at first').toBe(false);
     let last = true;
     let once = false;
@@ -260,7 +276,7 @@ test('nobody sees them appear or vanish', { timeout: 240_000 }, () => {
       last = seen(ufo.craft);
       once ||= last;
     });
-    expect(once, 'in between it is in the picture').toBe(true);
+    expect(once, `in between it is in the picture, city ${seed}`).toBe(true);
     expect(last, 'at the end').toBe(false);
     expect(ufo.on).toBe(false);
   }

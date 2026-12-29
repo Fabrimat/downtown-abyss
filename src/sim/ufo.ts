@@ -53,6 +53,8 @@ const THRUST = 9;
 /** How large it is for the hole that sees it: so much of what the hole can swallow. */
 const SHARE = 0.75;
 const LARGEST = 3.5;
+/** When there is no room for one of that size they come in a smaller one. */
+const SMALLER = [1, 0.7, 0.5] as const;
 /** Half its width at scale 1, and the height of its floor. */
 const HALF = ARCH.ufo.w / 2;
 export const FLOOR = 1.2;
@@ -162,9 +164,16 @@ export class Ufo {
   /** They come now. False when there is no place for them here. */
   begin(h: Target): boolean {
     if (this.on) return false;
-    this.size = clamp((h.r * SHARE) / ARCH.ufo.need, 1, LARGEST);
-    this.r = HALF * this.size;
-    const at = this.spot(h);
+    const full = clamp((h.r * SHARE) / ARCH.ufo.need, 1, LARGEST);
+    let at: [number, number] | null = null;
+    let last = 0;
+    for (const share of SMALLER) {
+      const size = Math.max(1, full * share);
+      if (at || size === last) break;
+      this.size = last = size;
+      this.r = HALF * size;
+      at = this.spot(h);
+    }
     if (!at) return false;
     this.due = -1;
     [this.x, this.z] = [this.hx, this.hz] = at;
@@ -575,11 +584,12 @@ export class Ufo {
     return null;
   }
 
-  /** Level ground in the picture where nothing stands, nobody drives and no tower is close. */
+  /** Level ground where nothing stands, nobody drives and no tower is close. In the picture, if there is any. */
   private spot(h: Target): [number, number] | null {
-    const { land, solids, cutter } = this.world;
+    const { land, solids, cutter, lens } = this.world;
     const { r, size: s } = this;
     const first = this.rng.range(0, 6.283);
+    let aside: [number, number] | null = null;
     for (let n = 0; n < 70; n++) {
       const a = first + n * GOLD;
       const d = h.r * 1.5 + r + 7 + (n / 70) * (h.r * 2 + 24);
@@ -592,10 +602,13 @@ export class Ufo {
         const g = land.ground(px, pz);
         level = Math.abs(g - y) < 0.25 * s && g > land.tide(px, pz) + 0.1 && !cutter.onRoad(px, pz, 2.5) && cutter.onPath(px, pz) <= 0;
       }
-      if (!level || cutter.lines(x, z).some((l) => away(l.pts, x, z) < l.half + r + 2.5)) continue;
-      if (this.clear(x, z, r, 0.6) && this.clear(x, z, r + 7, 38) && !this.worked(x, z)) return [x, z];
+      const shown = !lens.open || lens.seesBox(x, z, x, z, y, y + ARCH.ufo.h * s);
+      if (!level || (aside && !shown) || cutter.lines(x, z).some((l) => away(l.pts, x, z) < l.half + r + 2.5)) continue;
+      if (!this.clear(x, z, r, 0.6) || !this.clear(x, z, r + 7, 38) || this.worked(x, z)) continue;
+      if (shown) return [x, z];
+      aside = [x, z];
     }
-    return null;
+    return aside;
   }
 }
 

@@ -268,7 +268,7 @@ Pictures of people: `npx playwright test --project=shots people.spec.ts folk.spe
 | In how many runs somebody is on the way, and when they arrive | `CHANCE`, `ARRIVAL` in `sim/ufo.ts` | 30 %, between minute 4 and minute 12. Runs that end before see nobody |
 | What has to be over before they come | the call of `ufo.update` in `game.ts` | everything the Department does, a dam, a wheel or a rocket on the move, a shopping centre that is about to fall, an empty hole. After `WAITS`, 90 s, they give up |
 | How long each part takes | `COME`, `LIFT`, `SHIFT`, `DOWN`, `STAY`, `BOARD` in `sim/ufo.ts` | 9, 8, 3, 3, 18 and up to 12 s. A relaxed run has `PATIENT`, 12 s, more to look at them |
-| How large the craft is | `SHARE`, `LARGEST` in `sim/ufo.ts` | 0.75 of what the hole can swallow, 7 to 24 m across. The crew grows along |
+| How large the craft is | `SHARE`, `LARGEST`, `SMALLER` in `sim/ufo.ts` | 0.75 of what the hole can swallow, 7 to 24 m across. The crew grows along. Without room for one of that size it is one of 70 or 50 % |
 | When the hole can eat it | `LOW` in `sim/ufo.ts` | on the ground and just above it |
 | What the beam lifts, and what the crew measures | `LIFTS`, `MEASURED` in `sim/ufo.ts` | animals and street furniture that stand alone |
 
