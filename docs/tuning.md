@@ -148,7 +148,7 @@ From 4, also during Operation Cork: one crossing near the hole and the streets t
 | What | Constant in `quiet.ts` | Now |
 | --- | --- | --- |
 | It stays, and the break until the next one | `LAST`, `REST` | 40 s, 60 s |
-| What the file notices of a meal in there | `HUSH` | half |
+| What the file notices of a meal in there | `HUSH` | half, and no less when nobody saw it either |
 | Metres beside the street that belong to it | `BESIDE` | 16 |
 | Streets that are closed at most, and how long they may be | `GATES`, `SHORT`, `LONG` | 5, 22 to 130 m |
 
@@ -162,7 +162,7 @@ From 4, in the country, on the cable of a crawler that is there.
 | In the circle until it has the hole, and out of it until it has lost it | `NOTICE`, `FORGET` | 1.8 s, 1.4 s |
 | Radius of the circle | `wide()` | 4 m and 1.6 times the radius of the hole |
 | Trees that hide the hole, their height, and metres from its edge | `TREES`, `TALL`, `SHADE` | 2, 4 m, 2.5 m |
-| While it sees the hole | `field.ts`: `HELP`, `told`; `live()` in `game.ts` | the crawler is ready 1.5 times as fast and aims further ahead, the file does not get thinner |
+| While it sees the hole | `field.ts`: `HELP`, `told`; `live()` in `game.ts` | the crawler is ready 1.5 times as fast and aims further ahead, the file does not get thinner, the eye on the folder is open, and every bite counts in full |
 | Until the next one | `REST` | 60 s |
 
 ### Away from the roads

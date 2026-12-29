@@ -76,6 +76,7 @@ export const en = {
     patrol: 'A patrol sees you',
     mixer: 'A cement mixer has you in reach',
     crawler: 'A survey crawler takes aim at you',
+    balloon: 'A lookout balloon sees you',
     tender: 'A harbour tender takes aim at you',
     helicopter: 'A helicopter sees you',
   },

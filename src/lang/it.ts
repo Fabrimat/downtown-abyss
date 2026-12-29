@@ -68,6 +68,7 @@ export const it: Words = {
     patrol: 'Una pattuglia ti vede',
     mixer: 'Una betoniera ti ha a tiro',
     crawler: 'Il cingolato del catasto ti prende di mira',
+    balloon: 'Il pallone di vedetta ti vede',
     tender: 'La pilotina del porto ti prende di mira',
     helicopter: 'Un elicottero ti vede',
   },

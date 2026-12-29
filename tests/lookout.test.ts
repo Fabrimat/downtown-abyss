@@ -5,6 +5,7 @@ import { Game, NO_HOOKS } from '../src/sim/game';
 import { ZOOM } from '../src/sim/lens';
 import { HOME, Lookout, NOTICE, type LookoutEvent } from '../src/sim/lookout';
 import { speedFor } from '../src/sim/rules';
+import { watchers } from '../src/sim/watch';
 import { State } from '../src/sim/world';
 import { herds, massFor } from './places';
 
@@ -75,6 +76,7 @@ describe('the balloon', () => {
     const at = (e: LookoutEvent): number => t.said.find((s) => s.e === e)!.t;
     expect(at('seen') - at('up')).toBeGreaterThan(NOTICE + 2);
     expect(t.game.field.told).toBe(true);
+    expect(watchers(t.game).map((w) => w.who), 'the eye on the folder is open').toContain('balloon');
     t.attention = null;
     t.game.attention = 4.5;
     for (let k = 0; k < 30 && t.game.lookout.sees; k++) t.step();

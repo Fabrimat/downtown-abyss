@@ -969,7 +969,7 @@ export class Game {
     this.inspection.update(dt, this.hole, this.attention, quiet, busy || this.struck, env);
     this.quiet.update(dt, this.hole, this.attention, this.crews.air.truce > 0, this.range);
     if (this.witnesses.update(dt, this)) this.noticed = watchers(this).length > 0;
-    this.known += dt * (this.noticed || this.lookout.sees ? CLOCK.seen : CLOCK.unseen);
+    this.known += dt * (this.noticed ? CLOCK.seen : CLOCK.unseen);
     this.reservoir.update(dt, this.hole);
     this.funfair.update(dt, this.hole);
     this.launch.update(dt, this.hole);
@@ -1296,7 +1296,7 @@ export class Game {
       this.biggestNeed = o.need;
       this.biggest = a.key;
     }
-    const unseen = !loud(a, o.need) && !this.lookout.sees && !this.reported(o);
+    const unseen = !loud(a, o.need) && !this.reported(o);
     // A street that is closed for inspection and nobody there who would tell are the same half, not a quarter.
     const part = Math.min(unseen ? UNSEEN : 1, this.quiet.holds(o.x, o.z) ? HUSH : 1);
     this.attention = Math.min(5, this.attention + attentionGain(a.cat, o.need, h.r) * this.traits.notice * part);
