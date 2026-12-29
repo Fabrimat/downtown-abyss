@@ -11,12 +11,11 @@ import { ALL_STAMPS, countStamps } from '../permits';
 import { CITIES, WORLD, elsewhere, type Save, type Settings } from '../save';
 import { dayAt } from '../sim/game';
 import { MUTATIONS } from '../sim/mutations';
-import { FINDS } from '../sim/plan/finds';
 import { radiusForMass } from '../sim/rules';
 import { SEASONS, nextSeason } from '../sim/seasons';
 import { el, icon, type Child } from './dom';
 import { homeHint, newsSlip } from './home';
-import { DISTRICT_PATH, ICON, SEASON_ICON, svg } from './icons';
+import { ICON, SEASON_ICON } from './icons';
 import { lettering } from './lettering';
 import { bar, button, signButton, stampCards } from './parts';
 import { PERMIT_ICON } from './permit-icons';
@@ -27,7 +26,7 @@ export interface Seat {
   y: number;
 }
 
-export type Drawer = 'permits' | 'mutations' | 'looks' | 'records' | 'finds' | 'museum' | 'settings';
+export type Drawer = 'permits' | 'mutations' | 'looks' | 'records' | 'museum' | 'settings';
 
 export interface Host {
   readonly save: Save;
@@ -258,7 +257,6 @@ function files(h: Host): HTMLElement {
     dossier(h, 'mutations', ICON.cards, ...part(MUTATIONS.filter((m) => worn.has(m.id)).length, MUTATIONS.length)),
     dossier(h, 'looks', ICON.looks, ...part(LOOKS.filter((l) => l.unlocked(save)).length, LOOKS.length)),
     dossier(h, 'records', ICON.records, save.totals.runs > 0 ? t('title.runs', { n: save.totals.runs }) : ''),
-    dossier(h, 'finds', svg(`<path d="${DISTRICT_PATH.funfair}"/>`), ...part(FINDS.filter((k) => save.feats.areas.includes(k)).length, FINDS.length)),
     dossier(h, 'museum', ICON.museum, ...part(found(h.museum), COUNTED.length)),
     dossier(h, 'settings', ICON.settings),
   );

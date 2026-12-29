@@ -56,9 +56,9 @@ function trouble(): string[] {
   return out;
 }
 
-const PAGES = ['permits', 'mutations', 'looks', 'records', 'finds', 'museum', 'settings'];
+const PAGES = ['permits', 'mutations', 'looks', 'records', 'museum', 'settings'];
 /** Every picture at the size of a computer takes long without a graphics card, so its pages are shared out. */
-const partsOf = (screen: string): string[][] => (screen === 'pc' ? [PAGES.slice(0, 3), ['records', 'finds', 'settings'], ['museum']] : [PAGES]);
+const partsOf = (screen: string): string[][] => (screen === 'pc' ? [PAGES.slice(0, 3), ['records', 'settings'], ['museum']] : [PAGES]);
 /** Not scrollIntoViewIfNeeded: that waits for pictures every time. */
 const scrollTo = (row: Locator): Promise<void> => row.evaluate((e) => e.scrollIntoView({ block: 'center' }));
 
@@ -101,6 +101,13 @@ for (const screen of pick('SCREEN', Object.keys(SCREENS))) {
             await expect(last).toHaveAttribute('aria-pressed', 'true');
             await expect(page.locator('.more strong')).toHaveText((await last.locator('b').textContent())!);
             await look(`${where}-end`);
+          }
+          if (where === 'records') {
+            await page.getByRole('button', { name: lang === 'it' ? 'Attrazioni' : t('page.finds') }).click();
+            await expect(page.locator('.finds-page')).toBeVisible();
+            await look('finds');
+            await page.locator('header .back').click();
+            await expect(page.locator('.records-page')).toBeVisible();
           }
           if (where === 'settings') {
             // Every choice is a row of buttons, and every one of them can be tapped.

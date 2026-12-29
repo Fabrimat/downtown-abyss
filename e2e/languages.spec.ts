@@ -162,7 +162,7 @@ for (const [width, height] of [[320, 568], [390, 844], [844, 390]] as const) {
       const links = page.locator('.title .files .dossier');
       await expect(links).toHaveCount(6);
       await look('title');
-      for (const [k, where] of ['permits', 'mutations', 'looks', 'records', 'finds'].entries()) {
+      for (const [k, where] of ['permits', 'mutations', 'looks', 'records'].entries()) {
         await links.nth(k).tap();
         await look(where);
         await back.tap();

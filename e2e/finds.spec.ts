@@ -54,6 +54,7 @@ for (const [name, size, areas, big] of [
     await page.goto(`./?debug&nosw&fixed&seed=${SEED}&lang=${name === 'some' ? 'it' : 'en'}`);
     await page.waitForFunction(() => 'abyss' in window);
     const link = page.getByRole('button', { name: name === 'some' ? 'Attrazioni' : t('page.finds') });
+    await page.locator('.files .dossier', { hasText: name === 'some' ? 'Record' : t('page.records') }).click();
     await link.scrollIntoViewIfNeeded();
     await page.screenshot({ path: `shots/finds-menu-${name}.png` });
     await link.click();

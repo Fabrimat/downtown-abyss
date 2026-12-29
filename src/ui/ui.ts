@@ -15,6 +15,7 @@ import { actOf, isOwn } from '../keys';
 import { heading } from '../sim/atlas';
 import { CABLE, CABLE_BIG } from '../sim/airlift';
 import type { Ending, Game } from '../sim/game';
+import { FINDS } from '../sim/plan/finds';
 import { ZOOM } from '../sim/lens';
 import type { Mutation } from '../sim/mutations';
 import { el, icon, marked, onPress, type Child } from './dom';
@@ -1004,7 +1005,6 @@ export class Ui {
         if (which === 'permits') this.permits(back);
         else if (which === 'settings') this.settings(back);
         else if (which === 'mutations') this.collection(from);
-        else if (which === 'finds') this.places();
         else if (which === 'looks') this.looks();
         else if (which === 'museum') this.museum(back);
         else this.records();
@@ -1081,7 +1081,7 @@ export class Ui {
 
   private places(): void {
     this.page = () => this.places();
-    this.openFile('finds', () => this.title(), findPage(this.save));
+    this.openFile('finds', () => this.records(), findPage(this.save));
   }
 
   private museum(back: () => void): void {
@@ -1091,7 +1091,11 @@ export class Ui {
 
   private records(): void {
     this.page = () => this.records();
-    this.openFile('records', () => this.title(), { body: recordPage(this.save) });
+    const sights = this.button(t('settings.progress_open'), 'link', () => this.places());
+    sights.setAttribute('aria-label', t('page.finds'));
+    const seen = FINDS.filter((k) => this.save.feats.areas.includes(k)).length;
+    const line = el('div', 'line', el('div', '', el('b', '', t('page.finds')), el('small', '', t('permits.of', { n: seen, all: FINDS.length }))), sights);
+    this.openFile('records', () => this.title(), { body: [line, ...recordPage(this.save)] });
   }
 
   /** Moving all progress to another device or address, and throwing it away. */

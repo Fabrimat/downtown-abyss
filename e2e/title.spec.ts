@@ -47,7 +47,7 @@ const SAVE = {
   totals: { runs: 41, time: 30_000, meals: 9000, bestRadius: 21, bestDay: 6 },
   feats: { mutations: ['legs', 'dish', 'lungs'] },
   // What these sums have earned, or there would be news about it.
-  permits: { size: 4, days: 2, hours: 2, score: 2, meal: 3 },
+  permits: { size: 4, giant: 1, days: 2, hours: 2, score: 2, meal: 3 },
 };
 
 /** Runs in the page. What is in the way, or cannot be reached. */

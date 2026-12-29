@@ -47,7 +47,7 @@ async function open(page: Page, query = '', settings: object = {}, museum: objec
   await page.goto(`./?debug&nosw&fixed=low&seed=7${query}`);
   // A run that plays by itself also begins by itself.
   if (query.includes('&auto')) await expect(page.locator('.hud')).toBeVisible({ timeout: 60_000 });
-  else await expect(page.locator('.title .dossier')).toHaveCount(7, { timeout: 60_000 });
+  else await expect(page.locator('.title .dossier')).toHaveCount(6, { timeout: 60_000 });
   return errors;
 }
 
@@ -172,7 +172,7 @@ if (shots)
           const page = await context.newPage();
           await open(page, `&lang=${lang}`, { theme, text });
           await page.screenshot({ path: `shots/museum-${screen}-${lang}-${theme}-title.png` });
-          await page.locator('.title .dossier').nth(5).click();
+          await page.locator('.title .dossier').nth(4).click();
           for (const room of pick('ROOM', ROOMS)) {
             await page.getByRole('tab').nth(ROOMS.indexOf(room as Room)).click();
             await drawn(page);
