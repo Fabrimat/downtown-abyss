@@ -6,7 +6,7 @@
 import type { PieceKey } from '../museum';
 
 /**
- * A model faces +z, and as it is that side looks at the viewer, a little to the left. `side` is for
+ * A model faces +z, and as it is that side looks at the viewer, a little to the left unless it lies flat. `side` is for
  * whatever is hard to know from its front alone: the long side, with the front to the right of it.
  * `back` and `other` are for models whose telling side is behind, or opposite to `side`.
  */
