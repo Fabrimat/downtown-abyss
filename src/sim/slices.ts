@@ -14,24 +14,32 @@ export interface Slice extends Archetype {
   /** Where it begins and ends, in metres of the model. */
   readonly from: number;
   readonly to: number;
+  /** How much of the whole thing it is. */
+  readonly part: number;
 }
 
-/** In how many pieces, along the longer side. */
-const PIECES: Readonly<Partial<Record<ArchKey, number>>> = {
-  platform: 6,
+/** Along the longer side: in how many pieces of the same length, or where it is cut, in metres of the model. */
+const PIECES: Readonly<Partial<Record<ArchKey, number | readonly number[]>>> = {
+  // Between the benches, in front of the roof, and once through the roof between two posts.
+  platform: [-10, -4.2, -0.2, 3.9, 11],
 };
 
 /** Smaller than this share of the hole, a thing goes down whole: nobody would see its pieces. */
 export const COARSE = 0.25;
 
 /** All pieces, numbered on from the kinds. */
-export const SLICES: readonly Slice[] = (Object.entries(PIECES) as [ArchKey, number][])
-  .flatMap(([key, n]) => {
+export const SLICES: readonly Slice[] = (Object.entries(PIECES) as [ArchKey, number | readonly number[]][])
+  .flatMap(([key, how]) => {
     const of = ARCH[key];
     const axis = of.w > of.d ? 'x' : 'z';
     const all = axis === 'x' ? of.w : of.d;
-    const long = all / n;
-    return Array.from({ length: n }, (_, k) => ({ ...of, of, axis, from: k * long - all / 2, to: (k + 1) * long - all / 2, ...(axis === 'x' ? { w: long } : { d: long }) }) as const);
+    const cuts = typeof how === 'number' ? Array.from({ length: how - 1 }, (_, k) => ((k + 1) / how - 0.5) * all) : how;
+    const ends = [-all / 2, ...cuts, all / 2];
+    return ends.slice(1).map((to, k) => {
+      const from = ends[k]!;
+      const long = to - from;
+      return { ...of, of, axis, from, to, part: long / all, ...(axis === 'x' ? { w: long } : { d: long }) } as const;
+    });
   })
   .map((s, k) => ({ ...s, id: ARCHETYPES.length + k }));
 
