@@ -1698,8 +1698,9 @@ export class View {
         if (i < 0) break;
         fx.set(i, c.obj.x, c.obj.z, 6, 6, 0, 1, DECAL.pulse, 0, 0.3, 0.6, 1, this.reducedMotion ? 0.4 : (game.time % 0.45) / 0.45);
       }
-      this.sweep(game);
     }
+    // By day as well, or the beams of the last night would stay in the air of a new run.
+    this.sweep(game);
     const lid = game.crews.lid;
     const load = this.corkMesh.visible ? this.corkMesh : this.lidMesh;
     if (load.visible) this.under(lid.hx, lid.hz, load.scale.x, lid.hy);
