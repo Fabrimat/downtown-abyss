@@ -15,6 +15,7 @@ import { CRUMB, Game } from '../src/sim/game';
 import { Lens, ZOOM } from '../src/sim/lens';
 import { CH } from '../src/sim/terrain';
 import type { Chunk, Obj, Stage } from '../src/sim/world';
+import { WIRE } from '../src/sim/wires';
 import { herds, hillTown, massFor, mountain, shore, waters } from './places';
 
 const SECONDS = Number(process.env['SECONDS'] ?? 45);
@@ -128,7 +129,7 @@ describe.each(PLACES)('city %i at %s',(seed, _place, atX, atZ) => {
   for (const [size, r, screen, aspect, zoom, dress] of [...cases, ...dressed]) {
     test(`${size}, ${screen}`, { timeout: 300_000 }, () => {
       const added = new Set<Obj>();
-      const removed: { o: Obj; kind: string; cat: string; need: number; x: number; y: number; z: number; reach: number; h: number }[] = [];
+      const removed: { o: Obj; kind: string; cat: string; need: number; x: number; y: number; z: number; reach: number; h: number; whole: unknown; share: number }[] = [];
       const last = new Map<Obj, { x: number; z: number; tick: number }>();
       const moved = new Set<Obj>();
       let step = 0;
@@ -145,7 +146,7 @@ describe.each(PLACES)('city %i at %s',(seed, _place, atX, atZ) => {
         removed: (o) => {
           // Never seen by anybody: added and removed in the same step.
           if (added.delete(o)) return;
-          removed.push({ o, kind: o.arch.key, cat: o.arch.cat, need: o.need, x: o.x, y: o.y, z: o.z, reach: o.reach, h: o.arch.h * o.sy });
+          removed.push({ o, kind: o.arch.key, cat: o.arch.cat, need: o.need, x: o.x, y: o.y, z: o.z, reach: o.reach, h: o.arch.h * o.sy, whole: o.whole, share: o.share });
         },
       };
       const game = new Game({ seed, stage, x: atX, z: atZ, mass: massFor(r), mode: 'sated' });
@@ -235,7 +236,9 @@ describe.each(PLACES)('city %i at %s',(seed, _place, atX, atZ) => {
         // A wire that has come down lies there from now on: another shape of the same thing, but only once it is down.
         for (const o of added) {
           if (!WIRES.has(o.arch.key)) continue;
-          const k = removed.findIndex((q) => WIRES.has(q.kind) && Math.hypot(q.x - o.x, q.z - o.z) < o.reach && (o.arch.key === 'wirehang' || q.y < -4));
+          // The end of a torn one is the same piece of the same wire. It is short, and has swung down around its mast.
+          const same = o.whole ? removed.findIndex((q) => WIRES.has(q.kind) && q.whole === o.whole && q.share === o.share && Math.hypot(q.x - o.x, q.z - o.z) < o.reach + WIRE) : -1;
+          const k = same >= 0 ? same : removed.findIndex((q) => WIRES.has(q.kind) && Math.hypot(q.x - o.x, q.z - o.z) < o.reach && (o.arch.key === 'wirehang' || q.y < -4));
           if (k < 0) continue;
           added.delete(o);
           removed.splice(k, 1);
