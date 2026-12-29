@@ -29,7 +29,7 @@ test('every yard has its places, and nothing but what is parked there stands in 
     if (yard.needs.length > 0) expect(yard.stands.length, nameOf(g)).toBeGreaterThan(1);
     else if (kind !== 'coach') {
       expect(yard.stands.length, nameOf(g)).toBeGreaterThanOrEqual(6);
-      expect(yard.stands.length, nameOf(g)).toBeLessThanOrEqual(16);
+      expect(yard.stands.length, nameOf(g)).toBeLessThanOrEqual(11);
       expect(yard.hw * yard.hd * 4, nameOf(g)).toBeLessThan(g.block.area / 3);
     }
     for (const n of [...yard.needs, ...yard.stands.flatMap((s) => s.need ?? [])]) expect(items.some((it) => it.arch.key === n.key && it.x === n.x && it.z === n.z), `${n.key}, ${nameOf(g)}`).toBe(true);

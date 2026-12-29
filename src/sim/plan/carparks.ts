@@ -1,10 +1,11 @@
 /**
- * Small car parks between the houses, beside squares and at parks: 6 to 16 spaces, one way in from the road, a sign
+ * Small car parks between the houses, beside squares and at parks: 6 to 11 spaces, one way in from the road, a sign
  * with a P, and some trees or a lamp. They take a corner of a block and never all of it. Next to a few of the squares
  * and beaches there is a bay for a coach as well, along the road, with a way in and a way out of its own.
  */
 import { Rng, hash } from '../../core/rng';
 import type { ArchKey } from '../archetypes';
+import { ranks, type Crowd } from './crowds';
 import type { Area } from './face';
 import type { Lot } from './fill';
 import { SURFACE, type Surface } from './ground';
@@ -18,6 +19,8 @@ const WHITE = 0xffffff;
 interface Look {
   /** Part of the blocks with one, where houses stand. */
   share: number;
+  /** Who parks there. */
+  when: Crowd;
   surface: Surface;
   colour: number;
   paint: number;
@@ -29,20 +32,22 @@ const COBBLES = { surface: SURFACE.cobble, colour: 0xa99a84, paint: 0xf1e9d6 } a
 
 /** Where they are, and what they are made of. */
 const LOOKS: Readonly<Partial<Record<Area, Look>>> = {
-  oldtown: { share: 0.2, ...COBBLES },
-  food: { share: 0.35, ...COBBLES },
-  downtown: { share: 0.4, ...ASPHALT },
-  suburbs: { share: 0.35, ...ASPHALT },
-  industrial: { share: 0.45, ...ASPHALT },
-  village: { share: 0.4, ...GRAVEL },
-  park: { share: 0.9, ...GRAVEL },
-  beach: { share: 0.9, surface: SURFACE.loose, colour: 0xcdb98c, paint: 0xf6f0de },
+  oldtown: { share: 0.1, when: 'dine', ...COBBLES },
+  food: { share: 0.35, when: 'dine', ...COBBLES },
+  downtown: { share: 0.2, when: 'work', ...ASPHALT },
+  suburbs: { share: 0.12, when: 'home', ...ASPHALT },
+  industrial: { share: 0.25, when: 'work', ...ASPHALT },
+  village: { share: 0.18, when: 'home', ...GRAVEL },
+  park: { share: 0.55, when: 'leisure', ...GRAVEL },
+  beach: { share: 0.6, when: 'leisure', surface: SURFACE.loose, colour: 0xcdb98c, paint: 0xf6f0de },
 };
 
 /** Part of the squares with a car park: there no house has to make room for it. */
-const SQUARES = 0.8;
+const SQUARES = 0.6;
 /** Part of the squares of the old town and of the beaches that try to have a bay for a coach. Few of them have a road that is long and straight enough: it is about one in twenty in the end. */
 const COACHES = 0.25;
+/** Part of the car parks with two rows, where many people come together. */
+const DEEP: Readonly<Partial<Record<Area, number>>> = { downtown: 0.3, industrial: 0.3, food: 0.45, beach: 0.3 };
 /** Width of a space, and metres of ground beside the last one of a row. */
 const BAY = 2.9;
 const EDGE = 1.5;
@@ -61,11 +66,11 @@ export function carpark(l: Lot, square = false): void {
   if (!look || l.block.use) return;
   const { id } = l.block;
   const rng = new Rng(hash(l.seed, id % 4294967296, Math.floor(id / 4294967296), 790));
-  const [luck, coach, large] = [rng.next(), rng.next(), rng.chance(0.45)];
+  const [luck, coach, large] = [rng.next(), rng.next(), rng.next() < (DEEP[l.area] ?? 0)];
   if (((square && l.area === 'oldtown') || l.area === 'beach') && coach < COACHES) bay(l, look);
   if (luck >= (square ? SQUARES : look.share)) return;
   if (large && deep(l, look, rng)) return;
-  const n = 6 + rng.int(3);
+  const n = 6 + rng.int(2);
   for (let k = n; k >= 6; k--) if (single(l, look, rng, k)) return;
 }
 
@@ -102,21 +107,22 @@ function begin(p: Plot, look: Look): void {
 /** Painted spaces from `a0` on, `b` metres in. Whoever drives in looks along `into`. */
 function row(p: Plot, look: Look, rng: Rng, a0: number, n: number, b: number, into: 1 | -1): void {
   for (let k = 0; k <= n; k++) p.pad(a0 + k * BAY - 0.07, a0 + k * BAY + 0.07, b - 2.3, b + 2.3, look.surface, look.paint, 2);
+  const rank = ranks(rng, n);
   for (let k = 0; k < n; k++) {
     const a = a0 + (k + 0.5) * BAY;
-    const there = rng.chance(0.4) && p.put(rng.chance(0.5) ? 'car' : 'sedan', a, b, 0, rng.chance(0.5) ? 1 : -1, rng.pick(CARS), 0.05);
-    p.stand('space', a, b, 0, into, 4.8, 2, !!there);
+    const there = p.car(look.when, rank[k]!, rng.chance(0.5) ? 'car' : 'sedan', a, b, rng.chance(0.5) ? 1 : -1, rng.pick(CARS));
+    p.stand('space', a, b, 0, into, 4.8, 2, there);
   }
 }
 
 /** The sign at the way in, and what stands in the corners. */
 function finish(p: Plot, rng: Rng): void {
   const a = p.wide / 2 - 0.6;
-  p.put('parksign', WIDE / 2 + 2, 0.3, 0, -1, WHITE, 0.02);
+  p.put('parksign', WIDE / 2 + 2, 0.3, 0, -1, WHITE, 1, 0.02);
   const plant: ArchKey = p.lot.area === 'downtown' ? 'planter' : 'tree';
-  p.put(plant, -a, p.deep - 0.8, 0, -1, rng.pick(LEAVES), 0.02);
+  p.put(plant, -a, p.deep - 0.8, 0, -1, rng.pick(LEAVES), 1, 0.02);
   const lamp = rng.chance(0.5);
-  p.put(lamp ? 'lamp' : plant, a, p.deep - 0.8, 0, -1, lamp ? WHITE : rng.pick(LEAVES), 0.02);
+  p.put(lamp ? 'lamp' : plant, a, p.deep - 0.8, 0, -1, lamp ? WHITE : rng.pick(LEAVES), 1, 0.02);
   p.close();
 }
 
@@ -135,6 +141,6 @@ function bay(l: Lot, look: Look): void {
   for (const b of [1.25, 4.55]) p.pad(a - 6.5, a + 6.5, b - 0.07, b + 0.07, look.surface, look.paint, 2);
   for (const e of [a - 6.5, a + 6.5]) p.pad(e - 0.07, e + 0.07, 1.25, 4.55, look.surface, look.paint, 2);
   p.stand('coach', a, 2.9, 1, 0, 13, 3.2, false, { into: [-at, 0, -at, 2.9, a, 2.9], out: [a, 2.9, at, 2.9, at, 0] });
-  p.put('parksign', 0, 0.3, 0, -1, WHITE, 0.02);
+  p.put('parksign', 0, 0.3, 0, -1, WHITE, 1, 0.02);
   p.close();
 }
