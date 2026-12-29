@@ -37,6 +37,7 @@ class Zone {
     game.attention = this.attention;
     game.update(DT, 0, 0);
     if (game.choice) game.choose(game.choice[0]!);
+    if (this.phase === 'shut') for (const w of game.people.list) if (w.active && w.mode === 'flee') this.ran.add(w.n);
     this.t += DT;
   }
 
@@ -54,11 +55,14 @@ class Zone {
     return (this.game.quiet as unknown as { lines: { id: number; half: number; pts: Parameters<typeof away>[0] }[] }).lines;
   }
 
-  /** People on foot and cars in there. */
+  /** Who ran away while the zone was up. They get their breath back wherever that is, also in there. */
+  readonly ran = new Set<number>();
+
+  /** People on foot who came in by themselves or did not leave, and cars in there. */
   moving(): { people: number; cars: number } {
     const on = (o: { x: number; z: number }): boolean => this.lines.some((l) => away(l.pts, o.x, o.z) < l.half + 4);
     const { people, traffic } = this.game;
-    return { people: people.list.filter((w) => w.active && this.lines.some((l) => l.id === w.line?.id)).length, cars: traffic.cars.filter((c) => c.active && !c.hunter && !c.duty && on(c.obj)).length };
+    return { people: people.list.filter((w) => w.active && !this.ran.has(w.n) && this.lines.some((l) => l.id === w.line?.id)).length, cars: traffic.cars.filter((c) => c.active && !c.hunter && !c.duty && on(c.obj)).length };
   }
 }
 
@@ -95,6 +99,8 @@ describe('closed for inspection', () => {
       const at = inside ? game.quiet.zone : game.hole;
       game.quiet.holds = () => inside;
       const o = game.world.spawn(ARCH.sedan, at.x, at.z, 0, 1, 1, 1, 0xffffff, State.Loose);
+      // Somebody outside would tell, so only the place makes a difference.
+      (game as unknown as { reported(o: unknown): boolean }).reported = () => true;
       const before = (game.attention = 4);
       (game as unknown as { swallow(o: unknown): void }).swallow(o);
       return game.attention - before;

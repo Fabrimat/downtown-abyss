@@ -1,7 +1,8 @@
 /** Screens and heads-up display, as plain DOM on top of the canvas. */
 import type { Look } from '../looks';
 import { EARLY, LANGS, date, distance, list, metres, number, t, type Key, type Lang, type Plain } from '../lang';
-import type { Kept, State } from '../kept';
+import type { Kept } from '../kept';
+import type { Copy } from '../transfer';
 import type { OfflineState } from '../offline';
 import type { Fullscreen } from '../fullscreen';
 import { countStamps, stampOf, type Grant, type Live } from '../permits';
@@ -22,10 +23,12 @@ import { effectLines } from './effects';
 import { Folder, caseSheet } from './folder';
 import { GuideSlip, type GuideNote, type Pointer } from './guide';
 import { CATEGORY_ICON, ICON } from './icons';
+import { Craving } from './craving';
 import { Signs } from './heard';
 import { lettering } from './lettering';
 import { fullDoor, fullLine, homeSlip } from './full';
 import type { Goal } from './map';
+import { museumPage, type Curator } from './museum';
 import { Figures, bar, choice as pickOne, fill, reserve, signButton } from './parts';
 import { Passing } from './passing';
 import { DOOR, known, tools, turn } from '../tools';
@@ -35,7 +38,7 @@ import { copies, messageSlip, pauseSlip, questionSlip, reportSlip } from './slip
 import { clockText, offlineText, type Sounds } from './texts';
 import { titlePage, type Seat } from './title';
 
-export interface Actions {
+export interface Actions extends Curator {
   start(): void;
   /** The run that was left, if there is one, and going on with it. */
   left(): Kept | null;
@@ -46,6 +49,8 @@ export interface Actions {
   resume(): void;
   quit(): void;
   gulp(): void;
+  /** Somebody has the hole in sight, after a while without. */
+  seen(): void;
   map(): void;
   /** Opens the case file and stops the run. */
   department(): void;
@@ -90,8 +95,8 @@ export interface Actions {
   copyOut(): string;
   fileOut(): void;
   /** Null if the text is not such a copy. */
-  read(text: string): State | null;
-  bringIn(by: State): void;
+  read(text: string): Copy | null;
+  bringIn(by: Copy): void;
   wipe(): void;
   /** Explains everything once more from the next run on. */
   relearn?(): void;
@@ -120,8 +125,8 @@ export interface OverInfo {
   aboard: number;
   downs: number;
   corks: number;
-  /** Operation Cork ended it. */
-  corked: boolean;
+  /** Operation Cork ended it, or the crew with the spades. */
+  end: 'corked' | 'filled' | null;
   mode: ModeId;
   city: string;
   epitaph: Key & Plain;
@@ -235,6 +240,7 @@ export class Ui {
   private readonly banner = el('div', 'banner');
   private readonly live = el('div', 'sr-only');
   private readonly signs = new Signs();
+  private readonly craving = new Craving(() => [...this.hud.querySelectorAll('.tally, .plan, .notices > *, .file, .today, .diet.on, .hands > *, .round.pause')]);
   private readonly guideSlip = new GuideSlip((at) => this.part(at), this.live);
   private readonly pops: { el: HTMLElement; busy: number }[] = [];
   private popAt = 0;
@@ -276,6 +282,7 @@ export class Ui {
     onPress(pause, () => this.actions.pause());
 
     this.gulpButton = el('button', 'round gulp', icon(ICON.gulp), this.say(el('span', 'gulp-label'), 'hud.gulp'), this.spare);
+    this.labels.push(() => this.gulpButton.style.setProperty('--letters', String(t('hud.gulp').length)));
     this.spare.hidden = this.today.hidden = true;
     this.gulpButton.type = 'button';
     this.gulpButton.tabIndex = -1;
@@ -332,6 +339,8 @@ export class Ui {
       el('div', 'tape'),
       this.heave,
       this.arrow,
+      this.folder.eye.ring,
+      this.craving.el,
       this.signs.el,
       this.flag,
       el(
@@ -419,6 +428,11 @@ export class Ui {
     document.documentElement.classList.toggle('left-hand', this.save.settings.leftHand);
   }
 
+  /** Whether a page that makes pictures of its own lies over all of the city. */
+  get hides(): boolean {
+    return this.screen.classList.contains('museum-page');
+  }
+
   /** What lies over the city. */
   get layer(): Element {
     return this.screen;
@@ -455,7 +469,7 @@ export class Ui {
     node.style.setProperty(prop, value);
   }
 
-  update(g: Game, stick: { active: boolean; ox: number; oy: number; x: number; y: number }, project: (x: number, z: number, out: { x: number; y: number }) => boolean): void {
+  update(g: Game, stick: { active: boolean; ox: number; oy: number; x: number; y: number }, project: (x: number, z: number, out: { x: number; y: number }, up?: number) => boolean): void {
     const now = performance.now();
     this.score.set(number(g.score));
     this.set(this.size, 'size', metres(g.hole.r));
@@ -498,6 +512,7 @@ export class Ui {
       this.chain.set(chain.timer / chain.span);
     }
     CATEGORIES.forEach((c, i) => this.plates[i]!.classList.toggle('full', chain.has(c)));
+    if (this.folder.eye.update(g, now / 1000, project)) this.actions.seen();
     this.folder.update(g);
     const ready = g.gulpWait <= 0;
     this.gulpButton.classList.toggle('ready', ready);
@@ -516,10 +531,15 @@ export class Ui {
     }
 
     const closing = g.hunger <= 0 && !g.over;
-    if (this.alarm.classList.contains('on') !== closing) {
+    // The same panel counts down a sale, smaller and in a calmer colour.
+    const sale = !closing && !g.over && g.shopping.sale > 0;
+    const shown = closing || sale;
+    if (this.alarm.classList.contains('on') !== shown || (shown && this.alarm.classList.contains('sale') !== sale)) {
       this.passing.change(() => {
-        if (!closing) this.passing.leave(this.alarm);
-        this.alarm.classList.toggle('on', closing);
+        // What leaves keeps its colour.
+        if (!shown) this.passing.leave(this.alarm);
+        this.alarm.classList.toggle('on', shown);
+        this.alarm.classList.toggle('sale', sale);
       });
     }
     const quiet = closing || now < this.bannerUntil;
@@ -549,6 +569,9 @@ export class Ui {
     if (closing) {
       this.set(this.alarmText, 'alarm', t('hud.closing'));
       this.set(this.alarmCount, 'alarmN', String(Math.max(0, Math.ceil(g.closing))));
+    } else if (sale) {
+      this.set(this.alarmText, 'alarm', t('hud.sale'));
+      this.set(this.alarmCount, 'alarmN', String(Math.ceil(g.shopping.sale)));
     }
 
     this.siege(g, project);
@@ -581,6 +604,7 @@ export class Ui {
       }
     }
     this.signs.update(g, this.save.settings.signs, this.stark, this.root.clientWidth, this.root.clientHeight, project);
+    this.craving.update(g, now, this.root.clientWidth, this.root.clientHeight, project);
     this.arrow.classList.toggle('on', pointing);
     this.arrow.classList.toggle('meal', pointing && meal);
     const lost = String(town !== null);
@@ -657,14 +681,14 @@ export class Ui {
 
   private readonly spot = { x: 0, y: 0 };
 
-  /** Floating points over something that was just swallowed. */
-  pop(x: number, y: number, text: string, big: boolean): void {
+  /** Floating points over something that was just swallowed, with a closed eye if nobody will report it. */
+  pop(x: number, y: number, text: string, big: boolean, unseen = false): void {
     const now = performance.now();
     const p = this.pops[this.popAt++ % POPS]!;
     if (!big && (now < p.busy || now - this.lastPop < 170)) return;
     this.lastPop = now;
     p.busy = now + 500;
-    p.el.textContent = text;
+    p.el.replaceChildren(text, ...(unseen ? [icon(ICON.unseen)] : []));
     p.el.className = big ? 'pop big' : 'pop';
     p.el.style.left = `${x}px`;
     p.el.style.top = `${y}px`;
@@ -973,6 +997,7 @@ export class Ui {
         else if (which === 'settings') this.settings(back);
         else if (which === 'mutations') this.collection(from);
         else if (which === 'looks') this.looks();
+        else if (which === 'museum') this.museum(back);
         else this.records();
       },
       title: back,
@@ -1018,7 +1043,7 @@ export class Ui {
   }
 
   /** One of the files: see pages.ts for what is in it. */
-  private openFile(name: 'permits' | 'mutations' | 'looks' | 'records', back: () => void, page: { count?: HTMLElement; body: HTMLElement[] }): void {
+  private openFile(name: 'permits' | 'mutations' | 'looks' | 'records' | 'museum', back: () => void, page: { count?: HTMLElement; body: HTMLElement[] }): void {
     this.open(`sheet binder ${name}-page`, back, this.header(t(`page.${name}`), back, page.count), ...page.body);
   }
 
@@ -1043,6 +1068,11 @@ export class Ui {
   private collection(back: () => void): void {
     this.page = () => this.collection(back);
     this.openFile('mutations', back, mutationPage(this.save));
+  }
+
+  private museum(back: () => void): void {
+    this.page = () => this.museum(back);
+    this.openFile('museum', back, museumPage(this.actions));
   }
 
   private records(): void {
@@ -1405,6 +1435,7 @@ export class Ui {
       pauseSlip(g, {
         resume: this.tap(() => actions.resume()),
         permits: this.tap(() => this.permits(again)),
+        museum: this.tap(() => this.museum(again)),
         settings: this.tap(() => this.settings(again)),
         quit: this.tap(() => actions.quit()),
         cards: (on) => {
@@ -1464,7 +1495,7 @@ export class Ui {
   over(i: OverInfo): void {
     this.page = () => this.over(i);
     const quit = (): void => this.actions.quit();
-    this.open('dialog', quit, reportSlip(i, i.stamped.length > 0 ? stampLine(i.stamped) : null, this.tap(() => this.actions.start()), this.tap(quit)));
+    this.open('dialog', quit, reportSlip(i, i.stamped.length > 0 ? stampLine(i.stamped) : null, this.tap(() => this.actions.start()), this.tap(() => this.museum(() => this.over(i))), this.tap(quit)));
   }
 
   message(title: string, note: string, action?: [string, () => void]): void {

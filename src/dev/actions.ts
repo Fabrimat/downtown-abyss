@@ -58,7 +58,7 @@ export const THREATS = {
 } as const;
 export type Threat = keyof typeof THREATS;
 
-export const EVENTS = { rush: 'Rush hour', party: 'Street party', gravy: 'Gravy train' } as const;
+export const EVENTS = { rush: 'Rush hour', party: 'Street party', gravy: 'Gravy train', dam: 'Dam gives way', wheel: 'Big wheel comes loose', launch: 'Countdown', mall: 'Shopping centre gives way' } as const;
 export type Event = keyof typeof EVENTS;
 
 export class Actions {
@@ -157,6 +157,10 @@ export class Actions {
       g.hooks.cityEvent('rush');
       return true;
     }
+    if (e === 'dam') return g.reservoir.breach();
+    if (e === 'wheel') return g.funfair.release();
+    if (e === 'launch') return g.launch.press();
+    if (e === 'mall') return g.shopping.collapse();
     return e === 'party' ? inside(g).game.party() : inside(g).game.gravy();
   }
 
@@ -250,7 +254,9 @@ export class Actions {
   hour(h: Hour): void {
     mark('hour');
     const g = this.game;
-    g.time += (((HOURS[h] - g.dayPhase) % 1) + 1) % 1 * DAY_LENGTH;
+    const on = (((HOURS[h] - g.dayPhase) % 1) + 1) % 1 * DAY_LENGTH;
+    g.time += on;
+    g.known += on;
   }
 
   season(s: Season): void {

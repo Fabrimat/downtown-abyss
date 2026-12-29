@@ -9,8 +9,11 @@ import type { FieldEvent } from './sim/field';
 import type { Game } from './sim/game';
 import type { InspectionEvent } from './sim/inspection';
 import type { Service } from './sim/services';
+import type { DamEvent } from './sim/dam';
+import type { FairEvent } from './sim/funfair';
+import type { LaunchEvent } from './sim/launch';
+import type { MallEvent } from './sim/mall';
 import type { PlugEvent } from './sim/tender';
-import { WATER } from './sim/terrain';
 import { MUTATIONS } from './sim/mutations';
 import { SEASONS } from './sim/seasons';
 import { ENGINES } from './sim/trains';
@@ -20,7 +23,7 @@ const BOATS: ReadonlySet<ArchKey> = new Set<ArchKey>(['boat', 'barge', 'rowboat'
 const CATCH: ReadonlySet<ArchKey> = new Set<ArchKey>(['nets', 'netrack', 'pots', 'fishbox']);
 const TOWELS: ReadonlySet<ArchKey> = new Set<ArchKey>(['towel', 'parasol', 'deckchair']);
 const CROPS: ReadonlySet<ArchKey> = new Set<ArchKey>(['wheat', 'corn', 'cabbage', 'pumpkin', 'sunflower', 'vine', 'bale', 'haystack']);
-const WAGONS: ReadonlySet<ArchKey> = new Set<ArchKey>(['carriage', 'gravy', 'flatcar', 'expresscar', 'railcoach', 'oldcoach', 'boxcar', 'tankcar', 'hopper', 'railcrane']);
+const WAGONS: ReadonlySet<ArchKey> = new Set<ArchKey>(['carriage', 'gravy', 'flatcar', 'expresscar', 'crimsoncar', 'railcoach', 'oldcoach', 'boxcar', 'tankcar', 'hopper', 'railcrane']);
 
 /** Seconds between two looks at the books. */
 const PAUSE = 0.5;
@@ -102,7 +105,7 @@ export class Ledger {
       }
       this.best('night', ++this.bites);
       if (key === 'lamp') this.best('lamps', ++this.lamps);
-      if (key === 'tent') this.best('camp', 1);
+      if (key === 'tent' || key === 'bigtent') this.best('camp', 1);
     }
     if (CROPS.has(key)) this.best('crops', ++this.crops);
     if (BOATS.has(key)) this.add('boats');
@@ -111,6 +114,7 @@ export class Ledger {
     if (key === 'gantry') this.add('cranes');
     if (key === 'lighthouse') this.best('lighthouse', 1);
     if (CATCH.has(key)) this.add('catch');
+    if (key === 'motorhome' || key === 'campervan' || key === 'caravan') this.add('campers');
     if (TOWELS.has(key)) this.add('towels');
     const kitchen = (KITCHENS as readonly ArchKey[]).indexOf(key);
     if (kitchen >= 0) this.save.feats.n.kitchens |= 1 << kitchen;
@@ -160,6 +164,27 @@ export class Ledger {
     if (e === 'caught') this.add('inspectors');
   }
 
+  dam(e: DamEvent): void {
+    if (e === 'break') this.add('dams');
+  }
+
+  fair(e: FairEvent): void {
+    if (e === 'loose') this.add('wheels');
+    else if (e === 'caught') this.best('caught', 1);
+  }
+
+  launch(e: LaunchEvent): void {
+    // Whichever way it goes up.
+    if (e === 'up' || e === 'thrust') this.add('launches');
+    if (e === 'thrust') this.best('thrust', 1);
+    else if (e === 'topple') this.best('toppled', 1);
+  }
+
+  mall(e: MallEvent): void {
+    if (e === 'down') this.add('malls');
+    else if (e === 'sale') this.best('bargain', 1);
+  }
+
   doused(by: Service | 'hole' | 'none'): void {
     if (by === 'hole') this.add('fires');
   }
@@ -207,12 +232,12 @@ export class Ledger {
     const g = this.game;
     const { hole, rules, counts, world } = g;
     const { feats } = this.save;
-    this.best('radius', hole.r);
+    this.best('radius', g.widest);
     this.best('level', g.level);
     this.best('day', g.day);
     this.best('score', g.score);
-    if (hole.r >= 5 && this.gulps === 0) this.best('nogulp', 1);
-    if (hole.r >= 3 && counts.people + counts.animals === 0) this.best('meatless', 1);
+    if (g.widest >= 5 && this.gulps === 0) this.best('nogulp', 1);
+    if (g.widest >= 3 && counts.people + counts.animals === 0) this.best('meatless', 1);
     if (Math.hypot(hole.x - g.startX, hole.z - g.startZ) >= JOURNEY) this.best('far', 1);
     if (rules.hunger) {
       if (hole.r >= 8) this.best('hungry', 1);
@@ -244,7 +269,7 @@ export class Ledger {
     } else this.ice = null;
     const area = world.cutter.areaAt(hole.x, hole.z);
     if (area && !feats.areas.includes(area)) feats.areas.push(area);
-    if (feats.n.sea === 0 && world.land.ground(hole.x, hole.z) < WATER && world.land.offshore(hole.x, hole.z) >= OFFSHORE) this.best('sea', 1);
+    if (feats.n.sea === 0 && world.land.ground(hole.x, hole.z) < world.land.tide(hole.x, hole.z) && world.land.offshore(hole.x, hole.z) >= OFFSHORE) this.best('sea', 1);
     if (feats.n.summit === 0 && this.atTop()) this.best('summit', 1);
   }
 

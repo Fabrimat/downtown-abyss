@@ -9,9 +9,11 @@ src/ui/parts.css    how the parts look, in all their states
 src/ui/parts.ts     the parts: buttons, tiles, choices, bars, tabs, drawn numbers
 src/ui/hud.css      the play view: receipt, slips, chain, folder, buttons
 src/ui/folder.ts    the Department: the folder in the corner and the case file (folder.css)
+src/ui/eye.ts       whether somebody sees the hole: the eye on the folder, the marks at the rim
 src/ui/casefile.ts  what the case file says about a run, without any page
 src/ui/title.ts     the title: the form for the next run, and the files (title.css)
 src/ui/pages.ts     permits, mutations, looks and records: tabs and cards of binder.ts (pages.css)
+src/ui/museum.ts    the museum: a binder with a picture of everything that was eaten (museum.css, museum.md)
 src/ui/slips.ts     what lies over a run: pause, choice of a mutation, report, questions (slips.css)
 src/ui/map.ts       the city map, a survey sheet that is drawn, with slips on it (map.css)
 e2e/parts           a page with each part once, for tests and for looking at them
@@ -38,6 +40,12 @@ What is explained, and when, is in three files:
 A step goes away when the player has done it, and somebody who does it already never sees it. Steps with `core` belong to the first run, the others wait until there is a reason, also in later runs. An `urgent` one takes the place of what can wait, and then the news about the same thing stays silent. No time passes for a step while something else is in its place.
 
 A new feature that needs explaining gets a row in `STEPS`, two texts in every language (`lesson.<id>` and `lesson.<id>_note`), and a line in `where()` of the coach if it is in the city.
+
+## The eye
+
+The eye on the folder is open while somebody keeps the file open, is about to strike, or would report the next bite, and closed otherwise. Who that is comes from `watchers` in `src/sim/watch.ts`, which reads the same conditions as the rules: a patrol that looks on, a mixer that can pour from where it is, a helicopter that is after the hole, a crawler or a tender that takes aim, and people on foot or behind a wheel who see the hole. The last ones are decided right there, see [tuning.md](tuning.md). A bite that nobody would report has a closed eye beside its points. `tests/watch.test.ts` compares those who keep the file open or strike with the rules while the game is played, and has single cases for the rest. Whoever gets a rule of this kind goes into that list, and the eye follows.
+
+It opens after 0.3 seconds and closes after 0.9, so it does not blink. The flag has one size, open or closed. Up to three marks at the rim point to those who look, the most dangerous first. It makes a sound when somebody of the Department begins to look, and not again within 8 seconds; people in the street open it without one. A screen reader finds it in the name of the folder; it is not called out.
 
 ## Rules
 

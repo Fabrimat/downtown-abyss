@@ -3,16 +3,23 @@
  * then streets, by splitting blocks until they have the size their district likes.
  */
 import { Rng, hash, hash01 } from '../../core/rng';
+import { found } from './civic';
+import { dams } from './dam';
 import { M, RAIL_OFF, TERMINAL as WHARF, type Link, type Macro, type Site } from './macro';
 import { LANDING, STRAIGHT, type Jetty } from './ferries';
-import { Net, ROADS, type Block, type Line, type LineKind, type Node, type Side } from './net';
+import { fairs } from './funfair';
+import { pads } from './launch';
+import { malls } from './mall';
+import { Net, ROADS, ringLength, type Block, type Line, type LineKind, type Node, type Side } from './net';
 import { assign } from './places';
+import { GOODS, GOODS_HALF } from './goods';
 import { CURVE, onward } from './rails';
 import { along, area2, away, centroid, cross, curve, dist, inside, join, lengthOf, offset, quarter, reversed, slice, type Pts } from './shape';
 import { TURN, turning, WALK } from './streets';
-import { LOOP, TERMINAL, YARD_HALF, entrance, layout, straight, type Gate } from './yards';
+import { dressUp } from './villages';
+import { LOOP, TERMINAL, YARD_HALF, entrance, layout, straight, type Gate, type Kind } from './yards';
 
-export const AREAS = ['water', 'suburbs', 'oldtown', 'park', 'downtown', 'harbour', 'industrial', 'village', 'fields', 'forest', 'meadow', 'shore', 'mountain', 'fishing', 'beach', 'food'] as const;
+export const AREAS = ['water', 'suburbs', 'oldtown', 'park', 'downtown', 'harbour', 'industrial', 'village', 'fields', 'forest', 'meadow', 'shore', 'mountain', 'fishing', 'beach', 'food', 'camping', 'power', 'landfill', 'site', 'hospital', 'precinct', 'firestation', 'prison', 'school', 'sports', 'cemetery', 'airfield', 'walled', 'alpine', 'yule', 'dam', 'funfair', 'launch', 'mall'] as const;
 export type Area = (typeof AREAS)[number];
 
 export const RAIL_WIDTH = 5.4;
@@ -77,6 +84,27 @@ const PATTERN: Record<Area, Pattern | null> = {
   mountain: null,
   // Blocks of these are picked when all streets are there, see places.ts.
   food: null,
+  camping: null,
+  // And of these, see civic.ts and villages.ts.
+  power: null,
+  landfill: null,
+  site: null,
+  hospital: null,
+  precinct: null,
+  firestation: null,
+  prison: null,
+  school: null,
+  sports: null,
+  cemetery: null,
+  airfield: null,
+  walled: null,
+  alpine: null,
+  yule: null,
+  // And of these, see dam.ts, funfair.ts, launch.ts and mall.ts.
+  dam: null,
+  funfair: null,
+  launch: null,
+  mall: null,
   downtown: { size: 6800, narrow: 44, skew: 0.02, bow: 0, kind: 'street', half: STREET },
   oldtown: { size: 3600, narrow: 30, skew: 0.35, bow: 0.09, kind: 'street', half: 3.4 },
   suburbs: { size: 7200, narrow: 42, skew: 0.16, bow: 0.12, kind: 'street', half: STREET },
@@ -126,6 +154,8 @@ export class FaceBuilder {
   private wharf = -1;
   private readonly docks = new Set<number>();
   private end: Line | null = null;
+  /** Where the siding of the terminal ends, and on which side of it the containers stand. */
+  private goods: { buffers: Node; side: -1 | 1 } | null = null;
   /** Roads that end where a ferry lands. */
   private readonly quays = new Set<Line>();
   /** Lines made here. */
@@ -139,6 +169,7 @@ export class FaceBuilder {
     border: (i: number, j: number, south: boolean) => Border,
     /** How often this has gone wrong before. Every attempt is drawn anew, and with calmer lines. */
     private readonly attempt = 0,
+    private readonly christmas = false,
   ) {
     this.net = new Net(ids);
     this.rng = new Rng(hash(macro.seed, i, j, 600 + attempt * 5000));
@@ -184,8 +215,20 @@ export class FaceBuilder {
       this.finish();
       yield;
       this.gates();
+      const dam = yield* dams(this.macro, this.i, this.j, this.net.blocks, this.area, new Set(this.net.blocks.filter((b) => this.docks.has(b.id))));
       yield* this.reserve();
-      assign(this.macro, this.i, this.j, this.net.blocks, this.area, this.room?.block ?? null);
+      this.yard();
+      // What is kept free, the dam, and the ground of terminals and ferries, stays what it is.
+      const taken = new Set(this.net.blocks.filter((b) => b === this.room?.block || b === dam || this.docks.has(b.id)));
+      const fair = yield* fairs(this.macro, this.i, this.j, this.net.blocks, this.area, taken);
+      if (fair) taken.add(fair);
+      const pad = yield* pads(this.macro, this.i, this.j, this.net.blocks, this.area, taken);
+      if (pad) taken.add(pad);
+      const mall = yield* malls(this.macro, this.i, this.j, this.net.blocks, this.area, taken);
+      if (mall) taken.add(mall);
+      assign(this.macro, this.i, this.j, this.net.blocks, this.area, taken);
+      yield* found(this.macro, this.i, this.j, this.net.blocks, this.area, taken);
+      dressUp(this.macro, this.net.blocks, this.area, taken, this.christmas);
     }
     return { i: this.i, j: this.j, net: this.net, area: this.area, bounds: [x0, z0, x1, z1], room: this.room, failed: this.failed };
   }
@@ -391,6 +434,7 @@ export class FaceBuilder {
     if (!last || deep < siding || !this.end || !(last.b.lines.includes(this.end) || last.b === this.end.a || last.b === this.end.b)) return void this.failed.push(`siding: ${this.net.why}`);
     if (!this.shorten(last, last.b, BUFFERS)) this.failed.push('siding buffers');
     for (const l of made) l.open = false;
+    this.goods = { buffers: last.b, side: oz * ix - ox * iz > 0 ? 1 : -1 };
     // All of it belongs to the terminal, and no street divides it.
     for (const v of [siding - 60, siding + 40]) {
       const [x, z] = at(quay * 0.6, v);
@@ -399,6 +443,14 @@ export class FaceBuilder {
       this.area.set(b.id, 'harbour');
       this.docks.add(b.id);
     }
+  }
+
+  /** The last part of the siding is a goods yard. It is laid after everything else, so that nothing else gets another number because of it. */
+  private yard(): void {
+    if (!this.goods) return;
+    const { buffers, side } = this.goods;
+    const l = buffers.lines.find((q) => q.kind === 'rail')!;
+    if (!this.lay(l, l.length - GOODS, GOODS, 'goods', 1, side)) this.failed.push('goods yard');
   }
 
   /** Divides the land behind the shore, `s` metres along the quay that begins at `e`, up to the road behind it. */
@@ -720,9 +772,9 @@ export class FaceBuilder {
   }
 
   /** Is there room for a station on this stretch, and is it straight where the platforms are? */
-  private fits(l: Line, from: number, by: number, end: -1 | 0 | 1): boolean {
+  private fits(l: Line, from: number, by: number, end: -1 | 0 | 1, kind: Kind = end ? 'terminal' : 'loop'): boolean {
     const part = { pts: slice(l.pts, from, from + by), length: by };
-    for (const d of layout(end ? 'terminal' : 'loop', end, 1, part).decks) if (d.waits && !straight(part, d.s)) return false;
+    for (const d of layout(kind, end, 1, part).decks) if (d.waits && !straight(part, d.s)) return false;
     for (const o of this.net.lines) {
       if (o === l || o.kind === 'edge' || o.kind === 'open') continue;
       const keep = YARD_HALF + o.half + (o.kind === 'river' || o.kind === 'shore' ? 14 : WALK + 1);
@@ -734,8 +786,8 @@ export class FaceBuilder {
     return true;
   }
 
-  private lay(l: Line, from: number, by: number, kind: 'loop' | 'terminal', end: -1 | 0 | 1, house: -1 | 1): boolean {
-    if (!this.fits(l, from, by, end)) return false;
+  private lay(l: Line, from: number, by: number, kind: Kind, end: -1 | 0 | 1, house: -1 | 1): boolean {
+    if (!this.fits(l, from, by, end, kind)) return false;
     let mid = l;
     if (from > 0) {
       const n = this.net.insert(l, from);
@@ -745,7 +797,7 @@ export class FaceBuilder {
     if (mid.length > by + 1) this.points.add(this.net.insert(mid, by));
     this.points.add(mid.a).add(mid.b);
     mid.open = false;
-    mid.half = YARD_HALF;
+    mid.half = kind === 'goods' ? GOODS_HALF : YARD_HALF;
     mid.layout = layout(kind, end, house, mid);
     return true;
   }
@@ -874,7 +926,7 @@ export class FaceBuilder {
 
   /** Every large station gets a way to a road. Where no road can reach it there is no station, only the railway. */
   private gates(): void {
-    const large = this.net.lines.filter((q) => q.layout);
+    const large = this.net.lines.filter((q) => q.layout && !q.layout.goods);
     for (const l of large) if (!this.gate(l)) this.approach(l);
     // Only now, because a new road may divide the one that another station looks at.
     for (const l of large) {
@@ -1060,7 +1112,7 @@ export class FaceBuilder {
     let best = 0;
     for (const b of this.net.blocks) {
       const area = this.area.get(b.id);
-      if (!area || area === 'water' || area === 'shore' || area === 'mountain' || b.area < 3000 || this.docks.has(b.id)) continue;
+      if (!area || area === 'water' || area === 'shore' || area === 'mountain' || area === 'dam' || b.area < 3000 || this.docks.has(b.id)) continue;
       yield;
       const spot = widest(b);
       if (spot.r < ROOMY) continue;
@@ -1302,12 +1354,6 @@ function widest(b: Block): Room {
     }
   }
   return best;
-}
-
-function ringLength(b: Block): number {
-  let n = 0;
-  for (const s of b.ring) n += s.line.length;
-  return n;
 }
 
 /** Does a straight way cross this line? */
