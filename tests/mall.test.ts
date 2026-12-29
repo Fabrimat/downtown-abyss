@@ -8,6 +8,7 @@ import { Game, NO_HOOKS } from '../src/sim/game';
 import { COUNT, DOUBLE, ENOUGH, SALE, SPRAY, WARNING, type MallEvent } from '../src/sim/mall';
 import { Cutter, type Item } from '../src/sim/plan/chunk';
 import { room } from '../src/sim/plan/drives';
+import { TRACK_WIDE } from '../src/sim/plan/farm';
 import { Land } from '../src/sim/plan/land';
 import { BOARD, BROAD, DEEP, EAVES, FIELDS, HALF, HALL, LANES, POST, POSTS, REACH, SHELL, SHOPS, WAY } from '../src/sim/plan/mall';
 import { ROADS } from '../src/sim/plan/net';
@@ -84,7 +85,7 @@ describe('the plan of the shopping centre', () => {
       const { q, cutter } = f;
       expect(ROADS[q.line.kind], name(f)).toBe(true);
       expect(room(q.line, q.side, q.s, WAY), name(f)).toBe(true);
-      expect(cutter.drives(q.line).filter((d) => d.block === q.id).length, name(f)).toBe(1);
+      expect(cutter.drives(q.line).filter((d) => d.block === q.id && d.wide !== TRACK_WIDE).length, name(f)).toBe(1);
       for (const h of cutter.halts(q.line)) if (h.side === q.side) expect(Math.abs(h.s - q.s), name(f)).toBeGreaterThan(8);
       const list = things(f).filter((it) => it.arch.cat !== 'people' && !it.y);
       /** Nothing stands on this piece of the ground. */

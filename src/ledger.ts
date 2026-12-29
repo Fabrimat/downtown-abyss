@@ -22,7 +22,7 @@ const BOATS: ReadonlySet<ArchKey> = new Set<ArchKey>(['boat', 'barge', 'rowboat'
 const CATCH: ReadonlySet<ArchKey> = new Set<ArchKey>(['nets', 'netrack', 'pots', 'fishbox']);
 const TOWELS: ReadonlySet<ArchKey> = new Set<ArchKey>(['towel', 'parasol', 'deckchair']);
 const CROPS: ReadonlySet<ArchKey> = new Set<ArchKey>(['wheat', 'corn', 'cabbage', 'pumpkin', 'sunflower', 'vine', 'bale', 'haystack']);
-const WAGONS: ReadonlySet<ArchKey> = new Set<ArchKey>(['carriage', 'gravy', 'flatcar', 'expresscar', 'railcoach', 'oldcoach', 'boxcar', 'tankcar', 'hopper', 'railcrane']);
+const WAGONS: ReadonlySet<ArchKey> = new Set<ArchKey>(['carriage', 'gravy', 'flatcar', 'expresscar', 'crimsoncar', 'railcoach', 'oldcoach', 'boxcar', 'tankcar', 'hopper', 'railcrane']);
 
 /** Seconds between two looks at the books. */
 const PAUSE = 0.5;

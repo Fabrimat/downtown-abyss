@@ -232,6 +232,8 @@ describe.each(PLACES)('city %i at %s',(seed, _place, atX, atZ) => {
         }
         for (const o of added) {
           const k = removed.findIndex((q) => {
+            // A caravan that has lost its car stands on its own legs from then on, in the very same place.
+            if (q.kind === 'caravan' && o.arch.key === 'caravan') return Math.hypot(q.x - o.x, q.z - o.z) < 0.5;
             const into = q.kind === o.arch.key ? [q.kind, 0.5] as const : TURNS[q.kind];
             return TURNS[q.kind] && into && into[0] === o.arch.key && Math.hypot(q.x - o.x, q.z - o.z) <= into[1];
           });

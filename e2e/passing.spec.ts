@@ -256,6 +256,27 @@ test('nothing is read out twice, and a slip that leaves by itself is gone in the
   await close();
 });
 
+test('a slip goes also when the browser never plays its animation', async ({ browser }) => {
+  const { page, close } = await open(browser, SIZES[0], {});
+  const seen = await page.evaluate(() => {
+    const { ui } = (window as never as Win).abyss;
+    // Without a clock an animation begins and never ends, and nobody is told anything.
+    Element.prototype.animate = function (this: Element, frames, how) {
+      const a = new Animation(new KeyframeEffect(this, frames, how), null);
+      a.play();
+      return a;
+    };
+    ui.hush();
+    return { copies: document.querySelectorAll('.leaving').length, translate: getComputedStyle(document.querySelector('.grant')!).translate };
+  });
+  expect(seen.copies).toBe(1);
+  expect(seen.translate).not.toBe('none');
+  await expect(page.locator('.leaving')).toHaveCount(0);
+  // The one below has moved up and stands still.
+  await expect.poll(() => page.evaluate(() => getComputedStyle(document.querySelector('.grant')!).translate)).toBe('none');
+  await close();
+});
+
 test('from step to step of the tutorial a copy leaves, and the way out is the same button all the time', async ({ browser }) => {
   const { page, close } = await open(browser, SIZES[0], {});
   const seen = await page.evaluate(() => {
