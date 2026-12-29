@@ -1,11 +1,12 @@
 /** Large things that come apart in the hole: only for the eye, never more than allowed, and never left behind. */
-import type { BufferGeometry } from 'three';
-import { describe, expect, test } from 'vitest';
+import { Quaternion, Vector3, type BufferGeometry } from 'three';
+import { describe, expect, test, vi } from 'vitest';
+import { Rng } from '../src/core/rng';
 import type { Breaking } from '../src/render/breaking';
 import { buildModel, type Parts } from '../src/render/geometry';
 import { JOINTS } from '../src/render/joints';
 import { LEVELS } from '../src/render/quality';
-import { saw, sawing } from '../src/render/saw';
+import { saw, sawing, type Piece } from '../src/render/saw';
 import { CityStage } from '../src/render/stage';
 import { SPILL } from '../src/sim/aftermath';
 import { ARCH, type ArchKey } from '../src/sim/archetypes';
@@ -64,6 +65,28 @@ describe('the parts of a model', () => {
 interface Bite {
   key: ArchKey;
   points: number;
+}
+
+/** How far the sides of all parts go through the ground beside the opening. */
+function outside(breaking: Breaking, hole: { x: number; z: number; r: number }): number {
+  const { shards } = breaking as unknown as { shards: { obj: Obj; piece: Piece; px: number; py: number; pz: number }[] };
+  const v = new Vector3();
+  const q = new Quaternion();
+  let worst = 0;
+  for (const { obj: o, piece, px, py, pz } of shards) {
+    const p = piece.geometry.getAttribute('position');
+    q.set(o.qx, o.qy, o.qz, o.qw);
+    const at = Array.from({ length: p.count }, (_, i) => {
+      v.fromBufferAttribute(p, i);
+      v.set((v.x - piece.mid[0]) * o.sx, (v.y - piece.mid[1]) * o.sy, (v.z - piece.mid[2]) * o.sz).applyQuaternion(q);
+      return [px + v.x - hole.x, py + v.y, pz + v.z - hole.z] as const;
+    });
+    at.forEach(([x, y, z], i) => {
+      const [u, w, t] = at[i % 3 === 2 ? i - 2 : i + 1]!;
+      if ((y < 0) !== (w < 0)) worst = Math.max(worst, Math.hypot(x + ((u - x) * y) / (y - w), z + ((t - z) * y) / (y - w)) - hole.r);
+    });
+  }
+  return worst;
 }
 
 /** It holds all models of the city, which takes a while, so there is only one of them. */
@@ -134,6 +157,7 @@ describe('in the hole', () => {
       // As many as are large enough for one hole.
       const r = ARCH[waiting[0]!].need * 2.4;
       const keys = waiting.splice(0, waiting.filter((k) => ARCH[k].need < r / 1.25).length);
+      const spilt = new Set(keys.map((key) => SPILL[key]));
       const fall = (level: number | null): unknown => {
         const t = new Table(r, level);
         for (const key of keys) {
@@ -143,10 +167,9 @@ describe('in the hole', () => {
           if (level === null) expect(t.most).toBe(0);
           else expect(t.most, key).toBeGreaterThan(1);
           expect(t.breaking.count, `${key}: parts that are left`).toBe(0);
-          expect(t.game.bodies.count, key).toBe(0);
+          // A refuse lorry throws out bags, and a stall what it sells. A cheese may still roll about, others are eaten and count for themselves.
+          expect(t.game.bodies.list.filter((b) => b.active && !spilt.has(b.obj.arch.key)).map((b) => b.obj.arch.key), key).toEqual([]);
         }
-        // A refuse lorry throws out bags, and a stall what it sells. Some of that lands in the hole again, and counts for itself.
-        const spilt = new Set(keys.map((key) => SPILL[key]));
         expect(t.bites.map((b) => b.key).filter((key) => !spilt.has(key))).toEqual(keys);
         return [t.bites, t.game.mass, t.game.score, t.game.meals];
       };
@@ -369,5 +392,54 @@ describe('in the hole', () => {
       if (table.breaking.count > 0) table.stage.clear();
     });
     expect(table.breaking.count).toBe(0);
+  });
+
+  test('what is too wide for a hole that has shrunk does not shake', () => {
+    const table = new Table(6, 2);
+    const { breaking, game } = table;
+    table.put('transporter', 1);
+    for (let k = 0; k < 60 && breaking.count === 0; k++) table.step(DT);
+    expect(breaking.count).toBeGreaterThan(1);
+    game.hole.r = 1.6;
+    const { shards } = breaking as unknown as { shards: { px: number; pz: number }[] };
+    // How often a part turns back by more than a few centimetres.
+    const was = new Map(shards.map((s) => [s, { x: s.px, z: s.pz, dx: 0, dz: 0, back: 0 }]));
+    table.step(2, () => {
+      for (const [s, p] of was) {
+        if (!shards.includes(s)) continue;
+        const [dx, dz] = [s.px - p.x, s.pz - p.z];
+        if (dx * p.dx + dz * p.dz < -0.0025) p.back++;
+        Object.assign(p, { x: s.px, z: s.pz, dx, dz });
+      }
+    });
+    expect(Math.max(...[...was.values()].map((p) => p.back))).toBeLessThan(4);
+  });
+
+  // The last one, for afterwards everything has been taken apart.
+  test('no end of a part goes through the ground beside the opening', { timeout: 240_000 }, () => {
+    let [worst, at, longest] = [0, '', 0];
+    // The turns come by chance, but by the same one each time.
+    const dice = new Rng(5);
+    const chance = vi.spyOn(Math, 'random').mockImplementation(() => dice.next());
+    for (const key of KINDS)
+      for (const turn of [0, 1.9]) {
+        const table = new Table((ARCH[key].need * 1.3) / 0.85, 2);
+        const { breaking, game } = table;
+        table.put(key, turn);
+        let age = 0;
+        table.step(4, () => {
+          if (breaking.count === 0) return;
+          longest = Math.max(longest, (age += DT));
+          // The whole one may have stood beside the opening when it cracked, and its parts need a moment to get away from there.
+          if (age < 0.2) return;
+          const out = outside(breaking, game.hole);
+          if (out > worst) [worst, at] = [out, key];
+          expect(out, `${key}: metres through the ground, ${age.toFixed(2)} s after the crack`).toBeLessThan(0.25);
+          expect(age, `${key}: seconds until all parts are gone`).toBeLessThan(3);
+        });
+        expect(table.most, key).toBeGreaterThan(1);
+      }
+    chance.mockRestore();
+    console.info(`no part goes further through the ground than ${worst.toFixed(2)} m (${at}), and the last ones are gone after ${longest.toFixed(1)} s`);
   });
 });
