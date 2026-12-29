@@ -19,7 +19,7 @@ interface Run {
   /** Goes on for so many seconds with the hole held in its place, or where `at` says. */
   step(seconds: number, at?: () => readonly [number, number], each?: () => void): void;
   /** They come. As in a real run they look again when there is no place, and by then the hole is somewhere else, where it stays. */
-  come(each?: () => void): boolean;
+  come(each?: () => void, shown?: boolean): boolean;
 }
 
 function run(seed: number, r: number, mode: 'hungry' | 'sated' = 'hungry'): Run {
@@ -41,9 +41,9 @@ function run(seed: number, r: number, mode: 'hungry' | 'sated' = 'hungry'): Run 
       each?.();
     }
   };
-  const come = (each?: () => void): boolean => {
+  const come = (each?: () => void, shown = false): boolean => {
     for (let k = 0; k < 12; k++) {
-      if (game.ufo.begin(game.hole)) return true;
+      if (game.ufo.begin(game.hole, shown)) return true;
       still = [still[0] + 9 + r, still[1]];
       step(0.5, undefined, each);
     }
@@ -100,7 +100,6 @@ describe('how often they come', () => {
         }
         all++;
         if (there) found++;
-        if (there && r > 9) console.log(`city ${seed}: for ${r} m one of ${game.ufo.size.toFixed(2)}`);
         else console.log(`no place in city ${seed} near ${x.toFixed(0)}, ${z.toFixed(0)} for ${r} m`);
       }
     }
@@ -266,7 +265,7 @@ test('nobody sees them appear or vanish', { timeout: 240_000 }, () => {
       const y = world.land.ground(o.x, o.z) + o.y;
       return lens.seesBox(o.x, o.z, o.x, o.z, y, y + o.arch.h * o.sy, ufo.r);
     };
-    expect(come(look)).toBe(true);
+    expect(come(look, true)).toBe(true);
     expect(seen(ufo.craft!), 'at first').toBe(false);
     let last = true;
     let once = false;

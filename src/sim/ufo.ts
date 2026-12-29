@@ -161,8 +161,8 @@ export class Ufo {
     return d < h.r * 6 + 60 ? d + this.r * 3 + 12 : 0;
   }
 
-  /** They come now. False when there is no place for them here. */
-  begin(h: Target): boolean {
+  /** They come now. False when there is no place for them here, or with `shown` none in the picture. */
+  begin(h: Target, shown = false): boolean {
     if (this.on) return false;
     const full = clamp((h.r * SHARE) / ARCH.ufo.need, 1, LARGEST);
     let at: [number, number] | null = null;
@@ -172,7 +172,7 @@ export class Ufo {
       if (at || size === last) break;
       this.size = last = size;
       this.r = HALF * size;
-      at = this.spot(h);
+      at = this.spot(h, shown);
     }
     if (!at) return false;
     this.due = -1;
@@ -202,7 +202,8 @@ export class Ufo {
       if (this.due < 0 || time < this.due || (this.wait -= dt) > 0) return;
       this.wait = LOOK;
       if (time > this.due + WAITS) this.due = -1;
-      else if (!busy) this.begin(h);
+      // For half of the time only where one sees them land.
+      else if (!busy) this.begin(h, time < this.due + WAITS / 2);
       return;
     }
     this.t -= dt;
@@ -585,7 +586,7 @@ export class Ufo {
   }
 
   /** Level ground where nothing stands, nobody drives and no tower is close. In the picture, if there is any. */
-  private spot(h: Target): [number, number] | null {
+  private spot(h: Target, only: boolean): [number, number] | null {
     const { land, solids, cutter, lens } = this.world;
     const { r, size: s } = this;
     const first = this.rng.range(0, 6.283);
@@ -603,7 +604,7 @@ export class Ufo {
         level = Math.abs(g - y) < 0.25 * s && g > land.tide(px, pz) + 0.1 && !cutter.onRoad(px, pz, 2.5) && cutter.onPath(px, pz) <= 0;
       }
       const shown = !lens.open || lens.seesBox(x, z, x, z, y, y + ARCH.ufo.h * s);
-      if (!level || (aside && !shown) || cutter.lines(x, z).some((l) => away(l.pts, x, z) < l.half + r + 2.5)) continue;
+      if (!level || ((only || aside) && !shown) || cutter.lines(x, z).some((l) => away(l.pts, x, z) < l.half + r + 2.5)) continue;
       if (!this.clear(x, z, r, 0.6) || !this.clear(x, z, r + 7, 38) || this.worked(x, z)) continue;
       if (shown) return [x, z];
       aside = [x, z];
