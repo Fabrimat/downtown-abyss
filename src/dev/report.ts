@@ -24,7 +24,7 @@ export function faultReport(h: Handle): string {
   const s = view.stats();
   const at = `${round(hole.x)},${round(hole.z)}`;
   const link = new URL(location.pathname, location.origin);
-  link.search = `?dev&debug&seed=${g.seed}&at=${at}&mass=${round(g.mass, 2)}&season=${g.season}`;
+  link.search = `?dev&debug&seed=${g.seed}&at=${at}&mass=${round(g.mass, 2)}&season=${g.season}&date=${g.plan.christmas ? '12-24' : '06-24'}`;
   const changes = changeList();
   const gl = h.app.querySelector('canvas')?.getContext('webgl2');
   return [

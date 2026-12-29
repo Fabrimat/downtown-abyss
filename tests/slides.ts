@@ -4,7 +4,7 @@
  * are from one step to the next, never at what the simulation says about it.
  */
 import { Autoplayer } from '../src/sim/autoplayer';
-import { ARCH } from '../src/sim/archetypes';
+import { ARCH, type ArchKey } from '../src/sim/archetypes';
 import { Game } from '../src/sim/game';
 import { ROADS } from '../src/sim/plan/net';
 import { away } from '../src/sim/plan/shape';
@@ -223,7 +223,14 @@ function trouble(game: Game, fire: boolean): void {
 const EVERY = 3;
 const STAYS = 25;
 
-/** Puts a broken down truck into the lane in front of somebody who may turn round there, each kind as often as the others. */
+/** Kinds of about the same length, some of which have to turn round in front of a road block. */
+export const TURNERS: readonly (readonly ArchKey[])[] = [['car', 'mini', 'sports', 'cabrio'], ['sedan', 'estate', 'suv'], ['taxi'], ['van', 'postvan', 'icevan']];
+const group = (key: ArchKey): string => TURNERS.find((alike) => alike.includes(key))?.[0] ?? key;
+
+/**
+ * Puts a broken down truck into the lane in front of somebody who may turn round there. Those of the same length count
+ * together and get as many as the others: there are so many kinds that vans, one by one, would hardly get any.
+ */
 class Blocks {
   private readonly list: { obj: Obj; car: Car; who: Obj; until: number }[] = [];
   private readonly count = new Map<string, number>();
@@ -241,7 +248,7 @@ class Blocks {
     }
     if (t < this.next) return;
     this.next = t + EVERY;
-    const times = (c: Car): number => this.count.get(c.obj.arch.key) ?? 0;
+    const times = (c: Car): number => this.count.get(group(c.obj.arch.key)) ?? 0;
     let best: Car | null = null;
     for (const c of traffic.cars) {
       if (!c.active || c.turn >= 0 || c.swing > 0 || c.over || c.duty || c.hunter || c.crash > 0 || c.len > 8 || c.s < 18 || c.s > c.line.length - 36) continue;
@@ -252,7 +259,7 @@ class Blocks {
     }
     if (!best) return;
     const n = times(best);
-    this.count.set(best.obj.arch.key, n + 1);
+    this.count.set(group(best.obj.arch.key), n + 1);
     const [x, z, fx, fz] = ride(best.line, best.dir, best.s + 16, laneAt(best.line, best.lane));
     const obj = world.spawn(ARCH.truck, x, z, Math.atan2(fx, fz), 1, 1, 1, 0xffffff, State.Still);
     world.abandon(obj);
@@ -279,6 +286,8 @@ export function play(run: Run, seed: number, seconds: number, dt: number, watch:
   game.prepare();
   // The last operation must not end the run before the time is up.
   game.crews.air.plugging = false;
+  // Nor does anybody shovel: the size of the hole is set below, as hunger is.
+  Object.assign(game, { rules: { ...game.rules, fill: false } });
   const auto = new Autoplayer(game);
   const list = watch(game);
   const blocks = new Blocks(game);

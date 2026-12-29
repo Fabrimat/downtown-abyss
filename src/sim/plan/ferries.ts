@@ -2,6 +2,7 @@
  * Where ferries land, and which way they take. Every big harbour has a berth at the end of its ferry
  * pier, and looks for another harbour that can be reached over the open sea. Without one a landing is
  * built on another shore around the same water, just for this ferry. Where there is neither, no ferry goes.
+ * A berth belongs to one ferry: of two that would share one, only the first goes.
  *
  * The sea is a lattice of sites like the land, and the line from one site at sea to the next never
  * touches land. So a way over the water goes from site to site, with wide bends. All of this is a
@@ -112,18 +113,41 @@ export class Ferries {
     const id = number(at);
     let r = this.ways.get(id);
     if (r !== undefined) return r;
-    r = null;
-    const goal = this.goal(at);
-    if (goal) {
-      const back = this.macro.seaport(...goal.at) ? this.goal(goal.at) : null;
-      if (!back || number(back.at) !== id || id < number(goal.at)) {
-        const from = this.berth(i, j, south)!;
-        const to = this.berth(...goal.at)!;
-        r = { id, from, to, pts: course(from, to, goal.over) };
-      }
-    }
+    const goal = this.runs(at);
+    r = goal && { id, from: this.berth(i, j, south)!, to: this.berth(...goal.at)!, pts: [] };
+    if (r) r.pts = course(r.from, r.to, goal!.over);
     this.ways.set(id, r);
     return r;
+  }
+
+  /** Where the harbour at this link wants a ferry of its own to go. Null if the other harbour has the same wish and a lower number. */
+  private wish(at: Name): Goal | null {
+    if (!this.coastal(at) || !this.macro.seaport(...at)) return null;
+    const goal = this.goal(at);
+    if (!goal || !this.macro.seaport(...goal.at)) return goal;
+    const back = this.goal(goal.at);
+    return back && number(back.at) === number(at) && number(goal.at) < number(at) ? null : goal;
+  }
+
+  /**
+   * The wish of a harbour, if it comes true: a berth has room for one ship, so the wish with the lowest number
+   * gets it. Wishes that do not come true themselves count as well. That may leave out one ferry more than
+   * needed, but nobody has to follow the coast any further to know the answer.
+   */
+  private runs(at: Name): Goal | null {
+    const goal = this.wish(at);
+    if (!goal) return null;
+    const id = number(at);
+    const to = number(goal.at);
+    for (const [i, j] of [at, goal.at]) {
+      for (const n of this.around(i, j, REACH + 1)) {
+        const other = number(n);
+        if (other >= id) continue;
+        const its = this.wish(n);
+        if (its && (other === to || number(its.at) === id || number(its.at) === to)) return null;
+      }
+    }
+    return goal;
   }
 
   /** All berths at links around a site, and the routes that begin so close that they may pass here. */
@@ -156,7 +180,7 @@ export class Ferries {
     return this.macro.site(i, j).sea !== this.macro.site(south ? i : i + 1, south ? j + 1 : j).sea;
   }
 
-  /** Has some harbour chosen this place for a landing? */
+  /** Does the ferry of some harbour go to a landing at this place? */
   private landed(at: Name): boolean {
     const id = number(at);
     let yes = this.landings.get(id);
@@ -164,9 +188,8 @@ export class Ferries {
     yes = false;
     if (this.suits(at)) {
       for (const n of this.around(at[0], at[1], REACH + 1)) {
-        if (!this.coastal(n) || !this.macro.seaport(...n)) continue;
-        const goal = this.goal(n);
-        if (goal && number(goal.at) === id) {
+        const goal = this.wish(n);
+        if (goal && number(goal.at) === id && this.runs(n)) {
           yes = true;
           break;
         }

@@ -3,16 +3,21 @@
  * then streets, by splitting blocks until they have the size their district likes.
  */
 import { Rng, hash, hash01 } from '../../core/rng';
+import { found } from './civic';
+import { dams } from './dam';
 import { M, RAIL_OFF, TERMINAL as WHARF, type Link, type Macro, type Site } from './macro';
 import { LANDING, STRAIGHT, type Jetty } from './ferries';
-import { Net, ROADS, type Block, type Line, type LineKind, type Node, type Side } from './net';
+import { fairs } from './funfair';
+import { pads } from './launch';
+import { Net, ROADS, ringLength, type Block, type Line, type LineKind, type Node, type Side } from './net';
 import { assign } from './places';
 import { CURVE, onward } from './rails';
 import { along, area2, away, centroid, cross, curve, dist, inside, join, lengthOf, offset, quarter, reversed, slice, type Pts } from './shape';
 import { TURN, turning, WALK } from './streets';
+import { dressUp } from './villages';
 import { LOOP, TERMINAL, YARD_HALF, entrance, layout, straight, type Gate } from './yards';
 
-export const AREAS = ['water', 'suburbs', 'oldtown', 'park', 'downtown', 'harbour', 'industrial', 'village', 'fields', 'forest', 'meadow', 'shore', 'mountain', 'fishing', 'beach', 'food'] as const;
+export const AREAS = ['water', 'suburbs', 'oldtown', 'park', 'downtown', 'harbour', 'industrial', 'village', 'fields', 'forest', 'meadow', 'shore', 'mountain', 'fishing', 'beach', 'food', 'camping', 'power', 'landfill', 'site', 'hospital', 'precinct', 'firestation', 'prison', 'school', 'sports', 'cemetery', 'airfield', 'walled', 'alpine', 'yule', 'dam', 'funfair', 'launch'] as const;
 export type Area = (typeof AREAS)[number];
 
 export const RAIL_WIDTH = 5.4;
@@ -77,6 +82,26 @@ const PATTERN: Record<Area, Pattern | null> = {
   mountain: null,
   // Blocks of these are picked when all streets are there, see places.ts.
   food: null,
+  camping: null,
+  // And of these, see civic.ts and villages.ts.
+  power: null,
+  landfill: null,
+  site: null,
+  hospital: null,
+  precinct: null,
+  firestation: null,
+  prison: null,
+  school: null,
+  sports: null,
+  cemetery: null,
+  airfield: null,
+  walled: null,
+  alpine: null,
+  yule: null,
+  // And of these, see dam.ts, funfair.ts and launch.ts.
+  dam: null,
+  funfair: null,
+  launch: null,
   downtown: { size: 6800, narrow: 44, skew: 0.02, bow: 0, kind: 'street', half: STREET },
   oldtown: { size: 3600, narrow: 30, skew: 0.35, bow: 0.09, kind: 'street', half: 3.4 },
   suburbs: { size: 7200, narrow: 42, skew: 0.16, bow: 0.12, kind: 'street', half: STREET },
@@ -139,6 +164,7 @@ export class FaceBuilder {
     border: (i: number, j: number, south: boolean) => Border,
     /** How often this has gone wrong before. Every attempt is drawn anew, and with calmer lines. */
     private readonly attempt = 0,
+    private readonly christmas = false,
   ) {
     this.net = new Net(ids);
     this.rng = new Rng(hash(macro.seed, i, j, 600 + attempt * 5000));
@@ -184,8 +210,17 @@ export class FaceBuilder {
       this.finish();
       yield;
       this.gates();
+      const dam = yield* dams(this.macro, this.i, this.j, this.net.blocks, this.area, new Set(this.net.blocks.filter((b) => this.docks.has(b.id))));
       yield* this.reserve();
-      assign(this.macro, this.i, this.j, this.net.blocks, this.area, this.room?.block ?? null);
+      // What is kept free, the dam, and the ground of terminals and ferries, stays what it is.
+      const taken = new Set(this.net.blocks.filter((b) => b === this.room?.block || b === dam || this.docks.has(b.id)));
+      const fair = yield* fairs(this.macro, this.i, this.j, this.net.blocks, this.area, taken);
+      if (fair) taken.add(fair);
+      const pad = yield* pads(this.macro, this.i, this.j, this.net.blocks, this.area, taken);
+      if (pad) taken.add(pad);
+      assign(this.macro, this.i, this.j, this.net.blocks, this.area, taken);
+      yield* found(this.macro, this.i, this.j, this.net.blocks, this.area, taken);
+      dressUp(this.macro, this.net.blocks, this.area, taken, this.christmas);
     }
     return { i: this.i, j: this.j, net: this.net, area: this.area, bounds: [x0, z0, x1, z1], room: this.room, failed: this.failed };
   }
@@ -1060,7 +1095,7 @@ export class FaceBuilder {
     let best = 0;
     for (const b of this.net.blocks) {
       const area = this.area.get(b.id);
-      if (!area || area === 'water' || area === 'shore' || area === 'mountain' || b.area < 3000 || this.docks.has(b.id)) continue;
+      if (!area || area === 'water' || area === 'shore' || area === 'mountain' || area === 'dam' || b.area < 3000 || this.docks.has(b.id)) continue;
       yield;
       const spot = widest(b);
       if (spot.r < ROOMY) continue;
@@ -1302,12 +1337,6 @@ function widest(b: Block): Room {
     }
   }
   return best;
-}
-
-function ringLength(b: Block): number {
-  let n = 0;
-  for (const s of b.ring) n += s.line.length;
-  return n;
 }
 
 /** Does a straight way cross this line? */

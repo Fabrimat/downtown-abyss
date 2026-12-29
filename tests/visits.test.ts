@@ -16,7 +16,7 @@ import type { Pose } from '../src/sim/steering';
 import { nameOf, yardsOf, type Ground } from './yards';
 
 const SEEDS = process.env['SEEDS']?.split(',').map(Number) ?? [1, 2, 5];
-const SECONDS = Number(process.env['SECONDS'] ?? 150);
+const SECONDS = Number(process.env['SECONDS'] ?? 240);
 const TELL = process.env['TELL'] === '1';
 
 interface Log {
@@ -52,7 +52,7 @@ function beside(g: Ground, by = 48): Game {
   return game;
 }
 
-export function watch(game: Game, seconds: number, each: (t: number) => void = () => undefined): Seen {
+export function watch(game: Game, seconds: number, each: (t: number) => void = () => undefined, enough: (seen: Seen) => boolean = () => false): Seen {
   const logs = new Map<Visit, Log>();
   const wrong = new Set<string>();
   const seen: Seen = { visits: [], wrong, stood: 0, queued: 0, kerb: 0, given: 0 };
@@ -60,7 +60,7 @@ export function watch(game: Game, seconds: number, each: (t: number) => void = (
   const queued = new Map<Car, number>();
   const slid = slides();
   const slips = new Slips(game, slid);
-  for (let t = 0; t < seconds; t += DT) {
+  for (let t = 0; t < seconds && !enough(seen); t += DT) {
     game.attention = 0;
     game.update(DT, 0, 0);
     if (game.choice) game.choose(game.choice[0]!);
@@ -603,7 +603,8 @@ describe('by itself', () => {
     let back = 0;
     for (const g of some) {
       const game = beside(g);
-      const seen = watch(game, SECONDS);
+      // A visit takes one to three minutes. So this goes on until one of them is over, but not for ever: some yards get no guests.
+      const seen = watch(game, SECONDS, undefined, (s) => s.visits.some((l) => l.left > 0));
       const inside = seen.visits.filter((l) => l.phases.includes('in'));
       const done = inside.filter((l) => l.left > 0);
       came += inside.length;

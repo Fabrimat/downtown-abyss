@@ -145,7 +145,7 @@ export function glide(line: Line, dir: number, s: number, off: number, out: { x:
   }
 }
 
-const cache = new WeakMap<Node, { lines: number; j: Junction }>();
+const cache = new WeakMap<Node, { lines: readonly Line[]; j: Junction }>();
 
 /** A face went away, and its streets with it. */
 export function forget(node: Node): void {
@@ -155,7 +155,8 @@ export function forget(node: Node): void {
 /** The junction at a node. All faces around it have to be there. */
 export function junction(node: Node): Junction {
   const old = cache.get(node);
-  if (old && old.lines === node.lines.length) return old.j;
+  // The same number is not enough: a road that is divided leaves one end to another line.
+  if (old && old.lines.length === node.lines.length && old.lines.every((l, k) => l === node.lines[k])) return old.j;
   const arms: Arm[] = [];
   let rail = false;
   for (const line of node.lines) {
@@ -197,7 +198,7 @@ export function junction(node: Node): Junction {
   let wide = 0;
   for (const a of arms) if (broad(a.line)) wide++;
   const j: Junction = { node, arms, corners, rail, signal: !rail && ((n >= 3 && wide >= 2) || (n === 4 && node.x !== 0 && arms.every((a) => a.line.kind !== 'lane'))), through };
-  cache.set(node, { lines: node.lines.length, j });
+  cache.set(node, { lines: node.lines.slice(), j });
   return j;
 }
 
