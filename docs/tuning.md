@@ -110,7 +110,14 @@ A bite adds only half (`UNSEEN` in `src/sim/watch.ts`) when nobody would report 
 - The eye on the folder shows the same list, only 0.3 to 0.9 seconds later, so that it does not blink. It is only heard for the Department.
 - The clock from which the file settles somewhere (`game.known`) runs at 1.3 times while somebody sees the hole or takes aim, and at half speed while nobody does (`CLOCK` in `rules.ts`). Without it hiding is worth nothing: whoever hides eats little and is always at that lower limit. It still gets to 2.2, only later, so nobody can keep the file empty for good.
 
-Measured in twelve cities (seeds 11 to 22), ten minutes each, by a hand that knows nothing of the rule, in both modes and against the same runs without it: 21% of the bites by day and 65% of those at night are unseen, and 11% of what the bites would add is saved. The file stands at 2.14 on average instead of 2.23, and the points stay within what chance makes of them (3.75 instead of 3.83 million). So whoever just plays has about the same game. Fewer cities than that say nothing about the points: from run to run they differ by a factor of three.
+Measured with runs of ten minutes by a hand that knows nothing of the rule, each against the same city without it:
+
+| Runs | Unseen by day, at night | Saved of what bites add | File on average | Points in millions |
+| --- | --- | --- | --- | --- |
+| Both modes, seeds 11 to 22 | 18%, 63% | 11% | 2.13 instead of 2.21 | 3.40 instead of 4.03 |
+| With hunger, seeds 23 to 46 | 16%, 68% | 10% | 2.40 instead of 2.42 | 4.27 instead of 3.94 |
+
+In the first twelve cities the points with hunger were clearly lower (3.20 instead of 4.35 million), so the second row was measured to check that. It does not confirm it: there they were higher in 14 of 24 cities. Over all 36 cities with hunger the difference is 6% less, give or take 8%, which is within chance. So whoever just plays has about the same game. Twelve cities are too few to judge the points: from city to city they differ by a factor of three and more.
 
 ### On the cable
 
