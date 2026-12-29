@@ -2499,7 +2499,7 @@ export const it: Words = {
     palmpot: 'Non ha mai visto il sole. Per lei cambia poco.',
     clothesrack: 'Trenta grucce, una taglia sola. Non la tua.',
     woolball: 'Bastava per un maglione grande come il paese. Mancavano i ferri.',
-    woolroof: 'Riparava dalla pioggia una cosa sola. Adesso è libera.',
+    woolroof: 'Riparava tutto dalla pioggia, tranne il gomitolo.',
     yarn: 'Riportava dritto in paese. Hai arrotolato anche quello.',
     cuckoohouse: "Cantava ogni ora da sessant'anni. È stato interrotto a metà.",
     domino: 'Aveva un solo compito: cadere. Compito svolto.',

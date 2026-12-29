@@ -46,7 +46,7 @@ export const ODDITIES: Record<Key, (g: Geo) => void> = {
       for (const lean of [1.15, 1.4]) wrap(g, lean, 0.9, SHADES[3]);
     });
   },
-  // Four posts and a roof, open on all sides: a ball needs air.
+  // Four posts and a roof all around, open in the middle: who comes to see the ball looks from above.
   woolroof: (g) => {
     for (const x of [-4.1, 4.1]) {
       for (const z of [-4.1, 4.1]) {
@@ -54,10 +54,18 @@ export const ODDITIES: Record<Key, (g: Geo) => void> = {
         g.limb(x, 4.6, z, x - Math.sign(x) * 1.3, 5.9, z, 0.12, BEAM, 0.12).limb(x, 4.6, z, x, 5.9, z - Math.sign(z) * 1.3, 0.12, BEAM, 0.12);
       }
     }
-    g.box(0, 5.9, 0, 8.8, 0.26, 8.8, BEAM).box(0, 6.16, 0, 9.4, 0.14, 9.4, CREAM).box(0, 6.3, 0, 9.1, 1.7, 9.1, WHITE, T, 0, 0.1);
-    g.ball(0, 8.2, 0, 0.4, 0.4, 0.4, 0xd9484f);
-    // Two lamps under it, for whoever comes at night.
-    for (const s of [-1, 1]) g.box(s * 2.6, 5.76, 0, 0.5, 0.14, 0.5, LIGHT, 0, LAMP);
+    const [out, into, low, high] = [4.62, 3.4, 6.26, 6.9];
+    for (const s of [-1, 1]) {
+      g.box(0, 5.9, s * 4.1, 8.6, 0.26, 0.4, BEAM).box(s * 4.1, 5.9, 0, 0.4, 0.26, 7.8, BEAM);
+      g.box(0, 6.16, s * 4.6, 9.4, 0.14, 0.2, CREAM).box(s * 4.6, 6.16, 0, 0.2, 0.14, 9, CREAM);
+      g.box(0, 6.82, s * into, 7, 0.16, 0.2, CREAM).box(s * into, 6.82, 0, 0.2, 0.16, 6.6, CREAM);
+      const front = [[-out, low, s * out], [out, low, s * out], [into, high, s * into], [-into, high, s * into]] as const;
+      const side = [[s * out, low, -out], [s * out, low, out], [s * into, high, into], [s * into, high, -into]] as const;
+      for (const [a, b, c, d] of [front, side]) g.sheet(a, b, c, WHITE, T).sheet(a, c, d, WHITE, T);
+      for (const x of [-1, 1]) g.ball(x * 4.5, 6.5, s * 4.5, 0.26, 0.26, 0.26, RED);
+      // Two lamps under it, for whoever comes at night.
+      g.box(s * 3.7, 5.86, 0, 0.5, 0.14, 0.5, LIGHT, 0, LAMP);
+    }
   },
   yarn: (g) => void g.box(0, 0, 0, 0.1, 0.14, 3.9, WHITE, T, 0, 0.6, 1),
 

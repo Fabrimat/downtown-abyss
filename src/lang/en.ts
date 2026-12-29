@@ -2537,7 +2537,7 @@ export const en = {
     clothesrack: 'Thirty hangers, one size. It was not yours.',
     // What a small town is proud of
     woolball: 'Enough for a jumper as large as the town. Nobody had the needles.',
-    woolroof: 'It kept the rain off one single thing. It is free now.',
+    woolroof: 'It kept the rain off everything but the wool.',
     yarn: 'It led all the way back to the town. You rolled it up.',
     cuckoohouse: 'It called every hour for sixty years. It was cut off halfway.',
     domino: 'It had one task, which was to fall over. Task completed.',

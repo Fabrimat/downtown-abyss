@@ -494,7 +494,7 @@ const rows = {
   clothesrack: ['street', 1.7, 1.6, 0.6],
   // What a small town is proud of. A thread lies where the ball has been, and stones come in all sizes.
   woolball: ['street', 5.2, 5.2, 5.2, { need: 2.7, solid: true, worth: 2.4 }],
-  woolroof: ['street', 9.4, 8.6, 9.4, { need: 3.9, worth: 1.4 }],
+  woolroof: ['street', 9.4, 7.0, 9.4, { need: 3.9, worth: 1.4 }],
   yarn: ['street', 0.1, 0.14, 3.9, { need: 0.35, worth: 1.4 }],
   cuckoohouse: ['buildings', 9.4, 13.6, 7.8, { need: 4.4, solid: true, worth: 2 }],
   cuckoobird: ['street', 1.7, 1.9, 2.6, { need: 1.0, worth: 2 }],
