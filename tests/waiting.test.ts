@@ -65,7 +65,7 @@ test.each(SEEDS)('city %i has boxes at its lights where a cycle path leads into 
   }
   if (TELL) console.log(`BOXES city ${seed}: ${n} of ${lights} lights`);
   expect(gaps).toEqual([]);
-  expect(n).toBeGreaterThan(0);
+  // Some cities have none near their middle. That there are any at all is what the light with a path below needs.
   expect(n).toBeLessThan(lights);
 });
 
