@@ -218,8 +218,10 @@ const REST = 4;
 /** Whoever has given up so many times within so many metres is walled in. */
 const TRIES = 3;
 /** The same for whoever wants to get back to their car. */
-const KEEN = 7;
+const KEEN = 12;
 const AROUND = 9;
+/** Metres ahead after which whoever goes round something is past it. */
+const PASSED = 2.6;
 
 const NOBODY: readonly Box[] = [];
 /** Those who do this are on their way. Others go round everybody else. */
@@ -1471,7 +1473,7 @@ export class People {
       w.thin -= dt;
       if (w.vain > SQUEEZE && w.bend !== 0) w.thin = THIN;
       // Whoever has found out that there is no way does not try for long any more.
-      return w.vain > (w.tries < TRIES ? VAIN : SQUEEZE) && this.resign(w);
+      return w.vain > (w.tries < TRIES && !w.outing ? VAIN : SQUEEZE) && this.resign(w);
     }
     // Another aim, or closer to this one. A new aim does not count as long as they are still around here.
     w.goalX = x;
@@ -1479,6 +1481,36 @@ export class People {
     w.best = g;
     w.vain = 0;
     return false;
+  }
+
+  /** A step back and round whatever stands between somebody and their next point, on the side where there is room. */
+  private sidestep(w: Walker): void {
+    const { x, z } = w.obj;
+    const { via } = w;
+    const n = via.length;
+    const [gx, gz] = [(n ? via[n - 2]! : w.tx) - x, (n ? via[n - 1]! : w.tz) - z];
+    const g = Math.hypot(gx, gz);
+    if (g < 0.5) return;
+    const [ux, uz] = [gx / g, gz / g];
+    const free = (ax: number, az: number, bx: number, bz: number): boolean => {
+      const k = Math.ceil(Math.hypot(bx - ax, bz - az) / 0.2);
+      for (let i = 1; i <= k; i++) {
+        const [px, pz] = [ax + ((bx - ax) * i) / k, az + ((bz - az) * i) / k];
+        if (this.world.solids.hit(px, pz, SLIM) || this.wet(px, pz) || (!w.exposed && this.world.cutter.onRoad(px, pz))) return false;
+      }
+      return true;
+    };
+    const far = Math.min(PASSED, g);
+    for (const off of [0.6, 1, 1.4, 1.9]) {
+      for (const side of [1, -1]) {
+        const [sx, sz] = [uz * side * off, -ux * side * off];
+        const [ax, az] = [x - ux * 0.5 + sx, z - uz * 0.5 + sz];
+        const [bx, bz] = [x + ux * far + sx, z + uz * far + sz];
+        if (!free(x, z, ax, az) || !free(ax, az, bx, bz)) continue;
+        via.push(bx, bz, ax, az);
+        return;
+      }
+    }
   }
 
   /** Another aim. Whoever is walled in stands and looks around, and is taken away once nobody sees it. */
@@ -1498,6 +1530,7 @@ export class People {
     // Somebody else drives in or out right there. The way back to the car is still the only one.
     if (w.outing && w.tries < KEEN) {
       w.thin = THIN;
+      this.sidestep(w);
       return false;
     }
     const { line } = w;
