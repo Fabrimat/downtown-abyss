@@ -350,15 +350,17 @@ describe.each(some('cuckoo'))('the %s', { timeout: 240_000 }, (_name, f) => {
     expect(v.game.oddities.cuckoo.bird).toBeNull();
   });
 
-  test('still calls when the hole has been far away and comes back', () => {
+  // Its part of the city goes while the clock is still being watched, or long after that.
+  test.each([[-225, 40], [-900, 150]])('still calls when the hole has been away and comes back, from %d m', (b, range) => {
     const v = new Visit(f, 0.6, -9, 4);
     expect(v.until('call', 16)).toBe(true);
-    const house = v.find('cuckoohouse', ...CLOCK);
-    v.b = -900;
+    expect(v.find('cuckoohouse', ...CLOCK)).toBeDefined();
+    v.game.range = range;
+    v.b = b;
     for (let t = 0; t < 20 && v.find('cuckoohouse', ...CLOCK); t += DT) v.step();
     v.wait(1);
     expect(v.find('cuckoohouse', ...CLOCK), 'its part of the city is gone').toBeUndefined();
-    expect(house).toBeDefined();
+    v.game.range = 150;
     v.a = CLOCK[0];
     v.b = CLOCK[1] - 8;
     expect(v.until('chime', 8)).toBe(true);
@@ -419,6 +421,21 @@ describe.each(some('domino'))('the %s', { timeout: 240_000 }, (_name, f) => {
     expect(w.said.filter((s) => s.e !== boast(f.q))).toEqual([]);
     const lying = w.game.world.chunkAt(...siteOf(f.q, last.a, last.b))!.objs.filter((o) => o?.arch.key === 'domino' && o.y > 0.1);
     expect(lying.length).toBeGreaterThan(0);
+  });
+
+  test('can still be finished when the run was put away while it fell', () => {
+    const v = new Visit(f, 0.6, start.a - start.fa * 1.2, start.b - start.fb * 1.2);
+    for (let t = 0; t < 40 && v.count('stone') < 9; t += DT) v.step();
+    expect(v.count('stone')).toBe(9);
+    const w = v.again();
+    w.wait(2);
+    expect(w.heard('stone')).toBe(false);
+    // The next one that stands: somebody has to touch it again.
+    const next = STONE_ROW.find((s) => w.find('domino', s.a, s.b)?.y === 0)!;
+    w.a = next.a + next.fb * 1.2;
+    w.b = next.b - next.fa * 1.2;
+    expect(w.until('row', 40)).toBe(true);
+    expect(w.heard('push')).toBe(false);
   });
 
   test('a giant hole takes all of it without telling twice', () => {

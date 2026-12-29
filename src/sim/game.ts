@@ -953,6 +953,7 @@ export class Game {
     this.launch.update(dt, this.hole);
     this.shopping.update(dt, this.hole);
     this.oddities.update(dt, this.hole);
+    this.bodies.steady = this.oddities.guest?.obj ?? null;
     this.traffic.visits.alarmed =this.shopping.shut;
     this.capture();
     if (this.people.screams > 0) this.hooks.scream(this.people.screams);
@@ -991,7 +992,6 @@ export class Game {
     if (this.field.rover.obj) guests.push(this.field.guest);
     const ball = this.oddities.guest;
     if (ball) guests.push(ball);
-    this.bodies.steady = ball?.obj ?? null;
     for (const c of this.cycles.list) if (c.active) guests.push(c);
     for (const m of this.ferries.boarding.movers) if (m.exit?.side === 0 && !m.ship) guests.push(m);
     for (const t of this.trams.list) for (const c of t.coaches) guests.push(c);

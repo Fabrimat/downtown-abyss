@@ -395,7 +395,7 @@ export class World {
     if (!this.open(o.x, o.z)) this.solids.add(o);
     if (o.y < 0.5 && o.arch.key !== 'stake' && this.solids.of(o) && this.solids.sunk(o)) this.easing.set(o, EASED);
     if (this.strays.length <= LITTER) return;
-    const old = this.strays.find((k) => k !== o && this.hidden(k.x, k.z, k.reach, k.arch.h * k.sy));
+    const old = this.strays.find((k) => k !== o && k.arch !== ARCH.woolball && this.hidden(k.x, k.z, k.reach, k.arch.h * k.sy));
     if (old) this.destroy(old);
   }
 

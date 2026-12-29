@@ -69,7 +69,8 @@ abstract class Place {
       this.read = false;
       this.look = 0;
     }
-    if (Math.hypot(q.x - h.x, q.z - h.z) > NEAR) return null;
+    // A large hole sees further.
+    if (Math.hypot(q.x - h.x, q.z - h.z) > NEAR + h.r * 6) return null;
     this.look -= dt;
     return q;
   }
@@ -259,6 +260,8 @@ class Wool extends Place {
       for (let t = 0; t < run; t += 3) out.push(...this.on(line, s + dir * t));
       out.push(...this.on(line, s + dir * run));
       left -= run;
+      // The last road may be shorter than that.
+      while (tracks && out.length > 6 && Math.hypot(out[out.length - 2]! - node.x, out[out.length - 1]! - node.z) < TRACKS) out.length -= 2;
       if (left <= 0 || tracks) break;
       const next = this.onward(line, dir, node, seen);
       if (!next) break;
@@ -326,7 +329,7 @@ class Wool extends Place {
   /** Tells it once when the hole has had all of the thread, or all that nobody has cleared away. */
   private settle(x: number, z: number, now?: Obj): void {
     // Of a ball that was caught early there is not much to be proud of.
-    if (this.phase === 'roll' || this.eaten < LONG) return;
+    if (this.phase === 'roll' || this.laid === 0 || this.eaten < LONG) return;
     if (this.eaten < this.laid * ENOUGH && this.world.strays.some((s) => s !== now && s.arch === ARCH.yarn && s.state === State.Still)) return;
     this.eaten = -Infinity;
     this.hooks.odd('thread', x, z, 0);
@@ -482,11 +485,6 @@ class Cuckoo extends Place {
     }
     this.boast(q, h);
     if (this.phase === 'done') return;
-    // Its part of the city has been away.
-    if (this.house?.state === State.Gone) {
-      this.house = null;
-      this.look = 0;
-    }
     // It is on its way down before anybody has looked again.
     if (this.house && (this.house.state !== State.Still || this.house.arch !== ARCH.cuckoohouse)) {
       if (this.house.state === State.Loose && this.house.arch === ARCH.cuckoohouse) {
@@ -496,8 +494,9 @@ class Cuckoo extends Place {
         this.hooks.odd('swansong', this.house.x, this.house.z, 0);
         return;
       }
-      this.end();
-      return;
+      // Its part of the city has been away, and by now this may be something else altogether. Is it still there?
+      this.house = null;
+      this.look = 0;
     }
     if (this.due()) {
       const o = this.sight();
@@ -615,9 +614,13 @@ class Dominoes extends Place {
   }
 
   save(): Fallen[] {
+    // What is still on its way stands again afterwards, or the row could never be finished.
+    let moving = 0;
+    if (this.phase === 'falling') STONE_ROW.forEach((_s, k) => (moving |= this.tilt[k]! > 0 && this.tilt[k]! < endOf(k) ? 1 << k : 0));
+    const here = this.q ? spotOf(this.q) : '';
     return [...this.fallen].map(([at, bits]) => {
       const [x, z] = at.split(',').map(Number);
-      return [x!, z!, bits];
+      return [x!, z!, at === here ? bits & ~moving : bits];
     });
   }
 
@@ -691,8 +694,11 @@ class Dominoes extends Place {
 
   private start(q: Odd, k: number): void {
     this.phase = 'falling';
+    // All those right before it have fallen already, in a run that was put away: then it goes on from there.
+    const down = this.fallen.get(spotOf(q)) ?? 0;
     this.from = k;
-    const again = this.fallen.has(spotOf(q));
+    while (this.from > 0 && down & (1 << (this.from - 1))) this.from--;
+    const again = down !== 0;
     this.tip(q, k, 0);
     const s = STONE_ROW[k]!;
     if (!again) this.hooks.odd('push', ...siteOf(q, s.a, s.b), 0);
