@@ -906,6 +906,20 @@
 }
 
 /* Text up to twice as large: one thing per line, and what does not fit is further down and not on top of something else. */
+:root.huge-text .modes .mode {
+  grid-template-columns: auto minmax(0, 1fr);
+}
+
+:root.huge-text .modes .tick {
+  grid-row: 1 / span 3;
+}
+
+:root.huge-text .modes .best {
+  grid-row: 3;
+  grid-column: 2;
+  text-align: left;
+}
+
 :root.huge-text .paper .options {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
