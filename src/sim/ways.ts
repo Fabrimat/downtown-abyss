@@ -614,7 +614,13 @@ export class Pilot {
     return free;
   }
 
+  /** Where a corner passes a corner, it gets almost as deep into it as it drives. So whatever seems to be free is looked at once more in between. */
   private clear(from: Axle, pieces: readonly Piece[], starts: boolean): boolean {
+    return this.along(from, pieces, starts, 0) && this.along(from, pieces, starts, 0.5);
+  }
+
+  /** Looks at a way at every `LOOK` metres, or in the middle between these places (`by` = 0.5). */
+  private along(from: Axle, pieces: readonly Piece[], starts: boolean, by: 0 | 0.5): boolean {
     const { probe: b, car } = this;
     const { rear } = car.body;
     b.hw = car.wide / 2 + ROOM;
@@ -623,9 +629,9 @@ export class Pilot {
     let within = starts;
     for (const piece of pieces) {
       if (piece.long < 1e-6) continue;
-      if (++this.looks > MOST) return false;
+      if (by === 0 && ++this.looks > MOST) return false;
       const n = Math.ceil(piece.long / LOOK);
-      for (let i = 0; i <= n; i++) {
+      for (let i = by; i <= n; i++) {
         // Where it ends there is most often something. Only on the way out of something the order matters.
         const k = starts ? i : n - i;
         const q = follow(p, piece, (piece.long * k) / n);

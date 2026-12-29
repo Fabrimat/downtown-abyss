@@ -100,7 +100,11 @@ export function watch(game: Game, seconds: number, each: (t: number) => void = (
         seen.stood = Math.max(seen.stood, still.get(c) ?? 0);
         seen.queued = Math.max(seen.queued, queued.get(c) ?? 0);
       }
-      for (const w of game.world.solids.at(c.box.x, c.box.z)) if (w.o.arch.cat !== 'people' && depth(c.box, w) > 0.05) wrong.add(`inside a ${w.o.arch.key}, ${v.phase}`);
+      for (const w of game.world.solids.at(c.box.x, c.box.z)) {
+        if (w.o.arch.cat === 'people' || depth(c.box, w) <= 0.05) continue;
+        wrong.add(`inside a ${w.o.arch.key}, ${v.phase}`);
+        if (TELL) console.log(`=${t.toFixed(2)} ${c.obj.arch.key} at ${c.box.x.toFixed(2)},${c.box.z.toFixed(2)} nose ${c.box.fx.toFixed(2)},${c.box.fz.toFixed(2)} v ${c.v.toFixed(2)} ${depth(c.box, w).toFixed(3)} m in ${w.o.arch.key} at ${w.x.toFixed(2)},${w.z.toFixed(2)} state ${w.o.state} idle ${w.o.idle} stand ${v.stand?.x.toFixed(2)},${v.stand?.z.toFixed(2)}`);
+      }
       // Somebody who creeps up to a tail that stands in the lane still needs a hand's breadth to stop once they touch.
       for (const o of game.traffic.cars) if (o !== c && o.active && depth(c.box, o.box) > 0.14) wrong.add(`inside a car, ${v.phase}`);
     }
