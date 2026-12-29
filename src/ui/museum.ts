@@ -248,7 +248,7 @@ export function museumPage(h: Keeper, leave: () => void, open: Open): void {
       sheet.setAttribute('aria-modal', 'true');
     }
 
-    const facts = (p: Piece): Child[] => {
+    const facts = (p: Piece): HTMLElement[] => {
       const { w, h: high, d } = ARCH[p.key];
       const { n, day, city } = museum.kinds[p.key]!;
       // Drawn above, see labels.ts. These are the same facts for whoever listens.

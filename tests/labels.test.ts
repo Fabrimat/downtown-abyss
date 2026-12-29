@@ -4,11 +4,11 @@ import { speak } from '../src/lang';
 import { PIECES } from '../src/museum';
 import { SIDE, lying } from '../src/render/exhibit';
 import { buildModel } from '../src/render/geometry';
-import { ARCH } from '../src/sim/archetypes';
+import { ARCH, type ArchKey } from '../src/sim/archetypes';
 import { BROAD, beside, figures } from '../src/ui/labels';
 import { GROUND, ROOM } from '../src/ui/pictures';
 
-const largest = (key: (typeof PIECES)[number]['key']): number => Math.max(ARCH[key].w, ARCH[key].h, ARCH[key].d);
+const largest = (key: ArchKey): number => Math.max(ARCH[key].w, ARCH[key].h, ARCH[key].d);
 
 describe('beside a thing', () => {
   test('stands something else that everybody knows', () => {
