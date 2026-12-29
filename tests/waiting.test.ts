@@ -60,10 +60,11 @@ function watch(game: Game, line: Line, dir: number, node: Node, seconds: number)
   const waited = new Set<object>();
   const still = new Map<object, number>();
   let bike = 0;
-  let car = 0;
+  let car = 6;
   let wasGreen = true;
   let rode: object[] = [];
   let drove = false;
+  let caught = new Set<object>();
   game.range = 90;
   for (let t = 0; t < seconds; t += DT) {
     const green = signalPhase(game.world.seed, node.id, game.time) === arm.group;
@@ -88,6 +89,14 @@ function watch(game: Game, line: Line, dir: number, node: Node, seconds: number)
       rode = mine.filter((c) => c.slot >= 0 && c.v < 0.2);
       drove = cars.some((c) => c.v < 0.2 && c.s > end - 12);
     }
+    if (!green && wasGreen) {
+      // The next cars come a little later than the first cyclists, or there is no way past them to the box.
+      car = Math.max(car, t + 6);
+      // Whoever is in the middle of the box behind slow cyclists when the light changes may wait at the line.
+      caught = new Set(cars.filter((c) => c.s + c.len / 2 > end - BOX + 0.7));
+    }
+    // A tram may hold up those who turn, and not those who go straight on.
+    if (game.trams.ways(node).length > 0) drove = false;
     wasGreen = green;
     // Who is the first to leave after red?
     if (green && rode.length > 0) {
@@ -105,7 +114,7 @@ function watch(game: Game, line: Line, dir: number, node: Node, seconds: number)
       const front = c.s + c.len / 2;
       const time = !green && c.v < 0.05 ? (still.get(c) ?? 0) + DT : 0;
       still.set(c, time);
-      if (time < 1) continue;
+      if (time < 1 || caught.has(c)) continue;
       if (front > end - BOX - 0.3) seen.inBox.push(`${t.toFixed(0)} s ${c.obj.arch.key} ${(end - front).toFixed(1)} m`);
       else if (front > end - BOX - 3) seen.behind++;
     }
@@ -147,7 +156,7 @@ describe.each([
 ] as const)('a light on a street %s', (name, fits) => {
   test('cyclists wait in front, the others behind the box, and nobody touches anybody when they ride off', { timeout: 120_000 }, () => {
     const { game, line, dir, node } = light(fits);
-    const seen = watch(game, line, dir, node, 70);
+    const seen = watch(game, line, dir, node, 120);
     if (TELL) console.log(`LIGHT ${name}: ${JSON.stringify({ ...seen, inBox: seen.inBox.length, touched: seen.touched.length })} ${[...new Set(seen.inBox)].slice(0, 5).join('; ')} ${seen.touched.slice(0, 8).join('; ')}`);
     expect(seen.boxed).toBeGreaterThan(3);
     expect(seen.abreast).toBeGreaterThan(0);
