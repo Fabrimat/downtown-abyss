@@ -949,7 +949,7 @@ export class Cycles {
     this.along(c.line, c.dir, c.s - by - 0.1, c.off, b);
     b.hw = c.box.hw;
     b.hd = c.box.hd;
-    let free = c.s - by > this.traffic.clear(c.line, c.dir, false) + c.box.hd;
+    let free = c.s - by > this.clear(c.line, c.dir, false) + c.box.hd;
     if (this.near.some((q) => depth(b, q) > Math.max(0, depth(c.box, q)))) free = false;
     for (const q of this.list) {
       if (q === c || !q.active || depth(b, q.box) <= Math.max(0, depth(c.box, q.box))) continue;

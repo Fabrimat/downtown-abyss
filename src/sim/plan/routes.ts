@@ -45,8 +45,8 @@ export function knot(node: Node): Junction {
   // The arms of the roads keep their numbers, by which the lights are found.
   const arms: Arm[] = of.arms.map((a) => ({ ...a, clear: Math.min(Math.max(a.clear, SIDE), a.line.length * 0.42) }));
   const clear = of.arms.length > 0 ? reach(node) + 0.6 : 0;
-  for (const line of node.lines) {
-    if (!isRoute(line)) continue;
+  // By number: which of them was built first depends on where somebody came from.
+  for (const line of node.lines.filter(isRoute).sort((p, q) => p.id - q.id)) {
     const start = line.a === node;
     const [, , dx, dz] = along(line.pts, start ? 0 : line.length);
     arms.push({ line, start, dx: start ? dx : -dx, dz: start ? dz : -dz, half: line.half, clear: Math.min(clear, line.length * 0.42), group: 1 });

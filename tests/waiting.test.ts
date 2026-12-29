@@ -19,6 +19,9 @@ const TELL = process.env['TELL'];
 const SEEDS = (process.env['SEEDS'] ?? '1,7,21').split(',').map(Number);
 const DT = 1 / 30;
 
+/** Boxes in each city. */
+const count = new Map<number, number>();
+
 test.each(SEEDS)('city %i has boxes at its lights where a cycle path leads into them and nowhere else, clear of tracks and stops', (seed) => {
   const { cutter } = new World(seed);
   /** The colour that one sees there. */
@@ -66,8 +69,13 @@ test.each(SEEDS)('city %i has boxes at its lights where a cycle path leads into 
   }
   if (TELL) console.log(`BOXES city ${seed}: ${n} of ${lights} lights`);
   expect(gaps).toEqual([]);
-  // Some cities have none near their middle. That there are any at all is what the light with a path below needs.
+  // Some cities have none near their middle, see below.
   expect(n).toBeLessThan(lights);
+  count.set(seed, n);
+});
+
+test('there are boxes in at least one of them', () => {
+  expect(Math.max(...count.values())).toBeGreaterThan(0);
 });
 
 interface Seen {

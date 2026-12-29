@@ -337,7 +337,7 @@ describe('traffic', () => {
             }
           }
           begun.delete(c);
-        }
+        } else if (!inside && !c.pass) begun.delete(c);
         turning.set(c, inside);
         if (j.rail) {
           if (game.trains.closed(node)) barred++;
