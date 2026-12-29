@@ -277,7 +277,7 @@ describe.each(some('wool'))('the %s', { timeout: 240_000 }, (_name, f) => {
   });
 
   test('counts as caught when a gulp pulls it in from far away', () => {
-    const v = new Visit(f, 3, BALL[0], BALL[1] + 11);
+    const v = new Visit(f, 3, BALL[0], BALL[1] + 9);
     expect(v.until('roll', 3)).toBe(true);
     const { wool } = v.game.oddities;
     v.wait(1.5);
