@@ -1936,7 +1936,7 @@ export const it: Words = {
     tab_villages: 'Paesi',
     tab_city: 'Edifici',
     tab_public: 'Opere',
-    tab_fair: 'Luna park',
+    tab_fair: 'Giostre',
     tab_launch: 'Razzi',
     tab_office: 'Ufficio',
     room_people: 'Persone',
