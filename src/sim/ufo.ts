@@ -53,6 +53,8 @@ const THRUST = 9;
 /** How large it is for the hole that sees it: so much of what the hole can swallow. */
 const SHARE = 0.75;
 const LARGEST = 3.5;
+/** Metres between the hole and the craft when it lands, more beside a large hole. */
+const NEAR = 4.5;
 /** When there is no room for one of that size they come in a smaller one. */
 const SMALLER = [1, 0.7, 0.5] as const;
 /** Half its width at scale 1, and the height of its floor. */
@@ -591,11 +593,12 @@ export class Ufo {
     const { r, size: s } = this;
     const first = this.rng.range(0, 6.283);
     let best: [number, number] | null = null;
-    // Two for all of it, one for a part, none for a place beside the picture.
+    // Three with room around it, two for just all of it, one for a part, none for a place beside the picture.
     let rank = only ? 0 : -1;
     for (let n = 0; n < 70; n++) {
       const a = first + n * GOLD;
-      const d = h.r * 1.5 + r + 7 + (n / 70) * (h.r * 2 + 24);
+      // As close as it can be without being on the way: a small hole does not see far.
+      const d = h.r * 1.5 + r + NEAR + (n / 70) * (h.r * 2 + 24);
       const [x, z] = [h.x + Math.sin(a) * d, h.z + Math.cos(a) * d];
       if (!this.world.chunkAt(x, z) || solids.hit(x, z, r * 0.9)) continue;
       const y = land.ground(x, z);
@@ -606,12 +609,12 @@ export class Ufo {
         level = Math.abs(g - y) < 0.25 * s && g > land.tide(px, pz) + 0.1 && !cutter.onRoad(px, pz, 2.5) && cutter.onPath(px, pz) <= 0;
       }
       const sees = (margin: number): boolean => !lens.open || lens.seesBox(x, z, x, z, y, y + ARCH.ufo.h * s, margin);
-      const good = sees(-r * 1.5 - 1) ? 2 : sees(0) ? 1 : 0;
+      const good = sees(-r * 1.5 - 1) ? 3 : sees(-r) ? 2 : sees(0) ? 1 : 0;
       if (!level || good <= rank || cutter.lines(x, z).some((l) => away(l.pts, x, z) < l.half + r + 2.5)) continue;
       if (!this.clear(x, z, r, 0.6) || !this.clear(x, z, r + 7, 38) || this.worked(x, z)) continue;
       best = [x, z];
       rank = good;
-      if (good === 2) break;
+      if (good === 3) break;
     }
     return best;
   }
