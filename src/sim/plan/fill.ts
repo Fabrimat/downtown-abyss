@@ -8,6 +8,9 @@ import { ARCH, type Archetype, type ArchKey } from '../archetypes';
 import { paint, parked } from '../fleet';
 import { Act, type Held, type Role } from '../folk';
 import { civic, isCivic } from './civic';
+import { layDam } from './damyard';
+import { layFair } from './fairground';
+import { layPad } from './launchyard';
 import type { Berth, Drive } from './drives';
 import type { Area } from './face';
 import { eatery, figure, food } from './eats';
@@ -754,6 +757,15 @@ export function fillBlock(b: Block, area: Area, seed: number, grand: number, obs
       else if (area === 'power' || area === 'landfill' || (area === 'site' && grand < 0.6)) yards(l, null);
       else if (area === 'site') downtown(l, grand);
       else suburbs(l);
+    } else if (area === 'dam') {
+      if (b.dam) layDam(l, b.dam);
+      meadow(l);
+    } else if (area === 'funfair') {
+      if (b.fair) layFair(l, b.fair);
+      meadow(l);
+    } else if (area === 'launch') {
+      if (b.pad) layPad(l, b.pad);
+      meadow(l);
     } else if (area === 'walled' || area === 'alpine' || area === 'yule') {
       square(l);
       row(l, () => home(l), () => l.rng.range(0.5, 2.4), () => l.rng.range(1.4, 5.5));
@@ -791,6 +803,9 @@ export function wild(area: Area, seed: number, i: number, j: number, high = 0, s
     case 'airfield':
     case 'power':
     case 'landfill':
+    case 'dam':
+    case 'funfair':
+    case 'launch':
     case 'meadow':
       if (r < 0.03) return ['bigtree', 0.9 + 0.3 * s, tint(LEAVES)];
       if (r < 0.06) return ['rock', 0.6 + 0.8 * s, 0xb9b4aa];

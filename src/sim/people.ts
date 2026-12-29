@@ -15,7 +15,6 @@ import { ROADS, type Line, type Node } from './plan/net';
 import { away } from './plan/shape';
 import { WALK, corner, ride, walkAt, type Junction } from './plan/streets';
 import { walkLeft } from './signals';
-import { WATER } from './terrain';
 import { QUEUE, State, type Obj, type World } from './world';
 
 /**
@@ -1073,7 +1072,7 @@ export class People {
   /** Would somebody here stand on open water? */
   private wet(x: number, z: number): boolean {
     const { land } = this.world;
-    return land.ground(x, z) < WATER && !land.deck(x, z) && !this.world.frozen(x, z);
+    return land.ground(x, z) < land.tide(x, z) && !land.deck(x, z) && !this.world.frozen(x, z);
   }
 
   /** Water all around, and perhaps the hole behind. They stand and stare. */

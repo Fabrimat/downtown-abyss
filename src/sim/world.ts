@@ -1,6 +1,6 @@
 /** Streams chunks around the hole and owns every object in the city. */
 import { hash } from '../core/rng';
-import { ARCH, BIRDS, type Archetype } from './archetypes';
+import { ARCH, BIRDS, type ArchKey, type Archetype } from './archetypes';
 import { signOf, type Sign } from './eateries';
 import { Act, HOLD, SEATED, STEEP, cast, chill } from './folk';
 import { sellerNear, serve, type Seller } from './food';
@@ -9,7 +9,9 @@ import { MEMORY, type Taken } from './frozen';
 import { Halt } from './halts';
 import { Lens } from './lens';
 import { Cutter, type Item, type Tile } from './plan/chunk';
+import { DRY, partsOf, poolOf, spotOf, type Dam } from './plan/dam';
 import type { Area } from './plan/face';
+import type { Site } from './plan/site';
 import { Land } from './plan/land';
 import type { Node } from './plan/net';
 import { Plan } from './plan/plan';
@@ -134,7 +136,7 @@ export function chunkKey(cx: number, cz: number): number {
 }
 
 /** Height of the tallest thing that stands in each area, in metres. */
-export const SKYLINE: Record<Area, number> = { water: 14, shore: 12, beach: 10, fishing: 24, fields: 16, meadow: 14, forest: 14, village: 24, suburbs: 12, oldtown: 24, park: 14, downtown: 75, harbour: 24, industrial: 28, mountain: 14, food: 16, camping: 12, power: 30, landfill: 28, site: 75, hospital: 17, precinct: 14, firestation: 17, prison: 14, school: 13, sports: 16, cemetery: 12, airfield: 17, walled: 26, alpine: 21, yule: 18 };
+export const SKYLINE: Record<Area, number> = { water: 14, shore: 12, beach: 10, fishing: 24, fields: 16, meadow: 14, forest: 14, village: 24, suburbs: 12, oldtown: 24, park: 14, downtown: 75, harbour: 24, industrial: 28, mountain: 14, food: 16, camping: 12, power: 30, landfill: 28, site: 75, hospital: 17, precinct: 14, firestation: 17, prison: 14, school: 13, sports: 16, cemetery: 12, airfield: 17, walled: 26, alpine: 21, yule: 18, dam: 18, funfair: 27, launch: 28 };
 /** On a slope a building stands on its highest corner, which lifts it by a part of its width. */
 const RAISED = 6;
 /** The queue on a platform stands this far behind its middle, where the carriages will be. */
@@ -181,6 +183,11 @@ export class World {
   private lastX = NaN;
   private lastZ = NaN;
   private lastRadius = 0;
+  /** The dam whose water `land.pool` is: the one closest by, of those the city has been built around. */
+  dam: Dam | null = null;
+  /** The amusement park and the launch site closest by, of those the city has been built around. */
+  fair: Site | null = null;
+  pad: Site | null = null;
   /** 0 by day, 1 in the middle of the night. */
   night = 0;
   /** Time of day, see `dayPhase` of the game. The game keeps it up to date. */
@@ -447,6 +454,9 @@ export class World {
   }
 
   private load(cx: number, cz: number): void {
+    for (const q of this.land.damsAt(cx, cz)) this.regulate(q);
+    for (const q of this.land.fairsAt(cx, cz)) if (this.fair?.id !== q.id && !(this.fair && this.nearer(this.fair, q))) this.fair = q;
+    for (const q of this.land.padsAt(cx, cz)) if (this.pad?.id !== q.id && !(this.pad && this.nearer(this.pad, q))) this.pad = q;
     const key = chunkKey(cx, cz);
     const data = this.kept.get(key) ?? this.cutter.cut(cx, cz);
     this.kept.delete(key);
@@ -477,6 +487,30 @@ export class World {
       const o = s.side * 6.1;
       chunk.halts.push(new Halt(chunk, 'rail', s.item, s.side, x - dz * o, z + dx * o, dx, dz, 12, s.side > 0 ? s.s : s.line.length - s.s, s.line, s.way && s.way + s.side * QUEUE));
     }
+  }
+
+  /** Is the first of them closer to the hole than the other one? */
+  private nearer(a: { x: number; z: number }, b: { x: number; z: number }): boolean {
+    const { lastX, lastZ } = this;
+    return Math.hypot(a.x - lastX, a.z - lastZ) < Math.hypot(b.x - lastX, b.z - lastZ);
+  }
+
+  /** Looks after the water of a dam, before anything is put down there. */
+  private regulate(q: Dam): void {
+    const { dam, land } = this;
+    if (dam?.id === q.id || (dam && this.nearer(dam, q))) return;
+    this.dam = q;
+    land.pool = poolOf(q, partsOf(q).some(([key, a, d]) => key === 'damwall' && this.gone(key, ...spotOf(q, a, d))) ? WATER : DRY);
+  }
+
+  /** Has the thing of this kind that the plan has put here been taken from the city? */
+  gone(key: ArchKey, x: number, z: number): boolean {
+    const [cx, cz] = [Math.floor(x / CH), Math.floor(z / CH)];
+    const bits = this.taken.get(chunkKey(cx, cz));
+    if (!bits) return false;
+    const items = this.chunks.get(chunkKey(cx, cz))?.data.items ?? this.cutter.cut(cx, cz).items;
+    const i = items.findIndex((it) => it.arch.key === key && Math.abs(it.x - x) < 0.1 && Math.abs(it.z - z) < 0.1);
+    return i >= 0 && (bits[i >> 3]! & (1 << (i & 7))) !== 0;
   }
 
   /** Puts things into a chunk, except those that were taken from it. Their numbers go on from those before. */
@@ -549,7 +583,7 @@ export class World {
 
   /** Is this place on the ice of a lake? */
   frozen(x: number, z: number): boolean {
-    return iceAt(this.weather, x, z) >= FROZEN && this.land.surface(x, z) === WATER && this.land.still(x, z) === 1;
+    return iceAt(this.weather, x, z) >= FROZEN && this.land.surface(x, z) === this.land.tide(x, z) && this.land.still(x, z) === 1;
   }
 
   /** What the season adds to a chunk. */

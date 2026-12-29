@@ -35,11 +35,11 @@ import { shelf } from './shelf';
 import { arrival } from './sim/atlas';
 import { Autoplayer, CALM_TITLE } from './sim/autoplayer';
 import { Game, type GameHooks, type GameOptions } from './sim/game';
+import { ZOOM } from './sim/lens';
 import type { MutationId } from './sim/mutations';
 import { Plan } from './sim/plan/plan';
 import { christmasOn, monthAndDay } from './sim/calendar';
 import { SEASONS, nextSeason, yearOf, type Season } from './sim/seasons';
-import { WATER } from './sim/terrain';
 import { Lost, noPicture } from './ui/gone';
 import { CityMap, type Goal } from './ui/map';
 import { stepNote, type Hand } from './ui/steps';
@@ -214,7 +214,7 @@ async function boot(): Promise<void> {
       const h = elsewhere ? { x: o.x, z: o.z, r: Math.max(o.need, hole.r * 0.3) } : hole;
       view.crumble(h.x, h.z, o.arch.need * o.sx, o.tint === 0xffffff ? 0xb98556 : o.tint, h.r);
       const { land } = game.world;
-      if (land.ground(h.x, h.z) < WATER && !land.deck(h.x, h.z)) view.splash(h.x, h.z, h.r * (0.35 + 0.65 * clamp(ratio, 0, 1)));
+      if (land.ground(h.x, h.z) < land.tide(h.x, h.z) && !land.deck(h.x, h.z)) view.splash(h.x, h.z, h.r * (0.35 + 0.65 * clamp(ratio, 0, 1)));
       if (o.need > 2) {
         const sin = 2 * (o.qx * o.qz + o.qw * o.qy);
         const cos = 1 - 2 * (o.qy * o.qy + o.qz * o.qz);
@@ -483,6 +483,98 @@ async function boot(): Promise<void> {
       ui.hush();
       ui.shout(title, points > 0 ? t('hud.earned', { note, points }) : note);
       buzz(e === 'hit' ? [60, 30, 90] : [30, 30, 60]);
+    },
+    dam(e, x, z, points) {
+      if (e === 'break') {
+        view.shake(0.9);
+        view.pulse(x, z, 30, 0xbfe6f0, 0.9);
+      }
+      if (mode !== 'play') return;
+      ledger?.dam(e);
+      if (e === 'wail') return sound.play('siren', from(x, z));
+      const [title, note] = news(`dam_${e}`);
+      if (e === 'crack' || e === 'full') {
+        sound.play(e === 'crack' ? 'strain' : 'water-l', from(x, z));
+        ui.notice(title, note, 'yellow');
+        return;
+      }
+      if (e === 'siren') {
+        sound.play('siren', from(x, z));
+        ui.notice(title, note, 'pink', true);
+        return;
+      }
+      sound.play('crash', from(x, z));
+      sound.play('rumble');
+      sound.play('water-l');
+      ui.hush();
+      ui.shout(title, t('hud.earned', { note, points }));
+      buzz([60, 30, 60, 30, 120]);
+    },
+    fair(e, x, z, points) {
+      if (e === 'loose') {
+        view.shake(0.5);
+        view.balloons(x, z);
+      }
+      if (e === 'flat') {
+        view.shake(0.8);
+        view.crumble(x, z, 14, 0xe0cfae, 12);
+      }
+      if (mode !== 'play') return;
+      ledger?.fair(e);
+      if (e === 'flat') {
+        sound.play('crash', from(x, z));
+        sound.play('metal-l', from(x, z));
+        return;
+      }
+      const [title, note] = news(`fair_${e}`);
+      if (e === 'power' || e === 'wobble' || e === 'creak') {
+        sound.play(e === 'power' ? 'fall' : 'strain', from(x, z));
+        ui.notice(title, note, e === 'creak' ? 'pink' : 'yellow', e === 'creak');
+        return;
+      }
+      sound.play(e === 'derail' ? 'scream' : 'rumble', from(x, z));
+      sound.play(e === 'caught' ? 'crash' : 'snap', from(x, z));
+      ui.hush();
+      ui.shout(title, t('hud.earned', { note, points }));
+      buzz([40, 30, 80]);
+    },
+    launch(e, x, z, n) {
+      if (e === 'up' || e === 'thrust') {
+        view.shake(e === 'up' ? 0.6 : 1);
+        view.pulse(x, z, 34, 0xffe2b0, 0.9);
+      }
+      if (e === 'slam') {
+        view.shake(0.8);
+        view.crumble(x, z, 14, 0xcdbb96, 12);
+      }
+      if (mode !== 'play') return;
+      ledger?.launch(e);
+      if (e === 'slam') {
+        sound.play('crash', from(x, z));
+        sound.play('metal-l', from(x, z));
+        return;
+      }
+      if (e === 'tick') {
+        sound.play('click');
+        if (n > 0 && n <= 5) ui.shout(String(n));
+        return;
+      }
+      const [title, note] = news(`launch_${e}`);
+      if (n === 0) {
+        sound.play(e === 'count' ? 'siren' : e === 'stage' ? 'notice' : e === 'scrub' ? 'closed' : 'steam', from(x, z));
+        ui.notice(title, note, e === 'count' ? 'pink' : 'yellow', e === 'count');
+        return;
+      }
+      sound.play(e === 'topple' ? 'strain' : 'rumble', from(x, z));
+      sound.play(e === 'topple' ? 'scream' : 'steam', from(x, z));
+      ui.hush();
+      ui.shout(title, t('hud.earned', { note, points: n }));
+      buzz(e === 'thrust' ? [120, 30, 200] : [60, 30, 120]);
+    },
+    wrecked(x, z, size) {
+      view.crumble(x, z, size, 0xc9c5ba, size);
+      const { land } = game.world;
+      if (land.tide(x, z) > land.ground(x, z)) view.splash(x, z, size * 1.4);
     },
     splash(x, z, r) {
       view.splash(x, z, r);
@@ -1177,6 +1269,8 @@ async function boot(): Promise<void> {
       game.update(dt, want.x, want.z);
       if (mode === 'play') {
         ledger?.update(dt);
+        // The camera takes a few steps back when something large goes on. Slow devices see a little less of it.
+        game.lens.event = ui.reduced ? 0 : (game.spectacle * level().zoom) / ZOOM.max;
         if ((running.since += dt) > KEEPING) keep();
       }
       if (mode === 'title' && game.over) attract(true);

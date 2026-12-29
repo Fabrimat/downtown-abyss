@@ -18,6 +18,8 @@ const FARTHEST = 380;
 export const ZOOM = { min: 0.9, max: 1.6, usual: 1.15 } as const;
 /** The choice never takes the camera further out than this, or the haze would reach the hole. */
 const AWAY = 270;
+/** For an event the camera goes no further out than so many times the plain distance. */
+const LOST = 3;
 
 /**
  * What stands between the camera and the hole opens in a round porthole, but only the things that
@@ -92,6 +94,10 @@ export class Lens {
   /** How far out the player wants the camera, see ZOOM, and where it is on its way there. */
   wish: number = ZOOM.usual;
   private zoom: number = ZOOM.usual;
+  /** Something large goes on nearby that can be seen as a whole from so many metres away. 0 when there is nothing. */
+  event = 0;
+  /** So many metres further out the camera is because of that. */
+  private extra = 0;
   /** Height of the land under the hole, as the camera follows it. */
   lift = 0;
   /** 0 on low land, 1 high up on a mountain. The camera moves back and looks further out over the land. */
@@ -115,6 +121,7 @@ export class Lens {
   /** Jumps to a subject instead of gliding there. */
   cut(h: Subject): void {
     this.zoom = this.wish;
+    this.extra = 0;
     this.r = h.r;
     this.leadX = this.leadZ = 0;
     this.lift = this.ground(h.x, h.z);
@@ -146,7 +153,10 @@ export class Lens {
     // So slowly that the city out there is ready in time. A pause does not hurry it.
     if (dt > 0) this.zoom += (this.wish - this.zoom) * damp(0.7, dt);
     const plain = (23 + 5.0 * this.r) * lerp(1.05, 1.12, portrait) * (1 + PULL * this.climb);
-    const dist = (this.dist = Math.min(plain * this.zoom, Math.max(plain, AWAY)) * (1 + orbit) * (1 - punch * 0.035));
+    const usual = Math.min(plain * this.zoom, Math.max(plain, AWAY));
+    // A small hole would be lost in a picture that is too large for it.
+    if (dt > 0) this.extra += (Math.max(0, Math.min(this.event, plain * LOST) - usual) - this.extra) * damp(0.9, dt);
+    const dist = (this.dist = (usual + this.extra) * (1 + orbit) * (1 - punch * 0.035));
     this.sin = Math.sin(this.pitch);
     this.cos = Math.cos(this.pitch);
     const above = this.sin * dist;

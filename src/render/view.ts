@@ -34,10 +34,14 @@ import type { ArchKey } from '../sim/archetypes';
 import { FLIGHT, MARK_TIME, STAKES } from '../sim/field';
 import type { Game } from '../sim/game';
 import { porthole, type Port } from '../sim/lens';
-import { CH } from '../sim/terrain';
+import { CH, WATER } from '../sim/terrain';
 import type { MutationId } from '../sim/mutations';
 import type { Tile } from '../sim/plan/chunk';
 import { signalPhase } from '../sim/signals';
+import { GAP, RUN } from '../sim/dam';
+import { spotOf } from '../sim/plan/dam';
+import { ROCKET, TANKS } from '../sim/plan/launch';
+import { siteOf } from '../sim/plan/site';
 import { AIM_TIME } from '../sim/tender';
 import { BUS_DOORS } from '../sim/traffic';
 import { State, type Obj } from '../sim/world';
@@ -45,19 +49,22 @@ import { Drift } from './drift';
 import { Eyes, type Mood } from './eyes';
 import { carrier, CARRIER_ROTORS, craft, Geo } from './geometry';
 import { Curtain } from './curtain';
-import { applyLook, cityMaterial, DECAL, decalMaterial, depthStep, markMaterial, ringMaterial, shaftMaterial, shared, type LookColours, wallUniforms } from './materials';
+import { applyLook, cityMaterial, DECAL, decalMaterial, depthStep, markMaterial, placePool, ringMaterial, shaftMaterial, shared, type LookColours, wallUniforms } from './materials';
 import type { Lustre } from './lustre';
 import { EXTRAS, type Extras } from './extras';
 import { moor } from './mooring';
 import type { LightState, QualityLevel } from './quality';
+import { rideUniforms } from './rides';
 import { SeasonLight, applyWeather } from './season';
 import { CityStage, Decals, origin } from './stage';
 import { Charms } from './charms';
 import { Openings } from './openings';
 import { Rehearsal } from './rehearsal';
 import { Sunlight } from './steady';
+import { LEAKS, Torrent, fan } from './torrent';
 import { Water } from './water';
 
+const BALLOONS = [0xd9483b, 0x3f8f9d, 0xf0b63c, 0xf2a7b8, 0x6a4c93] as const;
 const REBASE = 1024;
 const PATTERN = CH * 64;
 const UP = new Vector3(0, 1, 0);
@@ -198,6 +205,7 @@ export class View {
   /** Rings and targets that can be many times wider than the hole. */
   private readonly wide = new Decals(30, decalMaterial(), 24);
   private readonly water = new Water();
+  private readonly torrent = new Torrent();
   private readonly charms = new Charms();
   private readonly openings = new Openings(shaftMaterial(true));
   private readonly rehearsal = new Rehearsal();
@@ -291,7 +299,7 @@ export class View {
     this.hole.add(this.ring);
 
     this.hole.add(this.eyes);
-    this.scene.add(this.hole, this.fx.mesh, this.wide.mesh, this.water.mesh, this.drift.mesh, this.openings.mesh, this.charms.group);
+    this.scene.add(this.hole, this.fx.mesh, this.wide.mesh, this.water.mesh, this.torrent.mesh, this.drift.mesh, this.openings.mesh, this.charms.group);
 
     this.puffMesh = new InstancedMesh(new IcosahedronGeometry(0.5, 0), new MeshLambertMaterial(), MAX_PUFFS);
     this.puffMesh.instanceMatrix.setUsage(DynamicDrawUsage);
@@ -430,6 +438,7 @@ export class View {
     this.quality = q;
     this.stage.folk.crowd.detail = q.detail;
     this.water.detail(q.waves);
+    this.torrent.detail(q.waves);
     this.stage.fine = q.pixelRatio > 1;
     const on = q.shadow > 0;
     if (this.renderer.shadowMap.enabled !== on) {
@@ -636,6 +645,47 @@ export class View {
     p.spin = Math.random() * 6;
     this.tint.setHex(colour).toArray(this.puffMesh.instanceColor!.array as Float32Array, i * 3);
     this.puffMesh.instanceColor!.needsUpdate = true;
+  }
+
+  /** What comes out of a rocket: cold steam as long as it waits, fire once it does not. */
+  private rocket(g: Game, dt: number): void {
+    const { launch } = g;
+    const q = g.world.pad;
+    const { phase, ship } = launch;
+    if (!q || phase === 'none' || phase === 'done') return;
+    const [px, pz] = siteOf(q, ...ROCKET);
+    if ((this.plume -= dt) > 0 || Math.hypot(px - g.hole.x, pz - g.hole.z) > 170 + g.hole.r * 8) return;
+    const calm = phase === 'ready' || phase === 'count';
+    this.plume = (calm ? (phase === 'count' ? 0.09 : 0.3) : this.reducedMotion ? 0.08 : 0.025) / Math.max(0.3, this.quality.effects);
+    const a = Math.random() * TAU;
+    const [c, s] = [Math.cos(a), Math.sin(a)];
+    if (calm) {
+      // Without fuel there is nothing that could get cold.
+      if (launch.fuel > 0) this.puff(px + c * 1.6, 1 + Math.random() * 7, pz + s * 1.6, 0.5 + Math.random() * 0.4, 0xf6fbff, c * 1.4, -0.5, s * 1.4, 1.1);
+      const k = Math.random() < 0.5 ? 0 : 1;
+      const [tx, tz] = siteOf(q, TANKS[k][0], TANKS[k][1]);
+      if (launch.leaks[k]) this.puff(tx, 1.2, tz, 0.4 + Math.random() * 0.4, 0xdff4fa, c * 2.4, 1.2, s * 2.4, 1);
+      return;
+    }
+    if (!ship) return;
+    if (phase === 'topple' || phase === 'slide') {
+      if (phase === 'slide' && launch.v < 1) return;
+      return this.puff(ship.x + c * 3, 0.5, ship.z + s * 3, 0.8 + Math.random(), Math.random() < 0.3 ? 0xffb347 : 0xd9ccb0, c * 3, 1.5 + Math.random() * 2, s * 3, 0.9);
+    }
+    const y = Math.max(0.2, ship.y);
+    // The flame below the engines, and the cloud that it blows across the ground.
+    this.puff(ship.x + c * 0.6, y - 0.4, ship.z + s * 0.6, 0.9 + Math.random() * 0.8, Math.random() < 0.5 ? 0xffd25e : 0xf0803c, c * 1.2, -9 - Math.random() * 5, s * 1.2, 0.45);
+    if (y < 34) this.puff(px + c * 2.5, 0.7, pz + s * 2.5, 1.5 + Math.random() * 1.6, Math.random() < 0.75 ? 0xf4efe4 : 0xffcf8a, c * (9 + Math.random() * 7), 1 + Math.random() * 2, s * (9 + Math.random() * 7), 1.6);
+  }
+
+  /** Everybody lets go of the balloons at once. */
+  balloons(x: number, z: number): void {
+    const n = Math.round(46 * this.quality.effects);
+    for (let k = 0; k < n; k++) {
+      const a = Math.random() * TAU;
+      const d = 6 + Math.random() * 26;
+      this.puff(x + Math.cos(a) * d, 2 + Math.random() * 2, z + Math.sin(a) * d, 0.7 + Math.random() * 0.25, BALLOONS[k % BALLOONS.length]!, 0.7 + Math.random() * 0.8, 2.6 + Math.random() * 1.8, (Math.random() - 0.5) * 0.8, 5 + Math.random() * 2.5);
+    }
   }
 
   /** Dust and crumbs when something goes down. */
@@ -887,7 +937,7 @@ export class View {
     this.dist = dist;
     // The camera looks north, so there is more to see on that side.
     this.stage.relief.follow(h.x, h.z - range * 0.12, range * 1.45 + CH);
-    this.water.place(h.r, range, this.stage.relief.wet);
+    this.water.place(h.r, range, this.stage.relief.wet, this.stage.land.pool !== null);
     this.eye?.(game);
   }
 
@@ -911,6 +961,7 @@ export class View {
     const hz = h.z - origin.z;
     shared.uHole.value.set(hx, hz, h.r, h.r * DEPTH);
     shared.uLift.value = this.ground(h.x, h.z);
+    placePool(this.stage.land.pool, origin.x, origin.z);
     const eye = shared.uEye.value;
     this.v.set(hx - eye.x, shared.uLift.value - eye.y, hz - eye.z);
     const far = this.v.length();
@@ -1134,6 +1185,11 @@ export class View {
     this.aircraft(g, dt);
     this.survey(g, dt);
     this.tender(g);
+    this.dam(g, dt);
+    const { funfair } = g;
+    rideUniforms.uRide.value.set(funfair.wheel, funfair.table, funfair.swing, funfair.lift);
+    rideUniforms.uRoll.value = funfair.roll;
+    this.rocket(g, dt);
     this.fires(g, dt);
     for (const b of this.blobs) {
       if (!b.mesh.visible) continue;
@@ -1285,6 +1341,38 @@ export class View {
   private readonly turn = new Quaternion();
   private readonly big = new Vector3();
   private readonly matrix = new Matrix4();
+
+  /** Seconds until the next drop of spray. */
+  private spray = 0;
+  /** The same for a rocket. */
+  private plume = 0;
+
+  /** What leaks from a weak dam, and what runs out of a broken one. */
+  private dam(g: Game, dt: number): void {
+    const { phase, dam, weak, front } = g.reservoir;
+    if (!dam || (phase !== 'flow' && weak === 0) || phase === 'full' || phase === 'none') return this.torrent.hide();
+    const low = g.world.land.pool!.low;
+    if (phase === 'flow') this.torrent.place(dam, front, low, dt, this.reducedMotion, origin.x, origin.z);
+    else this.torrent.hide();
+    const [mx, mz] = spotOf(dam, 0, dam.deep);
+    if ((this.spray -= dt) > 0 || Math.hypot(mx - g.hole.x, mz - g.hole.z) > 170 + g.hole.r * 8) return;
+    this.spray = (this.reducedMotion ? 0.12 : 0.045) / Math.max(0.3, this.quality.effects);
+    if (phase === 'flow') {
+      // It foams where it hits the bottom, and less and less the higher the water stands there.
+      const force = clamp((WATER - low) / 8, 0.15, 1);
+      const a = (Math.random() * 2 - 1) * GAP * 1.2;
+      const [x, z] = spotOf(dam, a, dam.deep - Math.min(front, RUN * 0.5) - Math.random() * 5);
+      const v = 2 + 5 * force;
+      return this.puff(x, 0.4, z, 0.8 + 1.6 * force * Math.random(), Math.random() < 0.7 ? 0xf2fbff : 0xbfe6f0, dam.dz * v, 1.5 + 4 * force * Math.random(), -dam.dx * v, 0.7 + 0.5 * Math.random(), 9, 1.7);
+    }
+    const n = Math.min(LEAKS.length, weak + (phase === 'warn' ? 2 : 0));
+    const k = this.puffAt % n;
+    const [a, y] = LEAKS[k]!;
+    const [x, z] = spotOf(dam, a, dam.deep - 2.4);
+    const side = fan(this.puffAt);
+    const v = 3.5 + Math.random();
+    this.puff(x, y, z, 0.3, 0xdff4fa, (dam.dz + dam.dx * side) * v, 0.6, (-dam.dx + dam.dz * side) * v, 1, 10, 1.6);
+  }
 
   /** The plug on its chain. */
   private tender(g: Game): void {

@@ -424,6 +424,46 @@ const rows = {
   lightplane: ['vehicles', 9.6, 2.9, 7.0, { need: 2.4, worth: 1.6 }],
   controltower: ['buildings', 5.8, 14.6, 5.8, S],
   windsock: ['street', 1.8, 4.95, 0.7, { need: 0.6 }],
+  // The dam. Three pieces of wall make one, and the outer two are half in the ground.
+  damwall: ['buildings', 19.0, 13.2, 5.0, { solid: true, worth: 1.6 }],
+  buttress: ['buildings', 2.4, 9.0, 5.0, { solid: true, worth: 1.3 }],
+  winchhouse: ['buildings', 4.4, 5.6, 4.4, { solid: true, worth: 1.4 }],
+  powerhouse: ['buildings', 14.0, 7.4, 8.0, { solid: true, worth: 1.4 }],
+  sirenmast: ['street', 1.4, 7.0, 1.0, { need: 0.8 }],
+  spyglass: ['street', 0.7, 1.6, 0.9, { need: 0.55, worth: 1.5 }],
+  steeple: ['buildings', 4.2, 12.0, 4.2, { solid: true, worth: 2 }],
+  damblock: ['street', 2.8, 2.2, 2.4, S],
+  // The amusement park. The wheel is held by two frames, and once it is loose it is another thing, twice.
+  ferriswheel: ['buildings', 23.4, 24.8, 3.0, { need: 6.8, solid: true, worth: 1.6 }],
+  wheelframe: ['street', 11.4, 13.9, 1.0, { need: 2.4, worth: 1.4 }],
+  loosewheel: ['street', 23.0, 23.0, 3.0, { need: 6.8, solid: true, worth: 2.4 }],
+  wheelwreck: ['street', 23.0, 2.8, 23.0, { need: 6.8, solid: true, worth: 1.6 }],
+  coaster: ['buildings', 34.6, 11.0, 20.4, { need: 7.6, solid: true, worth: 1.6 }],
+  coasterpost: ['street', 1.2, 5.0, 1.2, { need: 1.0, worth: 1.4 }],
+  coastercar: ['vehicles', 1.5, 1.6, 2.6, { need: 1.2, worth: 2 }],
+  carousel: ['buildings', 9.4, 6.5, 9.4, { need: 3.6, solid: true, worth: 1.6 }],
+  swingship: ['buildings', 4.6, 8.4, 9.4, { need: 3.4, solid: true, worth: 1.6 }],
+  droptower: ['buildings', 4.8, 22.0, 4.8, { need: 2.8, solid: true, worth: 1.6 }],
+  fairgate: ['street', 11.4, 6.8, 1.5, { need: 2.4 }],
+  ticketbooth: ['street', 2.3, 3.3, 2.1, S],
+  fusebox: ['street', 1.0, 1.6, 0.7, { need: 0.6, worth: 2 }],
+  fairstall: ['street', 4.6, 3.0, 2.4, S],
+  balloonstand: ['street', 1.4, 3.7, 1.1, { need: 0.7, worth: 1.5 }],
+  // The launch site. The rocket is another thing once it lies there, and what it drops is one more, with and without a parachute.
+  rocket: ['buildings', 3.9, 24.7, 3.9, { need: 7, solid: true, worth: 2.2 }],
+  fallenrocket: ['street', 3.9, 4.0, 24.7, { need: 5, solid: true, worth: 2 }],
+  stagedrop: ['street', 5.8, 8.9, 5.8, { need: 1.2 }],
+  rocketstage: ['street', 2.7, 3.3, 2.7, { need: 1.2, worth: 3 }],
+  launchtower: ['buildings', 5.0, 26.2, 5.0, { need: 5, solid: true, worth: 1.6 }],
+  launcharm: ['street', 1.9, 1.4, 5.8, { need: 2.6, worth: 1.5 }],
+  fueltank: ['buildings', 6.0, 6.9, 6.0, { need: 3.6, solid: true, worth: 1.4 }],
+  fuelhose: ['street', 1.1, 1.8, 12.0, { need: 0.8, worth: 1.5 }],
+  launchbutton: ['street', 1.3, 1.9, 1.5, { need: 0.7, worth: 3 }],
+  assemblyhall: ['buildings', 18.2, 22.2, 15.9, { solid: true, worth: 1.4 }],
+  rocketcarrier: ['vehicles', 6.6, 3.8, 9.2, { worth: 1.4 }],
+  bunker: ['buildings', 9.0, 5.8, 6.4, { solid: true, worth: 1.3 }],
+  launchboard: ['street', 5.2, 4.6, 0.7, { need: 1.6 }],
+  radardish: ['street', 4.9, 6.7, 4.4, { need: 2.0, worth: 1.3 }],
   // Signs. The first four stand on a roof.
   burgersign: ['street', 2.6, 2.8, 2.6, { need: 0.9, worth: 2 }],
   conesign: ['street', 1.3, 3.2, 1.3, { need: 0.7, worth: 2 }],
@@ -435,7 +475,7 @@ const rows = {
 export type ArchKey = keyof typeof rows;
 
 /** Besides people and buildings. */
-const UPRIGHT = new Set<ArchKey>(['charger', 'burgersign', 'conesign', 'doughnutsign', 'pizzasign', 'pylon', 'trammast', 'tramsign', 'tramlight', 'townwall', 'walltower', 'towngate', 'belfry', 'well', 'pretzelcart', 'onionchurch', 'maypole', 'cheesestand', 'yuletree', 'candycane', 'reindeer', 'cocoastand', 'nutcracker', 'powerpylon','transformer', 'windturbine', 'solarpanel', 'towercrane', 'scaffold', 'sitehut', 'prisonwall', 'watchpost', 'prisongate', 'goal', 'floodlight', 'scoreboard', 'crypt', 'grave', 'ghost', 'windsock', 'menuboard', 'garland', 'pump', 'priceboard', 'trolley', 'icekiosk', 'flowerkiosk', 'marketstall', 'chestnuts', 'xmasstall', 'awning', 'powerpost', 'pitchsign', 'playtower', 'hydrant', 'postbox', 'lamp', 'signal', 'sign', 'table', 'stall', 'kiosk', 'busstop', 'stopsign', 'statue', 'fountain', 'billboard', 'gate', 'tree', 'pine', 'poplar', 'bigtree', 'crag', 'portal', 'scarecrow', 'sprinkler', 'beehive', 'corn', 'sunflower', 'vine', 'appletree', 'cow', 'sheep', 'pig', 'hen', 'horse', 'post', 'jetty', 'stake', 'mole', 'beacon', 'linkspan', 'pontoon', 'boatlift', 'parasol', 'volleynet', 'points', 'railsignal']);
+const UPRIGHT = new Set<ArchKey>(['charger', 'burgersign', 'conesign', 'doughnutsign', 'pizzasign', 'pylon', 'trammast', 'tramsign', 'tramlight', 'townwall', 'walltower', 'towngate', 'belfry', 'well', 'pretzelcart', 'onionchurch', 'maypole', 'cheesestand', 'yuletree', 'candycane', 'reindeer', 'cocoastand', 'nutcracker', 'powerpylon', 'transformer', 'windturbine', 'solarpanel', 'towercrane', 'scaffold', 'sitehut', 'prisonwall', 'watchpost', 'prisongate', 'goal', 'floodlight', 'scoreboard', 'crypt', 'grave', 'ghost', 'windsock', 'menuboard', 'garland', 'pump', 'priceboard', 'trolley', 'icekiosk', 'flowerkiosk', 'marketstall', 'chestnuts', 'xmasstall', 'awning', 'powerpost', 'pitchsign', 'playtower', 'hydrant', 'postbox', 'lamp', 'signal', 'sign', 'table', 'stall', 'kiosk', 'busstop', 'stopsign', 'statue', 'fountain', 'billboard', 'gate', 'tree', 'pine', 'poplar', 'bigtree', 'crag', 'portal', 'scarecrow', 'sprinkler', 'beehive', 'corn', 'sunflower', 'vine', 'appletree', 'cow', 'sheep', 'pig', 'hen', 'horse', 'post', 'jetty', 'stake', 'mole', 'beacon', 'linkspan', 'pontoon', 'boatlift', 'parasol', 'volleynet', 'points', 'railsignal', 'sirenmast', 'spyglass', 'wheelframe', 'loosewheel', 'coasterpost', 'fairgate', 'ticketbooth', 'fusebox', 'fairstall', 'balloonstand', 'stagedrop', 'rocketstage', 'launcharm', 'fuelhose', 'launchbutton', 'launchboard', 'radardish']);
 const ROUND = new Set<ArchKey>(['can', 'barrel', 'rock', 'log', 'pumpkin', 'bale', 'beachball', 'pizza', 'doughnut', 'gasbottle', 'cheesewheel', 'football']);
 
 /** Everything that belongs on the water. Birds fly up, the rest makes way for nobody. */

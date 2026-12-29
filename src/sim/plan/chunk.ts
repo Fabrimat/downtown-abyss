@@ -10,6 +10,7 @@ import { Fairways, fillWater } from './afloat';
 import { Ports } from './port';
 import { routesOn, stopsOn } from './buses';
 import { CIVIC } from './civic';
+import { blocks } from './dam';
 import { asunder, movable } from './asunder';
 import { GATE, type Area, type Face } from './face';
 import { signOf, type Kitchen } from '../eateries';
@@ -17,7 +18,10 @@ import { BERTH, spot, type Berth, type Drive } from './drives';
 import { clearOf, type Yard } from './stands';
 import { Lot, fillBlock, fillClimb, fillLine, fillNode, wild, type Doorstep, type Item, type LineItems } from './fill';
 import { GATE_WIDE, Painter, paintBlock, paintClimb, paintFootway, paintGate, paintLine, paintNode, paintPads, paintRails, paintStop, paintTracks, paintWalls, paved } from './ground';
+import { WAY as PARK_WAY } from './funfair';
+import { WAY as PAD_WAY } from './launch';
 import type { Land } from './land';
+import { blocksWay } from './site';
 import { forecourt } from './forecourt';
 import { ROADS, type Block, type Line, type Node } from './net';
 import { letOut } from './penned';
@@ -25,7 +29,7 @@ import type { Plan } from './plan';
 import { PLATFORM, PLATFORM_AT, apart, buffer, crossing, footway, stations } from './rails';
 import { YARD_HALF, furnish, semaphores, type Semaphore } from './yards';
 import { along, away, centroid, inside, offset, slice, type Pts } from './shape';
-import { TURN, turning, WALK, junction, type Junction } from './streets';
+import { TURN, turning, WALK, forget, junction, type Junction } from './streets';
 import { railed, tramArms, tramStops, type TramStop } from './tracks';
 import { hang, hangOver } from './tramway';
 import { VILLAGES, hearts, type Heart } from './villages';
@@ -114,7 +118,7 @@ class Shelf<T> {
 
 type Filled = ReturnType<typeof fillBlock>;
 /** Areas with lanes and yards of their own. */
-const LAID: ReadonlySet<Area> = new Set<Area>(['camping', ...CIVIC, ...VILLAGES]);
+const LAID: ReadonlySet<Area> = new Set<Area>(['camping', 'dam', 'funfair', 'launch', ...CIVIC, ...VILLAGES]);
 
 const NONE: ReturnType<typeof stopsOn> = [];
 const NOWHERE: readonly TramStop[] = [];
@@ -183,6 +187,8 @@ export class Cutter {
     let j = this.knots.get(n);
     if (!j) {
       this.plan.around(n.x - 1, n.z - 1, n.x + 1, n.z + 1);
+      // Whoever looked for a place while the city was being built may have asked before all of its roads were there.
+      forget(n);
       this.knots.set(n, (j = junction(n)));
     }
     return j;
@@ -258,7 +264,9 @@ export class Cutter {
         for (let k = 0; k < gates.length; k += 4) if (away(gates.slice(k, k + 4), x, z) < GATE_WIDE * 0.6 + 0.5) return true;
         return false;
       };
-      return fillLine(l, this.plan.seed, this.plan.areaOf, trams.length > 0 ? trams : this.halts(l), l.kind === 'shore' ? (x, z) => this.ports.at(x, z) !== null : gates.length > 0 ? way : undefined, paved(l) ? this.doorsteps(l) : undefined, this.drives(l));
+      const all = fillLine(l, this.plan.seed, this.plan.areaOf, trams.length > 0 ? trams : this.halts(l), l.kind === 'shore' ? (x, z) => this.ports.at(x, z) !== null : gates.length > 0 ? way : undefined, paved(l) ? this.doorsteps(l) : undefined, this.drives(l));
+      // At a dam the shore is the wall itself: no boats and nobody with a rod there.
+      return l.kind === 'shore' ? { ...all, items: all.items.filter((it) => !this.land.dam(it.x, it.z)) } : all;
     });
   }
 
@@ -330,7 +338,8 @@ export class Cutter {
     return this.stopsOf.get(l.id, () => {
       this.junction(l.a);
       this.junction(l.b);
-      return stopsOn(this.plan, l);
+      // The way in to a dam, a park or a launch site has its place already. Whoever wanted a stop there walks to the next one.
+      return stopsOn(this.plan, l).filter((q) => ![l.right, l.left].some((b) => blocks(b?.dam, l, q.side, q.s, BERTH) || blocksWay(b?.fair, PARK_WAY, l, q.side, q.s, BERTH) || blocksWay(b?.pad, PAD_WAY, l, q.side, q.s, BERTH)));
     });
   }
 
