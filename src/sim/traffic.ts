@@ -1470,9 +1470,11 @@ export class Traffic {
     if (brushes) cap = Math.min(cap, BUMP * 0.9);
     // Not in a junction, nor right in front of it: there everybody else counts on the way that was chosen.
     // Nor to where somebody else is. Then it straightens up and stays beside its lane.
-    c.aim = c.turn < 0 && !c.over ? c.side : settle(c.drift, c.v, c.body);
+    // Only where the lane itself still bends back from a platform it follows that to the end.
+    const free = c.turn < 0 && (!c.over || this.bent(c, 0) > 0);
+    c.aim = free ? c.side : settle(c.drift, c.v, c.body);
     this.expect(c);
-    if (c.turn < 0 && !c.over && Math.abs(c.side - c.pull) > 0.02 && !this.room(c)) {
+    if (free && Math.abs(c.side - c.pull) > 0.02 && !this.room(c)) {
       c.aim = settle(c.drift, c.v, c.body);
       this.expect(c);
     }
