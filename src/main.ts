@@ -618,7 +618,8 @@ async function boot(): Promise<void> {
       } else ui.notice(title, note, e === 'alarm' || e === 'creak' ? 'pink' : 'yellow', e === 'alarm' || e === 'creak');
     },
     ufo(e, x, z) {
-      if (e === 'land' || e === 'leave') view.dust(x, z, game.ufo.r);
+      // It may turn round in the air.
+      if (e === 'land' || (e === 'leave' && game.ufo.low)) view.dust(x, z, game.ufo.r);
       if (mode !== 'play') return;
       const at = from(x, z);
       if (e === 'beam') return sound.play('grow', at);

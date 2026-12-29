@@ -14,13 +14,16 @@ const WHOLE = 75;
 interface Run {
   game: Game;
   said: UfoEvent[];
+  /** What went down. */
+  eaten: string[];
   /** Goes on for so many seconds with the hole held in its place, or where `at` says. */
   step(seconds: number, at?: () => readonly [number, number], each?: () => void): void;
 }
 
 function run(seed: number, r: number, mode: 'hungry' | 'sated' = 'hungry'): Run {
   const said: UfoEvent[] = [];
-  const game = new Game({ seed, mass: massFor(r), mode, cards: false, density: 0.5, hooks: { ...NO_HOOKS, ufo: (e) => void said.push(e) } });
+  const eaten: string[] = [];
+  const game = new Game({ seed, mass: massFor(r), mode, cards: false, density: 0.5, hooks: { ...NO_HOOKS, ufo: (e) => void said.push(e), swallowed: (o) => void eaten.push(o.arch.key) } });
   game.prepare();
   // Only when the test asks for them.
   game.ufo.due = -1;
@@ -37,7 +40,7 @@ function run(seed: number, r: number, mode: 'hungry' | 'sated' = 'hungry'): Run 
     }
   };
   step(1);
-  return { game, said, step };
+  return { game, said, eaten, step };
 }
 
 const left = (game: Game): Obj[] => game.world.strays.filter((o) => o.arch.key === 'alien' || o.arch.key === 'ufo');
@@ -102,7 +105,7 @@ describe('how often they come', () => {
   });
 });
 
-describe.each([[7, 0.6], [11, 1.5], [21, 6], [3, 16]] as const)('city %i, a hole of %f m', { timeout: 240_000 }, (seed, r) => {
+describe.each([[7, 0.85], [11, 1.5], [21, 6], [3, 16]] as const)('city %i, a hole of %f m', { timeout: 240_000 }, (seed, r) => {
   test('a whole visit: they land where nothing stands, look around and leave nothing behind', () => {
     const { game, said, step } = run(seed, r);
     const { ufo, world } = game;
@@ -114,8 +117,16 @@ describe.each([[7, 0.6], [11, 1.5], [21, 6], [3, 16]] as const)('city %i, a hole
     let most = 0;
     let [cx, cz, cy] = [ufo.craft!.x, ufo.craft!.z, ufo.craft!.y];
     const bad = new Set<string>();
+    let [beam, landed] = [0, false];
     step(WHOLE, undefined, () => {
       const { craft, crew, size } = ufo;
+      if (Math.abs(ufo.beam - beam) > 0.1) bad.add('the beam flashes');
+      beam = ufo.beam;
+      if (ufo.phase === 'stay' && !landed) {
+        landed = true;
+        for (const w of game.people.list) if (w.active && w.obj.y < 1 && Math.hypot(w.obj.x - x, w.obj.z - z) < ufo.r * 0.8) bad.add('somebody stands below it');
+      }
+      if (ufo.phase === 'stay' || ufo.phase === 'board') for (const c of world.chunks.values()) for (const i of c.herd) if (c.objs[i] && Math.hypot(c.objs[i].x - x, c.objs[i].z - z) < ufo.r) bad.add(`${c.objs[i].arch.key} goes through it`);
       most = Math.max(most, crew.length);
       if (craft) {
         // It glides. Nothing jumps from one step to the next.
@@ -148,9 +159,9 @@ describe.each([[7, 0.6], [11, 1.5], [21, 6], [3, 16]] as const)('city %i, a hole
     step(COME + LIFT + 10);
     expect(ufo.phase).toBe('stay');
     const fits = r > 5;
-    step(3, () => [x, z]);
+    step(24, () => [x, z]);
     expect(said.includes('eaten')).toBe(fits);
-    step(20, () => [x, z]);
+    expect(said.includes('leave')).toBe(!fits);
     expect(ufo.on).toBe(false);
     expect(ufo.craft).toBeNull();
   });
@@ -176,11 +187,15 @@ test('what hangs in the beam comes back, a little crooked', { timeout: 240_000 }
     expect(top).toBeGreaterThan(3);
     expect([o.state, o.chunk === chunk]).toEqual([State.Still, true]);
     expect(o.y).toBeLessThan(0.3);
+    const { yaw } = load as unknown as { yaw: number };
+    const turned = Math.abs(Math.sin((2 * Math.atan2(o.qy, o.qw) - yaw) / 2)) * 2;
+    if (o.arch.cat !== 'animals') expect(turned).toBeGreaterThan(0.1);
+    if (o.arch.cat !== 'animals') expect(turned).toBeLessThan(0.5);
   }
   expect(lifted, 'they find something to lift').toBeGreaterThan(0);
 });
 
-test('when the hole comes close they hurry, and nothing stays in the air', { timeout: 120_000 }, () => {
+test('when the hole waits where they want to land they turn round, and nothing stays in the air', { timeout: 120_000 }, () => {
   const { game, said, step } = run(11, 1.5);
   const { ufo } = game;
   expect(ufo.begin(game.hole)).toBe(true);
@@ -193,21 +208,39 @@ test('when the hole comes close they hurry, and nothing stays in the air', { tim
 });
 
 test('a hole for people can have the crew', { timeout: 120_000 }, () => {
-  const { game, step } = run(11, 1.5);
+  const { game, eaten, step } = run(11, 1.5);
   const { ufo } = game;
   expect(ufo.begin(game.hole)).toBe(true);
   step(COME + LIFT + 12);
   expect(ufo.phase).toBe('stay');
-  const n = ufo.crew.length;
-  expect(n).toBeGreaterThan(0);
+  expect(ufo.crew.length).toBeGreaterThan(0);
   const { o } = ufo.crew[0]!;
-  step(1.2, () => [o.x, o.z]);
-  expect(ufo.crew.length).toBeLessThan(n);
-  expect(ufo.craft).not.toBeNull();
+  expect(o.y).toBeLessThan(0.5);
+  step(5, () => (o.arch.key === 'alien' && o.state !== State.Gone ? [o.x, o.z] : [game.hole.x, game.hole.z]));
+  expect(eaten).toContain('alien');
+  expect(eaten).not.toContain('ufo');
+});
+
+test('when the hole comes while they are out they hurry back, and leave earlier', { timeout: 120_000 }, () => {
+  const { game, said, step } = run(11, 0.85);
+  const { ufo } = game;
+  expect(ufo.begin(game.hole)).toBe(true);
+  const { x, z } = ufo;
+  step(COME + LIFT + 10);
+  expect(ufo.phase).toBe('stay');
+  // Beside the craft, where it is close enough to be a nuisance.
+  step(0.1, () => [x + ufo.r + 1, z]);
+  expect(ufo.phase).toBe('board');
+  step(8, () => [x + ufo.r + 1, z]);
+  expect(said).toContain('leave');
+  // Whoever did not make it stands there like anybody else, on the ground.
+  for (const o of left(game)) expect([o.state, o.y]).toEqual([State.Still, 0]);
+  step(12, () => [x + ufo.r + 1, z]);
+  expect(ufo.on).toBe(false);
 });
 
 test('nobody sees them appear or vanish', { timeout: 240_000 }, () => {
-  for (const [seed, r] of [[7, 0.6], [21, 6], [3, 16]] as const) {
+  for (const [seed, r] of [[7, 0.85], [21, 6], [3, 16]] as const) {
     const { game, step } = run(seed, r);
     const { ufo, world } = game;
     const { lens } = world;

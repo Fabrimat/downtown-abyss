@@ -505,7 +505,7 @@ export class Game {
     // Slowly at first: the water does the rest.
     const slid = (o: Obj, dx: number, dz: number): boolean => this.bodies.count < MAX_BODIES / 3 && this.claim(o, dx * 2, dz * 2, null, SLIDING);
     this.shopping = new Shopping(this.world, this.people, { mall: (e, x, z) => this.shopped(e, x, z), crushed: (o) => this.crushed(o), slid }, calm);
-    this.ufo = new Ufo(this.world, this.people, hash(opts.seed, 92, opts.shuffle ?? 0), { ufo: (e, x, z) => this.visited(e, x, z) }, calm);
+    this.ufo = new Ufo(this.world, this.people, hash(opts.seed, 92, opts.shuffle ?? 0), { ufo: (e, x, z) => this.visited(e, x, z), dropped: (o) => this.dropped(o) }, calm);
     this.animals = new Animals(this.world);
     this.people.rover = this.field.rover;
     this.people.rushing = (x, z) => this.traffic.rushing(x, z) || this.trams.rushing(x, z);
@@ -953,7 +953,7 @@ export class Game {
     this.launch.update(dt, this.hole);
     this.shopping.update(dt, this.hole);
     // They do not come while the Department is at work or something large comes down, nor to somebody who is about to close.
-    this.ufo.update(dt, this.hole, this.time, quiet || busy || this.spectacle > 0 || this.hunger <= 0 || this.field.ring.phase !== 'none' || this.tender.plug.phase !== 'idle');
+    this.ufo.update(dt, this.hole, this.time, quiet || busy || this.spectacle > 0 || this.hunger <= 0 || this.field.ring.phase !== 'none' || this.tender.plug.phase !== 'idle' || this.shopping.phase === 'warn');
     this.traffic.visits.alarmed =this.shopping.shut;
     this.capture();
     if (this.people.screams > 0) this.hooks.scream(this.people.screams);
@@ -1126,10 +1126,13 @@ export class Game {
     const { ufo } = this;
     for (let k = ufo.crew.length - 1; k >= 0; k--) {
       const o = ufo.crew[k]!.o;
-      if (o.y < 0.5 * o.sy && canSwallow(o.need, h.r, bite) && this.under(o, rim) && this.take(o, 0, 0)) ufo.eaten(o);
+      if (o.y < 0.5 * o.sy && canSwallow(o.need, h.r, bite) && this.under(o, rim) && this.take(o, 0, 0)) ufo.taken(o);
     }
     const craft = ufo.low;
-    if (craft && canSwallow(craft.need, h.r, bite) && this.under(craft, rim) && this.take(craft, 0, 0)) ufo.eaten(craft);
+    if (craft && canSwallow(craft.need, h.r, bite) && this.under(craft, rim) && this.take(craft, 0, 0)) {
+      ufo.taken(craft);
+      if (this.beacon.x === ufo.x && this.beacon.z === ufo.z) this.beacon.time = 0;
+    }
     for (const o of this.animals.near) {
       if (o.state !== State.Still || !canSwallow(o.need, h.r, bite) || !this.under(o, rim)) continue;
       if (o.need < crumb) this.world.destroy(o);
@@ -1266,6 +1269,7 @@ export class Game {
     this.attention = Math.min(5, this.attention + attentionGain(a.cat, o.need, h.r) * this.traits.notice);
     if (a === ARCH.lid) this.crews.air.eaten(o);
     if (a === ARCH.stake) this.field.eaten(o);
+    if (a === ARCH.ufo) this.visited('eaten', h.x, h.z);
     if (a.cat === 'buildings') this.services.collapse(o);
     this.miss(o);
     const dish = DISH[a.key] ?? SPILL[a.key];
@@ -1571,8 +1575,16 @@ export class Game {
   private visited(e: UfoEvent, x: number, z: number): void {
     const { beacon } = this;
     if (e === 'sign') this.setBeacon(x, z, null, 40);
-    else if ((e === 'leave' || e === 'eaten') && beacon.x === this.ufo.x && beacon.z === this.ufo.z) beacon.time = 0;
+    else if (e === 'leave' && beacon.x === this.ufo.x && beacon.z === this.ufo.z) beacon.time = 0;
     this.hooks.ufo(e, x, z);
+  }
+
+  /** Somebody loses the floor under their feet. */
+  private dropped(o: Obj): void {
+    if (this.claim(o, 0, 0)) return;
+    o.y = 0;
+    this.world.abandon(o);
+    this.world.stage.moved(o);
   }
 
   /** The launch site reports. */

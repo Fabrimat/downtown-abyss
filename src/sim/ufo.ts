@@ -17,11 +17,13 @@ import { away } from './plan/shape';
 import { CH } from './terrain';
 import { State, type Chunk, type Obj, type World } from './world';
 
-/** `sign`: it is coming. `beam`: it lifts something. `land`: it stands. `leave`: it goes up again. `eaten`: it will not leave any more. */
+/** `sign`: it is coming. `beam`: it lifts something. `land`: it stands. `leave`: it goes up again. `eaten`: it is down the hole, which the game itself notices. */
 export type UfoEvent = 'sign' | 'beam' | 'land' | 'leave' | 'eaten';
 
 export interface UfoHooks {
   ufo(e: UfoEvent, x: number, z: number): void;
+  /** One of the crew was in the air below the craft when that went away. */
+  dropped(o: Obj): void;
 }
 
 /** In so many runs somebody is on the way, and between which seconds of the run they arrive. A shorter run ends before that. */
@@ -68,6 +70,10 @@ const MEASURED: ReadonlySet<ArchKey> = new Set<ArchKey>(['lamp', 'postbox', 'ben
 /** Paces of the crew, in their own size. */
 const PACE = 1.6;
 const RUN = 3.4;
+/** How quickly the beam gets brighter and darker: all of it in half a second. */
+const GLOW = 2;
+/** Animals graze so far from their place. Machines on the fields use all of their ground. */
+const GRAZING = 9;
 const GOLD = 2.399963;
 
 type Target = { x: number; z: number; r: number };
@@ -107,8 +113,9 @@ export class Ufo {
   /** Where it lands. */
   x = 0;
   z = 0;
-  /** How bright the beam is, 0 to 1. */
+  /** How bright the beam is, 0 to 1, and how bright it is going to be. It never flashes. */
   beam = 0;
+  private light = 0;
   /** Less movement: it does not turn or sway. */
   still = false;
   /** Height of the craft above `base`, the land below the place it is over. */
@@ -171,7 +178,7 @@ export class Ufo {
     for (let k = 0; k < 24 && this.seen(this.hx + this.dx * ASIDE, this.hz + this.dz * ASIDE, this.sky); k++) this.sky += 40;
     this.up = this.sky;
     this.base = this.world.land.ground(this.hx, this.hz);
-    this.beam = this.v = 0;
+    this.beam = this.light = this.v = 0;
     const s = this.size;
     this.craft = this.world.spawn(ARCH.ufo, this.hx, this.hz, a, s, s, s, 0xffffff, State.Driven);
     this.enter('come', COME);
@@ -194,17 +201,17 @@ export class Ufo {
     this.carry(dt);
     this.walk(dt);
     this.fly(dt, h);
+    this.beam += clamp(this.light - this.beam, -dt * GLOW, dt * GLOW);
   }
 
-  /** Something of theirs went down the hole. */
-  eaten(o: Obj): void {
+  /** The hole has got hold of something of theirs. */
+  taken(o: Obj): void {
     if (o !== this.craft) {
       const k = this.crew.findIndex((c) => c.o === o);
       if (k >= 0) this.crew.splice(k, 1);
       return;
     }
     this.craft = null;
-    this.hooks.ufo('eaten', o.x, o.z);
     this.finish();
   }
 
@@ -239,7 +246,7 @@ export class Ufo {
       this.people.gape(this.hx, this.hz);
       this.hooks.ufo('beam', this.hx, this.hz);
     } else if (this.phase === 'lift') {
-      this.beam = clamp(Math.min(LIFT - this.t, this.t) * 1.5, 0, 1);
+      this.light = this.t > 1 / GLOW ? 1 : 0;
       this.place(this.hx, this.hz, bob);
       if (this.t > 0) return;
       this.enter('shift', SHIFT);
@@ -259,6 +266,7 @@ export class Ufo {
       this.people.shoo(this.x, this.z, r + 1);
       if (this.t > 0) return;
       this.up = 0;
+      this.people.pad.r = 0;
       this.place(this.x, this.z);
       this.world.solids.add(this.craft!);
       this.enter('stay', STAY + (this.relaxed ? PATIENT : 0));
@@ -269,14 +277,13 @@ export class Ufo {
       if (close) this.recall(HURRY);
       else if (this.t <= 0) this.recall(BOARD);
     } else if (this.phase === 'board') {
-      this.beam = 1;
+      this.light = 1;
       if (close) this.t = Math.min(this.t, HURRY);
       const riding = this.crew.some((c) => c.mode === 'in' || c.mode === 'out');
       if (this.crew.length === 0 || (this.t <= 0 && !riding)) this.leave();
     } else if (this.phase === 'up') {
       this.v += THRUST * s * dt;
       this.up += this.v * dt;
-      this.beam = Math.max(0, this.beam - dt * 3);
       const c = this.craft!;
       const off = this.up > hover * 2 ? this.v * 0.25 * dt : 0;
       this.place(c.x + this.dx * off, c.z + this.dz * off);
@@ -295,7 +302,7 @@ export class Ufo {
     for (const c of this.crew.splice(0)) this.stranded(c.o);
     this.world.solids.remove(this.craft!);
     // Not from a standstill to the clouds at once.
-    this.v = 0;
+    this.v = this.light = this.people.pad.r = 0;
     this.enter('up', 0);
     this.hooks.ufo('leave', this.craft!.x, this.craft!.z);
   }
@@ -304,11 +311,12 @@ export class Ufo {
     if (this.craft) this.world.destroy(this.craft);
     this.craft = null;
     for (const { o } of this.crew.splice(0)) {
-      // Who was still inside went with it.
-      if (o.y > FLOOR * this.size * 0.7) this.world.destroy(o);
+      // Who was still inside went with it, and who was on the way in or out falls.
+      if (o.y >= FLOOR * this.size) this.world.destroy(o);
+      else if (o.y > 0.3 * this.size) this.hooks.dropped(o);
       else this.stranded(o);
     }
-    this.beam = 0;
+    this.beam = this.light = 0;
     this.phase = 'none';
     // Whatever still hangs there comes down on the spot.
     if (this.load) {
@@ -390,12 +398,11 @@ export class Ufo {
       // One after the other. Until it is their turn they are inside.
       this.crew.push({ o, mode: 'out', way: [], tx: this.x, tz: this.z, t: 0.6 + k * 1.1, phase: k, yaw: (k * 6.283) / n });
     }
-    this.beam = 1;
   }
 
   private walk(dt: number): void {
     const s = this.size;
-    if (this.phase === 'stay') this.beam = this.crew.some((c) => c.mode === 'out') ? 1 : Math.max(0, this.beam - dt * 2);
+    if (this.phase === 'stay') this.light = this.crew.some((c) => c.mode === 'out') ? 1 : 0;
     for (let k = this.crew.length - 1; k >= 0; k--) {
       const c = this.crew[k]!;
       const { o } = c;
@@ -533,6 +540,19 @@ export class Ufo {
     return !this.some(x, z, r, (o) => o !== but && o.y + o.arch.h * o.sy > h && Math.hypot(o.x - x, o.z - z) < r + o.reach);
   }
 
+  /** Does an animal graze here, or a machine drive? */
+  private worked(x: number, z: number): boolean {
+    for (const c of this.world.chunks.values()) {
+      for (const i of c.herd) {
+        const [o, it] = [c.objs[i], c.data.items[i]];
+        if (!o || !it) continue;
+        const roam = it.roam ?? 0;
+        if (Math.hypot(it.x - x, it.z - z) < this.r + o.reach + (o.arch.cat === 'animals' ? Math.min(roam, GRAZING) : roam)) return true;
+      }
+    }
+    return false;
+  }
+
   /** Something nearby that is worth a closer look, with nothing in the way of the craft on its way from there to here. */
   private curious(): { o: Obj; chunk: Chunk } | null {
     const s = this.size;
@@ -573,7 +593,7 @@ export class Ufo {
         level = Math.abs(g - y) < 0.25 * s && g > land.tide(px, pz) + 0.1 && !cutter.onRoad(px, pz, 2.5) && cutter.onPath(px, pz) <= 0;
       }
       if (!level || cutter.lines(x, z).some((l) => away(l.pts, x, z) < l.half + r + 2.5)) continue;
-      if (this.clear(x, z, r, 0.6) && this.clear(x, z, r + 7, 38)) return [x, z];
+      if (this.clear(x, z, r, 0.6) && this.clear(x, z, r + 7, 38) && !this.worked(x, z)) return [x, z];
     }
     return null;
   }
