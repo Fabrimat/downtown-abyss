@@ -152,6 +152,10 @@ export function attentionGain(cat: Category, need: number, radius: number): numb
   return weight[cat] * (0.3 + size * 0.7);
 }
 
+/** How fast the clock runs that keeps the file from getting thin: while somebody has the hole in sight, and while nobody does. */
+export const CLOCK = { seen: 1.3, unseen: 0.5 };
+
+/** `seconds` are those of that clock. */
 export function attentionDecay(attention: number, seconds: number, night: number, dt: number): number {
   const floor = Math.min(2.2, seconds / 150);
   const next = attention - dt * (0.02 + 0.03 * night + attention * 0.017);

@@ -8,7 +8,7 @@ import type { Game } from '../sim/game';
 import { WATCHERS, watchers, type Watcher, type Who } from '../sim/watch';
 import { el, icon } from './dom';
 import { SIGN } from './heard';
-import { ICON } from './icons';
+import { CATEGORY_ICON, ICON } from './icons';
 
 /** Seconds somebody has to look before the eye opens, and to look away before it closes. */
 export const OPENS = 0.3;
@@ -19,7 +19,10 @@ const REST = 8;
 /** Most marks at the same time. */
 export const MARKS = 3;
 
-/** What the eye shows. Whoever only passes by does not count, and neither does a short glance away. */
+/** In a street full of people the eye opens all the time: it is only heard for whoever hunts the hole. */
+const hunts = (who: Who | null): boolean => who !== null && who !== 'passer' && who !== 'driver';
+
+/** What the eye shows. A short glance does not count, and neither does a short glance away. */
 export class Lookout {
   /** The most dangerous one that sees the hole, or nobody. */
   who: Who | null = null;
@@ -30,7 +33,7 @@ export class Lookout {
   private readonly shown = new Set<Who>();
   private rung = -Infinity;
 
-  /** Tells whether the eye has just opened, after it was quiet for a while. `now` is in seconds. */
+  /** Tells whether somebody of the Department has just begun to look, after it was quiet for a while. `now` is in seconds. */
   look(now: number, seen: readonly Watcher[]): boolean {
     for (const who of WATCHERS) {
       if (seen.some((w) => w.who === who)) {
@@ -46,7 +49,7 @@ export class Lookout {
     this.who = WATCHERS.find((w) => this.shown.has(w)) ?? null;
     // Nobody is pointed at who does not look any more.
     this.marks = seen.filter((w) => this.shown.has(w.who)).slice(0, MARKS);
-    if (before || !this.who) return false;
+    if (hunts(before) || !hunts(this.who)) return false;
     const rings = now - this.rung >= REST;
     if (rings) this.rung = now;
     return rings;
@@ -81,7 +84,7 @@ export class Eye {
     return this.shown;
   }
 
-  /** In every frame. Tells whether it has just opened. */
+  /** In every frame. Tells whether it is to be heard. */
   update(g: Game, now: number, project: Project): boolean {
     if (g !== this.game) {
       this.game = g;
@@ -102,7 +105,7 @@ export class Eye {
     if (who === this.shown) return;
     const [sign, name] = [this.el.firstChild as HTMLElement, this.el.lastChild as HTMLElement];
     if (!who || !this.shown) sign.replaceWith(icon(who ? ICON.look : ICON.unseen, 'icon watch-eye'));
-    name.replaceChildren(...(who ? [icon(SIGN[who === 'patrol' ? 'siren' : who])] : []));
+    name.replaceChildren(...(who ? [icon(who === 'driver' ? CATEGORY_ICON.vehicles : who === 'passer' ? CATEGORY_ICON.people : SIGN[who === 'patrol' ? 'siren' : who])] : []));
     this.el.classList.toggle('open', who !== null);
     this.shown = who;
   }

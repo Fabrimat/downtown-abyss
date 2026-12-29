@@ -77,6 +77,9 @@ export const KINDS = Object.keys(MAKES) as Kind[];
 
 const make = (key: ArchKey): Make | undefined => (MAKES as Partial<Record<ArchKey, Make>>)[key];
 
+/** The colours in which a kind of vehicle leaves the factory. */
+export const paints = (key: ArchKey): readonly number[] => make(key)?.paint ?? [];
+
 export type Mix = Readonly<Partial<Record<Kind, number>>>;
 
 /**
