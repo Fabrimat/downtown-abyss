@@ -54,6 +54,8 @@ const KEYS = Object.keys(PEOPLE) as ArchKey[];
 /** So many are asked whether they would like to come, and so many of them try something on. */
 const ASKED = 240;
 const TRIES = 12;
+/** What those bring along who come with something, one after the other: by chance alone a pram could stay away for long. */
+const TURNS = ['wheelchair', 'dog', 'pram', 'stick'] as const;
 /** Those before from whom somebody has to differ. */
 const LAST = 3;
 
@@ -83,13 +85,15 @@ function another(key: ArchKey, kind: Kind, all: readonly Guest[]): Guest {
   const before = all.slice(-LAST);
   // One of three brings something along, and one of three is of another age than the last one.
   const aided = !kind.alone && n % 3 === 2;
+  // Only those who just walk about have more than a wheelchair.
+  const turn = key === 'person' ? TURNS[Math.floor(n / 3) % TURNS.length]! : 'wheelchair';
   let best: Guest | null = null;
   let least = Infinity;
   for (let k = 0, tried = 0; tried < TRIES && (k < ASKED || !best); k++) {
     const look = hash(n, 41, KEYS.indexOf(key), k);
     const o = { arch: ARCH[key], look, job: 0, aid: 0, held: 0 };
     cast(o, kind.from[(n + k) % kind.from.length]!, 0);
-    if (aided && o.aid === 0 && k < ASKED) continue;
+    if (aided && AIDS[o.aid] !== turn && k < ASKED) continue;
     tried++;
     const next = outfit(kind, dress(look, ROLES[o.job]!, AIDS[o.aid]!), o.held);
     let like = before.reduce((most, g) => Math.max(most, alike(next.look, g.look)), 0);
