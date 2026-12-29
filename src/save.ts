@@ -25,8 +25,10 @@ export const FILED = 40;
  * their yards have ways in from the road. 18: places that a city has only one of, or a few far apart:
  * a dam with a gorge between a road and a lake, an amusement park, and a launch site. 22: container
  * terminals and car ferries in the harbours. 23: a large shopping centre. 27: stops beside cycle
- * paths, and boxes for cyclists at lights. 43: goods trains, with a yard of their own at a terminal.
- * 21, which came after all of these: three kinds of power stations, full prisons, and one castle in a walled village.
+ * paths, and boxes for cyclists at lights. 41: every yard that vehicles stand in has a way in from
+ * the road. 43: goods trains, with a yard of their own at a terminal. 21: three kinds of power
+ * stations, full prisons, and one castle in a walled village. Each change has a number of its
+ * own, so the last one is not always the highest.
  */
 export const WORLD = 21;
 

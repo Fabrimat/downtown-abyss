@@ -3,6 +3,7 @@ import { expect, test } from 'vitest';
 import type { ArchKey } from '../src/sim/archetypes';
 import { Cutter, type Item } from '../src/sim/plan/chunk';
 import { CROSSING, spot, walkOf, type Drive } from '../src/sim/plan/drives';
+import { TRACK_WIDE } from '../src/sim/plan/farm';
 import { Land } from '../src/sim/plan/land';
 import { ROADS, type Block } from '../src/sim/plan/net';
 import { Plan } from '../src/sim/plan/plan';
@@ -59,7 +60,8 @@ function yards(seed: number): Yard[] {
       }
       // Not every block that was chosen has the room in the end. Then nothing of it is there.
       if (!items.some((it) => it.arch.key === place[0] && inside(block.pts, it.x, it.z))) continue;
-      const drives = [...new Set(block.ring.flatMap((s) => cutter.drives(s.line)))].filter((d) => d.block === block.id);
+      // What is left of the block may be a meadow, and a farmhouse there has a track of its own.
+      const drives = [...new Set(block.ring.flatMap((s) => cutter.drives(s.line)))].filter((d) => d.block === block.id && d.wide !== TRACK_WIDE);
       out.push({ name: `${area} of city ${seed}, block ${block.id}`, area, block, drives, items: items.filter((it) => it.arch.cat !== 'people' && !OPEN.has(it.arch.key)), cutter });
     }
   }

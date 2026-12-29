@@ -2,7 +2,7 @@
 import type { ArchKey } from '../archetypes';
 import { always, room, type Berth, type Drive } from './drives';
 import type { Item, Lot } from './fill';
-import type { Surface } from './ground';
+import { SURFACE, type Surface } from './ground';
 import { ROADS, type Block, type Line, type LineKind } from './net';
 import { along, away, inside, reversed, type Pts } from './shape';
 import { STANDS, type Need, type Stand } from './stands';
@@ -35,6 +35,7 @@ const RING = [[1, 0], [TALL, HALF], [HALF, TALL], [0, 1], [-HALF, TALL], [-TALL,
 export const circle = (x: number, z: number, r: number): Pts => RING.flatMap(([u, v]) => [x + u * r, z + v * r]);
 /** Metres between the places where the ground is looked at. */
 const PROBE = 5;
+const ASPHALT = 0x6a6e79;
 
 export class Plot {
   private readonly drives: Drive[] = [];
@@ -209,6 +210,15 @@ export function plot(l: Lot, wide: number, deep: number, only?: LineKind, ways: 
     }
   }
   return null;
+}
+
+/** A way in for a yard that is not laid out as a whole: asphalt, `deep` metres long, on which nothing stands. */
+export function entrance(l: Lot, wide: number, deep: number): void {
+  const p = plot(l, wide + 0.6, deep, undefined, [[0, wide]]);
+  if (!p) return;
+  p.pad(-wide / 2, wide / 2, 0, deep, SURFACE.asphalt, ASPHALT);
+  p.drive(0, wide, [0, 0, 0, deep - 1.5]);
+  p.close();
 }
 
 /** The ways into a plot, which is as wide as this in the end. */

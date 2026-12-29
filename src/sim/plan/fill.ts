@@ -18,13 +18,13 @@ import type { Area } from './face';
 import { eatery, figure, food } from './eats';
 import { errand } from './errands';
 import { camp, field, meadow, settle } from './farm';
+import { entrance, type Heap, type Pad } from './plot';
 import type { Round } from '../rounds';
 import type { Yard } from './stands';
 import { settleIn, takeSeats } from './folk';
 import type { Climb } from './macro';
 import { LANDING } from './ferries';
 import { pitches } from './pitches';
-import type { Heap, Pad } from './plot';
 import { OVER_SHIPS, REACH_OUT, STRIP, wharf, type Port } from './port';
 import { ROADS, type Block, type Line } from './net';
 import { laneFor } from './profile';
@@ -536,6 +536,8 @@ function yards(l: Lot, port: Port | null): void {
   const large = port !== null && wharf(port.quay, mx, mz);
   // Nothing else in front of the stacks, not even a crate.
   if (large) l.hem(STRIP);
+  // A shop or a petrol station in it has brought its own.
+  if (!port && l.drives.length === 0) entrance(l, 6.5, 20);
   row(
     l,
     () => {

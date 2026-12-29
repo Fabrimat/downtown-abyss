@@ -223,6 +223,7 @@ async function boot(): Promise<void> {
       if (mode === 'play' && ledger) {
         // First, because a stamp writes down everything there and then.
         swallow(museum, o.arch.key, city);
+        if (o.pair) swallow(museum, o.pair, city);
         ledger.swallowed(o, people);
       }
       const { hole } = game;
