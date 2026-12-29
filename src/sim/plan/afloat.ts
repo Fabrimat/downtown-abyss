@@ -205,7 +205,7 @@ export function fillWater(out: Item[], cx: number, cz: number, plan: Plan, land:
       const d = deep(x, z);
       if (d < 1.4) continue;
       const kind = kindAt(wet, x, z);
-      if (kind === 'river' || close(x, z) < MARGIN + 1.5 || moored(x, z, 5)) continue;
+      if (kind === 'river' || close(x, z) < MARGIN + 1.5 || moored(x, z, 5) || (plan.canals && bridged(x, z))) continue;
       const h = hash(seed, i, j, 922);
       spare.push([x, z, h, kind]);
       let roll = hash01(seed, i, j, 923);
@@ -220,6 +220,11 @@ export function fillWater(out: Item[], cx: number, cz: number, plan: Plan, land:
   if (n === 0 && spare.length > 0) {
     const [x, z, h, kind] = spare[hash(seed, cx, cz, 924) % spare.length]!;
     flock(kind === 'lake' ? 'swan' : 'gull', x, z, h);
+  }
+
+  /** Would a mast stick up through a bridge here? */
+  function bridged(x: number, z: number): boolean {
+    return near.some((l) => l.kind === 'street' && away(l.pts, x, z) < l.half + 8);
   }
 
   /** Is there a ship or a pontoon of the port within `by` metres? */

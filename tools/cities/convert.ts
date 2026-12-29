@@ -139,10 +139,12 @@ function terrain(file: string): (x: number, z: number) => number {
     return v > -10 && v < 4000 ? v : 0;
   };
   if (step[0]! > 0.01) return (x, z) => at(Math.floor((east + x - tie[3]!) / step[0]!), Math.floor((tie[4]! - (north - z)) / step[1]!));
-  // In degrees. For a few hundred metres they are as good as straight.
+  // In degrees. For a few hundred metres they are as good as straight, but not quite parallel to the metres.
   const [lat, lon] = recipe.origin;
-  const [e, s] = local(lat - 0.001, lon + 0.001);
-  return (x, z) => at(Math.floor((lon + (x / e) * 0.001 - tie[3]!) / step[0]!), Math.floor((tie[4]! - lat + (z / s) * 0.001) / step[1]!));
+  const [ex, ez] = local(lat, lon + 0.001);
+  const [sx, sz] = local(lat - 0.001, lon);
+  const den = ex * sz - ez * sx;
+  return (x, z) => at(Math.floor((lon + ((x * sz - z * sx) / den) * 0.001 - tie[3]!) / step[0]!), Math.floor((tie[4]! - lat + ((ex * z - ez * x) / den) * 0.001) / step[1]!));
 }
 
 const height = terrain(terrainFile);

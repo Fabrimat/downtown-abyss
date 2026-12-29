@@ -6,8 +6,8 @@ import { Game } from '../src/sim/game';
 import { faults } from '../src/sim/plan/check';
 import type { Item } from '../src/sim/plan/fill';
 import { ROADS } from '../src/sim/plan/net';
-import { RealPlan, type CityMap } from '../src/sim/plan/real';
-import { along, inside } from '../src/sim/plan/shape';
+import { Fence, RealPlan, type CityMap } from '../src/sim/plan/real';
+import { along, away, inside } from '../src/sim/plan/shape';
 import { CH, STEEPEST } from '../src/sim/terrain';
 
 const map = gent as unknown as CityMap;
@@ -72,6 +72,34 @@ describe('what stands in Gent', () => {
     const { land } = world;
     const lost = items.filter((it) => !AFLOAT.has(it.arch.key) && it.arch !== ARCH.railing && !land.deck(it.x, it.z) && land.ground(it.x, it.z) < -0.5);
     expect(lost.map((it) => `${it.arch.key} at ${it.x.toFixed(0)},${it.z.toFixed(0)}`)).toEqual([]);
+  });
+
+  it('has nothing afloat under a bridge or with its mast through one', () => {
+    const bridges = plan.face().net.lines.filter((l) => l.kind === 'street');
+    const afloat = items.filter((it) => AFLOAT.has(it.arch.key));
+    expect(afloat.length).toBeGreaterThan(5);
+    const stuck = afloat.filter((it) => bridges.some((l) => away(l.pts, it.x, it.z) < l.half + (Math.hypot(it.arch.w, it.arch.d) * it.sx) / 2));
+    expect(stuck.map((it) => `${it.arch.key} at ${it.x.toFixed(0)},${it.z.toFixed(0)}`)).toEqual([]);
+  });
+});
+
+describe('the border of Gent', () => {
+  it('holds a hole of any size on every side', () => {
+    const fence = new Fence(map.fence, map.wet);
+    for (const r of [0.85, 5, 15, 22]) {
+      for (let k = 0; k < 48; k++) {
+        const a = (k / 48) * Math.PI * 2;
+        const h = { x: 0, z: 0, r, vx: 0, vz: 0 };
+        for (let t = 0; t < 600; t++) {
+          h.vx = Math.cos(a) * 45;
+          h.vz = Math.sin(a) * 45;
+          h.x += h.vx / 20;
+          h.z += h.vz / 20;
+          fence.hold(h);
+          expect(inside(map.fence, h.x, h.z), `${r} m, way ${k}`).toBe(true);
+        }
+      }
+    }
   });
 });
 
