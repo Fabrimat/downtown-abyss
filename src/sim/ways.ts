@@ -13,8 +13,8 @@ import { KINDS, type Stand, type Yard } from './plan/stands';
 import { LANE, laneAt } from './plan/streets';
 import { roll, type Chassis, type Pose } from './steering';
 
-/** Metres that stay free on every side of a vehicle on its way. With less a corner may scrape past something between two looks. */
-const ROOM = 0.08;
+/** Metres that stay free on every side of a vehicle on its way. */
+const ROOM = 0.06;
 /** Metres between two looks at the ground along a way. */
 const LOOK = 0.4;
 /** Pieces of a way that are looked at before somebody gives up. */

@@ -31,6 +31,8 @@ interface Yard {
 function yards(seed: number): Yard[] {
   const plan = new Plan(seed);
   const cutter = new Cutter(plan, new Land(plan));
+  /** Does it lead to a yard with spaces? The docks for lorries have a test of their own. */
+  const parks = (d: Drive): boolean => (cutter.yard(d)?.stands[0]?.kind ?? 'dock') !== 'dock';
   const out: Yard[] = [];
   const lines = new Map<number, Line>();
   const blocks = new Set<Block>();
@@ -40,7 +42,7 @@ function yards(seed: number): Yard[] {
     for (const b of f.net.blocks) {
       if (b.use && NEEDS[b.use]) blocks.add(b);
       // Schools, camp sites and others have ways in as well, but no yard with spaces. The shopping centre is tested on its own.
-      if (b.use || b.mall || !b.ring.some((s) => cutter.drives(s.line).some((d) => d.block === b.id && cutter.yard(d)))) continue;
+      if (b.use || b.mall || !b.ring.some((s) => cutter.drives(s.line).some((d) => d.block === b.id && parks(d)))) continue;
       const area = plan.areaOf(b);
       const n = few.get(area) ?? 0;
       few.set(area, n + 1);
@@ -61,7 +63,7 @@ function yards(seed: number): Yard[] {
     }
     // Not every block that was chosen has the room in the end. Then nothing of it is there.
     if (block.use && !items.some((it) => (it.arch.key === LARGE[block.use!] || (block.use === 'retail' && it.arch.key === 'supermarket')) && inside(block.pts, it.x, it.z))) continue;
-    const drives = block.ring.flatMap((s) => cutter.drives(s.line)).filter((d) => d.block === block.id && cutter.yard(d));
+    const drives = block.ring.flatMap((s) => cutter.drives(s.line)).filter((d) => d.block === block.id && parks(d));
     out.push({ seed, block, drives: [...new Set(drives)], items, cutter });
   }
   return out;
