@@ -200,7 +200,7 @@
 }
 
 /* What a step is about, as a picture that moves, above its words. It is lit like the city, also in the dark theme. */
-.stage {
+.reel {
   overflow: hidden;
   width: 12.5rem;
   border: var(--line) solid var(--ink);
@@ -208,60 +208,60 @@
   background: var(--ledger);
 }
 
-.stage span,
-.stage svg {
+.reel span,
+.reel svg {
   display: block;
   width: 100%;
 }
 
-.stage :is(path, rect, ellipse, circle) {
+.reel :is(path, rect, ellipse, circle) {
   stroke: var(--ink);
   stroke-width: 1.6;
   stroke-linejoin: round;
   stroke-linecap: round;
 }
 
-.stage text {
+.reel text {
   fill: var(--ink);
   font-size: 26px;
   font-weight: var(--strong);
   text-anchor: middle;
 }
 
-.stage .rim { fill: var(--chalk); stroke-dasharray: 5 3; }
-.stage .wall { fill: var(--manila-deep); }
-.stage .deep { fill: var(--ink-soft); }
-.stage .white { fill: var(--chalk); }
-.stage .dot { fill: var(--ink); }
-.stage .red { fill: var(--map-bus); }
-.stage .green { fill: var(--ledger-deep); }
-.stage .blue { fill: var(--hazard); }
-.stage .orange { fill: var(--hazard); }
-.stage .yellow { fill: var(--yellow); }
-.stage .cream { fill: var(--chalk); }
-.stage .skin { fill: var(--manila-deep); }
-.stage .glass { fill: var(--map-street); }
-.stage .steel { fill: var(--map-hill); }
-.stage .water { fill: var(--map-street); }
-.stage .plate { fill: var(--yellow); }
-.stage .yes { fill: var(--ink); }
-.stage .no { fill: var(--hazard); }
-.stage .zone { fill: none; stroke: var(--rust); stroke-width: 4; stroke-dasharray: 9 6; }
-.stage .wave { fill: none; stroke: var(--chalk); stroke-width: 4; }
-.stage .mark { fill: none; stroke-width: 3; }
-.stage .chev { fill: none; stroke: var(--chalk); stroke-width: 3.5; }
-.stage .mark[stroke-width] { stroke-width: 8; }
-.stage .touched { fill: var(--chalk); fill-opacity: 0.35; stroke-width: 2.5; }
-.stage .gap { fill: none; stroke-dasharray: 4 3; }
-.stage .beam { fill: var(--yellow); }
-.stage .ribbon { fill: none; stroke: var(--hazard); stroke-width: 4; }
-.stage .alarm { fill: none; stroke: var(--hazard); stroke-width: 6; }
-.stage .thin { stroke-width: 1.6; }
-.stage .sign { fill: none; stroke: var(--chalk); stroke-width: 3; }
-.stage .no + .sign { stroke: var(--ink); }
-.stage .ink { fill: none; stroke: var(--rust); stroke-width: 4; }
-.stage .gauge { fill: var(--chalk); stroke-width: 3; }
-.stage .fill { fill: var(--ink); stroke: none; }
+.reel .rim { fill: var(--chalk); stroke-dasharray: 5 3; }
+.reel .wall { fill: var(--manila-deep); }
+.reel .deep { fill: var(--ink-soft); }
+.reel .white { fill: var(--chalk); }
+.reel .dot { fill: var(--ink); }
+.reel .red { fill: var(--map-bus); }
+.reel .green { fill: var(--ledger-deep); }
+.reel .blue { fill: var(--hazard); }
+.reel .orange { fill: var(--hazard); }
+.reel .yellow { fill: var(--yellow); }
+.reel .cream { fill: var(--chalk); }
+.reel .skin { fill: var(--manila-deep); }
+.reel .glass { fill: var(--map-street); }
+.reel .steel { fill: var(--map-hill); }
+.reel .water { fill: var(--map-street); }
+.reel .plate { fill: var(--yellow); }
+.reel .yes { fill: var(--ink); }
+.reel .no { fill: var(--hazard); }
+.reel .zone { fill: none; stroke: var(--rust); stroke-width: 4; stroke-dasharray: 9 6; }
+.reel .wave { fill: none; stroke: var(--chalk); stroke-width: 4; }
+.reel .mark { fill: none; stroke-width: 3; }
+.reel .chev { fill: none; stroke: var(--chalk); stroke-width: 3.5; }
+.reel .mark[stroke-width] { stroke-width: 8; }
+.reel .touched { fill: var(--chalk); fill-opacity: 0.35; stroke-width: 2.5; }
+.reel .gap { fill: none; stroke-dasharray: 4 3; }
+.reel .beam { fill: var(--yellow); }
+.reel .ribbon { fill: none; stroke: var(--hazard); stroke-width: 4; }
+.reel .alarm { fill: none; stroke: var(--hazard); stroke-width: 6; }
+.reel .thin { stroke-width: 1.6; }
+.reel .sign { fill: none; stroke: var(--chalk); stroke-width: 3; }
+.reel .no + .sign { stroke: var(--ink); }
+.reel .ink { fill: none; stroke: var(--rust); stroke-width: 4; }
+.reel .gauge { fill: var(--chalk); stroke-width: 3; }
+.reel .fill { fill: var(--ink); stroke: none; }
 
 .guide.filmed {
   grid-template-columns: minmax(0, auto) auto;
@@ -270,7 +270,7 @@
 }
 
 /* Between the receipt and the hole in the middle of the screen: that is all the room there is. */
-.guide.filmed .stage {
+.guide.filmed .reel {
   width: calc(2 * clamp(4.4rem, 50vh - 15.5rem, 8.5rem));
   max-width: 100%;
 }
@@ -280,7 +280,7 @@
 }
 
 /* The words are as wide as the picture and the way out, and never make the slip wider. */
-.guide.filmed > div:not(.stage) {
+.guide.filmed > div:not(.reel) {
   grid-column: 1 / -1;
   width: 0;
   min-width: 100%;

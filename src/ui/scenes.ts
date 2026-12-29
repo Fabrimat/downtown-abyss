@@ -223,7 +223,7 @@ export const sceneOf = (id: StepId): Scene | null => SCENES[id] ?? null;
 export function stage(id: StepId, calm: boolean): HTMLElement | null {
   const scene = sceneOf(id);
   if (!scene) return null;
-  const e = el('div', 'stage', icon(`<svg viewBox="0 0 200 100" aria-hidden="true">${scene.body}</svg>`, ''));
+  const e = el('div', 'reel', icon(`<svg viewBox="0 0 200 100" aria-hidden="true">${scene.body}</svg>`, ''));
   e.setAttribute('aria-hidden', 'true');
   for (const [name, poses] of Object.entries(scene.parts)) {
     const it = e.querySelector(`[data-part="${name}"]`)!;

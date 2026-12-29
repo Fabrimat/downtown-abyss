@@ -176,7 +176,7 @@ if (shots)
             abyss.advance(1, 1 / 30, false);
           }
         }, step === 'map' ? 82 : 4);
-        await expect(page.locator('.stage')).toBeVisible();
+        await expect(page.locator('.reel')).toBeVisible();
         for (let k = 0; k < 2; k++) {
           await page.waitForTimeout(700);
           await page.screenshot({ path: `shots/step-${name}-${step}-${k}.png` });
