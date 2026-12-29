@@ -9,10 +9,11 @@ import { ARCH, type ArchKey, type Archetype } from './archetypes';
 import { AID, Act, FALL, FREE, HOLD, JOB, RISE, TRIP, ageOf, cast, dropOf, helps, slow, AIDS, ROLES } from './folk';
 import { isFood, serve } from './food';
 import { DECK, type Halt } from './halts';
+import { ISLE, SLIM as PATH, SWING, ZEBRA, besideAt, crossAt, edge, pathAt, type Bay } from './plan/bays';
 import type { Area } from './plan/face';
 import { CLOTHES } from './plan/fill';
 import { ROADS, type Line, type Node } from './plan/net';
-import { away } from './plan/shape';
+import { away, locate } from './plan/shape';
 import { WALK, corner, ride, walkAt, type Junction } from './plan/streets';
 import { walkLeft } from './signals';
 import { Swimming } from './swimming';
@@ -77,6 +78,8 @@ export class Walker {
   /** On the way straight across a road, away from the crossings. */
   dash = false;
   halt: Halt | null = null;
+  /** The stop whose cycle path is still to be crossed, on the way there or back. */
+  cross: Bay | null = null;
   place = 0;
   /** Seconds left of whatever this mode waits for. */
   timer = 0;
@@ -250,6 +253,10 @@ export class People {
   cars: readonly { readonly active: boolean; readonly v: number; readonly box: Box }[] = [];
   /** Cars and lorries at the yards beside the road, and where they cross the pavement. */
   visits: readonly { readonly over: Gate | null; readonly bound: boolean; readonly asks: boolean; readonly car: { readonly active: boolean; readonly v: number; readonly gear: number; readonly box: Box } }[] = [];
+  /** Cyclists, who take their place on the path and at a light as well. */
+  cycles: People['cars'] = [];
+  /** Is there a bicycle on the crossing of this stop, or too close to stop in front of it? */
+  cycling: (line: Line, b: Bay) => boolean = () => false;
   /** The crawler of the Department: it drives over pavements too, so everybody goes round it. */
   rover: { readonly active: boolean; readonly obj: Obj | null } | null = null;
   private readonly crawler = new Box();
@@ -311,16 +318,16 @@ export class People {
     w.arm = arm;
     w.over = null;
     w.dash = false;
-    const off = side * dir * walkAt(line);
+    const bays = this.world.cutter.bays(line);
     // Around a bend, step by step. Points close to the corner are left out.
     const from = dir > 0 ? s : line.length - s;
     const clear = j.arms.find((a) => a.line === line && a.start === dir < 0)?.clear ?? 0;
     const to = line.length - Math.max(clear, 1);
-    const n = Math.max(1, Math.ceil((to - from) / 7));
+    const n = Math.max(1, Math.ceil((to - from) / pace(bays)));
     w.via.length = 0;
     if (j.rail) {
       // Stop before the rails: the way over them starts there.
-      const [x, z] = ride(line, dir, to, off);
+      const [x, z] = this.beside(line, side, dir > 0 ? to : line.length - to);
       w.tx = x;
       w.tz = z;
     } else {
@@ -331,7 +338,7 @@ export class People {
     for (let k = j.rail ? n - 1 : n; k > 0; k--) {
       const at = from + ((to - from) * k) / n;
       if (at <= from + 1) break;
-      const [x, z] = ride(line, dir, at, off + jitter);
+      const [x, z] = this.beside(line, side, dir > 0 ? at : line.length - at, side * dir * jitter);
       w.via.push(x, z);
     }
   }
@@ -352,7 +359,7 @@ export class People {
     if (line.kind === 'lane' && rng.chance(0.5)) return false;
     const side = rng.chance(0.5) ? 1 : -1;
     const s = rng.range(0.15, 0.85) * line.length;
-    const [x, z] = ride(line, 1, s, side * walkAt(line));
+    const [x, z] = this.beside(line, side, s);
     if (Math.hypot(x - env.x, z - env.z) > env.range * 1.1 || this.early(env, x, z, from) || (from > 0.5 && !this.world.hidden(x, z, 0.5, 2))) return false;
     const at = this.place(x, z);
     if (!at) return false;
@@ -388,12 +395,52 @@ export class People {
     return true;
   }
 
+  /** Where people walk along a road, around the cycle path where that swings behind a stop. `by` is metres further out. */
+  private beside(line: Line, side: number, s: number, by = 0): [number, number] {
+    const bays = this.world.cutter.bays(line);
+    const usual = walkAt(line);
+    const at = besideAt(line, usual, side, s, bays);
+    let off = at + by;
+    // There is little room between the path and the houses.
+    if (at !== usual) off = Math.min(line.half + WALK - 0.3, Math.max(off, pathAt(line, side, s, bays) + PATH / 2 + BODY + 0.25));
+    const [x, z] = ride(line, 1, s, side * off);
+    if (at === usual) return [x, z];
+    // On the inside of a bend that is closer to the road than it should be, and there the path would be.
+    const [d, near] = this.closest(line, x, z);
+    if (d > off - 0.05 || d < 1) return [x, z];
+    const [nx, nz] = ride(line, 1, near, 0);
+    return [x + ((x - nx) / d) * (off - d), z + ((z - nz) / d) * (off - d)];
+  }
+
+  /** Is this a place where somebody on foot does not go without a reason: a road, or the path of the cyclists behind a stop? */
+  private kept(w: Walker, x: number, z: number, by = 0): boolean {
+    const { cutter } = this.world;
+    if (cutter.onRoad(x, z, by)) return true;
+    if (w.cross || w.halt) return false;
+    // Whoever has got off where the path is only raised does not go back onto it.
+    if (cutter.ridden(x, z, by) && !cutter.ridden(w.obj.x, w.obj.z)) return true;
+    // Whoever is on the path already may leave it, but not go on along it.
+    // An arm's length from it is close enough: handlebars are wide.
+    const into = cutter.onPath(x, z);
+    return into + Math.max(by, SLIM) > 0 && into >= cutter.onPath(w.obj.x, w.obj.z);
+  }
+
+  /** Behind a stop with an island there is no room to stand about, and nobody does on a path. */
+  private narrow(w: Walker): boolean {
+    if (w.cross || this.world.cutter.ridden(w.obj.x, w.obj.z, 0.2)) return true;
+    if (!w.line) return false;
+    const bays = this.world.cutter.bays(w.line);
+    if (!bays.some((b) => b.island)) return false;
+    const [, s, side] = this.closest(w.line, w.obj.x, w.obj.z);
+    return bays.some((b) => b.island && b.side === side && Math.abs(s - b.s) < ISLE + SWING);
+  }
+
   /** The closest place where somebody can appear, off the road unless they are on it already. Null if there is none close by. */
   private place(x: number, z: number, most = 2.1): [number, number] | null {
     if (this.vacant(x, z)) return [x, z];
     const { cutter, solids } = this.world;
     const road = cutter.onRoad(x, z);
-    return solids.free(x, z, BODY, most, (px, pz) => this.vacant(px, pz) && !this.wet(px, pz) && (road || !cutter.onRoad(px, pz, 0.2)));
+    return solids.free(x, z, BODY, most, (px, pz) => this.vacant(px, pz) && !this.wet(px, pz) && (road || !cutter.ridden(px, pz, 0.2)));
   }
 
   /** `steep`: they come over stairs, so nobody of them is on wheels. */
@@ -424,7 +471,7 @@ export class People {
     const w = this.slot();
     if (!w) return;
     // Beside the first one, on whichever side there is room.
-    const place = BESIDE.map((by) => ride(line, dir, dir > 0 ? s : line.length - s, side * dir * walkAt(line) + by)).find(([px, pz]) => this.vacant(px, pz, first) && !this.world.cutter.onRoad(px, pz));
+    const place = BESIDE.map((by) => this.beside(line, side, s, side * dir * by)).find(([px, pz]) => this.vacant(px, pz, first) && !this.world.cutter.onRoad(px, pz));
     if (!place) return;
     const [x, z] = place;
     if (unseen && !this.world.hidden(x, z, 0.5, 2)) return;
@@ -511,6 +558,7 @@ export class People {
   private unqueue(w: Walker): void {
     w.halt?.leave(w.place);
     w.halt = null;
+    w.cross = null;
     if (w.mode === 'queue' || w.mode === 'board') w.mode = 'walk';
   }
 
@@ -530,7 +578,7 @@ export class People {
     if (!w) return false;
     const [, s] = this.closest(h.line, h.x, h.z);
     if (h.kind === 'bus') {
-      this.stroll(w, h.line, h.side, this.rng.chance(0.5) ? 1 : -1, s);
+      this.off(w, h.line, h.side, this.rng.chance(0.5) ? 1 : -1, s, h.bay);
       return true;
     }
     w.deck = h;
@@ -539,14 +587,14 @@ export class People {
     return true;
   }
 
-  /** The same in the middle of a road: straight to the pavement on this side of it, and then on. */
+  /** The same in the middle of a road: straight to the pavement on this side of it, or over the crossing of an island, and then on. */
   descend(carrier: Obj, x: number, z: number, line: Line, side: number): boolean {
     const w = this.emerge(carrier, x, z);
     if (!w) return false;
     const [, s] = this.closest(line, x, z);
-    this.stroll(w, line, side, this.rng.chance(0.5) ? 1 : -1, s);
-    const [px, pz] = ride(line, 1, s, side * walkAt(line));
-    w.via.push(px, pz);
+    const island = this.world.cutter.bays(line).find((b) => b.side === side && b.island && Math.abs(s - b.s) < ISLE + SWING) ?? null;
+    this.off(w, line, side, this.rng.chance(0.5) ? 1 : -1, s, island);
+    if (!island) w.via.push(...this.beside(line, side, s));
     return true;
   }
 
@@ -669,27 +717,7 @@ export class People {
 
   /** How far a place is from a line, and how far along: distance, metres from the start, side. */
   private closest(line: Line, x: number, z: number): [number, number, number] {
-    const p = line.pts;
-    let best = Infinity;
-    let at = 0;
-    let side = 1;
-    let s = 0;
-    for (let k = 2; k < p.length; k += 2) {
-      const dx = p[k]! - p[k - 2]!;
-      const dz = p[k + 1]! - p[k - 1]!;
-      const l = Math.hypot(dx, dz) || 1e-9;
-      const t = clamp(((x - p[k - 2]!) * dx + (z - p[k - 1]!) * dz) / (l * l), 0, 1);
-      const ex = x - p[k - 2]! - dx * t;
-      const ez = z - p[k - 1]! - dz * t;
-      const d = Math.hypot(ex, ez);
-      if (d < best) {
-        best = d;
-        at = s + l * t;
-        side = -dz * ex + dx * ez >= 0 ? 1 : -1;
-      }
-      s += l;
-    }
-    return [best, at, side];
+    return locate(line.pts, x, z);
   }
 
   /** Is there no water on the straight way to a line? */
@@ -895,6 +923,7 @@ export class People {
     w.line = w.over = null;
     w.car = null;
     w.halt = null;
+    w.cross = null;
     w.deck = null;
     w.under = null;
     w.pinned = false;
@@ -948,7 +977,7 @@ export class People {
   /** Something happened there. Those who are close stop and look. */
   gape(x: number, z: number): void {
     for (const w of this.list) {
-      if (!w.active || w.exposed || w.mode !== 'walk' || w.base > 0) continue;
+      if (!w.active || w.exposed || w.mode !== 'walk' || w.base > 0 || this.narrow(w)) continue;
       const d = Math.hypot(w.obj.x - x, w.obj.z - z);
       if (d > 20 || d < 2 || !this.rng.chance(0.7)) continue;
       w.mode = 'stare';
@@ -1040,7 +1069,7 @@ export class People {
         const out = away(line.pts, x, z) - line.half;
         if (out < 0.3 || out > (line.kind === 'lane' ? 1.4 : WALK - 0.2)) continue;
       }
-      if (this.world.cutter.onRoad(x, z) || this.wet(x, z) || this.world.solids.hit(x, z, BODY)) continue;
+      if (this.kept(w, x, z) || this.wet(x, z) || this.world.solids.hit(x, z, BODY)) continue;
       o.x = x;
       o.z = z;
     }
@@ -1051,7 +1080,7 @@ export class People {
     const { whim } = this;
     const o = w.obj;
     w.mind = whim.range(7, 24);
-    if (w.exposed || w.halt || w.over || w.dash || w.base > 0 || !w.line || o.act !== Act.Free || d < fear + 6 || o.job === JOB.sport || w.line.kind === 'lane') return;
+    if (w.exposed || w.halt || w.over || w.dash || w.base > 0 || !w.line || o.act !== Act.Free || d < fear + 6 || o.job === JOB.sport || w.line.kind === 'lane' || this.narrow(w)) return;
     const s = Math.sin(w.yaw);
     const c = Math.cos(w.yaw);
     // From the road to the houses.
@@ -1067,7 +1096,7 @@ export class People {
     if (o.job === JOB.cleaner && o.held > 0) return stop(Act.Sweep, whim.range(9, 18), wall + whim.range(-0.6, 0.6));
     if (o.held === HOLD.parcel) return stop(Act.Use, 3, wall);
     for (const q of this.list) {
-      if (q === w || !q.active || q.mode !== 'walk' || q.exposed || q.halt || q.over || q.dash || q.base > 0 || q.obj.act !== Act.Free || q.obj.job === JOB.sport) continue;
+      if (q === w || !q.active || q.mode !== 'walk' || q.exposed || q.halt || q.over || q.dash || q.base > 0 || q.obj.act !== Act.Free || q.obj.job === JOB.sport || this.world.cutter.ridden(q.obj.x, q.obj.z, 0.2)) continue;
       const dx = q.obj.x - o.x;
       const dz = q.obj.z - o.z;
       const near = Math.hypot(dx, dz);
@@ -1175,8 +1204,14 @@ export class People {
     }
     const { close, crawler } = this;
     const rover = this.rover?.active && sunk(crawler, x, z, REACH) > 0;
-    if (!rover && !runs && !w.exposed) return walls;
     close.length = 0;
+    // Cyclists who wait, in front of a crossing or at a light. Those who ride look out for people themselves.
+    for (const c of this.cycles) {
+      if (!c.active || c.v > 0.5) continue;
+      const { box } = c;
+      if (box.x - x < 2 && x - box.x < 2 && box.z - z < 2 && z - box.z < 2 && sunk(box, x, z, REACH) > 0) close.push(box);
+    }
+    if (!rover && !runs && !w.exposed && close.length === 0) return walls;
     for (const t of walls) close.push(t);
     if (rover) close.push(crawler);
     // On the road there are cars as well. The moving ones look out for people themselves.
@@ -1303,8 +1338,7 @@ export class People {
     }
     // Nobody steps onto the road to get round a bin, as long as there is another way.
     const pavement = !runs && !w.exposed && !w.over && !w.dash;
-    const { cutter } = this.world;
-    const fine = (b: number, kerb: boolean): boolean => clear(b) && dry(b) && !(kerb && cutter.onRoad(o.x + Math.sin(b) * 0.75, o.z + Math.cos(b) * 0.75));
+    const fine = (b: number, kerb: boolean): boolean => clear(b) && dry(b) && !(kerb && this.kept(w, o.x + Math.sin(b) * 0.75, o.z + Math.cos(b) * 0.75));
     if (w.bend === 0) {
       // Everybody has a side they try first. Along a wall it is the one where the wall ends sooner.
       w.bend = hash01(o.look, 57) < 0.5 ? -1 : 1;
@@ -1513,7 +1547,7 @@ export class People {
       const [c, n] = [Math.cos(turn), Math.sin(turn)];
       const x = s.x + dx * c - dz * n;
       const z = s.z + dx * n + dz * c;
-      if (this.wet(x, z) || (!w.exposed && this.world.cutter.onRoad(x, z)) || (w.base === 0 && !w.deck && this.world.solids.hit(x, z, BODY - 0.04))) continue;
+      if (this.wet(x, z) || (!w.exposed && this.kept(w, x, z)) || (w.base === 0 && !w.deck && this.world.solids.hit(x, z, BODY - 0.04))) continue;
       s.x = w.obj.x = x;
       s.z = w.obj.z = z;
       this.world.stage.moved(w.obj);
@@ -1606,14 +1640,14 @@ export class People {
     // Straight across, somewhere in the middle of the block, without looking up.
     const [, s] = this.closest(line, w.obj.x, w.obj.z);
     const t = line.length * rng.range(0.35, 0.65);
-    if ((t - s) * dir < 3) return;
+    if ((t - s) * dir < 3 || this.world.cutter.bays(line).some((b) => Math.abs(t - b.s) < ISLE + SWING)) return;
     this.stroll(w, line, -side, dir, t);
-    const [x, z] = ride(line, 1, t, -side * walkAt(line));
-    const [ax, az] = ride(line, 1, t, side * walkAt(line));
-    const n = Math.max(1, Math.ceil(Math.abs(t - s) / 7));
+    const [x, z] = this.beside(line, -side, t);
+    const [ax, az] = this.beside(line, side, t);
+    const n = Math.max(1, Math.ceil(Math.abs(t - s) / pace(this.world.cutter.bays(line))));
     w.via.push(x, z, ax, az);
     for (let k = n - 1; k > 0; k--) {
-      const [bx, bz] = ride(line, 1, s + ((t - s) * k) / n, side * walkAt(line));
+      const [bx, bz] = this.beside(line, side, s + ((t - s) * k) / n);
       w.via.push(bx, bz);
     }
     w.dash = true;
@@ -1662,10 +1696,16 @@ export class People {
     if (h.kind === 'rail' || !w.line) return;
     // Along the pavement to the stop.
     const [, s] = this.closest(w.line, w.obj.x, w.obj.z);
-    const [, t] = this.closest(w.line, w.tx, w.tz);
-    const n = Math.max(1, Math.ceil(Math.abs(t - s) / 7));
+    let [, t] = this.closest(w.line, w.tx, w.tz);
+    if (h.bay?.island) {
+      // Over the cycle path at the crossing, and from there along the island.
+      w.cross = h.bay;
+      t = crossAt(h.bay);
+      w.via.push(...this.over(w.line, h.bay, false), ...this.over(w.line, h.bay, true));
+    }
+    const n = Math.max(1, Math.ceil(Math.abs(t - s) / pace(this.world.cutter.bays(w.line))));
     for (let k = n - 1; k > 0; k--) {
-      const [x, z] = ride(w.line, 1, s + ((t - s) * k) / n, w.side * walkAt(w.line));
+      const [x, z] = this.beside(w.line, w.side, s + ((t - s) * k) / n);
       w.via.push(x, z);
     }
   }
@@ -1677,8 +1717,41 @@ export class People {
     w.mode = 'walk';
     if (!h || h.gone) return this.goHome(w);
     if (h.kind === 'rail') return this.leave(w, h);
-    const [, s] = this.closest(h.line, w.obj.x, w.obj.z);
-    this.stroll(w, h.line, h.side, w.dir, s);
+    const [gap, s] = this.closest(h.line, w.obj.x, w.obj.z);
+    // Whoever has not been on the island yet stays on this side of the path.
+    this.off(w, h.line, h.side, w.dir, s, h.bay && gap < pathAt(h.line, h.side, s, [h.bay]) ? h.bay : null);
+  }
+
+  /** From a bus stop along the pavement. Over the cycle path first, if that is behind the stop. */
+  private off(w: Walker, line: Line, side: number, dir: number, s: number, bay: Bay | null): void {
+    const b = bay?.island ? bay : null;
+    this.stroll(w, line, side, dir, b ? crossAt(b) : s);
+    if (!b) return;
+    w.cross = b;
+    w.via.push(...this.over(line, b, true), ...this.over(line, b, false));
+  }
+
+  /** The two ends of the crossing that leads to the island of a stop: on the pavement, or on the island. */
+  private over(line: Line, b: Bay, outside: boolean): [number, number] {
+    const s = crossAt(b);
+    if (outside) return this.beside(line, b.side, s, 0.2);
+    const [x, z] = ride(line, 1, s, b.side * (edge(line) + 1));
+    return [x, z];
+  }
+
+  /** Is somebody about to step in front of a bicycle that cannot stop any more? */
+  private lets(w: Walker): boolean {
+    const b = w.cross!;
+    const line = w.line!;
+    const [d, s] = this.closest(line, w.obj.x, w.obj.z);
+    const by = d - pathAt(line, b.side, s, [b]);
+    if (w.halt ? by < -PATH / 2 - 0.3 : by > PATH / 2 + 0.3) {
+      // On the other side.
+      w.cross = null;
+      return false;
+    }
+    const out = Math.abs(by) - PATH / 2;
+    return out > 0.2 && out < 0.9 && Math.abs(s - crossAt(b)) < ZEBRA + 1 && this.cycling(line, b);
   }
 
   private step(w: Walker, dt: number, env: PeopleEnv, dx: number, dz: number, d: number): void {
@@ -1938,7 +2011,7 @@ export class People {
     w.v += (0.85 - w.v) * damp(5, dt);
     const x = o.x + ux * w.v * dt;
     const z = o.z + uz * w.v * dt;
-    if (this.world.cutter.onRoad(x, z, 0.3) || this.world.solids.hit(x + ux * 0.2, z + uz * 0.2, BODY) || this.wet(x + ux * 0.4, z + uz * 0.4)) {
+    if (this.kept(w, x, z, 0.3) || this.world.solids.hit(x + ux * 0.2, z + uz * 0.2, BODY) || this.wet(x + ux * 0.4, z + uz * 0.4)) {
       o.act = Act.Shock;
       return;
     }
@@ -2018,6 +2091,7 @@ export class People {
 
   /** Should this walker stand still before stepping onto a road or a level crossing? */
   private held(w: Walker, dt: number, env: PeopleEnv): boolean {
+    if (w.cross && w.line && w.mode !== 'flee' && this.lets(w)) return true;
     const n = w.over;
     if (!n || !w.waiting) return false;
     const j = this.world.cutter.junction(n);
@@ -2166,11 +2240,15 @@ export class People {
       w.tz = o.z + Math.sin(a) * 14;
       return;
     }
-    const [, s, side] = this.closest(line, o.x, o.z);
-    this.stroll(w, line, side, this.rng.chance(0.5) ? 1 : -1, s);
+    const [gap, s, side] = this.closest(line, o.x, o.z);
+    // From the island of a stop there is only one way back.
+    const b = this.world.cutter.bays(line).find((q) => q.island && q.side === side && Math.abs(s - q.s) < ISLE + SWING / 2 && gap < pathAt(line, side, s, [q])) ?? null;
+    this.off(w, line, side, this.rng.chance(0.5) ? 1 : -1, s, b);
   }
 }
 
+/** Metres from one point of the way along a road to the next. Close ones where a cycle path swings out: a straight step across a bend would end on it. */
+const pace = (bays: readonly Bay[]): number => (bays.some((b) => b.island) ? 1.75 : bays.length > 0 ? 3.5 : 7);
 /** With wheels or a pram there is no swimming. */
 const wheeled = (o: Obj): boolean => o.aid === AID.wheelchair || o.aid === AID.pram;
 
