@@ -494,8 +494,12 @@ describe.each(first.map((f) => [name(f), f] as const))('the zoo of %s', { timeou
     const { obj } = d;
     [w.obj.x, w.obj.z] = [d.box.x + d.box.fx * 3, d.box.z + d.box.fz * 3];
     [w.vx, w.vz] = [-d.box.fx * 12, -d.box.fz * 12];
-    v.wait(1);
-    expect(d.crash).toBeGreaterThan(0);
+    // Far from the hole it may be cleared away at once, and its place in the list goes to another one.
+    let crash = 0;
+    v.wait(1, () => {
+      if (d.active && d.obj === obj) crash = Math.max(crash, d.crash);
+    });
+    expect(crash).toBeGreaterThan(0);
     expect(v.game.bodies.list.some((b) => b.active && b.obj === obj)).toBe(false);
   });
 

@@ -471,8 +471,19 @@ export class Zoo {
     for (let n = 0; n < 2; n++) {
       for (const w of this.firm(body.x, body.z)) {
         const out = this.world.solids.out(body, w);
-        body.x += out.x * out.d;
-        body.z += out.z * out.d;
+        if (out.d <= 0) continue;
+        let [x, z, d] = [out.x, out.z, out.d];
+        // At a corner the shortest way may be along one of their own sides. The one along the wall would be a leap.
+        const [ex, ez] = [body.x - w.x, body.z - w.z];
+        for (const [ax, az, half] of [[body.fx, body.fz, body.hd], [body.fz, -body.fx, body.hw]] as const) {
+          const off = ex * ax + ez * az;
+          const less = half + w.hd * Math.abs(w.fx * ax + w.fz * az) + w.hw * Math.abs(w.fz * ax - w.fx * az) - Math.abs(off);
+          if (less >= d) continue;
+          const side = off < 0 ? -1 : 1;
+          [x, z, d] = [ax * side, az * side, less];
+        }
+        body.x += x * d;
+        body.z += z * d;
       }
     }
     [o.x, o.z] = [body.x, body.z];
