@@ -371,10 +371,9 @@ export function dress(seed: number, role: Role = ROLES[hash(seed, 11) % ROLES.le
     case 'referee': {
       const c = ({ home: 'red', guest: 'sea', keeper: 'sun', referee: 'ink' } as const)[role];
       top(c, undefined, false, true);
-      legs(role === 'home' ? 'white' : role === 'guest' ? 'navy' : 'ink', true);
+      legs(role === 'home' ? 'white' : role === 'guest' ? 'navy' : role === 'referee' ? 'grey' : 'ink', true);
       set({ shoe: role === 'referee' ? 'ink' : 'white' });
       look.gait = 'jog';
-      look.girth = Math.min(look.girth, 1.05);
       break;
     }
     case 'waiter':

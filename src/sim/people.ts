@@ -731,7 +731,7 @@ export class People {
   }
 
   /** Somebody comes out of a door in a wall and goes along `way`, in a hurry or not. False when the streets are full. */
-  emerge(x: number, z: number, way: readonly (readonly [number, number])[], hurry: boolean): boolean {
+  comeOut(x: number, z: number, way: readonly (readonly [number, number])[], hurry: boolean): boolean {
     if (this.alive > this.target * 1.5 + 30) return false;
     const w = this.slot();
     if (!w) return false;
