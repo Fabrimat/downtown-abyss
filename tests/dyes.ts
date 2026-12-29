@@ -37,11 +37,20 @@ export function planned(seeds: readonly number[], spots: number): Dyes {
   return all;
 }
 
-/** Whatever drives and floats while runs go on for so many seconds, in the middle of these cities and at their water. */
+/**
+ * Whatever drives and floats while runs go on for so many seconds, in the middle of these cities and at their water.
+ * Not what is only carried: a train paints its containers and barrels as it likes, and `planned` has them as they stand.
+ */
 export function driven(seeds: readonly number[], seconds: number): Dyes {
   const all: Dyes = new Map();
+  // Freight learns only after it was made on which wagon it lies.
+  const fresh: [Obj, ArchKey, number][] = [];
   const added = (o: Obj): void => {
-    if (o.state === State.Driven) note(all, o.arch.key, o.tint);
+    if (o.state === State.Driven) fresh.push([o, o.arch.key, o.tint]);
+  };
+  const sort = (): void => {
+    for (const [o, key, tint] of fresh) if (!o.carrier) note(all, key, tint);
+    fresh.length = 0;
   };
   for (const seed of seeds) {
     const { port, coast, lake } = waters(seed);
@@ -49,7 +58,11 @@ export function driven(seeds: readonly number[], seconds: number): Dyes {
       const game = new Game({ seed, x, z, stage: { ...NULL_STAGE, added } });
       game.range = CH * 4;
       game.prepare();
-      for (let t = 0; t < seconds; t += DT) game.update(DT, 0, 0);
+      sort();
+      for (let t = 0; t < seconds; t += DT) {
+        game.update(DT, 0, 0);
+        sort();
+      }
     }
   }
   return all;
