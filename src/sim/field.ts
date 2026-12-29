@@ -276,7 +276,7 @@ export class Field {
       }
     }
     // And what drives there right now.
-    for (const c of this.traffic.cars) if (c.active && Math.abs(c.obj.x - x) < 22 && Math.abs(c.obj.z - z) < 22) near.push(c.obj.x, c.obj.z, c.obj.reach + 1.5);
+    for (const c of this.traffic.cars) if (c.active) for (const o of [c.obj, c.tow?.obj]) if (o && Math.abs(o.x - x) < 22 && Math.abs(o.z - z) < 22) near.push(o.x, o.z, o.reach + 1.5);
   }
 
   /** Dry, not on a cliff, and nothing in the way. */
