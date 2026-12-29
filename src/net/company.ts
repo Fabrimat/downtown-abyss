@@ -3,13 +3,14 @@
  * hole is and what is gone, and lets things fall into the holes of the others. Whatever moves by itself
  * comes from the session as well, see cast.ts.
  */
-import { packTaken, unpackTaken, type Taken } from '../sim/frozen';
+import { packTaken, unpackTaken, type Frozen, type Taken } from '../sim/frozen';
 import type { Game, GameOptions } from '../sim/game';
 import type { Gap } from '../sim/gaps';
+import { massForRadius } from '../sim/rules';
 import { chunkKey, type Loan, type Obj } from '../sim/world';
 import { LATE, Streets, TOW } from './cast';
 import { unpackMoves, type Moves } from './moves';
-import { BEAT, Fate, MOST_BITES, PROTOCOL, STREETS, kindOf, nameOf, packReport, unpackPassed, unpackRefused, type Bite, type News, type Spot } from './protocol';
+import { BEAT, Fate, MOST_BITES, PROTOCOL, STREETS, kindOf, nameOf, packReport, unpackPassed, unpackRefused, type Ask, type Bite, type Hello, type Mate, type News, type Spot, type Why } from './protocol';
 
 /** Seconds for which a hole goes straight on when nothing is heard of it. */
 const BLIND = 0.3;
@@ -23,11 +24,69 @@ export interface Line {
   readonly readyState: number;
   onmessage: ((e: MessageEvent) => void) | null;
   onclose: ((e: CloseEvent) => void) | null;
-  send(data: Uint8Array<ArrayBuffer>): void;
+  send(data: Uint8Array<ArrayBuffer> | string): void;
 }
 const OPEN = 1;
 
+/** Seconds between two times that our points are told. */
+const POINTS = 1;
+/** Seconds after which a page that nobody looks at works off what it has heard. */
+const ASLEEP = 1;
+
+/** Not let in, or nobody has answered. */
+export class Refused extends Error {
+  constructor(readonly why: Why | 'away') {
+    super(why);
+  }
+}
+
+/** On the way in. */
+export interface Visit {
+  company: Promise<Company>;
+  /** Without waiting for anybody else. */
+  begin(): void;
+  leave(): void;
+}
+
+/** Goes to the session. `waiting` is told the code while nobody else is there. */
+export function knock(url: string, hello: Omit<Hello, 't' | 'protocol'>, waiting: (n: Extract<News, { t: 'waiting' }>) => void, now = (): number => performance.now() / 1000): Visit {
+  const line = new WebSocket(url);
+  line.binaryType = 'arraybuffer';
+  const say = (a: Ask): void => {
+    if (line.readyState === OPEN) line.send(JSON.stringify(a));
+  };
+  const company = new Promise<Company>((done, fail) => {
+    line.onopen = () => line.send(JSON.stringify({ t: 'hello', protocol: PROTOCOL, ...hello } satisfies Hello));
+    line.onerror = line.onclose = () => fail(new Refused('away'));
+    line.onmessage = (e) => {
+      if (typeof e.data !== 'string') return;
+      const n = JSON.parse(e.data) as News;
+      if (n.t === 'waiting') waiting(n);
+      else if (n.t === 'no') fail(new Refused(n.why));
+      else if (n.t === 'welcome') {
+        line.onerror = null;
+        if (n.protocol === PROTOCOL && n.world === hello.world) return done(new Company(line, n, now));
+        line.close();
+        fail(new Refused('version'));
+      }
+    };
+  });
+  return {
+    company,
+    begin: () => say({ t: 'begin' }),
+    leave: () => {
+      say({ t: 'bye' });
+      line.close();
+    },
+  };
+}
+
 interface Friend {
+  score: number;
+  /** Its page has lost the connection. */
+  away: boolean;
+  /** When it opens again, by our clock. 0 while it is open. */
+  opens: number;
   /** Where it was, and when that was heard. */
   path: { at: number; spot: Spot }[];
   gap: Gap | null;
@@ -38,6 +97,18 @@ export class Company {
   /** For measuring. Bytes are those of the messages, without what the network adds. */
   readonly stats = { sent: 0, sentBytes: 0, got: 0, gotBytes: 0, told: 0, heard: 0, refused: 0, strange: 0, moves: 0, movesBytes: 0 };
   open = true;
+  /** When our own hole opens again, by our clock. 0 while it is open. */
+  opens = 0;
+  /** The points of those who have left. */
+  past: number;
+  /** How it went for all, when the city is over. */
+  ended: { scores: [id: number, n: number][]; past: number } | null = null;
+  /** Is told whatever happens to the players. */
+  on: (n: News) => void = () => undefined;
+  onlost: () => void = () => undefined;
+  private told = 0;
+  private toldAt = 0;
+  private updated: number;
   /** Width of the picture, for a height of 1. Whoever draws it keeps it up to date. */
   aspect = 1.6;
   private game: Game | null = null;
@@ -60,35 +131,50 @@ export class Company {
     readonly welcome: Welcome,
     private readonly now: () => number,
   ) {
-    this.since = now();
-    for (const id of welcome.others) this.friends.set(id, { path: [], gap: null });
+    this.since = this.updated = now();
+    this.past = welcome.past;
+    if (welcome.wait > 0) this.opens = this.since + welcome.wait;
+    for (const m of welcome.mates) this.meet(m);
     for (const b of welcome.lent) this.lent.set(nameOf(b), b);
     line.onmessage = (e) => this.hear(e.data as unknown);
     line.onclose = () => {
       this.open = false;
-      for (const id of [...this.friends.keys()]) this.part(id);
+      if (!this.ended) this.onlost();
     };
   }
 
-  /** Resolves when the session has let us in. */
-  static join(url: string, world: number, now = (): number => performance.now() / 1000): Promise<Company> {
-    return new Promise((done, fail) => {
-      const line = new WebSocket(url);
-      line.binaryType = 'arraybuffer';
-      line.onerror = line.onclose = () => fail(new Error('No session answers.'));
-      line.onmessage = (e) => {
-        if (typeof e.data !== 'string') return;
-        const n = JSON.parse(e.data) as News;
-        if (n.t === 'full') return fail(new Error('The session is full.'));
-        if (n.t !== 'welcome') return;
-        if (n.protocol !== PROTOCOL || n.world !== world) {
-          line.close();
-          return fail(new Error('The session has another version of the city.'));
-        }
-        line.onerror = null;
-        done(new Company(line, n, now));
-      };
-    });
+  private meet({ id, score, away, wait }: Mate): void {
+    this.friends.set(id, { score, away, opens: wait > 0 ? this.now() + wait : 0, path: [], gap: null });
+  }
+
+  private say(a: Ask): void {
+    if (this.open && this.line.readyState === OPEN) this.line.send(JSON.stringify(a));
+  }
+
+  sign(sign: number): void {
+    this.say({ t: 'sign', sign });
+  }
+
+  /** Our hole has closed. The session says when it opens again, or that it was the last one. */
+  close(): void {
+    if (this.opens) return;
+    this.tell();
+    this.say({ t: 'score', n: Math.round(this.game!.score) });
+    this.say({ t: 'closed' });
+    this.opens = Infinity;
+  }
+
+  /** For good. */
+  leave(): void {
+    this.say({ t: 'score', n: Math.round(this.game?.score ?? 0) });
+    this.say({ t: 'bye' });
+  }
+
+  /** What all of them have together. */
+  get total(): number {
+    let n = this.past + Math.round(this.game?.score ?? 0);
+    for (const f of this.friends.values()) n += f.score;
+    return n;
   }
 
   /** The clock of the city, the same for all. */
@@ -96,10 +182,12 @@ export class Company {
     return this.welcome.time + this.now() - this.since;
   }
 
-  /** The run that begins here. */
-  opening(): Pick<GameOptions, 'seed' | 'x' | 'z' | 'mode' | 'joined'> & { seed: number } {
-    const { seed, x, z, season, christmas, taken } = this.welcome;
-    return { seed, x, z, mode: 'sated', joined: { time: this.time, season, christmas, taken: this.without(unpackTaken(taken)) } };
+  /** The run that begins here, or goes on: `run` is what was kept of it. */
+  opening(run: Frozen | null = null): Pick<GameOptions, 'seed' | 'x' | 'z' | 'mass' | 'mode' | 'joined' | 'from'> & { seed: number } {
+    const { seed, x, z, r, season, christmas, taken } = this.welcome;
+    const joined = { time: this.time, season, christmas, taken: this.without(unpackTaken(taken)) };
+    if (run?.seed === seed) return { seed, joined, from: { ...run, x, z, taken: '' } };
+    return { seed, x, z, mass: massForRadius(r), mode: 'hungry', joined };
   }
 
   /** Leaves out what is only away as well. It is given back later. */
@@ -114,15 +202,16 @@ export class Company {
     return [...all.values()];
   }
 
-  /** Has the run begun? Another one needs another page, see `start` in main.ts. */
+  /** Has the run begun? */
   get busy(): boolean {
     return !!this.game;
   }
 
   attach(game: Game): void {
     this.game = game;
-    // Nobody hunts yet: there is no Department for two.
-    game.gentle = true;
+    game.unwatched = true;
+    game.score = Math.max(game.score, this.welcome.score);
+    if (this.opens) game.over = true;
     game.world.onForfeit = (loan, o, runs) => this.lost(loan, o, runs);
     this.streets = new Streets(game, this.now, (id) => this.friends.get(id)?.gap ?? null);
     game.cast = this.streets;
@@ -153,6 +242,7 @@ export class Company {
   update(dt: number): void {
     const { game } = this;
     if (!game || !this.open) return;
+    this.updated = this.now();
     // A page that draws slowly falls behind, and it would be another time of the day there.
     game.time = Math.max(game.time, this.time);
     // What the streets did is shown together with those who move there, a moment later.
@@ -162,9 +252,21 @@ export class Company {
     }
     this.restore(dt);
     for (const f of this.friends.values()) this.follow(f);
+    if (this.opens) return;
     this.wait -= dt;
     if (this.wait > 0 || this.line.readyState !== OPEN) return;
     this.wait = Math.max(0, this.wait + BEAT);
+    this.tell();
+    const score = Math.round(game.score);
+    if (score === this.told || this.now() - this.toldAt < POINTS) return;
+    this.told = score;
+    this.toldAt = this.now();
+    this.say({ t: 'score', n: score });
+  }
+
+  private tell(): void {
+    const game = this.game!;
+    if (!this.open || this.line.readyState !== OPEN) return;
     const bites = this.bites.splice(0, MOST_BITES);
     const m = packReport({ spot: game.hole, bites, aspect: this.aspect, zoom: game.lens.wish, caught: this.streets!.caught() });
     this.line.send(m);
@@ -177,12 +279,11 @@ export class Company {
     this.stats.got++;
     if (typeof data === 'string') {
       this.stats.gotBytes += data.length;
-      const n = JSON.parse(data) as News;
-      if (n.t === 'joined') this.friends.set(n.id, { path: [], gap: null });
-      else if (n.t === 'left') this.part(n.id);
-      return;
+      return this.happen(JSON.parse(data) as News);
     }
     if (!(data instanceof ArrayBuffer)) return;
+    // Nobody draws a hidden page, and what it hears must not pile up.
+    if (this.game && this.now() - this.updated > ASLEEP) this.doze();
     const b = new Uint8Array(data);
     this.stats.gotBytes += b.length;
     const moves = unpackMoves(b);
@@ -207,10 +308,51 @@ export class Company {
     }
     const f = this.friends.get(r.id);
     if (!f) return;
-    f.path.push({ at: this.now(), spot: r.spot });
+    if (!f.opens) f.path.push({ at: this.now(), spot: r.spot });
     if (f.path.length > 20) f.path.shift();
     for (const bite of r.bites) this.news.push({ id: r.id, bite, at });
     this.stats.heard += r.bites.length;
+  }
+
+  private doze(): void {
+    this.updated = this.now();
+    while (this.news[0] && this.news[0].at <= this.now()) {
+      const { id, bite } = this.news.shift()!;
+      this.apply(id, bite);
+    }
+    this.streets!.update();
+  }
+
+  private happen(n: News): void {
+    if (n.t === 'joined') this.meet({ id: n.id, score: 0, away: false, wait: 0 });
+    else if (n.t === 'left') {
+      this.past = n.past;
+      this.part(n.id);
+    } else if (n.t === 'over') this.ended = { scores: n.scores, past: n.past };
+    else if (n.t === 'open' && n.id === this.welcome.id) {
+      this.opens = 0;
+      this.game?.reopen(n.x, n.z, n.r);
+    } else if (n.t === 'closed' && n.id === this.welcome.id) this.opens = this.now() + n.wait;
+    else if ('id' in n) {
+      const f = this.friends.get(n.id);
+      if (!f) return;
+      if (n.t === 'score') f.score = n.n;
+      else if (n.t === 'away' || n.t === 'back') f.away = n.t === 'away';
+      else if (n.t === 'closed' || n.t === 'open') {
+        f.opens = n.t === 'closed' ? this.now() + n.wait : 0;
+        f.path.length = 0;
+        if (f.gap) f.gap.life = 0;
+        f.gap = null;
+        if (n.t === 'open') f.path.push({ at: this.now(), spot: { x: n.x, z: n.z, r: n.r, vx: 0, vz: 0 } });
+      }
+    }
+    this.on(n);
+  }
+
+  /** Where a friend is, as it is shown here. */
+  where(id: number): { x: number; z: number; r: number } | null {
+    const f = this.friends.get(id);
+    return f && !f.opens ? (f.gap ?? f.path[0]?.spot ?? null) : null;
   }
 
   private part(id: number): void {
@@ -265,10 +407,10 @@ export class Company {
       return;
     }
     const name = nameOf(b);
-    if (b.fate === Fate.Lent) {
-      this.lent.set(name, b);
-      this.returning = this.returning.filter((q) => nameOf(q) !== name);
-    } else if (this.lent.delete(name) && b.fate === Fate.Back) this.returning.push(b);
+    // Whatever it is now, it does not come back as it was announced before.
+    this.returning = this.returning.filter((q) => nameOf(q) !== name);
+    if (b.fate === Fate.Lent) this.lent.set(name, b);
+    else if (this.lent.delete(name) && b.fate === Fate.Back) this.returning.push(b);
     if (b.fate === Fate.Back) return;
     this.hearing = true;
     const o = c?.objs[b.index];

@@ -59,6 +59,7 @@ const DYED = 0.64;
 const YELLOW = '#ffe07a';
 const HAZARD = '#f2703a';
 const PINK = '#f9c6d2';
+const MINT = '#bcd9bf';
 const WATER = '#4fa3c0';
 /** What no longer runs, and the line through its sign. */
 const GREY = '#b9b7c2';
@@ -1167,6 +1168,9 @@ export class CityMap {
     }
   }
 
+  /** The other holes of a shared city. */
+  friends: () => readonly { x: number; z: number }[] = () => [];
+
   private crews(g: Game, draw: boolean): void {
     const spot = (x: number, z: number, path: string, fill: string, r: number): void => {
       const p = this.locate(x, z);
@@ -1179,6 +1183,7 @@ export class CityMap {
     if (g.tender.boat) spot(g.tender.boat.obj.x, g.tender.boat.obj.z, MAP_PATH.tender, HAZARD, 9);
     for (const f of g.services.fires) if (f.active && f.lit) spot(f.x, f.z, MAP_PATH.fire, YELLOW, 10);
     if (g.crews.heli.active) spot(g.crews.heli.x, g.crews.heli.z, MAP_PATH.heli, HAZARD, 11);
+    for (const f of this.friends()) spot(f.x, f.z, MAP_PATH.friend, MINT, 13);
     if (g.larder.town) spot(g.larder.town.x, g.larder.town.z, MAP_PATH.meal, PINK, 13);
     if (g.beacon.active) spot(g.beacon.x, g.beacon.z, MAP_PATH.event, YELLOW, 13);
   }

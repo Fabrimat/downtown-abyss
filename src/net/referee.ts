@@ -1,14 +1,16 @@
 /**
  * Decides what is gone from a shared city. It knows the seed, the clock, where every hole is and what
  * was taken, and asks the plan whether a bite can be. Everything that moves by itself is in its
- * streets, see street.ts. No sockets in here, see scripts/session.ts.
+ * streets, see street.ts. Who the
+ * players are is a matter of session.ts.
  */
 import { packTaken, type Taken } from '../sim/frozen';
 import type { Tile } from '../sim/plan/chunk';
+import { LARGEST, START_RADIUS, speedFor } from '../sim/rules';
 import type { Season } from '../sim/seasons';
 import { CH } from '../sim/terrain';
 import { chunkKey, type Obj } from '../sim/world';
-import { Fate, MOST_BITES, MOST_PLAYERS, PROTOCOL, STREETS, kindOf, nameOf, packPassed, packRefused, unpackReport, type Bite, type News, type Spot } from './protocol';
+import { Fate, MOST_BITES, STREETS, kindOf, nameOf, packPassed, packRefused, unpackReport, type Bite, type News, type Spot } from './protocol';
 import { STEP, Street } from './street';
 
 /** Chunks of which the plan stays in memory. */
@@ -28,11 +30,34 @@ const GULPED = 1.3;
 const MOST_STEPS = 4;
 const LOST = 0.5;
 const NOBODY: Spot = { x: 0, z: 0, r: 0, vx: 0, vz: 0 };
+/** A hole may be so many times as fast as usual, for so many seconds at once: messages come late, and then all together. */
+const HURRY = 2.5;
+const LATELY = 3;
+/** Metres by which a radius may grow in a second. */
+const GROWS = 1.5;
+/** Things that a page may report as knocked over, in a second and at once. A dam or a shopping centre takes hundreds with it. */
+const KNOCKS = 60;
+const MOST_KNOCKS = 1500;
+/** Bites that may wait until their chunk has been worked out, and steps between two such chunks. */
+const MOST_WAITING = 2000;
+const CUTS = 3;
+/** Metres between two rims, when one opens beside the other. */
+const BESIDE = 5;
 
 interface Player {
   spot: Spot;
+  /** When the last report came, and what is left of the metres and of the things that may be knocked over. */
+  at: number;
+  metres: number;
+  knocks: number;
+  /** In a chunk that has not been worked out yet. */
+  waiting: Bite[];
+  /** Settled since the pages were told the last time. */
+  late: { good: Bite[]; bad: Bite[] };
   eaten: number;
   refused: number;
+  /** How large it was when it closed. */
+  largest: number;
 }
 
 export interface Answer {
@@ -49,19 +74,18 @@ export class Referee {
   private readonly tiles = new Map<number, Tile>();
   private readonly x: number;
   private readonly z: number;
-  private readonly began: number;
+  private began: number;
+  private steps = 0;
 
   constructor(
-    private readonly seed: number,
-    /** WORLD in save.ts. */
-    private readonly version: number,
+    seed: number,
     /** Seconds. */
     private readonly now: () => number,
-    private readonly season: Season = 'summer',
-    private readonly christmas = false,
+    season: Season = 'summer',
+    christmas = false,
   ) {
     // Where a run in this city begins, and what is left out there.
-    this.street = new Street(seed, season, christmas, now);
+    this.street = new Street(seed, season, christmas);
     const { hole } = this.street.game;
     this.x = hole.x;
     this.z = hole.z;
@@ -92,17 +116,38 @@ export class Referee {
     return packTaken(this.list().filter(([, , bits]) => bits.some((b) => b > 0)).sort((a, b) => a[0] - b[0] || a[1] - b[1]));
   }
 
-  join(): News {
+  /** The clock starts now: until then the city has only been waiting. */
+  begin(): void {
+    this.began = this.now() - this.street.game.time;
+    for (const p of this.players.values()) p.at = this.now();
+  }
+
+  /** Works on the city around the start, for some milliseconds. */
+  ahead(budget: number): void {
+    this.street.ahead(this.x, this.z, budget);
+  }
+
+  /** The number of a new player, or 0 when there is no place. */
+  join(places: number): number {
     let id = 1;
     while (this.players.has(id)) id++;
-    if (id > MOST_PLAYERS) return { t: 'full' };
-    // One beside the other.
-    const x = this.x + (id - 1) * 4;
-    const others = [...this.players.keys()];
-    const spot = { x, z: this.z, r: 0, vx: 0, vz: 0 };
-    this.players.set(id, { spot, eaten: 0, refused: 0 });
+    if (id > places) return 0;
+    const friend = [...this.players.values()].find((p) => p.spot.r > 0);
+    const spot: Spot = friend ? this.beside(friend.spot, START_RADIUS) : { ...NOBODY, x: this.x, z: this.z, r: START_RADIUS };
+    this.players.set(id, { spot, at: this.now(), metres: 0, knocks: MOST_KNOCKS, waiting: [], late: { good: [], bad: [] }, eaten: 0, refused: 0, largest: 0 });
     this.street.sit(id, spot);
-    return { t: 'welcome', protocol: PROTOCOL, world: this.version, id, seed: this.seed, x, z: this.z, time: this.time, season: this.season, christmas: this.christmas, taken: packTaken(this.list()), lent: [...this.street.lent.values()], others };
+    return id;
+  }
+
+  private beside({ x, z, r }: Spot, own: number): Spot {
+    return { x: x + r + own + BESIDE, z, r: own, vx: 0, vz: 0 };
+  }
+
+  /** What somebody has to know who comes in, or comes back. */
+  greet(id: number): Pick<Extract<News, { t: 'welcome' }>, 'x' | 'z' | 'r' | 'time' | 'taken' | 'lent'> {
+    const { x, z, r } = this.players.get(id)!.spot;
+    this.street.forget(id);
+    return { x, z, r, time: this.time, taken: packTaken(this.list()), lent: [...this.street.lent.values()] };
   }
 
   leave(id: number): void {
@@ -110,11 +155,54 @@ export class Referee {
     this.street.leave(id);
   }
 
+  /** Nothing is heard of this hole: it stays where it is. */
+  still(id: number): void {
+    const p = this.players.get(id);
+    if (!p) return;
+    p.spot = { ...p.spot, vx: 0, vz: 0 };
+    this.street.put(id, p.spot);
+  }
+
+  /** The hole is gone, and whoever had it still looks at the city. */
+  close(id: number): void {
+    const p = this.players.get(id)!;
+    p.waiting = [];
+    p.largest = p.spot.r;
+    p.spot = { ...p.spot, r: 0, vx: 0, vz: 0 };
+    this.street.put(id, p.spot);
+  }
+
+  /** The hole opens again beside that of a friend, at most half as large. */
+  reopen(id: number, friend: number): { x: number; z: number; r: number } {
+    const p = this.players.get(id)!;
+    const { spot } = this.players.get(friend)!;
+    p.spot = this.beside(spot, Math.max(START_RADIUS, Math.min(p.largest, spot.r / 2)));
+    p.at = this.now();
+    p.metres = 0;
+    this.street.put(id, p.spot);
+    const { x, z, r } = p.spot;
+    return { x, z, r };
+  }
+
   /** Lets the streets go on until now. */
   step(): void {
     const { game } = this.street;
     for (let n = 0; n < MOST_STEPS && game.time + STEP <= this.time; n++) this.street.step();
     if (this.time - game.time > LOST) game.time = this.time;
+    if (++this.steps % CUTS === 0) this.work();
+  }
+
+  /** Works out one of the chunks that somebody waits for. */
+  private work(): void {
+    // Everybody has their turn.
+    const list = [...this.players.values()].filter((p) => p.waiting.length > 0);
+    const p = list[Math.floor(this.steps / CUTS) % list.length];
+    if (!p) return;
+    const [first] = p.waiting as [Bite];
+    this.cut(first.cx, first.cz);
+    const now = p.waiting.filter((b) => b.cx === first.cx && b.cz === first.cz);
+    p.waiting = p.waiting.filter((b) => !now.includes(b));
+    for (const b of now) (this.settle(p, b) ? p.late.good : p.late.bad).push(b);
   }
 
   /** What the streets have to say to each player, the packed messages in the order in which they are sent. */
@@ -124,11 +212,20 @@ export class Referee {
     for (const b of bites) if (b.fate === Fate.Gone) this.mark(b);
     const all: Uint8Array<ArrayBuffer>[] = [];
     for (let k = 0; k < bites.length; k += MOST_BITES) all.push(packPassed(STREETS, { spot: NOBODY, bites: bites.slice(k, k + MOST_BITES) }));
+    const back = new Map<number, Uint8Array<ArrayBuffer>[]>();
+    for (const [id, p] of this.players) {
+      const { good, bad } = p.late;
+      p.late = { good: [], bad: [] };
+      const own: Uint8Array<ArrayBuffer>[] = [];
+      for (let k = 0; k < good.length; k += MOST_BITES) all.push(packPassed(id, { spot: p.spot, bites: good.slice(k, k + MOST_BITES) }));
+      for (let k = 0; k < bad.length; k += MOST_BITES) own.push(packRefused(bad.slice(k, k + MOST_BITES)));
+      back.set(id, own);
+    }
     street.scan();
     const out = new Map<number, Uint8Array<ArrayBuffer>[]>();
     for (const id of this.players.keys()) {
       const m = street.tell(id);
-      out.set(id, m ? [...all, m] : all);
+      out.set(id, [...all, ...back.get(id)!, ...(m ? [m] : [])]);
     }
     return out;
   }
@@ -138,30 +235,56 @@ export class Referee {
     const player = this.players.get(id);
     const report = unpackReport(bytes);
     if (!player || !report) return null;
-    player.spot = report.spot;
+    const spot = this.follow(player, report.spot);
     const good: Bite[] = [];
     const bad: Bite[] = [];
-    for (const b of report.bites) (this.take(b, report.spot) ? good : bad).push(b);
-    for (const b of good) {
-      if (b.fate === Fate.Fell) player.eaten++;
-      this.street.take(b);
+    for (const b of report.bites) {
+      // Before anything is worked out: no page has things so far from its hole.
+      const far = Math.hypot((b.cx + 0.5) * CH - spot.x, (b.cz + 0.5) * CH - spot.z) > FAR + spot.r * REACH;
+      if (!far && !this.known(b.cx, b.cz) && player.waiting.length < MOST_WAITING) player.waiting.push(b);
+      else (!far && this.settle(player, b) ? good : bad).push(b);
     }
-    this.street.look(id, report);
-    const { spot } = report;
+    this.street.look(id, { ...report, spot });
     const caught = this.street.caught(id, report.caught, (o) => fits(o, spot));
     player.eaten += caught;
     player.refused += report.caught.length - caught;
-    player.refused += bad.length;
-    return { others: packPassed(id, { spot: report.spot, bites: good }), back: bad.length > 0 ? packRefused(bad) : null };
+    return { others: packPassed(id, { spot, bites: good }), back: bad.length > 0 ? packRefused(bad) : null };
   }
 
-  private take(b: Bite, spot: Spot): boolean {
+  /** Where the hole can be by now, on the way to where its page says it is. */
+  private follow(p: Player, to: Spot): Spot {
+    const passed = Math.max(0, this.now() - p.at);
+    p.at = this.now();
+    const r = Math.min(to.r, LARGEST, p.spot.r + GROWS * Math.min(passed, LATELY) + 0.01);
+    const pace = speedFor(r) * HURRY;
+    p.metres = Math.min(pace * LATELY, p.metres + pace * passed);
+    p.knocks = Math.min(MOST_KNOCKS, p.knocks + KNOCKS * passed);
+    const far = Math.hypot(to.x - p.spot.x, to.z - p.spot.z);
+    const part = far > p.metres ? p.metres / far : 1;
+    p.metres -= far * part;
+    const slow = Math.min(1, pace / Math.max(1, Math.hypot(to.vx, to.vz)));
+    return (p.spot = { x: p.spot.x + (to.x - p.spot.x) * part, z: p.spot.z + (to.z - p.spot.z) * part, r, vx: to.vx * slow, vz: to.vz * slow });
+  }
+
+  private settle(p: Player, b: Bite): boolean {
+    if (!this.take(p, b)) {
+      p.refused++;
+      return false;
+    }
+    if (b.fate === Fate.Fell) p.eaten++;
+    this.street.take(b);
+    return true;
+  }
+
+  private take(p: Player, b: Bite): boolean {
+    const { spot } = p;
     // Only the streets lend something, and what is on its way to a ferry cannot be eaten here.
     if (b.fate > Fate.Fell || this.street.lent.has(nameOf(b))) return false;
-    // Before anything is worked out: no page has things so far from its hole.
-    if (Math.hypot((b.cx + 0.5) * CH - spot.x, (b.cz + 0.5) * CH - spot.z) > FAR + spot.r * REACH) return false;
-    const { items } = this.tile(b.cx, b.cz);
-    if (b.of < items.length || b.of > items.length + EXTRAS) return false;
+    const chunk = this.street.game.world.chunks.get(chunkKey(b.cx, b.cz));
+    const tile = this.known(b.cx, b.cz);
+    if (!tile) return false;
+    const { items } = tile;
+    if (chunk ? b.of !== chunk.objs.length : b.of < items.length || b.of > items.length + EXTRAS) return false;
     const it = items[b.index];
     // What the season adds is not in the plan: that it is close has to do.
     if (it && kindOf(it.arch.key) !== b.kind) return false;
@@ -170,7 +293,8 @@ export class Referee {
       const wide = it ? Math.hypot(it.arch.w * it.sx, it.arch.d * it.sz) / 2 + (it.roam ?? 0) : CH;
       if (Math.hypot(x - spot.x, z - spot.z) > spot.r * REACH + wide + SLACK) return false;
       if (it && it.arch.need * Math.max(it.sx, it.sz) > spot.r * GULPED) return false;
-    }
+    } else if (p.knocks < 1) return false;
+    else p.knocks--;
     return this.mark(b);
   }
 
@@ -186,17 +310,19 @@ export class Referee {
     return true;
   }
 
-  private tile(cx: number, cz: number): Tile {
+  /** The plan of a chunk, when it has been worked out. */
+  private known(cx: number, cz: number): Tile | undefined {
     const at = chunkKey(cx, cz);
-    let t = this.tiles.get(at);
-    if (t) return t;
-    t = this.street.game.world.cutter.cut(cx, cz);
-    this.tiles.set(at, t);
+    return this.street.game.world.chunks.get(at)?.data ?? this.tiles.get(at);
+  }
+
+  private cut(cx: number, cz: number): void {
+    if (this.known(cx, cz)) return;
+    this.tiles.set(chunkKey(cx, cz), this.street.game.world.cutter.cut(cx, cz));
     if (this.tiles.size > KNOWN) {
       const [oldest] = this.tiles.keys();
       if (oldest !== undefined) this.tiles.delete(oldest);
     }
-    return t;
   }
 }
 

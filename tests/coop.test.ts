@@ -3,8 +3,9 @@ import { expect, test } from 'vitest';
 import { local, ownPage } from '../scripts/session';
 import { Company, type Line, type Welcome } from '../src/net/company';
 import { Role, Sign, packMoves, rounded, unpackMoves, type Known, type Look } from '../src/net/moves';
-import { Fate, MOST_BITES, kindOf, packPassed, packRefused, packReport, unpackPassed, unpackRefused, unpackReport, type Bite, type Own } from '../src/net/protocol';
+import { Fate, MOST_BITES, PROTOCOL, kindOf, packPassed, packRefused, packReport, readAsk, readCode, readHello, unpackPassed, unpackRefused, unpackReport, type Ask, type Bite, type News, type Own } from '../src/net/protocol';
 import { Referee } from '../src/net/referee';
+import { HOLD, REOPEN, Session } from '../src/net/session';
 import { scratch } from '../src/net/scratch';
 import { Autoplayer } from '../src/sim/autoplayer';
 import { Game, NO_HOOKS } from '../src/sim/game';
@@ -67,41 +68,65 @@ test('a shared city leaves the saves alone', () => {
 /** A session and its pages in one process, with a clock of their own. */
 class Table {
   time = 0;
-  readonly referee = new Referee(1, 41, () => this.time);
-  readonly pages: { id: number; company: Company; game: Game; auto: Autoplayer; own: number }[] = [];
+  /** What each line was told in JSON. */
+  readonly said = new Map<number, News[]>();
+  readonly shut = new Set<number>();
   private readonly lines = new Map<number, Line>();
-  private ticks = 0;
+  readonly session: Session;
+  readonly pages: { id: number; line: number; company: Company; game: Game; auto: Autoplayer; own: number }[] = [];
+  private last = 0;
 
-  private readonly post = (to: number, m: Uint8Array<ArrayBuffer>): void => this.lines.get(to)?.onmessage?.({ data: m.slice().buffer } as MessageEvent);
+  constructor(places = 4) {
+    this.session = new Session(
+      { seed: 1, season: 'summer', christmas: false },
+      41,
+      () => this.time,
+      {
+        post: (line, m) => {
+          if (typeof m === 'string') this.said.get(line)!.push(JSON.parse(m) as News);
+          this.lines.get(line)?.onmessage?.({ data: typeof m === 'string' ? m : m.slice().buffer } as MessageEvent);
+        },
+        shut: (line) => void this.shut.add(line),
+      },
+      'ABC234',
+      places,
+    );
+  }
 
-  /** The session, and time, go on by one step. */
+  get referee(): Referee {
+    return this.session.referee;
+  }
+
   tick(): void {
     this.time += 1 / 30;
-    this.referee.step();
-    if (++this.ticks % 3 > 0) return;
-    for (const [id, list] of this.referee.tell()) for (const m of list) this.post(id, m);
+    this.session.tick();
+  }
+
+  /** Another connection, and the first thing that it hears. */
+  enter(token = ''): { line: number; news: News } {
+    const line = ++this.last;
+    this.said.set(line, []);
+    this.session.enter(line, token);
+    return { line, news: this.said.get(line)!.at(-1)! };
+  }
+
+  say(line: number, a: Ask): boolean {
+    return this.session.hear(line, JSON.stringify(a));
   }
 
   sit(heading: number): void {
-    const welcome = this.referee.join() as Welcome;
+    const { line } = this.enter();
+    // The first one does not wait for a friend.
+    if (this.said.get(line)!.at(-1)!.t === 'waiting') this.say(line, { t: 'begin' });
+    this.play_(line, this.said.get(line)!.at(-1) as Welcome, heading);
+  }
+
+  private play_(line: number, welcome: Welcome, heading: number): void {
     expect(welcome.t).toBe('welcome');
-    const { id } = welcome;
-    const post = this.post;
-    const line: Line = {
-      readyState: 1,
-      onmessage: null,
-      onclose: null,
-      send: (m) => {
-        const answer = this.referee.report(id, m)!;
-        expect(answer).not.toBeNull();
-        for (const other of this.lines.keys()) if (other !== id) post(other, answer.others);
-        if (answer.back) post(id, answer.back);
-      },
-    };
-    for (const l of this.lines.values()) l.onmessage?.({ data: JSON.stringify({ t: 'joined', id }) } as MessageEvent);
-    this.lines.set(id, line);
-    const company = new Company(line, welcome, () => this.time);
-    const page = { id, company, own: 0 } as (typeof this.pages)[number];
+    const socket: Line = { readyState: 1, onmessage: null, onclose: null, send: (m) => void expect(this.session.hear(line, m)).toBe(true) };
+    this.lines.set(line, socket);
+    const company = new Company(socket, welcome, () => this.time);
+    const page = { id: welcome.id, line, company, own: 0 } as (typeof this.pages)[number];
     page.game = new Game({ ...company.opening(), hooks: { ...NO_HOOKS, swallowed: () => void page.own++ } });
     page.game.range = 78;
     company.attach(page.game);
@@ -155,26 +180,172 @@ test('two holes eat from one city', () => {
   expect(table.pages[2]!.company.gone()).toBe(a.company.gone());
 });
 
+/** A referee with two players side by side, and something small close to the first one. */
+function court(): { referee: Referee; clock: { time: number }; a: number; b: number; bite: Bite; spot: Own['spot'] } {
+  const clock = { time: 0 };
+  const referee = new Referee(1, () => clock.time);
+  const [a, b] = [referee.join(4), referee.join(4)];
+  referee.begin();
+  const at = referee.players.get(a)!.spot;
+  const c = referee.street.game.world.chunkAt(at.x, at.z)!;
+  const near = (it: { x: number; z: number }): number => Math.hypot(it.x - at.x, it.z - at.z);
+  const { items } = c.data;
+  const it = items.filter((q, k) => q.arch.need < 0.8 && q.roam === undefined && c.objs[k]).sort((p, q) => near(p) - near(q))[0]!;
+  const index = items.indexOf(it);
+  clock.time = 3;
+  return { referee, clock, a, b, bite: { cx: c.cx, cz: c.cz, index, of: c.objs.length, kind: kindOf(it.arch.key), fate: Fate.Fell }, spot: { x: it.x, z: it.z, r: 1.2, vx: 0, vz: 0 } };
+}
+
 test('a bite counts once, and only where it can be', () => {
-  const referee = new Referee(1, 41, () => 0);
-  const w = referee.join() as Welcome;
-  const other = referee.join() as Welcome;
-  const game = new Game({ seed: 1, x: w.x, z: w.z });
-  game.prepare();
-  const c = game.world.chunkAt(w.x, w.z)!;
-  const at = c.data.items.findIndex((it) => it.arch.need < 1 && it.roam === undefined);
-  const it = c.data.items[at]!;
-  const bite: Bite = { cx: c.cx, cz: c.cz, index: at, of: c.objs.length, kind: kindOf(it.arch.key), fate: Fate.Fell };
-  const spot = { x: it.x, z: it.z, r: 1.2, vx: 0, vz: 0 };
-  const refused = (id: number, b: Bite, s = spot): boolean => referee.report(id, packReport(own(s, [b])))!.back !== null;
-  expect(refused(w.id, { ...bite, kind: bite.kind ^ 1 }), 'something else stands there').toBe(true);
-  expect(refused(w.id, bite, { ...spot, x: spot.x + 300 }), 'too far away').toBe(true);
-  expect(refused(w.id, { ...bite, fate: Fate.Gone }, { ...spot, x: spot.x + 1300 }), 'nobody knocks that over from there').toBe(true);
-  expect(refused(w.id, { ...bite, fate: Fate.Lent }), 'only the streets lend').toBe(true);
-  expect(refused(w.id, bite, { ...spot, r: 0.1 }), 'too large').toBe(true);
-  expect(refused(w.id, bite)).toBe(false);
-  expect(refused(other.id, bite), 'somebody was first').toBe(true);
+  const { referee, a, b, bite, spot } = court();
+  const refused = (id: number, q: Bite): boolean => referee.report(id, packReport(own(spot, [q])))!.back !== null;
+  expect(refused(a, { ...bite, kind: bite.kind ^ 1 }), 'something else stands there').toBe(true);
+  expect(refused(a, { ...bite, of: bite.of + 1 }), 'there are not so many').toBe(true);
+  expect(refused(a, { ...bite, cx: bite.cx + 60 }), 'too far away').toBe(true);
+  expect(refused(a, { ...bite, fate: Fate.Lent }), 'only the streets lend').toBe(true);
+  expect(refused(a, bite)).toBe(false);
+  expect(refused(b, bite), 'somebody was first').toBe(true);
   expect(referee.report(9, packReport(own(spot, []))), 'nobody').toBeNull();
+});
+
+test('a page cannot put its hole anywhere, nor make it any size', () => {
+  const { referee, clock, a, spot } = court();
+  referee.report(a, packReport(own(spot, [])));
+  const say = (s: Partial<Own['spot']>): Own['spot'] => {
+    referee.report(a, packReport(own({ ...spot, ...s }, [])));
+    return referee.players.get(a)!.spot;
+  };
+  const far = say({ x: spot.x + 1_000_000, r: 600 });
+  expect(Math.hypot(far.x - spot.x, far.z - spot.z)).toBeLessThan(80);
+  expect(far.r).toBeLessThan(6);
+  for (let k = 0; k < 100; k++) {
+    clock.time++;
+    say({ x: spot.x + 1_000_000, r: 600 });
+  }
+  const s = referee.players.get(a)!.spot;
+  expect(s.r).toBeLessThanOrEqual(22);
+  expect(s.x - spot.x).toBeLessThan(100 * 90);
+});
+
+test('chunks that nobody has worked out are worked out one after the other', () => {
+  const { referee, clock, a, bite, spot } = court();
+  const { cutter } = referee.street.game.world;
+  let cuts = 0;
+  const cut = cutter.cut.bind(cutter);
+  cutter.cut = (...at) => {
+    cuts++;
+    return cut(...at);
+  };
+  const bites = Array.from({ length: 30 }, (_, k): Bite => ({ ...bite, cx: bite.cx + 8 + (k % 6), cz: bite.cz + Math.floor(k / 6), fate: Fate.Gone }));
+  expect(referee.report(a, packReport(own(spot, bites)))!.back).toBeNull();
+  expect(cuts).toBe(0);
+  clock.time += 0.1;
+  for (let k = 0; k < 3; k++) referee.step();
+  expect(cuts).toBeLessThan(12);
+});
+
+test('the first words are read with care', () => {
+  const hello = { t: 'hello', protocol: PROTOCOL, world: 41, code: 'ABC234', token: '', seed: 7, season: 'winter', christmas: true };
+  expect(readHello(JSON.stringify(hello))).toEqual(hello);
+  for (const bad of [{ t: 'x' }, { code: 'abc' }, { code: 7 }, { token: 'zz' }, { seed: -1 }, { seed: 1.5 }, { season: 'x' }, { christmas: 1 }]) expect(readHello(JSON.stringify({ ...hello, ...bad })), JSON.stringify(bad)).toBeNull();
+  for (const bad of ['', '[]', 'null', '7', '{']) expect(readHello(bad)).toBeNull();
+  expect(readCode(' abc-234 ')).toBe('ABC234');
+  expect(readCode('ABC10O')).toBeNull();
+  expect(readAsk('{"t":"score","n":-1}')).toBeNull();
+  expect(readAsk('{"t":"sign","sign":"0"}')).toBeNull();
+});
+
+test('a city waits for two, and has no place for a third', () => {
+  const table = new Table(2);
+  const a = table.enter();
+  expect(a.news).toMatchObject({ t: 'waiting', code: 'ABC234' });
+  table.tick();
+  const b = table.enter();
+  expect(b.news).toMatchObject({ t: 'welcome', mates: [{ id: 1, score: 0, away: false, wait: 0 }] });
+  expect(table.said.get(a.line)!.at(-1)).toMatchObject({ t: 'welcome', id: 1 });
+  expect(table.enter().news).toEqual({ t: 'no', why: 'full' });
+  expect(table.enter('0'.repeat(32)).news).toEqual({ t: 'no', why: 'gone' });
+});
+
+/** Two players who are in, and their first words from the session. */
+function two(): { table: Table; a: number; b: number; key: string } {
+  const table = new Table(2);
+  const a = table.enter();
+  const b = table.enter();
+  return { table, a: a.line, b: b.line, key: (b.news as Welcome).token };
+}
+
+test('who closes opens again, and when both are closed it is over', () => {
+  const { table, a, b } = two();
+  const heard = (line: number): News => table.said.get(line)!.at(-1)!;
+  const pass = (seconds: number): void => {
+    for (let t = 0; t < seconds; t += 1) {
+      table.time += 1;
+      table.session.tick();
+    }
+  };
+  table.say(a, { t: 'score', n: 100 });
+  table.say(b, { t: 'score', n: 40 });
+  table.say(b, { t: 'closed' });
+  expect(heard(a)).toEqual({ t: 'closed', id: 2, wait: REOPEN });
+  pass(REOPEN - 1);
+  expect(table.said.get(a)!.some((n) => n.t === 'open')).toBe(false);
+  pass(2);
+  expect(table.said.get(b)!.find((n) => n.t === 'open')).toMatchObject({ id: 2 });
+  table.say(b, { t: 'closed' });
+  table.say(a, { t: 'closed' });
+  expect(heard(b)).toEqual({ t: 'over', scores: [[1, 100], [2, 40]], past: 0 });
+  expect(table.session.over).toBe(true);
+  expect([...table.shut].sort()).toEqual([a, b]);
+});
+
+test('a lost connection keeps its place for a while', () => {
+  const { table, a, b, key } = two();
+  table.say(b, { t: 'score', n: 40 });
+  table.session.lost(b);
+  expect(table.said.get(a)!.at(-1)).toEqual({ t: 'away', id: 2 });
+  const back = table.enter(key);
+  expect(back.news).toMatchObject({ t: 'welcome', id: 2, score: 40, token: key });
+  expect(table.said.get(a)!.at(-1)).toEqual({ t: 'back', id: 2 });
+  table.session.lost(back.line);
+  table.time += HOLD + 1;
+  table.session.tick();
+  expect(table.said.get(a)!.some((n) => n.t === 'left' && n.past === 40)).toBe(true);
+  expect(table.enter(key).news).toEqual({ t: 'no', why: 'gone' });
+  table.say(a, { t: 'bye' });
+  expect(table.session.over).toBe(true);
+});
+
+test('signs arrive, but not too many, and nonsense breaks the line', () => {
+  const { table, a, b } = two();
+  const signs = (): number => table.said.get(a)!.filter((n) => n.t === 'sign').length;
+  table.time += 2;
+  table.say(b, { t: 'sign', sign: 1 });
+  table.say(b, { t: 'sign', sign: 2 });
+  expect(signs()).toBe(1);
+  expect(table.say(b, { t: 'sign', sign: 9 })).toBe(false);
+  expect(table.shut.has(b)).toBe(true);
+  // Far more than any page sends.
+  let n = 0;
+  while (table.say(a, { t: 'score', n })) n++;
+  expect(n).toBeLessThan(200);
+});
+
+test('a hole that opens again is no larger than it is told to be', () => {
+  const table = new Table();
+  table.sit(0);
+  const { game } = table.pages[0]!;
+  game.mass = 500;
+  game.hunger = 0;
+  game.over = true;
+  game.update(1 / 30, 1, 0);
+  expect(game.over).toBe(true);
+  game.reopen(game.hole.x + 30, game.hole.z, 1.5);
+  expect(game.over).toBe(false);
+  expect(game.hole.r).toBeCloseTo(1.5, 2);
+  expect(game.hunger).toBeGreaterThan(50);
+  game.update(1 / 30, 1, 0);
+  expect(game.attention).toBeLessThan(1);
 });
 
 test('only pages of this computer get in', () => {
@@ -209,6 +380,7 @@ test('what a friend eats falls into the hole of the friend, and does not count h
   const o = a.game.world.chunks.get(key)!.objs[at]!;
   const seen = b.game.world.chunks.get(key)!.objs[at]!;
   // The one goes there, the other stays away.
+  table.time += 3;
   [a.game.hole.x, a.game.hole.z] = [o.x, o.z];
   [b.game.hole.x, b.game.hole.z] = [o.x + 25, o.z];
   a.game.hole.r = 2;
@@ -290,9 +462,11 @@ test('who drives into one hole is gone for the other, and comes back when that c
   expect(shown(b).has(large)).toBe(true);
   expect(table.referee.players.get(a.id)!.refused).toBe(1);
   // Now it is large enough, and the car right beside it.
+  a.game.hole.r = 6;
+  for (let k = 0; k < 4; k++) table.rest();
   const id = pick();
   const o = shown(a).get(id)!;
-  Object.assign(a.game.hole, { x: o.x, z: o.z, r: 6 });
+  Object.assign(a.game.hole, { x: o.x, z: o.z });
   eat(id);
   table.rest();
   expect(shown(a).has(id)).toBe(false);

@@ -27,7 +27,7 @@ export function signature(text: string, run: Run): HTMLButtonElement {
   return b;
 }
 
-const slip = (cls: string, title: string, ...kids: Child[]): HTMLElement => el('div', `paper slip ${cls}`.trim(), el('h2', '', lettering(title)), ...kids);
+export const slip = (cls: string, title: string, ...kids: Child[]): HTMLElement => el('div', `paper slip ${cls}`.trim(), el('h2', '', lettering(title)), ...kids);
 
 /** A tile that leads somewhere. */
 export function door(sign: string, name: string, run: Run): HTMLButtonElement {

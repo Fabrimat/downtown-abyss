@@ -1,24 +1,23 @@
 /**
- * The session of a shared city, inside the development server. Only with SESSION=1, and
- * only for pages on the same computer. See docs/coop.md.
+ * The session server for developing, inside the development server. Only with SESSION=1, and only for
+ * pages on the same computer. The real one runs by itself and has the same `Session`. See docs/coop.md.
  */
 import type { IncomingMessage } from 'node:http';
 import type { Plugin } from 'vite';
 import { WebSocketServer, type WebSocket } from 'ws';
-import type * as Net from '../src/net/referee.ts';
+import type * as Protocol from '../src/net/protocol.ts';
+import type * as Net from '../src/net/session.ts';
 import type * as Saves from '../src/save.ts';
 
 const PATH = '/session';
 /** More than the largest report has. */
 const LARGEST = 4096;
-/** Milliseconds between two looks at the clock, and how many of them until the pages are told what moves. */
 const TICK = 1000 / 30;
-const TELL = 3;
+/** Cities at once. */
+const MOST = 4;
 const HERE = new Set(['127.0.0.1', '::1', '::ffff:127.0.0.1']);
 /** Any other name could be one that somebody else has pointed at this computer. */
 const NAMES = /^(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$/;
-
-type Referee = Net.Referee;
 
 /** Does this come from a program on this computer, and for this computer? */
 export function local(req: Pick<IncomingMessage, 'headers'> & { socket: { remoteAddress?: string | undefined } }): boolean {
@@ -33,111 +32,78 @@ export function session(): Plugin {
     name: 'session',
     apply: () => process.env['SESSION'] === '1' && !process.env['VITEST'],
     configureServer(server) {
-      const lines = new WebSocketServer({ noServer: true, maxPayload: LARGEST });
-      let referee: Promise<Referee> | null = null;
-      const pages = new Map<number, WebSocket>();
-      const cost = { reports: 0, ms: 0, worst: 0, got: 0, sent: 0, steps: 0, stepMs: 0, stepWorst: 0, tells: 0, tellMs: 0, moves: 0 };
-      let clock: NodeJS.Timeout | null = null;
-      const begin = async (): Promise<Referee> => {
-        const { Referee } = (await server.ssrLoadModule('/src/net/referee.ts')) as typeof Net;
-        const { WORLD } = (await server.ssrLoadModule('/src/save.ts')) as typeof Saves;
-        return new Referee(Number(process.env['SEED'] ?? 1), WORLD, () => performance.now() / 1000);
+      const sockets = new WebSocketServer({ noServer: true, maxPayload: LARGEST });
+      const cities = new Map<string, Net.Session>();
+      const lines = new Map<number, WebSocket>();
+      let last = 0;
+      const now = (): number => performance.now() / 1000;
+      const out: Net.Outlet = {
+        post: (line, m) => lines.get(line)?.send(m),
+        shut: (line) => lines.get(line)?.close(),
       };
-      const run = (r: Referee): void => {
-        if (clock) return;
-        let n = 0;
-        clock = setInterval(() => {
-          const t = performance.now();
-          r.step();
-          const ms = performance.now() - t;
-          cost.steps++;
-          cost.stepMs += ms;
-          cost.stepWorst = Math.max(cost.stepWorst, ms);
-          if (++n % TELL > 0) return;
-          for (const [id, list] of r.tell()) {
-            const page = pages.get(id);
-            if (!page) continue;
-            for (const m of list) {
-              post(page, m);
-              cost.moves += m.length;
-            }
-          }
-          cost.tells++;
-          cost.tellMs += performance.now() - t - ms;
-        }, TICK);
-      };
-      const stop = (): void => {
-        if (clock) clearInterval(clock);
-        clock = referee = null;
-      };
-      const post = (to: WebSocket, m: Uint8Array | string): void => {
-        if (to.readyState !== to.OPEN) return;
-        to.send(m);
-        cost.sent += m.length;
-      };
-      const tell = (m: Uint8Array | string, but: number): void => {
-        for (const [id, page] of pages) if (id !== but) post(page, m);
-      };
-      const admit = async (page: WebSocket): Promise<void> => {
-        page.on('error', () => page.terminate());
-        let r: Referee;
-        try {
-          r = await (referee ??= begin());
-        } catch (e) {
-          // The next page tries again.
-          referee = null;
-          server.config.logger.error(String(e));
-          return page.close();
+      const clock = setInterval(() => {
+        for (const [code, s] of cities) {
+          s.tick();
+          if (s.over) cities.delete(code);
         }
-        if (page.readyState !== page.OPEN) return;
-        const news = r.join();
-        post(page, JSON.stringify(news));
-        if (news.t !== 'welcome') return page.close();
-        const { id } = news;
-        pages.set(id, page);
-        run(r);
-        tell(JSON.stringify({ t: 'joined', id }), id);
-        page.on('message', (data, packed) => {
-          const t = performance.now();
-          const answer = packed && Buffer.isBuffer(data) ? r.report(id, data) : null;
-          if (!answer) return page.close();
-          const ms = performance.now() - t;
-          cost.reports++;
-          cost.ms += ms;
-          cost.worst = Math.max(cost.worst, ms);
-          cost.got += (data as Buffer).length;
-          tell(answer.others, id);
-          if (answer.back) post(page, answer.back);
-        });
-        page.on('close', () => {
-          pages.delete(id);
-          r.leave(id);
-          tell(JSON.stringify({ t: 'left', id }), id);
-          // Nobody is left: the next one begins a new city.
-          if (pages.size === 0) stop();
-        });
+      }, TICK);
+      /** The first words decide which city it is. */
+      const admit = async (page: WebSocket, text: string): Promise<{ city: Net.Session; line: number } | null> => {
+        const { LETTERS, CODE, PROTOCOL, readHello } = (await server.ssrLoadModule('/src/net/protocol.ts')) as typeof Protocol;
+        const { Session } = (await server.ssrLoadModule('/src/net/session.ts')) as typeof Net;
+        const { WORLD } = (await server.ssrLoadModule('/src/save.ts')) as typeof Saves;
+        const hello = readHello(text);
+        const no = (why: Protocol.Why): null => {
+          page.send(JSON.stringify({ t: 'no', why }));
+          page.close();
+          return null;
+        };
+        if (!hello) return no('version');
+        if (hello.protocol !== PROTOCOL || hello.world !== WORLD) return no('version');
+        let city = cities.get(hello.code);
+        if (hello.code && !city) return no(hello.token ? 'gone' : 'unknown');
+        if (!city) {
+          if (cities.size >= MOST) return no('busy');
+          const code = Array.from({ length: CODE }, () => LETTERS[Math.floor(Math.random() * LETTERS.length)]).join('');
+          city = new Session(hello, WORLD, now, out, code);
+          cities.set(code, city);
+        }
+        const line = ++last;
+        lines.set(line, page);
+        city.enter(line, hello.token);
+        return { city, line };
       };
       server.httpServer?.on('upgrade', (req, socket, head) => {
         // The others are for Vite.
         if (req.url !== PATH) return;
         if (!ownPage(req)) return void socket.destroy();
-        lines.handleUpgrade(req, socket, head, (page) => void admit(page));
-      });
-      // For measuring.
-      server.middlewares.use(`${PATH}/cost`, (req, res) => {
-        if (!local(req)) {
-          res.statusCode = 403;
-          return void res.end();
-        }
-        void Promise.resolve(referee).then((r) => {
-          res.setHeader('content-type', 'application/json');
-          res.end(JSON.stringify({ ...cost, gone: r?.gone, sum: r?.sum(), players: r && [...r.players] }));
-        }, () => {
-          res.statusCode = 503;
-          res.end();
+        sockets.handleUpgrade(req, socket, head, (page) => {
+          let at: { city: Net.Session; line: number } | null = null;
+          let greeted = false;
+          page.on('error', () => page.terminate());
+          page.on('message', (data, packed) => {
+            const m = Buffer.isBuffer(data) ? (packed ? data : data.toString()) : '';
+            if (greeted) return void at?.city.hear(at.line, m);
+            greeted = true;
+            void admit(page, String(m)).then(
+              (a) => {
+                at = a;
+                if (a && page.readyState !== page.OPEN) a.city.lost(a.line);
+              },
+              (e: unknown) => {
+                server.config.logger.error(String(e));
+                page.terminate();
+              },
+            );
+          });
+          page.on('close', () => {
+            if (!at) return;
+            lines.delete(at.line);
+            at.city.lost(at.line);
+          });
         });
       });
-      server.httpServer?.on('close', stop);
+      server.httpServer?.on('close', () => clearInterval(clock));
     },
   };
 }

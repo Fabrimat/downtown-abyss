@@ -45,10 +45,15 @@ export function forAll<E extends { readonly all?: readonly E[] | undefined }>(en
   return env.all ? env.all.every(holds) : holds(env);
 }
 
+/** One in so many comes to whoever is next instead: where there is only water nobody can, and it would stay the emptiest for ever. */
+const OTHERS = 3;
+let asked = 0;
+
 /** The one with the emptiest streets around it: there the next one comes. */
 export function emptiest<E extends Around<E>>(env: E, list: readonly { readonly active: boolean; readonly obj: Obj }[]): E {
   const { all } = env;
   if (!all || all.length < 2) return env;
+  if (++asked % OTHERS === 0) return all[(asked / OTHERS) % all.length]!;
   let best = env;
   let least = Infinity;
   for (const e of all) {

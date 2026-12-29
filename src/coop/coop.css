@@ -1,0 +1,144 @@
+/*
+  Playing with a friend: the points of the team below the pause button, and the mark of a friend.
+  The pages use title.css and slips.css. See index.ts.
+*/
+.team {
+  position: absolute;
+  z-index: 3;
+  top: calc(var(--top) + var(--touch) + var(--gap-2));
+  right: var(--right);
+  display: grid;
+  justify-items: end;
+  gap: var(--gap-1);
+  max-width: 11rem;
+  color: var(--ink);
+  font-size: var(--text-s);
+}
+
+.team[hidden],
+.friend-mark[hidden] {
+  display: none;
+}
+
+.team dl {
+  margin: 0;
+  padding: var(--gap-1) var(--gap-2);
+  border-radius: var(--corner);
+  background: var(--ledger);
+  pointer-events: none;
+}
+
+.team dl div,
+.team-result div {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--gap-2);
+}
+
+.team dd,
+.team-result dd {
+  margin: 0;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.team-signs {
+  display: grid;
+  justify-items: end;
+}
+
+.team-signs summary,
+.team-signs .btn {
+  display: grid;
+  place-items: center;
+  min-width: var(--touch);
+  min-height: var(--touch);
+  padding: 0 var(--gap-2);
+  border-radius: var(--corner);
+  background: var(--ledger);
+  color: var(--ink);
+  font-weight: 700;
+  list-style: none;
+  cursor: pointer;
+}
+
+.team-signs .btn {
+  margin-top: var(--gap-1);
+  margin-left: auto;
+}
+
+.team-signs summary::-webkit-details-marker {
+  display: none;
+}
+
+.team-state {
+  margin: 0;
+  padding: var(--gap-1) var(--gap-2);
+  border-radius: var(--corner);
+  background: var(--yellow);
+  color: var(--day-ink);
+  font-weight: 700;
+  pointer-events: none;
+}
+
+.team-state:empty {
+  display: none;
+}
+
+.friend-mark {
+  position: absolute;
+  z-index: 2;
+  top: 0;
+  left: 0;
+  color: var(--chalk);
+  pointer-events: none;
+}
+
+.friend-mark .icon {
+  position: absolute;
+  top: -1rem;
+  left: -1rem;
+  width: 2rem;
+  height: 2rem;
+}
+
+.friend-mark .icon[hidden] {
+  display: none;
+}
+
+.friend-mark .icon svg {
+  width: 100%;
+  height: 100%;
+  fill: var(--ledger);
+  stroke: var(--day-ink);
+  stroke-width: 1.5;
+}
+
+.friend-mark b {
+  position: absolute;
+  bottom: 1.2rem;
+  left: 0;
+  display: none;
+  padding: var(--gap-1) var(--gap-2);
+  border-radius: var(--corner);
+  background: var(--sheet);
+  color: var(--ink);
+  white-space: nowrap;
+  transform: translateX(-50%);
+}
+
+.friend-mark.says b {
+  display: block;
+}
+
+.paper .code {
+  font-size: var(--text-2xl);
+  font-weight: 800;
+  letter-spacing: 0.2em;
+  text-align: center;
+  user-select: all;
+}
+
+.team-result {
+  margin: 0;
+}

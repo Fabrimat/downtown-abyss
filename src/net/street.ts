@@ -88,8 +88,6 @@ export class Street {
     seed: number,
     season: Season,
     christmas: boolean,
-    /** Seconds. */
-    private readonly now: () => number,
   ) {
     this.game = new Game({ seed, season, christmas, room: ROOM, stage: { ...NULL_STAGE, removed: (o) => this.drop(o), chunkRemoved: (c) => this.unloaded(c.key) } });
     const { world } = this.game;
@@ -152,6 +150,30 @@ export class Street {
     game.welcome([...this.seats.values()], seat);
   }
 
+  /** The page of a player begins anew, and knows nobody. */
+  forget(id: number): void {
+    const s = this.seats.get(id);
+    if (!s) return;
+    s.known.clear();
+    s.shut = '-';
+  }
+
+  /** The hole is here now, whatever its page has said. */
+  put(id: number, spot: Spot): void {
+    const s = this.seats.get(id);
+    if (!s) return;
+    const far = Math.hypot(spot.x - s.x, spot.z - s.z);
+    Object.assign(s, spot);
+    if (far < 1) return;
+    s.lens.cut(s);
+    s.lens.follow(s, 0, s.aspect);
+  }
+
+  /** Works on the city around a place, for some milliseconds. */
+  ahead(x: number, z: number, budget: number): void {
+    this.game.world.prepare(x, z, budget, () => performance.now());
+  }
+
   leave(id: number): void {
     this.seats.delete(id);
   }
@@ -203,6 +225,7 @@ export class Street {
   step(): void {
     const { game } = this;
     const eyes = [...this.seats.values()];
+    game.plan.others = eyes;
     for (const s of eyes) {
       s.silent += STEP;
       if (s.silent < BLIND) {
@@ -210,7 +233,7 @@ export class Street {
         s.z += s.vz * STEP;
       }
       s.lens.follow(s, STEP, s.aspect);
-      game.world.prepare(s.x, s.z, AHEAD / eyes.length, () => this.now() * 1000);
+      this.ahead(s.x, s.z, AHEAD / eyes.length);
     }
     game.tend(STEP, eyes);
   }

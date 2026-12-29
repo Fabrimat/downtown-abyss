@@ -2,6 +2,7 @@
 import type { Look } from '../looks';
 import { EARLY, LANGS, date, distance, list, metres, number, t, type Key, type Lang, type Plain } from '../lang';
 import type { Kept } from '../kept';
+import type { entry as Friends } from '../coop';
 import type { Copy } from '../transfer';
 import type { OfflineState } from '../offline';
 import type { Fullscreen } from '../fullscreen';
@@ -34,7 +35,7 @@ import { Passing } from './passing';
 import { DOOR, known, tools, turn } from '../tools';
 import { BUILD_LABEL, type Found } from '../update';
 import { lookPage, mutationPage, permitPage, recordPage, seal } from './pages';
-import { copies, messageSlip, pauseSlip, questionSlip, reportSlip } from './slips';
+import { copies, messageSlip, pauseSlip, questionSlip, reportSlip, slip } from './slips';
 import { clockText, offlineText, type Sounds } from './texts';
 import { titlePage, type Seat } from './title';
 
@@ -269,6 +270,8 @@ export class Ui {
   private onBack: (() => void) | null = null;
   /** Writes the current screen anew. */
   private page: (() => void) | null = null;
+  /** The way to play with a friend. Only in a build with an address for it, see docs/coop.md. Declared, so that other builds have no trace of it. */
+  declare friends?: typeof Friends;
 
   constructor(
     parent: HTMLElement,
@@ -1009,6 +1012,14 @@ export class Ui {
         else this.untold.backlog = 0;
       },
     });
+    if (__SESSION__)
+      this.friends?.(this.screen, {
+        open: (again, name, ...kids) => {
+          this.page = again;
+          this.open('sheet friend-page', back, this.header(name, back), ...kids);
+        },
+        tap: (run) => this.tap(run),
+      });
   }
 
   /** The papers dim with the city, and the step back is a small one, or they would flicker at dusk. */
@@ -1496,6 +1507,12 @@ export class Ui {
     this.page = () => this.over(i);
     const quit = (): void => this.actions.quit();
     this.open('dialog', quit, reportSlip(i, i.stamped.length > 0 ? stampLine(i.stamped) : null, this.tap(() => this.actions.start()), this.tap(() => this.museum(() => this.over(i))), this.tap(quit)));
+  }
+
+  /** A slip over the city that somebody else fills. */
+  sheet(again: () => void, title: string, ...kids: Child[]): void {
+    this.page = again;
+    this.open('dialog', null, slip('', title, ...kids));
   }
 
   message(title: string, note: string, action?: [string, () => void]): void {

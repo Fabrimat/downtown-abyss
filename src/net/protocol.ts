@@ -3,10 +3,10 @@
  * a second and are packed by hand, whoever comes or goes is told in JSON. Nothing in here trusts the
  * other side: what cannot be read is null. Everything that moves by itself is in `moves.ts`.
  */
-import type { Season } from '../sim/seasons';
+import { SEASONS, type Season } from '../sim/seasons';
 
 /** Goes up when an older page and a newer session would not understand each other. */
-export const PROTOCOL = 2;
+export const PROTOCOL = 3;
 /** Seconds between two reports. */
 export const BEAT = 0.1;
 export const MOST_PLAYERS = 4;
@@ -66,10 +66,111 @@ export interface Own extends Report {
   caught: number[];
 }
 
+/** What the players can say to each other. Nothing else, so there is nothing to watch over. */
+export const SIGNS = ['here', 'help', 'thanks', 'look'] as const;
+export type Sign = (typeof SIGNS)[number];
+
+/** What a code is made of: nothing that looks like something else. */
+export const LETTERS = '23456789ABCDEFGHJKMNPQRSTUVWXYZ';
+export const CODE = 6;
+
+/** A code as somebody has typed it, or null. */
+export function readCode(text: string): string | null {
+  const code = text.toUpperCase().replace(/[\s-]/g, '');
+  return code.length === CODE && [...code].every((c) => LETTERS.includes(c)) ? code : null;
+}
+
+/** The first words of a page. Without a code it wants a city of its own, with a token it was there before. */
+export interface Hello {
+  t: 'hello';
+  protocol: number;
+  world: number;
+  code: string;
+  token: string;
+  seed: number;
+  season: Season;
+  christmas: boolean;
+}
+
+/** What else a page says in JSON. */
+export type Ask = { t: 'begin' | 'closed' | 'bye' } | { t: 'score'; n: number } | { t: 'sign'; sign: number };
+
+/** Another player, for somebody who comes in. `wait`: seconds until the hole opens again, or 0. */
+export interface Mate {
+  id: number;
+  score: number;
+  away: boolean;
+  wait: number;
+}
+
+/** Why somebody does not get in. `gone`: the place was not kept any longer. */
+export type Why = 'full' | 'unknown' | 'version' | 'busy' | 'gone' | 'over';
+
 export type News =
-  | { t: 'welcome'; protocol: number; world: number; id: number; seed: number; x: number; z: number; time: number; season: Season; christmas: boolean; taken: string; lent: Bite[]; others: number[] }
-  | { t: 'full' }
-  | { t: 'joined' | 'left'; id: number };
+  | { t: 'waiting'; code: string; token: string }
+  | {
+      t: 'welcome';
+      protocol: number;
+      world: number;
+      id: number;
+      code: string;
+      token: string;
+      seed: number;
+      season: Season;
+      christmas: boolean;
+      /** Where the hole is, and how large. */
+      x: number;
+      z: number;
+      r: number;
+      time: number;
+      taken: string;
+      lent: Bite[];
+      score: number;
+      wait: number;
+      mates: Mate[];
+      /** The points of those who have left. */
+      past: number;
+    }
+  | { t: 'no'; why: Why }
+  | { t: 'joined' | 'away' | 'back'; id: number }
+  | { t: 'left'; id: number; past: number }
+  | { t: 'score'; id: number; n: number }
+  | { t: 'sign'; id: number; sign: number }
+  | { t: 'closed'; id: number; wait: number }
+  | { t: 'open'; id: number; x: number; z: number; r: number }
+  | { t: 'over'; scores: [id: number, n: number][]; past: number };
+
+function readJson(text: string): Record<string, unknown> | null {
+  try {
+    const v = JSON.parse(text) as unknown;
+    return typeof v === 'object' && v !== null && !Array.isArray(v) ? (v as Record<string, unknown>) : null;
+  } catch {
+    return null;
+  }
+}
+
+const whole = (v: unknown, most: number): v is number => Number.isInteger(v) && (v as number) >= 0 && (v as number) <= most;
+
+/** Null when somebody else is calling. Whether the versions fit is for the one who asks: an older page has to be told. */
+export function readHello(text: string): Hello | null {
+  const v = readJson(text);
+  if (v?.['t'] !== 'hello' || !whole(v['protocol'], 1e6) || !whole(v['world'], 1e6)) return null;
+  const { protocol, world, code = '', token = '', seed = 0, season = 'summer', christmas = false } = v;
+  if (typeof code !== 'string' || (code !== '' && readCode(code) !== code)) return null;
+  if (typeof token !== 'string' || !/^([0-9a-f]{32})?$/.test(token)) return null;
+  if (!whole(seed, 0xffffffff) || !SEASONS.includes(season as Season) || typeof christmas !== 'boolean') return null;
+  return { t: 'hello', protocol, world, code, token, seed, season: season as Season, christmas };
+}
+
+export function readAsk(text: string): Ask | null {
+  const v = readJson(text);
+  if (!v) return null;
+  const { t, n, sign } = v;
+  if (t === 'begin' || t === 'closed' || t === 'bye') return { t };
+  if (t === 'score' && whole(n, Number.MAX_SAFE_INTEGER)) return { t, n };
+  if (t === 'sign' && whole(sign, 255)) return { t, sign };
+  return null;
+}
 
 /** First byte of a packed message. */
 const REPORT = 1;
@@ -85,6 +186,8 @@ const SPOT = 14;
 const VIEW = 4;
 const BITE = 15;
 const CM = 100;
+const NARROWEST = 0.2;
+const WIDEST = 5;
 
 /** Two bytes that stand for the name of a thing. */
 export function kindOf(name: string): number {
@@ -143,7 +246,8 @@ export function packReport({ spot, bites, aspect, zoom, caught }: Own): Uint8Arr
   const v = new DataView(new ArrayBuffer(HEAD + bites.length * BITE + caught.length * 2));
   v.setUint8(0, REPORT);
   writeSpot(v, 1, spot);
-  v.setUint16(1 + SPOT, share(aspect));
+  // A window can have any shape.
+  v.setUint16(1 + SPOT, share(Math.max(NARROWEST, Math.min(WIDEST, aspect))));
   v.setUint16(3 + SPOT, share(zoom));
   v.setUint8(HEAD - 1, bites.length);
   writeBites(v, HEAD, bites);
@@ -161,7 +265,7 @@ export function unpackReport(b: Uint8Array): Own | null {
   if (!bites || !Number.isInteger(left) || left < 0 || left > MOST_CATCHES) return null;
   const aspect = v.getUint16(1 + SPOT) / 1000;
   const zoom = v.getUint16(3 + SPOT) / 1000;
-  if (aspect < 0.2 || aspect > 5 || zoom < 0.5 || zoom > 2) return null;
+  if (aspect < NARROWEST || aspect > WIDEST || zoom < 0.5 || zoom > 2) return null;
   return { spot: readSpot(v, 1), aspect, zoom, bites, caught: Array.from({ length: left }, (_, k) => v.getUint16(from + k * 2)) };
 }
 

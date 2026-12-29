@@ -32,11 +32,14 @@ import { View } from './render/view';
 import { RUN_KEY, fileOpen, foreignRun, readKept, takeUp, writeKept, type Kept } from './kept';
 import { modeOf } from './modes';
 import { WORLD, loadSave, overtaken, recordRun, runId, storeSave, type RunSummary } from './save';
+import type { Together } from './coop';
 import type { Company } from './net/company';
 import { scratch } from './net/scratch';
 import { shelf as own } from './shelf';
+import type { ArchKey } from './sim/archetypes';
 import { arrival } from './sim/atlas';
 import { Autoplayer, CALM_TITLE } from './sim/autoplayer';
+import type { Frozen } from './sim/frozen';
 import { Game, type GameHooks, type GameOptions } from './sim/game';
 import { ZOOM } from './sim/lens';
 import type { MutationId } from './sim/mutations';
@@ -76,9 +79,9 @@ type Mode = 'title' | 'play' | 'map' | 'paused' | 'over';
 
 const params = new URLSearchParams(location.search);
 const debug = params.has('debug');
-/** A city shared with other pages on this computer, see docs/coop.md. Not part of what is built. */
-const coop = import.meta.env.DEV && params.has('coop');
-const shelf = coop ? scratch(own) : own;
+/** A page of a city that is shared with a friend, see docs/coop.md. Only in a build with the address of a session server. */
+const shared = __SESSION__ !== '' && location.hash.startsWith('#play');
+const shelf = shared ? scratch(own) : own;
 const app = document.getElementById('app')!;
 const canvas = document.getElementById('scene') as HTMLCanvasElement;
 const save = loadSave(shelf);
@@ -215,8 +218,9 @@ async function boot(): Promise<void> {
   let goal: Goal | null = null;
   /** The others in a shared city. */
   let company: Company | null = null;
-  /** On the way into a shared city: no run may begin before that. */
-  let joining = false;
+  let together: Together | null = null;
+  /** What was eaten in a shared city and is not in the museum yet. */
+  let finds: ArchKey[] = [];
 
   const buzz = (pattern: number | number[]): void => {
     if (save.settings.haptics && mode === 'play' && 'vibrate' in navigator) navigator.vibrate(pattern);
@@ -235,6 +239,7 @@ async function boot(): Promise<void> {
         if (o.pair) swallow(museum, o.pair, city);
         ledger.swallowed(o, people);
       }
+      if (shared && mode === 'play') finds.push(o.arch.key, ...(o.pair ? [o.pair] : []));
       const { hole } = game;
       const big = ratio > 0.55;
       // It may have gone down one of the small openings.
@@ -662,6 +667,7 @@ async function boot(): Promise<void> {
       sound.play('dawn');
     },
     over() {
+      if (together) return together.closed();
       if (mode !== 'play') return;
       finish();
     },
@@ -692,7 +698,7 @@ async function boot(): Promise<void> {
 
   const newGame = (opts: Pick<GameOptions, 'seed' | 'mode' | 'x' | 'z' | 'mass' | 'from' | 'joined'>): void => {
     view.stage.clear();
-    shown = planned();
+    shown = opts.joined?.season ?? planned();
     const shuffle = debug ? 0 : (Math.random() * 0x7fffffff) | 0;
     const key = planOf(opts.seed, opts.from?.christmas ?? christmas());
     const plan = plans.get(key);
@@ -761,7 +767,7 @@ async function boot(): Promise<void> {
     input.enable(false);
     ui.showHud(false);
     sound.run(false);
-    if (!again) ui.title();
+    if (!again && !shared) ui.title();
     // Once the title itself is there and somebody is reading it.
     if (!warmed) setTimeout(() => {
       if (mode !== 'title' || document.hidden) return;
@@ -788,11 +794,14 @@ async function boot(): Promise<void> {
     return false;
   };
 
+  /** What was kept of the run in a shared city, for whoever comes back to it. */
+  let visited: Frozen | null = null;
+
   /** Begins a run, or goes on with the one that was left. A new one counts the old one as it is. */
   const start = (from: Kept | null = null): void => {
-    if (lost || joining || !upToDate()) return;
-    // The city goes on without this run, so whoever wants another one joins again.
-    if (company?.busy) return void location.reload();
+    if (lost || !upToDate()) return;
+    // The city goes on without this run, or is over.
+    if (shared && (!company || company.busy)) return together?.leave();
     if (updater.ready) return void updater.apply();
     // First of all, while the browser still remembers the tap.
     if (save.settings.fullscreen) full.set(true);
@@ -807,8 +816,11 @@ async function boot(): Promise<void> {
       left = null;
       shelf.remove(RUN_KEY);
       settle(save);
-      newGame({ seed: seedFor(), mode: save.settings.mode, ...debugStart(), ...tools?.opening(), ...company?.opening() });
-      company?.attach(game);
+      if (company) {
+        city = '';
+        newGame(company.opening(visited));
+        company.attach(game);
+      } else newGame({ seed: seedFor(), mode: save.settings.mode, ...debugStart(), ...tools?.opening() });
       running = { id: runId(), n: 0, since: 0 };
     }
     save.season = game.season;
@@ -834,7 +846,7 @@ async function boot(): Promise<void> {
       },
       from?.books,
     );
-    if (tools?.marked) ledger = null;
+    if (tools?.marked || shared) ledger = null;
     view.orbit = 0;
     view.seat = null;
     view.marksOn = save.settings.marks;
@@ -1010,6 +1022,7 @@ async function boot(): Promise<void> {
       pause,
       resume,
       quit: () => {
+        if (together) return together.leave();
         if (!upToDate()) return;
         if (mode === 'paused' && game.score > 0) {
           mode = 'play';
@@ -1262,7 +1275,7 @@ async function boot(): Promise<void> {
   // Never play on in a hidden tab.
   document.addEventListener('visibilitychange', () => {
     if (document.hidden) {
-      pause();
+      if (!company) pause();
       keep();
       updater.settle();
       sound.suspend();
@@ -1330,8 +1343,12 @@ async function boot(): Promise<void> {
   let frames = 0;
 
   const step = (dt: number): void => {
-    if (mode === 'play' || mode === 'title') {
-      if (auto) {
+    // The others do not wait.
+    const waits = company !== null && (mode === 'map' || mode === 'paused');
+    if (together?.still) return;
+    if (mode === 'play' || mode === 'title' || waits) {
+      if (waits) want.x = want.z = 0;
+      else if (auto) {
         auto.update(dt);
         want.x = auto.ix;
         want.z = auto.iz;
@@ -1343,7 +1360,7 @@ async function boot(): Promise<void> {
         }
       }
       game.update(dt, want.x, want.z);
-      if (mode === 'play' && company) {
+      if (company && mode !== 'title') {
         company.aspect = view.camera.aspect;
         company.update(dt);
       }
@@ -1413,6 +1430,10 @@ async function boot(): Promise<void> {
     pad.poll(clamp((now - polled) / 1000, 0, 0.1), mode === 'map' ? 'map' : mode === 'play' && !game.choice ? 'play' : 'page', mode === 'map' ? chart.root : ui.layer);
     polled = now;
     if (mode === 'map') chart.frame(now);
+    if (company && mode === 'map' && !lost) {
+      step(clamp((now - last) / 1000, 0.001, 0.05));
+      last = now;
+    }
     if (lost || mode === 'map' || !pace.due(now, extras.pictures)) return;
     const real = last === 0 ? 1 / 60 : (now - last) / 1000;
     last = now;
@@ -1450,6 +1471,7 @@ async function boot(): Promise<void> {
       }
       ui.heading(goal, game.hole, ground);
     }
+    together?.update(dt);
     const spent = performance.now() - t0;
     if (metered) meter?.tick(real, spent, mode === 'play');
     cpu += (spent - cpu) * 0.05;
@@ -1488,19 +1510,55 @@ async function boot(): Promise<void> {
   view.setLook(lookById(save.look));
   attract();
   applySettings();
-  if (coop) {
-    joining = true;
-    try {
-      const { Company } = await import('./net/company');
-      company = await Company.join(`ws://${location.host}/session`, WORLD);
-      joining = false;
-    } catch (e) {
-      // The title stays, and says why nothing begins.
-      console.error(e);
-      document.title = e instanceof Error ? e.message : String(e);
-    }
-  }
-  if (autoplay || company) start();
+  if (__SESSION__)
+    void import('./coop').then(({ Together, entry, goHome, lineTo }) => {
+      if (!shared) {
+        ui.friends = entry;
+        // Not over a slip in which somebody may be writing. The way back from there draws the title again.
+        if (mode === 'title' && app.querySelector('.screen.title')) ui.words();
+        return;
+      }
+      // In here nothing is kept that has been changed with the tools.
+      if (tools) return goHome();
+      const file = (): void => {
+        const mine = loadMuseum(own, save);
+        for (const key of finds) swallow(mine, key, '');
+        if (finds.length > 0) storeMuseum(own, mine);
+        finds = [];
+      };
+      window.addEventListener('pagehide', file);
+      together = new Together(lineTo(__SESSION__), {
+        world: WORLD,
+        root: app,
+        city: () => ({ seed: seedFor() >>> 0, season: planned(), christmas: christmas() }),
+        game: () => game,
+        show: (again, title, ...kids) => ui.sheet(again, title, ...kids),
+        begin(c, run) {
+          if (mode === 'map') closeMap();
+          company = c;
+          visited = run;
+          start();
+        },
+        moved() {
+          view.reset(game);
+        },
+        finish(...kids) {
+          file();
+          if (mode === 'map') closeMap();
+          finish();
+          app.querySelector('.slip.report .result')?.after(...kids.filter((k) => k !== null));
+        },
+        notice: (title, note) => {
+          if (mode !== 'play') return;
+          ui.notice(title, note);
+          sound.play('notice');
+        },
+        click: () => sound.play('click'),
+        project: ground,
+      });
+      chart.friends = () => together?.places ?? [];
+    }, () => undefined);
+  if (autoplay && !shared) start();
   requestAnimationFrame(frame);
   // The first picture comes first.
   setTimeout(() => void sound.load(), 1500);

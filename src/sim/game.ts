@@ -41,6 +41,7 @@ import {
   steady,
   feedOf,
   massForLevel,
+  massForRadius,
   massOf,
   radiusForMass,
   scoreFor,
@@ -246,6 +247,10 @@ const ROLLING = 0.14;
 /** While a run is gentle, waiting makes nobody hungrier than this in its first seconds. */
 const SPARED = 35;
 const SHELTER = 120;
+/** What is left of the radius of a hole that has closed in a shared city. */
+const SHUT = 0.05;
+/** Hunger of a hole that opens again. */
+const AGAIN = 70;
 /** Attention just below the first stamp. */
 const UNNOTICED = 0.9;
 /** Most chunks remembered as visited. */
@@ -394,6 +399,8 @@ export class Game {
 
   /** Somebody is still learning how to move and to eat: the Department looks away, and hunger waits. Set from outside. */
   gentle = false;
+  /** Nobody hunts here, and that is all: there is no Department for several holes yet. */
+  unwatched = false;
   /** Waiting for the player to pick one of these. */
   choice: Mutation[] | null = null;
   /** The cards on offer are a gift, not a new level. */
@@ -958,6 +965,7 @@ export class Game {
 
   /** Advances the run. (ix, iz) is the wanted direction, with a length of at most 1. */
   update(dt: number, ix: number, iz: number): void {
+    if (this.over && this.guest) return this.look(dt);
     if (this.over || this.choice) return;
     this.time += dt;
     this.turnYear();
@@ -1058,7 +1066,7 @@ export class Game {
     this.animals.update(dt, env, env.range);
     this.ferries.update(dt, env);
     this.boats.update(dt, env);
-    for (const e of all) this.frighten(e);
+    for (const e of all) if (e.r > 0) this.frighten(e);
     this.bodies.step(dt, NOWHERE, 1);
     this.flotsam.update(dt, null);
     world.ease(dt);
@@ -1526,6 +1534,35 @@ export class Game {
     this.hooks.gift();
   }
 
+  /** The hole has closed, and the city goes on for the others. */
+  private look(dt: number): void {
+    const { hole } = this;
+    this.time += dt;
+    hole.vx = hole.vz = 0;
+    hole.r = Math.max(SHUT, hole.r - dt * hole.r * 3);
+    this.surround(1);
+    this.cast?.update(dt);
+    this.bodies.gulp = 0;
+    this.bodies.step(dt, NOWHERE, 1, this.organs.gaps);
+    this.organs.gaps.update(dt, this.bodies);
+    this.world.ease(dt);
+    this.world.wires.update(dt);
+  }
+
+  /** In a shared city: a hole that has closed opens again somewhere else, as large as it is told to. */
+  reopen(x: number, z: number, r: number): void {
+    const { hole } = this;
+    this.over = false;
+    this.mass = Math.min(this.mass, massForRadius(r));
+    Object.assign(hole, { x, z, vx: 0, vz: 0, r: radiusForMass(this.mass) });
+    this.hunger = AGAIN;
+    this.closing = CLOSING_TIME;
+    this.filled = 0;
+    this.chain.reset();
+    this.lens.cut(hole);
+    this.prepare();
+  }
+
   private live(dt: number): void {
     // Somebody who is still learning is spared at first, and during the big operation everybody else stands back.
     const spared = this.gentle && this.time < SHELTER;
@@ -1561,7 +1598,7 @@ export class Game {
       // While a patrol is looking, the file stays open on the desk.
       const eased = attentionDecay(this.attention, this.known, this.night, dt);
       this.attention += (eased - this.attention) * (eased < this.attention && this.services.watched ? 0.35 : 1);
-      if (air.truce > 0 || this.gentle) this.attention = Math.min(this.attention, UNNOTICED);
+      if (air.truce > 0 || this.gentle || this.unwatched) this.attention = Math.min(this.attention, UNNOTICED);
     }
     const step = this.attention >= FULL_ATTENTION ? 5 : Math.floor(this.attention);
     // Hysteresis, so the stamps do not flicker around a threshold.
