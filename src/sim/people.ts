@@ -217,6 +217,8 @@ const CORNER = 10;
 const REST = 4;
 /** Whoever has given up so many times within so many metres is walled in. */
 const TRIES = 3;
+/** The same for whoever wants to get back to their car. */
+const KEEN = 7;
 const AROUND = 9;
 
 const NOBODY: readonly Box[] = [];
@@ -677,7 +679,9 @@ export class People {
 
   /** There is no car any more to come back to. */
   forget(w: Walker): void {
-    if (w.outing) this.goHome(w);
+    // Whoever is in the air, in the water or on the ground right now finds a way home afterwards.
+    if (w.outing && (w.mode === 'walk' || w.mode === 'wait' || w.mode === 'busy')) this.goHome(w);
+    w.outing = null;
     if (w.mode === 'busy') w.timer = 0;
   }
 
@@ -1148,7 +1152,7 @@ export class People {
     if (o.job === JOB.cleaner && o.held > 0) return stop(Act.Sweep, whim.range(9, 18), wall + whim.range(-0.6, 0.6));
     if (o.held === HOLD.parcel) return stop(Act.Use, 3, wall);
     for (const q of this.list) {
-      if (q === w || !q.active || q.mode !== 'walk' || q.exposed || q.halt || q.over || q.dash || q.base > 0 || q.obj.act !== Act.Free || q.obj.job === JOB.sport || this.world.cutter.ridden(q.obj.x, q.obj.z, 0.2)) continue;
+      if (q === w || !q.active || q.mode !== 'walk' || q.exposed || q.halt || q.over || q.dash || q.outing || q.base > 0 || q.obj.act !== Act.Free || q.obj.job === JOB.sport || this.world.cutter.ridden(q.obj.x, q.obj.z, 0.2)) continue;
       const dx = q.obj.x - o.x;
       const dz = q.obj.z - o.z;
       const near = Math.hypot(dx, dz);
@@ -1489,6 +1493,11 @@ export class People {
     }
     if (w.halt) {
       this.walkOn(w);
+      return false;
+    }
+    // Somebody else drives in or out right there. The way back to the car is still the only one.
+    if (w.outing && w.tries < KEEN) {
+      w.thin = THIN;
       return false;
     }
     const { line } = w;
