@@ -8,10 +8,12 @@ import { Box, cover, sunk } from './boxes';
 import { ARCH, type ArchKey, type Archetype } from './archetypes';
 import { AID, Act, FALL, FREE, HOLD, JOB, RISE, TRIP, ageOf, cast, dropOf, helps, slow, AIDS, ROLES } from './folk';
 import { isFood, serve } from './food';
+import type { Outing } from './outings';
 import { DECK, type Halt } from './halts';
 import { ISLE, SLIM as PATH, SWING, ZEBRA, besideAt, crossAt, edge, pathAt, type Bay } from './plan/bays';
 import type { Area } from './plan/face';
 import { CLOTHES } from './plan/fill';
+import type { Drive } from './plan/drives';
 import { ROADS, type Line, type Node } from './plan/net';
 import { away, locate } from './plan/shape';
 import { WALK, corner, ride, walkAt, type Junction } from './plan/streets';
@@ -123,6 +125,8 @@ export class Walker {
   friend: Walker | null = null;
   /** The car that they stand beside until they get in again. */
   car: Obj | null = null;
+  /** Has parked, and comes back to the car after a while. */
+  outing: Outing | null = null;
   met = 0;
   /** What stands close by, where they were when they looked, and how long until they look again. */
   readonly walls: Box[] = [];
@@ -206,6 +210,11 @@ const PATIENCE = 7;
 const SQUEEZE = 4;
 const THIN = 3;
 const VAIN = 12;
+/** Metres that somebody who has parked walks along the pavement, from and to, at least so far from the way in and from the corner, and the seconds that they stay there at least. */
+const STROLL = [9, 24] as const;
+const FROM_GATE = 6;
+const CORNER = 10;
+const REST = 4;
 /** Whoever has given up so many times within so many metres is walled in. */
 const TRIES = 3;
 const AROUND = 9;
@@ -617,6 +626,61 @@ export class People {
     return w;
   }
 
+  /**
+   * Somebody gets out of a car in a car park, walks to the pavement and a little way along it, and is back after about
+   * so many seconds. `points` lead from the door to the pavement. Null when there is no room for them beside the car.
+   */
+  stretch(car: Obj, points: readonly number[], gate: Drive, time: number): Walker | null {
+    const w = car.riders > 0 && this.vacant(points[0]!, points[1]!) ? this.slot() : null;
+    if (!w) return null;
+    car.riders--;
+    this.create(w, 'person', points[0]!, points[1]!);
+    if (slow(w.obj)) w.obj.aid = AID.none;
+    const { line, side, s } = gate;
+    // To the side with more road, and not as far as the corner.
+    const dir = line.length - s > s ? 1 : -1;
+    const far = Math.max(FROM_GATE, Math.min(this.whim.range(...STROLL), (dir > 0 ? line.length - s : s) - CORNER));
+    const n = Math.ceil(far / pace(this.world.cutter.bays(line)));
+    const way = [...points];
+    for (let k = 1; k <= n; k++) way.push(...this.beside(line, side, s + (dir * far * k) / n));
+    let long = 0;
+    for (let k = 2; k < way.length; k += 2) long += Math.hypot(way[k]! - way[k - 2]!, way[k + 1]! - way[k - 1]!);
+    w.outing = { car, points: way, rest: Math.max(REST, time - (2 * long) / w.speed), leg: 'out' };
+    w.car = car;
+    w.yaw = w.face = Math.atan2(way[2]! - way[0]!, way[3]! - way[1]!);
+    w.obj.setYaw(w.yaw);
+    this.follow(w);
+    return w;
+  }
+
+  /** The way of an outing, there or back. */
+  private follow(w: Walker): void {
+    const { points, leg } = w.outing!;
+    const n = points.length;
+    w.via.length = 0;
+    // The next point is the last one in the list.
+    if (leg === 'out') for (let k = n - 4; k >= 2; k -= 2) w.via.push(points[k]!, points[k + 1]!);
+    else w.via.push(...points.slice(2, n - 2));
+    [w.tx, w.tz] = leg === 'out' ? [points[n - 2]!, points[n - 1]!] : [points[0]!, points[1]!];
+  }
+
+  /** At the far end of an outing, or beside the car again. */
+  private arrived(w: Walker, t: Outing): void {
+    const there = t.leg === 'out';
+    t.leg = there ? 'there' : 'home';
+    w.mode = 'busy';
+    w.timer = there ? t.rest : Infinity;
+    w.v = 0;
+    w.face = there ? w.yaw + this.whim.range(-1, 1) : Math.atan2(t.car.x - w.obj.x, t.car.z - w.obj.z);
+    w.obj.act = Act.Use;
+  }
+
+  /** There is no car any more to come back to. */
+  forget(w: Walker): void {
+    if (w.outing) this.goHome(w);
+    if (w.mode === 'busy') w.timer = 0;
+  }
+
   /** And back into the car. */
   mount(w: Walker, car: Obj): void {
     const o = w.obj;
@@ -909,6 +973,7 @@ export class People {
     w.via.length = 0;
     w.line = w.over = null;
     w.car = null;
+    w.outing = null;
     w.halt = null;
     w.cross = null;
     w.deck = null;
@@ -1012,7 +1077,7 @@ export class People {
       const dx = o.x - env.x;
       const dz = o.z - env.z;
       const d = Math.hypot(dx, dz);
-      if (d > env.range * 1.15 + 8 && !(w.car && w.mode === 'busy') && this.world.hidden(o.x, o.z, 0.5, 2)) {
+      if (d > env.range * 1.15 + 8 && !(w.car && (w.mode === 'busy' || w.outing)) && this.world.hidden(o.x, o.z, 0.5, 2)) {
         this.release(w);
         this.world.destroy(o);
         continue;
@@ -1196,11 +1261,12 @@ export class People {
       const { box } = c;
       if (box.x - x < 2 && x - box.x < 2 && box.z - z < 2 && z - box.z < 2 && sunk(box, x, z, REACH) > 0) close.push(box);
     }
-    if (!rover && !runs && !w.exposed && close.length === 0) return walls;
+    // In a car park and on the road there are cars as well. The moving ones look out for people themselves.
+    const cars = runs || w.exposed || w.outing !== null;
+    if (!rover && !cars && close.length === 0) return walls;
     for (const t of walls) close.push(t);
     if (rover) close.push(crawler);
-    // On the road there are cars as well. The moving ones look out for people themselves.
-    if (runs || w.exposed) for (const c of this.cars) if (c.active && c.v < 1.5 && sunk(c.box, x, z, REACH) > 0) close.push(c.box);
+    if (cars) for (const c of this.cars) if (c.active && c.v < 1.5 && sunk(c.box, x, z, REACH) > 0) close.push(c.box);
     return close;
   }
 
@@ -1543,7 +1609,7 @@ export class People {
   private beg(w: Walker): void {
     if (!this.whim.chance(0.55)) return;
     for (const q of this.list) {
-      if (q === w || !q.active || q.mode !== 'walk' || q.exposed || q.halt || q.over || q.dash || q.base > 0 || !helps(q.obj) || q.obj.act !== Act.Free) continue;
+      if (q === w || !q.active || q.mode !== 'walk' || q.exposed || q.halt || q.over || q.dash || q.outing || q.base > 0 || !helps(q.obj) || q.obj.act !== Act.Free) continue;
       const d = Math.hypot(q.obj.x - w.obj.x, q.obj.z - w.obj.z);
       if (d > 11 || !this.safe(q.obj.x, q.obj.z, w.obj.x, w.obj.z) || !this.open(q.obj.x, q.obj.z, w.obj.x, w.obj.z, d) || !this.ashoreTo(q.obj.x, q.obj.z, w.obj.x, w.obj.z, d)) continue;
       q.mode = 'help';
@@ -1801,6 +1867,10 @@ export class People {
       if (w.mode === 'busy' && o.held === HOLD.parcel) this.fling(w, 0.4);
       w.mode = 'walk';
       o.act = Act.Free;
+      if (w.outing?.leg === 'there') {
+        w.outing.leg = 'back';
+        this.follow(w);
+      } else if (w.outing?.leg === 'home') this.goHome(w);
     }
     if (w.mode === 'help') return this.assist(w, dt);
     // The hall is gone, and with it the way out. They walk on.
@@ -2085,6 +2155,7 @@ export class People {
     const { line, rng, world } = { line: w.line, rng: this.rng, world: this.world };
     // Friends part at the corner.
     if (w.obj.act === Act.Talk || w.obj.act === Act.Chat) w.obj.act = Act.Free;
+    if (w.outing) return this.arrived(w, w.outing);
     if (!line) return this.goHome(w);
     const node = w.over ?? (w.dir > 0 ? line.b : line.a);
     const j = world.cutter.junction(node);
@@ -2149,6 +2220,8 @@ export class People {
   /** After running away, walk back to the closest street. */
   private goHome(w: Walker): void {
     w.under = null;
+    // Whoever has run away does not come back for the car.
+    w.outing = null;
     w.bend = w.lost = 0;
     const o = w.obj;
     this.unqueue(w);
