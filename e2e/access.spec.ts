@@ -79,7 +79,7 @@ async function walk(page: Page, where: string): Promise<string[]> {
   const count = await page.evaluate(() => {
     const layer = document.querySelector('.map:not([hidden])') ?? document.querySelector('.screen.on')!;
     // Of a group of radio buttons or tabs only one is a stop, the arrows do the rest.
-    const all = [...layer.querySelectorAll<HTMLElement>('button, input:not([type=radio]), input[type=radio]:checked, select, textarea, summary, canvas[tabindex]')];
+    const all = [...layer.querySelectorAll<HTMLElement>('button, input:not([type=radio]), input[type=radio]:checked, select, textarea, summary, canvas[tabindex], [role=slider]')];
     const stops = all.filter((e) => e.tabIndex >= 0 && e.checkVisibility({ visibilityProperty: true }) && !e.closest('[inert]') && !e.matches(':disabled'));
     stops.forEach((e, k) => (e.dataset['stop'] = String(k)));
     (document.activeElement as HTMLElement | null)?.blur();

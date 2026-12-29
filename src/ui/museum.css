@@ -71,11 +71,18 @@
   width: 100%;
 }
 
+/* Never narrower than its longest word, nor than a finger. */
 .museum-page .choice .word {
-  min-width: var(--touch);
+  align-content: center;
+  min-width: min-content;
   padding-inline: var(--gap-1);
   font-size: var(--text-s);
   line-height: 1.15;
+}
+
+.museum-page .choice .word::before {
+  content: '';
+  width: calc(var(--touch) - 2 * var(--gap-1));
 }
 
 /* The rooms of a hall. The one that somebody looks at is underlined, and nothing moves for it.
@@ -83,8 +90,13 @@
 .names {
   display: flex;
   overflow: auto hidden;
+  flex-wrap: wrap;
   border-bottom: var(--line) solid var(--ink);
   scrollbar-width: none;
+}
+
+.names.many {
+  flex-wrap: nowrap;
 }
 
 .way {
@@ -1011,14 +1023,19 @@
 }
 
 /* Text up to twice as large: the filter needs a row of its own. */
-@media (orientation: portrait) {
-  :root.huge-text .museum-page .choice {
-    flex-wrap: wrap;
+:root.huge-text .museum-page .choice {
+  flex-wrap: wrap;
+}
+
+@media (orientation: portrait) and (max-width: 359px) {
+  :root.big-text .museum-page .choice {
     grid-area: 5 / 1 / 6 / -1;
   }
+}
 
-  :root.huge-text .museum-page .names:not(.many) {
-    flex-wrap: wrap;
+@media (orientation: portrait) {
+  :root.huge-text .museum-page .choice {
+    grid-area: 5 / 1 / 6 / -1;
   }
 
   :root.huge-text .placard {

@@ -240,7 +240,7 @@ export function museumPage(h: Keeper, leave: () => void, open: Open): void {
     };
     const veil = el('div', 'veil');
     veil.addEventListener('click', shut);
-    const sheet = el('aside', 'placard', where, stage, words, signButton(ICON.close, t('museum.shut'), shut, 'shut'), el('div', 'leaves', button(t('museum.before'), () => step(-1)), after));
+    const sheet = el('section', 'placard', where, stage, words, signButton(ICON.close, t('museum.shut'), shut, 'shut'), el('div', 'leaves', button(t('museum.before'), () => step(-1)), after));
     sheet.hidden = veil.hidden = true;
     sheet.tabIndex = -1;
     if (!wide.matches) {
