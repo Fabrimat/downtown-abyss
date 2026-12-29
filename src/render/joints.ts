@@ -56,10 +56,10 @@ export const JOINTS: Readonly<Partial<Record<ArchKey, readonly Joint[]>>> = {
   priceboard: board(1.99),
   scoreboard: board(2.45),
   launchboard: board(1.95),
-  pylon: [over(3.5, CUT), right(0, CUT)],
+  pylon: wide(3.5, right(0, CUT)),
   // Masts and towers. Not the maypole: its wreaths are wider than the hole that it fits into, and would show beside it.
   floodlight: [over(11.2, CUT), over(5.6, CUT)],
-  powerpylon: [over(9.4, CUT), over(4.7, CUT)],
+  powerpylon: wide(9.4, over(4.7, CUT)),
   sirenmast: [over(5.25, CUT), over(2.6, CUT)],
   windsock: [{ x: [0.03, MAX], y: [4, MAX] }, over(2.4, CUT)],
   beacon: [over(3.8, CUT), over(1.95, CUT)],
