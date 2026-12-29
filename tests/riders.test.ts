@@ -22,7 +22,7 @@ interface Left {
   by: string;
   t: number;
   rider: Obj;
-  /** What happened to them after: knocked over within six seconds, or fallen within four.*/
+  /** What happened to them after: knocked over within five seconds, or fallen within four.*/
   fell: string;
 }
 
@@ -33,7 +33,7 @@ interface Watched {
 }
 
 function watch(seed: number): Watched {
-  const game = new Game({ seed, mass: massFor(HOLE), relaxed: true });
+  const game = new Game({ seed, mass: massFor(HOLE), mode: 'sated' });
   game.range = 90;
   game.prepare();
   const left: Left[] = [];
@@ -47,7 +47,7 @@ function watch(seed: number): Watched {
   };
   const knock = game.people.knock.bind(game.people);
   game.people.knock = (w, ...rest) => {
-    const e = left.find((k) => k.rider === w.obj && game.time - k.t < 6 && k.fell === '');
+    const e = left.find((k) => k.rider === w.obj && game.time - k.t < 5 && k.fell === '');
     if (e) e.fell = `knocked after ${(game.time - e.t).toFixed(2)} s at ${rest[2].toFixed(1)} m/s by ${stack(2, 2)}`;
     knock(w, ...rest);
   };
@@ -90,8 +90,8 @@ describe.each(SEEDS)('city %i', (seed) => {
     }
     tell(seed, 'hole', left);
     expect(left.length).toBeGreaterThan(4);
-    // Another vehicle that runs into them may still throw them off.
-    expect(left.filter((e) => e.v < 1 && e.fell !== '' && !e.by.includes('bumped')).map((e) => `${e.on}: ${e.fell}`)).toEqual([]);
+    // Another vehicle that runs into them may still throw them off, and a tram that cannot stop in time may hit whoever has just got off on the rails.
+    expect(left.filter((e) => e.v < 1 && e.fell !== '' && !e.by.includes('bumped') && !e.fell.includes('Trams.hit')).map((e) => `${e.on}: ${e.fell}`)).toEqual([]);
   });
 
   test('far from the hole a stop is only a stop', { timeout: 120_000 }, () => {

@@ -20,15 +20,46 @@ The city is only its seed. Kept is what is different:
 - `trail`: the chunks the hole has been in
 - `matches`: the chunks of the stadiums in which the match is over; runs from before there were stadiums do not have it
 - the hole itself: place, mass, level, hunger, score, mutations, cards on the table, what has been eaten
-- the Department: attention, truce and the number of operations; one that was on begins again
+- the Department: attention, truce and the number of operations; one that was on begins again, with the hits it had
 - time, position in the year, and the state of the dice that deal the cards, so that nobody gets other ones by coming back; every new run shuffles them anew, also in the same city
+- `christmas`: whether it was Christmas when the run began. The date of the device decides that once, see `calendar.ts`. The city of the run stays like that, also when it is taken up again in February, because what was eaten is counted by its place in the chunk. Runs without it are from builds where every day was Christmas
 - `waits`: the seconds until a gulp, the lip, the sights and the files work again
 - `books`: what counts towards permits within one run
 - `stamped`: what was stamped during it, for the report at the end
 
-Not kept, and set again: people, vehicles, trains, boats and birds, mixers, helicopters and lids, wrecks and things that were pushed around, and a chain of bites. Cement, tape and a hit by a lid are over too. After coming back there is no helicopter for 8 seconds, or, if an operation was on, for the 6 seconds of its warning.
+Not kept, and set again: people, vehicles, trains, trams, boats and birds, mixers, helicopters and lids, wrecks and things that were pushed around, and a chain of bites. Cement, tape and a hit by a lid are over too. After coming back there is no helicopter for 8 seconds, or, if an operation was on, for the 6 seconds of its warning.
+
+Overhead wires need nothing of their own. They hang on poles, and which poles are gone is in the save, so a stretch without power is still without power after coming back.
 
 `RUN_FORMAT` in `frozen.ts` goes up when a kept run cannot be read any more, `WORLD` in `save.ts` when the same seed builds another city. **Whoever changes the order or the number of the things in a chunk has to raise `WORLD`**: the bits count them. A run that does not fit is dropped, its score goes to the records, and the title says so.
+
+## Modes
+
+`modes` in the save has the best runs and the totals of each [game mode](modes.md), and `settings.mode` the one for the next run. A kept run and its summary carry their own `mode`. `totals` is the sum over all modes; permits and looks are counted from it.
+
+Before there were modes, hunger could be switched off (`settings.hunger`, and `relaxed` in runs and records). Such a save is read like this:
+
+| Before | Now |
+| --- | --- |
+| Hunger switched off | the mode without hunger is chosen |
+| `records` | best runs of the normal mode |
+| `relaxed` | best runs of the mode without hunger |
+| `totals` | stay as they are. If only one of the two lists has runs, they are the totals of that mode as well |
+| A run in progress | keeps the rules it had |
+
+With runs in both lists the old totals are divided as far as the lists prove it. A list with less than five runs has never been cut, so it holds every run with points, and all other runs with their time go to the other mode. A run without any points goes there as well, because no list has it. With two full lists each mode has as many runs and as much time as its own list. What was eaten in which mode nobody knows: it is only in `totals`. `split()` in `src/modes.ts` gives that as null, and the page shows a dash instead of a zero.
+
+The first version with modes gave all of the old totals to the normal mode. `divide()` in `src/save.ts` notices when the save is read, and puts it right: the list of a mode proves more than was counted for it, or more was counted than a list that is not full can stand for. `divided` in the save says that this is done, so it happens once.
+
+It can miss that once runs without hunger that were played with that first version have replaced all the older ones in their list: always if the other list is full as well, and otherwise if the older runs were very short. Then the old totals stay with the normal mode. The sum of all modes is right in any case, and so are permits and looks.
+
+`totals` has size and days with hunger only, because looks are earned with them. `together()` is what the page shows: at least the widest hole of any list.
+
+An older version of the game does not know `modes`. If it is opened on the same address after a newer one, it finds no best runs, and writes the save without them.
+
+## What has been explained
+
+`learned` in the save has a number for each step of the tutorial (`src/guide.ts`): how often it was shown, or 9 when it is learned. A save from before there was one, with a run in it, knows everything. "Delete all progress" leaves it alone, because the controls are not progress; showing the tutorial again empties it. A kept run does not remember that it was gentle: the guide decides that anew.
 
 ## Every run counts once
 
@@ -53,9 +84,10 @@ Each window remembers the save as it last read or wrote it (`overtaken()` in `sa
 
 | Part | Rule |
 | --- | --- |
-| Records | put together, the best five of each list; the same run once |
-| Totals, counts for permits | the larger value of each |
+| Records | put together, the best five of each mode; the same run once |
+| Totals of each mode and of all, counts for permits | the larger value of each |
 | Areas, mutations and seasons seen | put together |
+| What has been explained | whatever one of them has learned |
 | Permits | the higher step of each |
 | Settings, look, season | from the side with the newer settings |
 | Finished runs (`filed`) | put together, the latest 40 names; a run that is over on one side is over |
@@ -67,7 +99,7 @@ Totals are not added up, because nobody can tell how much of them both sides hav
 
 ## Taking it along
 
-"Progress" in the settings turns the save and the run into one text (`src/transfer.ts`). What comes in is read by the same functions as the storage, field by field, so a damaged or foreign text cannot do harm. Bringing in a copy replaces everything, it does not use `join()`.
+"Progress" in the settings turns the save and the run into one text (`src/transfer.ts`). What comes in is read by the same functions as the storage, field by field, so a damaged or foreign text cannot do harm. Bringing in a copy replaces everything, it does not use `join()`. Only the notice about another city stays away when somebody has already played in this one, as in `join()`.
 
 ## Browsers that delete
 

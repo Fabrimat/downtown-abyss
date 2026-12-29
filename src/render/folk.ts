@@ -48,6 +48,8 @@ class Puppet {
   busy = true;
   /** Some shriek, some film. */
   nerve = 0;
+  /** Has a wheelchair that drives by itself. */
+  motor = false;
   constructor(readonly obj: Obj) {}
 }
 
@@ -57,9 +59,12 @@ interface Rest {
   at: Vec;
 }
 
+/** What stays the right way up on the ground: on its side it would be hard to tell what it is. */
+const LEVEL: ReadonlySet<Habit['item']> = new Set<Habit['item']>(['pizza', 'pizzabox', 'hamburger', 'sandwich', 'doughnut', 'croissant', 'hotdog']);
+
 /** How each thing lies on the ground: flat, with its grip somewhere beside it. */
 const resting = new Map<string, Rest>();
-function rest(item: Habit['item']): Rest {
+export function rest(item: Habit['item']): Rest {
   let r = resting.get(item);
   if (r) return r;
   const { data } = make(PIECES.item[item], false);
@@ -74,8 +79,8 @@ function rest(item: Habit['item']): Rest {
   const size = lo.map((v, k) => hi[k]! - v);
   const mid: Vec = [(lo[0]! + hi[0]!) / 2, (lo[1]! + hi[1]!) / 2, (lo[2]! + hi[2]!) / 2];
   // The thinnest side goes down.
-  const flat = size[0]! < size[2]! ? 0 : 2;
-  const turn = flat === 0 ? euler(0, 0, Math.PI / 2) : euler(Math.PI / 2);
+  const flat = LEVEL.has(item) ? 1 : size[0]! < size[2]! ? 0 : 2;
+  const turn = flat === 0 ? euler(0, 0, Math.PI / 2) : flat === 2 ? euler(Math.PI / 2) : euler(0);
   const c = rotate(turn, mid);
   r = { turn, at: [-c[0], -c[1] + size[flat]! / 2, -c[2]] };
   resting.set(item, r);
@@ -168,6 +173,7 @@ export class Folk {
     const person = this.crowd.add(this.wear(o));
     p.person = person;
     p.nerve = hash01(o.look, 6);
+    p.motor = hash01(o.look, 8) < 0.4;
     p.mind = 2 + 6 * hash01(o.look, 5);
     p.yaw = 2 * Math.atan2(o.qy, o.qw);
     p.x = o.x;
@@ -260,7 +266,8 @@ export class Folk {
       person.qw = b.qw;
       person.lookX = person.lookY = 0;
       p.yaw = 2 * Math.atan2(o.qy, o.qw);
-      motion.play(act === Act.Flat ? 'flat' : act === Act.Floor ? 'floor' : 'tumble');
+      if (look.aid === 'wheelchair') motion.play('roll', 'shock');
+      else motion.play(act === Act.Flat ?'flat' : act === Act.Floor ? 'floor' : 'tumble');
       person.step(dt, 0);
       return;
     }
@@ -287,7 +294,8 @@ export class Folk {
       p.mind = p.busy ? 6 : 3.5;
     }
     this.pose(p, person, act, way, dt, worry > 0.5 && o.state === State.Still);
-    person.step(dt, way);
+    // Away from it backwards: the wheels turn the other way.
+    person.step(dt, act === Act.Back && look.aid === 'wheelchair' ? -way : way);
   }
 
   /** Movement of the body, and what head and arms do on top of it. */
@@ -298,10 +306,7 @@ export class Folk {
     const goes = way > dt * 0.12 && dt > 0 ? true : dt === 0 ? p.pace > 0.12 : false;
     const slow = 2.3 * Math.sqrt(look.size);
     let clip: ClipName;
-    if (aid === 'wheelchair') {
-      motion.play(goes ? 'wheel' : 'roll', !goes && act === Act.Point ? 'point' : !goes && act === Act.Shock ? 'shock' : 'none');
-      return;
-    }
+    if (aid === 'wheelchair') return this.wheel(p, person, act, goes, alarmed);
     const saddle = SADDLES[act];
     if (saddle) return motion.play(saddle === 'pillion' || goes ? saddle : `${saddle}Wait`, 'none');
     // Those who hold on to something with both hands.
@@ -335,30 +340,64 @@ export class Folk {
         return motion.play(goes ? 'back' : 'stand', goes ? 'none' : (tied ?? 'shock'));
       case Act.Flee:
         clip = p.pace > slow * 0.9 || goes ? 'flee' : 'stand';
-        return motion.play(clip, tied ?? (habit && habit.hold !== 'sip' && habit.hold !== 'lick' && habit.hold !== 'read' ? this.manner(habit, false) : p.nerve < 0.4 && !this.calm ? 'panic' : 'none'));
+        return motion.play(clip, tied ?? (habit && habit.hold !== 'sip' && habit.hold !== 'lick' && habit.hold !== 'bite' && habit.hold !== 'read' ? this.manner(habit, false) : p.nerve < 0.4 && !this.calm ? 'panic' : 'none'));
       default:
     }
-    let gesture: ClipName = tied ?? 'none';
+    if (goes) clip = p.pace > slow ? 'jog' : look.gait === 'jog' ? 'walk' : look.gait;
+    else clip = aid === 'stick' ? 'lean' : 'stand';
+    motion.play(clip, tied ?? this.hands(p, aid, act, goes, slow, alarmed));
+  }
+
+  /** What free hands do, on foot and on wheels alike. */
+  private hands(p: Puppet, aid: Look['aid'], act: Act, goes: boolean, slow: number, alarmed: boolean): ClipName {
+    const { habit } = p;
+    const talks = act === Act.Talk || act === Act.Chat;
     if (goes) {
-      clip = p.pace > slow ? 'jog' : look.gait === 'jog' ? 'walk' : look.gait;
-      if (!tied) {
-        if (act === Act.Wave) gesture = 'wave';
-        else if ((act === Act.Talk || act === Act.Chat) && !habit) gesture = p.busy === (act === Act.Talk) ? 'talk' : 'none';
-        else if (habit) gesture = this.manner(habit, p.busy && p.pace <= slow);
-      }
-    } else {
-      clip = aid === 'stick' ? 'lean' : 'stand';
-      if (!tied) {
-        if (act === Act.Film) gesture = habit?.hold === 'photo' ? 'photo' : 'film';
-        else if (act === Act.Point || (alarmed && p.nerve < 0.35)) gesture = 'point';
-        else if (act === Act.Shock || (alarmed && p.nerve < 0.6)) gesture = 'shock';
-        else if (act === Act.Wave) gesture = 'wave';
-        else if (act === Act.Talk || act === Act.Chat) gesture = habit && !p.busy ? this.manner(habit, false) : p.busy === (act === Act.Talk) ? 'talk' : 'chat';
-        else if (habit) gesture = this.manner(habit, act === Act.Use || p.busy);
-        else if (act === Act.Rest || act === Act.Use) gesture = aid === 'stick' ? 'none' : p.nerve < 0.35 ? 'akimbo' : p.nerve < 0.7 ? 'folded' : 'none';
-      }
+      if (act === Act.Wave) return 'wave';
+      if (talks && !habit) return p.busy === (act === Act.Talk) ? 'talk' : 'none';
+      return habit ? this.manner(habit, p.busy && p.pace <= slow) : 'none';
     }
-    motion.play(clip, gesture);
+    if (act === Act.Film) return habit?.hold === 'photo' ? 'photo' : 'film';
+    if (act === Act.Point || (alarmed && p.nerve < 0.35)) return 'point';
+    if (act === Act.Shock || (alarmed && p.nerve < 0.6)) return 'shock';
+    if (act === Act.Wave) return 'wave';
+    if (talks) return habit && !p.busy ? this.manner(habit, false) : p.busy === (act === Act.Talk) ? 'talk' : 'chat';
+    if (habit) return this.manner(habit, act === Act.Use || p.busy);
+    if ((act === Act.Rest || act === Act.Use) && aid !== 'stick') return p.nerve < 0.35 && aid !== 'wheelchair' ? 'akimbo' : p.nerve < 0.7 ? 'folded' : 'none';
+    return 'none';
+  }
+
+  /**
+   * The same in a wheelchair. Some chairs are pushed by hand and need both hands on the wheels while
+   * they roll. Whoever holds something or talks on the way has one with a motor.
+   */
+  private wheel(p: Puppet, person: Person, act: Act, goes: boolean, alarmed: boolean): void {
+    const { motion } = person;
+    const { habit } = p;
+    if (goes && (habit || act === Act.Talk || act === Act.Chat)) p.motor = true;
+    const clip: ClipName = goes && !p.motor ? 'wheel' : 'roll';
+    switch (act) {
+      case Act.Fall:
+      case Act.Floor:
+      case Act.Rise:
+        return motion.play('roll', act === Act.Floor ? 'shock' : 'none');
+      case Act.Dance:
+        if (!alarmed) return motion.play(this.calm ? 'roll' : 'jive', habit?.hold ?? 'none');
+        break;
+      case Act.Fish:
+        if (!alarmed) return motion.play('roll', 'cast');
+        break;
+      case Act.Help:
+        return motion.play('roll', 'lend');
+      case Act.Back:
+        return motion.play(clip, clip === 'wheel' ? 'none' : 'shock');
+      case Act.Flee:
+        return motion.play(clip, clip === 'wheel' ? 'none' : habit ? this.manner(habit, false) : p.nerve < 0.4 && !this.calm ? 'panic' : 'none');
+      default:
+    }
+    const gesture = this.hands(p, 'wheelchair', act, goes, Infinity, alarmed);
+    // One hand can leave the wheel for a moment.
+    motion.play(clip, clip === 'roll' || gesture === 'wave' ? gesture : 'none');
   }
 
   /** Nobody drinks or reads while running. */
@@ -370,6 +409,9 @@ export class Folk {
       case 'read':
       case 'photo':
         return busy ? h.hold : (h.idle ?? 'none');
+      // With little motion food is only held.
+      case 'bite':
+        return this.calm ? 'snack' : 'bite';
       default:
         return h.hold;
     }

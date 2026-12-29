@@ -1,7 +1,9 @@
 /** Streams chunks around the hole and owns every object in the city. */
 import { hash } from '../core/rng';
 import { ARCH, BIRDS, type ArchKey, type Archetype } from './archetypes';
-import { Act, HOLD, SEATED, cast, chill } from './folk';
+import { signOf, type Sign } from './eateries';
+import { Act, HOLD, SEATED, STEEP, cast, chill } from './folk';
+import { sellerNear, serve, type Seller } from './food';
 import { SEATS } from './plan/folk';
 import { MEMORY, type Taken } from './frozen';
 import { Halt } from './halts';
@@ -60,7 +62,7 @@ export class Obj {
   reach = 0;
   /** People inside a vehicle. They go down with it. */
   riders = 0;
-  /** Still part of the traffic, but parked with its engine and its lamps off. */
+  /** Parked with its engine and its lamps off, also when somebody sits in it. */
   idle = false;
   /** People only, see folk.ts: the number that decides how they look, their job, what goes along, what they hold and do. */
   look = 0;
@@ -70,6 +72,8 @@ export class Obj {
   act: Act = Act.Free;
   /** Businesses on its ground floor. */
   fronts: readonly Front[] = NO_FRONTS;
+  /** The name over the door of a restaurant. It goes by the place where the house was built, and not by where it falls. */
+  sign: Sign | null = null;
   /** The house this stands on, and what stands on this one. */
   base: Obj | null = null;
   top: Obj | null = null;
@@ -137,6 +141,8 @@ export const SKYLINE: Record<Area, number> = { water: 14, shore: 12, beach: 10, 
 const RAISED = 6;
 /** The queue on a platform stands this far behind its middle, where the carriages will be. */
 export const QUEUE = 5;
+/** Runs start in the morning: time of day at the first step, see `dayPhase` of the game. */
+export const DAWN_OFFSET = 0.12;
 
 /** Things without a home chunk that may lie around. More only while all of them are in view. */
 const LITTER = 80;
@@ -169,6 +175,7 @@ export class World {
   private readonly easing = new Map<Obj, number>();
   private readonly pool: Obj[] = [];
   private readonly taken = new Map<number, Uint8Array>();
+  private readonly kept = new Map<number, Tile>();
   readonly wires = new Wires(this, (cx, cz) => this.taken.get(chunkKey(cx, cz)));
   private readonly queue: number[] = [];
   /** Where the traffic light for each arm of a junction stands. */
@@ -185,6 +192,8 @@ export class World {
   zoo: Site | null = null;
   /** 0 by day, 1 in the middle of the night. */
   night = 0;
+  /** Time of day, see `dayPhase` of the game. The game keeps it up to date. */
+  hour = DAWN_OFFSET;
   /** Objects ever allocated, to verify pooling. */
   allocated = 0;
 
@@ -225,6 +234,7 @@ export class World {
     o.look = o.job = o.aid = o.held = 0;
     o.act = Act.Free;
     o.fronts = fronts;
+    o.sign = signOf(arch.key, x, z);
     o.carrier = o.base = o.top = null;
     o.lean = arch.upright ? 0 : 1;
     this.stage.added(o);
@@ -234,6 +244,11 @@ export class World {
   /** Everything that was taken from the city, the chunks visited longest ago first. */
   *missing(): Generator<Taken> {
     for (const [key, bits] of this.taken) yield [Math.floor(key / SPAN) - OFFSET, (key % SPAN) - OFFSET, bits];
+  }
+
+  /** Chunks that somebody has cut already and that are going to be loaded. */
+  keep(tiles: readonly Tile[]): void {
+    for (const t of tiles) this.kept.set(chunkKey(t.cx, t.cz), t);
   }
 
   /** Takes the same things out again. Only before the first chunk is loaded. */
@@ -311,6 +326,7 @@ export class World {
       o.index = -1;
       if (SEATS.has(o.arch.key)) this.unseat(o.x, o.z);
       if (o.arch === ARCH.trammast) this.wires.lost(o.x, o.z);
+      else if (o.arch === ARCH.tramwire) this.wires.version++;
       return;
     }
     const s = this.strays.indexOf(o);
@@ -445,8 +461,9 @@ export class World {
     for (const q of this.land.padsAt(cx, cz)) if (this.pad?.id !== q.id && !(this.pad && this.nearer(this.pad, q))) this.pad = q;
     for (const q of this.land.arenasAt(cx, cz)) if (this.arena?.id !== q.id && !(this.arena && this.nearer(this.arena, q))) this.arena = q;
     for (const q of this.land.zoosAt(cx, cz)) if (this.zoo?.id !== q.id && !(this.zoo && this.nearer(this.zoo, q))) this.zoo = q;
-    const data = this.cutter.cut(cx, cz);
     const key = chunkKey(cx, cz);
+    const data = this.kept.get(key) ?? this.cutter.cut(cx, cz);
+    this.kept.delete(key);
     const chunk: Chunk = { key, cx, cz, data, objs: [], halts: [], herd: [] };
     this.chunks.set(key, chunk);
     this.stage.chunkAdded(chunk);
@@ -461,12 +478,11 @@ export class World {
     if (bits) data.items.forEach((it, i) => SEATS.has(it.arch.key) && !chunk.objs[i] && this.unseat(it.x, it.z));
     for (const s of data.signals) this.lamps.set(s.node.id * 8 + s.arm, { chunk, item: s.item });
     for (const s of data.stops) {
-      // Nobody waits for a tram as long as there are none.
-      if (!chunk.objs[s.item] || s.tram) continue;
+      if (!chunk.objs[s.item]) continue;
       // Between the kerb and the shelter. Traffic keeps right, so that side of the line runs with it.
       const o = s.side * (s.line.half + WALK * 0.36);
       const [x, z, dx, dz] = along(s.line.pts, s.s);
-      chunk.halts.push(new Halt(chunk, 'bus', s.item, s.side, x - dz * o, z + dx * o, dx, dz, 6, s.side > 0 ? s.s : s.line.length - s.s, s.line));
+      chunk.halts.push(new Halt(chunk, s.tram ? 'tram' : 'bus', s.item, s.side, x - dz * o, z + dx * o, dx, dz, 6, s.side > 0 ? s.s : s.line.length - s.s, s.line));
     }
     for (const s of data.platforms) {
       if (!chunk.objs[s.item]) continue;
@@ -538,11 +554,14 @@ export class World {
       chunk.objs.push(o);
       if (folk) {
         o.look = look;
-        cast(o, this.cutter.areaAt(o.x, o.z) ?? 'suburbs', 0, it.folk?.role, true, this.weather.cold);
+        cast(o, this.cutter.areaAt(o.x, o.z) ?? 'suburbs', 0, it.folk?.role, true, this.weather.cold, it.folk?.act, this.steep(o.x, o.z));
         if (it.folk?.held !== undefined) o.held = HOLD[it.folk.held];
+        else serve(o, sellerNear([chunk.data.items, items], o.x, o.z), this.hour, this.weather.cold, this.weather.heat);
         o.act = it.folk?.act ?? Act.Free;
       }
       if (it.roam === undefined) {
+        // Nobody drives what is parked, not even when people live in it.
+        o.idle = it.arch.cat === 'vehicles';
         this.solids.add(o);
         continue;
       }
@@ -552,6 +571,18 @@ export class World {
       o.riders = 1;
       this.stage.moved(o);
     }
+  }
+
+  /** Does the land slope too much here for somebody on wheels? */
+  steep(x: number, z: number): boolean {
+    this.land.slope(x, z);
+    return Math.hypot(this.land.gx, this.land.gz) > STEEP;
+  }
+
+  /** Who sells food close to a place, by what stands in its chunk and has not been eaten. */
+  sellerAt(x: number, z: number): Seller | undefined {
+    const c = this.chunkAt(x, z);
+    return c && sellerNear([c.objs], x, z);
   }
 
   /** Is this place on the ice of a lake? */

@@ -16,6 +16,15 @@ export interface Pad {
   layer: 0 | 1 | 2;
 }
 
+/** A heap of snow along a line, highest on it and running out to one side: 1 is on the left of the way along it. */
+export interface Heap {
+  pts: Pts;
+  side: 1 | -1;
+}
+
+/** Corners of what is round, on a circle of one metre. */
+export const ROUND: readonly (readonly [number, number])[] = [[1, 0], [0.924, 0.383], [0.707, 0.707], [0.383, 0.924], [0, 1], [-0.383, 0.924], [-0.707, 0.707], [-0.924, 0.383], [-1, 0], [-0.924, -0.383], [-0.707, -0.707], [-0.383, -0.924], [0, -1], [0.383, -0.924], [0.707, -0.707], [0.924, -0.383]];
+
 /** Parts of the road where the middle of a plot may be, the best first. */
 const FEW = [0.5, 0.38, 0.62, 0.26, 0.74] as const;
 const MANY = [...FEW, 0.44, 0.56, 0.32, 0.68, 0.2, 0.8] as const;
@@ -65,6 +74,12 @@ export class Plot {
     if (folk) this.lot.out[this.lot.out.length - 1]!.folk = folk;
   }
 
+  /** Nothing else is put here from now on. `hw` and `hd` are half of its size along the road and away from it. */
+  keep(a: number, b: number, hw: number, hd: number): void {
+    const [x, z] = this.at(a, b);
+    this.lot.hold(x, z, this.ux, this.uz, hw, hd);
+  }
+
   /** A person, who may sit at a table. */
   someone(a: number, b: number, fa: number, fb: number, tint: number, folk: Item['folk']): void {
     this.under('person', a, b, fa, fb, tint, folk);
@@ -92,6 +107,16 @@ export class Plot {
 
   pad(a0: number, a1: number, b0: number, b1: number, surface: Surface, colour: number, layer: Pad['layer'] = 1): void {
     this.lot.pads.push({ layer, pts: [...this.at(a0, b0), ...this.at(a1, b0), ...this.at(a1, b1), ...this.at(a0, b1)], surface, colour });
+  }
+
+  /** A round piece of ground. */
+  round(a: number, b: number, r: number, surface: Surface, colour: number, layer: Pad['layer'] = 1): void {
+    this.lot.pads.push({ layer, pts: ROUND.flatMap(([c, s]) => this.at(a + c * r, b + s * r)), surface, colour });
+  }
+
+  /** A heap of snow along pairs of (a, b). It lies there in every season. */
+  heap(pts: Pts, side: Heap['side']): void {
+    this.lot.heaps.push({ pts: this.row(pts), side });
   }
 
   /** A place for one vehicle that drives in along (fa, fb). At a pump: which one, where somebody stands who fills up, and the lanes to it and away from it. */

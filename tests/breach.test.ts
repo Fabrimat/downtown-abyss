@@ -34,7 +34,7 @@ class Visit {
 
   constructor(readonly seed: number, readonly q: Dam, readonly r = 1, relaxed = false, readonly a = 0, readonly d = q.deep - 40, from?: Frozen) {
     const [x, z] = spotOf(q, a, d);
-    this.game = new Game({ seed, x, z, mass: massFor(r), relaxed, from, hooks: { ...NO_HOOKS, dam: (e) => void this.said.push({ e, t: this.t }) } });
+    this.game = new Game({ seed, x, z, mass: massFor(r), mode: relaxed ? 'sated' : 'hungry', from, hooks: { ...NO_HOOKS, dam: (e) => void this.said.push({ e, t: this.t }) } });
     this.game.range = 150;
     this.game.prepare();
   }

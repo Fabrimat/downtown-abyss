@@ -52,9 +52,9 @@ The ways that still end badly are longer than 2.5 km, except for a hole of 4 m t
 
 The exponent of the food value decides how quickly small things stop being food; at 1.7 something a tenth of your size is worth almost nothing. People are the exception: they count at every size (`PERSON_RATIO`).
 
-In a relaxed run there is no drain, a gulp is free, and a lid holds you for longer instead of costing food. Relaxed runs have their own list of records and do not unlock looks that ask for size or days. They do count for permits, except for the few that are about hunger.
+In the mode without hunger there is no drain, a gulp is free, and a lid holds you for longer instead of costing food. Its runs do not unlock looks that ask for size or days. They do count for permits, except for the few that are about hunger. See [modes.md](modes.md).
 
-A hole that takes no mutation has nothing to answer the rising drain with, so every one it could have had and went without slows its hunger a little: the drain is divided by `1 + 0.05 * without` (`STEADY` in `rules.ts`). A new level fills it up by 12 with or without a mutation. In whole runs with the automatic player this is enough for some cities to get past Operation Cork after 13 to 18 minutes, and for others not. The permit "As built" asks for exactly that; a relaxed run counts for it too.
+A hole that takes no mutation has nothing to answer the rising drain with, so every one it could have had and went without slows its hunger a little: the drain is divided by `1 + 0.05 * without` (`STEADY` in `rules.ts`). A new level fills it up by 12 with or without a mutation. In whole runs with the automatic player this is enough for some cities to get past Operation Cork after 13 to 18 minutes, and for others not. The permit "As built" asks for exactly that; a run without hunger counts for it too.
 
 The goals of the permits are in `src/permits.ts`. Steps that have been released stay as they are.
 
@@ -68,8 +68,8 @@ Attention goes from 0 to 5. Every bite adds to it, vehicles, buildings and Depar
 
 - From 1: cement mixers, up to one per point. Reload time is `4.6 - 0.35 * attention` seconds.
 - From 3: a helicopter drops lids, with 1.9 seconds of warning (`src/sim/airlift.ts`).
-- From 2: a patrol comes to look, two from 3.5. While it watches, attention falls at 35% of its usual speed, at 60% in a relaxed run. One that cannot get near looks on from where it stands, in a junction for 8 seconds at most (`PASS`).
-- From 2, in the country: the survey crawler. From 2, on the water: the harbour tender. Both from 3 in a relaxed run.
+- From 2: a patrol comes to look, two from 3.5. While it watches, attention falls at 35% of its usual speed. One that cannot get near looks on from where it stands, in a junction for 8 seconds at most (`PASS`).
+- From 2, in the country: the survey crawler. From 2, on the water: the harbour tender.
 - At 5: Operation Cork.
 
 ### On the cable
@@ -94,7 +94,6 @@ A gulp just before the lid lands catches it, and one in the last 0.6 seconds bef
 | Warning before the plug, and its swing | `AIM_TIME`, `SWING` in `tender.ts` | 1.9 s, 1.7 s |
 | Half of the arc | `SWEEP` | 1.15 rad |
 | Until the next one | `REST` | about 40 s, longer when it was eaten |
-| What changes in a relaxed run | `CALM` in both | longer warnings, longer breaks, tape for less than half the time |
 
 Neither of them comes for a hole smaller than 1.3 metres. `tests/threats.test.ts` checks at four sizes that whoever leaves at the warning gets away.
 
@@ -112,6 +111,8 @@ Neither of them comes for a hole smaller than 1.3 metres. `tests/threats.test.ts
 
 Six seconds of warning, then the carrier comes with a cork that is a quarter wider than the hole. A cork that misses can be bitten; three bites, one more each time it comes back (at most five), and it goes down like the helicopter. Otherwise the budget runs out after 75 seconds. Winning gives a mutation, 9% growth, points and 80 quiet seconds, holding out gives some points and 35. Afterwards the attention starts again near zero. The automatic player meets the first operation after 4 to 9 minutes and the next ones every 2 to 3 minutes.
 
+Without hunger it can end the run (see [modes.md](modes.md)). There the circle follows the hole, ahead of it by as far as it gets until the cork lands, and stops 1.75 seconds before that, 1.5 in the second operation and 1.3 later (`SETTLED` in `airlift.ts`). Whoever goes straight on is hit, whoever turns away is not. `PLUG=idle,beginner,busy,good npx vitest run tests/plug.test.ts --silent=false` plays single operations with players of different skill, and `PLUG_RUNS=beginner` whole runs.
+
 ## Life in the streets
 
 | What | Where |
@@ -123,6 +124,7 @@ Six seconds of warning, then the carrier comes with a cork that is a quarter wid
 | How often people stop for something, and what they do when they see the hole | `idea()` and `gawk()` in `people.ts` |
 | How often somebody trips, and how long a fall takes | `chance(dt * 0.09)` in `step()` of `people.ts`; `TRIP`, `FALL`, `RISE` in `sim/folk.ts` |
 | Things that lie around at once, and which ones they are | `DROPPED` in `people.ts`, `DROPS` in `sim/folk.ts` |
+| Which place sells which food, when and in which weather, and how many have some | `MENUS`, `WHEN`, `BESIDE`, `ELSEWHERE`, `NEAR` in `sim/food.ts` |
 | Benches, tables, queues and groups of the plan | `plan/folk.ts` |
 | Steps, falls and gestures | `render/gait.ts` |
 | Clothes, colours and hair | `render/wardrobe.ts`, with the shapes in `render/tailor.ts` |
@@ -146,7 +148,8 @@ Six seconds of warning, then the carrier comes with a cork that is a quarter wid
 | How far from the hole nobody turns in, and when parked cars leave because of it | `WARY`, `FRIGHT` in `visits.ts` |
 | Room around a car on its way into a space, and how long it looks for a way | `ROOM`, `MOST` in `ways.ts` |
 | Width of a parking space, and where the rows are | `BAY`, `ROWS` in `plan/errands.ts` |
-| Speed of the machines on the fields, and in reverse | `PACE`, `REVERSE` in `animals.ts` |
+| Speed of the machines on the fields, and in a bend | `PACE`, `BEND` in `animals.ts` |
+| Rows of a machine: least distance between them, and least length | `BOW`, `WORTH` in `plan/farm.ts` |
 | Share of freight trains | `chance(0.36)` in `trains.ts` |
 | Kinds of trains: vehicles, speed, length, stops, and how often each comes | `MAKES`, `TRAFFIC` in `trains.ts` |
 | How hard trains lean into curves | `SIDEWAYS`, `EASE` in `trains.ts` |
@@ -155,7 +158,11 @@ Six seconds of warning, then the carrier comes with a cork that is a quarter wid
 
 `npx vitest run tests/jams.test.ts` plays long runs and fails if a car, a train or a person waits forever. `SEEDS=1,2,3 SECONDS=1200` makes it more thorough. `TELL=1 npx vitest run tests/steering.test.ts --silent=false` prints how much each kind of vehicle slides, and in which situation.
 
-A new thing to hold needs its name in `HELD` and somebody who carries it in `sim/folk.ts`, a shape in `tailor.ts`, and a line in `HABITS` in `wardrobe.ts` that says how it is held. A new job needs its name in `ROLES`, a place in `LOCALS`, and clothes in `wardrobe.ts`.
+A new thing to hold needs its name in `HELD` and somebody who carries it in `sim/folk.ts`, a shape in `tailor.ts`, and a line in `HABITS` in `wardrobe.ts` that says how it is held. A new food also needs its name in `SNACKS`, a line in `WHEN` and in at least one menu of `sim/food.ts`, a row in `archetypes.ts` for what lies on the ground, and a name in every language; its shape may not have more triangles than the largest other thing in a hand. A new job needs its name in `ROLES`, a place in `LOCALS`, and clothes in `wardrobe.ts`.
+
+How often each gender expression, skin tone, hair style and covering is seen is set at the top of `wardrobe.ts` (`MANES`, `COVERS`) and in `dress()`. Everybody's traits have numbers of their own: a new trait gets a new one, and nothing about who somebody is may depend on the job or the place. `tests/variety.test.ts` counts the people of a few cities and fails if a job, an activity or a place leans one way; `tests/census.ts` does the counting. A new hair piece may not have more triangles than the largest one there is, because everybody pays for that. It also needs a line in `MANE` that says what is left of it below a hat (`PIECES.under`, at most `LEFT` triangles) and which kippah lies on it. Children wear caps, sun hats and woolly hats only (`YOUNG`); every other hat and all coverings are for adults.
+
+Old people are as frequent at every job (`ELDERS` in `sim/folk.ts`), and wheelchairs wherever they can go: `WHEELS`, `CHAIRED`, `ROUGH` and `STEEP` in the same file list the jobs, activities, places and slopes.
 
 Pictures of people: `npx playwright test --project=shots people.spec.ts folk.spec.ts` draws a sheet of figures and scenes from the game into `shots/`. `FOLK=street,camp` picks some of the scenes, `COST=<file>` measures frames of ordinary play.
 
@@ -249,7 +256,7 @@ The table in that file is the source of every number below. Each level of a muta
 ### How cards are dealt
 
 - Three cards of three different kinds. Common ones come up three times as often as rare ones, upgrades 1.6 times as often as something new, and the missing half of a pair 1.8 times as often.
-- Nothing is dealt that would do nothing here and now. `fits` gets a `Situation`: size, time of day, whether the Department is about, how many things of each kind stand around or float, and how much of the land around is water or steep. Relaxed runs never see a card about hunger.
+- Nothing is dealt that would do nothing here and now. `fits` gets a `Situation`: size, time of day, whether the Department is about, how many things of each kind stand around or float, and how much of the land around is water or steep. A mode without hunger never sees a card about it.
 - When both halves of a pair are worn, what they evolve into is always one of the three cards, as long as it would do something here. The halves keep working.
 - When there is nothing left to grow, the gaps are filled with a treat that works at once: Second dessert, Expense claim or Second opinion.
 - One new deal per run. The cards that were refused do not come back in it.
@@ -269,7 +276,7 @@ Two numbers are the first and the second level. "Early" is a hole up to 3 m, "la
 | Pothole pup | Shape | Rare | One / two small holes follow you and eat | | The small holes themselves | Everywhere | Slippery rim |
 | Loose seam | Shape | Unusual | The street stays open behind you for 3 / 5 seconds | | The open trail behind you | Circling, being followed | Trapdoor |
 | Slippery rim | Shape | Common | Up to 3 / 6 small things a second slide in | | Drops of water | Early, parks and terraces | Pothole pup |
-| Second stomach | Shape | Common | Food eaten while full is kept, up to 20 / 35 / 50 | Not in relaxed runs | A bag with a handle | Late, long ways between meals | |
+| Second stomach | Shape | Common | Food eaten while full is kept, up to 20 / 35 / 50 | Not without hunger | A bag with a handle | Late, long ways between meals | |
 | Deep breath | Gulp | Common | One / two gulps in reserve | | A pair of lungs, dots on the button | Dodging, chasing | |
 | Long throat | Gulp | Unusual | Gulp reaches 1.8 / 2.3 times as far ahead | Half as far to the sides | A funnel that points ahead and swells | Avenues, trains, crowds that run | Echo |
 | Echo | Gulp | Unusual | Every gulp comes back once / twice for free | | A gong, rings that repeat | Dense streets | Long throat |
@@ -289,19 +296,19 @@ Two numbers are the first and the second level. "Early" is a hole up to 3 m, "la
 | Lost paperwork | Department | Common | A square meal takes a stamp off your file, every 60 / 35 seconds | | A pile of forms | Mixed districts | |
 | Offshore account | Department | Unusual | On water your file loses a stamp every 18 / 10 seconds | You have to stay out there | A small island with a briefcase | Coast and lakes, from one stamp | |
 | Long lunch | Chain | Common | A chain that runs out loses one kind every 1.5 / 2.5 seconds | | An alarm clock | Thin suburbs, long ways | People person |
-| Dish of the day | Chain | Unusual | One kind of thing counts 2 / 2.5 times and changes every 25 seconds | You have to go where it is | A silver dome, and the dish next to the stamps | Mixed districts | Third eye |
+| Dish of the day | Chain | Unusual | One kind of thing counts 2 / 2.5 times and changes every 25 seconds | You have to go where it is | A silver dome, and the dish next to the stamps | Mixed districts | Sudden craving |
 | Grand finale | Chain | Unusual | When a chain of 4 / 3 kinds or more ends, what stands around falls in | | Three rockets | Dense districts | |
-| Hot metabolism | Risk | Unusual | You grow 25 / 45% more | Hungry a tenth faster, not in relaxed runs | Flames | Early | |
-| Gluttony | Risk | Unusual | Gulp reaches 60 / 110% further | Costs 6 fullness instead of 3, not in relaxed runs | A burger | Rich districts | |
+| Hot metabolism | Risk | Unusual | You grow 25 / 45% more | Hungry a tenth faster, not without hunger | Flames | Early | |
+| Gluttony | Risk | Unusual | Gulp reaches 60 / 110% further | Costs 6 fullness instead of 3, not without hunger | A burger | Rich districts | |
 | Wanted | Risk | Common | 60 / 120% more points | The Department notices you twice as fast | A poster | With something from the Department kind | |
-| Lean and mean | Risk | Unusual | Below 30 / 45 fullness a quarter faster, everything counts double | You live on the edge, not in relaxed runs | A bone | Late, when hunger bites | |
+| Lean and mean | Risk | Unusual | Below 30 / 45 fullness a quarter faster, everything counts double | You live on the edge, not without hunger | A bone | Late, when hunger bites | |
 | Night shift | Time and place | Common | After dark no person or animal runs and everything counts 30 / 60% more | Nothing by day | An owl | Dealt from the late afternoon on | |
 | Sightseer | Time and place | Common | Arriving in another district makes you 2 / 3% bigger, every 40 seconds | You have to travel | A camera | Where districts meet | |
 | Landslide | Time and place | Common | On a slope, gulp also brings down up to 6 / 12 things from above you | Nothing on flat ground | A mountain with loose rocks | Hills, mountains, towns on a slope | |
 | Rumbling tummy | Oddity | Common | A tremor every 9 / 5 seconds shakes nearby food loose | | Two leaning houses | Dense streets | Undermining |
 | Painted hole | Oddity | Unusual | Gulp paints a hole for 5 / 8 seconds. The Department aims at it, and every load it wastes there gives 9 fullness | A lid on the painting is no helicopter to drag down | A tin of paint, and the painting | From one stamp | |
 | Hiccups | Oddity | Common | Every 8 / 5 seconds a free small gulp | And a jump to one side | Bubbles | Open places | |
-| Third eye | Oddity | Rare | It stares at one thing nearby, which counts 2.5 / 4 times | It picks, not you | An eye that looks at its choice, and a mark there | Everywhere | Dish of the day |
+| Sudden craving | Oddity | Rare | One thing nearby counts 2.5 / 4 times, another one every 16 seconds | It picks, not you | A tag with the factor over it, a ring on the ground, an arrow when it is out of sight. With the looks of mutations on, an eye on the rim | Everywhere | Dish of the day |
 
 Evolved. These have one level and always need both halves.
 
@@ -316,7 +323,7 @@ Evolved. These have one level and always need both halves.
 | Fault line | Undermining, Rumbling tummy | Every tremor makes the buildings around you 25% easier to swallow | Ground that is split in two |
 | Own goal | Acid lining, Bad breath | Cement that fizzes away lands on a mixer and sends it home | A football |
 | Fishing licence | Rubber lip, Sticky tongue | A lid that bounces off leaves its helicopter on your hook | A fish |
-| Restaurant critic | Third eye, Dish of the day | The eye finds the dish of the day, and swallowing that takes a stamp off your file | A star with ribbons |
+| Restaurant critic | Sudden craving, Dish of the day | The mark always finds the dish of the day, and swallowing that takes a stamp off your file | A star with ribbons |
 | Kraken | Sea legs, Seafood platter | On water gulp reaches twice as far on every side | Eight arms around the rim |
 
 ### Keeping them in line
@@ -388,8 +395,12 @@ A new one needs its line in the table, what it does in `organs.ts`, an icon, a c
 | How often there is a petrol station, a supermarket, a retail park, a cinema or a market square, and how much room each needs | `ERRANDS` in `places.ts` |
 | How often there is a hospital, a school, a prison and so on, how much room each needs and what it wants to be near | `PLACES` in `civic.ts` |
 | What stands in each of them, and where | one function per place in `civic.ts` |
-| Which villages have old walls, chalets or Christmas all year | `WALLED`, `ALPINE`, `YULE` in `villages.ts` |
+| Which villages have old walls, chalets or keep Christmas | `WALLED`, `ALPINE`, `YULE` in `villages.ts` |
+| How large the one market of a Christmas village is, and how many blocks are asked for it | `FAIR`, `TRIES` in `villages.ts` |
+| From when to when it is Christmas, by the date of the device | `CHRISTMAS` in `calendar.ts` |
 | What grows wild | `wild()` in `fill.ts` |
+| Room around the hole at the start of a run, and how far from the corner it looks for that | `CRADLE`, `APART`, `BESIDE`, `FAR` in `sim/cradle.ts` |
+| Metres without anybody walking at the start | `CALM` in `people.ts` |
 | Level land around the start, and where the hills reach full size | `CALM`, `ROLLING` in `land.ts` |
 | What a port consists of | `build()` in `port.ts` |
 | Which places fish, and which shores are beaches | `VILLAGE`, `FISHING` and `classify()` in `face.ts` |

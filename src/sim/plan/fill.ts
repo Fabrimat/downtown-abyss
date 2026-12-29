@@ -18,12 +18,13 @@ import type { Area } from './face';
 import { eatery, figure, food } from './eats';
 import { errand } from './errands';
 import { camp, field, meadow, settle } from './farm';
+import type { Round } from '../rounds';
 import type { Yard } from './stands';
 import { settleIn, takeSeats } from './folk';
 import type { Climb } from './macro';
 import { LANDING } from './ferries';
 import { pitches } from './pitches';
-import type { Pad } from './plot';
+import type { Heap, Pad } from './plot';
 import { REACH_OUT, STRIP, wharf, type Port } from './port';
 import { ROADS, type Block, type Line } from './net';
 import { laneFor } from './profile';
@@ -33,7 +34,7 @@ import { SLOPE, docks } from './land';
 import type { junction } from './streets';
 import { SHOPFRONTS, TRADES, chance, choose, type Front } from '../trades';
 import { TURN, WALK, clearance, turning } from './streets';
-import { gardens, home, square } from './villages';
+import { gardens, home, square, type Heart } from './villages';
 
 export interface Item {
   arch: Archetype;
@@ -45,8 +46,10 @@ export interface Item {
   sy: number;
   sz: number;
   tint: number;
-  /** An animal strays this far from its place. A machine drives this far to and fro along its own direction. */
+  /** An animal strays this far from its place, and a machine gets no further than this. Without a `round` it drives this far to and fro. */
   roam?: number;
+  /** The way of a machine up one row and down another one. */
+  round?: Round;
   /** Where it stands instead, if that is in the same chunk: the place above decides which chunk it belongs to. */
   to?: { x: number; z: number };
   /** Metres above the ground or the water, and people on board. */
@@ -143,10 +146,13 @@ export class Lot {
   private next = -1;
   /** Ground that is not the same as the rest of the block. */
   readonly pads: Pad[] = [];
+  readonly heaps: Heap[] = [];
   /** Ways in from the road. */
   readonly drives: Drive[] = [];
   /** And where vehicles stand in there. */
   readonly yards: Yard[] = [];
+  /** What a whole village has only here. */
+  heart: Heart | null = null;
   /** So many large signs may still go up. */
   figures: number;
   readonly rng: Rng;
@@ -229,6 +235,11 @@ export class Lot {
     return true;
   }
 
+  /** Keeps a rectangle free of whatever is placed from now on. */
+  hold(x: number, z: number, ux: number, uz: number, hw: number, hd: number): void {
+    this.boxes.push({ x, z, ux, uz, hw, hd });
+  }
+
   /** Is there nothing within `r` metres of this place? It has to lie in the block: that is not looked at. */
   free(x: number, z: number, r: number): boolean {
     for (const l of this.limits) if (away(l.pts, x, z) < l.keep + r) return false;
@@ -246,7 +257,11 @@ export class Lot {
   room(x: number, z: number): number {
     let r = Infinity;
     for (const l of this.limits) r = Math.min(r, away(l.pts, x, z) - l.keep);
-    for (const b of this.boxes) if (b.hw + b.hd > 2.4) r = Math.min(r, Math.hypot(x - b.x, z - b.z) - Math.hypot(b.hw, b.hd));
+    for (const b of this.boxes) if (b.hw + b.hd > 2.4) {
+      const u = Math.max(0, Math.abs((x - b.x) * b.ux + (z - b.z) * b.uz) - b.hw);
+      const v = Math.max(0, Math.abs((x - b.x) * b.uz - (z - b.z) * b.ux) - b.hd);
+      r = Math.min(r, Math.sqrt(u * u + v * v));
+    }
     return r;
   }
 
@@ -501,6 +516,7 @@ function pier(l: Lot, port: Port): void {
     if (!l.fits(x, z, Math.cos(yaw), -Math.sin(yaw), (arch.w * s.scale) / 2, (arch.d * s.scale - over) / 2, small ? 0.05 : 0.25)) continue;
     l.put(s.key, s.x, s.z, yaw, s.tint, s.scale);
     if (s.folk) l.out[l.out.length - 1]!.folk = s.folk;
+    if (s.high) l.out[l.out.length - 1]!.sy = s.high;
   }
   l.hem(14);
 }
@@ -710,17 +726,25 @@ function beach(l: Lot): void {
   l.scatter('jogger', Math.round(0.6 * n), CLOTHES);
 }
 
+/** What a block has to know about the land around it: whether it has the square of its village. */
+interface Around {
+  heart?: Heart | null;
+}
+
 /** Everything in a block that belongs to it as a whole. */
-export function fillBlock(b: Block, area: Area, seed: number, grand: number, obstacles: readonly Pts[], port: Port | null = null, berths?: (l: Line) => readonly Berth[]): { items: Item[]; boxes: readonly Box[]; doorsteps: readonly Doorstep[]; pads: readonly Pad[]; drives: readonly Drive[]; yards: readonly Yard[] } {
+export function fillBlock(b: Block, area: Area, seed: number, grand: number, obstacles: readonly Pts[], port: Port | null = null, berths?: (l: Line) => readonly Berth[], { heart = null }: Around = {}): { items: Item[]; boxes: readonly Box[]; doorsteps: readonly Doorstep[]; pads: readonly Pad[]; heaps: readonly Heap[]; drives: readonly Drive[]; yards: readonly Yard[] } {
   const l = new Lot(b, area, seed, obstacles, berths);
+  l.heart = heart;
   if (b.area > 500) {
     // Before anything is sown.
     if (area === 'forest' || area === 'meadow' || area === 'shore' || area === 'fields') camp(l, area === 'fields' ? 0.05 : 0.28);
     // What is laid out as a whole comes before the rows of houses, which then keep off it.
     if (b.use) errand(l, b.use);
     if (area === 'suburbs') suburbs(l);
-    else if (area === 'village') village(l);
-    else if (area === 'fishing') fishing(l);
+    else if (area === 'village') {
+      if (b.festive) square(l);
+      village(l);
+    } else if (area === 'fishing') fishing(l);
     else if (area === 'beach') beach(l);
     else if (area === 'oldtown') oldtown(l);
     else if (area === 'downtown') downtown(l, grand);
@@ -760,7 +784,7 @@ export function fillBlock(b: Block, area: Area, seed: number, grand: number, obs
     settle(l);
     settleIn(l.out, area, seed);
   }
-  return { items: l.out, boxes: l.boxes, doorsteps: l.doorsteps, pads: l.pads, drives: l.drives, yards: l.yards };
+  return { items: l.out, boxes: l.boxes, doorsteps: l.doorsteps, pads: l.pads, heaps: l.heaps, drives: l.drives, yards: l.yards };
 }
 
 /** Trees and other wild things, for one cell of the ground. Null where nothing grows. */
@@ -979,6 +1003,8 @@ export function fillLine(l: Line, seed: number, areaOf: (b: Block | null) => Are
     const lively = area === 'downtown' || area === 'oldtown';
     const kerb = side * (l.half + 0.55);
     const wall = side * (l.half + WALK - 0.45);
+    // Clear of the railing on a bridge.
+    const basket = side * (l.half + WALK - 0.62);
     const any = (): number => rng.range(a + 1, b - 1);
     const face = (s: number, out2: boolean): [number, number] => {
       const [, , dx, dz] = spot(s, 0);
@@ -993,7 +1019,7 @@ export function fillLine(l: Line, seed: number, areaOf: (b: Block | null) => Are
       const [qx, qz, ux, uz] = spot(h.s, side * (l.half + 1.1));
       taken.push({ x: qx, z: qz, ux, uz, hw: 3.3, hd: 0.7 });
       drop(h.tram ? 'tramsign' : 'stopsign', h.s + side * 5.4, kerb, ...face(h.s, true), h.tint);
-      drop('bin', h.s - side * 3.2, wall, 0, 1, 0x46597a);
+      drop('bin', h.s - side * 3.2, basket, 0, 1, 0x46597a);
     }
     const urban = area !== 'fields' && area !== 'forest' && area !== 'meadow';
     if (!urban) {
@@ -1033,7 +1059,7 @@ export function fillLine(l: Line, seed: number, areaOf: (b: Block | null) => Are
       if (s > a + 1 && s < b - 1) drop(h.tint % 2 ? 'icekiosk' : 'kiosk', s, side * (l.half + WALK - 0.7), ...face(s, true), h.tint, 0.65);
     }
     if (rng.chance(0.75)) drop('hydrant', any(), kerb, 0, 1, 0xd9483b);
-    for (let n = lively ? 2 : 1; n > 0; n--) drop('bin', any(), wall, 0, 1, rng.pick([0x3f7d6e, 0x46597a, 0x8a5a44]));
+    for (let n = lively ? 2 : 1; n > 0; n--) drop('bin', any(), basket, 0, 1, rng.pick([0x3f7d6e, 0x46597a, 0x8a5a44]));
     if (rng.chance(0.4)) {
       const s = any();
       drop('postbox', s, wall, ...face(s, true), 0xe0a52e);
@@ -1056,7 +1082,7 @@ export function fillLine(l: Line, seed: number, areaOf: (b: Block | null) => Are
       for (let k = 0; k < 3 && s + k * 3 < b; k++) drop('table', s + k * 3, side * (l.half + WALK - 0.75), 0, 1, rng.pick([0xd9574a, 0xf4d9a0, 0x3f8f86]));
     }
     if (area === 'downtown') for (let s = a + 9; s < b - 4; s += 14) drop('planter', s, side * (l.half + WALK - 0.65), ...face(s, true), rng.pick(LEAVES));
-    if ((area === 'suburbs' || area === 'park' || area === 'village') && rng.chance(0.8)) for (let s = a + 6; s < b - 3; s += 12 + rng.range(0, 5)) drop('tree', s, side * (l.half + WALK - 0.25), 0, 1, rng.pick(LEAVES), rng.range(0.75, 1));
+    if ((area === 'suburbs' || area === 'park' || area === 'village' || area === 'yule') && rng.chance(0.8)) for (let s = a + 6; s < b - 3; s += 12 + rng.range(0, 5)) drop('tree', s, side * (l.half + WALK - 0.25), 0, 1, rng.pick(LEAVES), rng.range(0.75, 1));
     if (rng.chance(0.12) && !laneFor(l, 'cycle')) {
       const s = any();
       for (let k = 0; k < 4 && s + k * 1.3 < b; k++) {

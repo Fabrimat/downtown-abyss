@@ -19,6 +19,8 @@ interface Scene {
   mass: number;
   size?: { width: number; height: number };
   clock?: number;
+  /** How long the cranes have been at work. */
+  work?: number;
   seconds?: number;
   season?: string;
   map?: number;
@@ -28,6 +30,9 @@ const WIDE = { width: 1280, height: 800 };
 const SCENES: Scene[] = [
   { name: 'terminal', port: [73, 48], mass: 2500 },
   { name: 'terminal-far', port: [130, 60], mass: 60000 },
+  { name: 'terminal-later', port: [73, 48], mass: 2500, work: 20 },
+  { name: 'bulk', port: [268, 2], mass: 900 },
+  { name: 'bulk-later', port: [268, 2], mass: 900, work: 20 },
   { name: 'office', port: [6, -4], mass: 900 },
   { name: 'ferry', port: [-73, 74], mass: 2500 },
   { name: 'fishing-pier', port: [-203, 50], mass: 900 },
@@ -74,7 +79,7 @@ interface Hook {
       };
     };
   };
-  view: { reducedMotion: boolean };
+  view: { reducedMotion: boolean; clock: number };
   chart: { stats: { pending: boolean } };
   advance(s: number, dt?: number, draw?: boolean): void;
   stats(): Record<string, unknown>;
@@ -143,6 +148,7 @@ for (const s of SCENES) {
     await page.evaluate((o) => {
       const a = (window as never as { abyss: Hook }).abyss;
       if (o.clock !== undefined) a.game.time = o.clock;
+      a.view.clock = o.work ?? 0;
       for (let t = 0; t < (o.seconds ?? 4); t++) a.advance(1, 1 / 30, false);
       a.advance(0.05);
     }, s);

@@ -14,65 +14,87 @@ function wire(ax: number, az: number, bx: number, bz: number, hung: Item['hung']
   return { arch: ARCH.tramwire, x: (ax + bx) / 2, z: (az + bz) / 2, yaw: Math.atan2(bx - ax, bz - az), sx: 1, sy: 1, sz: d / ARCH.tramwire.d, tint: 0xffffff, hung };
 }
 
+/** A place `s` metres along a line and `o` beside it, with the direction there. */
+function spot(l: Line, s: number, o: number): [number, number, number, number] {
+  const [x, z, dx, dz] = along(l.pts, s);
+  return [x - dz * o, z + dx * o, dx, dz];
+}
+
+/** A piece of wire over a line, and where it begins and ends, in metres along the line. */
+export interface Span {
+  readonly from: number;
+  readonly to: number;
+  readonly it: Item;
+}
+
+/** The wire over the track of one direction, from mast to mast. */
+export function spans(l: Line, dir: number): Span[] {
+  const out: Span[] = [];
+  if (!railed(l)) return out;
+  const at = dir * trackAt(l);
+  const all = masts(l);
+  // Trams leave a terminus on the track on which they came, and change over on the switch.
+  const t = terminus(l, dir > 0);
+  for (let k = 1; k < all.length; k++) {
+    const from = all[k - 1]!;
+    const to = all[k]!;
+    let [o0, o1] = [at, at];
+    if (t) {
+      const mid = (from + to) / 2;
+      const u = t.start ? mid : l.length - mid;
+      if (u < t.near) continue;
+      if (u < t.far) [o0, o1] = t.start ? [-at, at] : [at, -at];
+    }
+    const [ax, az] = spot(l, from, o0);
+    const [bx, bz] = spot(l, to, o1);
+    out.push({ from, to, it: wire(ax, az, bx, bz) });
+  }
+  return out;
+}
+
 /** Along a line. */
 export function hang(l: Line): Item[] {
   const out: Item[] = [];
   if (!railed(l)) return out;
-  const at = trackAt(l);
-  const spot = (s: number, o: number): [number, number, number, number] => {
-    const [x, z, dx, dz] = along(l.pts, s);
-    return [x - dz * o, z + dx * o, dx, dz];
-  };
-  const all = masts(l);
-  for (const s of all) {
-    const [x, z, dx, dz] = spot(s, 0);
+  for (const s of masts(l)) {
+    const [x, z, dx, dz] = spot(l, s, 0);
     out.push({ arch: ARCH.trammast, x, z, yaw: Math.atan2(dx, dz), sx: 1, sy: 1, sz: 1, tint: 0xffffff });
   }
-  const ends = [terminus(l, true), terminus(l, false)];
-  for (let k = 1; k < all.length; k++) {
-    const s0 = all[k - 1]!;
-    const s1 = all[k]!;
-    const mid = (s0 + s1) / 2;
-    for (const dir of [1, -1]) {
-      let [o0, o1] = [dir * at, dir * at];
-      // Trams leave a terminus on the track on which they came, and change over on the switch.
-      const t = ends[dir > 0 ? 0 : 1];
-      if (t) {
-        const u = t.start ? mid : l.length - mid;
-        if (u < t.near) continue;
-        if (u < t.far) [o0, o1] = t.start ? [-dir * at, dir * at] : [dir * at, -dir * at];
-      }
-      const [ax, az] = spot(s0, o0);
-      const [bx, bz] = spot(s1, o1);
-      out.push(wire(ax, az, bx, bz));
-    }
+  // From mast to mast, on the right and then on the left. What is gone is remembered by its number, so the order stays.
+  const [right, left] = [spans(l, 1), spans(l, -1)];
+  let [a, b] = [0, 0];
+  while (a < right.length || b < left.length) {
+    const first = b >= left.length || (a < right.length && right[a]!.from <= left[b]!.from);
+    out.push(first ? right[a++]!.it : left[b++]!.it);
   }
-  for (const t of ends) {
+  for (const t of [terminus(l, true), terminus(l, false)]) {
     if (!t) continue;
     const f = t.start ? 1 : -1;
-    const [x, z, dx, dz] = spot(t.start ? t.buffers - 0.6 : l.length - t.buffers + 0.6, -f * at);
+    const [x, z, dx, dz] = spot(l, t.start ? t.buffers - 0.6 : l.length - t.buffers + 0.6, -f * trackAt(l));
     out.push({ arch: ARCH.buffers, x, z, yaw: Math.atan2(dx * f, dz * f), sx: 0.8, sy: 0.8, sz: 0.8, tint: 0xd9483b });
+  }
+  return out;
+}
+
+/** Over one way through a junction, in one piece or two. */
+export function overhead(p: Pts): Item[] {
+  const out: Item[] = [];
+  const e = p.length;
+  const add = (s0: number, s1: number): void => {
+    const [ax, az] = along(p, s0);
+    const [bx, bz] = along(p, s1);
+    out.push(wire(ax, az, bx, bz, [p[0]!, p[1]!, p[e - 2]!, p[e - 1]!]));
+  };
+  const long = lengthOf(p);
+  if (long < dist(p[0]!, p[1]!, p[e - 2]!, p[e - 1]!) * BENT) add(0, long);
+  else {
+    add(0, long / 2);
+    add(long / 2, long);
   }
   return out;
 }
 
 /** Over a junction. */
 export function hangOver(n: Node): Item[] {
-  const out: Item[] = [];
-  const add = (p: Pts, s0: number, s1: number): void => {
-    const e = p.length;
-    const [ax, az] = along(p, s0);
-    const [bx, bz] = along(p, s1);
-    out.push(wire(ax, az, bx, bz, [p[0]!, p[1]!, p[e - 2]!, p[e - 1]!]));
-  };
-  for (const p of bends(n)) {
-    const long = lengthOf(p);
-    const e = p.length;
-    if (long < dist(p[0]!, p[1]!, p[e - 2]!, p[e - 1]!) * BENT) add(p, 0, long);
-    else {
-      add(p, 0, long / 2);
-      add(p, long / 2, long);
-    }
-  }
-  return out;
+  return bends(n).flatMap(overhead);
 }

@@ -1,6 +1,6 @@
 /** Takes all progress from one device or address to another, as a text or as a file. */
 import { parseKept, type Kept, type State } from './kept';
-import { defaultSave, parseSave, type Save } from './save';
+import { cityOf, defaultSave, parseSave, type Save } from './save';
 
 /** In front of every copy, so that no other text is taken for one. */
 const HEAD = 'ABYSS1:';
@@ -35,11 +35,11 @@ export function unpack(text: string): State | null {
 
 /** Puts another save in the place of this one. Everybody keeps the same object, and the device its name. */
 export function replace(save: Save, by: Save): void {
-  Object.assign(save, by, { device: save.device });
+  Object.assign(save, by, { device: save.device, world: cityOf(save, by) });
 }
 
 /** Forgets everything that was achieved. Settings are not progress, and nobody has to learn the controls again. */
 export function wipe(save: Save): void {
-  const { settings, settingsMark, taught, world, device } = save;
-  Object.assign(save, defaultSave(), { settings, settingsMark, taught, world, device });
+  const { settings, settingsMark, taught, learned, world, device } = save;
+  Object.assign(save, defaultSave(), { settings, settingsMark, taught, learned, world, device });
 }

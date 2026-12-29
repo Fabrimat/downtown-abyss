@@ -13,12 +13,14 @@ import { CH } from './terrain';
 import { spotOf } from './plan/dam';
 import type { Area } from './plan/face';
 import type { Node } from './plan/net';
-import type { Plan } from './plan/plan';
+import { Plan } from './plan/plan';
 import { corner } from './plan/streets';
+import { cradle } from './cradle';
 import { Larder } from './larder';
 import type { Lens } from './lens';
 import type { Gap } from './gaps';
 import { RUN_FORMAT, packPairs, packTaken, unpackPairs, unpackTaken, type Frozen } from './frozen';
+import { RULES, type ModeId, type Rules } from './modes';
 import { MUTATIONS, TREATS, baseTraits,offer, traitsOf, type Mutation, type MutationId, type Traits } from './mutations';
 import { GULP, Organs, treat } from './organs';
 import { Animals } from './animals';
@@ -56,7 +58,8 @@ import type { Beast } from './plan/zoo';
 import { Services, type Fire, type Service } from './services';
 import { Tender, type PlugEvent } from './tender';
 import { Trains, type Train } from './trains';
-import { State, World, type Obj, type Stage } from './world';
+import { Trams } from './trams';
+import { DAWN_OFFSET, State, World, type Obj, type Stage } from './world';
 
 export type CityEvent = 'rush' | 'party' | 'gravy';
 
@@ -195,14 +198,16 @@ export interface GameOptions {
   mass?: number;
   /** Fraction of the usual crowd and traffic. */
   density?: number;
-  /** No hunger: the run goes on until the player ends it. */
-  relaxed?: boolean;
+  /** For the whole run. The normal one if there is none. */
+  mode?: ModeId;
   /** Off: no mutation is ever offered. Can be changed during the run. */
   cards?: boolean;
   /** Shuffles the cards. Without it they depend on the city alone, and every run in it gets the same ones. */
   shuffle?: number;
   /** Season at the start. Long runs pass on to the next one. */
   season?: Season;
+  /** Is it Christmas, see calendar.ts? It stays like that for the whole run. */
+  christmas?: boolean;
   /** A run that was put away. It decides about everything above, apart from the density. */
   from?: Frozen;
 }
@@ -212,10 +217,13 @@ export const DAY_LENGTH = 180;
 export const CRUMB = 0.0155;
 /** Slope on which a passing hole sets stones rolling. */
 const ROLLING = 0.14;
+/** While a run is gentle, waiting makes nobody hungrier than this in its first seconds. */
+const SPARED = 35;
+const SHELTER = 120;
+/** Attention just below the first stamp. */
+const UNNOTICED = 0.9;
 /** Most chunks remembered as visited. */
 export const TRAIL = 4000;
-/** Runs start in the morning. */
-const DAWN_OFFSET = 0.12;
 /** Number of the day after so many seconds. */
 export const dayAt = (time: number): number => Math.floor(time / DAY_LENGTH + DAWN_OFFSET) + 1;
 
@@ -261,13 +269,15 @@ export interface Beacon {
 
 export class Game {
   readonly seed: number;
-  readonly relaxed: boolean;
+  readonly mode: ModeId;
+  readonly rules: Rules;
   readonly plan: Plan;
   readonly world: World;
   readonly bodies: Bodies;
   readonly traffic: Traffic;
   readonly cycles: Cycles;
   readonly trains: Trains;
+  readonly trams: Trams;
   readonly people: People;
   readonly animals: Animals;
   readonly boats: Boats;
@@ -321,6 +331,10 @@ export class Game {
   biggest: ArchKey | '' = '';
   private biggestNeed = 0;
   over = false;
+  /** Operation Cork has plugged it. */
+  corked = false;
+  /** Somebody is still learning how to move and to eat: the Department looks away, and hunger waits. Set from outside. */
+  gentle = false;
   /** Waiting for the player to pick one of these. */
   choice: Mutation[] | null = null;
   /** The cards on offer are a gift, not a new level. */
@@ -367,16 +381,19 @@ export class Game {
 
   constructor(given: GameOptions) {
     const { from } = given;
-    const opts = from ? { ...given, seed: from.seed, relaxed: from.relaxed, cards: from.cards, x: from.x, z: from.z, mass: from.mass } : given;
+    const opts = from ? { ...given, seed: from.seed, mode: from.mode, cards: from.cards, christmas: from.christmas, x: from.x, z: from.z, mass: from.mass } : given;
     this.seed = opts.seed;
-    this.relaxed = opts.relaxed ?? false;
+    this.mode = opts.mode ?? 'hungry';
+    this.rules = RULES[this.mode];
     this.cards = opts.cards ?? true;
     this.hooks = opts.hooks ?? NO_HOOKS;
     this.density = opts.density ?? 1;
     this.rng = new Rng(hash(opts.seed, 99));
     this.dealer = new Rng(hash(opts.seed, 95, opts.shuffle ?? 0));
     const rng = this.rng;
-    this.world = new World(opts.seed, opts.stage, opts.plan);
+    // A plan that somebody began with on another day is of no use.
+    const christmas = opts.christmas ?? opts.plan?.christmas ?? false;
+    this.world = new World(opts.seed, opts.stage, opts.plan?.christmas === christmas ? opts.plan : new Plan(opts.seed, christmas));
     this.plan = this.world.plan;
     this.larder = new Larder(this.world, (cx, cz) => this.trail.has(cx, cz));
     this.season = opts.season ?? 'summer';
@@ -386,12 +403,15 @@ export class Game {
     this.traffic = new Traffic(this.world, rng);
     this.cycles = new Cycles(this.world, this.traffic, new Rng(hash(opts.seed, 94)));
     this.trains = new Trains(this.world, rng);
+    // Luck of their own, so that a city without them stays as it was.
+    this.trams = new Trams(this.world, new Rng(hash(opts.seed, 93)));
     this.people = new People(this.world, rng);
     // The water has luck of its own, so that the streets do not notice it.
     this.boats = new Boats(this.world, new Rng(hash(opts.seed, 98)));
     this.birds = new Birds(this.world, this.boats);
     this.boats.onSplash = (x, z, r) => this.hooks.splash(x, z, r);
     this.birds.onFlight = (x, z) => this.hooks.flight(x, z);
+    this.birds.onSplash = (x, z, r) => this.hooks.splash(x, z, r);
     this.crews = new Crews(this.world, this.traffic, rng, {
       pour: (...a) => this.hooks.pour(...a),
       splat: (p) => {
@@ -411,6 +431,7 @@ export class Game {
       corkBite: (left) => this.hooks.corkBite(left),
       siege: (e) => this.siege(e),
     });
+    this.crews.air.plugging = this.rules.plug;
     this.organs = new Organs(this, new Rng(hash(opts.seed, 97)));
     const shove = (o: Obj, vx: number, vz: number): void => {
       if (this.bodies.add(o, vx, vz)) return;
@@ -425,7 +446,8 @@ export class Game {
     };
     this.traffic.people = this.trains.people = this.traffic.saddles.people = this.people;
     this.trains.traffic = this.traffic;
-    this.traffic.shove = this.trains.shove = shove;
+    this.traffic.trams = this.trains.trams = Object.assign(this.trams, { people: this.people, traffic: this.traffic, cycles: this.cycles, trains: this.trains });
+    this.traffic.shove = this.trains.shove = this.trams.shove = shove;
     this.traffic.onHonk = (x, z) => this.hooks.honk(x, z);
     this.traffic.onCrash = (x, z, v) => this.hooks.crashed(x, z, v);
     // Those who come later have luck of their own, so that the streets do not notice it.
@@ -437,22 +459,30 @@ export class Game {
     this.traffic.fires = this.services.fires;
     this.aftermath = new Consequences(this.world, this.services, this.people);
     const luck = new Rng(hash(opts.seed, 96));
-    this.field = new Field(this.world, luck, { field: (e, x, z) => this.surveyed(e, x, z), shot: (...a) => this.hooks.shot(...a), staked: (x, z) => this.hooks.staked(x, z) }, shove, this.traffic, this.relaxed);
-    this.tender = new Tender(this.world, this.boats, luck, { plug: (e, x, z) => this.plugged(e, x, z), sink: (o) => this.sink(o) }, this.relaxed);
-    this.funfair = new Funfair(this.world, this.people, { fair: (e, x, z) => this.amused(e, x, z), thrown: (o, vx, vy, vz) => void this.claim(o, vx, vz, null, 0, vy), crushed: (o) => this.crushed(o) }, this.relaxed);
-    this.launch = new Launch(this.world, this.people, { launch: (e, x, z) => this.launched(e, x, z), crushed: (o) => this.crushed(o) }, this.relaxed);
+    this.field = new Field(this.world, luck, { field: (e, x, z) => this.surveyed(e, x, z), shot: (...a) => this.hooks.shot(...a), staked: (x, z) => this.hooks.staked(x, z) }, shove, this.traffic);
+    this.tender = new Tender(this.world, this.boats, luck, { plug: (e, x, z) => this.plugged(e, x, z), sink: (o) => this.sink(o) });
+    // Without hunger there is no hurry: these three give more time.
+    const calm = !this.rules.hunger;
+    this.funfair = new Funfair(this.world, this.people, { fair: (e, x, z) => this.amused(e, x, z), thrown: (o, vx, vy, vz) => void this.claim(o, vx, vz, null, 0, vy), crushed: (o) => this.crushed(o) }, calm);
+    this.launch = new Launch(this.world, this.people, { launch: (e, x, z) => this.launched(e, x, z), crushed: (o) => this.crushed(o) }, calm);
     this.match = new Match(this.world, this.people, { match: (e, x, z) => this.played(e, x, z) });
     this.zoo = new Zoo(this.world, this.people, this.traffic, { zoo: (e, x, z, beast) => this.loose(e, x, z, beast) });
-    this.reservoir = new Reservoir(this.world, this.people, { dam: (e, x, z) => this.dammed(e, x, z), swept: (o, vx, vz) => this.swept(o, vx, vz) }, this.relaxed);
+    this.reservoir = new Reservoir(this.world, this.people, { dam: (e, x, z) => this.dammed(e, x, z), swept: (o, vx, vz) => this.swept(o, vx, vz) }, calm);
     this.animals = new Animals(this.world);
     this.people.rover = this.field.rover;
-    this.people.rushing = this.traffic.rushing;
+    this.people.rushing = (x, z) => this.traffic.rushing(x, z) || this.trams.rushing(x, z);
     this.people.cars = this.traffic.cars;
     this.people.onKnock = (x, z) => this.hooks.knocked(x, z);
-    // Born on the pavement corner of a block, next to a crossing.
-    const born = opts.x === undefined || opts.z === undefined ? this.birthplace() : [opts.x, opts.z];
-    this.startX = this.hole.x = born[0]!;
-    this.startZ = this.hole.z = born[1]!;
+    // Born beside the pavement corner of a block, next to a crossing.
+    if (opts.x !== undefined && opts.z !== undefined) [this.hole.x, this.hole.z] = [opts.x, opts.z];
+    else if (!from) {
+      const { x, z, without, cut } = cradle(this.world.cutter, ...this.birthplace());
+      [this.hole.x, this.hole.z] = [x, z];
+      this.world.miss(without);
+      this.world.keep(cut);
+    }
+    this.startX = this.hole.x;
+    this.startZ = this.hole.z;
     this.mass = opts.mass ?? 0;
     this.hole.r = radiusForMass(this.mass);
     while (this.mass >= massForLevel(this.level + 1)) this.level++;
@@ -468,9 +498,10 @@ export class Game {
       v: RUN_FORMAT,
       world,
       seed: this.seed,
-      relaxed: this.relaxed,
+      mode: this.mode,
       cards: this.cards,
       year: this.startYear,
+      christmas: this.plan.christmas,
       dice: [this.dealer.state, organs.rng.state],
       waits: [this.gulpWait, ...organs.waits],
       time: this.time,
@@ -624,6 +655,9 @@ export class Game {
    * ground, but only in some directions: the world adds what the camera sees out there itself.
    */
   private surround(budget: number): void {
+    // Who is asleep and what is sold depends on the time, also where a run goes on.
+    this.world.hour = this.dayPhase;
+    this.world.night = this.night;
     const radius = this.lens.open ? Math.min(this.range, this.lens.near) : this.range;
     this.world.stream(this.hole.x, this.hole.z - radius * 0.12, radius, budget);
   }
@@ -638,14 +672,33 @@ export class Game {
     this.cycles.prefill(env);
     this.people.prefill(env);
     this.boats.prefill(env);
+    this.trams.prefill(env);
   }
 
   /** A trail of rubbish along the pavement, so that the first bites are easy to find. */
   private breakfast(): void {
     const first = [ARCH.can, ARCH.boxes, ARCH.can, ARCH.bag, ARCH.cone, ARCH.can] as const;
+    const { hole, world } = this;
+    // Straight on from the opening, where most of it lies beside the road and not in a wall.
+    const spots = (a: number): [number, number][] =>
+      first.map((_, k) => {
+        const [u, v] = [3.2 + k * 1.9, (k % 2) * 0.7 - 0.35];
+        return [hole.x + Math.cos(a) * u - Math.sin(a) * v, hole.z + Math.sin(a) * u + Math.cos(a) * v];
+      });
+    let trail = spots(0);
+    let most = -1;
+    // The closer ones count for more: they are the first bites.
+    const best = (first.length * (first.length + 1)) / 2;
+    for (let k = 0; k < 16 && most < best; k++) {
+      const s = spots((k / 16) * TAU);
+      const good = s.reduce((sum, [x, z], n) => (!world.solids.hit(x, z, 0.45) && !world.cutter.onRoad(x, z, 0.3) && world.cutter.areaAt(x, z) !== null ? sum + first.length - n : sum), 0);
+      if (good > most) [trail, most] = [s, good];
+    }
     first.forEach((arch, k) => {
-      const [x, z] = [this.hole.x + 2.6 + k * 1.9, this.hole.z - 1.6 + (k % 2) * 0.7];
-      const [px, pz] = this.world.solids.free(x, z, 0.45, 2) ?? [x, z];
+      const [x, z] = trail[k]!;
+      const at = world.solids.free(x, z, 0.45, 5, (qx, qz) => Math.hypot(qx - hole.x, qz - hole.z) > hole.r + 1.2 && !world.cutter.onRoad(qx, qz, 0.3));
+      if (!at) return;
+      const [px, pz] = at;
       this.world.abandon(this.world.spawn(arch, px, pz, k * 1.3, 1, 1, 1, arch === ARCH.cone ? 0xf2703a : 0xe4574c, State.Still));
     });
   }
@@ -711,9 +764,10 @@ export class Game {
   private population(): void {
     // Roughly constant density: the living area grows with the camera.
     const area = (this.range / 62) ** 2;
-    const night = (this.world.night = this.night);
+    const { night } = this;
     this.traffic.target = Math.round(clamp(20 * area, 14, 62) * this.density * (1 - 0.35 * night) * (this.rush > 0 ? 1.7 : this.match.busy > 0 ? 1.5 : 1));
     this.boats.density = this.density * (1 - 0.35 * night);
+    this.trams.density = Math.min(1, this.density) * (1 - 0.5 * night);
     this.cycles.target = Math.round(clamp(9 * area, 7, 26) * this.density * (1 - 0.6 * night) * (1 - 0.75 * this.weather.cold));
     this.people.target = Math.round(Math.min(clamp(38 * area, 22, 90) * this.density, this.crowd) * (1 - 0.6 * night) * crowdOf(this.weather));
   }
@@ -729,7 +783,7 @@ export class Game {
     }
     this.gulpTime = organs.gulpLength;
     this.gulpAge = 0;
-    if (!this.relaxed) this.hunger = Math.max(1, this.hunger - organs.gulpCost);
+    if (this.rules.hunger) this.hunger = Math.max(1,this.hunger - organs.gulpCost);
     organs.gulped();
     this.hooks.gulp(true);
   }
@@ -819,6 +873,7 @@ export class Game {
     this.envCache.tick++;
     const env = this.env();
     this.trains.update(dt, env);
+    this.trams.update(dt, env);
     this.cycles.update(dt, env);
     this.meet();
     this.traffic.update(dt, env);
@@ -882,6 +937,7 @@ export class Game {
     if (this.field.rover.obj) guests.push(this.field.guest);
     for (const c of this.cycles.list) if (c.active) guests.push(c);
     for (const w of this.zoo.out) guests.push(w);
+    for (const t of this.trams.list) for (const c of t.coaches) guests.push(c);
     // What has begun to fall, or flies over the roofs, is out of everybody's way.
     for (const b of this.bodies.list) if (b.active && b.caught < 0 && !b.eaten && b.obj.need >= 0.9 && b.obj.y < 1.5 && b.obj.arch.cat !== 'people') guests.push(b);
   }
@@ -1072,6 +1128,14 @@ export class Game {
         break;
       }
     }
+    for (const t of this.trams.list) {
+      for (let k = 0; k < t.coaches.length; k++) {
+        const { obj: o, vx, vz } = t.coaches[k]!;
+        if (!canSwallow(o.need, h.r, bite) || Math.hypot(o.x - h.x, o.z - h.z) > rim + o.reach * 0.45 || !this.take(o, vx * 0.6, vz * 0.6)) continue;
+        this.trams.uncouple(t, k);
+        break;
+      }
+    }
   }
 
   /** Round things on the slope above the hole lose their hold and roll down to it. */
@@ -1243,10 +1307,18 @@ export class Game {
   }
 
   private live(dt: number): void {
+    if (this.corked) {
+      this.over = true;
+      this.hooks.over();
+      return;
+    }
     const wasClosing = this.hunger <= 0;
     this.larder.update(dt, this.hole.x, this.hole.z, this.hole.r, this.hunger);
-    if (this.relaxed) this.hunger = 100;
-    else this.hunger = Math.max(0, this.hunger - dt * (drainRate(this.time, this.traits.drain * steady(this.without), this.night, this.larder.plenty) + this.stuck * 2.2 + (this.field.taped ? 1.2 : 0)));
+    if (!this.rules.hunger) this.hunger = 100;
+    else {
+      const least = this.gentle && this.time < SHELTER ? Math.min(this.hunger, SPARED) : 0;
+      this.hunger = Math.max(least, this.hunger - dt * (drainRate(this.time, this.traits.drain * steady(this.without), this.night, this.larder.plenty) + this.stuck * 2.2 + (this.field.taped ? 1.2 : 0)));
+    }
     if (this.hunger <= 0) this.hunger = this.organs.reserve();
     if (this.hunger <= 0) {
       if (!wasClosing) this.hooks.closing(true);
@@ -1265,8 +1337,8 @@ export class Game {
     else {
       // While a patrol is looking, the file stays open on the desk.
       const eased = attentionDecay(this.attention, this.time, this.night, dt);
-      this.attention += (eased - this.attention) * (eased < this.attention && this.services.watched ? (this.relaxed ? 0.6 : 0.35) : 1);
-      if (air.truce > 0) this.attention = Math.min(this.attention, 0.9);
+      this.attention += (eased - this.attention) * (eased < this.attention && this.services.watched ? 0.35 : 1);
+      if (air.truce > 0 || this.gentle) this.attention = Math.min(this.attention, UNNOTICED);
     }
     const step = this.attention >= FULL_ATTENTION ? 5 : Math.floor(this.attention);
     // Hysteresis, so the stamps do not flicker around a threshold.
@@ -1376,8 +1448,8 @@ export class Game {
   private lidLanded(l: Lid, how: Landing): void {
     if (how === 'hit') {
       // Without hunger a lid costs time instead.
-      this.stun = (this.relaxed ? 1.8 : 1.1) + (l.big ? 0.5 : 0);
-      if (!this.relaxed) this.hunger = Math.max(4, this.hunger - (l.big ? 26 : 18));
+      this.stun = (this.rules.hunger ? 1.1 : 1.8) + (l.big ? 0.5 : 0);
+      if (this.rules.hunger) this.hunger = Math.max(4, this.hunger - (l.big ? 26 : 18));
       this.chain.reset();
       this.organs.chainBroken();
     } else if (how === 'miss') this.organs.wasted(l.x, l.z);
@@ -1398,8 +1470,8 @@ export class Game {
   private plugged(e: PlugEvent, x: number, z: number): void {
     let points = 0;
     if (e === 'hit') {
-      this.stun = this.relaxed ? 1.4 : 1;
-      if (!this.relaxed) this.hunger = Math.max(4, this.hunger - 12);
+      this.stun = this.rules.hunger ? 1 : 1.4;
+      if (this.rules.hunger) this.hunger = Math.max(4, this.hunger - 12);
       this.chain.reset();
       this.organs.chainBroken();
     }
@@ -1515,6 +1587,7 @@ export class Game {
 
   private siege(e: SiegeEvent): void {
     let points = 0;
+    if (e === 'lost') this.corked = true;
     if (e === 'held') {
       points = this.reward(1500 + 400 * this.level);
       this.feed(40);

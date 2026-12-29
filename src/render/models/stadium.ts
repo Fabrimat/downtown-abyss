@@ -32,7 +32,7 @@ function stand(g: Geo): void {
   // A board along the pitch, and a rail behind the last row.
   g.box(0, 0, 3.9, 15.9, 1, 0.2, WHITE, T).box(0, 0.24, 4.01, 15, 0.5, 0.04, CREAM);
   for (let k = 0; k < 9; k++) g.box(-6.8 + k * 1.7, 0.36, 4.04, 0.8 + (k % 3) * 0.2, 0.26, 0.04, k % 2 ? DARK : YELLOW);
-  g.moving(PART.crowd, () => {
+  g.ride(PART.crowd, () => {
     for (let k = 0; k < rows; k++) {
       for (let i = 0; i < seats; i++) {
         // Here is the way up.
@@ -77,7 +77,7 @@ function mast(g: Geo): void {
   for (let k = 0; k < 6; k++) g.cyl(0, 3 + k * 2.9, 0, 0.62 - k * 0.05, 0.62 - k * 0.05, 0.14, 6, WHITE, T);
   g.box(0, 19, 0, 5, 0.3, 0.7, DARK).box(0, 19.3, 0, 4.8, 3.1, 0.5, DARK).box(0, 22.4, 0, 5, 0.2, 0.7, WHITE, T);
   // Four by three lamps. When they are off they are behind the glass.
-  g.moving(PART.lamps, () => {
+  g.ride(PART.lamps, () => {
     for (let i = 0; i < 4; i++) for (let k = 0; k < 3; k++) g.box(-1.74 + i * 1.16, 19.44 + k * 1, 0.26, 0.92, 0.8, 0.12, 0xfff8dc, 0, ALWAYS);
   });
   g.box(0, 22.6, 0, 0.1, 1, 0.1, STEEL).ball(0, 23.7, 0, 0.14, 0.14, 0.14, RED, 0, ALWAYS);
@@ -101,7 +101,7 @@ function board(g: Geo): void {
       }
     }
     for (const c of [-1, 1]) g.box((c * apart) / 2, 3.5, at, 0.08, 4, 0.04, STEEL);
-    g.moving(PART.digits, () => {
+    g.ride(PART.digits, () => {
       for (let c = -1; c <= 1; c++) {
         const x = c * apart;
         for (const e of [-1, 0, 1]) g.box(x, middle + e * half - 0.11, at, 0.74, 0.22, 0.1, 0xffc23c, 0, ALWAYS);

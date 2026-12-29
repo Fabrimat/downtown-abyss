@@ -427,7 +427,7 @@ export class Match {
       if (this.piece('stand', door)) {
         const way = this.route(q, gate, this.gate >> 1).slice(1);
         way[0] = siteOf(q, s * 34, door.b);
-        this.people.emerge(...siteOf(q, s * 31.5, door.b), way, run);
+        this.people.comeOut(...siteOf(q, s * 31.5, door.b), way, run);
       }
     }
     if (this.share <= 0) this.over();

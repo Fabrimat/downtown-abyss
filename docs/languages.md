@@ -40,6 +40,10 @@ In the code, `t('hud.pause')` gives a text and `t('hud.swallowed', { n })` fills
 
 A choice of language must not change anything but words. Saved games and permits hold names of things, never texts, and a city name leads to the same city in every language.
 
+## Genders
+
+Many languages give nouns a gender, and other words agree with it. A word may only agree with a noun that the player sees beside it. "The hole" is not such a noun on a card headed by the Department: there a state says nothing about gender ("Caccia aperta", not "Braccata"), or brings its own noun ("Pratica archiviata"). The same holds for a word that labels many things (new, rare, open, one more), and for a sentence with a name put in: no article, preposition or participle may depend on the name. Say it another way, or put the name after a colon. The player has no gender either. The hole may have one where the text names it. For Italian, `tests/languages.test.ts` has the gender of every name that goes into a sentence: a new name needs an entry there.
+
 ## Tone
 
 The joke is that nobody in the city finds this unusual. A municipal office deals with an abyss as it deals with everything: by form. Do not translate the jokes word for word. Look for what the offices in your own country would write.
@@ -67,6 +71,8 @@ These words stay the same everywhere. *Downtown Abyss* is never translated.
 | square meal | pasto completo | |
 | chain | catena | |
 | run | partita | |
+| mode | modalità | |
+| Bottomless, Between Meals | Senza fondo, Fuori pasto | the modes: at most 14 characters |
 | look | rivestimento | how the hole is dressed, and nothing else |
 | Next bite | Tra poco | |
 | lid | coperchio | |
@@ -80,5 +86,5 @@ These words stay the same everywhere. *Downtown Abyss* is never translated.
 | police | i vigili | |
 | City survey | Mappa catastale | |
 | Open up | Apri i lavori | |
-| Filled in | Asfaltata | |
-| Closed up | Chiuso per ferie | |
+| Filled in | Buca asfaltata | |
+| Closed up | Chiusura per ferie | |

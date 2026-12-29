@@ -231,7 +231,7 @@ export class Ledger {
 
   private look(): void {
     const g = this.game;
-    const { hole, relaxed, counts, world } = g;
+    const { hole, rules, counts, world } = g;
     const { feats } = this.save;
     this.best('radius', hole.r);
     this.best('level', g.level);
@@ -240,7 +240,7 @@ export class Ledger {
     if (hole.r >= 5 && this.gulps === 0) this.best('nogulp', 1);
     if (hole.r >= 3 && counts.people + counts.animals === 0) this.best('meatless', 1);
     if (Math.hypot(hole.x - g.startX, hole.z - g.startZ) >= JOURNEY) this.best('far', 1);
-    if (!relaxed) {
+    if (rules.hunger) {
       if (hole.r >= 8) this.best('hungry', 1);
       if (g.time - this.bite >= FAST) this.best('fast', 1);
       if (g.hunger < EMPTY) this.low = true;
