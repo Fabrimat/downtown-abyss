@@ -111,8 +111,8 @@ export class Breaking {
   private rest = 0;
   /** This one has just gone down whole, because it was not ready. */
   private missed: Archetype | null = null;
-  /** For each body of the solver: how old it was when it was looked at. A younger one is another one. */
-  private readonly asked = new Float32Array(MAX_BODIES).fill(-1);
+  /** For each body of the solver: how old it was when it was looked at, to the last digit. A younger one is another one. */
+  private readonly asked = new Float64Array(MAX_BODIES).fill(-1);
   /** What came apart, as long as it may still get out. */
   private readonly whole: (Obj | null)[] = new Array<Obj | null>(MAX_BODIES).fill(null);
   private readonly offset: [number, number, number] = [0, 0, 0];

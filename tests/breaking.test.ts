@@ -60,6 +60,15 @@ describe('the parts of a model', () => {
   test('small things stay whole', () => {
     for (const key of KINDS) expect(ARCH[key].need, key).toBeGreaterThan(0.85);
   });
+
+  test('nothing comes apart that the shader moves by the clock', () => {
+    const moves = (key: ArchKey): boolean => {
+      const fx = buildModel(key).geometry.getAttribute('aFx');
+      return Array.from({ length: fx.count }, (_, i) => fx.getZ(i)).some((part) => part > 0);
+    };
+    expect(moves('crane')).toBe(true);
+    expect(KINDS.filter(moves)).toEqual([]);
+  });
 });
 
 interface Bite {
@@ -238,7 +247,7 @@ describe('in the hole', () => {
 
   test('no part stays beside the opening', { timeout: 60_000 }, () => {
     const seen = { far: 0, high: 0 };
-    for (const [key, r] of [['bus', 4], ['tourer', 3.7], ['transporter', 4], ['busstop', 1.8], ['carriage', 5], ['crane', 4]] as const) {
+    for (const [key, r] of [['bus', 4], ['tourer', 3.7], ['transporter', 4], ['busstop', 1.8], ['carriage', 5], ['towercrane', 4]] as const) {
       const table = new Table(r, 3);
       table.put(key, 1);
       let out = 0;
@@ -255,7 +264,7 @@ describe('in the hole', () => {
   });
 
   test.each([['moves fast', 14, 1], ['shrinks', 0, 0.45]] as const)('nor when the hole %s', { timeout: 60_000 }, (_, speed, left) => {
-    for (const key of ['bus', 'transporter', 'crane'] as const) {
+    for (const key of ['bus', 'transporter', 'towercrane'] as const) {
       const table = new Table(6, 3);
       const { game, breaking } = table;
       const { hole } = game;
@@ -391,6 +400,7 @@ describe('in the hole', () => {
     table.step(4, () => {
       if (table.breaking.count > 0) table.stage.clear();
     });
+    expect(table.most).toBeGreaterThan(1);
     expect(table.breaking.count).toBe(0);
   });
 
