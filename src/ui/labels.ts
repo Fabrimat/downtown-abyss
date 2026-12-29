@@ -12,7 +12,7 @@ import { side, type Curator } from './pictures';
 
 /** Beside what a thing of so many metres stands, and what stands there instead if it is that thing itself. */
 const BESIDE: readonly [number, ArchKey, ArchKey][] = [
-  [0.9, 'hen', 'person'],
+  [0.9, 'cone', 'person'],
   [8, 'person', 'car'],
   [24, 'bus', 'person'],
   [Infinity, 'lighthouse', 'bus'],

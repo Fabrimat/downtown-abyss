@@ -12,7 +12,7 @@ const largest = (key: (typeof PIECES)[number]['key']): number => Math.max(ARCH[k
 describe('beside a thing', () => {
   test('stands something else that everybody knows', () => {
     expect(PIECES.filter((p) => beside(p) === p.key).map((p) => p.key)).toEqual([]);
-    expect(new Set(PIECES.map(beside))).toEqual(new Set(['hen', 'person', 'car', 'bus', 'lighthouse']));
+    expect(new Set(PIECES.map(beside))).toEqual(new Set(['cone', 'person', 'car', 'bus', 'lighthouse']));
   });
 
   test('stands something of a size that can be compared', () => {
