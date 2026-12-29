@@ -24,11 +24,11 @@ export const FILED = 40;
  * public buildings and villages of their own kind take blocks that held something else before, and
  * their yards have ways in from the road. 18: places that a city has only one of, or a few far apart:
  * a dam with a gorge between a road and a lake, an amusement park, and a launch site. 22: container
- * terminals and car ferries in the harbours. 23: goods trains, with a yard of their own at a terminal.
- * 24: ways into the harbour from the road, with gates and barriers. 25: places for lorries on
+ * terminals and car ferries in the harbours. 43: goods trains, with a yard of their own at a terminal.
+ * 44: ways into the harbour from the road, with gates and barriers. 45: places for lorries on
  * the piers, in the terminals and in the yards.
  */
-export const WORLD = 25;
+export const WORLD = 45;
 
 export const TEXT_SIZES = [1, 1.25, 1.5, 2] as const;
 export type TextSize = (typeof TEXT_SIZES)[number];
