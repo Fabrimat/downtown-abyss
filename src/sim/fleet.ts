@@ -52,7 +52,8 @@ const MAKES = {
   postvan: { paint: [0xe0982e] },
   icevan: { paint: [0xf2a7b8, 0x8fd0c4, 0xa9c9f0], top: HEAVY },
   foodtruck: { paint: [0xf4b942, 0xe98a6b, 0x3f8f86, 0xe4574c] },
-  caravan: { paint: [0x3a7ca5, 0xc8443c, 0x4aa38a, 0xf0b23a, 0xa9835e] },
+  // Wherever one stands it has its legs down. On the road it comes without them, see towing.ts.
+  caravan: { paint: [0x3a7ca5, 0xc8443c, 0x4aa38a, 0xf0b23a, 0xa9835e], kits: [0, 1] },
   tourer: { paint: [0x3a7ca5, 0xc8443c, 0x4aa38a, 0xf0b23a, 0x7a3b48], top: 7.2, seats: [2, 3] },
   minibus: { paint: [0x4aa38a, 0x3a7ca5, 0xd97f52, 0xb9c7d6], seats: [3, 6] },
   coach: { paint: [0x2f5f9a, 0x9a3048, 0x2f8f7d, 0xc9ced4, 0x6a4c93, 0xe07f3a], top: HEAVY, seats: [8, 20] },
@@ -192,6 +193,8 @@ export function paint(rng: Rng, key: Kind, kit = roll(rng, make(key)?.kits)): nu
 
 function roll(rng: Rng, shares: readonly number[] = []): number {
   if (shares.length === 0) return 0;
+  // All the same: nothing to draw.
+  if (shares.length === 2 && shares[0] === 0) return 1;
   let r = rng.next() * shares.reduce((a, b) => a + b, 0);
   for (const [k, w] of shares.entries()) if ((r -= w) < 0) return k;
   return 0;

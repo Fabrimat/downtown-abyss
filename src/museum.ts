@@ -212,6 +212,8 @@ const PLACES = {
   platform: ['rail', 'station'],
   express: ['rail', 'passenger'],
   expresscar: ['rail', 'passenger'],
+  crimson: ['rail', 'passenger'],
+  crimsoncar: ['rail', 'passenger'],
   railcar: ['rail', 'passenger'],
   railcoach: ['rail', 'passenger'],
   steamer: ['rail', 'steam', 'rare'],

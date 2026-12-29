@@ -240,7 +240,9 @@ export const CARS: Record<Key, (g: Geo) => void> = {
   caravan: (g) => {
     cabin(g, -0.42, 4.1);
     lights(g, 0.8, 0.6, 1.655, -2.495, 0.7, 0.24);
+    g.kit(1);
     for (const s of [-1, 1]) g.box(s * 0.8, 0, 1.3, 0.12, 0.46, 0.12, STEEL);
+    g.kit(0);
   },
   // Car and caravan in one piece.
   tourer: (g) => {

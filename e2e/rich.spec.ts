@@ -90,6 +90,8 @@ test('a switch puts the new graphics on and off, Automatic leaves them alone, an
 test('they come back whole after a while on a lower level', async ({ page }) => {
   test.setTimeout(300_000);
   await open(page);
+  // High is drawn twice here, and a smaller window has half as much to draw.
+  await page.setViewportSize({ width: 320, height: 480 });
   const faults: string[] = [];
   page.on('console', (m) => m.type() !== 'log' && /WebGL|GL_|rich light/.test(m.text()) && !m.text().includes('GPU stall') && faults.push(m.text()));
   await page.getByRole('button', { name: t('page.settings') }).click();

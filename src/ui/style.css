@@ -249,7 +249,8 @@ button {
   height: 1.8rem;
   border: solid var(--yellow);
   border-width: 0.5rem 0.5rem 0 0;
-  filter: drop-shadow(0 0 1px var(--ink)) drop-shadow(0 0 1px var(--ink));
+  /* Yellow alone is lost on snow. */
+  filter: var(--edge);
   transform: rotate(45deg) skew(8deg, 8deg);
   animation: heave 0.7s infinite;
 }
@@ -284,11 +285,18 @@ button {
   text-align: center;
 }
 
+/* A hard edge of ink for what lies straight on the city: a soft one is too weak on snow and sand. */
+.heave,
+.banner,
+.flag {
+  --edge: drop-shadow(1.5px 0 0 var(--ink)) drop-shadow(-1.5px 0 0 var(--ink)) drop-shadow(0 1.5px 0 var(--ink)) drop-shadow(0 -1.5px 0 var(--ink));
+}
+
 /* Chalk alone would be lost on snow, sand and light roofs. */
 .banner svg {
   width: min(76vw, 25rem);
   height: auto;
-  filter: drop-shadow(0 0 1px var(--ink)) drop-shadow(0 3px 0 var(--ink));
+  filter: var(--edge) drop-shadow(0 2px 0 var(--ink));
 }
 
 .banner span {
@@ -373,7 +381,8 @@ button {
   display: none;
   border-radius: 50%;
   background: var(--yellow);
-  box-shadow: 0 0 0 3px var(--ink);
+  /* Ink for light ground, chalk for the walls of the night. */
+  box-shadow: 0 0 0 3px var(--ink), 0 0 0 4.5px var(--chalk);
 }
 
 .arrow.on {
@@ -589,7 +598,9 @@ button {
   width: 7.2rem;
   height: 7.2rem;
   border-radius: 50%;
-  border: 2px solid rgb(255 253 243 / 0.5);
+  border: 2px solid rgb(255 253 243 / 0.7);
+  /* Chalk for the streets, ink for snow and sand. */
+  box-shadow: 0 0 0 1.5px var(--ink), inset 0 0 0 1.5px var(--ink);
   opacity: 0;
   pointer-events: none;
 }
@@ -603,6 +614,7 @@ button {
   inset: 2.2rem;
   border-radius: 50%;
   background: rgb(255 253 243 / 0.55);
+  box-shadow: 0 0 0 2px var(--ink);
 }
 
 /* Screens */
@@ -959,7 +971,7 @@ textarea::placeholder {
   left: -0.6rem;
   top: -1.9rem;
   display: none;
-  filter: drop-shadow(0 0 1.5px var(--ink)) drop-shadow(0 0 1.5px var(--ink));
+  filter: var(--edge);
 }
 
 .flag.on {

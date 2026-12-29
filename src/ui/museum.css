@@ -6,16 +6,54 @@
   grid-template-rows: max-content max-content max-content minmax(max-content, 1fr) max-content;
 }
 
-/* More rooms than fit side by side: as many as a finger can hit, in several rows on a phone. */
-.museum-page .binder-tabs {
-  grid-template-columns: repeat(auto-fit, minmax(var(--touch), 1fr));
+/* More rooms than fit side by side: as many as have room for their word. On a phone that is five rows of four, or four of five. */
+:root .museum-page .binder-tabs {
+  grid-template-columns: repeat(auto-fit, minmax(calc(4.25rem * var(--grow)), 1fr));
 }
 
-/* In the hand: four rows of five. */
-@media (orientation: portrait) and (max-width: 640px) {
-  .museum-page .binder-tabs {
-    grid-template-columns: repeat(5, minmax(0, 1fr));
-  }
+/* Too many for their signs alone, so each says what it is. */
+.museum-page .binder-tabs .tab {
+  padding-inline: 0;
+}
+
+.museum-page .binder-tabs .tab b {
+  position: static;
+  width: auto;
+  height: auto;
+  clip-path: none;
+  font-size: var(--text-s);
+  line-height: 1.2;
+  white-space: nowrap;
+}
+
+/* The name of the room stays in sight while its cards go by. What gets the focus stops below it. */
+.museum-page {
+  scroll-padding-top: 3.5rem;
+}
+
+.museum-page .leaf {
+  position: sticky;
+  z-index: 1;
+  top: 0;
+  padding-block: var(--gap-1);
+  background: var(--ledger);
+}
+
+/* Nor does a card show between it and the edge of the screen. */
+.museum-page .leaf::before {
+  content: '';
+  position: absolute;
+  right: 0;
+  bottom: 100%;
+  left: 0;
+  height: var(--top);
+  background: inherit;
+}
+
+/* Before anything has been scrolled, that lies behind the tabs. */
+.museum-page .binder-tabs {
+  position: relative;
+  z-index: 2;
 }
 
 .binder-tabs .tab {

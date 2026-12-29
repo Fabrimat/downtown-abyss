@@ -12,7 +12,7 @@
  * takes them only together with a free track behind them. Whoever calls goes to a platform beside
  * the main track if there is one free, so that the others can pass.
  *
- * Passenger trains call at every station, the express only at large ones. Freight trains are longer, slower and never stop,
+ * Passenger trains call at every station, the fast ones only at large ones. Freight trains are longer, slower and never stop,
  * and everything they carry is an object of its own that can be knocked off.
  */
 import { clamp } from '../core/math';
@@ -84,7 +84,8 @@ export interface Make {
 export const MAKES = {
   regional: { kind: 'passenger', engine: 'loco', cars: ['carriage'], cruise: 17, pull: 3.5, n: [3, 5], tints: LIVERY, calls: 'all' },
   commuter: { kind: 'passenger', engine: 'railcar', cars: ['railcoach'], cruise: 15, pull: 4.5, n: [2, 4], tints: [0x4aa38a, 0x3a7ca5, 0xf0b23a], calls: 'all' },
-  express: { kind: 'passenger', engine: 'express', cars: ['expresscar'], cruise: 26, pull: 3, n: [4, 5], tints: [0xe4574c, 0x2f8f9d], calls: 'large' },
+  express: { kind: 'passenger', engine: 'express', cars: ['expresscar'], cruise: 26, pull: 3, n: [4, 5], tints: [0x2f8f9d], calls: 'large' },
+  crimson: { kind: 'passenger', engine: 'crimson', cars: ['crimsoncar'], cruise: 26, pull: 3, n: [4, 5], tints: [0xb3202c], calls: 'large' },
   steam: { kind: 'passenger', engine: 'steamer', cars: ['oldcoach'], cruise: 11, pull: 1.6, n: [2, 4], tints: [0x3f6b4f, 0x7a3d34, 0x33456b], calls: 'all' },
   containers: { kind: 'freight', engine: 'loco', cars: ['flatcar'], cruise: 10.5, pull: 2, n: [7, 9], tints: [0x4d5563], calls: 'none' },
   goods: { kind: 'freight', engine: 'loco', cars: ['boxcar', 'tankcar', 'hopper', 'flatcar'], cruise: 10.5, pull: 2, n: [7, 9], tints: [0x4d5563, 0x7a3d34], calls: 'none' },
@@ -97,7 +98,7 @@ export type MakeKey = keyof typeof MAKES;
 
 /** How often each sort of train comes, out of the ones of its kind. */
 const TRAFFIC: Record<TrainKind, readonly (readonly [MakeKey, number])[]> = {
-  passenger: [['commuter', 0.36], ['regional', 0.3], ['express', 0.22], ['steam', 0.12]],
+  passenger: [['commuter', 0.36], ['regional', 0.3], ['express', 0.11], ['crimson', 0.11], ['steam', 0.12]],
   freight: [['goods', 0.42], ['containers', 0.24], ['shuttle', 0.2], ['works', 0.14]],
   gravy: [['gravy', 1]],
   golden: [['golden', 1]],
@@ -105,9 +106,9 @@ const TRAFFIC: Record<TrainKind, readonly (readonly [MakeKey, number])[]> = {
 /** What a train is if nobody says more than its kind. */
 const PLAIN: Record<TrainKind, Make> = { passenger: MAKES.regional, freight: MAKES.containers, gravy: MAKES.gravy, golden: MAKES.golden };
 /** Vehicles that people ride in. */
-export const COACHES: ReadonlySet<ArchKey> = new Set<ArchKey>(['carriage', 'expresscar', 'railcar', 'railcoach', 'oldcoach']);
+export const COACHES: ReadonlySet<ArchKey> = new Set<ArchKey>(['carriage', 'expresscar', 'crimsoncar', 'railcar', 'railcoach', 'oldcoach']);
 /** Those that pull. */
-export const ENGINES: ReadonlySet<ArchKey> = new Set<ArchKey>(['loco', 'express', 'railcar', 'steamer', 'shunter']);
+export const ENGINES: ReadonlySet<ArchKey> = new Set<ArchKey>(['loco', 'express', 'crimson', 'railcar', 'steamer', 'shunter']);
 /** Goods wagons and their colours. */
 const GOODS: readonly number[] = [0xb0553f, 0x5b7a5e, 0x8a6f52, 0x6b7f99, 0xc9a44c];
 
@@ -979,6 +980,12 @@ export class Trains {
           gap = d;
           what = c.obj;
         }
+        if (!c.tow) continue;
+        const e = this.meet(c.tow.obj.x, c.tow.obj.z, c.tow.len / 2 + 1.7) - PITCH / 2 - 3;
+        if (e < gap) {
+          gap = e;
+          what = c.tow.obj;
+        }
       }
     }
     for (const o of this.trams?.list ?? []) {
@@ -1010,23 +1017,25 @@ export class Trains {
     if (!onward(first.line, first.dir > 0 ? first.line.a : first.line.b)) gap = tail - PITCH / 2 - first.from - 3 - (first.line.layout?.head ?? 0);
     this.look(t, tail, -1);
     for (const o of this.world.strays) if (o.need > 0.8) gap = Math.min(gap, this.meet(o.x, o.z, 2.6) - PITCH / 2 - o.reach - 1);
-    if (this.traffic) for (const c of this.traffic.cars) if (c.active) gap = Math.min(gap, this.meet(c.obj.x, c.obj.z, c.len / 2 + 1.7) - PITCH / 2 - 3);
+    if (this.traffic) for (const c of this.traffic.cars) if (c.active) gap = Math.min(gap, this.meet(c.obj.x, c.obj.z, c.len / 2 + 1.7) - PITCH / 2 - 3, c.tow ? this.meet(c.tow.obj.x, c.tow.obj.z, c.tow.len / 2 + 1.7) - PITCH / 2 - 3 : Infinity);
     for (const o of this.list) if (o !== t && o.active) for (const c of o.cars) gap = Math.min(gap, this.meet(c.x, c.z, 1.6) - PITCH - 2);
     for (const o of this.trams?.list ?? []) for (const c of o.coaches) gap = Math.min(gap, this.meet(c.obj.x, c.obj.z, c.box.hd + 1.7) - PITCH / 2 - 3);
     return gap;
   }
 
   /** Patience has run out: push small things aside, back away from big ones. */
-  private clearWay(t: Train, what: Obj | null): void {
+  private clearWay(t: Train, block: Obj | null): void {
     t.blocked = 0;
+    let what = block;
     if (!what) return;
     if (what.arch.cat === 'rail' && what.need > 2) {
       this.shutDoors(t);
       t.retreat = true;
       return;
     }
-    const car = this.traffic?.cars.find((c) => c.active && c.obj === what);
-    if (car) this.traffic!.release(car);
+    const car = this.traffic?.cars.find((c) => c.active && (c.obj === what || c.tow?.obj === what));
+    if (car) what = this.traffic!.leave(car, car.obj === what ? car.box : car.tow!.box);
+    if (!what) return;
     // Off to the outer side, never onto the other track, and hard enough to clear this one.
     const [x, z, dx, dz] = this.point(t, t.at + PITCH);
     const right = -(what.x - x) * dz + (what.z - z) * dx;

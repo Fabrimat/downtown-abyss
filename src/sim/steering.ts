@@ -74,6 +74,49 @@ export function trail(p: { fx: number; fz: number }, rear: number, dx: number, d
   p.fz = uz * c - ux * s;
 }
 
+/** How something is pulled by a vehicle in front of it. All in metres. */
+export interface Hitch {
+  /** From the middle of the vehicle in front back to its hook. */
+  hook: number;
+  /** From the hook to the axle behind it, and from the middle of what is pulled back to that axle. */
+  bar: number;
+  axle: number;
+}
+
+/** Further than this the two never fold together, in radians. */
+export const FOLD = 1.05;
+const FOLDED = Math.cos(FOLD);
+const SINE = Math.sin(FOLD);
+
+/** Straight behind the vehicle in front. */
+export function couple(p: Pose, front: Pose, h: Hitch): void {
+  p.fx = front.fx;
+  p.fz = front.fz;
+  hang(p, front, h);
+}
+
+/**
+ * The vehicle in front has moved: what it pulls turns around the hook, and its wheels only roll. So in a bend they
+ * take a tighter line than the vehicle in front, and the angle comes and goes with the metres driven, never with time.
+ */
+export function pull(p: Pose, front: Pose, h: Hitch): void {
+  const d = h.bar - h.axle;
+  trail(p, h.bar, front.x - front.fx * h.hook - p.x - p.fx * d, front.z - front.fz * h.hook - p.z - p.fz * d);
+  // In reverse it folds up sooner or later, whoever drives. Before the corners touch it is pushed round.
+  if (p.fx * front.fx + p.fz * front.fz < FOLDED) {
+    const s = front.fx * p.fz - front.fz * p.fx < 0 ? -SINE : SINE;
+    p.fx = front.fx * FOLDED - front.fz * s;
+    p.fz = front.fz * FOLDED + front.fx * s;
+  }
+  hang(p, front, h);
+}
+
+function hang(p: Pose, front: Pose, h: Hitch): void {
+  const d = h.bar - h.axle;
+  p.x = front.x - front.fx * h.hook - p.fx * d;
+  p.z = front.z - front.fz * h.hook - p.fz * d;
+}
+
 /** A distance to the side of a line, and how much it changes with every metre along it. */
 export interface Drift {
   off: number;
