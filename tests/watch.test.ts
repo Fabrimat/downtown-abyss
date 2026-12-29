@@ -331,6 +331,16 @@ describe('who would report a bite', () => {
     expect(a, 'nobody hides for good').toBeCloseTo(2.2);
   });
 
+  test('the file settles by the clock of the Department, not by the time in the city', () => {
+    const game = meadow();
+    game.witnesses.update = () => false;
+    game.witnesses.list = [];
+    game.known = 300;
+    // The city is only 20 seconds old: by its time the file would stop at 0.13.
+    for (let k = 0; k < 20 * 30; k++) game.update(DT, 0, 0);
+    expect(game.attention).toBeGreaterThan(0.4);
+  });
+
   test('the clock goes on where it was, and an older run had it at its full time', () => {
     const game = meadow();
     game.time = 300;

@@ -117,7 +117,7 @@ Measured with runs of ten minutes by a hand that knows nothing of the rule, each
 | Both modes, seeds 11 to 22 | 18%, 63% | 11% | 2.13 instead of 2.21 | 3.40 instead of 4.03 |
 | With hunger, seeds 23 to 46 | 16%, 68% | 10% | 2.40 instead of 2.42 | 4.27 instead of 3.94 |
 
-In the first twelve cities the points with hunger were clearly lower (3.20 instead of 4.35 million), so the second row was measured to check that. It does not confirm it: there they were higher in 14 of 24 cities. Over all 36 cities with hunger the difference is 6% less, give or take 8%, which is within chance. So whoever just plays has about the same game. Twelve cities are too few to judge the points: from city to city they differ by a factor of three and more.
+In the first twelve cities the points with hunger were clearly lower (3.20 instead of 4.35 million), so the second row was measured to check that. It does not confirm it: there they were higher in 14 of 24 cities. Compared city by city, all 36 with hunger give 6% less on average, give or take 8%, which is within chance. So whoever just plays has about the same game. Twelve cities are too few to judge the points: from city to city they differ by a factor of three and more.
 
 ### On the cable
 
@@ -362,7 +362,7 @@ Evolved. These have one level and always need both halves.
 
 - Extras for what a thing is worth (night, dish, eye, lean, rails, people, seafood) are added up, not multiplied. Multiplied, a hole of 15 m grew without end.
 - The extra mass of a square meal is at most a tenth of the way to the next level, for the same reason.
-- Whatever takes stamps off the file stops at a floor that rises with time, `min(1.6, seconds / 200)`, and does nothing during Operation Cork.
+- Whatever takes stamps off the file stops at a floor that rises with the clock of the Department, `min(1.6, game.known / 200)`, and does nothing during Operation Cork.
 - The small openings take part in everything: what goes down there feeds the chain, hunger, points and attention like the rest. At most four things a step are pulled in from afar, and 30 places in the solver stay free for the hole itself.
 - Nothing that is pulled in goes faster than 22 m/s plus twice the size of the hole, so that even with every gulp worn it can be seen on its way.
 
