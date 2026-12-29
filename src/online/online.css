@@ -13,13 +13,22 @@
     grid-column: 1 / -1;
   }
 
+  /* The sign stands above the name: beside it there is no room. */
   :root:not(.huge-text) .title .files:has(.account) .dossier:nth-child(n + 5):not(.settings) {
     grid-template-columns: minmax(0, 1fr);
-    padding-inline: var(--gap-2);
+    justify-items: center;
+    gap: 0;
+    padding: 0 var(--gap-1);
   }
 
   :root:not(.huge-text) .title .files:has(.account) .dossier:nth-child(n + 5):not(.settings) .icon {
-    display: none;
+    display: block;
+    grid-row: 1;
+  }
+
+  :root:not(.huge-text) .title .files:has(.account) .dossier:nth-child(n + 5):not(.settings) .icon svg {
+    width: 1.15rem;
+    height: 1.15rem;
   }
 
   :root:not(.huge-text) .title .files:has(.account) .dossier:nth-child(n + 5):not(.settings) small {
@@ -64,6 +73,12 @@
 .account-page .line > div {
   min-width: 0;
   overflow-wrap: anywhere;
+}
+
+/* A name may break anywhere, but these are words: the button goes below them instead. */
+.account-page .ways .line > div:first-child {
+  min-width: auto;
+  overflow-wrap: break-word;
 }
 
 .account-page .line > .avatar + div {

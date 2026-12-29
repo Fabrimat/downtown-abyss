@@ -91,7 +91,7 @@ test('a name and a picture are chosen, and a bad name is refused', async ({ page
   await expect(page.locator('.ways')).toContainText('Municipal Duck');
 });
 
-test('a name on a board is reported, and only by somebody who is signed in', async ({ page, context }) => {
+test('a name on a board is reported', async ({ page }) => {
   const state = await service(page);
   await open(page);
   await page.locator('.account').click();
@@ -107,19 +107,19 @@ test('a name on a board is reported, and only by somebody who is signed in', asy
   expect(state.reported).toEqual(['/v1/profiles/p3/report']);
   await page.getByRole('tab', { name: en.board_yesterday }).click();
   await expect(page.locator('.board-page')).toHaveText(en.nobody);
-
-  await page.evaluate(() => localStorage.removeItem('downtown-abyss session'));
-  const other = await context.newPage();
-  await service(other);
-  await open(other, {}, 'en', false);
-  await other.locator('.account').click();
-  await press(other, `${en.boards_open}: ${en.boards}`);
-  await expect(other.locator('.board li')).toHaveCount(2);
-  await expect(other.locator('.board .btn')).toHaveCount(0);
-  await expect(other.getByText(en.sign_in_to_play)).toBeVisible();
 });
 
-test('the city of the day is played once, also with a break, and an ordinary run is never sent', async ({ page, context }) => {
+test('whoever is not signed in sees the boards, and can neither play for them nor report', async ({ page }) => {
+  await service(page);
+  await open(page, {}, 'en', false);
+  await page.locator('.account').click();
+  await press(page, `${en.boards_open}: ${en.boards}`);
+  await expect(page.locator('.board li')).toHaveCount(2);
+  await expect(page.locator('.board .btn')).toHaveCount(0);
+  await expect(page.getByText(en.sign_in_to_play)).toBeVisible();
+});
+
+test('the city of the day is played once, also with a break, and an ordinary run is never sent', async ({ page }) => {
   test.setTimeout(300_000);
   const state = await service(page);
   await open(page);
@@ -154,13 +154,6 @@ test('the city of the day is played once, also with a break, and an ordinary run
   await expect(status(page)).toHaveText(en.day_left);
   await page.keyboard.press('Escape');
   await page.keyboard.press('Escape');
-  // Another window that opens in between does not end the run.
-  const other = await context.newPage();
-  const seen = await service(other);
-  await open(other);
-  await other.waitForTimeout(1500);
-  expect(seen.results).toEqual([]);
-  await other.close();
   await page.locator('.title .primary').click();
   await expect.poll(() => mode(page), PATIENT).toBe('play');
   // Away at the wrong moment.

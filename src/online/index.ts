@@ -115,7 +115,8 @@ function page(o: Part, news: Word | null = null, job?: Job): void {
     turn++;
     running = job;
     status.textContent = say(job.during);
-    put(who());
+    // On the way in it is neither one nor the other.
+    put(job.during === 'signing_in' ? null : who());
     ways.replaceChildren();
     told = await job.done;
     running = undefined;

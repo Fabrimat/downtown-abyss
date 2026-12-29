@@ -247,10 +247,10 @@ export class Client {
    * that takes its place while the player thinks about it. Only forgotten here when it is gone there.
    */
   removal(): () => Promise<'gone' | Trouble> {
-    const { session } = this;
+    const { session, id } = this;
     return async () => {
       if (!session || this.session !== session) return 'over';
-      const a = await this.ask('POST', '/v1/me/delete', { confirm: 'delete' }, session);
+      const a = await this.ask('POST', '/v1/me/delete', { confirm: 'delete', ...(id && { id }) }, session);
       if (a.ok || a.why === 'over') this.forget(session);
       return a.ok ? 'gone' : a.why;
     };

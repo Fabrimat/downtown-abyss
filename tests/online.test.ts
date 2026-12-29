@@ -43,7 +43,7 @@ const SIGNED_IN = { session: 'secret-token', expiresAt: '2027-03-29T10:00:00.000
 const away = (): never => {
   throw new TypeError('no connection');
 };
-const signedIn = (kept: Map<string, string>): void => void kept.set(SESSION_KEY, JSON.stringify({ session: 'secret-token', since: '2026-12-29', test: true }));
+const signedIn = (kept: Map<string, string>): void => void kept.set(SESSION_KEY, JSON.stringify({ session: 'secret-token', since: '2026-12-29', test: true, id: 'p1' }));
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -114,7 +114,7 @@ describe('the session', () => {
     expect(asked.map((a) => [a.method, a.url, a.body])).toEqual([
       ['GET', `${BASE}/v1/me`, null],
       ['POST', `${BASE}/v1/auth/sign-out`, null],
-      ['POST', `${BASE}/v1/me/delete`, { confirm: 'delete' }],
+      ['POST', `${BASE}/v1/me/delete`, { confirm: 'delete', id: 'p1' }],
     ]);
     for (const { headers, url, init } of asked) {
       expect(headers['authorization']).toBe('Bearer secret-token');
