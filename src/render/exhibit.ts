@@ -43,6 +43,8 @@ const LENS = 26;
 const MARGIN = 1.06;
 /** A picture from the side shows this much more than the thing is large, and this part of it is below the ground. */
 export const SIDE = { room: 1.3, ground: 0.1 } as const;
+/** From the ground to the hair of somebody of ordinary size. */
+const CROWN = 1.76;
 /** At its full length the bar of a crossing would be the whole picture. */
 const BAR_LONG = 0.5;
 
@@ -166,7 +168,10 @@ export class Exhibits {
     group.position.set(-centre.x, -low, -centre.z);
     group.updateMatrixWorld(true);
     const { plain } = this;
-    const span = Math.max(w, h, d) * SIDE.room;
+    // Everybody is a little smaller or larger than their kind, and the arrow beside them ends at their hair.
+    const { figure } = stand;
+    const own = figure?.of instanceof Person ? (CROWN * figure.of.look.size) / h : 1;
+    const span = Math.max(w, h, d) * SIDE.room * own;
     Object.assign(plain, { left: -span / 2, right: span / 2, bottom: -span * SIDE.ground, top: span * (1 - SIDE.ground) });
     plain.position.set(0, 0, 500);
     plain.updateProjectionMatrix();

@@ -256,9 +256,9 @@ export function museumPage(h: Keeper, leave: () => void, open: Open): void {
         el('p', '', t(`piece.${p.key}`)),
         // Nobody is as long as their feet.
         el('p', 'sr-only', p.room === 'people' ? t('museum.tall', { high: metres(high) }) : t('museum.size', { long: metres(Math.max(w, d)), high: metres(high) })),
-        el('p', 'sr-only', t('museum.times', { n })),
+        el('p', 'sr-only said', t('museum.times', { n })),
         // Without a day there is no label to pin.
-        el('p', day ? 'sr-only' : 'data', first(day, city)),
+        el('p', day ? 'sr-only said' : 'data', first(day, city)),
       ];
     };
 

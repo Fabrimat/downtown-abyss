@@ -426,7 +426,7 @@
   top: 0.4rem;
   left: 0;
   display: grid;
-  width: 5.4rem;
+  width: 6rem;
   padding: 0.7rem 0.4rem 0.35rem;
   border: var(--line) solid var(--ink);
   border-radius: var(--corner);
@@ -440,6 +440,10 @@
 
 .find-label small {
   font-size: inherit;
+}
+
+.find-label b {
+  white-space: nowrap;
 }
 
 /* The pin. */
@@ -458,7 +462,7 @@
 .measured {
   display: grid;
   width: 100%;
-  grid-template-rows: auto calc(1.5rem * var(--grow));
+  grid-template-rows: auto calc(1rem + 1.05rem * var(--grow));
   grid-template-columns: calc(3.9rem * var(--grow)) minmax(0, 1fr);
 }
 
@@ -499,9 +503,9 @@
   height: 100%;
 }
 
-/* What everybody knows is only an outline: it is not what this is about. */
+/* What everybody knows has no colours: it is not what this is about. */
 .aside-view.known canvas {
-  filter: brightness(0) opacity(0.42);
+  filter: grayscale(1) contrast(0.45) brightness(0.8) opacity(0.7);
 }
 
 .metres {
@@ -509,16 +513,25 @@
   z-index: 1;
   display: grid;
   place-items: center;
-  height: calc(1.6rem * var(--grow));
-  padding: 0.25rem 0.35rem;
+  padding: 0.3rem 0.4rem;
   border: 3px solid var(--ink);
   border-radius: 0.5rem 0.35rem 0.6rem 0.4rem;
   background: var(--sheet);
 }
 
+.metres span {
+  display: flex;
+  align-items: baseline;
+  gap: 0.2rem;
+  line-height: 1;
+}
+
 .metres .lettering {
-  height: 100%;
-  max-width: 100%;
+  height: calc(1.05rem * var(--grow));
+}
+
+.metres b {
+  font-size: var(--text-m);
 }
 
 .metres.tall {
@@ -542,8 +555,14 @@
   visibility: hidden;
 }
 
+/* People have no length, so what shows another one stands in its place. */
+.measured + .other {
+  z-index: 1;
+  margin-top: calc(-1.4rem - 1.05rem * var(--grow));
+}
+
 .exhibit.large {
-  width: min(100%, 13rem);
+  width: min(100%, 11.5rem);
   border-radius: var(--corner);
   cursor: grab;
   /* Up and down still scrolls the page. */
@@ -714,6 +733,47 @@
   .stage {
     align-content: center;
   }
+
+  /* Stamp and label stand below the words, which scroll above them. */
+  .placard .telling {
+    margin-bottom: 7.5rem;
+  }
+
+  .find-label,
+  .eaten-stamp {
+    top: auto;
+    bottom: var(--gap-2);
+    left: calc(100% + var(--gap-4));
+  }
+
+  .eaten-stamp {
+    right: auto;
+    margin-left: 7rem;
+  }
+
+  /* There is no room for them with letters twice as large: the plain sentences say it. */
+  :root.huge-text .placard .telling {
+    margin-bottom: 0;
+  }
+
+  :root.huge-text :is(.find-label, .eaten-stamp) {
+    display: none;
+  }
+
+  :root.huge-text .telling .said {
+    position: static;
+    width: auto;
+    height: auto;
+    overflow: visible;
+    clip-path: none;
+    font-size: var(--text-s);
+  }
+}
+
+@media (orientation: landscape) and (max-height: 560px) {
+  .placard .exhibit.large {
+    width: 9rem;
+  }
 }
 
 /* Room for everything at once: the halls, the list and the sheet. The same numbers are in museum.ts. */
@@ -782,6 +842,27 @@
   .placard .exhibit.large {
     width: min(100%, 16rem);
   }
+
+  .placard .telling {
+    margin-bottom: 0;
+  }
+
+  .find-label,
+  .eaten-stamp {
+    top: 0;
+    bottom: auto;
+    left: 0;
+  }
+
+  .find-label {
+    top: 0.4rem;
+  }
+
+  .eaten-stamp {
+    right: 0;
+    left: auto;
+    margin-left: 0;
+  }
 }
 
 /* Text up to twice as large: the filter needs a row of its own. */
@@ -815,6 +896,16 @@
 
   :root.huge-text .placard .exhibit.large {
     width: 6.5rem;
+  }
+
+  /* A strip of its own below the drawing. */
+  :root.huge-text .find-label {
+    position: relative;
+    top: 0;
+    order: 1;
+    width: 100%;
+    margin-top: var(--gap-2);
+    transform: rotate(-0.6deg);
   }
 }
 

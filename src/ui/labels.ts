@@ -48,7 +48,11 @@ function arrow(x1: number, y1: number, x2: number, y2: number): string {
   ].join('');
 }
 
-const sign = (n: number): SVGSVGElement => lettering(metres(n).replace(/\s/g, ' '), { gap: 1.6 });
+/** The number in the letters of the game. They have no small ones, and M is not a metre. */
+function sign(n: number): HTMLElement {
+  const [, figure, unit] = /^([\d.,\s]*\d)\s*(.*)$/.exec(metres(n))!;
+  return el('span', '', lettering(figure!, { gap: 1.6 }), el('b', '', unit!));
+}
 
 /** The thing and what everybody knows on one ground, in the same scale. Nobody is as long as their feet, so people only have a height. */
 export function measured(h: Curator, p: Piece): HTMLElement {
