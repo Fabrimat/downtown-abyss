@@ -10,6 +10,8 @@ import { massFor } from './places';
 const DT = 1 / 30;
 /** Cities with a crossing near the start that will do. */
 const CITIES = [7, 11, 5];
+/** Where the hole stands, if not at the start: there the way out of the zone is full of those who wait beside the hole. */
+const PLACES: Record<number, { x: number; z: number }> = { 7: { x: 34, z: -132 } };
 
 class Zone {
   readonly game: Game;
@@ -21,7 +23,7 @@ class Zone {
     public attention = 4.5,
     readonly r = 3,
   ) {
-    this.game = new Game({ seed, mass: massFor(r), hooks: { ...NO_HOOKS, quiet: (e) => void this.said.push({ e, t: this.t }) } });
+    this.game = new Game({ seed, ...PLACES[seed], mass: massFor(r), hooks: { ...NO_HOOKS, quiet: (e) => void this.said.push({ e, t: this.t }) } });
     this.game.lens.follow(this.game.hole, 0, 390 / 844);
     this.game.range = this.game.lens.range;
     this.game.prepare();

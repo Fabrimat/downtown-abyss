@@ -192,7 +192,8 @@ export class Quiet {
     if (j.rail || n < 3 || n > GATES) return false;
     for (const { line } of j.arms) {
       if (!ROADS[line.kind] || line.kind === 'lane' || line.climb || railed(line) || line.a === line.b || line.length < SHORT || line.length > LONG) return false;
-      if (away(line.pts, h.x, h.z) < line.half + h.r + 2 || world.cutter.buses(line).length > 0) return false;
+      // The hole starts outside of it, also of the houses along these streets: a quieter meal is something to go for.
+      if (away(line.pts, h.x, h.z) < line.half + Math.max(BESIDE, h.r + 2) || world.cutter.buses(line).length > 0) return false;
       const end = world.cutter.junction(line.a === j.node ? line.b : line.a);
       // Somewhere to go for those who leave: at least two other streets begin where this one ends.
       if (end.rail || end.arms.length < 3) return false;

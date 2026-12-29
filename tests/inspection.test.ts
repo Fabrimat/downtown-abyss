@@ -10,6 +10,11 @@ import { massFor } from './places';
 
 const DT = 1 / 30;
 const CITIES = [7, 21, 11];
+/**
+ * An ordinary street close to the start. The hole stands still in here, and at the crossing where a run starts the
+ * few streets in the picture are full of those who wait: no room for a barrier until the hole goes on.
+ */
+const PLACES: Record<number, { x: number; z: number }> = { 7: { x: 34, z: -132 }, 21: { x: -57, z: -117 } };
 
 class Visit {
   readonly game: Game;
@@ -21,7 +26,7 @@ class Visit {
     readonly r = 3,
     public attention = 4.5,
   ) {
-    this.game = new Game({ seed, mass: massFor(r), hooks: { ...NO_HOOKS, inspection: (e, x, z, points) => void this.said.push({ e, t: this.t, x, z, points }) } });
+    this.game = new Game({ seed, ...PLACES[seed], mass: massFor(r), hooks: { ...NO_HOOKS, inspection: (e, x, z, points) => void this.said.push({ e, t: this.t, x, z, points }) } });
     this.game.lens.follow(this.game.hole, 0, 390 / 844);
     this.game.range = this.game.lens.range;
     this.game.prepare();
