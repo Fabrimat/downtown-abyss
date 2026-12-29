@@ -323,11 +323,12 @@ export class World {
     this.solids.remove(o);
     this.easing.delete(o);
     if (o.chunk) {
-      const it = o.chunk.data.items[o.index]!;
+      // Not everything that is there comes from the plan.
+      const it = o.chunk.data.items[o.index];
       this.forfeit(this.lend(o));
       if (SEATS.has(o.arch.key)) this.unseat(o.x, o.z);
       if (o.arch === ARCH.trammast) this.wires.lost(o.x, o.z);
-      else if (it.hung) this.wires.parted(it);
+      else if (it?.hung) this.wires.parted(it);
       return;
     }
     const s = this.strays.indexOf(o);
