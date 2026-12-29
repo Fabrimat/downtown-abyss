@@ -505,6 +505,13 @@ const PLACES = {
   hallroof: ['public', 'sport', 'rare'],
   hallcorner: ['public', 'sport', 'rare'],
   icemachine: ['public', 'sport', 'rare'],
+  gridball: ['public', 'sport', 'rare'],
+  basketball: ['public', 'sport', 'rare'],
+  tennisball: ['public', 'sport', 'rare'],
+  goalfork: ['public', 'sport', 'rare'],
+  hoop: ['public', 'sport', 'rare'],
+  tennisnet: ['public', 'sport', 'rare'],
+  umpirechair: ['public', 'sport', 'rare'],
 } as const satisfies Record<ArchKey, Place | null>;
 
 /** What is only another state of something else, and counts as that. A tram wire hangs, or lies there, and so may a rocket. */

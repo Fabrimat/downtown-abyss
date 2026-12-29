@@ -2646,6 +2646,13 @@ export const en = {
     hallroof: 'Rain on the ice is not in the rules.',
     hallcorner: 'Four of them held the hall together. Please count again.',
     icemachine: 'It made the ice smooth again. The hole was not in its manual.',
+    gridball: 'Egg-shaped, so nobody knew where it would go next. You did.',
+    basketball: 'Straight in, and without touching the rim.',
+    tennisball: 'Hard to say whether it was in. It is now.',
+    goalfork: 'Between the posts and over the bar. Or under it.',
+    hoop: 'Three metres up, so that not everybody gets in.',
+    tennisnet: 'It stopped many a ball. It was not made for this.',
+    umpirechair: 'The best view of the court, and of the end of it.',
     // More on the road
     mini: 'Fits into any gap. This was one of them.',
     estate: 'Room for a dog, a wardrobe and one more surprise.',

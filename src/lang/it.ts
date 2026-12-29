@@ -2610,6 +2610,13 @@ export const it: Words = {
     hallroof: 'La pioggia sul ghiaccio non è prevista dal regolamento.',
     hallcorner: 'In quattro tenevano insieme il palaghiaccio. Si prega di ricontare.',
     icemachine: 'Rendeva di nuovo liscio il ghiaccio. Di buche il manuale non parla.',
+    gridball: 'Ovale, e nessuno sapeva mai dove sarebbe rimbalzata. Tu sì.',
+    basketball: 'Dentro al primo tiro, senza toccare il ferro.',
+    tennisball: 'Dentro o fuori? Adesso non ci sono più dubbi.',
+    goalfork: 'Si passa tra i pali e sopra la traversa. Anche sotto, volendo.',
+    hoop: 'A tre metri da terra, perché non ci arrivi chiunque.',
+    tennisnet: 'Ha fermato tante palline. Per questo non era fatta.',
+    umpirechair: 'Il posto migliore per vedere il campo. E la sua fine.',
     // Ancora sulla strada
     mini: 'Si parcheggia ovunque. Anche qui.',
     estate: 'Il bagagliaio era pieno. Adesso siete pari.',
