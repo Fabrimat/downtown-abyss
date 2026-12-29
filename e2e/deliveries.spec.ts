@@ -63,7 +63,7 @@ for (const key of VEHICLES) {
       const errors: string[] = [];
       page.on('pageerror', (e) => errors.push(e.message));
       await page.goto(`./?debug&nosw&fixed&seed=8&mass=${MASS}`);
-      await page.getByText(t('title.hunger'), { exact: true }).click();
+      await page.getByText(t('mode.sated')).click();
       await page.getByRole('button', { name: t('title.start') }).click();
       // The script chooses nothing, so the level cards would stay in front of every picture.
       await page.addStyleTag({ content: '.screen, .hud { display: none !important }' });
