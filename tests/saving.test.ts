@@ -13,7 +13,8 @@ import { pack, replace, unpack } from '../src/transfer';
 import { massFor } from './places';
 
 const copy = (f: Frozen): Frozen => parseFrozen(JSON.parse(JSON.stringify(f)), WORLD)!;
-const items = (g: Game): Map<string, string> => new Map([...g.world.chunks.values()].map((c) => [`${c.cx} ${c.cz}`, c.objs.slice(0, c.data.items.length).map((o) => (o ? 1 : 0)).join('')]));
+/** What stands where, a digit for each thing of the plan. How many cars are parked depends on the hour at which their part of the city was loaded. */
+const items = (g: Game): Map<string, string> => new Map([...g.world.chunks.values()].map((c) => [`${c.cx} ${c.cz}`, c.data.items.map((it, i) => (it.busy ? '-' : c.objs[i] ? 1 : 0)).join('')]));
 
 /** A run that has been played for a while. */
 function played(seconds: number, r = 5): Game {
