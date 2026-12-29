@@ -77,7 +77,7 @@ export function terminus(l: Line, start: boolean): Terminus | null {
   if (n.lines.some((o) => o !== l && railed(o))) return null;
   const other = start ? l.b : l.a;
   // The switch behind the stop has to end before the curve at the other end of the street, with some straight track between them.
-  const spare = l.length - clearance(l, true) - clearance(l, false) - (SPARE + TRAM + 1 + SWITCH + EASE + 3);
+  const spare = l.length - clearance(l, true) - clearance(l, false) - (SPARE + TRAM + 1 + SWITCH + EASE + 2.5);
   const on = other.lines.some((o) => o !== l && railed(o));
   const buffers = clearance(l, start) + (on ? Math.min(WIDE_APRON, Math.max(APRON, spare)) : APRON);
   const near = buffers + SPARE + TRAM + 1;
