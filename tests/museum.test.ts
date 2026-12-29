@@ -220,6 +220,16 @@ describe('an older save', () => {
     expect(Object.values(m.kinds).every((k) => k.day === '' && !k.fresh)).toBe(true);
   });
 
+  test('a container ship that was eaten in pieces is one ship', () => {
+    const save = defaultSave();
+    const kinds = { shipstern: [2, DAY, 'X', 0], shipmid: [6, DAY, 'X', 0], shipbow: [1, DAY, 'Y', 0] };
+    const m = parseMuseum({ v: 1, opened: DAY, late: false, kinds }, save)!;
+    expect(m.kinds['containership']).toEqual({ n: 2, day: DAY, city: 'X', fresh: false });
+    // Only once, however often it is read.
+    swallow(m, 'containership', 'X');
+    expect(parseMuseum(JSON.parse(JSON.stringify(dump(m))), save)!.kinds['containership']!.n).toBe(3);
+  });
+
   test('an older version that was opened in between leaves the museum alone, and its permits still count', () => {
     const save = defaultSave();
     const shelf = box();

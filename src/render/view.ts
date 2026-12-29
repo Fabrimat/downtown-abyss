@@ -31,8 +31,9 @@ import {
 } from 'three';
 import { TAU, clamp, damp, lerp, smoothstep } from '../core/math';
 import { CABLE_BIG, LID_AIM, LID_REST, REEL, craftScale, type Lid } from '../sim/airlift';
-import type { ArchKey } from '../sim/archetypes';
+import { ARCH, type ArchKey } from '../sim/archetypes';
 import { FLIGHT, MARK_TIME, STAKES } from '../sim/field';
+import { LARGE } from '../sim/founder';
 import type { Game } from '../sim/game';
 import { porthole, type Port } from '../sim/lens';
 import { CH, WATER } from '../sim/terrain';
@@ -155,6 +156,15 @@ interface Puff {
   grow: number;
   gravity: number;
   spin: number;
+}
+
+/** The place on something that a mark stands above: its middle, or for a large ship the part of it that is closest. */
+function above(o: Obj, x: number, z: number): [number, number] {
+  if (o.whole || !LARGE.has(o.arch.key)) return [o.x, o.z];
+  const [sin, cos] = [2 * o.qw * o.qy, 1 - 2 * o.qy * o.qy];
+  const end = (o.arch.d * o.sz) / 2 - 8;
+  const by = clamp((x - o.x) * sin + (z - o.z) * cos, -end, end);
+  return [o.x + sin * by, o.z + cos * by];
 }
 
 export class View {
@@ -1840,9 +1850,17 @@ export class View {
       const consider = (o: Obj): void => {
         const ratio = o.need / (h.r * game.bite);
         if (ratio < 0.5 || ratio > 1.7) return;
-        const d = Math.hypot(o.x - h.x, o.z - h.z) - o.reach;
+        const [x, z] = above(o, h.x, h.z);
+        const d = Math.hypot(x - h.x, z - h.z) - Math.min(o.reach, (o.arch.w * o.sx) / 2 + 6);
         if (d > reach) return;
         const score = (ratio <= 1 ? 1.2 : 0.7) - d / reach;
+        // One mark for all that is left of something that broke.
+        const twin = o.whole ? this.marked.findIndex((q) => q.whole === o.whole) : -1;
+        if (twin >= 0) {
+          if (this.markScore[twin]! >= score) return;
+          this.markScore.splice(twin, 1);
+          this.marked.splice(twin, 1);
+        }
         let at = this.markScore.length;
         while (at > 0 && this.markScore[at - 1]! < score) at--;
         if (at >= MAX) return;
@@ -1858,7 +1876,7 @@ export class View {
       for (let i = cx - 1; i <= cx + 1; i++) {
         for (let j = cz - 1; j <= cz + 1; j++) {
           const c = game.world.chunkAt((i + 0.5) * CH, (j + 0.5) * CH);
-          if (c) for (const o of c.objs) if (o && !o.base) consider(o);
+          if (c) for (const o of c.objs) if (o && !o.base && o.arch !== ARCH.containership) consider(o);
         }
       }
       for (const c of game.traffic.cars) {
@@ -1870,6 +1888,7 @@ export class View {
       if (game.field.rover.obj) consider(game.field.rover.obj);
       for (const t of game.trains.list) if (t.active) for (const o of t.loads) consider(o);
       for (const o of game.world.strays) consider(o);
+      for (const o of game.world.liners) consider(o);
     }
     const a = this.markAttr.array as Float32Array;
     const s = this.markSort.array as Float32Array;
@@ -1878,9 +1897,10 @@ export class View {
     for (const o of this.marked) {
       if (o.state === State.Gone || o.state === State.Loose) continue;
       const bob = this.reducedMotion ? 0 : Math.sin(this.clock * 4 + n) * size * 0.25;
-      a[n * 4] = o.x - origin.x;
-      a[n * 4 + 1] = this.ground(o.x, o.z) + Math.min(o.y + o.arch.h * o.sy, h.r * 2 + 6) + size * 1.8 + bob;
-      a[n * 4 + 2] = o.z - origin.z;
+      const [x, z] = above(o, h.x, h.z);
+      a[n * 4] = x - origin.x;
+      a[n * 4 + 1] = this.ground(x, z) + Math.min(o.y + o.arch.h * o.sy, h.r * 2 + 6) + size * 1.8 + bob;
+      a[n * 4 + 2] = z - origin.z;
       a[n * 4 + 3] = size;
       s[n] = o.need <= h.r * game.bite ? 0 : 1;
       n++;

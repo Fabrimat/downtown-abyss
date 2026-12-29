@@ -162,6 +162,8 @@ export const DROPPED = 16;
 /** Seconds that somebody who got off a saddle has to leave the road, how many of them the step off it takes, and how wide it is in metres. */
 export const ALIT = 5;
 const OFF = 0.35;
+/** So many people at most jump off a large ship. */
+const JUMPERS = 14;
 const STEP_OFF = 0.65;
 /** Things smaller than this part of the hole cannot be seen, so they are not dropped either. */
 const SPECK = 0.0205;
@@ -768,6 +770,30 @@ export class People {
       w.obj.held = 0;
       this.scare(w, 3);
     }
+  }
+
+  /** A large ship breaks. Those aboard jump into the water along the side that is further from the hole, and swim. */
+  overboard(o: Obj, hole: { x: number; z: number }): void {
+    const [sin, cos] = [2 * o.qw * o.qy, 1 - 2 * o.qy * o.qy];
+    const beside = (hole.x - o.x) * cos - (hole.z - o.z) * sin;
+    const out = (beside > 0 ? -1 : 1) * ((o.arch.w * o.sx) / 2 + 1.4);
+    const most = Math.min(o.riders, JUMPERS);
+    for (let k = 0; k < most; k++) {
+      const by = ((k + 0.5) / most - 0.5) * o.arch.d * o.sz * 0.8;
+      // At a quay one of the two sides is land, and they go ashore there.
+      for (const side of [out, -out]) {
+        const [x, z] = [o.x + sin * by + cos * side, o.z + cos * by - sin * side];
+        const at = this.wet(x, z) ? [x, z] : this.place(x, z);
+        if (!at) continue;
+        const w = this.slot();
+        if (!w) return;
+        this.create(w, 'person', at[0]!, at[1]!);
+        w.obj.held = 0;
+        this.scare(w, 4);
+        break;
+      }
+    }
+    o.riders = 0;
   }
 
   /** Prisoners climb out around a hole of this radius and make the most of it. Returns how many. */

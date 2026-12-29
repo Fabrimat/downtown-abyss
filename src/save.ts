@@ -29,9 +29,9 @@ export const FILED = 40;
  * 41: every yard that vehicles stand in has a way in from the road. 43: goods trains, with a yard of
  * their own at a terminal. The car parks came out after all of these. 19: a stadium. 26: other sports
  * in it. 44: ways into the harbour from the road, with gates and barriers. 45: places for lorries on
- * the piers, in the terminals and in the yards.
+ * the piers, in the terminals and in the yards. 55: a container ship is one thing, not five.
  */
-export const WORLD = 45;
+export const WORLD = 55;
 
 export const TEXT_SIZES = [1, 1.25, 1.5, 2] as const;
 export type TextSize = (typeof TEXT_SIZES)[number];

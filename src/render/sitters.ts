@@ -24,9 +24,7 @@ const SOIL = 0x9c4f4a;
  */
 export const PAINT: Partial<Record<ArchKey, number>> = {
   // The terminal
-  shipbow: BLUE,
-  shipmid: BLUE,
-  shipstern: BLUE,
+  containership: BLUE,
   boxbay: RED,
   quaycrane: 0xe07f3a,
   yardcrane: BLUE,

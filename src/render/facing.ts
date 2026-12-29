@@ -30,7 +30,7 @@ export const SHOWN: Record<Side, readonly PieceKey[]> = {
     bike car sedan taxi mini estate suv sports cabrio classic pickup electric police motorhome
     straddle harvester
     gate buffers platform points railsignal trammast tramsign station terminus
-    container containers buoy post mole lighthouse beacon ferryhall harbourmaster bollard fishhall icehouse smokehouse fishhut netrack nets pots fishbox boatlift crane shipmid shipstern boxbay ferryflap
+    container containers buoy post mole lighthouse beacon ferryhall harbourmaster bollard fishhall icehouse smokehouse fishhut netrack nets pots fishbox boatlift crane boxbay ferryflap
     parasol towel deckchair beachhut lifeguard beachbar sandcastle volleynet surfboards beachball driftwood
     campfire backpack washline bigtent awning campbar coolbox gasbottle grill pitchsign powerpost reception washhouse
     trampoline swing hedge shed cabin house villa rowhouse slab stilthouse
@@ -53,7 +53,7 @@ export const SHOWN: Record<Side, readonly PieceKey[]> = {
     caravan campervan tourer minibus coach schoolbus bus ambulance
     van truck tractor trailer postvan icevan mover tipper tanker transporter refuse sweeper plough towtruck engine excavator stacker
     loco carriage gravy flatcar express expresscar railcar railcoach steamer oldcoach boxcar tankcar hopper shunter railcrane oldtram tramcab tramcar worktram tramwire
-    boat barge jetty rowboat pedalo sailboat tug trawler ferry freighter gantry shipbow quaycrane yardcrane carferry cradle pontoon yacht canoe
+    boat barge jetty rowboat pedalo sailboat tug trawler ferry freighter gantry containership quaycrane yardcrane carferry cradle pontoon yacht canoe
     church onionchurch sleigh tent
     towercrane coastercar swingship fuelhose
     javelin icemachine

@@ -17,6 +17,7 @@ import type { Site } from './plan/site';
 import { Land } from './plan/land';
 import type { Node } from './plan/net';
 import { Plan } from './plan/plan';
+import { TERMINAL } from './plan/macro';
 import { along } from './plan/shape';
 import { WALK } from './plan/streets';
 import { dress } from './seasonal';
@@ -188,6 +189,8 @@ export class World {
   readonly solids = new Solids();
   /** Objects without a home chunk: wrecks, lids, uncoupled carriages. */
   readonly strays: Obj[] = [];
+  /** Ships that are longer than a chunk and lie at a quay. Whoever only looks at the chunks close by would miss them. */
+  readonly liners: Obj[] = [];
   /** Those that lie inside something and are on their way out, and for how many more seconds they try. */
   private readonly easing = new Map<Obj, number>();
   private readonly pool: Obj[] = [];
@@ -325,6 +328,7 @@ export class World {
     this.solids.remove(o);
     this.easing.delete(o);
     if (o.chunk) {
+      this.depart(o);
       // Not everything that is there comes from the plan.
       const it = o.chunk.data.items[o.index];
       this.forfeit(this.lend(o));
@@ -418,6 +422,13 @@ export class World {
     return o;
   }
 
+  /** A ship is not at its quay any more. */
+  private depart(o: Obj): void {
+    if (o.arch !== ARCH.containership) return;
+    const k = this.liners.indexOf(o);
+    if (k >= 0) this.liners.splice(k, 1);
+  }
+
   /** Is there a piece of a platform left below this place? */
   ledge(x: number, z: number): boolean {
     return this.strays.some((q) => {
@@ -457,10 +468,27 @@ export class World {
     return this.lens.sees(x, z, -1, 0);
   }
 
+  private readonly over = new Map<number, number>();
+
+  /** How far something may reach beyond the chunk that its middle is in: a ship at a terminal does so by a good part of its length. */
+  private overhang(cx: number, cz: number): number {
+    const key = chunkKey(cx, cz);
+    let by = this.over.get(key);
+    if (by === undefined) {
+      const [x, z] = [(cx + 0.5) * CH, (cz + 0.5) * CH];
+      const q = this.plan.macro.quay(x, z);
+      by = q?.large && Math.hypot(x - q.x, z - q.z) < TERMINAL.quay + CH ? ARCH.containership.d / 2 : 0;
+      if (this.over.size > 6000) this.over.clear();
+      this.over.set(key, by);
+    }
+    return by;
+  }
+
   /** Can any part of a chunk be seen, or soon? Towers show long before the ground they stand on. */
   private inView(cx: number, cz: number, margin: number): boolean {
     const top = this.cutter.tallest(cx, cz, SKYLINE) + (this.land.level(cx, cz) ? 0 : RAISED);
-    return this.lens.seesBox(cx * CH, cz * CH, (cx + 1) * CH, (cz + 1) * CH, this.land.low(cx, cz), this.land.high(cx, cz) + top, this.lens.margin + margin);
+    const over = this.overhang(cx, cz);
+    return this.lens.seesBox(cx * CH, cz * CH, (cx + 1) * CH, (cz + 1) * CH, this.land.low(cx, cz), this.land.high(cx, cz) + top, this.lens.margin + margin + over);
   }
 
   /** Works on the plan and on the blocks further out for some milliseconds, so that streaming never has to wait. */
@@ -640,6 +668,7 @@ export class World {
     }
     o.chunk = chunk;
     o.index = i;
+    if (it.arch === ARCH.containership) this.liners.push(o);
     if (folk) {
       o.look = look;
       cast(o, this.cutter.areaAt(o.x, o.z) ?? 'suburbs', 0, it.folk?.role, true, this.weather.cold, it.folk?.act, this.steep(o.x, o.z));
@@ -702,6 +731,7 @@ export class World {
     for (const s of c.data.signals) this.lamps.delete(s.node.id * 8 + s.arm);
     for (const o of c.objs) {
       if (!o) continue;
+      this.depart(o);
       this.solids.remove(o);
       o.chunk = null;
       o.index = -1;

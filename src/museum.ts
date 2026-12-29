@@ -161,9 +161,7 @@ const PLACES = {
   freighter: ['port', 'sea', 'rare'],
   // The port
   gantry: ['port', 'port', 'rare'],
-  shipbow: ['port', 'port', 'rare'],
-  shipmid: ['port', 'port', 'rare'],
-  shipstern: ['port', 'port', 'rare'],
+  containership: ['port', 'port', 'rare'],
   boxbay: ['port', 'port', 'rare'],
   quaycrane: ['port', 'port', 'rare'],
   yardcrane: ['port', 'port', 'rare'],
@@ -625,6 +623,9 @@ export function parseMuseum(v: unknown, save: Save): Museum | null {
     if (typeof n !== 'number' || !(n >= 1)) continue;
     out.kinds[key] = { n: Math.min(Number.MAX_SAFE_INTEGER, Math.floor(n)), day: dayOf(day), city: typeof city === 'string' ? city.slice(0, 24) : '', fresh: fresh === 1 };
   }
+  // A container ship was three kinds once: its stern, its bow and what is between them.
+  const parts = ['shipstern', 'shipbow', 'shipmid'].flatMap((key) => out.kinds[key] ?? []);
+  if (parts.length > 0) out.kinds['containership'] ??= { ...parts[0]! };
   return catchUp(out, save);
 }
 

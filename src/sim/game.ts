@@ -67,6 +67,7 @@ import { Tender, type PlugEvent } from './tender';
 import { Trains, type Train } from './trains';
 import { UNSEEN, Witnesses, loud, watchers } from './watch';
 import { Trams } from './trams';
+import { Founder, LARGE } from './founder';
 import { COARSE, Whole, slicesOf } from './slices';
 import { WIRE } from './wires';
 import { DAWN_OFFSET, State, World, type Obj, type Stage } from './world';
@@ -301,6 +302,8 @@ export class Game {
   readonly world: World;
   readonly bodies: Bodies;
   readonly flotsam: Flotsam;
+  /** Large ships that the hole has bitten. */
+  readonly founder: Founder;
   readonly traffic: Traffic;
   readonly cycles: Cycles;
   readonly trains: Trains;
@@ -452,6 +455,7 @@ export class Game {
     this.bodies.onSplash = (x, z, r) => this.hooks.splash(x, z, r);
     this.bodies.onBubbles = (x, z, r) => this.hooks.bubbles(x, z, r);
     this.flotsam = new Flotsam(this.world, this.bodies);
+    this.founder = new Founder(this.world, { splash: (x, z, r) => this.hooks.splash(x, z, r), bubbles: (x, z, r) => this.hooks.bubbles(x, z, r) });
     this.traffic = new Traffic(this.world, rng);
     this.cycles = new Cycles(this.world, this.traffic, new Rng(hash(opts.seed, 94)));
     this.trains = new Trains(this.world, rng);
@@ -992,6 +996,7 @@ export class Game {
     this.gulpWait = Math.max(0, this.gulpWait - dt);
     this.bodies.gulp = this.gulpTime > 0 ? 1 : 0;
     this.bodies.step(dt, this.hole, this.reach, this.organs.gaps);
+    this.founder.update(dt);
     this.flotsam.update(dt, this.crews.air.tethered);
     this.world.ease(dt);
     this.world.wires.update(dt);
@@ -1130,7 +1135,11 @@ export class Game {
         }
       }
     }
-    const { strays } = this.world;
+    const { strays, liners } = this.world;
+    for (let k = liners.length - 1; k >= 0; k--) {
+      const o = liners[k]!;
+      if (canSwallow(o.need, h.r, bite) && this.under(o, rim)) this.take(o, 0, 0);
+    }
     for (let k = strays.length - 1; k >= 0; k--) {
       const o = strays[k];
       if (!o) continue;
@@ -1254,6 +1263,8 @@ export class Game {
 
   private take(o: Obj, vx: number, vz: number): boolean {
     if (this.split(o)) return true;
+    // A large ship never goes down in one piece for want of room: it waits a moment.
+    if (LARGE.has(o.arch.key) && !o.whole && this.bodies.count >= MAX_BODIES - 1) return false;
     if (this.fell(o, vx, vz)) return true;
     // Solver is full: small fry over the opening goes down without ceremony, the rest waits its turn.
     if (o.need > this.hole.r * 0.35 || Math.hypot(o.x - this.hole.x, o.z - this.hole.z) > this.hole.r * 0.9) return false;
@@ -1276,7 +1287,8 @@ export class Game {
 
   /** Something long falls apart where the opening is below it. The rest stays, and is taken when the hole gets there. */
   private split(o: Obj): boolean {
-    if (o.whole || o.state !== State.Still || o.need < this.hole.r * COARSE || this.bodies.count >= MAX_BODIES - 1) return false;
+    const ship = LARGE.has(o.arch.key);
+    if (o.whole || (o.state !== State.Still && !(ship && o.state === State.Driven)) || o.need < this.hole.r * COARSE || this.bodies.count >= MAX_BODIES - 1) return false;
     const { world, rim, hole } = this;
     if (o.arch === ARCH.tramwire) {
       const over = world.wires.tear(o, hole.x, hole.z, rim);
@@ -1297,7 +1309,9 @@ export class Game {
     });
     const falls = places.map((p) => this.under(p, rim));
     if (!falls.includes(true) || !falls.includes(false)) return false;
-    const { sx, sy, sz, tint, need, y } = o;
+    const { sx, sy, sz, tint, need, y, x: midX, z: midZ } = o;
+    const adrift = o.state === State.Driven;
+    if (ship) this.people.overboard(o, hole);
     const yaw = 2 * Math.atan2(o.qy, o.qw);
     const whole = new Whole();
     world.destroy(o);
@@ -1311,6 +1325,7 @@ export class Game {
       if (k > 0 && falls[k] !== falls[k - 1]) this.hooks.snap((q.x + pieces[k - 1]!.x) / 2, (q.arch.h * sy) / 2, (q.z + pieces[k - 1]!.z) / 2, 1);
       if (falls[k]) this.fell(q);
     });
+    if (ship) this.founder.begin(whole, pieces, midX, midZ, yaw, adrift);
     return true;
   }
 

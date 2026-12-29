@@ -306,18 +306,14 @@ function build(q: Quay, seed: number): Port {
     }
   };
 
-  /** A ship of 120 m in its sections, its middle at `a`, and three cranes between its bridge and its bow. */
+  /** A ship of 120 m, its middle at `a`, and three cranes between its bridge and its bow. */
   const liner = (a: number, coat: number, there: boolean): void => {
     const way = rng.chance(0.5) ? 1 : -1;
     const hull = rng.pick(HULLS);
     // Another height for each of them, or all would work at the same time: see `ownNumber` in season.ts.
     for (const o of [-27, 0, 27]) add('quaycrane', a + way * o + rng.range(-3, 3), OVER_SHIPS - ARCH.quaycrane.d / 2, 0, 1, coat, 1, { high: rng.range(0.97, 1) });
     if (!there) return;
-    (['shipstern', 'shipmid', 'shipmid', 'shipmid', 'shipbow'] as const).forEach((key, k) => {
-      // The middle ones look the same from both ends, but not their cargo.
-      const turn = k === 2 ? -way : way;
-      add(key, a + way * (k - 2) * ARCH.shipmid.d, 13, turn, 0, hull, 1, key === 'shipstern' ? { riders: 9 + rng.int(8) } : {});
-    });
+    add('containership', a, 13, way, 0, hull, 1, { riders: 9 + rng.int(8) });
   };
 
   /** Cranes for two large ships and a small one, of which at least one large ship is there, and behind the strip four blocks of containers with a lane for trucks along each. */
