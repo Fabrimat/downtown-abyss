@@ -172,9 +172,11 @@ function farmyard(l: Lot): boolean {
       l.pads.push({ layer: 0, pts: [ax, az, ex, ez, bx, bz, cx, cz], ...GRAVEL });
       l.hold(...at(side * TRACK, 1.3), fz, -fx, TRACK_WIDE / 2 + 0.5, 8.6);
     }
-    put('barn', side * 17, 5, rng.pick(BARNS), rng.range(0.9, 1.1));
-    put('silo', side * 26, 5, 0xd9dde0, 0.75);
-    if (rng.chance(0.5)) put('silo', side * 26, 10, 0xe8e2d2, 0.75);
+    // The largest barn just has room beside the track.
+    const out = track ? 1 : 0;
+    put('barn', side * (17 + out), 5, rng.pick(BARNS), rng.range(0.9, 1.1));
+    put('silo', side * (26 + out), 5, 0xd9dde0, 0.75);
+    if (rng.chance(0.5)) put('silo', side * (26 + out), 10, 0xe8e2d2, 0.75);
     const third = rng.next();
     if (third < 0.3) put('windmill', -side * 15, 6, rng.pick([0xf4efe2, 0xd9b48c, 0xb5654a]));
     else if (third < 0.62) for (let k = 0; k < 3; k++) put('greenhouse', -side * (11 + k * 7.6), 6, 0xffffff);
@@ -195,8 +197,8 @@ function farmyard(l: Lot): boolean {
       put('trough', side * 20, 16, 0x8d95a3);
     }
     for (let k = 0; k < 5; k++) put('bale', side * (9 + k * 1.8), 18 + (k % 2) * 1.7, rng.pick(STRAW));
-    for (let k = 0; k < 4; k++) put('churn', side * (5.6 + k * 0.6), 6.2, 0xcfd6da);
-    for (let k = 0; k < 3; k++) put(rng.pick(['crate', 'barrel', 'pallet'] as const), side * 5.8, 8 + k * 1.5, 0xc9964f, 0.9);
+    for (let k = 0; k < 4; k++) put('churn', side * (track ? 5.6 : 5.6 + k * 0.6), track ? 6.2 + k * 0.7 : 6.2, 0xcfd6da);
+    for (let k = 0; k < 3; k++) put(rng.pick(['crate', 'barrel', 'pallet'] as const), side * (track ? 5.2 : 5.8), track ? 9.7 + k * 1.4 : 8 + k * 1.5, 0xc9964f, 0.9);
     put('farmer', side * 5, 14, rng.pick(DRESS));
     put('farmer', -side * 4, 11, rng.pick(DRESS));
     for (const [a, b] of [[-side * 24, 14], [side * 32, 12], [0, 17]] as const) put('bigtree', a, b, rng.pick(GREENS), 0.75);
