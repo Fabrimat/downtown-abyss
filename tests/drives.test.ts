@@ -145,10 +145,17 @@ function plain(seed: number): { yard: Yard; kind: 'factory' | 'farm' }[] {
 test('nearly every factory and every farm has its way in, and nothing stands in it', () => {
   const wrong: string[] = [];
   const count = { factory: [0, 0], farm: [0, 0] };
+  /** Farms whose track leads past a house, and those of them with the large barn at its other side. */
+  let tracks = 0;
+  let barns = 0;
   for (const { yard: y, kind } of [1, 2, 3, 5, 7, 11].flatMap(plain)) {
     count[kind][0]!++;
     if (y.drives.length > 0) count[kind][1]!++;
     const still = y.items.filter((it) => it.arch.cat !== 'people' && it.arch.cat !== 'animals');
+    if (kind === 'farm' && y.drives.length > 0) {
+      tracks++;
+      if (still.some((it) => it.arch.key === 'barn' && it.sx > 0.85)) barns++;
+    }
     for (const d of y.drives) {
       const at = `${kind} of city ${y.seed}, block ${y.block.id}`;
       // The road knows about it, or nobody would paint it.
@@ -175,6 +182,8 @@ test('nearly every factory and every farm has its way in, and nothing stands in 
     expect(all).toBeGreaterThan(10);
     expect(open / all).toBeGreaterThan(0.85);
   }
+  // The track does not take the place of the barn.
+  expect(barns / tracks, `${barns} barns at ${tracks} tracks`).toBeGreaterThan(0.6);
 });
 
 test('every parked car gets out into the lane, forwards or backwards', () => {
