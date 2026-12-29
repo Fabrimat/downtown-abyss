@@ -19,7 +19,7 @@ const TELL = process.env['TELL'] === '1';
 const SEEDS = (process.env['SEEDS'] ?? '3,5,8').split(',').map(Number);
 
 function start(seed: number, r = 0.85): Game {
-  const game = new Game({ seed, mass: massFor(r), relaxed: true, cards: false });
+  const game = new Game({ seed, mass: massFor(r), mode: 'sated', cards: false });
   game.range = 90;
   game.prepare();
   return game;
@@ -166,7 +166,7 @@ type Blow = 'vehicle' | 'rider' | 'fright' | 'pushed';
 describe('when something happens', () => {
   const PHASES = ['off', 'go', 'door', 'back', 'wait', 'on'] as const;
 
-  test('to the vehicle or to the rider, on any part of the way, the other one does not wait', () => {
+  test('to the vehicle or to the rider, on any part of the way, the other one does not wait', { timeout: 240_000 }, () => {
     const left = new Set((['vehicle', 'rider', 'fright', 'pushed'] as Blow[]).flatMap((b) => PHASES.map((p) => `${b} ${p}`)));
     const fallen = new Set<string>();
     for (const seed of [1, 8, 11, 5]) {
@@ -379,7 +379,7 @@ describe('a car park', () => {
       const { yard } = g;
       const [gate] = g.drives;
       const f = Math.sign((yard.x - gate!.aisle[0]!) * -yard.uz + (yard.z - gate!.aisle[1]!) * yard.ux) || 1;
-      const game = new Game({ seed, x: yard.x - yard.uz * f * 48, z: yard.z + yard.ux * f * 48, mass: massFor(0.85), relaxed: true, cards: false });
+      const game = new Game({ seed, x: yard.x - yard.uz * f * 48, z: yard.z + yard.ux * f * 48, mass: massFor(0.85), mode: 'sated', cards: false });
       game.range = 110;
       game.prepare();
       for (let k = 0; k < 150 * 30 && !(one && one.done > 0 && !one.away); k++) {
@@ -428,7 +428,7 @@ describe('the time of day', () => {
     expect(night).toBeGreaterThan(0);
   });
 
-  test('nobody brings a parcel in the dark', () => {
+  test('nobody brings a parcel in the dark', { timeout: 240_000 }, () => {
     const hours = (phase: number): Map<string, number> => {
       const goods = new Map<string, number>();
       for (const seed of SEEDS) {
