@@ -7,9 +7,11 @@ import { Autoplayer } from '../src/sim/autoplayer';
 import { Game } from '../src/sim/game';
 import { GROWTH_BASE, GROWTH_POWER, START_RADIUS } from '../src/sim/rules';
 import { ARCH } from '../src/sim/archetypes';
+import type { Arm } from '../src/sim/plan/streets';
 import type { Line, Node } from '../src/sim/plan/net';
+import type { Car } from '../src/sim/traffic';
 import { State } from '../src/sim/world';
-import { driver, empty, linesAround, live } from './places';
+import { clear as emptied, driver, empty, linesAround, live } from './places';
 
 const DT = 1 / 30;
 const SECONDS = Number(process.env['SECONDS'] ?? 150);
@@ -24,10 +26,10 @@ describe.each(SEEDS)('city %i', (seed) => {
   test.each([
     ['watching', 0.85, false],
     ['hungry', 0.85, true],
-    ['relaxed', 3, true],
-    ['relaxed', 7, true],
+    ['sated', 3, true],
+    ['sated', 7, true],
   ] as const)('%s from %d m has no permanent jam', { timeout: 240_000 }, (mode, r, plays) => {
-    const game = new Game({ seed, mass: massFor(r), relaxed: mode !== 'hungry' });
+    const game = new Game({ seed, mass: massFor(r), mode: mode === 'hungry' ? 'hungry' : 'sated' });
     game.range = 80 + 8 * r;
     game.prepare();
     const auto = new Autoplayer(game);
@@ -53,11 +55,11 @@ describe.each(SEEDS)('city %i', (seed) => {
     for (let t = 0; t < SECONDS && !game.over; t += DT) {
       if (plays) auto.update(DT);
       // Keep it around the size this run is about.
-      if (mode === 'relaxed') game.mass = Math.min(game.mass, massFor(r * 1.4));
+      if (mode === 'sated') game.mass = Math.min(game.mass, massFor(r * 1.4));
       if (mode === 'watching') game.attention = 0;
       game.update(DT, plays ? auto.ix : 0, plays ? auto.iz : 0);
       if (game.choice) game.choose(game.choice[0]!);
-      for (const c of game.traffic.cars) stay(c, 'car', c.active && c.v < 0.05 && !c.hunter);
+      for (const c of game.traffic.cars) stay(c, 'car', c.active && c.v < 0.05 && !c.hunter && c.visit?.phase !== 'stay');
       for (const q of game.trains.list) {
         stay(q, 'train', q.active && Math.abs(q.v) < 0.05);
         for (const o of q.active ? q.cars : []) expect(o.state).toBe(State.Driven);
@@ -110,4 +112,94 @@ test('a car that turns round near a wide junction stays on its road', () => {
     if (turned) break;
   }
   expect(turned).toBe(true);
+});
+
+test('nobody meets a bus nose to nose in a road that is too short for the two', { timeout: 120_000 }, () => {
+  let tried = 0;
+  let turned = 0;
+  const roads = [7, 42, 3].flatMap((seed) => {
+    const game = empty({ seed });
+    return [...linesAround(game.world, 0, 0, 3)].filter((l) => l.kind === 'street' && l.length < 32).map((short) => ({ game, short }));
+  });
+  for (const { game, short } of roads) {
+    const { cutter } = game.world;
+    const into = (n: Node): Arm | undefined => cutter.junction(n).arms.find((a) => a.line !== short && a.line.kind === 'street' && a.line.length > 45);
+    /** Somebody who comes to one end of the short road and wants to turn into it. */
+    const comes = (key: 'car' | 'bus', a: Arm, dir: number, left: number): Car => {
+      const c = driver(game, key, a.line, a.start ? -1 : 1, a.line.length - a.clear - ARCH[key].d / 2 - left);
+      Object.assign(c, { next: short, nextDir: dir, nextLane: 0, way: 1 });
+      const t = game.traffic as unknown as { trace(c: Car): void; learn(c: Car): void };
+      t.trace(c);
+      if (key === 'bus') t.learn(c);
+      return c;
+    };
+    for (const dir of [1, -1]) {
+      const near = into(dir > 0 ? short.a : short.b);
+      const far = into(dir > 0 ? short.b : short.a);
+      if (!near || !far) continue;
+      const left = 4 + (tried % 4) * 4;
+      const bus = comes('bus', near, dir, 6);
+      if (bus.tight) {
+        tried++;
+        const car = comes('car', far, -dir, left);
+        let still = 0;
+        live(game, 60, () => {
+          still = bus.active && bus.turn >= 0 && bus.v < 0.05 ? still + DT : 0;
+          expect(still, `in the junction at ${bus.obj.x.toFixed(0)},${bus.obj.z.toFixed(0)}`).toBeLessThan(8);
+          // Not both on the way into it, from its two ends.
+          const coming = car.next === short && car.nextDir === -dir && car.turn >= 0;
+          expect(coming && bus.next === short && bus.nextDir === dir && bus.turn >= 0).toBe(false);
+          return bus.line === short && bus.turn < 0 && car.line !== short;
+        }, ['traffic']);
+        if (bus.line === short) turned++;
+      }
+      emptied(game);
+    }
+  }
+  expect(tried).toBeGreaterThan(3);
+  expect(turned).toBeGreaterThan(0);
+});
+
+// A bus that turned right against a cyclist at the line, and a coach that met a tanker which was past its line already.
+test.each([
+  [1, -4091, 1433],
+  [2, 2317, 2945],
+])('city %i: nobody waits for ever around a hole that stands still at %i,%i', { timeout: 240_000 }, (seed, x, z) => {
+  const game = new Game({ seed, x, z, mass: massFor(0.85), mode: 'sated' });
+  game.range = 150;
+  game.prepare();
+  const [hx, hz] = [game.hole.x, game.hole.z];
+  const still = new Map<Car, { since: number; x: number; z: number }>();
+  let longest = 0;
+  let who = '';
+  let stand = 0;
+  let all = 0;
+  for (let k = 1; k <= 30 * 240; k++) {
+    game.mass = massFor(0.85);
+    game.hunger = 90;
+    game.attention = 0;
+    [game.hole.x, game.hole.z] = [hx, hz];
+    game.hole.vx = game.hole.vz = 0;
+    game.update(DT, 0, 0);
+    if (game.choice) game.decline();
+    if (k % 30) continue;
+    const t = k / 30;
+    stand = all = 0;
+    for (const c of game.traffic.cars) {
+      if (!c.active) {
+        still.delete(c);
+        continue;
+      }
+      let was = still.get(c);
+      if (!was || Math.hypot(was.x - c.box.x, was.z - c.box.z) > 1) still.set(c, (was = { since: t, x: c.box.x, z: c.box.z }));
+      if (c.inside) continue;
+      all++;
+      if (t - was.since >= 60) stand++;
+      if (c.stuck <= longest) continue;
+      longest = c.stuck;
+      who = `${c.obj.arch.key} at ${c.box.x.toFixed(1)},${c.box.z.toFixed(1)} after ${t} s, ${c.turn >= 0 ? 'in the junction' : c.over ? 'past the line' : 'on the road'}`;
+    }
+  }
+  expect(longest, who).toBeLessThan(45);
+  expect(stand, `of ${all} stand for a minute`).toBeLessThan(all / 4);
 });

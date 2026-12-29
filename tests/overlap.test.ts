@@ -17,6 +17,8 @@ import { massFor } from './places';
 const DT = 1 / 30;
 const LONG = process.env['LONG'] === '1';
 const SEEDS = process.env['SEEDS']?.split(',').map(Number) ?? (LONG ? [3, 7, 11, 21, 42, 77, 5, 14] : [7, 11, 21]);
+/** With mutations the accidents of one city are anything from 70 to 800 an hour, so three of them say little. */
+const MORE = process.env['SEEDS'] ? [] : [3, 42, 77, 5, 14, 8];
 const SECONDS = Number(process.env['SECONDS'] ?? (LONG ? 600 : 100));
 const TELL = Number(process.env['TELL'] ?? 0);
 
@@ -27,7 +29,7 @@ const MUTANT: [string, number][] = [['cone', 2], ['pup', 2], ['trap', 2], ['trem
 
 /** A place well away from any road, not far from where a run would start. */
 function aside(seed: number): [number, number] {
-  const game = new Game({ seed, relaxed: true });
+  const game = new Game({ seed, mode: 'sated' });
   let best = 0;
   let at: [number, number] = [game.hole.x, game.hole.z];
   for (let i = -8; i <= 8; i++) {
@@ -49,7 +51,7 @@ function aside(seed: number): [number, number] {
 function play(run: Run, seed: number, seconds: number, out: Tally): void {
   const [x, z] = run === 'calm' ? aside(seed) : [undefined, undefined];
   const r = run === 'calm' ? 0.85 : run === 'sirens' ? 2.4 : 3;
-  const game = new Game({ seed, x, z, mass: massFor(r), relaxed: run !== 'sirens' });
+  const game = new Game({ seed, x, z, mass: massFor(r), mode: run !== 'sirens' ? 'sated' : 'hungry' });
   // Two shapes of the picture: what comes and goes does so just outside of it.
   const aspect = seed % 2 ? 390 / 844 : 844 / 390;
   const look = (dt: number): void => {
@@ -58,6 +60,8 @@ function play(run: Run, seed: number, seconds: number, out: Tally): void {
   };
   look(0);
   game.prepare();
+  // The last operation must not end the run before the time is up.
+  game.crews.air.plugging = false;
   if (run === 'mutant') game.wear(MUTANT);
   const auto = new Autoplayer(game);
   const watch = new Watch(game, out);
@@ -111,7 +115,7 @@ const RUNS = (process.env['RUNS']?.split(',') as Run[] | undefined) ?? (Object.k
 describe('vehicles do not drive through each other', () => {
   test.each(RUNS)('%s', { timeout: 3_600_000 }, (run) => {
     const out = tally();
-    for (const seed of SEEDS) {
+    for (const seed of run === 'mutant' ? [...new Set([...SEEDS, ...MORE])] : SEEDS) {
       const n = out.events.length;
       const m = out.accidents.length;
       const w = out.waits.length;

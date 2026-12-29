@@ -18,11 +18,11 @@ export const FEATS = [
   // The best so far
   'radius', 'level', 'day', 'score', 'chain', 'file', 'mutant', 'maxed', 'crops', 'lamps', 'night', 'skated',
   // Added up
-  'boats', 'dodged', 'saved', 'returned', 'cut', 'plugs', 'fires', 'snowmen', 'cranes', 'towels', 'catch',
+  'boats', 'dodged', 'saved', 'returned', 'cut', 'plugs', 'campers', 'fires', 'snowmen', 'cranes', 'towels', 'catch', 'dams', 'wheels', 'launches', 'malls',
   // Which ones, one bit for each
-  'seasons',
+  'seasons', 'kitchens',
   // Done once is done
-  'train', 'bus', 'ship', 'ferry', 'summit', 'sea', 'camp', 'far', 'twice', 'nogulp', 'hungry', 'lid', 'clean', 'meatless', 'fast', 'convoy', 'buffers', 'trio', 'witness', 'lighthouse', 'pure',
+  'train', 'bus', 'ship', 'ferry', 'summit', 'sea', 'camp', 'far', 'twice', 'nogulp', 'hungry', 'lid', 'clean', 'meatless', 'fast', 'convoy', 'buffers', 'trio', 'witness', 'lighthouse', 'pure', 'caught', 'toppled', 'thrust', 'bargain',
 ] as const;
 export type Feat = (typeof FEATS)[number];
 
@@ -71,6 +71,11 @@ type Entry = [steps: readonly number[], have: Feat | ((t: Tally) => number), uni
 
 const ONE = [1] as const;
 const HOUR = 3600;
+const bitsOf = (n: number): number => {
+  let k = 0;
+  for (let m = n; m > 0; m = Math.floor(m / 2)) k += m % 2;
+  return k;
+};
 const eaten = (c: Category) => (t: Tally): number => t.swallowed[c];
 
 const LIST = {
@@ -95,6 +100,7 @@ const LIST = {
     ferry: [ONE, 'ferry'],
     cranes: [[1, 10, 50], 'cranes'],
     catch: [[10, 100, 500], 'catch'],
+    menu: [[3, 8, 15], (t) => bitsOf(t.feats.n.kitchens)],
     trio: [ONE, 'trio'],
     civic: [[1, 25, 250], eaten('civic')],
   },
@@ -102,10 +108,19 @@ const LIST = {
     areas: [[5, 8, 11], (t) => t.feats.areas.length],
     summit: [ONE, 'summit'],
     sea: [ONE, 'sea'],
+    dam: [[1, 5], 'dams'],
+    wheels: [[1, 5], 'wheels'],
+    caught: [ONE, 'caught'],
+    launches: [[1, 5], 'launches'],
+    toppled: [ONE, 'toppled'],
+    thrust: [ONE, 'thrust'],
+    malls: [[1, 5], 'malls'],
+    bargain: [ONE, 'bargain'],
     lighthouse: [ONE, 'lighthouse'],
     towels: [[5, 50, 300], 'towels'],
     farm: [[100], 'crops'],
     camp: [ONE, 'camp'],
+    campers: [[3, 40, 250], 'campers'],
     far: [ONE, 'far'],
     seasons: [[2, 4], (t) => [0, 1, 2, 3].filter((k) => t.feats.n.seasons & (1 << k)).length],
     skate: [[100, 500], 'skated', 'metres'],
@@ -212,12 +227,12 @@ export function settle(save: Save, live: Live | null = null): Grant[] {
   return out;
 }
 
-/** Counts what older versions have left behind: best runs, with and without hunger. */
+/** Counts what older versions have left behind: best runs, in every mode. */
 export function catchUp(save: Save, dayOf: (time: number) => number): void {
   const { n } = save.feats;
   n.radius = Math.max(n.radius, save.totals.bestRadius);
   n.day = Math.max(n.day, save.totals.bestDay);
-  for (const r of [...save.records, ...save.relaxed]) {
+  for (const r of Object.values(save.modes).flatMap((m) => m.records)) {
     n.radius = Math.max(n.radius, r.radius);
     n.score = Math.max(n.score, r.score);
     n.day = Math.max(n.day, dayOf(r.time));

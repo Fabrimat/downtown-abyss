@@ -14,6 +14,7 @@ import type { Block, Line } from './net';
 import { broad, laneFor, motorLane } from './profile';
 import { along, offset, slice, type Pts } from './shape';
 import { TURN, WALK, clearance, junction, turning, type Arm, type Junction } from './streets';
+import { boxAt } from './waiting';
 
 /** Numbers of the looks, as the shader knows them. The first ones are roads. */
 export const LOOK = { none: 0, city: 1, setts: 2, suburb: 3, slabs: 4, country: 5, gravel: 6, walk: 7, cover: 8, drain: 9, patch: 10, drop: 11, duct: 12, sleeper: 13, bed: 14, mark: 15, boards: 16, pit: 17, weeds: 18, lid: 19, skirt: 20, ballast: 21, lane: 22 } as const;
@@ -267,8 +268,8 @@ const COVER = 0.46;
 /** Metres between two drains at a kerb. */
 const DRAINS = 24;
 
-/** Covers, drains, repaired places, ramps at the crossings, arrows and words on the lanes of a street. */
-export function detail(g: Painter, l: Line, areaOf: AreaOf): void {
+/** Covers, drains, repaired places, ramps at the crossings, arrows and words on the lanes of a street. `built` tells where something else lies along the kerb on that side of the road. */
+export function detail(g: Painter, l: Line, areaOf: AreaOf, built: (s: number, side: number) => boolean = () => false): void {
   const a = clearance(l, true);
   const b = l.length - clearance(l, false);
   if (b - a < 6) return;
@@ -296,9 +297,13 @@ export function detail(g: Painter, l: Line, areaOf: AreaOf): void {
     }
     if (make.look !== LOOK.country) {
       const n = Math.floor((b - a - 6) / DRAINS);
-      for (let k = 0; k <= n; k++) stamp(g, l, a + 3.4 + ((b - a - 6.8) * (k + 0.5)) / (n + 1), side * (l.half - 0.24), 0.32, 0.17, LAYER.stamp, SURFACE.asphalt, make.colour, look(LOOK.drain));
+      for (let k = 0; k <= n; k++) {
+        const s = a + 3.4 + ((b - a - 6.8) * (k + 0.5)) / (n + 1);
+        if (!built(s, side)) stamp(g, l, s, side * (l.half - 0.24), 0.32, 0.17, LAYER.stamp, SURFACE.asphalt, make.colour, look(LOOK.drain));
+      }
       // Lids of cables and water on the pavement.
-      if (die(0, side + 10) < 0.7) stamp(g, l, a + (b - a) * (0.15 + 0.7 * die(1, side + 10)), side * (l.half + 1.5), 0.42, 0.3, LAYER.drop, SURFACE.paving, WALKS[at(areaOf, side > 0 ? l.right : l.left)]?.[0] ?? CITY_WALK[0], look(LOOK.lid), 0.42);
+      const lid = a + (b - a) * (0.15 + 0.7 * die(1, side + 10));
+      if (die(0, side + 10) < 0.7 && !built(lid, side)) stamp(g, l, lid, side * (l.half + 1.5), 0.42, 0.3, LAYER.drop, SURFACE.paving, WALKS[at(areaOf, side > 0 ? l.right : l.left)]?.[0] ?? CITY_WALK[0], look(LOOK.lid), 0.42);
     }
     if (make.patches > 0) {
       const n = Math.round((b - a) / make.patches);
@@ -417,7 +422,9 @@ export function signs(g: Painter, l: Line, colour: number, kept: (s: number, sid
     const inner = laneFor(l, 'car');
     if (!inner) continue;
     const two = l.lanes > 1 && l.profile !== 'tram';
-    for (const d of open > 44 ? [6, 21] : [6]) {
+    // Behind the box in which cyclists wait.
+    const back = boxAt(l, start);
+    for (const d of open > 44 ? [6 + back, 21 + back] : [6 + back]) {
       const s = start ? a + d : l.length - a - d;
       if (kept(s, dir)) continue;
       if (!two) arrow(onLane(g, l, s, dir * (l.profile ? inner.at : l.half / 2), dir, colour), way);

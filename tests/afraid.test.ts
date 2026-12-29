@@ -61,7 +61,7 @@ test.each(SEEDS)('city %i: nobody stays where they are', { timeout: 240_000 }, (
     for (const r of EACH > 1 ? SIZES : [SIZES[k % SIZES.length]!]) {
       const gap = r + 3.2;
       const a = Math.abs(c.x * 7 + c.z * 13) % 6.28;
-      const game = new Game({ seed, x: c.x + Math.cos(a) * gap, z: c.z + Math.sin(a) * gap, mass: massFor(r), relaxed: true });
+      const game = new Game({ seed, x: c.x + Math.cos(a) * gap, z: c.z + Math.sin(a) * gap, mass: massFor(r), mode: 'sated' });
       game.range = 60;
       game.prepare();
       const o = game.world.chunkAt(c.x, c.z)?.objs.find((q) => q && (q.arch.cat === 'people' || q.arch.cat === 'animals') && Math.hypot(q.x - c.x, q.z - c.z) < 0.6);
@@ -79,7 +79,9 @@ test.each(SEEDS)('city %i: nobody stays where they are', { timeout: 240_000 }, (
         jumps ||= o.y > 0.03;
         most = Math.max(most, Math.hypot(o.x - game.hole.x, o.z - game.hole.z));
       }
-      if (o.state === State.Gone || most > from + 1.5 || (o.arch.cat === 'animals' && (ran > 1.6 || jumps))) continue;
+      // Between containers and walls they run along them, and get away from it more slowly.
+      const away = ran > 6 ? 1 : 1.5;
+      if (o.state === State.Gone || most > from + away || (o.arch.cat === 'animals' && (ran > 1.6 || jumps))) continue;
       // Hit by a car while running across the road.
       if (ran > 3 && (ACTS[o.act] === 'Flat' || ACTS[o.act] === 'Fly')) continue;
       still.push(`${c.kind}, r ${r}, at ${c.x.toFixed(0)},${c.z.toFixed(0)}: ${from.toFixed(1)} to ${most.toFixed(1)}, ran ${ran.toFixed(1)}, state ${o.state}, act ${ACTS[o.act]}`);

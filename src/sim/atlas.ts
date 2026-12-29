@@ -3,6 +3,7 @@
  * from the same plan as the streets themselves and without building a chunk.
  */
 import { ARCH, type ArchKey } from './archetypes';
+import type { Kitchen } from './eateries';
 import { Cutter } from './plan/chunk';
 import { routeOf } from './plan/buses';
 import type { Area, Face } from './plan/face';
@@ -39,6 +40,8 @@ export interface Sheet {
   contours: number[];
   names: Name[];
   stations: [x: number, z: number][];
+  /** Restaurants of the food quarters. */
+  signs: { x: number; z: number; kitchen: Kitchen; name: number }[];
   /** The bus line of the face, one way after the other, and where its stops are: x and z in turn. */
   bus: { tint: number; ways: Pts[]; stops: number[] } | null;
 }
@@ -81,8 +84,8 @@ export class Survey {
   private readonly done = new Map<Face, Sheet>();
   private job: { face: Face; run: Generator<undefined, Sheet> } | null = null;
 
-  constructor(readonly seed: number) {
-    this.plan = new Plan(seed);
+  constructor(readonly seed: number, christmas = false) {
+    this.plan = new Plan(seed, christmas);
     this.land = new Land(this.plan);
     this.cutter = new Cutter(this.plan, this.land);
   }
@@ -150,7 +153,7 @@ export class Survey {
   }
 
   private *draw(f: Face): Generator<undefined, Sheet> {
-    const out: Sheet = { bounds: f.bounds, areas: [], lines: [], contours: [], names: [], stations: [], bus: null };
+    const out: Sheet = { bounds: f.bounds, areas: [], lines: [], contours: [], names: [], stations: [], signs: [], bus: null };
     const sum = new Map<Area, { size: number; x: number; z: number }>();
     let high: [number, number, number, number] | null = null;
     for (const b of f.net.blocks) {
@@ -194,6 +197,11 @@ export class Survey {
       const waits = l.layout?.decks.filter((d) => d.waits) ?? [];
       const [x, z] = along(l.pts, waits.length > 0 ? waits.reduce((s, d) => s + d.s, 0) / waits.length : at);
       out.stations.push([x, z]);
+    }
+    for (const b of f.net.blocks) {
+      if (f.area.get(b.id) !== 'food') continue;
+      yield;
+      out.signs.push(...this.cutter.signs(b, 'food'));
     }
     const route = routeOf(this.plan, f);
     if (route) {
@@ -252,14 +260,34 @@ export class Survey {
 
 /** What there is to eat in each district. */
 const DISHES = {
+  camping: ['powerpost', 'deckchair', 'awning', 'tent', 'motorhome', 'washhouse'],
+  power: ['barrel', 'transformer', 'solarpanel', 'powerpylon','windturbine', 'coolingtower', 'turbinehall'],
+  landfill: ['bag', 'barrel', 'pallet', 'compactor', 'refuse', 'trashheap'],
+  site: ['bricks', 'pallet', 'sandpile', 'excavator', 'scaffold', 'towercrane', 'shellhouse'],
+  hospital: ['person', 'bench', 'tree', 'ambulance', 'hospital'],
+  precinct: ['person', 'bench', 'police', 'policestation'],
+  firestation: ['barrel', 'grill', 'engine', 'firehouse'],
+  prison: ['person', 'bench', 'goal', 'watchpost', 'prisonwall', 'cellblock'],
+  school: ['person', 'bench', 'swing', 'playtower', 'schoolbus', 'school'],
+  sports: ['person', 'floodlight', 'goal', 'scoreboard', 'grandstand'],
+  cemetery: ['bloom', 'grave', 'hedge', 'poplar', 'bigtree', 'crypt'],
+  airfield: ['gasbottle', 'windsock', 'lightplane', 'controltower', 'fuelroof', 'hangar'],
+  walled: ['barrel', 'person', 'pretzelcart', 'bigtree', 'townwall', 'timberhouse', 'belfry'],
+  alpine: ['person', 'woodpile', 'cow', 'pine', 'chalet', 'onionchurch'],
+  yule: ['person', 'candycane', 'snowman', 'nutcracker', 'giftpile', 'pine', 'gingerhouse'],
+  dam: ['spyglass', 'person', 'transformer', 'buttress', 'winchhouse', 'powerhouse', 'damwall'],
+  funfair: ['person', 'balloonstand', 'fairstall', 'droptower', 'swingship', 'carousel', 'ferriswheel', 'coaster'],
+  launch: ['launchbutton', 'person', 'launchboard', 'radardish', 'fueltank', 'launchtower', 'rocket', 'assemblyhall'],
+  mall: ['trolley', 'person', 'clothesrack', 'saleboard', 'car', 'glassroof', 'toyshop', 'mallgate'],
   suburbs: ['bin', 'person', 'tree', 'shed', 'car', 'house', 'villa'],
-  oldtown: ['person', 'table', 'stall', 'car', 'cornershop', 'rowhouse', 'church'],
+  oldtown: ['person', 'table', 'marketstall', 'car', 'cornershop', 'rowhouse', 'church'],
   park: ['person', 'bench', 'tree', 'swing', 'bigtree', 'fountain', 'gazebo'],
   downtown: ['worker', 'planter', 'taxi', 'foodtruck', 'office', 'tower', 'spire'],
   harbour: ['barrel', 'pallet', 'boat', 'container', 'gantry', 'barge', 'warehouse'],
   beach: ['bin', 'person', 'bush', 'volleynet', 'beachhut', 'lifeguard', 'beachbar'],
   fishing: ['fishbox', 'pots', 'person', 'netrack', 'cradle', 'smokehouse', 'fishhut', 'stilthouse'],
   mountain: ['bloom', 'hiker', 'log', 'rock', 'pine', 'crag'],
+  food: ['menuboard', 'table', 'beertable', 'gelateria', 'pizzeria', 'trattoria'],
   village: ['bin', 'person', 'bush', 'tree', 'cottage', 'villageshop', 'church'],
   fields: ['bush', 'hedge', 'tree', 'poplar', 'farmhouse'],
   meadow: ['bloom', 'bush', 'rock', 'tree', 'bigtree'],

@@ -8,10 +8,12 @@
 import { Color } from 'three';
 import { clamp } from '../core/math';
 import type { Tile } from '../sim/plan/chunk';
-import { SLUSH_LAYER } from '../sim/plan/ground';
+import { SLUSH_LAYER, SNOWED, THAW } from '../sim/plan/ground';
 import { NODE, NODES, type Terrain } from '../sim/terrain';
 
-/** Its kind comes after those of `SURFACE`. */
+/** Right above the block, below all that is laid out on it. */
+const THAW_LAYER = 1;
+/** The kind of slush comes after those of `SURFACE`. */
 export const SLUSH = 9;
 /** Steps of the coordinates along and across a piece with a frame, for each metre. */
 export const GRAIN = 100;
@@ -94,16 +96,20 @@ class Drape {
       q += 5 + n * 2;
     }
     this.frame = -1;
-    this.paint(SLUSH_LAYER, SLUSH, 0xffffff);
-    this.dry = true;
     for (let q = 0; q < drifts.length; ) {
-      const n = drifts[q]!;
+      const thaw = drifts[q]! > THAW;
+      const more = thaw ? THAW : drifts[q]! > SNOWED ? SNOWED : 0;
+      const n = drifts[q]! - more;
+      this.paint(thaw ? THAW_LAYER : SLUSH_LAYER, SLUSH + more, 0xffffff);
+      // Grass goes down into the water like the block that it lies on.
+      this.dry = !thaw;
       this.ta = drifts[q + 1]!;
       this.tb = drifts[q + 2]!;
       this.tc = drifts[q + 3]!;
       this.piece(drifts, q + 4, n);
       q += 4 + n * 2;
     }
+    this.dry = true;
     this.ta = this.tb = 0;
     this.tc = 1;
     for (let q = 0; q < walls.length; q += 6) this.wall(walls[q]!, walls[q + 1]!, walls[q + 2]!, walls[q + 3]!, walls[q + 4]!, walls[q + 5]!);

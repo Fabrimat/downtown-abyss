@@ -50,9 +50,12 @@ interface Job {
   /** Seconds on the road, and at the scene. */
   t: number;
   at: number;
-  /** Shortest distance so far, and seconds without getting any further. */
+  /** Shortest distance so far, seconds that it stands, and seconds that it does not get away from a place. */
   best: number;
   held: number;
+  around: number;
+  x: number;
+  z: number;
 }
 
 export interface ServiceHooks {
@@ -62,14 +65,18 @@ export interface ServiceHooks {
   doused(f: Fire, by: Service | 'hole' | 'none'): void;
 }
 
-const LOOKS: Readonly<Record<Service, { readonly key: ArchKey; readonly tint: number; readonly riders: number }>> = {
+export const LOOKS: Readonly<Record<Service, { readonly key: ArchKey; readonly tint: number; readonly riders: number }>> = {
   ambulance: { key: 'ambulance', tint: 0xf4d35e, riders: 2 },
   police: { key: 'police', tint: 0x2f6fb5, riders: 2 },
   engine: { key: 'engine', tint: 0xd63a2f, riders: 4 },
 };
 
+const ALL: readonly Service[] = ['ambulance', 'police', 'engine'];
+
 /** Seconds that somebody looks for a free vehicle, and that a vehicle tries to get through. */
 const RINGING = 8;
+/** Seconds that they look for one on the right side of the hole. After that any will do. */
+const CHOOSY = 2.5;
 const TRYING = 45;
 /** Seconds of work at an accident and at a fire, and seconds that a patrol stays on the case. */
 const CARE = 6;
@@ -79,6 +86,11 @@ const PATROL = 40;
 const PASS = 8;
 /** Metres that the water reaches if need be, and that a crew walks. */
 const FAR = 48;
+/** Metres that somebody has to get away from a place to be on the way again. */
+const STRIDE = 6;
+/** Seconds around the same place until anybody sees that there is no way on, and how much longer a hose gets then. */
+const STUCK = 8;
+const HOSE = 12;
 /** Seconds until the next patrol, and between two fires. */
 const SHIFT = 24;
 const SPARKS = 22;
@@ -87,7 +99,7 @@ const BURNING = 60;
 /** Sirens at the same time. */
 const MOST = 4;
 /** What always catches fire, and how likely other buildings of some size do. */
-const TINDER: ReadonlySet<ArchKey> = new Set<ArchKey>(['tank', 'factory', 'chimney', 'warehouse', 'barn', 'windmill']);
+const TINDER: ReadonlySet<ArchKey> = new Set<ArchKey>(['tank', 'factory', 'chimney', 'warehouse', 'barn', 'windmill', 'turbinehall', 'fuelroof']);
 const LUCK = 0.4;
 /** Smaller buildings only leave dust. */
 const LARGE = 3;
@@ -107,6 +119,8 @@ export class Services {
   private fallen: Obj | null = null;
   private readonly rng: Rng;
   private shift = 6;
+  /** Seconds without them. */
+  private readonly away: Record<Service, number> = { ambulance: 0, police: 0, engine: 0 };
   private sparks = 0;
 
   constructor(
@@ -120,12 +134,27 @@ export class Services {
 
   /** Is a patrol looking at the hole right now? */
   get watched(): boolean {
-    return this.jobs.some((j) => j.what === 'police' && j.duty.there);
+    return this.lookingOn().length > 0;
+  }
+
+  /** The patrols that look at the hole right now. */
+  lookingOn(): Obj[] {
+    return this.jobs.filter((j) => j.what === 'police' && j.duty.there).map((j) => j.obj);
   }
 
   /** Is this the patrol that was looking? */
   witness(o: Obj): boolean {
     return this.fallen === o || this.jobs.some((j) => j.what === 'police' && j.duty.there && j.obj === o);
+  }
+
+  /** Their building is gone. Those who are out already finish what they are doing. */
+  dismiss(what: Service, seconds: number): void {
+    this.away[what] = seconds;
+  }
+
+  /** Something happened that cannot wait for the next shift. */
+  alert(): void {
+    this.shift = 0;
   }
 
   /** A building went down. Some of them do not take it well. */
@@ -146,6 +175,7 @@ export class Services {
 
   update(dt: number, env: TrafficEnv, attention: number, quiet: boolean): void {
     this.sparks = Math.max(0, this.sparks - dt);
+    for (const k of ALL) this.away[k] = Math.max(0, this.away[k] - dt);
     this.accidents();
     this.police(dt, env, attention, quiet);
     for (const f of this.fires) if (f.active) this.burn(f, dt, env);
@@ -178,7 +208,7 @@ export class Services {
 
   private police(dt: number, env: TrafficEnv, attention: number, quiet: boolean): void {
     this.shift -= dt;
-    if (this.shift > 0 || quiet || env.r < 1.4 || attention < WORRIED) return;
+    if (this.shift > 0 || this.away.police > 0 || quiet || env.r < 1.4 || attention < WORRIED) return;
     const out = this.jobs.filter((j) => j.what === 'police').length + this.calls.filter((c) => c.what === 'police').length;
     // Not every step.
     this.shift = 1;
@@ -219,16 +249,16 @@ export class Services {
     for (let k = this.calls.length - 1; k >= 0; k--) {
       const c = this.calls[k]!;
       c.t += dt;
-      if (c.t > RINGING || (c.fire && !c.fire.active)) {
+      if (c.t > RINGING || this.away[c.what] > 0 || (c.fire && !c.fire.active)) {
         this.calls.splice(k, 1);
         continue;
       }
       if (this.jobs.length >= MOST) continue;
       const duty: Duty = { x: c.x, z: c.z, near: c.near, there: false };
-      const car = this.traffic.spawn(env, 0.7, false, 1, { ...LOOKS[c.what], duty });
+      const car = this.traffic.spawn(env, 0.7, false, 1, { ...LOOKS[c.what], duty, choosy: c.t < CHOOSY });
       if (!car) continue;
       car.top = 13;
-      this.jobs.push({ car, obj: car.obj, duty, what: c.what, fire: c.fire, t: 0, at: 0, best: Infinity, held: 0 });
+      this.jobs.push({ car, obj: car.obj, duty, what: c.what, fire: c.fire, t: 0, at: 0, best: Infinity, held: 0, around: 0, x: car.obj.x, z: car.obj.z });
       this.calls.splice(k, 1);
       if (c.what === 'ambulance') {
         // Nobody drives away from an accident while help is on its way.
@@ -259,12 +289,18 @@ export class Services {
       // Close enough, or as close as the roads go. Never in the middle of a junction.
       const passed = !patrol && j.best < 38 && d > j.best + 3;
       j.held = car.v < 0.3 ? j.held + dt : 0;
+      // Backing up in front of somebody and coming again is no way forward either.
+      if (Math.hypot(obj.x - j.x, obj.z - j.z) > STRIDE) {
+        j.x = obj.x;
+        j.z = obj.z;
+        j.around = 0;
+      } else j.around += dt;
       // From the other side of a junction that is blocked by what they came for, they walk.
       const walk = !patrol && j.held > 1.5 && d < duty.near + 15;
       // With the hole on the only road there, a fire engine aims high from where it stands, even in a junction, and a
       // stretcher is carried the rest of the way.
       // A patrol that gets no nearer looks on from there. The longer it has stood in a queue, the further away.
-      const far = j.held > 4 && d < (patrol ? env.r + WATCH + 4 + Math.min(j.held, 24) : FAR);
+      const far = (j.held > 4 || j.around > (j.fire ? 4 : STUCK)) && d < (patrol ? env.r + WATCH + 4 + Math.min(Math.max(j.held, j.around), 24) : j.fire && j.around > STUCK ? FAR + HOSE : FAR);
       if (far || (car.turn < 0 && (d < duty.near + 1.5 || passed || walk))) {
         duty.there = true;
         j.at = 0;

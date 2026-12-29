@@ -16,7 +16,7 @@ export interface Inside {
   services: { shift: number };
   field: { outside: number; rest: number };
   tender: { afloat: number; rest: number };
-  traffic: { place(c: Car): void };
+  traffic: { knock(c: Car, by: number): void };
 }
 export function inside(g: Game): Inside {
   return { game: g, crews: g.crews, services: g.services, field: g.field, tender: g.tender, traffic: g.traffic } as unknown as Inside;
@@ -52,7 +52,7 @@ export const THREATS = {
 } as const;
 export type Threat = keyof typeof THREATS;
 
-export const EVENTS = { rush: 'Rush hour', party: 'Street party', gravy: 'Gravy train' } as const;
+export const EVENTS = { rush: 'Rush hour', party: 'Street party', gravy: 'Gravy train', dam: 'Dam gives way', wheel: 'Big wheel comes loose', launch: 'Countdown', mall: 'Shopping centre gives way' } as const;
 export type Event = keyof typeof EVENTS;
 
 export class Actions {
@@ -151,6 +151,10 @@ export class Actions {
       g.hooks.cityEvent('rush');
       return true;
     }
+    if (e === 'dam') return g.reservoir.breach();
+    if (e === 'wheel') return g.funfair.release();
+    if (e === 'launch') return g.launch.press();
+    if (e === 'mall') return g.shopping.collapse();
     return e === 'party' ? inside(g).game.party() : inside(g).game.gravy();
   }
 
@@ -209,9 +213,8 @@ export class Actions {
     for (const [k, q] of [c, other].entries()) {
       if (!q || far(q, c.obj.x, c.obj.z) > 12) continue;
       q.crash = 10 + k * 3;
-      q.jolt = k === 0 ? 0.3 : -0.25;
       q.v = 0;
-      inside(g).traffic.place(q);
+      inside(g).traffic.knock(q, k === 0 ? 0.3 : -0.25);
     }
     g.traffic.onCrash(c.obj.x, c.obj.z, 8);
     g.people.gape(c.obj.x, c.obj.z);
@@ -230,7 +233,9 @@ export class Actions {
   hour(h: Hour): void {
     mark('hour');
     const g = this.game;
-    g.time += (((HOURS[h] - g.dayPhase) % 1) + 1) % 1 * DAY_LENGTH;
+    const on = (((HOURS[h] - g.dayPhase) % 1) + 1) % 1 * DAY_LENGTH;
+    g.time += on;
+    g.known += on;
   }
 
   season(s: Season): void {

@@ -1,14 +1,12 @@
-/** Harbours, fishing villages and beaches of many cities: complete, by the water, and with a ferry that comes and goes. */
+/** Harbours, fishing villages and beaches of many cities: complete, and by the water. Their ferry is in carferries.test.ts. */
 import { describe, expect, test } from 'vitest';
 import type { ArchKey } from '../src/sim/archetypes';
-import { Game, NO_HOOKS } from '../src/sim/game';
 import type { Item } from '../src/sim/plan/fill';
 import type { Quay } from '../src/sim/plan/macro';
 import { away } from '../src/sim/plan/shape';
 import { dress } from '../src/sim/seasonal';
-import { CH, WATER } from '../src/sim/terrain';
+import { CH } from '../src/sim/terrain';
 import { World } from '../src/sim/world';
-import { massFor } from './places';
 
 const SEEDS = (process.env['SEEDS'] ?? '1,2,3,4,5,6,7,8,9,10,11,12').split(',').map(Number);
 
@@ -143,82 +141,4 @@ test('a beach has the same places in every season', () => {
     }
   }
   expect(places).toBeGreaterThan(200);
-});
-
-describe('the ferry', () => {
-  const STEP = 1 / 30;
-  const open = (seed: number, out: number, r = 4): Game => {
-    const world = new World(seed);
-    const { berth } = world.cutter.ports.get(quayOf(world));
-    const game = new Game({ seed, x: berth.x + berth.dx * out + berth.dz * 25, z: berth.z + berth.dz * out - berth.dx * 25, mass: massFor(r), relaxed: true, hooks: NO_HOOKS });
-    game.lens.follow(game.hole, 0, 390 / 844);
-    game.range = game.lens.range;
-    game.prepare();
-    return game;
-  };
-  const find = (game: Game) => game.boats.list.find((b) => b.active && b.kind.habit === 'call');
-
-  test.each([1, 2, 5])('lies at its berth, sails, and another one comes in: city %i', { timeout: 120_000 }, (seed) => {
-    const game = open(seed, 20);
-    const { berth } = game.world.cutter.ports.get(game.world.plan.macro.quay(game.hole.x, game.hole.z)!);
-    const env = { x: game.hole.x, z: game.hole.z, r: 0.1, range: game.range };
-    const far = (): number | null => {
-      const b = find(game);
-      return b ? Math.hypot(b.obj.x - berth.x, b.obj.z - berth.z) : null;
-    };
-    expect(far()).toBeLessThan(0.1);
-    let sailed = -1;
-    let gone = -1;
-    let back = -1;
-    let jump = 0;
-    let last = far();
-    for (let t = 0; t < 420 && back < 0; t += STEP) {
-      game.boats.update(STEP, env);
-      const d = far();
-      if (d !== null && last !== null) jump = Math.max(jump, Math.abs(d - last));
-      last = d;
-      if (sailed < 0 && d !== null && d > 60) sailed = t;
-      if (sailed >= 0 && gone < 0 && d === null) gone = t;
-      if (gone >= 0 && d !== null && d < 0.1) back = t;
-    }
-    expect(sailed).toBeGreaterThan(0);
-    expect(gone).toBeGreaterThan(sailed);
-    expect(back).toBeGreaterThan(gone);
-    // It never leaps.
-    expect(jump).toBeLessThan(5.5 * STEP * 1.05);
-  });
-
-  test('is followed by another one, whoever takes its place in the list', { timeout: 120_000 }, () => {
-    const game = open(2, 20);
-    const env = { x: game.hole.x, z: game.hole.z, r: 0.1, range: game.range };
-    const { boats } = game;
-    const first = find(game)!;
-    game.world.destroy(first.obj);
-    boats.release(first);
-    expect(boats.ferry).toBeNull();
-    // Somebody else sails in its place at once, and stays.
-    const other = boats.put('rowboat', env.x, env.z, 0)!;
-    expect(other).toBe(first);
-    let next = -1;
-    for (let t = 0; t < 120 && next < 0; t += STEP) {
-      boats.update(STEP, env);
-      if (find(game)) next = t;
-    }
-    expect(next).toBeGreaterThan(20);
-  });
-
-  test('waits when the hole is in its way', () => {
-    const game = open(1, 40);
-    const { berth } = game.world.cutter.ports.get(game.world.plan.macro.quay(game.hole.x, game.hole.z)!);
-    const env = { x: berth.x + berth.dx * 40, z: berth.z + berth.dz * 40, r: 5, range: game.range };
-    let near = Infinity;
-    for (let t = 0; t < 90; t += STEP) {
-      game.boats.update(STEP, env);
-      const b = find(game);
-      if (b) near = Math.min(near, Math.hypot(b.obj.x - env.x, b.obj.z - env.z) - b.obj.arch.d / 2);
-    }
-    expect(find(game)).toBeDefined();
-    expect(near).toBeGreaterThan(env.r);
-    expect(game.world.land.ground(berth.x, berth.z)).toBeLessThan(WATER - 2);
-  });
 });

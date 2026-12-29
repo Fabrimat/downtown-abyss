@@ -1,0 +1,466 @@
+/* The slips over the city, see slips.ts. The paper itself and its .go are in title.css. */
+.dialog {
+  /* Never wider than the screen, however long a word is. */
+  grid-template-columns: minmax(0, 1fr);
+  place-items: center;
+  background: var(--shade);
+  /* What gets the focus stops above the buttons that stay at the edge. */
+  scroll-padding-bottom: 9rem;
+}
+
+.slip {
+  position: relative;
+  width: min(100%, 26rem);
+  gap: var(--gap-3);
+  padding: var(--gap-6) var(--gap-4) var(--gap-4);
+}
+
+/* Two binder holes: the only holes the Department approves of. */
+.slip::before,
+.slip::after {
+  content: '';
+  position: absolute;
+  top: var(--gap-3);
+  left: calc(50% - 2.4rem);
+  width: 0.75rem;
+  height: 0.75rem;
+  border-radius: 50%;
+  background: var(--ink);
+}
+
+.slip::after {
+  left: calc(50% + 1.65rem);
+}
+
+.slip .go {
+  --fade: var(--gap-3);
+}
+
+/* With more height there is more room above the buttons. */
+@media (min-height: 701px) {
+  .slip .go {
+    --fade: var(--gap-5);
+
+    margin-top: var(--gap-3);
+  }
+}
+
+.slip h2 svg {
+  max-width: 100%;
+  height: 1.9rem;
+}
+
+.slip h3 {
+  font-size: var(--text-m);
+}
+
+.doors {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--gap-2);
+}
+
+/* The last of an odd number takes the row to itself. */
+.doors > :last-child:nth-child(odd) {
+  grid-column: 1 / -1;
+}
+
+.steps {
+  display: grid;
+  gap: var(--gap-2);
+  margin: 0;
+  padding-left: 1.4rem;
+}
+
+/* A new version is waiting: yellow, like all news. */
+.offer {
+  display: grid;
+  gap: var(--gap-2);
+  padding: var(--gap-3);
+  border-radius: var(--corner);
+  background: var(--yellow);
+  font-size: var(--text-s);
+}
+
+.worn {
+  display: grid;
+  gap: var(--gap-1);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.worn li {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: var(--gap-3);
+  padding: var(--gap-2);
+  border-radius: var(--corner);
+  background: var(--sheet);
+  line-height: 1.25;
+  overflow-wrap: anywhere;
+  hyphens: auto;
+}
+
+.worn .sticker {
+  width: 2.4rem;
+  height: 2.4rem;
+  margin: 0;
+}
+
+.worn .sticker svg {
+  width: 1.45rem;
+  height: 1.45rem;
+}
+
+.worn strong {
+  margin-right: var(--gap-2);
+}
+
+.worn small,
+.worn p {
+  font-size: var(--text-s);
+}
+
+.worn p {
+  margin: 0;
+}
+
+/* The report at the end of a run. */
+.result {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-content: start;
+  justify-items: start;
+  gap: var(--gap-2);
+}
+
+.total {
+  max-width: 100%;
+  font-size: var(--text-3xl);
+}
+
+.total svg {
+  max-width: 100%;
+}
+
+.rank {
+  font-weight: var(--strong);
+}
+
+.rank.stamped {
+  padding: var(--gap-1) var(--gap-3);
+  border: 3px solid currentColor;
+  border-radius: var(--corner);
+  background: var(--sheet);
+  color: var(--rust);
+  transform: rotate(-2deg);
+  animation: stamp-falls var(--thud) var(--ease);
+}
+
+.epitaph {
+  font-style: italic;
+}
+
+.unlock {
+  display: flex;
+  align-items: center;
+  gap: var(--gap-3);
+  font-weight: var(--strong);
+}
+
+.unlock .swatch {
+  flex: none;
+  width: 2.8rem;
+  height: 3rem;
+}
+
+.unlock .swatch-eyes {
+  display: none;
+}
+
+/* Three carbon copies: white is long gone, so they are green, pink and yellow. */
+.mutate {
+  align-content: safe center;
+  justify-items: center;
+  gap: var(--gap-4);
+  background: var(--shade);
+}
+
+.mutate-head {
+  display: grid;
+  justify-items: center;
+  gap: var(--gap-2);
+  color: var(--chalk);
+  font-weight: var(--strong);
+  text-align: center;
+}
+
+.mutate-head svg {
+  width: min(80vw, 21rem);
+}
+
+.table {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  justify-items: center;
+  gap: var(--gap-4);
+  width: 100%;
+}
+
+.copies {
+  display: grid;
+  gap: var(--gap-3);
+  width: min(100%, 26rem);
+}
+
+.copy {
+  position: relative;
+  display: grid;
+  container-type: inline-size;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-content: start;
+  gap: 0 var(--gap-3);
+  padding: var(--gap-3);
+  border-radius: var(--corner);
+  background: var(--ledger);
+  box-shadow: 0 5px 0 var(--drop);
+  color: var(--ink);
+  text-align: left;
+  animation: deal var(--calm-in) backwards;
+}
+
+.copy.c0 {
+  transform: rotate(-0.7deg);
+}
+
+.copy.c1 {
+  background: var(--pink);
+  transform: rotate(0.6deg);
+  animation-delay: 0.06s;
+}
+
+.copy.c2 {
+  background: var(--yellow);
+  transform: rotate(-0.3deg);
+  animation-delay: 0.12s;
+}
+
+.copy > * {
+  grid-column: 2;
+  min-width: 0;
+  overflow-wrap: break-word;
+}
+
+.copy > .sticker {
+  grid-column: 1;
+  grid-row: 1 / span 6;
+}
+
+.copy strong {
+  font-size: var(--text-l);
+  font-weight: var(--strong);
+  line-height: 1.2;
+}
+
+.copy .effect {
+  margin-top: var(--gap-1);
+  line-height: 1.25;
+}
+
+.copy em {
+  font-size: var(--text-s);
+}
+
+/* On a narrow one the words have the whole width, below the sign and the name. */
+@container (max-width: 14rem) {
+  .copy > .sticker {
+    grid-row: 1 / span 2;
+    align-self: center;
+  }
+
+  .copy > .effect,
+  .copy > em,
+  .copy > .step {
+    grid-column: 1 / -1;
+  }
+}
+
+/* An evolved one is printed the other way round, in gold. */
+.copy.evolved {
+  background: var(--ink);
+  color: var(--chalk);
+  box-shadow: 0 0 0 3px var(--yellow), 0 5px 0 3px var(--drop);
+}
+
+.copy.evolved strong,
+.copy.evolved .rarity {
+  color: var(--spark);
+}
+
+.copy:focus-visible {
+  outline: 3px solid var(--ring);
+  outline-offset: 2px;
+  box-shadow: 0 0 0 2px var(--yellow), 0 0 0 8px var(--yellow);
+}
+
+.others {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: var(--gap-2);
+}
+
+.others .btn {
+  flex-wrap: wrap;
+  column-gap: var(--gap-2);
+  row-gap: 0;
+}
+
+.others .btn small {
+  flex-basis: 100%;
+  font-size: var(--text-s);
+  font-weight: var(--regular);
+}
+
+.others .btn.quiet {
+  color: var(--chalk);
+}
+
+@media (orientation: portrait) and (max-height: 700px) {
+  .slip {
+    gap: var(--gap-2);
+    padding-inline: var(--gap-3);
+  }
+
+  .slip .go {
+    --fade: var(--gap-2);
+  }
+
+  .mutate {
+    gap: var(--gap-3);
+  }
+
+  .mutate-head svg {
+    width: min(70vw, 16rem);
+  }
+
+  .table,
+  .copies {
+    gap: var(--gap-2);
+  }
+
+  .copy {
+    padding-block: var(--gap-2);
+  }
+
+  .copy:not(.evolved) em {
+    display: none;
+  }
+}
+
+/* A phone on its side: little height, plenty of width. */
+@media (orientation: landscape) and (max-height: 560px) {
+  .slip {
+    gap: var(--gap-2);
+  }
+
+  .slip .go {
+    --fade: var(--gap-2);
+  }
+
+  .slip h2 svg {
+    height: 1.5rem;
+  }
+
+  .pause-slip {
+    width: min(100%, 38rem);
+  }
+
+  .doors {
+    grid-template-columns: repeat(auto-fit, minmax(7.5rem, 1fr));
+  }
+
+  .doors > :last-child:nth-child(odd) {
+    grid-column: auto;
+  }
+
+  .report {
+    grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+    column-gap: var(--gap-4);
+    width: min(100%, 46rem);
+  }
+
+  .report h2,
+  .report .unlock,
+  .report .go {
+    grid-column: 1 / -1;
+  }
+
+  .mutate {
+    gap: var(--gap-2);
+  }
+
+  .mutate-head {
+    gap: var(--gap-1);
+  }
+
+  .mutate-head svg {
+    width: 17rem;
+  }
+
+  .table {
+    gap: var(--gap-3);
+  }
+
+  .copies {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    width: min(100%, 50rem);
+  }
+
+  .copy .sticker {
+    width: 2.4rem;
+    height: 2.4rem;
+    margin: 0;
+  }
+
+  /* With larger text it is only read out. */
+  :root.big-text .others .btn small {
+    position: absolute;
+    overflow: hidden;
+    width: 1px;
+    height: 1px;
+    clip-path: inset(50%);
+  }
+}
+
+@media (orientation: landscape) and (max-height: 400px) {
+  .copy:not(.evolved) em {
+    display: none;
+  }
+}
+
+/* A wide screen deals the copies side by side. */
+@media (min-width: 1000px) and (min-height: 561px) {
+  .copies {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    width: min(100%, 60rem);
+  }
+
+  .copy {
+    padding: var(--gap-4);
+  }
+
+  .report {
+    width: min(100%, 34rem);
+  }
+}
+
+@media (forced-colors: active) {
+  .copy,
+  .worn li,
+  .offer {
+    border: var(--line) solid CanvasText;
+  }
+}

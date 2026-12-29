@@ -9,7 +9,7 @@ import { it as italian } from '../src/lang/it';
 import { PERMITS } from '../src/permits';
 import { WORLD } from '../src/save';
 import { MUTATIONS } from '../src/sim/mutations';
-import { t } from './words';
+import { choose, chosen, t } from './words';
 
 interface Hook {
   mode: string;
@@ -58,7 +58,7 @@ function longest(lang: string): string {
 function trouble(width: number): string[] {
   const out = new Set<string>();
   const app = document.getElementById('app')!;
-  const seen = (e: Element): boolean => e.checkVisibility({ opacityProperty: true, visibilityProperty: true }) && !e.closest('.sr-only, .pop, .folk');
+  const seen = (e: Element): boolean => e.checkVisibility({ opacityProperty: true, visibilityProperty: true }) && !e.closest('.sr-only, .pop, .folk') && getComputedStyle(e).clipPath !== 'inset(50%)';
   const name = (e: Element): string => `${e.tagName.toLowerCase()}.${e.getAttribute('class') ?? ''}`;
   const texts = document.createTreeWalker(app, NodeFilter.SHOW_TEXT);
   const range = document.createRange();
@@ -71,7 +71,7 @@ function trouble(width: number): string[] {
       if (s.display === 'inline') continue;
       const b = a.getBoundingClientRect();
       const paper = s.backgroundColor !== 'rgba(0, 0, 0, 0)' || a.tagName === 'BUTTON';
-      if ((paper || s.overflowX !== 'visible') && (r.left < b.left - 1 || r.right > b.right + 1)) out.add(`too wide for ${name(a)}: ${text}`);
+      if ((paper || s.overflowX !== 'visible') && (r.left < b.left - 1 || r.right > b.right + 1)) out.add(`too wide for ${name(a)}, ${Math.round(r.width)} in ${Math.round(b.width)}: ${text}`);
       // Whatever is further down a page that scrolls is not lost. Above its top nobody gets to.
       if (s.overflowY === 'auto' || s.overflowY === 'scroll') {
         if (r.top - b.top + a.scrollTop < -5) out.add(`out of reach in ${name(a)}: ${text}`);
@@ -101,13 +101,15 @@ function trouble(width: number): string[] {
   }
   // Only what lies on top can be in the way of something else.
   const layer = app.querySelector('.map:not([hidden])') ?? app.querySelector('.screen.on') ?? app.querySelector('.hud')!;
-  const things = [...layer.querySelectorAll('button, input, select, .tally, .diet.on, .plan, .tug.on, .today, .notice, .grant, .alarm.on')].filter((e) => seen(e) && !e.closest('.map-legend'));
+  const things = [...layer.querySelectorAll('button, input, select, .tally, .diet.on, .plan, .tug.on, .today, .notice, .grant, .alarm.on')].filter((e) => seen(e) && !e.closest('.map-legend, .leaving'));
   things.forEach((a, i) => {
     const p = a.getBoundingClientRect();
     for (const b of things.slice(i + 1)) {
       if (a.contains(b) || b.contains(a)) continue;
       // The offer of a new version lies over the gauges for a few seconds, on purpose.
       if (b.classList.contains('fresh') || a.classList.contains('fresh')) continue;
+      // The way into the game stays at the edge while the form goes by under it, see title.spec.ts.
+      if (!a.closest('.paper .go') !== !b.closest('.paper .go')) continue;
       const q = b.getBoundingClientRect();
       if (Math.min(p.right, q.right) - Math.max(p.left, q.left) > 2 && Math.min(p.bottom, q.bottom) - Math.max(p.top, q.top) > 2) out.add(`${name(a)} lies on ${name(b)}`);
     }
@@ -157,18 +159,21 @@ for (const [width, height] of [[320, 568], [390, 844], [844, 390]] as const) {
 
     test(`no text is cut off on the pages at ${width}x${height}, ${lang}`, ({ browser }) => inspect(browser, async (page, look) => {
       const back = page.locator('header .back');
-      const links = page.locator('.title .links .link');
-      await expect(links).toHaveCount(5);
+      const links = page.locator('.title .files .dossier');
+      await expect(links).toHaveCount(6);
       await look('title');
       for (const [k, where] of ['permits', 'mutations', 'looks', 'records'].entries()) {
         await links.nth(k).tap();
         await look(where);
         await back.tap();
       }
-      await links.nth(4).tap();
+      await links.nth(5).tap();
       await look('settings');
-      // All progress: the only small button of a line that stands before the ones about playing offline.
-      await page.locator('.form .line > button.link').first().tap();
+      await page.locator('.form .line:not(.whole) > button.link[aria-label]').first().tap();
+      await look('keys');
+      await back.tap();
+      await page.locator('.form .to-progress > button').tap();
+      await expect(page.locator('.links.start')).not.toHaveCount(0);
       await look('progress');
       await page.locator('.links.start .link').last().tap();
       await look('question');
@@ -231,21 +236,26 @@ for (const [width, height] of [[320, 568], [390, 844], [844, 390]] as const) {
       await page.locator('.map-key').dispatchEvent('click');
       await expect(page.locator('.map-legend')).toBeVisible();
       await look('legend');
-      await page.locator('.map-legend .round').tap();
+      await page.locator('.map-legend .btn').tap();
       await page.locator('.map-go').tap();
       await page.waitForTimeout(300);
       await look('course');
       await page.locator('.course').tap();
-      await page.locator('.map-act .link').tap();
+      await page.locator('.map-clear').tap();
       await page.locator('.map-close').tap();
 
       await act(page, (a) => {
         a.game.attention = 5;
         a.advance(8);
       });
-      await expect(page.locator('.plan')).toBeVisible();
+      await expect(page.locator('.plan:not(.leaving)')).toBeVisible();
       await page.waitForTimeout(2200);
       await look('cork');
+      // The same where the operation can end the run: one hit before the end, with the longest advice.
+      await act(page, (a) => Object.assign(a.game.crews.air.siege, { limit: 5, hits: 4 }));
+      await expect(page.locator('.plan:not(.leaving) .plan-do')).toBeVisible();
+      await look('cork-decisive');
+      await act(page, (a) => Object.assign(a.game.crews.air.siege, { limit: 0, hits: 0 }));
       await page.keyboard.press('c');
       await expect(page.locator('.casefile')).toBeVisible();
       await look('casefile');
@@ -267,15 +277,15 @@ for (const [width, height] of [[320, 568], [390, 844], [844, 390]] as const) {
       await expect(page.locator('.left')).toBeVisible();
       if (lang === 'xx') await page.addStyleTag({ content: WIDE });
       await look('left');
-      await page.locator('.left + .links .link').tap();
-      await expect(page.locator('.slip')).toBeVisible();
+      await page.locator('.title .anew').tap();
+      await expect(page.locator('.ask')).toBeVisible();
       await look('anew');
-      await page.locator('.slip .primary').tap();
+      await page.locator('.ask .go .btn').last().tap();
       await page.locator('.title .primary').tap();
       await expect.poll(() => page.evaluate(() => window.abyss.mode)).toBe('play');
       await page.evaluate((thing) => (window.abyss.game.biggest = thing), longest(lang));
       await page.locator('.round.pause').tap();
-      await page.locator('.slip .links .link').last().tap();
+      await page.locator('.doors .tile').last().tap();
       await expect(page.locator('.report')).toBeVisible();
       await look('over');
       await page.evaluate(() => window.abyss.view.renderer.getContext().getExtension('WEBGL_lose_context')!.loseContext());
@@ -295,10 +305,9 @@ test.describe('choosing a language', () => {
     await page.getByRole('button', { name: t('hud.pause') }).tap();
     await page.getByRole('button', { name: t('page.settings') }).tap();
     const time = await page.evaluate(() => window.abyss.game.time);
-    await page.getByLabel(t('settings.language')).focus();
-    await page.getByLabel(t('settings.language')).selectOption('it');
+    await choose(page, t('settings.language'), 'it');
     await expect(page.getByRole('heading', { name: italian.page.settings as string })).toBeVisible();
-    await expect(page.getByLabel(italian.settings.language as string)).toBeFocused();
+    await expect(chosen(page, italian.settings.language as string)).toBeFocused();
     await expect(page.locator('html')).toHaveAttribute('lang', 'it');
     await expect(page.locator('meta[name="description"]')).toHaveAttribute('content', EARLY.it.description);
     await expect(page.locator('canvas#scene')).toHaveAttribute('aria-label', EARLY.it.scene);
@@ -317,9 +326,9 @@ test.describe('choosing a language', () => {
     await page.route(/assets\/it-/, (r) => r.abort());
     await page.goto('./?debug&nosw&fixed=low&seed=7');
     await page.getByRole('button', { name: t('page.settings') }).tap();
-    await page.getByLabel(t('settings.language')).selectOption('it');
+    await choose(page, t('settings.language'), 'it');
     await expect(page.getByText(t('settings.language_failed'))).toBeVisible();
-    await expect(page.locator('.form select').first()).toHaveValue('');
+    await expect(chosen(page, t('settings.language'))).toHaveValue('');
     expect(await page.evaluate(() => window.abyss.save.settings.lang)).toBe('');
   });
 

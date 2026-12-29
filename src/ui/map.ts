@@ -5,15 +5,18 @@
  */
 import { TAU, clamp, lerp } from '../core/math';
 import { distance, length, list, metres, t, type Plain } from '../lang';
+import type { Act } from '../keys';
 import { MARGIN, Survey, appetite, arrival, cover, heading, type Grade, type Name, type Sheet } from '../sim/atlas';
 import type { Game } from '../sim/game';
 import { AREAS, type Area } from '../sim/plan/face';
+import type { Route } from '../sim/plan/ferries';
 import type { Pts } from '../sim/plan/shape';
 import type { Weather } from '../sim/seasons';
 import { CH } from '../sim/terrain';
 import { el, icon, marked, onPress } from './dom';
 import { DISTRICT_PATH, ICON, MAP_PATH, svg } from './icons';
 import { lettering } from './lettering';
+import { signText } from './texts';
 
 export interface Goal {
   x: number;
@@ -26,15 +29,40 @@ export interface MapHost {
   /** The player picked a destination, or dropped it. */
   course(goal: Goal | null): void;
   click(): void;
+  /** What a key does by the settings, and the key of the map that means the same. */
+  key(code: string): { act: Act | null; code: string };
 }
 
-const INK = '#261a3f';
-const PAPER = '#e2f1df';
-const CHALK = '#fffdf3';
+
+/** The hole, and signs on a bright badge, in both themes. */
+const SOOT = '#261a3f';
+const WHITE = '#fffdf3';
+interface Inks {
+  ink: string;
+  paper: string;
+  chalk: string;
+  road: string;
+  /** The middle of a bus stop, and how far the bus lines go towards the dark. */
+  stop: string;
+  bus: number;
+  /** Borders of fields, height lines, and ground that has been dug under. */
+  field: string;
+  height: string;
+  dug: string;
+}
+const LIGHT: Inks = { ink: SOOT, paper: '#e2f1df', chalk: WHITE, road: WHITE, stop: WHITE, bus: 0, field: 'rgb(38 26 63 / 0.22)', height: 'rgb(110 72 40 / 0.6)', dug: 'rgb(38 26 63 / 0.6)' };
+/** The dark theme, with the colours of tokens.css. */
+const DARK: Inks = { ink: '#efe4cd', paper: '#20323a', chalk: '#1b1330', road: '#b8b0c9', stop: '#efe4cd', bus: 0.55,field: 'rgb(239 228 205 / 0.16)', height: 'rgb(222 178 138 / 0.4)', dug: 'rgb(239 228 205 / 0.45)' };
+/** What every area is dyed with in the dark theme, and how much. */
+const DYE = '#191430';
+const DYED = 0.64;
 const YELLOW = '#ffe07a';
 const HAZARD = '#f2703a';
 const PINK = '#f9c6d2';
 const WATER = '#4fa3c0';
+/** What no longer runs, and the line through its sign. */
+const GREY = '#b9b7c2';
+const SHUT = '#c8402f';
 export const TINT: Record<Area, string> = {
   water: WATER,
   suburbs: '#cfe39a',
@@ -51,10 +79,30 @@ export const TINT: Record<Area, string> = {
   beach: '#fbe3a2',
   fishing: '#e9c9a6',
   mountain: '#b9b59a',
+  food: '#f59a86',
+  camping: '#9fd6a4',
+  power: '#e3c65a',
+  landfill: '#c2a878',
+  site: '#eeb06a',
+  hospital: '#f3b9b4',
+  precinct: '#a9c0ee',
+  firestation: '#f08a78',
+  prison: '#b8b4ac',
+  school: '#f7cf7a',
+  sports: '#8fdc8a',
+  cemetery: '#a8bfa0',
+  airfield: '#c4dde6',
+  walled: '#e2b48c',
+  alpine: '#c4e0a0',
+  yule: '#e8b8b8',
+  dam: '#a9c3c9',
+  funfair: '#f49ac1',
+  launch: '#d5d9a4',
+  mall: '#f0b27a',
 };
 
 /** How much of the season shows in an area: trees and grass, and snow. All water stays as it is, since the sea does not freeze. */
-const GREEN: Partial<Record<Area, number>> = { suburbs: 0.7, park: 1, village: 0.6, fields: 0.35, forest: 1, meadow: 0.6, shore: 0.25, mountain: 0.4, beach: 0.1, fishing: 0.3 };
+const GREEN: Partial<Record<Area, number>> = { suburbs: 0.7, park: 1, village: 0.6, fields: 0.35, forest: 1, meadow: 0.6, shore: 0.25, mountain: 0.4, beach: 0.1, fishing: 0.3, camping: 0.9, landfill: 0.2, prison: 0.3, power: 0.2, school: 0.3, sports: 0.8, cemetery: 0.9, airfield: 0.6, walled: 0.2, alpine: 0.8, yule: 0.6, dam: 0.5, funfair: 0.2, launch: 0.5, mall: 0.2 };
 
 const mix = (a: string, b: string, t: number): string => {
   const at = (hex: string, k: number): number => parseInt(hex.slice(k, k + 2), 16);
@@ -73,18 +121,32 @@ export function tintOf(w: Weather): Record<Area, string> {
   return out;
 }
 
+/** The same areas in the dark theme. They keep their order and enough of their colour to be told apart. */
+export function dyed(tint: Record<Area, string>): Record<Area, string> {
+  const out = { ...tint };
+  for (const a of AREAS) out[a] = mix(tint[a], DYE, DYED);
+  return out;
+}
+
+/** A bus line on the paler streets of the dark theme. */
+export const inked = (colour: string, t: number): string => mix(colour, '#1b1330', t);
+
 const GRADE_PIPS: Record<Grade, number> = { easy: 3, fair: 2, hard: 1 };
 
 /** Screen pixels per chunk. The far end keeps the map useful and cheap: a phone shows about 3 km. */
 const NEAR = 84;
 const FAR = 7;
 const HOME = 17;
+/** From this scale on restaurants show their names. */
+const SIGNS = 48;
 /** Tiles are this many CSS pixels wide at their own scale. */
 const TILE = 256;
 const TAP_SLOP = 10;
 const TAP_TIME = 450;
 /** Milliseconds per frame for the survey, and again for painting tiles. The run stands still meanwhile. */
 const BUDGET = 12;
+/** Ferries are asked for in squares of so many metres. */
+const SEA = 800;
 
 interface Tile {
   canvas: HTMLCanvasElement;
@@ -161,7 +223,12 @@ export class CityMap {
   private calm = false;
   /** The colours of the season, and where the legend shows them. */
   private tint: Record<Area, string> = TINT;
+  private inks = LIGHT;
   private readonly swatches = new Map<Area, HTMLElement>();
+  /** The line about the next town. It is only shown to a hungry hole. */
+  private meal = el('li');
+  /** The line about the Christmas village, which is only there on some days. */
+  private yule: HTMLElement = el('li');
 
   /** Middle of the view in metres, and the scale in pixels per chunk. */
   private x = 0;
@@ -179,6 +246,7 @@ export class CityMap {
   private survey: Survey | null = null;
   private plates = new WeakMap<Sheet, Plate>();
   private surveyed = false;
+  private readonly ways = new Map<string, readonly Route[]>();
   private readonly tiles = new Map<string, Tile>();
   private readonly spare: HTMLCanvasElement[] = [];
   private clock = 0;
@@ -209,7 +277,7 @@ export class CityMap {
     this.names.push([this.canvas, 'map.said']);
 
     const button = (cls: string, mark: string, label: Plain, run: () => void): HTMLButtonElement => {
-      const b = el('button', `round ${cls}`, icon(mark));
+      const b = el('button', `btn sign ${cls}`.trim(), icon(mark));
       b.type = 'button';
       this.names.push([b, label]);
       onPress(b, () => {
@@ -279,11 +347,15 @@ export class CityMap {
 
   open(game: Game, goal: Goal | null, calm: boolean, keyboard: boolean): void {
     this.game = game;
-    this.survey = new Survey(game.seed);
+    this.survey = new Survey(game.seed, game.plan.christmas);
     this.surveyed = false;
     this.goal = goal;
-    this.tint = tintOf(game.weather);
+    const dark = document.documentElement.classList.contains('dark');
+    this.inks = dark ? DARK : LIGHT;
+    this.tint = dark ? dyed(tintOf(game.weather)) : tintOf(game.weather);
     for (const [area, s] of this.swatches) s.style.background = this.tint[area];
+    this.meal.hidden = !game.rules.hunger;
+    this.yule.hidden = !game.plan.christmas;
     this.calm = calm;
     this.on = true;
     this.cross = false;
@@ -311,6 +383,7 @@ export class CityMap {
     this.game = null;
     this.survey = null;
     this.plates = new WeakMap();
+    this.ways.clear();
     // Hand the memory back right away instead of waiting for the garbage collector.
     for (const t of this.tiles.values()) t.canvas.width = t.canvas.height = 0;
     for (const c of this.spare) c.width = c.height = 0;
@@ -443,30 +516,27 @@ export class CityMap {
   private readonly key = (e: KeyboardEvent): void => {
     if (!this.on || e.metaKey || e.ctrlKey || e.altKey) return;
     // The legend is read, and scrolled, like any page.
-    if (!this.legend.hidden && !['Escape', 'KeyM'].includes(e.code)) return;
+    const { act, code } = this.host.key(e.code);
+    if (!this.legend.hidden && act !== 'map' && act !== 'pause') return;
     const onButton = e.target instanceof HTMLButtonElement;
     const step = 70;
-    switch (e.code) {
+    switch (code) {
       case 'Escape':
-      case 'KeyM':
         if (e.repeat) break;
-        if (!this.legend.hidden && e.code === 'Escape') this.toggleLegend(false);
+        // The key that opened the map closes all of it.
+        if (!this.legend.hidden && act !== 'map') this.toggleLegend(false);
         else this.host.close();
         break;
       case 'ArrowLeft':
-      case 'KeyA':
         this.nudge(step, 0);
         break;
       case 'ArrowRight':
-      case 'KeyD':
         this.nudge(-step, 0);
         break;
       case 'ArrowUp':
-      case 'KeyW':
         this.nudge(0, step);
         break;
       case 'ArrowDown':
-      case 'KeyS':
         this.nudge(0, -step);
         break;
       case 'Equal':
@@ -536,8 +606,8 @@ export class CityMap {
     const a = appetite(d, hole.r);
     const place = t(`area.${d}`);
     const way = this.goal ? t(`way.${heading(at.x - hole.x, at.z - hole.z)}`, { distance: distance(Math.hypot(at.x - hole.x, at.z - hole.z)) }) : t('map.here');
-    const go = el('button', 'map-go', t('map.go'));
-    const clear = el('button', 'link', t('map.clear'));
+    const go = el('button', 'btn main map-go', el('span', 'btn-text', t('map.go')));
+    const clear = el('button', 'btn plain map-clear', el('span', 'btn-text', t('map.clear')));
     go.type = clear.type = 'button';
     onPress(go, () => {
       this.host.click();
@@ -571,24 +641,30 @@ export class CityMap {
       s.style.background = this.tint[d];
       this.swatches.set(d, s);
       row(s, t(`area.${d}`));
+      if (d === 'yule') this.yule = rows.lastElementChild as HTMLElement;
     }
+    this.yule.hidden = !this.game?.plan.christmas;
     const drawn = (cls: string): Node => el('span', `map-swatch ${cls}`);
     row(drawn('roads'), t('map.roads'));
     row(drawn('contours'), t('map.contours', { height: length(15) }));
     row(drawn('rails'), t('map.rails'));
     row(drawn('buses'), t('map.buses'));
     row(el('span', 'map-swatch station', sign(MAP_PATH.station)), t('map.station'));
+    row(el('span', 'map-swatch ferry', sign(MAP_PATH.ferry)), t('map.ferry'));
+    row(el('span', 'map-swatch ferry shut', sign(MAP_PATH.ferry)), t('map.ferry_shut'));
     row(drawn('been'), t('map.been'));
     row(el('span', 'map-swatch you'), t('map.you'));
     row(el('span', 'map-swatch event', sign(MAP_PATH.event)), t('map.event'));
-    row(el('span', 'map-swatch meal', sign(MAP_PATH.meal)), t('map.meal'));
+    this.meal = el('li', '', el('span', 'map-swatch meal', sign(MAP_PATH.meal)), t('map.meal'));
+    this.meal.hidden = this.game?.rules.hunger === false;
+    rows.append(this.meal);
     row(el('span', 'map-swatch civic', sign(MAP_PATH.mixer)), t('map.mixer'));
     row(el('span', 'map-swatch civic', sign(MAP_PATH.heli)), t('map.heli'));
     row(el('span', 'map-swatch civic', sign(MAP_PATH.crawler)), t('map.crawler'));
     row(el('span', 'map-swatch civic', sign(MAP_PATH.tender)), t('map.tender'));
     row(el('span', 'map-swatch event', sign(MAP_PATH.fire)), t('map.fire'));
     for (const g of ['easy', 'fair', 'hard'] as const) row(pips(g), t(`map.${g}`));
-    const shut = el('button', 'round', icon(ICON.close));
+    const shut = el('button', 'btn sign', icon(ICON.close));
     shut.type = 'button';
     shut.setAttribute('aria-label', t('map.legend_close'));
     onPress(shut, () => {
@@ -635,7 +711,8 @@ export class CityMap {
     this.canvas.height = Math.round(this.h * this.ratio);
     this.widths.clear();
     this.family = getComputedStyle(this.root).fontFamily;
-    this.letter = parseFloat(getComputedStyle(document.documentElement).fontSize) * 0.84;
+    const page = getComputedStyle(document.documentElement);
+    this.letter = parseFloat(page.fontSize) * 0.84 * (parseFloat(page.getPropertyValue('--grow')) || 1);
     this.dirty = true;
   }
 
@@ -643,11 +720,13 @@ export class CityMap {
     const { ctx, w, mid, scale } = this;
     const g = this.game!;
     ctx.setTransform(1, 0, 0, 1, 0, 0);
-    ctx.fillStyle = PAPER;
+    ctx.fillStyle = this.inks.paper;
     ctx.fillRect(0, 0, this.canvas.width, this.canvas.height);
     this.sheets();
     ctx.setTransform(this.ratio, 0, 0, this.ratio, 0, 0);
 
+    const ferries = this.ferries(g);
+    this.courses(g, ferries);
     const { hole } = g;
     const me = this.locate(hole.x, hole.z);
     if (this.goal) {
@@ -657,11 +736,11 @@ export class CityMap {
       ctx.lineTo(p.x, p.y);
       ctx.lineCap = 'round';
       ctx.setLineDash([]);
-      ctx.strokeStyle = CHALK;
+      ctx.strokeStyle = this.inks.chalk;
       ctx.lineWidth = 6;
       ctx.stroke();
       ctx.setLineDash([1, 9]);
-      ctx.strokeStyle = INK;
+      ctx.strokeStyle = this.inks.ink;
       ctx.lineWidth = 4;
       ctx.stroke();
       ctx.setLineDash([]);
@@ -677,11 +756,13 @@ export class CityMap {
     this.crews(g, false);
     this.labels(g);
     this.stations();
+    this.berths(g, ferries);
+    if (this.scale >= SIGNS) this.signs();
     this.crews(g, true);
     this.you(g, me.x, me.y);
     if (this.goal) this.pin(this.goal);
     if (this.cross) {
-      ctx.strokeStyle = INK;
+      ctx.strokeStyle = this.inks.ink;
       ctx.lineWidth = 2.5;
       ctx.beginPath();
       ctx.moveTo(w / 2 - 13, mid);
@@ -809,13 +890,13 @@ export class CityMap {
         ctx.stroke(path);
       }
     }
-    ctx.strokeStyle = 'rgb(38 26 63 / 0.22)';
+    ctx.strokeStyle = this.inks.field;
     ctx.lineWidth = Math.max(1.4, thin * 0.8);
     for (const p of plates) ctx.stroke(p.fields);
-    ctx.strokeStyle = 'rgb(110 72 40 / 0.6)';
+    ctx.strokeStyle = this.inks.height;
     ctx.lineWidth = Math.max(1.6, thin);
     for (const p of plates) ctx.stroke(p.contours);
-    ctx.strokeStyle = WATER;
+    ctx.strokeStyle = this.tint.water;
     for (const p of plates) {
       for (const [half, path] of p.rivers) {
         ctx.lineWidth = Math.max(half * 2, thin * 2);
@@ -826,7 +907,7 @@ export class CityMap {
     // Undermined ground: hatched, as on any honest survey.
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.lineCap = 'butt';
-    ctx.strokeStyle = 'rgb(38 26 63 / 0.6)';
+    ctx.strokeStyle = this.inks.dug;
     ctx.lineWidth = Math.max(1, s / 22);
     ctx.beginPath();
     for (let j = 0; j < n; j++) {
@@ -843,7 +924,7 @@ export class CityMap {
 
     ctx.setTransform(u, 0, 0, u, -x0 * s, -z0 * s);
     ctx.lineCap = 'round';
-    ctx.strokeStyle = CHALK;
+    ctx.strokeStyle = this.inks.road;
     for (const p of plates) {
       for (const [half, path] of p.roads) {
         // Lanes disappear first when the map gets smaller.
@@ -855,18 +936,18 @@ export class CityMap {
     if (level > 0) {
       for (const p of plates) {
         if (!p.bus) continue;
-        ctx.strokeStyle = p.bus.colour;
+        ctx.strokeStyle = inked(p.bus.colour, this.inks.bus);
         ctx.lineWidth = Math.max(1.8, thin * 1.7);
         ctx.stroke(p.bus.way);
         if (level < 2) continue;
-        ctx.fillStyle = CHALK;
+        ctx.fillStyle = this.inks.stop;
         ctx.lineWidth = Math.max(2.4, thin * 1.7);
         ctx.fill(p.bus.stops);
         ctx.stroke(p.bus.stops);
       }
     }
     // Across the line: sleepers. Along it: the track.
-    ctx.strokeStyle = INK;
+    ctx.strokeStyle = this.inks.ink;
     ctx.lineCap = 'butt';
     ctx.lineWidth = Math.max(9, thin * 6);
     ctx.setLineDash([Math.max(1.8, thin * 1.4), Math.max(9, thin * 6)]);
@@ -938,21 +1019,21 @@ export class CityMap {
       const left = p.x - hw + 3;
       const top = p.y - px * 0.4;
       this.stroke(DISTRICT_PATH[d], left + mark / 2, top, mark, this.tint[d], 7);
-      this.stroke(DISTRICT_PATH[d], left + mark / 2, top, mark, INK, 2.5);
+      this.stroke(DISTRICT_PATH[d], left + mark / 2, top, mark, this.inks.ink, 2.5);
       ctx.strokeStyle = this.tint[d];
       ctx.lineWidth = 4.5;
       ctx.strokeText(name, left + mark + 4, top);
-      ctx.fillStyle = INK;
+      ctx.fillStyle = this.inks.ink;
       ctx.fillText(name, left + mark + 4, top);
       const full = GRADE_PIPS[appetite(d, g.hole.r).grade];
       for (let k = 0; k < 3; k++) {
         const cx = left + mark + 8 + k * px * 0.72;
         ctx.beginPath();
         ctx.arc(cx, p.y + px * 0.62, px * 0.25, 0, 7);
-        ctx.fillStyle = k < full ? INK : CHALK;
+        ctx.fillStyle = k < full ? this.inks.ink : this.inks.chalk;
         ctx.fill();
         ctx.lineWidth = 1.5;
-        ctx.strokeStyle = INK;
+        ctx.strokeStyle = this.inks.ink;
         ctx.stroke();
       }
     }
@@ -965,9 +1046,33 @@ export class CityMap {
     ctx.fillStyle = fill;
     ctx.fill();
     ctx.lineWidth = 2;
-    ctx.strokeStyle = fill === INK ? CHALK : INK;
+    ctx.strokeStyle = fill === this.inks.ink ? this.inks.chalk : SOOT;
     ctx.stroke();
     this.stroke(path, x, y, r * 1.35, ink, 2.6);
+  }
+
+  /** Names of restaurants, once there is room for them. */
+  private signs(): void {
+    const { ctx } = this;
+    const px = this.letter * 0.82;
+    ctx.font = `700 ${px}px ${this.family}`;
+    ctx.textBaseline = 'middle';
+    ctx.textAlign = 'center';
+    ctx.lineJoin = 'round';
+    for (const s of this.survey!.drawn(...this.view(60))) {
+      for (const sign of s.signs) {
+        const name = signText(sign);
+        const p = this.locate(sign.x, sign.z);
+        const hw = ctx.measureText(name).width / 2 + 3;
+        if (this.taken(p.x, p.y, hw, px * 0.7)) continue;
+        this.block(p.x, p.y, hw, px * 0.7);
+        ctx.strokeStyle = this.inks.chalk;
+        ctx.lineWidth = 3.5;
+        ctx.strokeText(name, p.x, p.y);
+        ctx.fillStyle = this.inks.ink;
+        ctx.fillText(name, p.x, p.y);
+      }
+    }
   }
 
   private stations(): void {
@@ -975,7 +1080,89 @@ export class CityMap {
     for (const s of this.survey!.drawn(...this.view(20))) {
       for (const [x, z] of s.stations) {
         const p = this.locate(x, z);
-        if (!this.taken(p.x, p.y, r, r)) this.badge(p.x, p.y, r, MAP_PATH.station, INK, CHALK);
+        if (!this.taken(p.x, p.y, r, r)) this.badge(p.x, p.y, r, MAP_PATH.station, this.inks.ink, this.inks.chalk);
+      }
+    }
+  }
+
+  /** The ways of all ferries in view. Those that are not known yet follow in the next frames. */
+  private ferries(g: Game): Route[] {
+    const [x0, z0, x1, z1] = this.view(20);
+    const out = new Map<number, Route>();
+    const from = clock();
+    for (let j = Math.floor(z0 / SEA); j <= Math.floor(z1 / SEA); j++) {
+      for (let i = Math.floor(x0 / SEA); i <= Math.floor(x1 / SEA); i++) {
+        const key = `${i}:${j}`;
+        let ways = this.ways.get(key);
+        if (!ways) {
+          if (clock() - from > BUDGET) {
+            this.dirty = true;
+            continue;
+          }
+          this.ways.set(key, (ways = g.world.plan.macro.routes((i + 0.5) * SEA, (j + 0.5) * SEA)));
+        }
+        for (const r of ways) out.set(r.id, r);
+      }
+    }
+    return [...out.values()];
+  }
+
+  /** Is a ferry still running? Not without its ship, or without one of its berths. */
+  private runs(g: Game, r: Route): boolean {
+    return g.ferries.timetable.standing({ id: r.id, from: r.from.id, to: r.to.id, pts: r.pts }).open;
+  }
+
+  /** Ferries are white dashes on the water, and thin grey ones when they no longer run. */
+  private courses(g: Game, ferries: readonly Route[]): void {
+    const { ctx } = this;
+    ctx.lineCap = 'butt';
+    ctx.lineJoin = 'round';
+    for (const r of ferries) {
+      const open = this.runs(g, r);
+      ctx.beginPath();
+      for (let k = 0; k < r.pts.length; k += 2) {
+        const p = this.locate(r.pts[k]!, r.pts[k + 1]!);
+        ctx.lineTo(p.x, p.y);
+      }
+      ctx.setLineDash(open ? [9, 6] : [4, 7]);
+      ctx.strokeStyle = SOOT;
+      ctx.lineWidth = open ? 5.5 : 4;
+      ctx.stroke();
+      ctx.strokeStyle = open ? WHITE : GREY;
+      ctx.lineWidth = open ? 3 : 2.5;
+      ctx.stroke();
+    }
+    ctx.setLineDash([]);
+  }
+
+  /** A sign at both ends of a ferry. When it no longer runs they are crossed out, and one more stands halfway. */
+  private berths(g: Game, ferries: readonly Route[]): void {
+    const { ctx } = this;
+    const r = clamp(this.scale * 0.55, 8, 12);
+    for (const f of ferries) {
+      const open = this.runs(g, f);
+      const m = (f.pts.length >> 2) * 2;
+      const at: [number, number][] = [
+        [f.from.x, f.from.z],
+        [f.to.x, f.to.z],
+      ];
+      if (!open) at.push([f.pts[m]!, f.pts[m + 1]!]);
+      for (const [x, z] of at) {
+        const p = this.locate(x, z);
+        if (this.taken(p.x, p.y, r, r)) continue;
+        this.block(p.x, p.y, r, r);
+        this.badge(p.x, p.y, r, MAP_PATH.ferry, open ? WHITE : GREY, SOOT);
+        if (open) continue;
+        ctx.beginPath();
+        ctx.moveTo(p.x - r * 0.75, p.y - r * 0.75);
+        ctx.lineTo(p.x + r * 0.75, p.y + r * 0.75);
+        ctx.lineCap = 'round';
+        ctx.lineWidth = 5;
+        ctx.strokeStyle = WHITE;
+        ctx.stroke();
+        ctx.lineWidth = 3;
+        ctx.strokeStyle = SHUT;
+        ctx.stroke();
       }
     }
   }
@@ -983,7 +1170,7 @@ export class CityMap {
   private crews(g: Game, draw: boolean): void {
     const spot = (x: number, z: number, path: string, fill: string, r: number): void => {
       const p = this.locate(x, z);
-      if (draw) this.badge(p.x, p.y, r, path, fill, INK);
+      if (draw) this.badge(p.x, p.y, r, path, fill, SOOT);
       else this.block(p.x, p.y, r + 2, r + 2);
     };
     for (const c of g.traffic.cars) if (c.active && c.obj.arch.key === 'mixer') spot(c.obj.x, c.obj.z, MAP_PATH.mixer, HAZARD, 9);
@@ -1013,7 +1200,7 @@ export class CityMap {
       ctx.lineTo(r + 3, 8);
       ctx.closePath();
       ctx.fillStyle = HAZARD;
-      ctx.strokeStyle = INK;
+      ctx.strokeStyle = SOOT;
       ctx.lineWidth = 2;
       ctx.stroke();
       ctx.fill();
@@ -1021,11 +1208,11 @@ export class CityMap {
     }
     ctx.beginPath();
     ctx.arc(x, y, r + 3, 0, 7);
-    ctx.fillStyle = CHALK;
+    ctx.fillStyle = WHITE;
     ctx.fill();
     ctx.beginPath();
     ctx.arc(x, y, r, 0, 7);
-    ctx.fillStyle = INK;
+    ctx.fillStyle = SOOT;
     ctx.fill();
     ctx.beginPath();
     for (let k = 0; k < 12; k++) {
@@ -1049,16 +1236,16 @@ export class CityMap {
     ctx.lineTo(p.x, p.y - 14);
     ctx.lineJoin = 'round';
     ctx.lineWidth = 6;
-    ctx.strokeStyle = CHALK;
+    ctx.strokeStyle = this.inks.chalk;
     ctx.stroke();
     ctx.lineWidth = 3;
-    ctx.strokeStyle = INK;
+    ctx.strokeStyle = this.inks.ink;
     ctx.fillStyle = HAZARD;
     ctx.fill();
     ctx.stroke();
     ctx.beginPath();
     ctx.arc(p.x, p.y, 4, 0, 7);
-    ctx.fillStyle = INK;
+    ctx.fillStyle = this.inks.ink;
     ctx.fill();
   }
 }

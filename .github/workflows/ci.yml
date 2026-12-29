@@ -5,6 +5,11 @@ on:
   workflow_dispatch:
   # The Pages workflow runs the same checks before it publishes.
   workflow_call:
+    inputs:
+      publish:
+        description: The build is going to be published
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -18,6 +23,13 @@ jobs:
   build:
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    permissions:
+      contents: read
+      # To look up what has been checked before.
+      actions: read
+    outputs:
+      mark: ${{ steps.mark.outputs.mark }}
+      known: ${{ steps.known.outputs.known }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
@@ -32,6 +44,32 @@ jobs:
           path: dist
           retention-days: 7
           overwrite: true
+      # The very files that are checked get published, not a second build.
+      - uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
+        if: inputs.publish
+        with:
+          path: dist
+      # The name of everything in this commit, whatever its history. Two commits with the same files have the same one.
+      - id: mark
+        run: echo "mark=passed-$(git rev-parse 'HEAD^{tree}')-$(node --version)" >> "$GITHUB_OUTPUT"
+      # A pull request that was up to date has been checked with exactly these files. Whatever goes wrong here, everything is checked again.
+      - id: known
+        if: inputs.publish && github.event_name == 'push'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          MARK: ${{ steps.mark.outputs.mark }}
+        run: |
+          api="repos/$GITHUB_REPOSITORY/actions"
+          runs=$(gh api "$api/artifacts?name=$MARK" --jq '.artifacts[] | select(.expired | not) | .workflow_run.id') || runs=
+          for run in $runs; do
+            # Anybody can leave a mark from a copy of the repository. Only a whole run of this workflow in here counts.
+            told=$(gh api "$api/runs/$run" --jq '[.path, .head_repository.full_name, .conclusion] | join(" ")') || told=
+            if [ "$told" = ".github/workflows/ci.yml $GITHUB_REPOSITORY success" ]; then
+              echo "known=true" >> "$GITHUB_OUTPUT"
+              echo "The browser tests have passed with exactly these files: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$run" >> "$GITHUB_STEP_SUMMARY"
+              break
+            fi
+          done
 
   lint:
     runs-on: ubuntu-latest
@@ -48,11 +86,12 @@ jobs:
 
   unit:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 25
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3]
+        # Divided by the time that the files take, see scripts/units.ts.
+        shard: [1, 2, 3, 4, 5]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
@@ -60,16 +99,19 @@ jobs:
           node-version: 24
           cache: npm
       - run: npm ci
-      - run: npm test -- --shard=${{ matrix.shard }}/3
+      - run: npm test -- --shard=${{ matrix.shard }}/${{ strategy.job-total }}
 
   smoke:
     needs: build
+    if: needs.build.outputs.known != 'true'
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    # The tests have a limit of their own below, so a slow start does not take it from them.
+    timeout-minutes: 40
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3, 4, 5]
+        # Divided by the time that the tests take, see scripts/parts.ts.
+        part: [1/12, 2/12, 3/12, 4/12, 5/12, 6/12, 7/12, 8/12, 9/12, 10/12, 11/12, 12/12]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
@@ -85,18 +127,39 @@ jobs:
         with:
           path: ~/.cache/ms-playwright
           key: playwright-${{ runner.os }}-${{ hashFiles('package-lock.json') }}
-      - run: npx playwright install --with-deps chromium
-      - run: npm run e2e -- --shard=${{ matrix.shard }}/5
+      # The machine has all libraries that the browser needs. The packages of the system would only add
+      # fonts that no test needs, and their server is so slow at times that they take a quarter of an
+      # hour. So they are fetched only if the browser does not start without them.
+      - name: Get the browser
+        timeout-minutes: 12
+        run: |
+          thrice() { for n in 1 2 3; do "$@" && return; echo "::warning::Getting the browser failed, try $n of 3"; done; return 1; }
+          starts() { timeout 60 node -e "require('@playwright/test').chromium.launch().then((b) => b.close())"; }
+          thrice timeout 100 npx playwright install chromium
+          if ! starts; then
+            # As root from the outside, or the limit could not stop it.
+            thrice sudo env "PATH=$PATH" timeout 100 npx playwright install-deps chromium
+            starts
+          fi
+      - name: Browser tests
+        env:
+          PART: ${{ matrix.part }}
+        run: |
+          node scripts/parts.ts "$PART" > part.txt
+          npm run e2e -- --test-list=part.txt
+        timeout-minutes: 25
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: failure()
         with:
-          name: test-results-${{ matrix.shard }}
+          name: test-results-${{ strategy.job-index }}
           path: test-results
           retention-days: 7
           if-no-files-found: ignore
 
   # Browsers on Windows hand all shaders to the compiler of Direct3D, which is stricter than the others.
   windows:
+    needs: build
+    if: needs.build.outputs.known != 'true'
     runs-on: windows-latest
     timeout-minutes: 20
     steps:
@@ -119,13 +182,21 @@ jobs:
           retention-days: 7
           if-no-files-found: ignore
 
-  # One result for all of them.
+  # One result for all of them. Who publishes waits for the whole workflow anyway, and not for one more machine.
   check:
     needs: [build, lint, unit, smoke, windows]
-    if: always()
+    if: always() && !inputs.publish
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
       - run: test "$RESULTS" = "success success success success success"
         env:
           RESULTS: ${{ join(needs.*.result, ' ') }}
+      # Only here, after everything has passed: the same files need no browser tests again.
+      - run: date > passed.txt
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ${{ needs.build.outputs.mark }}
+          path: passed.txt
+          retention-days: 7
+          overwrite: true

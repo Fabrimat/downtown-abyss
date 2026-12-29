@@ -15,18 +15,21 @@ const read = async <T>(page: Page, f: (a: Hook) => T): Promise<T> => {
 const stored = (page: Page, key: string): Promise<string | null> => page.evaluate((k) => localStorage.getItem(k), key);
 
 const OPTIONS = 'debug&nosw&fixed=low&seed=7';
+/** Until a page is there, or a run has begun. A slow machine takes longer than for anything on a page that is there. */
+const LOADING = { timeout: 60_000 };
 const panel = (page: Page) => page.getByRole('region', { name: 'Developer tools' });
 /** On a phone the panel waits folded, so that the title screen stays free. */
 const unfold = async (page: Page): Promise<void> => {
-  await expect(page.getByRole('button', { name: 'Open the developer tools' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Open the developer tools' })).toBeVisible(LOADING);
   await expect(panel(page)).toBeHidden();
   await page.getByRole('button', { name: 'Open the developer tools' }).tap();
   await expect(panel(page)).toBeVisible();
 };
 const tab = (page: Page, name: string) => panel(page).getByRole('navigation').getByRole('button', { name }).tap();
 const play = async (page: Page): Promise<void> => {
-  await page.getByRole('button', { name: 'Open up' }).tap();
-  await expect.poll(() => read(page, (a) => a.mode)).toBe('play');
+  // With the keyboard: on a phone the open panel lies over the button.
+  await page.getByRole('button', { name: 'Open up' }).press('Enter');
+  await expect.poll(() => read(page, (a) => a.mode), LOADING).toBe('play');
 };
 
 test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, deviceScaleFactor: 1 });
@@ -36,7 +39,7 @@ test('whoever does not ask for the tools never gets them', async ({ page }) => {
   page.on('request', (r) => files.push(r.url()));
   await page.goto(`./?${OPTIONS}`);
   await page.getByRole('button', { name: 'Settings' }).tap();
-  await expect(page.getByText('City name')).toBeVisible();
+  await expect(page.locator('.sheet .form')).toBeVisible();
   await expect(page.getByText('Developer tools')).toHaveCount(0);
   await page.keyboard.press('F2');
   await expect(page.locator('#dev-tools')).toHaveCount(0);
@@ -152,7 +155,7 @@ test('actions do something, and neither the records nor the run that was left no
   const totals = await read(page, (a) => a.save.totals.runs);
 
   await page.getByRole('button', { name: 'Continue' }).tap();
-  await expect.poll(() => read(page, (a) => a.mode)).toBe('play');
+  await expect.poll(() => read(page, (a) => a.mode), LOADING).toBe('play');
   await unfold(page);
   await tab(page, 'Actions');
   const radius = panel(page).getByRole('spinbutton', { name: 'Radius in metres' });
@@ -190,7 +193,7 @@ test('actions do something, and neither the records nor the run that was left no
   expect(await stored(page, 'downtown-abyss run')).toBe(kept);
   expect(JSON.parse(kept!).run.score).toBe(JSON.parse(run!).run.score);
   expect(await read(page, (a) => a.save.totals.runs)).toBe(totals);
-  await expect(page.getByRole('button', { name: 'Continue' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Continue' })).toBeVisible(LOADING);
 });
 
 test('the city can be looked at from elsewhere, and a thing that was put there tells what it is', async ({ page }) => {
@@ -241,7 +244,8 @@ test('the city can be looked at from elsewhere, and a thing that was put there t
   // The buttons of the game are not behind it.
   await page.locator('.round.pause').tap();
   await expect.poll(() => read(page, (a) => a.mode)).toBe('paused');
-  await page.locator('.slip .primary').tap();
+  // With the keyboard: the open panel lies over this one.
+  await page.locator('.slip .primary').press('Enter');
   await expect.poll(() => read(page, (a) => a.mode)).toBe('play');
   await free.uncheck();
 
@@ -272,25 +276,25 @@ test('the city can be looked at from elsewhere, and a thing that was put there t
 
 test('the settings turn the tools off and on where they are known', async ({ page }) => {
   await page.goto(`./?dev&${OPTIONS}`);
-  await expect(page.locator('#dev-tools')).toHaveCount(1);
+  await expect(page.locator('#dev-tools')).toHaveCount(1, LOADING);
   await page.getByRole('button', { name: 'Settings' }).tap();
   const line = page.locator('.line', { hasText: 'Developer tools' });
   await line.getByRole('button', { name: 'Close' }).tap();
   await expect(page.locator('#dev-tools')).toHaveCount(0);
   await page.getByRole('button', { name: 'Settings' }).tap();
   await line.getByRole('button', { name: 'Open' }).tap();
-  await expect(page.locator('#dev-tools')).toHaveCount(1);
+  await expect(page.locator('#dev-tools')).toHaveCount(1, LOADING);
 
   // The button in the panel is for good: nothing is left that could bring them back.
   await unfold(page);
   await panel(page).getByRole('button', { name: 'Close tools' }).tap();
   await expect(page.locator('#dev-tools')).toHaveCount(0);
   await page.getByRole('button', { name: 'Settings' }).tap();
-  await expect(page.getByText('City name')).toBeVisible();
+  await expect(page.locator('.sheet .form')).toBeVisible();
   await expect(line).toHaveCount(0);
   await page.keyboard.press('F2');
   await page.reload();
   await page.getByRole('button', { name: 'Settings' }).tap();
-  await expect(page.getByText('City name')).toBeVisible();
+  await expect(page.locator('.sheet .form')).toBeVisible();
   await expect(page.locator('#dev-tools')).toHaveCount(0);
 });

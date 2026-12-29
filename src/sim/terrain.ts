@@ -21,8 +21,36 @@ export const NODES = CH / NODE;
  * that never miss it.
  */
 export const STEEPEST = 0.68;
-/** Level of all open water. A little below the level land, so that every shore has a beach. */
+/** Level of all open water, beside a dam aside. A little below the level land, so that every shore has a beach. */
 export const WATER = -1.2;
+
+/**
+ * Water with levels of its own, one on each side of a dam. The dam stands at (x, z) across the direction
+ * (ux, uz), which points upstream. It all lies in a rectangle whose edges are on dry land, so nobody ever
+ * sees where one level ends and the other begins, but for the wall itself.
+ */
+export interface Pool {
+  readonly x: number;
+  readonly z: number;
+  readonly ux: number;
+  readonly uz: number;
+  /** Half of the width, and how far it reaches up and down from the dam. */
+  readonly half: number;
+  readonly up: number;
+  readonly down: number;
+  /** Level above the dam and below it. A place without any water has one far below its ground. */
+  high: number;
+  low: number;
+}
+
+/** On which side of the dam a place lies: 1 above it, -1 below it, 0 where it does not matter. The same as `poolSide` in materials.ts. */
+export function poolSide(p: Pool, x: number, z: number): -1 | 0 | 1 {
+  const dx = x - p.x;
+  const dz = z - p.z;
+  const a = dx * p.ux + dz * p.uz;
+  if (Math.abs(dx * p.uz - dz * p.ux) > p.half || a > p.up || a < -p.down) return 0;
+  return a > 0 ? 1 : -1;
+}
 
 /** Remembered nodes and chunks along each axis. Powers of two. */
 const MEMO = 256;
@@ -37,8 +65,18 @@ export abstract class Terrain {
   /** Results of `slope`: metres up per metre east and south. */
   gx = 0;
   gz = 0;
+  /** The dam nearby, if there is one. */
+  pool: Pool | null = null;
 
   constructor(readonly seed: number) {}
+
+  /** Level of the water at a place, whether there is any or not. */
+  tide(x: number, z: number): number {
+    const { pool } = this;
+    if (!pool) return WATER;
+    const side = poolSide(pool, x, z);
+    return side > 0 ? pool.high : side < 0 ? pool.low : WATER;
+  }
 
   /** Height that a mountain adds here. */
   abstract rise(x: number, z: number): number;
@@ -78,9 +116,12 @@ export abstract class Terrain {
   /** How still the water is here or right beside, 0 to 1. Still water freezes. */
   abstract still(x: number, z: number): number;
 
+  /** Can everything about a square be told right away, without building streets first? */
+  abstract known(x: number, z: number, size: number): boolean;
+
   /** What things and the hole stand on: the land, or the water that covers it. */
   surface(x: number, z: number): number {
-    return Math.max(this.ground(x, z), WATER);
+    return Math.max(this.ground(x, z), this.tide(x, z));
   }
 
   /** Sets `gx` and `gz` to the slope of the surface here, averaged over a node so that it changes smoothly. */
@@ -141,6 +182,10 @@ export class Level extends Terrain {
 
   height(): number {
     return 0;
+  }
+
+  known(): boolean {
+    return true;
   }
 
   still(): number {

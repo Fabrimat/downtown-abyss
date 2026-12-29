@@ -5,6 +5,7 @@ import { join, relative, resolve, sep } from 'node:path';
 import type { Plugin, ResolvedConfig } from 'vite';
 import { defineConfig } from 'vitest/config';
 import { tuning } from './scripts/tuning.ts';
+import { ByTime } from './scripts/units.ts';
 import { EARLY, LANGS, pick } from './src/lang/early.ts';
 
 /** Commit and day of this build, for people. A plus stands for changes that were not committed. */
@@ -91,10 +92,11 @@ function offline(): Plugin {
 function shortShaders(): Plugin {
   return {
     name: 'short-shaders',
-    apply: 'build',
+    // The unit tests read what is shipped: the rich light searches in it.
+    apply: (_, { command }) => command === 'build' || !!process.env['VITEST'],
     enforce: 'pre',
     transform(code, id) {
-      if (!/\/src\/render\/(materials|season|drift|street)\.ts$/.test(id)) return null;
+      if (!/\/src\/render\/(materials|season|drift|torrent|lustre|surfaces|street)\.ts$/.test(id)) return null;
       // Not the spaces in a - -b, which would become something else. Behind ${ there may be a negative number.
       return { code: code.replace(/(^|[ \t])\/\/ .*$/gm, '').replace(/^\s+/gm, '').replace(/ ([*/=<>?:]|[-+*/=<>!]=|&&|\|\|) /g, '$1').replace(/ ([+-]) (?![+-]|\$\{)/g, '$1').replace(/ ?([,;{}]) /g, '$1'), map: null };
     },
@@ -133,5 +135,5 @@ export default defineConfig({
     rolldownOptions: { output: { chunkFileNames: (c) => (c.facadeModuleId?.endsWith('?tune') ? `${TOOLS}[hash].js` : 'assets/[name]-[hash].js') } },
   },
   // Machines that build other things at the same time are slow.
-  test: { include: ['tests/**/*.test.ts'], testTimeout: 60_000 },
+  test: { include: ['tests/**/*.test.ts'], testTimeout: 60_000, sequence: { sequencer: ByTime } },
 });

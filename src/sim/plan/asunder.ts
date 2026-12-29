@@ -26,13 +26,16 @@ const CROWNS: Readonly<Partial<Record<ArchKey, readonly [trunk: number, crown: n
   bigtree: [0.5, 2.5, 2.7],
   appletree: [0.2, 1.42, 1.0],
 };
+/** Restaurants: the awning, and below it pots, baskets and a counter this far in front of the wall. */
+const SHOP = [1.1, 2.6] as const;
+const POTS = 0.8;
 /** Porches and awnings reach out of the box of a building by this much, from this height on. */
-const FRONTS: Readonly<Partial<Record<ArchKey, readonly [out: number, from: number]>>> = { house: [0.52, 0], cornershop: [1.1, 2.75] };
+const FRONTS: Readonly<Partial<Record<ArchKey, readonly [out: number, from: number]>>> = { house: [0.52, 0], cornershop: [1.1, 2.75], pizzeria: SHOP, trattoria: SHOP, bakery: SHOP, cafe: SHOP, gelateria: SHOP, burgerbar: SHOP, kebabhouse: SHOP, sushibar: SHOP, noodlebar: SHOP, taqueria: SHOP };
 /** How far each thing may be moved. Whatever is not named here stays where it is. */
 const MOVES: Readonly<Partial<Record<ArchKey, number>>> = {
   tree: 13, pine: 13, poplar: 13, bigtree: 9, appletree: 5,
   rock: 5, log: 4, hedge: 3,
-  can: 1.5, cone: 0.9, bin: 0.8, planter: 1.2, bench: 0.8, lamp: 0.9, boxes: 1.5, bag: 1.5, barrel: 1.5, pots: 1.5, fishbox: 1.5, netrack: 2, table: 1.5, swing: 2, postbox: 0.8, bike: 0.8,
+  can: 1.5, cone: 2.6, bin: 0.8, planter: 1.2, bench: 0.8, lamp: 0.9, boxes: 1.5, bag: 1.5, barrel: 1.5, pots: 1.5, fishbox: 1.5, netrack: 2, table: 1.5, swing: 2, postbox: 0.8, bike: 0.8,
 };
 export const movable = (it: Item): boolean => it.arch.key in MOVES;
 /** Soft or flat: nobody minds what grows into them. */
@@ -42,6 +45,8 @@ const STONES: ReadonlySet<ArchKey> = new Set<ArchKey>(['crag', 'rock']);
 const RING = [1, 0, 0.92388, 0.38268, 0.70711, 0.70711, 0.38268, 0.92388, 0, 1, -0.38268, 0.92388, -0.70711, 0.70711, -0.92388, 0.38268, -1, 0, -0.92388, -0.38268, -0.70711, -0.70711, -0.38268, -0.92388, 0, -1, 0.38268, -0.92388, 0.70711, -0.70711, 0.92388, -0.38268] as const;
 /** Metres that two things keep between them once one of them had to move. */
 const GAP = 0.08;
+/** Between two tables somebody has to get up from a chair and leave. */
+const CHAIRS = 0.8;
 
 interface Body {
   it: Item;
@@ -69,6 +74,7 @@ function body(it: Item): Body {
     parts = [{ hw, hd, off: 0, low: y, high: y + h * it.sy }];
     const front = FRONTS[key];
     if (front) parts.push({ hw, hd: (front[0] * it.sz) / 2, off: hd + (front[0] * it.sz) / 2, low: y + front[1] * it.sy, high: y + 3.4 * it.sy });
+    if (front === SHOP) parts.push({ hw, hd: (POTS * it.sz) / 2, off: hd + (POTS * it.sz) / 2, low: y, high: y + 1.2 * it.sy });
   }
   let reach = 0;
   for (const p of parts) reach = Math.max(reach, Math.sqrt(p.hw * p.hw + p.hd * p.hd) + p.off);
@@ -118,7 +124,9 @@ interface Thing {
 
 /**
  * Finds another place for everything in `items` that stands inside something else, as close as there is one.
- * `others` stand across the edge of the chunk, `may` says whether a thing may stand at a place instead of its own.
+ * `others` stand across the edge of the chunk. Those of them that move as well count where they were planned, so
+ * that the result does not depend on which chunk is made first. `may` says whether a thing may stand at a place
+ * instead of its own.
  */
 export function asunder(items: Item[], cx: number, cz: number, others: readonly Item[], may: (it: Item, x: number, z: number) => boolean): void {
   // Trees may well grow into each other, and stones make heaps. So nobody has to compare a whole wood with itself.
@@ -130,7 +138,6 @@ export function asunder(items: Item[], cx: number, cz: number, others: readonly 
     if (!matters(it)) return;
     const { key } = it.arch;
     const t: Thing = { it, k, r: size(it), moves: key in MOVES, body: null };
-    if (k < 0 && t.moves) return;
     (key in CROWNS ? trees : STONES.has(key) ? stones : rest).push(t);
     if (k >= 0 && t.moves) movers.push(t);
   };
@@ -145,11 +152,14 @@ export function asunder(items: Item[], cx: number, cz: number, others: readonly 
         for (const t of list) {
           const dx = t.it.x - x;
           const dz = t.it.z - z;
-          const r = t.r + m.r + gap;
+          const room = gap > 0 && it.arch === ARCH.table && t.it.arch === ARCH.table ? CHAIRS : gap;
+          const r = t.r + m.r + room;
           if (dx > r || dx < -r || dz > r || dz < -r || t === m) continue;
           // Of two that could both move, the later one does.
           if (gap === 0 && t.moves && t.k > m.k) continue;
-          if (meets((m.body ??= body(it)), x, z, (t.body ??= body(t.it)), gap)) return false;
+          // The pieces of a hedge grow into each other, or there would be gaps in it.
+          if (key === 'hedge' && t.it.arch.key === key) continue;
+          if (meets((m.body ??= body(it)), x, z, (t.body ??= body(t.it)), room)) return false;
         }
       }
       return true;

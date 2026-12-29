@@ -7,8 +7,10 @@ import { ARCH } from '../src/sim/archetypes';
 import { Box, cover, depth } from '../src/sim/boxes';
 import type { Cycle } from '../src/sim/cycles';
 import { Game } from '../src/sim/game';
+import { pathAt } from '../src/sim/plan/bays';
 import { laneFor } from '../src/sim/plan/profile';
-import { away } from '../src/sim/plan/shape';
+import { locate } from '../src/sim/plan/shape';
+import { ride } from '../src/sim/plan/streets';
 import { State, type Obj } from '../src/sim/world';
 import { herds, massFor } from './places';
 
@@ -18,7 +20,7 @@ const SECONDS = Number(process.env['SECONDS'] ?? 100);
 const TELL = Number(process.env['TELL'] ?? 0);
 
 function start(seed: number, x?: number, z?: number, r = 0.85): Game {
-  const game = new Game({ seed, x, z, mass: massFor(r), relaxed: true });
+  const game = new Game({ seed, x, z, mass: massFor(r), mode: 'sated' });
   game.range = 110;
   game.prepare();
   return game;
@@ -90,9 +92,11 @@ describe.each(SEEDS)('city %i', (seed) => {
           longestAt = `${t.toFixed(0)} s ${o.x.toFixed(1)},${o.z.toFixed(1)} s ${c.s.toFixed(1)}/${c.line.length.toFixed(0)} turn ${c.turn.toFixed(1)}/${c.turnLen.toFixed(1)} waited ${c.waited.toFixed(0)} stuck ${c.stuck.toFixed(0)} pass ${c.pass} ${c.line.kind} ${c.line.profile}`;
         }
         const path = laneFor(c.line, 'cycle');
-        if (path && c.turn < 0 && c.dodging <= 0) {
+        // In the box at a light they stand side by side.
+        if (path && c.turn < 0 && c.dodging <= 0 && c.slot < 0) {
           withPath++;
-          if (Math.abs(away(c.line.pts, o.x, o.z) - path.at) < path.wide / 2) onPath++;
+          const [d, s, side] = locate(c.line.pts, o.x, o.z);
+          if (Math.abs(d - pathAt(c.line, side, s, game.world.cutter.bays(c.line))) < path.wide / 2) onPath++;
         }
         for (const k of game.traffic.cars) {
           if (!k.active || Math.hypot(k.obj.x - o.x, k.obj.z - o.z) > 8) continue;
@@ -137,4 +141,45 @@ test('whoever comes to the hole stops, falls or runs, and rider and bicycle can 
   if (TELL) console.log('off', off, 'eaten', JSON.stringify(game.counts));
   expect(off).toBeGreaterThan(0);
   expect(ARCH.cycle.need).toBeGreaterThan(ARCH.person.need);
+});
+
+test('whoever finds every other road blocked turns back after a while', { timeout: 60_000 }, () => {
+  for (let seed = 1; seed < 20; seed++) {
+    const game = start(seed);
+    const { cutter } = game.world;
+    const c = game.cycles.list.find((k) => {
+      const j = cutter.junction(k.ahead);
+      return k.active && k.turn < 0 && !j.through && !j.rail && j.arms.length > 2 && k.line.length - k.s > 25;
+    });
+    if (!c) continue;
+    const { line, dir } = c;
+    for (const o of game.traffic.cars) {
+      if (!o.active) continue;
+      game.world.destroy(o.obj);
+      game.traffic.release(o);
+    }
+    game.traffic.target = 0;
+    // A bus lies across every other road.
+    const buses: { bus: Obj; x: number; z: number }[] = [];
+    for (const a of cutter.junction(c.ahead).arms) {
+      if (a.line === line && a.start === dir < 0) continue;
+      const to = a.start ? 1 : -1;
+      const [x, z, dx, dz] = ride(a.line, to, game.traffic.clear(a.line, to, false) + 2.5, 0);
+      const bus = game.world.spawn(ARCH.bus, x, z, Math.atan2(dx, dz) + Math.PI / 2, 1, 1, 1, 0xffffff, State.Still);
+      game.world.strays.push(bus);
+      buses.push({ bus, x, z });
+    }
+    let back = -1;
+    for (let t = 0; t < 130 && back < 0 && c.active; t += DT) {
+      // Nobody gets them out of the way.
+      for (const { bus, x, z } of buses) [bus.x, bus.z] = [x, z];
+      step(game);
+      if (c.turn >= 0) expect(c.next, 'it went in without a way out').toBe(line);
+      if (c.line === line && c.dir === -dir) back = t;
+    }
+    if (TELL) console.log('city', seed, 'back after', back, 'active', c.active, 'turns', c.turns);
+    expect(back).toBeGreaterThan(20);
+    return;
+  }
+  throw new Error('no cyclist in front of a junction');
 });

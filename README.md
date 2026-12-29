@@ -17,7 +17,7 @@ A 3D browser game made for phones. It runs in any modern browser with WebGL 2, w
 
 - **Everything that fits goes in.** Start with soda cans, bins and benches, work up to buses, houses and towers. Long things tip in lengthwise, so a bus needs less room than it looks. Arrows mark what fits, crosses what is still too big.
 - **Hunger never stops.** The ring around the hole shows how full you are. When it is empty you have six seconds to eat something. Small things stop filling you up as you grow, so keep moving to bigger neighbourhoods. Away from the streets hunger calms down, so a full hole can make it to the next town, and an arrow shows the way when there is nothing left to eat.
-- **Or switch hunger off.** The Hunger switch on the title screen starts a relaxed run: no starving, no end, and a list of best scores of its own.
+- **Or play without it.** The title screen offers two modes. *Bottomless* is the game as described here. In *Between Meals* there is no hunger at all, but Operation Cork can plug you for good: dodge the corks, or bite them to pieces. Each mode has best runs and totals of its own.
 - **People always count.** Every person you swallow is counted, feeds you and scores, whatever your size, and so does everybody on board a bus, a car or a train.
 - **Eat a varied diet.** The score multiplier is the number of *different* kinds of things in your current chain: street clutter, people, animals, greenery, vehicles, rail, buildings and Department property. Five kinds in one chain make a square meal.
 - **Gulp** pulls in things from further away, and things slightly too big. It costs a little hunger.
@@ -28,9 +28,10 @@ A 3D browser game made for phones. It runs in any modern browser with WebGL 2, w
 - **Mind the Department of Subsidence.** The more you eat, the more paperwork you cause. First come cement mixers, whose wet cement slows you down, then a helicopter that tries to put a lid on you. If the lid misses, swallow it while it is still on its cable and drag the helicopter down with you. At five stamps they start Operation Cork: bite the cork to pieces and drag its carrier down, or hold out until the budget is gone. Tap the stamps to read your case file.
 - **Leaving the road does not help.** In the country a survey crawler marks a circle around you and shoots stakes into it, with tape in between: get out in time, or swallow a stake and the tape is off. On the water the harbour tender swings a bath plug on a chain. Slip out of the arc, or gulp just as the plug arrives and pull the whole boat in.
 - **Hear the sirens.** Ambulances come to accidents, fire engines to burning buildings, and the police as soon as your file gets thicker. A patrol that keeps an eye on you keeps the file open. Everybody makes way for them, and you may eat any of them.
-- **The world never ends** and never repeats. Every city lies differently between rivers, lakes, the sea, hills and mountains, with twelve kinds of districts and countryside, rush hours, street parties and one gravy train. Everybody goes home at night, and you get hungrier.
+- **The world never ends** and never repeats. Every city lies differently between rivers, lakes, the sea, hills and mountains, with twenty-eight kinds of districts and countryside, from a street full of restaurants to a power station, an airfield and a village where it is always Christmas, with rush hours, street parties and one gravy train. Everybody goes home at night, and you get hungrier.
 - **Open the map** to see where the parks, the harbour and the towers are, and which of them suit your size. Tap a place to set a course, and an arrow shows the way until you get there. The run waits while you look.
 - **The city has a life of its own.** Cars stop for people on the crossings, most of the time. Buses follow their lines from stop to stop, and trains pull in at their stations, from a halt with two platforms to a terminus with a hall; both open their doors and leave with whoever was waiting. Commuter trains, expresses, goods trains and the odd steam engine share the lines, keep to their signals and take the switches. Swallow a traffic light and that road has to manage without it, which does not always end well. Freight trains rumble through with crates and containers you can knock off and eat one by one, long before a wagon fits.
+- **There is something on every corner.** Forty-two kinds of shops, restaurants and services with their own signs, windows and awnings, tables and crates on the pavement, streets that are known for one thing, and lights that go out one after the other when it gets dark.
 - **So has the water.** Fishing boats, ferries and cargo ships at sea, barges on the rivers, pedal boats on the lakes. They would rather not meet you.
 
 | | Touch | Keyboard and mouse |
@@ -42,8 +43,11 @@ A 3D browser game made for phones. It runs in any modern browser with WebGL 2, w
 | Deal again | Button | R |
 | Case file | The stamps | C |
 | Pause | Button | Esc or P |
+| Full screen | Button in the pause menu, where the browser has it | F |
 
 Give a city a name in the settings to play the same streets again, or to share them with a friend.
+
+Text size, contrast, keys, game speed and more are in the settings under *Accessibility*. All menus work with a keyboard and have names for a screen reader, but a run cannot be played without seeing: [what there is and what is missing](docs/accessibility.md).
 
 ## Install it and play offline
 
@@ -76,7 +80,7 @@ Installing the game to the home screen and playing offline need HTTPS (or `local
 
 `npm run build` writes a static site to `dist/`. All paths are relative, so it can be uploaded to any static host and any folder. There is no server part and no caching header is required: open games find new versions by themselves. If you can set headers, let the host serve `index.html`, `sw.js` and `version.json` with `no-cache`; the files in `assets/` have hashed names and can be cached forever.
 
-Every push to `main` that passes all checks is published to GitHub Pages by [this workflow](.github/workflows/pages.yml).
+Every push to `main` that passes all checks is published to GitHub Pages by [this workflow](.github/workflows/pages.yml). A newer push replaces one that is still being checked. The browser tests are left out if exactly the same files have passed them in a pull request within the last seven days, which needs a pull request that was up to date with `main`.
 
 ## Development
 
@@ -88,11 +92,14 @@ Every push to `main` that passes all checks is published to GitHub Pages by [thi
 | `npm run e2e:long` | Two long automatic runs far from the start |
 | `npm run shots` | Pictures of many situations, written to `shots/` |
 
-The browser tests need a build first, and `npx playwright install chromium` once.
+The browser tests need a build first, and `npx playwright install chromium` once. On GitHub twelve machines share them, divided by the measured times in `e2e/times.json`. When one of them takes much longer than the others, measure again: the top of `scripts/parts.ts` says how.
 
 - [docs/architecture.md](docs/architecture.md): how it works
 - [docs/tuning.md](docs/tuning.md): the numbers behind the game
+- [docs/modes.md](docs/modes.md): the game modes, and how to add one
+- [docs/museum.md](docs/museum.md): the museum of everything that was eaten, and how to add something
 - [docs/tools.md](docs/tools.md): changing them while playing, with `?dev`
+- [docs/accessibility.md](docs/accessibility.md): aids for seeing, hearing and moving, and what does not work yet
 - [docs/languages.md](docs/languages.md): texts, and how to add a language
 - [docs/roadmap.md](docs/roadmap.md): what comes next
 - [CONTRIBUTING.md](CONTRIBUTING.md): how to help

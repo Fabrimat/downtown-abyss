@@ -71,6 +71,28 @@ describe.each(SEEDS)('chunks of world %i', (seed) => {
     expect(bad).toEqual([]);
   });
 
+  test('never move anything onto asphalt, onto rails or into water', () => {
+    // The same chunks as they were planned, with everything still in its first place.
+    const d = cutter(seed);
+    (d as unknown as { part: () => void }).part = () => undefined;
+    let moved = 0;
+    const bad: string[] = [];
+    for (const t of tiles) {
+      const plan = d.cut(t.cx, t.cz).items;
+      expect(plan.length).toBe(t.items.length);
+      t.items.forEach((it, k) => {
+        const was = plan[k]!;
+        expect(it.arch).toBe(was.arch);
+        // Cones have got their place behind the kerb already.
+        if (it.x === was.x && it.z === was.z && it.x !== it.to?.x) return;
+        moved++;
+        if (c.onRoad(it.x, it.z) || (c.land.ground(it.x, it.z) < -0.3 && !c.land.deck(it.x, it.z))) bad.push(`${it.arch.key} ${it.x.toFixed(1)}, ${it.z.toFixed(1)}`);
+      });
+    }
+    expect(moved).toBeGreaterThan(100);
+    expect(bad).toEqual([]);
+  });
+
   test('are the same when the city is seen from the other end', () => {
     const d = cutter(seed);
     const some = tiles.filter((_, k) => k % 7 === 0).reverse();

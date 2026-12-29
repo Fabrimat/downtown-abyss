@@ -7,7 +7,7 @@
  * Metres, for somebody 1.8 m tall who stands at the origin and looks along +z. Left is +x.
  */
 import { TAU, clamp, lerp, mod, smoothstep } from '../core/math';
-import { FALL as FALL_TIME, RISE as RISE_TIME, TRIP } from '../sim/folk';
+import { CLIMB as CLIMB_TIME, FALL as FALL_TIME, RISE as RISE_TIME, TRIP } from '../sim/folk';
 
 export type Vec = readonly [number, number, number];
 /** Quaternion: x, y, z, w. */
@@ -519,6 +519,54 @@ const RISE: readonly (readonly [number, Pose])[] = [
   [1, stand()],
 ];
 
+// In the water. Its surface is DEEP metres above the origin, just below the shoulders.
+
+/** Both arms and legs stretched out: the moment between two strokes. */
+const GLIDE = pose({
+  hips: [0, 1.06, -0.22, 1.1, 0, 0],
+  chest: [0.02, 0, 0],
+  head: [-1.0, 0, 0],
+  footL: [0.09, 0.78, -0.95, -1.1, 0.1],
+  footR: [-0.09, 0.78, -0.95, -1.1, -0.1],
+  knees: [0.1, 0.1],
+  armL: reach(0.1, 0.93, 0.0, 1, 0, 0.4),
+  armR: reach(-0.1, 0.93, 0.0, -1, 0, 0.4),
+});
+
+/** A breast stroke: the arms go out and back, then the legs kick. */
+const STROKE: readonly (readonly [number, Pose])[] = [
+  [0, GLIDE],
+  [0.28, { ...GLIDE, hips: [0, 1.1, -0.2, 0.98, 0, 0], head: [-0.95, 0, 0], armL: reach(0.52, 0.56, 0.06, 0.6, -0.4, -0.6), armR: reach(-0.52, 0.56, 0.06, -0.6, -0.4, -0.6), footL: [0.1, 0.72, -0.9, -1.0, 0.2], footR: [-0.1, 0.72, -0.9, -1.0, -0.2] }],
+  [0.5, { ...GLIDE, hips: [0, 1.11, -0.2, 0.95, 0, 0], head: [-0.9, 0, 0], armL: reach(0.12, 0.4, 0.26, 1, -0.6, 0), armR: reach(-0.12, 0.4, 0.26, -1, -0.6, 0), footL: [0.17, 0.86, -0.56, -0.5, 0.5], footR: [-0.17, 0.86, -0.56, -0.5, -0.5], knees: [0.7, 0.7] }],
+  [0.68, { ...GLIDE, hips: [0, 1.07, -0.22, 1.05, 0, 0], armL: reach(0.1, 0.78, 0.1, 1, -0.2, 0.3), armR: reach(-0.1, 0.78, 0.1, -1, -0.2, 0.3), footL: [0.34, 0.74, -0.82, -0.8, 0.5], footR: [-0.34, 0.74, -0.82, -0.8, -0.5], knees: [0.5, 0.5] }],
+  [1, GLIDE],
+];
+
+/** Upright on one spot: the hands go to and fro just below the surface, the legs pedal. */
+function tread(t: number): Pose {
+  const k = wave(t);
+  const c = wave(t, 1, 0.25);
+  return pose({
+    hips: [0, 0.83 + 0.015 * wave(t, 2), -0.04, 0.12, 0.06 * k, 0],
+    chest: [0.06, -0.08 * k, 0],
+    head: [-0.16, 0.12 * k, 0],
+    footL: [0.17, 0.2 + 0.08 * k, 0.1 * c, -0.5, 0.3],
+    footR: [-0.17, 0.2 - 0.08 * k, -0.1 * c, -0.5, -0.3],
+    knees: [0.4, 0.4],
+    armL: reach(0.42 + 0.09 * k, 0.3, 0.2 + 0.07 * c, 0.4, -1, -0.5),
+    armR: reach(-0.42 - 0.09 * k, 0.3, 0.2 + 0.07 * c, -0.4, -1, -0.5),
+  });
+}
+
+/** Hands on the edge, up on straight arms, one knee over it, and on the feet. */
+const CLIMBS: readonly (readonly [number, Pose])[] = [
+  [0, tread(0)],
+  [0.25, pose({ hips: [0, 0.84, -0.05, 0.05, 0, 0], head: [-0.35, 0, 0], footL: [0.12, 0.2, -0.05, -0.6, 0.2], footR: [-0.12, 0.14, 0.02, -0.6, -0.2], armL: reach(0.2, 0.82, 0.3, 1, -0.3, -0.2), armR: reach(-0.2, 0.82, 0.3, -1, -0.3, -0.2) })],
+  [0.55, pose({ hips: [0, 0.84, -0.12, 0.45, 0, 0.05], chest: [0.3, 0, 0], head: [-0.4, 0, 0], footL: [0.14, 0.34, 0.12, -0.2, 0.3], footR: [-0.12, 0.12, -0.2, -0.7, -0.2], knees: [0.5, 0.1], armL: reach(0.24, 0.02, 0.34, 1, 0.1, -0.5), armR: reach(-0.24, 0.02, 0.34, -1, 0.1, -0.5) })],
+  [0.8, pose({ hips: [0, 0.62, -0.08, 0.5, 0, 0], chest: [0.25, 0, 0], head: [-0.4, 0, 0], footL: [0.13, 0.08, 0.16, 0, 0.2], footR: [-0.13, 0.12, -0.24, -0.5, -0.2], knees: [0.25, 0.15], armL: reach(0.2, 0.0, 0.32, 1, -0.2, -0.4), armR: reach(-0.2, 0.0, 0.32, -1, -0.2, -0.4) })],
+  [1, stand()],
+];
+
 /** A foot catches on something: two quick steps with the body far ahead of them, and saved. */
 function trip(t: number): Pose {
   const p = walk({ ...WALK, stride: 1.5, lift: 0.1, push: 0.6, drop: 0.05 }, t + 0.62);
@@ -605,6 +653,19 @@ function wheel(t: number): Pose {
   return p;
 }
 
+/** Dancing in a wheelchair: arms up, shoulders and head from side to side, and a foot that keeps time. */
+function jive(t: number): Pose {
+  const p = wheel(0.72);
+  const k = wave(t);
+  const b = Math.abs(k);
+  p.chest = [0.1 - 0.06 * b, -0.3 * k, -0.2 * k];
+  p.head = [0.12 * b, 0.2 * k, 0.16 * k];
+  p.footL = [0.1, 0.2 + 0.04 * Math.max(0, -k), 0.44, 0.1, 0.1];
+  p.armL = swing(1, 1.9 + 0.3 * k, 0.8, 1.3 + 0.4 * k);
+  p.armR = swing(-1, 1.9 - 0.3 * k, 0.8, 1.3 - 0.4 * k);
+  return p;
+}
+
 /** Length of a walking stick from the hand to the ground. */
 export const STICK = 0.86;
 
@@ -644,9 +705,9 @@ function talk(t: number, other: boolean): Pose {
 }
 
 /** Down in front, and up to the mouth between two times. */
-function taste(t: number, a: number, b: number, y: number): Pose {
+function taste(t: number, a: number, b: number, y: number, low = 0.29, high = 0.25, tip = 0.5, aside = -0.17): Pose {
   const k = hold(t, a, b, 0.09);
-  return gesture([0.35 + 0.5 * k, 0, 1], { head: [0.05 - 0.12 * k, 0, 0], armR: reach(lerp(-0.17, -0.05, k), lerp(0.2, y, k), lerp(0.29, 0.25, k), -0.9, -0.8, 0), holdR: [-0.5 * k, 0, 0] });
+  return gesture([0.35 + 0.5 * k, 0, 1], { head: [0.05 - 0.12 * k, 0, 0], armR: reach(lerp(aside, -0.05, k), lerp(0.2, y, k), lerp(low, high, k), -0.9, -0.8, 0), holdR: [-tip * k, 0, 0] });
 }
 
 export interface Clip {
@@ -758,7 +819,10 @@ export const CLIPS = {
   floor: body(48, 4, floor),
   rise: body(28, RISE_TIME, (t) => through(RISE, t), 0, true),
   flat: body(1, 1, () => FLAT),
-  tumble: body(20, 0.6, tumble),
+  swim: body(32, 0, (t) => through(STROKE, t), 1.5),
+  tread: body(32, 1.6, tread),
+  climb: body(32, CLIMB_TIME, (t) => through(CLIMBS, t), 0, true),
+  tumble:body(20, 0.6, tumble),
   sit: body(48, 8, (t) => sit(t)),
   sweep: body(32, 1.7, sweep),
   dig: body(32, 1.9, dig),
@@ -773,6 +837,7 @@ export const CLIPS = {
     p.armR = reach(-0.16, 0.0, 0.3, -0.9, -0.3, -0.5);
     return p;
   }),
+  jive: body(24, 0.95, jive),
 
   // On two wheels, and waiting at a light with one foot on the ground.
   scoot: body(16, 6, (t) => ride(t, PERCH.scoot, 'sits')),
@@ -801,6 +866,9 @@ export const CLIPS = {
   carry2: body(1, 1, () => gesture([0, 0.8, 0.8], { armL: swing(1, 0.03, 0.17, 0.06), armR: swing(-1, 0.03, 0.17, 0.06) })),
   sip: body(32, 7, (t) => taste(t, 0.55, 0.78, 0.6)),
   lick: body(32, 3.2, (t) => taste(t, 0.35, 0.75, 0.54)),
+  /** Food: a bite now and then. In between it waits beside the body, where neither head nor back hides it from the camera. */
+  bite: body(40, 4.5, (t) => taste(t, 0.62, 0.8, 0.59, 0.42, 0.34, 0.2, -0.32)),
+  snack: body(1, 1, () => taste(0, 0.62, 0.8, 0.59, 0.42, 0.34, 0.2, -0.32)),
   brolly: body(1, 1, () => gesture([0, 0, 1], { armR: reach(-0.13, 0.25, 0.23, -0.8, -1, -0.2), holdR: [0.02, 0, 0] })),
   read: body(24, 6, (t) => gesture([0.9, 1, 1], { head: [0.36, 0.14 * wave(t), 0], armR: reach(-0.2, 0.27, 0.32), armL: reach(0.2, 0.27, 0.32), holdR: [0.45, 0, 0] })),
   bouquet: body(16, 4, (t) => gesture([0.3, 0, 1], { head: [0.12, 0, 0], armR: reach(-0.08, 0.24, 0.29, -0.8, -0.9, 0), holdR: [0.35, 0, 0.08 * wave(t)] })),

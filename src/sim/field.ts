@@ -12,8 +12,9 @@ import type { Rng } from '../core/rng';
 import { ARCH } from './archetypes';
 import type { Target } from './airlift';
 import { Box, cover, depth } from './boxes';
+import { DEPARTMENT } from './department';
 import type { Area } from './plan/face';
-import { CH, WATER } from './terrain';
+import { CH } from './terrain';
 import type { Guest, Traffic } from './traffic';
 import { State, type Obj, type World } from './world';
 
@@ -58,14 +59,10 @@ const PACE = 7.5;
 const THIN = 1.1;
 /** Seconds that it looks for a place in the picture. */
 const SHY = 9;
-/** In a relaxed run it comes later and less often, warns for longer and holds for less. */
-const CALM = { from: 3, rest: 2, mark: 1.5, tape: 0.45 } as const;
-const PLAIN = { from: FROM, rest: 1, mark: 1, tape: 1 } as const;
 
 export class Field {
   readonly rover = { active: false, obj: null as Obj | null, yaw: 0, v: 0, stock: 0, leaving: false };
   readonly ring = { phase: 'none' as 'none' | 'mark' | 'shoot' | 'taped', x: 0, z: 0, r: 1, t: 0, stakes: [] as Stake[], tear: 0 };
-  private readonly way: typeof CALM | typeof PLAIN;
   private outside = 0;
   private rest = 8;
   private reload = 0;
@@ -88,10 +85,7 @@ export class Field {
     /** Pushes something out of the way. */
     private readonly shove: (o: Obj, vx: number, vz: number) => void,
     private readonly traffic: Traffic,
-    calm = false,
-  ) {
-    this.way = calm ? CALM : PLAIN;
-  }
+  ) {}
 
   /** The crawler as drivers see it, while there is one. */
   get guest(): Guest {
@@ -110,12 +104,12 @@ export class Field {
   /** `busy` while a lid is on its way: one warning at a time is enough. */
   update(dt: number, h: Target, attention: number, quiet: boolean, busy: boolean, range: number): void {
     const area = this.world.cutter.areaAt(h.x, h.z);
-    const wild = area !== null && WILD.has(area) && this.world.land.ground(h.x, h.z) > WATER;
+    const wild = area !== null && WILD.has(area) && this.world.land.ground(h.x, h.z) > this.world.land.tide(h.x, h.z);
     this.outside = clamp(this.outside + (wild ? dt : -2 * dt), 0, NOTICE + 6);
     this.rest = Math.max(0, this.rest - dt);
     const { rover } = this;
     if (!rover.active) {
-      if (!quiet && attention >= this.way.from && this.outside > NOTICE && this.rest <= 0 && h.r >= 1.3) this.arrive(h, range);
+      if (!quiet && attention >= FROM && this.outside > NOTICE && this.rest <= 0 && h.r >= 1.3) this.arrive(h, range);
     } else {
       if (quiet || attention < UNTIL || this.outside <= 0) rover.leaving = true;
       this.drive(dt, h, busy, range);
@@ -127,7 +121,7 @@ export class Field {
   release(eaten: boolean): void {
     this.rover.active = false;
     this.rover.obj = null;
-    this.rest = (eaten ? REST * 1.6 : REST) * this.way.rest;
+    this.rest = eaten ? REST * 1.6 : REST;
     if (this.ring.phase === 'mark') this.ring.phase = 'none';
   }
 
@@ -210,7 +204,7 @@ export class Field {
       const whole = ring.stakes.every((s) => s.obj !== null && s.obj.state === State.Still);
       const inside = Math.hypot(h.x - ring.x, h.z - ring.z) < ring.r * 0.8;
       ring.phase = whole && inside ? 'taped' : 'none';
-      ring.t = TAPE * this.way.tape;
+      ring.t = TAPE;
       ring.tear = 0;
       if (ring.phase === 'taped') this.hooks.field('taped', ring.x, ring.z);
       else if (rover.active && rover.stock <= 0 && !rover.leaving) this.pack();
@@ -226,9 +220,9 @@ export class Field {
 
   private land(s: Stake, h: Target): void {
     // Into the water, or right down the hole: a site with a gap.
-    if (this.world.land.ground(s.x, s.z) < WATER || Math.hypot(s.x - h.x, s.z - h.z) < h.r) return;
+    if (this.world.land.ground(s.x, s.z) < this.world.land.tide(s.x, s.z) ||Math.hypot(s.x - h.x, s.z - h.z) < h.r) return;
     const k = clamp(0.8 + h.r * 0.22, 1, 3.4);
-    s.obj = this.world.spawn(ARCH.stake, s.x, s.z, this.rng.range(0, 3), k, k, k, 0xf2703a, State.Still);
+    s.obj = this.world.spawn(ARCH.stake, s.x, s.z, this.rng.range(0, 3), k, k, k, DEPARTMENT.stake, State.Still);
     this.world.abandon(s.obj);
     this.hooks.staked(s.x, s.z);
   }
@@ -253,7 +247,7 @@ export class Field {
       rover.stock = STOCK;
       rover.yaw = this.want = Math.atan2(h.x - x, h.z - z);
       rover.v = 0;
-      rover.obj = world.spawn(ARCH.crawler, x, z, rover.yaw, k, k, k, 0xf2a03a, State.Driven);
+      rover.obj = world.spawn(ARCH.crawler, x, z, rover.yaw, k, k, k, DEPARTMENT.crawler, State.Driven);
       rover.obj.riders = 2;
       this.reload = 3;
       this.unseen = 0;
@@ -282,13 +276,13 @@ export class Field {
       }
     }
     // And what drives there right now.
-    for (const c of this.traffic.cars) if (c.active && Math.abs(c.obj.x - x) < 22 && Math.abs(c.obj.z - z) < 22) near.push(c.obj.x, c.obj.z, c.obj.reach + 1.5);
+    for (const c of this.traffic.cars) if (c.active) for (const o of [c.obj, c.tow?.obj]) if (o && Math.abs(o.x - x) < 22 && Math.abs(o.z - z) < 22) near.push(o.x, o.z, o.reach + 1.5);
   }
 
   /** Dry, not on a cliff, and nothing in the way. */
   private free(x: number, z: number): boolean {
     const { land } = this.world;
-    if (land.ground(x, z) < WATER + 0.3 || !this.world.chunkAt(x, z)) return false;
+    if (land.ground(x, z) < land.tide(x, z) + 0.3 ||!this.world.chunkAt(x, z)) return false;
     land.slope(x, z);
     if (Math.hypot(land.gx, land.gz) > 0.75) return false;
     for (let k = 0; k < this.near.length; k += 3) if (Math.hypot(this.near[k]! - x, this.near[k + 1]! - z) < this.near[k + 2]!) return false;
@@ -366,7 +360,7 @@ export class Field {
     this.reload -= dt;
     if (wait || !shown || this.reload > 0 || d > far + 4 || d < h.r + 4 || rover.stock <= 0 || this.outside < 2) return;
     ring.phase = 'mark';
-    ring.t = MARK_TIME * this.way.mark;
+    ring.t = MARK_TIME;
     // Where the hole is going to be, if nobody warns it.
     ring.x = h.x + h.vx * 0.7;
     ring.z = h.z + h.vz * 0.7;

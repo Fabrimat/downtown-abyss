@@ -6,7 +6,9 @@ import { ALL_STAMPS, PERMITS, VISITS, countStamps, settle,type Grant } from '../
 import { defaultSave, parseSave, recordRun, type Save } from '../src/save';
 import type { Lid } from '../src/sim/airlift';
 import { ARCH, type ArchKey } from '../src/sim/archetypes';
+import { KITCHENS } from '../src/sim/eateries';
 import { Game } from '../src/sim/game';
+import type { ModeId } from '../src/sim/modes';
 import { MUTATIONS } from '../src/sim/mutations';
 import { SEASONS } from '../src/sim/seasons';
 import { World, type Obj } from '../src/sim/world';
@@ -25,9 +27,9 @@ class Desk {
   readonly ledger: Ledger;
   readonly news: Grant[] = [];
 
-  constructor(relaxed = false, save = defaultSave()) {
+  constructor(mode: ModeId = 'hungry', save = defaultSave()) {
     this.save = save;
-    this.game = new Game({ seed: 7, relaxed, density: 0 });
+    this.game = new Game({ seed: 7, mode, density: 0 });
     this.ledger = new Ledger(this.game, save, (g) => this.news.push(...g));
   }
 
@@ -96,6 +98,14 @@ const EARN: Record<string, (d: Desk) => void> = {
     const [x, z] = waters(7).offing!;
     Object.assign(d.game.hole, { x, z });
   },
+  dam: (d) => times(5, () => d.ledger.dam('break')),
+  wheels: (d) => times(5, () => d.ledger.fair('loose')),
+  caught: (d) => d.ledger.fair('caught'),
+  launches: (d) => times(5, () => d.ledger.launch('up')),
+  toppled: (d) => d.ledger.launch('topple'),
+  thrust: (d) => d.ledger.launch('thrust'),
+  malls: (d) => times(5, () => d.ledger.mall('down')),
+  bargain: (d) => d.ledger.mall('sale'),
   farm: (d) => d.eat('wheat', 100),
   camp: (d) => {
     d.game.time = NIGHT;
@@ -174,12 +184,14 @@ const EARN: Record<string, (d: Desk) => void> = {
   skate: (d) => {
     d.game.world.frozen = () => true;
     d.look();
-    d.game.hole.x += 500;
+    d.game.hole.x += 501;
   },
   snowmen: (d) => d.eat('snowman', 50),
   cranes: (d) => d.eat('gantry', 50),
   lighthouse: (d) => d.eat('lighthouse'),
   towels: (d) => (['towel', 'parasol', 'deckchair'] as const).forEach((k) => d.eat(k, 100)),
+  menu: (d) => KITCHENS.slice(0, 15).forEach((k) => d.eat(k)),
+  campers: (d) => (['motorhome', 'campervan', 'caravan'] as const).forEach((k) => d.eat(k, 84)),
   catch: (d) => (['nets', 'netrack', 'pots', 'fishbox'] as const).forEach((k) => d.eat(k, 125)),
   trio: (d) => (['ambulance', 'police', 'engine'] as const).forEach((k) => d.eat(k)),
   fires: (d) => times(50, () => d.ledger.doused('hole')),
@@ -245,8 +257,8 @@ describe('permits', () => {
   });
 
   test('what comes close does not count', () => {
-    const not = (id: string, run: (d: Desk) => void, relaxed = false): void => {
-      const d = new Desk(relaxed);
+    const not = (id: string, run: (d: Desk) => void, mode: ModeId = 'hungry'): void => {
+      const d = new Desk(mode);
       run(d);
       expect(d.step(id), id).toBe(0);
     };
@@ -289,8 +301,17 @@ describe('permits', () => {
       Object.assign(d.game.hole, { x, z });
     });
     // Without hunger there is nothing to it.
-    not('hungry', (d) => void (d.game.hole.r = 9), true);
-    not('peckish', (d) => void (d.game.time += 100), true);
+    not('hungry', (d) => void (d.game.hole.r = 9), 'sated');
+    not('peckish', (d) => void (d.game.time += 100), 'sated');
+    not(
+      'starving',
+      (d) => {
+        d.game.hunger = 1;
+        d.look();
+        d.game.hunger = 90;
+      },
+      'sated',
+    );
   });
 
   test('lamps of two nights are not added up', () => {
@@ -302,8 +323,8 @@ describe('permits', () => {
     expect(d.step('lights')).toBe(0);
   });
 
-  test('relaxed runs count for size, level, days and score', () => {
-    const d = new Desk(true);
+  test('runs without hunger count for size, level, days and score', () => {
+    const d = new Desk('sated');
     d.game.hole.r = 6;
     d.game.level = 12;
     d.game.time = 180 * 6;
@@ -313,7 +334,8 @@ describe('permits', () => {
   });
 
   test('all kinds of area exist close enough to be visited', { timeout: 60_000 }, () => {
-    const missing = new Set<string>(VISITS);
+    // Christmas is only there for some weeks, and no permit needs it.
+    const missing = new Set<string>(VISITS.filter((a) => a !== 'yule'));
     for (const seed of [7, 11]) {
       const { cutter } = new World(seed);
       for (let r = 0; r < 60 && missing.size > 0; r++) {
@@ -346,7 +368,7 @@ describe('older saves', () => {
     d.game.counts.people = 30;
     d.game.score = 10;
     d.ledger.close();
-    const run = { score: 10, time: 5, radius: 1, city: '', world: 3, day: 1, meals: 0, counts: { ...d.game.counts } };
+    const run = { score: 10, time: 5, radius: 1, city: '', world: 3, day: 1, meals: 0, counts: { ...d.game.counts }, mode: d.game.mode };
     recordRun(d.save, run);
     expect(settle(d.save)).toEqual([]);
     expect(d.save.permits['people']).toBeUndefined();
@@ -398,7 +420,8 @@ describe('moving to another device', () => {
     s.settings.music = 0.25;
     s.totals.runs = 12;
     s.totals.swallowed.people = 1234;
-    s.records = [{ score: 900, time: 60, radius: 2, city: 'Żółw 漢字', world: 3 }];
+    s.modes.hungry.records = [{ score: 900, time: 60, radius: 2, city: 'Żółw 漢字', world: 3 }];
+    Object.assign(s.modes.hungry.totals, { runs: 12, time: 60, bestRadius: 2 });
     s.feats.n.boats = 7;
     s.feats.areas = ['park'];
     s.taught = true;
@@ -412,7 +435,7 @@ describe('moving to another device', () => {
     const text = pack(s);
     const back = unpack(text.replace(/.{60}/g, '$&\n '))!.save;
     expect(back.settings).toEqual(s.settings);
-    expect(back.records).toEqual(s.records);
+    expect(back.modes).toEqual(s.modes);
     expect(back.totals).toEqual(s.totals);
     expect(back.permits).toEqual(s.permits);
     expect(back.feats.n.boats).toBe(7);
@@ -431,7 +454,7 @@ describe('moving to another device', () => {
     wipe(s);
     expect(s.settings.city).toBe('Żółw 漢字');
     expect(s.taught).toBe(true);
-    expect(s.records).toEqual([]);
+    expect(s.modes).toEqual(defaultSave().modes);
     expect(s.totals.runs).toBe(0);
     expect(s.permits).toEqual({});
     expect(s.feats.n.boats).toBe(0);

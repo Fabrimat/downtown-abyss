@@ -1,0 +1,63 @@
+/** All yards of a city that vehicles use, with everything that the plan has put near them. */
+import { Box, depth } from '../src/sim/boxes';
+import { Cutter, type Item } from '../src/sim/plan/chunk';
+import type { Drive } from '../src/sim/plan/drives';
+import { Land } from '../src/sim/plan/land';
+import type { Block, Line } from '../src/sim/plan/net';
+import { Plan } from '../src/sim/plan/plan';
+import type { Yard } from '../src/sim/plan/stands';
+import { CH } from '../src/sim/terrain';
+
+export interface Ground {
+  seed: number;
+  block: Block;
+  yard: Yard;
+  drives: Drive[];
+  items: Item[];
+  cutter: Cutter;
+}
+
+export const kindOf = (g: Ground): string => (g.block.mall ? 'mall' : g.block.use!);
+/** Metres around the middle of a yard in which everything matters. */
+export const reachOf = (y: Yard): number => Math.max(45, Math.hypot(y.hw, y.hd) + 2);
+export const nameOf = (g: Ground): string => `${kindOf(g)} of city ${g.seed}, block ${g.block.id}`;
+
+export function yardsOf(seed: number, reach = 1000): Ground[] {
+  const plan = new Plan(seed);
+  const cutter = new Cutter(plan, new Land(plan));
+  const out: Ground[] = [];
+  const seen = new Set<Block>();
+  for (const f of plan.around(-reach, -reach, reach, reach)) {
+    for (const l of plan.lines(f)) {
+      for (const d of cutter.drives(l)) {
+        const yard = cutter.yard(d);
+        const block = [l.right, l.left].find((b) => b?.id === d.block);
+        if (!yard || !block || seen.has(block)) continue;
+        seen.add(block);
+        const items: Item[] = [];
+        const r = reachOf(yard);
+        for (let i = Math.floor((yard.x - r) / CH); i <= (yard.x + r) / CH; i++) for (let j = Math.floor((yard.z - r) / CH); j <= (yard.z + r) / CH; j++) items.push(...cutter.cut(i, j).items);
+        // A farm on the rest of the block has a track of its own, which leads nowhere near this yard.
+        const drives = [...new Set(block.ring.flatMap((s) => cutter.drives(s.line as Line)))].filter((q) => q.block === block.id && yard.drives.some((o) => o.s === q.s && o.line.id === q.line.id));
+        out.push({ seed, block, yard, drives, items, cutter });
+      }
+    }
+  }
+  return out;
+}
+
+/** The ground under something of the plan, with nothing around it. */
+export function under(it: Item): Box {
+  const b = new Box();
+  b.x = it.x;
+  b.z = it.z;
+  b.fx = Math.sin(it.yaw);
+  b.fz = Math.cos(it.yaw);
+  const thin = it.arch.key === 'lamp';
+  const crown = it.arch.key === 'tree';
+  b.hw = thin ? 0.17 : crown ? 0.2 : (it.arch.w * it.sx) / 2;
+  b.hd = thin ? 0.17 : crown ? 0.2 : (it.arch.d * it.sz) / 2;
+  return b;
+}
+
+export const meets = (list: readonly Box[], b: Box, by = 0): boolean => list.some((o) => depth(b, o) > by);

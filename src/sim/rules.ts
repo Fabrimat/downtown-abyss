@@ -74,6 +74,20 @@ export function scoreFor(need: number, worth: number, multiplier: number): numbe
 
 /** Seconds a starving hole survives before it closes. */
 export const CLOSING_TIME = 6;
+/** Without hunger: seconds until a hole of any size is shovelled shut when nothing falls into it. */
+export const FILL_TIME = 540;
+/** How much of that a bite undoes, for each percentage point of hunger that it would restore. */
+export const DIG = 0.02;
+/** A bite that the hole went for undoes at least this much, or a tiny one that is hardly ever moved would lose. */
+export const DIG_LEAST = 0.3;
+/** Seconds after a move or a gulp in which a bite counts as gone for. */
+export const DIG_TIME = 4;
+/** Radius at which there is no hole left to speak of. */
+export const SHUT = 0.35;
+
+/** The radius that is left when this part of the hole, 0 to 1, is filled in. Slow at first: what still has its size can still eat. */
+export const filledRadius = (r: number, filled: number): number => r - (r - SHUT) * filled * filled;
+
 /** Different categories in one chain that make a square meal. */
 export const SQUARE_MEAL = 5;
 
@@ -138,6 +152,10 @@ export function attentionGain(cat: Category, need: number, radius: number): numb
   return weight[cat] * (0.3 + size * 0.7);
 }
 
+/** How fast the clock runs that keeps the file from getting thin: while somebody has the hole in sight, and while nobody does. */
+export const CLOCK = { seen: 1.3, unseen: 0.5 };
+
+/** `seconds` are those of that clock. */
 export function attentionDecay(attention: number, seconds: number, night: number, dt: number): number {
   const floor = Math.min(2.2, seconds / 150);
   const next = attention - dt * (0.02 + 0.03 * night + attention * 0.017);

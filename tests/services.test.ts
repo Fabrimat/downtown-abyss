@@ -6,12 +6,13 @@ import { GROWTH_BASE, GROWTH_POWER, START_RADIUS } from '../src/sim/rules';
 import type { Service } from '../src/sim/services';
 import type { Car } from '../src/sim/traffic';
 import { State, type Obj } from '../src/sim/world';
+import type { ModeId } from '../src/sim/modes';
 
 const DT = 1 / 30;
 const massFor = (r: number): number => GROWTH_BASE * (Math.pow(r / START_RADIUS, 1 / GROWTH_POWER) - 1);
 
-function city(seed: number, r = 2, relaxed = true): Game {
-  const game = new Game({ seed, mass: massFor(r), relaxed });
+function city(seed: number, r = 2, mode: ModeId = 'sated'): Game {
+  const game = new Game({ seed, mass: massFor(r), mode });
   // Without a camera everything would be out of sight.
   const step = game.update.bind(game);
   game.update = (dt, x, z) => {
@@ -176,12 +177,13 @@ test('vehicles do not drive through each other, however urgent it is', { timeout
       for (const c of on) {
         if (!c.duty) continue;
         driven += DT;
-        const deep = Math.max(0, ...on.map((o) => (o === c ? 0 : overlap(c, o))));
+        const other = on.reduce<Car | null>((most, o) => (o !== c && overlap(c, o) > (most ? overlap(c, most) : 0) ? o : most), null);
+        const deep = other ? overlap(c, other) : 0;
         // Mirrors may touch when a truck stands beside a siren in the middle of the road.
         if (deep > 0.6) touching += DT;
         if (deep > worst) {
           worst = deep;
-          where = `city ${seed} at ${t.toFixed(1)} s`;
+          where = `city ${seed} at ${t.toFixed(1)} s: ${[c, other!].map((o) => `${o.obj.arch.key} v ${o.v.toFixed(1)} side ${o.side.toFixed(1)} turn ${o.turn} crash ${o.crash.toFixed(1)} at ${o.obj.x.toFixed(1)}, ${o.obj.z.toFixed(1)} to ${o.yaw.toFixed(2)}`).join(' and ')}`;
         }
       }
     }
@@ -205,6 +207,27 @@ function overlap(a: Car, b: Car): number {
   }
   return Math.max(0, least);
 }
+
+// Not in city 4: its hole closes the road to the fire there, and the queue in front of it fills the junction on the way.
+test.each([5, 10, 18])('city %i: the engine never waits for somebody who waits for it, and gets its fire out', { timeout: 60_000 }, (seed) => {
+  const game = city(seed, 6);
+  let end = '';
+  game.hooks = { ...game.hooks, doused: (_f, who) => void (end = who) };
+  const o = game.world.spawn(ARCH.factory, game.hole.x + 30, game.hole.z + 6, 0, 1, 1, 1, 0xffffff, State.Still);
+  game.services.collapse(o);
+  game.world.destroy(o);
+  let still = 0;
+  let longest = 0;
+  for (let t = 0; t < 70 && !end; t += DT) {
+    game.attention = 0;
+    game.update(DT, 0, 0);
+    const job = game.services.jobs.find((j) => j.what === 'engine');
+    still = job && !job.duty.there && job.car.v < 0.3 ? still + DT : 0;
+    longest = Math.max(longest, still);
+  }
+  expect(end).toBe('engine');
+  expect(longest).toBeLessThan(10);
+});
 
 test('a fire is put out although the hole blocks the road', { timeout: 120_000 }, () => {
   // In all of these the engine once stood in front of the hole until the fire was out by itself.
@@ -235,7 +258,7 @@ test('a fire is put out although the hole blocks the road', { timeout: 120_000 }
 });
 
 test('the police come when the file grows, look on, and keep it open', { timeout: 60_000 }, () => {
-  const game = city(7, 2.4, false);
+  const game = city(7, 2.4, 'hungry');
   let watched = 0;
   let most = 0;
   for (let t = 0; t < 80; t += DT) {
@@ -255,7 +278,7 @@ test('the police come when the file grows, look on, and keep it open', { timeout
 test('a patrol that cannot get any nearer looks on from where it stands', { timeout: 60_000 }, () => {
   // In all of these it once stood behind a house or in a junction for as long as it lasted.
   for (const [seed, r] of [[2, 2.5], [11, 2.5], [9, 6], [16, 6]] as const) {
-    const game = city(seed, r, false);
+    const game = city(seed, r, 'hungry');
     let t = 0;
     for (; t < 90 && !game.services.watched; t += DT) {
       game.attention = 3;
@@ -277,14 +300,16 @@ test('the same car can have an accident again and is helped again', { timeout: 6
     for (let t = 0; t < 12 && calls < k; t += DT) game.update(DT, 0, 0);
     expect(calls).toBe(k);
     wreck.crash = 0;
-    for (let t = 0; t < 1; t += DT) game.update(DT, 0, 0);
+    // One that is still on its way would help it this time as well.
+    const busy = (): boolean => game.traffic.cars.some((c) => c.active && c.duty && c.obj.arch.key === 'ambulance');
+    for (let t = 0; t < 1 || (t < 60 && wreck.active && busy()); t += DT) game.update(DT, 0, 0);
     if (!wreck.active) break;
     wreck.crash = 14;
   }
 });
 
 test('a patrol that goes down while it looks on is known as a witness', { timeout: 60_000 }, () => {
-  const game = city(7, 5, false);
+  const game = city(7, 5, 'hungry');
   const seen: boolean[] = [];
   game.hooks = { ...game.hooks, swallowed: (o) => void (o.arch === ARCH.police && seen.push(game.services.witness(o))) };
   for (let t = 0; t < 90 && seen.length === 0; t += DT) {

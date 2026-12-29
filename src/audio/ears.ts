@@ -2,6 +2,7 @@ import { clamp, damp } from '../core/math';
 import type { ArchKey } from '../sim/archetypes';
 import type { Boat } from '../sim/boats';
 import type { Body } from '../sim/bodies';
+import { GROWLS } from '../sim/fleet';
 import type { Game } from '../sim/game';
 import { AID, Act, HOLD } from '../sim/folk';
 import type { Walker } from '../sim/people';
@@ -9,6 +10,7 @@ import type { Area } from '../sim/plan/face';
 import { CH } from '../sim/terrain';
 import type { Car } from '../sim/traffic';
 import type { Train } from '../sim/trains';
+import type { Tram } from '../sim/trams';
 import type { Obj } from '../sim/world';
 import { VOICE, matterOf, type CueName, type NearName, type Scene } from './cues';
 import type { Where } from './director';
@@ -36,6 +38,26 @@ const AIR: Readonly<Record<Area, readonly [green: number, water: number, height:
   harbour: [0, 0.8, 0.1],
   industrial: [0, 0, 0],
   mountain: [0.5, 0, 0.6],
+  food: [0.1, 0, 0],
+  camping: [0.9, 0.1, 0.1],
+  power: [0.2, 0, 0.1],
+  landfill: [0.2, 0, 0.15],
+  site: [0, 0, 0],
+  hospital: [0.4, 0, 0],
+  precinct: [0.3, 0, 0],
+  firestation: [0.3, 0, 0],
+  prison: [0.3, 0, 0.15],
+  school: [0.4, 0, 0],
+  sports: [0.7, 0, 0.05],
+  cemetery: [0.9, 0, 0],
+  airfield: [0.6, 0, 0.3],
+  walled: [0.5, 0, 0],
+  alpine: [0.8, 0, 0.3],
+  yule: [0.5, 0, 0.1],
+  dam: [0.3, 0.8, 0.25],
+  funfair: [0.4, 0, 0],
+  launch: [0.1, 0.7, 0.5],
+  mall: [0.2, 0, 0],
 };
 
 /** Seconds between two looks at the city. */
@@ -66,7 +88,8 @@ export class Ears {
   private wait = 0;
   private cars = new WeakMap<Car, Seen>();
   private trains = new WeakMap<Train, { near: boolean; dwell: number }>();
-  private bodies = new WeakMap<Body, { age: number; done: boolean }>();
+  private trams = new WeakMap<Tram, number>();
+  private bodies = new WeakMap<Body,{ age: number; done: boolean }>();
   private ships = new WeakMap<Boat, Obj>();
   private folk = new WeakMap<Walker, { n: number; act: number; held: number }>();
   private beat = 0;
@@ -75,6 +98,7 @@ export class Ears {
   private insect = 2;
   private ship = 12;
   private sailings = 0;
+  private blasts = 0;
   private beast = 2;
   private fires = new WeakMap<object, number[]>();
   private green = 0;
@@ -90,11 +114,12 @@ export class Ears {
   reset(): void {
     this.cars = new WeakMap();
     this.trains = new WeakMap();
+    this.trams = new WeakMap();
     this.bodies = new WeakMap();
     this.ships = new WeakMap();
     this.folk = new WeakMap();
     this.wait = this.beat = this.growl = 0;
-    this.sailings = 0;
+    this.sailings = this.blasts = 0;
     this.green = this.water = this.height = 0;
   }
 
@@ -108,7 +133,8 @@ export class Ears {
   /** A driver leans on the horn. */
   honk(game: Game, x: number, z: number): void {
     const who = game.traffic.cars.find((c) => c.active && c.obj.x === x && c.obj.z === z);
-    this.to.play(who?.obj.arch.key === 'foodtruck' ? 'toot' : 'horn', Ears.where(game, x, z));
+    const key = who?.obj.arch.key;
+    this.to.play(key === 'foodtruck' || key === 'icevan' || key === 'classic' ? 'toot' : 'horn', Ears.where(game, x, z));
   }
 
   update(dt: number, game: Game): void {
@@ -168,7 +194,7 @@ export class Ears {
         // Heard from further away than an engine, but it does not drown everything else.
         const loop = key === 'engine' ? 'siren-low' : 'siren-high';
         near[loop] = Math.max(near[loop] ?? 0, strength(at.far * 0.9));
-      } else if (key === 'bus' || key === 'truck' || key === 'engine') near.engine = Math.max(near.engine ?? 0, strength(at.far));
+      } else if (GROWLS.has(key)) near.engine = Math.max(near.engine ?? 0, strength(at.far));
       if (before) {
         // Drivers in this city brake hard all the time. Only the worst of it squeals.
         before.rest -= dt;
@@ -222,18 +248,25 @@ export class Ears {
 
   /** Engines of the larger boats. A ship sounds its horn once when it comes into the picture. */
   private harbour(game: Game, near: Partial<Record<NearName, number>>): void {
-    const { ferry, sailings } = game.boats;
-    // It says goodbye before it leaves its berth.
-    if (sailings !== this.sailings && ferry?.active) {
-      const at = Ears.where(game, ferry.obj.x, ferry.obj.z);
+    const { ships, sailed, sailings, blew, blasts } = game.ferries;
+    // It says goodbye when it leaves its berth.
+    if (sailings !== this.sailings && sailed?.obj) {
+      const at = Ears.where(game, sailed.obj.x, sailed.obj.z);
       if (at.far < 1.2) this.to.play('ship', at);
     }
     this.sailings = sailings;
+    // Somebody is in its way.
+    if (blasts !== this.blasts && blew?.obj) {
+      const at = Ears.where(game, blew.obj.x, blew.obj.z);
+      if (at.far < 1.2) this.to.play('ship', at);
+    }
+    this.blasts = blasts;
+    for (const s of ships) if (s.obj) near.engine = Math.max(near.engine ?? 0, strength(Ears.where(game, s.obj.x, s.obj.z).far) * (s.v === 0 ? 0.4 : 0.8));
     for (const b of game.boats.list) {
       if (!b.active || !ENGINES.has(b.kind.key)) continue;
       const at = Ears.where(game, b.obj.x, b.obj.z);
       near.engine = Math.max(near.engine ?? 0, strength(at.far) * 0.7);
-      if (!b.kind.lane && b.kind.habit !== 'call') continue;
+      if (!b.kind.lane) continue;
       const before = this.ships.get(b);
       if (at.far < 0.9 && before !== b.obj) {
         this.ships.set(b, b.obj);
@@ -268,6 +301,22 @@ export class Ears {
         if (seen.dwell < 0 !== t.dwell < 0) this.to.play('doors', best);
         seen.dwell = t.dwell;
       }
+    }
+    // Trams roll more quietly than trains, and open their doors.
+    for (const t of game.trams.list) {
+      if (!t.active || t.coaches.length === 0) {
+        this.trams.delete(t);
+        continue;
+      }
+      let best = { side: 0, far: Infinity };
+      for (const { obj } of t.coaches) {
+        const at = Ears.where(game, obj.x, obj.z);
+        if (at.far < best.far) best = at;
+      }
+      near.train = Math.max(near.train ?? 0, 0.45 * strength(best.far) * clamp(t.v / 7, 0, 1));
+      const before = this.trams.get(t) ?? t.dwell;
+      if (before < 0 !== t.dwell < 0) this.to.play('doors', best);
+      this.trams.set(t, t.dwell);
     }
     const reach = game.range * 0.8 + CH;
     for (const c of game.world.chunks.values()) {

@@ -16,17 +16,23 @@ import {
   type Material,
 } from 'three';
 import { clamp } from '../core/math';
-import { AFLOAT, ARCH, ARCHETYPES, type ArchKey, type Archetype } from '../sim/archetypes';
+import { AFLOAT, ARCH, ARCHETYPES, BIRDS, FOOTED, type ArchKey, type Archetype } from '../sim/archetypes';
 import { CRUMB } from '../sim/game';
+import { ROOTED } from '../sim/plan/dam';
 import type { Weather } from '../sim/seasons';
-import { CH, Level, WATER, type Terrain } from '../sim/terrain';
-import type { Chunk, Obj, Stage } from '../sim/world';
-import { buildModel, type Parts } from './geometry';
+import { spoken, t } from '../lang';
+import { CH, Level, type Terrain } from '../sim/terrain';
+import { ENGINES } from '../sim/trains';
+import { State, type Chunk, type Obj, type Stage } from '../sim/world';
+import { buildModel, KIT, type Parts } from './geometry';
 import { bulkOf, type Bulk } from './curtain';
 import { drape } from './drape';
 import { Folk, type Bed } from './folk';
+import { Fronts } from './fronts';
+import { paintSigns, signTexture } from './signs';
 import { footprintOf, type Footprint } from './footprint';
-import { DECAL, cityMaterial, cityShadowMaterial, decalMaterial, groundMaterial } from './materials';
+import { ANCHORED, DECAL, DECK, FOOTING, cityMaterial, cityShadowMaterial, decalMaterial, groundMaterial } from './materials';
+import { LAMP } from './models/parts';
 import { Relief } from './relief';
 import type { Veil } from './veil';
 import { climateOf } from './wardrobe';
@@ -50,30 +56,64 @@ const DEEPEST = 12;
  */
 const seat = { y: 0, ground: 0, gx: 0, gz: 0, drop: 0 };
 
+/** A bird this high above the water sits on a post, or flies. */
+const PERCH = 1.2;
+
+/**
+ * How far something over water goes along with it, from 0 to 1. Ships, buoys and animals float, and so does whatever
+ * lies in the water loose. What stands on the bottom stays where it is until it falls over, and so does what grows there.
+ */
+export function floats(o: Obj): number {
+  const { key, cat, upright } = o.arch;
+  if (BIRDS.has(key)) return Math.max(0, 1 - Math.max(0, o.y) / PERCH);
+  if (cat === 'people' || cat === 'animals' || (AFLOAT.has(key) && !FOOTED.has(key))) return 1;
+  return upright ? o.lean : key === 'hedge' ? 0 : 1;
+}
+
 function settle(o: Obj, land: Terrain): void {
+  if (o.base) {
+    // As high as the house it stands on, without a foundation of its own.
+    settle(o.base, land);
+    seat.gx = seat.gz = seat.drop = 0;
+    return;
+  }
   const { x, z } = o;
   seat.gx = seat.gz = seat.drop = 0;
   const cx = Math.floor(x / CH);
   const cz = Math.floor(z / CH);
   const { arch } = o;
-  const wide = arch.upright && arch.cat !== 'people' && o.lean < 1;
-  if (land.level(cx, cz) && (!wide || o.reach < 2)) {
-    seat.y = seat.ground = Math.max(land.low(cx, cz), WATER);
+  if (ROOTED.has(arch.key)) {
+    seat.y = seat.ground = land.ground(x, z);
+    const level = land.tide(x, z);
+    if (seat.ground < level) seat.ground = Math.min(seat.ground, level - ANCHORED);
     return;
   }
+  const wide = arch.upright && arch.cat !== 'people' && o.lean < 1;
+  if (land.level(cx, cz) && (!wide || o.reach < 2)) {
+    const low = land.low(cx, cz);
+    const level = land.tide(x, z);
+    seat.y = seat.ground = Math.max(low, level);
+    if (low > level) return;
+    if (!wide) {
+      seat.ground += FOOTING * (1 - floats(o));
+      return;
+    }
+  }
   seat.y = seat.ground = land.surface(x, z);
+  const wet = seat.ground <= land.tide(x, z);
+  if (wet) seat.ground += FOOTING * (1 - floats(o));
   if (arch.cat === 'people' && o.lean === 0) return;
   land.slope(x, z);
   seat.gx = land.gx;
   seat.gz = land.gz;
-  if (!wide || (land.gx === 0 && land.gz === 0)) return;
+  if (!wide || (!wet && land.gx === 0 && land.gz === 0)) return;
   // A foundation: level, close to the highest corner of the plot, and down to the lowest one.
   const cos = 1 - 2 * (o.qy * o.qy + o.qz * o.qz);
   const sin = 2 * (o.qx * o.qz + o.qw * o.qy);
   const hw = (arch.w * o.sx) / 2;
   const hd = (arch.d * o.sz) / 2;
-  let lo = seat.ground;
-  let hi = seat.ground;
+  let lo = seat.y;
+  let hi = seat.y;
   for (let k = 0; k < 4; k++) {
     const a = k & 1 ? hw : -hw;
     const b = k & 2 ? hd : -hd;
@@ -81,7 +121,7 @@ function settle(o: Obj, land: Terrain): void {
     lo = Math.min(lo, y);
     hi = Math.max(hi, y);
   }
-  if (arch.cat === 'buildings') seat.y += (hi - seat.ground) * RAISE * (1 - o.lean);
+  if (arch.cat === 'buildings' && (land.gx !== 0 || land.gz !== 0)) seat.y += (hi - seat.y) * RAISE * (1 - o.lean);
   // Rocks have roots of their own, and a tunnel starts at the rails.
   if (arch.key !== 'crag' && arch.key !== 'portal') seat.drop = Math.min(DEEPEST, seat.y - lo + 0.05);
 }
@@ -122,7 +162,10 @@ function lay(o: Obj, land: Terrain): Bed {
 const LEVEL: Terrain = new Level(0);
 
 /** What people drop. */
-const LOST: ReadonlySet<ArchKey> = new Set<ArchKey>(['phone', 'cup', 'paper', 'tool', 'shopping', 'parcel', 'suitcase']);
+const LOST: ReadonlySet<ArchKey> = new Set<ArchKey>(['phone', 'cup', 'paper', 'tool', 'shopping', 'parcel', 'suitcase', 'pizzaslice', 'pizzabox', 'hamburger', 'hotdog', 'chips', 'kebab', 'sandwich', 'ringdoughnut', 'croissant', 'apple', 'noodles', 'popcorn', 'drink']);
+
+/** Is it a vehicle or an engine that is switched off, or stands there with nobody in it? Then its lamps are off. Who drives a scooter sits on it, not in it. */
+export const vacant = (o: Obj): boolean => (o.idle || (o.riders === 0 && o.state !== State.Driven)) && ((o.arch.cat === 'vehicles' && !AFLOAT.has(o.arch.key)) || ENGINES.has(o.arch.key));
 
 /** All instances of one archetype: one draw call. */
 class Pool {
@@ -139,6 +182,11 @@ class Pool {
   land = LEVEL;
   /** What its soft patch looks like. */
   readonly foot: Footprint;
+  /** Does it have lamps at all? A trailer has none, and so throws no light on the road. */
+  readonly lamps: boolean;
+
+  /** How large a hole it hides: see veil.ts, in steps of 0.1 m. */
+  readonly see: readonly [number, number, number];
 
   /** Only keeps count: people and their things are drawn as figures, see folk.ts. */
   readonly ghost: boolean;
@@ -155,6 +203,13 @@ class Pool {
   ) {
     this.ghost = arch.cat === 'people' || LOST.has(arch.key);
     this.foot = footprintOf(geometry);
+    const fx = geometry.getAttribute('aFx');
+    let lamps = false;
+    // Higher numbers carry something else as well, see materials.ts.
+    for (let i = 0; i < fx.count && !lamps; i++) lamps = fx.getY(i) % KIT === LAMP;
+    this.lamps = lamps;
+    const see = geometry.getAttribute('aSee');
+    this.see = [see.getX(0), see.getY(0), see.getZ(0)];
     this.mesh = this.make(capacity);
   }
 
@@ -211,6 +266,8 @@ class Pool {
     this.objs.push(o);
     colour.setHex(o.tint);
     colour.toArray(this.mesh.instanceColor!.array as Float32Array, o.slot * 3);
+    // The last bits of its colour, which nobody can see, say what it carries. The shader wants to know that exactly.
+    if ((this.geometry.userData as Parts).kits) this.mesh.instanceColor!.array[o.slot * 3]! += 2 * (o.tint & 7);
     this.tintDirty = true;
     this.write(o);
   }
@@ -230,6 +287,7 @@ class Pool {
 
   write(o: Obj): void {
     if (this.ghost) return;
+    this.light(o);
     const m = this.mesh.instanceMatrix.array as Float32Array;
     const i = o.slot * 16;
     const { qx, qy, qz, qw } = lay(o, this.land);
@@ -268,6 +326,16 @@ class Pool {
     m[i + 15] = 1;
     if (o.slot < this.lo) this.lo = o.slot;
     if (o.slot > this.hi) this.hi = o.slot;
+  }
+
+  /** Lamps on or off. A food truck only has the light over its counter, and somebody is always serving. */
+  private light(o: Obj): void {
+    const c = this.mesh.instanceColor!.array as Float32Array;
+    const k = o.slot * 3 + 2;
+    const off = vacant(o) && o.arch.key !== 'foodtruck';
+    if (off === c[k]! > 1.5) return;
+    c[k]! += off ? 2 : -2;
+    this.tintDirty = true;
   }
 
   /** On level land this hardly ever changes, and then it is not uploaded either. */
@@ -441,6 +509,8 @@ class GroundMesh {
   constructor(material: Material) {
     this.mesh = new Mesh(new BufferGeometry(), material);
     this.mesh.receiveShadow = true;
+    // After everything that stands on it and hides it.
+    this.mesh.renderOrder = 1;
     this.allocate();
   }
 
@@ -483,7 +553,12 @@ class GroundMesh {
     load(g.getAttribute('color') as BufferAttribute, drape.col, verts * 4);
     load(g.getAttribute('aKind') as BufferAttribute, drape.kind, verts);
     load(g.getAttribute('aLook') as BufferAttribute, drape.look, verts * 4);
-    load(g.index!, drape.index, count);
+    // Backwards, so roughly from the top layer down: what lies below a road is then hidden before it is painted.
+    const index = g.index!;
+    for (let k = 0; k < count; k++) index.array[k] = drape.index[count - 3 - k + 2 * (k % 3)]!;
+    index.clearUpdateRanges();
+    index.addUpdateRange(0, count);
+    index.needsUpdate = true;
     g.setDrawRange(0, count);
     this.triangles = count / 3;
     const lo = land.low(cx, cz);
@@ -509,6 +584,9 @@ export class CityStage implements Stage {
   readonly relief = new Relief();
   land = LEVEL;
   readonly folk = new Folk((o) => lay(o, this.land));
+  /** Businesses on ground floors. Their signs are painted again when the language changes. */
+  readonly fronts: Fronts;
+  private written = '';
   private readonly grounds = new Map<number, GroundMesh>();
   private readonly spare: GroundMesh[] = [];
   readonly groundMat = groundMaterial();
@@ -526,9 +604,11 @@ export class CityStage implements Stage {
       const { geometry, triangles, veil } = buildModel(a.key);
       return new Pool(a, geometry, triangles, mat, shadow, this.group, veil);
     });
+    const sights = this.pools.map(({ see }) => see);
+    this.fronts = new Fronts(this.group, (o) => lay(o, this.land), (o) => sights[o.arch.id]!, origin);
     const flat = decalMaterial();
     this.decals = new Decals(6144, flat);
-    this.bent = new Decals(1024, flat, 5, BENT);
+    this.bent = new Decals(1024, flat, 6, BENT);
     this.group.add(this.decals.mesh, this.bent.mesh, this.folk.group);
   }
 
@@ -567,6 +647,7 @@ export class CityStage implements Stage {
     const pool = this.pools[o.arch.id]!;
     pool.add(o);
     if (pool.ghost) this.folk.add(o);
+    if (o.fronts.length > 0) this.fronts.add(o);
     o.shadowSlot = o.arch.need > 0.42 || o.arch.cat === 'people' ? this.decals.add(o) : -1;
     if (o.shadowSlot >= 0) this.shade(o);
   }
@@ -574,6 +655,7 @@ export class CityStage implements Stage {
   moved(o: Obj): void {
     if (o.slot < 0) return;
     this.pools[o.arch.id]!.write(o);
+    if (o.fronts.length > 0) this.fronts.write(o);
     if (o.shadowSlot >= 0) this.shade(o);
   }
 
@@ -582,6 +664,7 @@ export class CityStage implements Stage {
     const pool = this.pools[o.arch.id]!;
     pool.remove(o);
     if (pool.ghost) this.folk.remove(o);
+    if (o.fronts.length > 0) this.fronts.remove(o);
     if (o.shadowSlot >= 0) this.unshade(o);
   }
 
@@ -607,11 +690,13 @@ export class CityStage implements Stage {
     const cos = 1 - 2 * (o.qy * o.qy + o.qz * o.qz);
     const n = Math.hypot(sin, cos) || 1;
     const upright = Math.max(0, 1 - Math.abs(o.y) * 0.5) * (o.y < -0.4 ? 0 : 1);
-    const { fade, foot } = this.pools[a.id]!;
-    let hw = (a.w * o.sx * fade) / 2;
+    const { fade, foot, lamps } = this.pools[a.id]!;
+    // The width and the height of a bird tell what its wings do, only its length how large it is.
+    const winged = a.key === 'hen' || BIRDS.has(a.key);
+    let hw = (a.w * (winged ? o.sz : o.sx) * fade) / 2;
     let hd = (a.d * o.sz * fade) / 2;
     let kind: number = DECAL.shadow;
-    let margin = (0.35 + Math.min(1.7, a.h * o.sy * 0.16)) * fade;
+    let margin = (0.35 + Math.min(1.7, a.h * (winged ? o.sz : o.sy) * 0.16)) * fade;
     let alpha = 0.42 * upright * fade;
     let x = o.x;
     let z = o.z;
@@ -624,7 +709,12 @@ export class CityStage implements Stage {
       margin = 0.4;
       x += (sin / n) * 1.2;
       z += (cos / n) * 1.2;
-    } else if (a.cat === 'vehicles' && !AFLOAT.has(a.key)) {
+    } else if (a.key === 'campfire' || a.key === 'garland') {
+      // A fire, or strings of little lights: a warm patch on the ground after dark.
+      kind = DECAL.lamp;
+      hw = hd = a.key === 'campfire' ? 5 : 4.2;
+      margin = 0.4;
+    } else if (lamps && a.cat === 'vehicles' && !AFLOAT.has(a.key) && a.key !== 'caravan' && a.key !== 'canoe' && !vacant(o)) {
       kind = DECAL.car;
       margin = 7;
     } else if (a.key === 'tree' || a.key === 'bigtree' || a.key === 'poplar' || a.key === 'appletree') {
@@ -649,7 +739,8 @@ export class CityStage implements Stage {
     }
     // Vehicles come and go between level land and hills. When one batch is full the other has to do.
     const wide = Math.max(hw, hd) + margin;
-    const bend = wide > 1 && !this.land.level(Math.floor(x / CH), Math.floor(z / CH)) && (wide > 3 || this.creased(x, z, hw + margin, hd + margin, sin / n, cos / n));
+    const even = this.even(x, z, Math.hypot(hw, hd));
+    const bend = wide > 1 && !even && (wide > 3 || this.creased(x, z, hw + margin, hd + margin, sin / n, cos / n));
     if (bend !== o.shadowSlot >= BENT) {
       const slot = (bend ? this.bent : this.decals).add(o);
       if (slot >= 0) {
@@ -658,7 +749,45 @@ export class CityStage implements Stage {
       }
     }
     const into = o.shadowSlot >= BENT ? this.bent : this.decals;
-    into.set(o.shadowSlot % BENT, x, z, hw, hd, sin / n, cos / n, kind, margin, r, g, 0, alpha);
+    into.set(o.shadowSlot % BENT, x, z, hw, hd, sin / n, cos / n, kind, margin, r, g, even || fade === 0 ? DECK.none : this.deck(o, x, z, hw, hd, sin / n, cos / n), alpha);
+  }
+
+  /** Is the land level as far as `far` around a place? */
+  private even(x: number, z: number, far: number): boolean {
+    const { land } = this;
+    for (let cx = Math.floor((x - far) / CH); cx <= Math.floor((x + far) / CH); cx++) {
+      for (let cz = Math.floor((z - far) / CH); cz <= Math.floor((z + far) / CH); cz++) if (!land.level(cx, cz)) return false;
+    }
+    return true;
+  }
+
+  /** Does a shadow lie on a quay or on a bridge? The shaders only know the land below. */
+  private deck(o: Obj, x: number, z: number, hw: number, hd: number, sin: number, cos: number): number {
+    // Ships pass below a bridge.
+    if (AFLOAT.has(o.arch.key)) return DECK.none;
+    const { land } = this;
+    const on = (px: number, pz: number): boolean => land.ground(px, pz) < 0 && land.surface(px, pz) === 0;
+    if (o.arch.cat !== 'buildings') {
+      // Also on a bridge, where no edge has to be found. A lamp stands beside its light.
+      if (on(o.x, o.z)) return DECK.whole;
+      if (o.arch.key === 'lamp' || Math.max(hw, hd) < 2) return DECK.none;
+      for (let k = 0; k < 4; k++) {
+        const a = k & 1 ? hw : -hw;
+        const b = k & 2 ? hd : -hd;
+        if (on(x + a * cos + b * sin, z - a * sin + b * cos)) return DECK.whole;
+      }
+      return DECK.none;
+    }
+    // A crane stands on the land and reaches out over the water, with the quay in between. There are none on bridges.
+    const [across, along] = [Math.ceil(hw / 2.5), Math.ceil(hd / 2.5)];
+    for (let i = -across; i <= across; i++) {
+      for (let j = -along; j <= along; j++) {
+        const a = (i / across) * hw;
+        const b = (j / along) * hd;
+        if (on(x + a * cos + b * sin, z - a * sin + b * cos)) return DECK.edge;
+      }
+    }
+    return DECK.none;
   }
 
   /** Remembers the plot of something large that has just been swallowed. */
@@ -702,6 +831,7 @@ export class CityStage implements Stage {
   /** Empties the stage before a new run. Buffers are kept for reuse. */
   clear(): void {
     for (const p of this.pools) p.clear();
+    this.fronts.clear();
     this.folk.clear();
     this.decals.reset();
     this.bent.reset();
@@ -722,6 +852,7 @@ export class CityStage implements Stage {
     origin.x = x;
     origin.z = z;
     for (const p of this.pools) p.rewrite();
+    this.fronts.rewrite();
     this.decals.shift(dx, dz);
     this.bent.shift(dx, dz);
     Relief.moveOrigin(x, z);
@@ -742,9 +873,17 @@ export class CityStage implements Stage {
       p.mesh.castShadow = shadows && p.arch.h > radius * 0.16 + climb * 1.6;
     }
     this.folk.crowd.shadows = this.pools[ARCH.person.id]!.mesh.castShadow;
+    if (this.fine !== null && this.fronts.count > 0 && this.written !== spoken()) {
+      this.written = spoken();
+      this.fronts.paint(signTexture(paintSigns((key) => t(`signs.${key}`).split(' | '), this.fine ? 1 : 0.5)));
+    }
+    this.fronts.flush(shadows && climb < 0.5);
     this.decals.flush();
     this.bent.flush();
   }
+
+  /** Whether signs are painted in full detail, from the next time they are painted. Null while nobody looks. */
+  fine: boolean | null = null;
 
   private readonly fadeOf = (o: Obj): number => this.pools[o.arch.id]!.fade;
 

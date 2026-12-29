@@ -1,13 +1,18 @@
 /** Streams chunks around the hole and owns every object in the city. */
 import { hash } from '../core/rng';
-import { ARCH, BIRDS, type Archetype } from './archetypes';
-import { Act, HOLD, SEATED, cast, chill } from './folk';
+import { ARCH, BIRDS, type ArchKey, type Archetype } from './archetypes';
+import { signOf, type Sign } from './eateries';
+import { Act, HOLD, SEATED, STEEP, cast, chill } from './folk';
+import { WAIT, edge } from './plan/bays';
+import { sellerNear, serve, type Seller } from './food';
 import { SEATS } from './plan/folk';
 import { MEMORY, type Taken } from './frozen';
 import { Halt } from './halts';
 import { Lens } from './lens';
 import { Cutter, type Item, type Tile } from './plan/chunk';
+import { DRY, partsOf, poolOf, spotOf, type Dam } from './plan/dam';
 import type { Area } from './plan/face';
+import type { Site } from './plan/site';
 import { Land } from './plan/land';
 import type { Node } from './plan/net';
 import { Plan } from './plan/plan';
@@ -17,6 +22,7 @@ import { dress } from './seasonal';
 import { Solids } from './solids';
 import { FROZEN, iceAt, newWeather, seasonAt, snowAt } from './seasons';
 import { CH, WATER } from './terrain';
+import type { Front } from './trades';
 import { Wires } from './wires';
 
 export const enum State {
@@ -28,7 +34,11 @@ export const enum State {
   Driven,
   /** Back in the pool. */
   Gone,
+  /** On the roof of something else, see `base`. */
+  Aloft,
 }
+
+const NO_FRONTS: readonly Front[] = [];
 
 export class Obj {
   arch!: Archetype;
@@ -53,12 +63,23 @@ export class Obj {
   reach = 0;
   /** People inside a vehicle. They go down with it. */
   riders = 0;
+  /** Parked with its engine and its lamps off, also when somebody sits in it. */
+  idle = false;
   /** People only, see folk.ts: the number that decides how they look, their job, what goes along, what they hold and do. */
   look = 0;
   job = 0;
   aid = 0;
   held = 0;
   act: Act = Act.Free;
+  /** Businesses on its ground floor. */
+  fronts: readonly Front[] = NO_FRONTS;
+  /** The name over the door of a restaurant. It goes by the place where the house was built, and not by where it falls. */
+  sign: Sign | null = null;
+  /** The house this stands on, and what stands on this one. */
+  base: Obj | null = null;
+  top: Obj | null = null;
+  /** The pair that this came along the road in, as the thing behind the car. Whoever finds this has found the pair as well. */
+  pair: ArchKey | null = null;
   /** What carries this load, and how far in front of the middle of it. */
   carrier: Obj | null = null;
   offset = 0;
@@ -75,6 +96,14 @@ export class Obj {
     this.qz = 0;
     this.qw = Math.cos(yaw / 2);
   }
+}
+
+/** The place in its chunk of something that is away for a while. */
+export interface Loan {
+  readonly key: number;
+  readonly index: number;
+  /** How many things that chunk has. */
+  readonly of: number;
 }
 
 export interface Chunk {
@@ -118,23 +147,27 @@ export function chunkKey(cx: number, cz: number): number {
 }
 
 /** Height of the tallest thing that stands in each area, in metres. */
-export const SKYLINE: Record<Area, number> = { water: 14, shore: 12, beach: 10, fishing: 24, fields: 16, meadow: 14, forest: 14, village: 24, suburbs: 12, oldtown: 24, park: 14, downtown: 75, harbour: 24, industrial: 28, mountain: 14 };
+export const SKYLINE: Record<Area, number> = { water: 14, shore: 12, beach: 10, fishing: 24, fields: 16, meadow: 14, forest: 14, village: 24, suburbs: 12, oldtown: 24, park: 14, downtown: 75, harbour: 24, industrial: 28, mountain: 14, food: 16, camping: 12, power: 30, landfill: 28, site: 75, hospital: 17, precinct: 14, firestation: 17, prison: 14, school: 13, sports: 16, cemetery: 12, airfield: 17, walled: 26, alpine: 21, yule: 18, dam: 18, funfair: 27, launch: 28, mall: 14 };
 /** On a slope a building stands on its highest corner, which lifts it by a part of its width. */
 const RAISED = 6;
 /** The queue on a platform stands this far behind its middle, where the carriages will be. */
 export const QUEUE = 5;
+/** Runs start in the morning: time of day at the first step, see `dayPhase` of the game. */
+export const DAWN_OFFSET = 0.12;
 
 /** Things without a home chunk that may lie around. More only while all of them are in view. */
 const LITTER = 80;
 /** Metres per second by which something slides out of a wall. */
 const EASE = 5;
+/** Seconds after which it stays where it is. Between two walls there may be no way out. */
+const EASED = 4;
 /** Metres the hole may move before the surroundings are looked over again. */
 const STRIDE = 10;
 /**
  * The plan is ready this many metres ahead. That is far more than can be seen: the stations of a face
  * depend on the tracks beyond all of its corners.
  */
-const AHEAD = 1700;
+export const AHEAD = 1700;
 
 export class World {
   /** What the player can see. Nothing comes or goes in there. */
@@ -149,10 +182,11 @@ export class World {
   readonly solids = new Solids();
   /** Objects without a home chunk: wrecks, lids, uncoupled carriages. */
   readonly strays: Obj[] = [];
-  /** Those that lie inside something, and are on their way out. */
-  private readonly easing: Obj[] = [];
+  /** Those that lie inside something and are on their way out, and for how many more seconds they try. */
+  private readonly easing = new Map<Obj, number>();
   private readonly pool: Obj[] = [];
   private readonly taken = new Map<number, Uint8Array>();
+  private readonly kept = new Map<number, Tile>();
   readonly wires = new Wires(this, (cx, cz) => this.taken.get(chunkKey(cx, cz)));
   private readonly queue: number[] = [];
   /** Where the traffic light for each arm of a junction stands. */
@@ -160,23 +194,32 @@ export class World {
   private lastX = NaN;
   private lastZ = NaN;
   private lastRadius = 0;
+  /** The dam whose water `land.pool` is: the one closest by, of those the city has been built around. */
+  dam: Dam | null = null;
+  /** The amusement park, the launch site and the large shopping centre closest by, of those the city has been built around. */
+  fair: Site | null = null;
+  pad: Site | null = null;
+  mall: Site | null = null;
   /** 0 by day, 1 in the middle of the night. */
   night = 0;
+  /** Time of day, see `dayPhase` of the game. The game keeps it up to date. */
+  hour = DAWN_OFFSET;
   /** Objects ever allocated, to verify pooling. */
   allocated = 0;
 
   constructor(
     readonly seed: number,
     public stage: Stage = NULL_STAGE,
+    plan = new Plan(seed),
   ) {
-    this.plan = new Plan(seed);
+    this.plan = plan;
     this.land = new Land(this.plan);
     this.cutter = new Cutter(this.plan, this.land);
     this.lens = new Lens(this.land);
     stage.begin(this.land);
   }
 
-  spawn(arch: Archetype, x: number, z: number, yaw: number, sx: number, sy: number, sz: number, tint: number, state: State): Obj {
+  spawn(arch: Archetype, x: number, z: number, yaw: number, sx: number, sy: number, sz: number, tint: number, state: State, fronts = NO_FRONTS): Obj {
     let o = this.pool.pop();
     if (!o) {
       o = new Obj();
@@ -197,9 +240,12 @@ export class World {
     o.index = -1;
     o.chunk = null;
     o.riders = 0;
+    o.idle = false;
     o.look = o.job = o.aid = o.held = 0;
     o.act = Act.Free;
-    o.carrier = null;
+    o.fronts = fronts;
+    o.sign = signOf(arch.key, x, z);
+    o.carrier = o.base = o.top = o.pair = null;
     o.lean = arch.upright ? 0 : 1;
     this.stage.added(o);
     return o;
@@ -210,13 +256,28 @@ export class World {
     for (const [key, bits] of this.taken) yield [Math.floor(key / SPAN) - OFFSET, (key % SPAN) - OFFSET, bits];
   }
 
+  /** Chunks that somebody has cut already and that are going to be loaded. */
+  keep(tiles: readonly Tile[]): void {
+    for (const t of tiles) this.kept.set(chunkKey(t.cx, t.cz), t);
+  }
+
   /** Takes the same things out again. Only before the first chunk is loaded. */
   miss(list: Iterable<Taken>): void {
     for (const [cx, cz, bits] of list) this.taken.set(chunkKey(cx, cz), bits);
   }
 
-  /** Does the traffic light for this arm still stand? Out of sight they all do. */
+  /** Where the power is out, for `t` more seconds. */
+  readonly dark = { x: 0, z: 0, r: 0, t: 0 };
+
+  /** Is the power out here? */
+  dimmed(x: number, z: number): boolean {
+    const { dark } = this;
+    return dark.t > 0 && Math.hypot(x - dark.x, z - dark.z) < dark.r;
+  }
+
+  /** Does the traffic light for this arm still stand, with power on it? Out of sight they all stand. */
   lit(node: Node, arm: number): boolean {
+    if (this.dimmed(node.x, node.z)) return false;
     const l = this.lamps.get(node.id * 8 + arm);
     return !l || l.chunk.objs[l.item] !== null;
   }
@@ -224,6 +285,8 @@ export class World {
   /** Removes an object for good. */
   destroy(o: Obj): void {
     if (o.state === State.Gone) return;
+    // Nothing is left hanging in the air.
+    if (o.top) this.destroy(o.top);
     this.detach(o);
     o.state = State.Gone;
     this.stage.removed(o);
@@ -249,28 +312,14 @@ export class World {
 
   /** Takes an object out of its chunk. The chunk remembers that it is gone. */
   detach(o: Obj): void {
+    if (o.base) o.base = o.base.top = null;
     this.solids.remove(o);
-    const c = o.chunk;
-    if (c) {
-      c.objs[o.index] = null;
-      let bits = this.taken.get(c.key);
-      if (!bits) {
-        bits = new Uint8Array((c.objs.length + 7) >> 3);
-        this.taken.set(c.key, bits);
-        if (this.taken.size > MEMORY) {
-          for (const k of this.taken.keys()) {
-            if (!this.chunks.has(k)) {
-              this.taken.delete(k);
-              break;
-            }
-          }
-        }
-      }
-      bits[o.index >> 3]! |= 1 << (o.index & 7);
-      o.chunk = null;
-      o.index = -1;
+    this.easing.delete(o);
+    if (o.chunk) {
+      this.forfeit(this.lend(o));
       if (SEATS.has(o.arch.key)) this.unseat(o.x, o.z);
       if (o.arch === ARCH.trammast) this.wires.lost(o.x, o.z);
+      else if (o.arch === ARCH.tramwire) this.wires.version++;
       return;
     }
     const s = this.strays.indexOf(o);
@@ -278,6 +327,52 @@ export class World {
       this.strays[s] = this.strays[this.strays.length - 1]!;
       this.strays.pop();
     }
+  }
+
+  /** Takes something out of its chunk that will be back: it stands there again when the chunk is loaded the next time. */
+  lend(o: Obj): Loan {
+    const c = o.chunk!;
+    const loan = { key: c.key, index: o.index, of: c.objs.length };
+    this.solids.remove(o);
+    c.objs[o.index] = null;
+    o.chunk = null;
+    o.index = -1;
+    return loan;
+  }
+
+  /** What was lent will not come back. */
+  forfeit({ key, index, of }: Loan): void {
+    let bits = this.taken.get(key);
+    if (!bits) {
+      bits = new Uint8Array((of + 7) >> 3);
+      this.taken.set(key, bits);
+      if (this.taken.size > MEMORY) {
+        for (const k of this.taken.keys()) {
+          if (!this.chunks.has(k)) {
+            this.taken.delete(k);
+            break;
+          }
+        }
+      }
+    }
+    bits[index >> 3]! |= 1 << (index & 7);
+  }
+
+  /** Is the place still empty? Not when its chunk has been away and has come back. */
+  lends(loan: Loan): boolean {
+    return this.chunks.get(loan.key)?.objs[loan.index] === null;
+  }
+
+  /** Puts back what was lent, if nobody sees it. True when there is nothing left to do. */
+  restore(loan: Loan): boolean {
+    if (!this.lends(loan)) return true;
+    const c = this.chunks.get(loan.key)!;
+    const it = c.data.items[loan.index]!;
+    if (!this.hidden(it.x, it.z, Math.hypot(it.arch.w * it.sx, it.arch.d * it.sz) / 2, it.arch.h * it.sy)) return false;
+    const o = this.stand(c, it, loan.index);
+    c.objs[loan.index] = o;
+    if (o && it.roam === undefined) this.solids.add(o);
+    return true;
   }
 
   /** Whoever sat there has to stand now. */
@@ -295,8 +390,9 @@ export class World {
   abandon(o: Obj): void {
     o.state = State.Still;
     if (!this.strays.includes(o)) this.strays.push(o);
-    this.solids.add(o);
-    if (o.y < 0.5 && o.arch.key !== 'stake' && this.solids.of(o) && this.solids.sunk(o) && !this.easing.includes(o)) this.easing.push(o);
+    // What lies in open water drifts, or is on the bed. It is in nobody's way.
+    if (!this.open(o.x, o.z)) this.solids.add(o);
+    if (o.y < 0.5 && o.arch.key !== 'stake' && this.solids.of(o) && this.solids.sunk(o)) this.easing.set(o, EASED);
     if (this.strays.length <= LITTER) return;
     const old = this.strays.find((k) => k !== o && this.hidden(k.x, k.z, k.reach, k.arch.h * k.sy));
     if (old) this.destroy(old);
@@ -305,19 +401,19 @@ export class World {
   /** What has come to rest inside something else slides out of it, by the shortest way. */
   ease(dt: number): void {
     const { easing, solids } = this;
-    for (let k = easing.length - 1; k >= 0; k--) {
-      const o = easing[k]!;
-      const out = o.state === State.Still && solids.of(o) ? solids.sunk(o) : null;
-      if (out) {
-        const by = Math.min(out.d, EASE * dt);
-        o.x += out.x * by;
-        o.z += out.z * by;
-        solids.add(o);
-        this.stage.moved(o);
+    if (easing.size === 0) return;
+    for (const [o, left] of easing) {
+      const out = left > 0 && o.state === State.Still && solids.of(o) ? solids.sunk(o) : null;
+      if (!out) {
+        easing.delete(o);
         continue;
       }
-      easing[k] = easing[easing.length - 1]!;
-      easing.pop();
+      easing.set(o, left - dt);
+      const by = Math.min(out.d, EASE * dt);
+      o.x += out.x * by;
+      o.z += out.z * by;
+      solids.add(o);
+      this.stage.moved(o);
     }
   }
 
@@ -385,6 +481,10 @@ export class World {
     const n = Math.ceil(Math.max(radius, this.lens.open ? this.lens.range : 0) / CH) + 2;
     const cx = Math.floor(x / CH);
     const cz = Math.floor(z / CH);
+    // Back at a place whose streets never went away, while another of its kind was closer.
+    this.fair = this.land.fairsAt(cx, cz)[0] ?? this.fair;
+    this.pad = this.land.padsAt(cx, cz)[0] ?? this.pad;
+    this.mall = this.land.mallsAt(cx, cz)[0] ?? this.mall;
     const wanted: [number, number, number][] = [];
     const want = radius + CH * 0.8;
     for (let i = cx - n; i <= cx + n; i++) {
@@ -400,8 +500,13 @@ export class World {
   }
 
   private load(cx: number, cz: number): void {
-    const data = this.cutter.cut(cx, cz);
+    for (const q of this.land.damsAt(cx, cz)) this.regulate(q);
+    for (const q of this.land.fairsAt(cx, cz)) if (this.fair?.id !== q.id && !(this.fair && this.nearer(this.fair, q))) this.fair = q;
+    for (const q of this.land.padsAt(cx, cz)) if (this.pad?.id !== q.id && !(this.pad && this.nearer(this.pad, q))) this.pad = q;
+    for (const q of this.land.mallsAt(cx, cz)) if (this.mall?.id !== q.id && !(this.mall && this.nearer(this.mall, q))) this.mall = q;
     const key = chunkKey(cx, cz);
+    const data = this.kept.get(key) ?? this.cutter.cut(cx, cz);
+    this.kept.delete(key);
     const chunk: Chunk = { key, cx, cz, data, objs: [], halts: [], herd: [] };
     this.chunks.set(key, chunk);
     this.stage.chunkAdded(chunk);
@@ -416,12 +521,12 @@ export class World {
     if (bits) data.items.forEach((it, i) => SEATS.has(it.arch.key) && !chunk.objs[i] && this.unseat(it.x, it.z));
     for (const s of data.signals) this.lamps.set(s.node.id * 8 + s.arm, { chunk, item: s.item });
     for (const s of data.stops) {
-      // Nobody waits for a tram as long as there are none.
-      if (!chunk.objs[s.item] || s.tram) continue;
+      if (!chunk.objs[s.item]) continue;
       // Between the kerb and the shelter. Traffic keeps right, so that side of the line runs with it.
-      const o = s.side * (s.line.half + WALK * 0.36);
+      const b = this.cutter.bays(s.line).find((q) => q.side === s.side) ?? null;
+      const o = s.side * (b?.island ? edge(s.line) + WAIT : s.line.half + WALK * 0.36);
       const [x, z, dx, dz] = along(s.line.pts, s.s);
-      chunk.halts.push(new Halt(chunk, 'bus', s.item, s.side, x - dz * o, z + dx * o, dx, dz, 6, s.side > 0 ? s.s : s.line.length - s.s, s.line));
+      chunk.halts.push(new Halt(chunk, s.tram ? 'tram' : 'bus', s.item, s.side, x - dz * o, z + dx * o, dx, dz, 6, s.side > 0 ? s.s : s.line.length - s.s, s.line, 0, b));
     }
     for (const s of data.platforms) {
       if (!chunk.objs[s.item]) continue;
@@ -432,6 +537,30 @@ export class World {
     }
   }
 
+  /** Is the first of them closer to the hole than the other one? */
+  private nearer(a: { x: number; z: number }, b: { x: number; z: number }): boolean {
+    const { lastX, lastZ } = this;
+    return Math.hypot(a.x - lastX, a.z - lastZ) < Math.hypot(b.x - lastX, b.z - lastZ);
+  }
+
+  /** Looks after the water of a dam, before anything is put down there. */
+  private regulate(q: Dam): void {
+    const { dam, land } = this;
+    if (dam?.id === q.id || (dam && this.nearer(dam, q))) return;
+    this.dam = q;
+    land.pool = poolOf(q, partsOf(q).some(([key, a, d]) => key === 'damwall' && this.gone(key, ...spotOf(q, a, d))) ? WATER : DRY);
+  }
+
+  /** Has the thing of this kind that the plan has put here been taken from the city? */
+  gone(key: ArchKey, x: number, z: number): boolean {
+    const [cx, cz] = [Math.floor(x / CH), Math.floor(z / CH)];
+    const bits = this.taken.get(chunkKey(cx, cz));
+    if (!bits) return false;
+    const items = this.chunks.get(chunkKey(cx, cz))?.data.items ?? this.cutter.cut(cx, cz).items;
+    const i = items.findIndex((it) => it.arch.key === key && Math.abs(it.x - x) < 0.1 && Math.abs(it.z - z) < 0.1);
+    return i >= 0 && (bits[i >> 3]! & (1 << (i & 7))) !== 0;
+  }
+
   /** Puts things into a chunk, except those that were taken from it. Their numbers go on from those before. */
   private furnish(chunk: Chunk, items: readonly Item[], bits: Uint8Array | undefined): void {
     for (const it of items) {
@@ -440,43 +569,74 @@ export class World {
         chunk.objs.push(null);
         continue;
       }
-      const folk = it.arch.cat === 'people';
-      // From the place alone, so that the same person stands there next time.
-      const look = folk ? hash(this.seed, Math.round(it.x * 8), Math.round(it.z * 8), 41) : 0;
-      if (it.folk?.day && this.night > 0.5 && look % 8 !== 0) {
-        // At home, asleep.
-        chunk.objs.push(null);
-        continue;
-      }
-      const sag = it.hung ? this.wires.sag(it) : null;
-      const o = this.spawn(sag?.arch ?? it.arch, it.x, it.z, it.yaw + (sag?.turn ?? 0), it.sx, it.sy, it.sz, it.tint, State.Still);
-      o.riders = it.riders ?? 0;
-      // A bird comes right after its post. Without the post it is on the water.
-      if (it.y && !(BIRDS.has(it.arch.key) && !chunk.objs[i - 1])) {
-        o.y = it.y;
-        this.stage.moved(o);
-      }
-      o.chunk = chunk;
-      o.index = i;
+      const o = this.stand(chunk, it, i, items);
       chunk.objs.push(o);
-      if (folk) {
-        o.look = look;
-        cast(o, this.cutter.areaAt(o.x, o.z) ?? 'suburbs', 0, it.folk?.role, true, this.weather.cold);
-        if (it.folk?.held !== undefined) o.held = HOLD[it.folk.held];
-        o.act = it.folk?.act ?? Act.Free;
-      }
+      if (!o) continue;
       if (it.roam === undefined) {
         this.solids.add(o);
         continue;
       }
       chunk.herd.push(i);
-      if (it.arch.cat === 'vehicles') o.riders = 1;
+      if (it.arch.cat !== 'vehicles') continue;
+      // Somebody is at the wheel, so the lamps are on.
+      o.riders = 1;
+      this.stage.moved(o);
     }
+  }
+
+  /** Puts one thing in its place, or nobody when they are asleep at home. `items`: what it stands among. */
+  private stand(chunk: Chunk, it: Item, i: number, items: readonly Item[] = chunk.data.items): Obj | null {
+    const folk = it.arch.cat === 'people';
+    // From the place alone, so that the same person stands there next time.
+    const look = folk ? hash(this.seed, Math.round(it.x * 8), Math.round(it.z * 8), 41) : 0;
+    if (it.folk?.day && this.night > 0.5 && look % 8 !== 0) return null;
+    const base = it.on ? (chunk.objs[i - 1] ?? null) : null;
+    // The house is gone, and its sign fell with it.
+    if (it.on && !base) return null;
+    const sag = it.hung ? this.wires.sag(it) : null;
+    const o = this.spawn(sag?.arch ?? it.arch, it.x, it.z, it.yaw + (sag?.turn ?? 0), it.sx, it.sy, it.sz, it.tint, base ? State.Aloft : State.Still, it.fronts);
+    o.base = base;
+    if (base) base.top = o;
+    o.riders = it.riders ?? 0;
+    // Nobody drives what is parked, not even when people live in it.
+    o.idle = it.roam === undefined && it.arch.cat === 'vehicles';
+    // A bird comes right after its post. Without the post it is on the water.
+    if (it.y && !(BIRDS.has(it.arch.key) && !chunk.objs[i - 1])) {
+      o.y = it.y;
+      this.stage.moved(o);
+    }
+    o.chunk = chunk;
+    o.index = i;
+    if (folk) {
+      o.look = look;
+      cast(o, this.cutter.areaAt(o.x, o.z) ?? 'suburbs', 0, it.folk?.role, true, this.weather.cold, it.folk?.act, this.steep(o.x, o.z));
+      if (it.folk?.held !== undefined) o.held = HOLD[it.folk.held];
+      else serve(o, sellerNear([chunk.data.items, items], o.x, o.z), this.hour, this.weather.cold, this.weather.heat);
+      o.act = it.folk?.act ?? Act.Free;
+    }
+    return o;
+  }
+
+  /** Is there open water at this place: no bridge over it, and no ice? */
+  open(x: number, z: number): boolean {
+    return this.land.surface(x, z) === this.land.tide(x, z) && !this.frozen(x, z);
+  }
+
+  /** Does the land slope too much here for somebody on wheels? */
+  steep(x: number, z: number): boolean {
+    this.land.slope(x, z);
+    return Math.hypot(this.land.gx, this.land.gz) > STEEP;
+  }
+
+  /** Who sells food close to a place, by what stands in its chunk and has not been eaten. */
+  sellerAt(x: number, z: number): Seller | undefined {
+    const c = this.chunkAt(x, z);
+    return c && sellerNear([c.objs], x, z);
   }
 
   /** Is this place on the ice of a lake? */
   frozen(x: number, z: number): boolean {
-    return iceAt(this.weather, x, z) >= FROZEN && this.land.surface(x, z) === WATER && this.land.still(x, z) === 1;
+    return iceAt(this.weather, x, z) >= FROZEN && this.land.surface(x, z) === this.land.tide(x, z) && this.land.still(x, z) === 1;
   }
 
   /** What the season adds to a chunk. */
@@ -485,7 +645,7 @@ export class World {
     const z = (data.cz + 0.5) * CH;
     // Snowmen need snow. Once it has melted, winter is over for them.
     const season = seasonAt(this.weather.year);
-    return dress(data, this.cutter, snowAt(this.weather, x, this.land.ground(x, z), z) > 0.5 ? 'winter' : season === 'winter' ? 'spring' : season);
+    return dress(data, this.cutter, snowAt(this.weather, x, this.land.ground(x, z), z) > 0.5 ? 'winter' : season === 'winter' ? 'spring' : season, season);
   }
 
   /** Swaps the things of the season in all loaded chunks at once. Only while nobody is playing: it happens in view. */

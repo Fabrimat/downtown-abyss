@@ -7,8 +7,10 @@ import { appendFileSync } from 'node:fs';
 import { PerspectiveCamera, Vector3 } from 'three';
 import { describe, expect, test } from 'vitest';
 import { Rng } from '../src/core/rng';
+import { SPILL } from '../src/sim/aftermath';
 import { craftScale } from '../src/sim/airlift';
 import { Box, cover, sunk } from '../src/sim/boxes';
+import { DISH } from '../src/sim/eateries';
 import { CRUMB, Game } from '../src/sim/game';
 import { Lens, ZOOM } from '../src/sim/lens';
 import { CH } from '../src/sim/terrain';
@@ -99,7 +101,18 @@ const PLACES: readonly (readonly [seed: number, place: string, x: number | undef
 /** What hangs between the masts of the trams, in its three shapes. */
 const WIRES: ReadonlySet<string> = new Set(['tramwire', 'wirehang', 'wireflat']);
 
-describe.each(PLACES)('city %i at %s', (seed, _place, atX, atZ) => {
+/** What turns into another shape of itself where it is, and how far its middle moves by that. */
+const TURNS: Readonly<Record<string, readonly [into: string, by: number]>> = {
+  ferriswheel: ['loosewheel', 1],
+  loosewheel: ['wheelwreck', 12],
+  rocket: ['fallenrocket', 14],
+  stagedrop: ['rocketstage', 0.5],
+};
+
+/** Stands for the usual distance, with events. */
+const EVENT = -1;
+
+describe.each(PLACES)('city %i at %s',(seed, _place, atX, atZ) => {
   // Slow phones take longer steps.
   const DT = seed % 2 ? 1 / 30 : 1 / 60;
   const views = sizes.flatMap(([size, r]) => screens.map(([screen, aspect]) => [size, r, screen, aspect, ZOOM.usual as number] as const));
@@ -107,7 +120,9 @@ describe.each(PLACES)('city %i at %s', (seed, _place, atX, atZ) => {
   const far = [views[1]!, views[2]!, views[5]!].map(([size, r, screen, aspect]) => [size, r, `${screen}, far out`, aspect, ZOOM.max] as const);
   // And with a device that changes its mind about how far that is.
   const torn = [views[3]!].map(([size, r, screen, aspect]) => [size, r, `${screen}, in and out`, aspect, 0] as const);
-  const cases = [...views, ...far, ...torn].map((v) => [...v, false] as const);
+  // And when something large goes on now and then, for which the camera steps back.
+  const event = [views[1]!, views[2]!].map(([size, r, screen, aspect]) => [size, r, `${screen}, with events`, aspect, EVENT] as const);
+  const cases = [...views, ...far, ...torn, ...event].map((v) => [...v, false] as const);
   // Wearing everything that moves things, where there is something to see.
   const dressed = views.filter(([size, , screen]) => size !== 'small' && screen === 'portrait').map(([size, r, screen, aspect, zoom]) => [size, r, `${screen}, mutated`, aspect, zoom, true] as const);
   for (const [size, r, screen, aspect, zoom, dress] of [...cases, ...dressed]) {
@@ -133,10 +148,12 @@ describe.each(PLACES)('city %i at %s', (seed, _place, atX, atZ) => {
           removed.push({ o, kind: o.arch.key, cat: o.arch.cat, need: o.need, x: o.x, y: o.y, z: o.z, reach: o.reach, h: o.arch.h * o.sy });
         },
       };
-      const game = new Game({ seed, stage, x: atX, z: atZ, mass: massFor(r), relaxed: true });
+      const game = new Game({ seed, stage, x: atX, z: atZ, mass: massFor(r), mode: 'sated' });
+      // Nobody plays here: the last operation must not end the run before the time is up.
+      game.crews.air.plugging = false;
       // Older builds have no lens of their own.
       const lens = (game as { lens?: Lens }).lens ?? new Lens();
-      lens.wish = zoom || ZOOM.max;
+      lens.wish = zoom === EVENT ? ZOOM.usual : zoom || ZOOM.max;
       lens.cut(game.hole);
       lens.follow(game.hole, 0, aspect);
       game.range = lens.range;
@@ -186,14 +203,21 @@ describe.each(PLACES)('city %i at %s', (seed, _place, atX, atZ) => {
           for (const c of game.world.chunks.values()) for (const h of c.halts) if (h.way !== 0) doors.push([h.x + h.ux * (h.way - Math.sign(h.way) * 1.2), h.z + h.uz * (h.way - Math.sign(h.way) * 1.2)]);
           for (const o of game.world.strays) if (o.arch.cat === 'rail') doors.push([o.x, o.z]);
           for (const q of game.trains.list) if (q.active) for (const o of q.cars) if (q.v < 0.5) doors.push([o.x, o.z]);
+          for (const q of game.trams.list) if (q.v < 0.5) for (const { obj: o } of q.coaches) doors.push([o.x, o.z]);
         };
         if (typeof (game as { aboard?: number }).aboard === 'number') collect();
+        const coupled = game.trams.list.flatMap((q) => q.coaches.map((k) => k.obj));
         game.update(DT, ix, iz);
+        // People also climb out of a coach that is wrecked and goes down in the same step.
+        const still = new Set(game.trams.list.flatMap((q) => q.coaches.map((k) => k.obj)));
+        for (const o of coupled) if (!still.has(o)) doors.push([o.x, o.z]);
         if (game.choice) game.choose(game.choice[0]!);
         if (!zoom) lens.wish = game.time % 11 < 5.5 ? ZOOM.max : 1.25;
+        if (zoom === EVENT) lens.event = game.time % 14 < 8 ? 145 : 0;
         lens.follow(game.hole, DT, aspect);
         game.range += (lens.range - game.range) * 0.05;
         if (typeof (game as { aboard?: number }).aboard === 'number') collect();
+        // A kitchen that goes down throws its dishes out of the hole.
         // What somebody drops starts in the hand of a person who has been there before.
         for (const o of added) if (o.held > 0 && o.arch.cat !== 'people') {
           for (const q of last.keys()) if (q.arch.cat === 'people' && q.look === o.look && q.held === 0 && !added.has(q) && Math.hypot(q.x - o.x, q.z - o.z) < 1.5) added.delete(o);
@@ -206,14 +230,32 @@ describe.each(PLACES)('city %i at %s', (seed, _place, atX, atZ) => {
           added.delete(o);
           removed.splice(k, 1);
         }
+        for (const o of added) {
+          const k = removed.findIndex((q) => {
+            // A caravan that has lost its car stands on its own legs from then on, in the very same place.
+            if (q.kind === 'caravan' && o.arch.key === 'caravan') return Math.hypot(q.x - o.x, q.z - o.z) < 0.5;
+            const into = q.kind === o.arch.key ? [q.kind, 0.5] as const : TURNS[q.kind];
+            return TURNS[q.kind] && into && into[0] === o.arch.key && Math.hypot(q.x - o.x, q.z - o.z) <= into[1];
+          });
+          if (k < 0) continue;
+          added.delete(o);
+          removed.splice(k, 1);
+        }
         // Behind the door of a station, or on its stairs.
         const indoors = (x: number, z: number): boolean => {
           for (const c of game.world.chunks.values()) for (const o of c.objs) if (o && (o.arch.key === 'terminus' || o.arch.key === 'stairs') && sunk(cover(o, new Box()), x, z, o.arch.key === 'stairs' ? 1.5 : 0) > 0) return true;
           return false;
         };
-        const hatched =(x: number, z: number): boolean => doors.some((d) => Math.hypot(d[0] - x, d[1] - z) < 9);
+        // Large stations have a way in, stairs or a hall, where people go and come from, see way() in people.ts.
+        const ways = [...game.world.chunks.values()].flatMap((c) => c.halts.filter((h) => h.way !== 0).map((h) => {
+          const along = h.way - Math.sign(h.way) * 1.2;
+          return [h.x + h.ux * along, h.z + h.uz * along] as const;
+        }));
+        const hatched = (x: number, z: number): boolean => doors.some((d) => Math.hypot(d[0] - x, d[1] - z) < 9) || ways.some((d) => Math.hypot(d[0] - x, d[1] - z) < 1.5);
         for (const o of added) {
-          if (['lid', 'chopper', 'carrier', 'stake'].includes(o.arch.key) || (o.arch.cat === 'people' && hatched(o.x, o.z))) continue;
+          // So do a cart full of pretzels and a pile of presents. Only what flies: those that stand somewhere belong to a chunk.
+          if (!o.chunk && Object.values(SPILL).includes(o.arch.key)) continue;
+          if (['lid', 'chopper', 'carrier', 'stake', ...Object.values(DISH)].includes(o.arch.key) || (o.arch.cat === 'people' && (hatched(o.x, o.z) || indoors(o.x, o.z)))) continue;
           if (lens.sees(o.x, o.z, o.reach, o.arch.h * o.sy)) fail(`${o.chunk ? 'scenery' : o.arch.cat} appeared`, o.arch.key, o.x, o.z);
         }
         for (const k of removed) {

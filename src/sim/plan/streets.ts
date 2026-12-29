@@ -101,7 +101,7 @@ export function ride(line: Line, dir: number, s: number, off: number): [number, 
  * The same for those who ask many times in a step: writes the place and the direction instead of making a list of them.
  * With `round` one turns steadily over so many metres on both sides of a corner, and does not hop around the outside of it.
  */
-export function glide(line: Line, dir: number, s: number, off: number, out: { x: number; z: number; fx: number; fz: number }, round = 0): void {
+export function glide(line: Line, dir: number, s: number, off: number, out: { x: number; z: number; fx: number; fz: number }, round = 2): void {
   const p = line.pts;
   let left = dir > 0 ? s : line.length - s;
   for (let k = 2; k < p.length; k += 2) {
@@ -119,13 +119,15 @@ export function glide(line: Line, dir: number, s: number, off: number, out: { x:
     const uz = ez / d;
     let fx = ux;
     let fz = uz;
-    const reach = Math.min(round, d / 2);
+    let reach = Math.min(round, d / 2);
     const n = left < reach ? k - 4 : d - left < reach ? k : -1;
     if (n >= 0 && n + 3 < p.length) {
       const wx = p[n + 2]! - p[n]!;
       const wz = p[n + 3]! - p[n + 1]!;
       const w = Math.sqrt(wx * wx + wz * wz);
-      if (w > 0) {
+      // Less on a piece that is too short for all of it.
+      reach = Math.min(reach, w / 2);
+      if (w > 0 && Math.min(left, d - left) < reach) {
         // Half of each right at the corner.
         const t = (1 - Math.max(0, Math.min(left, d - left)) / reach) / 2;
         fx += (wx / w - ux) * t;
@@ -143,7 +145,7 @@ export function glide(line: Line, dir: number, s: number, off: number, out: { x:
   }
 }
 
-const cache = new WeakMap<Node, { lines: number; j: Junction }>();
+const cache = new WeakMap<Node, { lines: readonly Line[]; j: Junction }>();
 
 /** A face went away, and its streets with it. */
 export function forget(node: Node): void {
@@ -153,7 +155,8 @@ export function forget(node: Node): void {
 /** The junction at a node. All faces around it have to be there. */
 export function junction(node: Node): Junction {
   const old = cache.get(node);
-  if (old && old.lines === node.lines.length) return old.j;
+  // The same number is not enough: a road that is divided leaves one end to another line.
+  if (old && old.lines.length === node.lines.length && old.lines.every((l, k) => l === node.lines[k])) return old.j;
   const arms: Arm[] = [];
   let rail = false;
   for (const line of node.lines) {
@@ -195,7 +198,7 @@ export function junction(node: Node): Junction {
   let wide = 0;
   for (const a of arms) if (broad(a.line)) wide++;
   const j: Junction = { node, arms, corners, rail, signal: !rail && ((n >= 3 && wide >= 2) || (n === 4 && node.x !== 0 && arms.every((a) => a.line.kind !== 'lane'))), through };
-  cache.set(node, { lines: node.lines.length, j });
+  cache.set(node, { lines: node.lines.slice(), j });
   return j;
 }
 
