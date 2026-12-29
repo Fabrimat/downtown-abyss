@@ -3,13 +3,14 @@ import { readFileSync, readdirSync } from 'node:fs';
 import { describe, expect, test } from 'vitest';
 import { en } from '../src/lang/en';
 import { it as italian } from '../src/lang/it';
-import { COUNTED, HINTS, MUSEUM_KEY, PIECES, ROOMS, SAME, dump, found, loadMuseum, openMuseum, parseMuseum, storeMuseum, swallow, today, type Museum } from '../src/museum';
+import { COUNTED, HALLS, HINTS, MUSEUM_KEY, PIECES, ROOMS, SAME, dump, found, loadMuseum, openMuseum, parseMuseum, storeMuseum, swallow, today, type Museum } from '../src/museum';
 import { calmed } from '../src/render/exhibit';
 import { shared } from '../src/render/materials';
 import { FLAT, SHOWN, TURN, above, facing } from '../src/render/facing';
-import { PAINT, PEOPLE, colourOf, sitter } from '../src/render/sitters';
+import { PEOPLE, guest } from '../src/render/guests';
+import { PAINT, colourOf, sitter } from '../src/render/sitters';
 import { DYE } from '../src/render/tailor';
-import { dress } from '../src/render/wardrobe';
+import { alike, dress } from '../src/render/wardrobe';
 import { defaultSave, storeSave } from '../src/save';
 import type { Shelf } from '../src/shelf';
 import { ARCH, ARCHETYPES, type ArchKey } from '../src/sim/archetypes';
@@ -63,7 +64,7 @@ describe('every kind of thing', () => {
     expect(names.filter((name, k) => names.indexOf(name) !== k)).toEqual([]);
   });
 
-  test.each([['English', en], ['Italian', italian]] as const)('stands in a room whose tab has a word of its own in %s', (_, words) => {
+  test.each([['English', en], ['Italian', italian]] as const)('stands in a room that has a short name of its own in %s', (_, words) => {
     const museum: Record<string, unknown> = words.museum;
     const tabs = ROOMS.map((room) => String(museum[`tab_${room}`] ?? ''));
     expect(new Set(tabs).size).toBe(ROOMS.length);
@@ -119,6 +120,41 @@ describe('whoever stands for a kind of people', () => {
     expect(new Set(looks.map((l) => l.dyes[DYE.skin])).size).toBe(looks.length);
     expect(new Set(looks.map((l) => l.expression)).size).toBe(3);
     expect(looks.some((l) => l.age === 'old')).toBe(true);
+  });
+});
+
+describe('whoever else is of a kind', () => {
+  const some = Array.from({ length: 24 }, (_, n) => n + 1);
+
+  test('is never alike the one before, and always the same for the same number', () => {
+    for (const key of Object.keys(PEOPLE) as ArchKey[])
+      for (const n of some) {
+        const [a, b] = [guest(key, n)!, guest(key, n - 1)!];
+        expect(alike(a.look, b.look), `${key} ${n}`).toBeLessThan(0.75);
+        expect(guest(key, n), `${key} ${n}`).toBe(a);
+      }
+    expect(guest('pine')).toBeNull();
+  });
+
+  test('is of every age, and some have a stick, a wheelchair, a pram or a dog', () => {
+    const all = some.map((n) => guest('person', n)!.look);
+    expect([...new Set(all.map((l) => l.age))].sort()).toEqual(['adult', 'child', 'old']);
+    expect([...new Set(all.map((l) => l.aid))].sort()).toEqual(['dog', 'none', 'pram', 'stick', 'wheelchair']);
+    // Everybody on foot who looks at a phone does so, and a farmer is known by the hoe.
+    for (const n of some) expect([guest('gazer', n)!.item, guest('farmer', n)!.item], String(n)).toEqual(['phone', 'hoe']);
+  });
+});
+
+describe('the halls', () => {
+  test('lead to every room once', () => {
+    const all = Object.values(HALLS);
+    expect(all.flatMap((h) => h.rooms).sort()).toEqual([...ROOMS].sort());
+    // One row of names has to do on a phone.
+    for (const { rooms, door } of all) {
+      expect(rooms.length).toBeLessThan(5);
+      expect(door.length).toBe(3);
+      for (const key of door) expect(rooms, key).toContain(PIECES.find((p) => p.key === key)?.room);
+    }
   });
 });
 

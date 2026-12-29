@@ -1,10 +1,11 @@
 /**
- * The museum: what was eaten stands there and can be turned, what is missing is only a shape, and
- * all of it comes from the one connection to the graphics card that the city has. SHOTS=1 also takes
- * pictures to shots/museum-*.png, and SCREEN, TONGUE, THEME and ROOM pick some of them.
+ * The museum: six halls, what was eaten stands in them and can be turned, what is missing is only a
+ * shape, and all of it comes from the one connection to the graphics card that the city has. Back
+ * always leads to where one was. SHOTS=1 also takes pictures to shots/museum-*.png, and SCREEN,
+ * TONGUE, THEME and HALL pick some of them.
  */
 import { expect, test, type Page } from '@playwright/test';
-import { COUNTED, MUSEUM_KEY, PIECES, ROOMS, type Room } from '../src/museum';
+import { COUNTED, HALLS, MUSEUM_KEY, PIECES, ROOMS, type Hall } from '../src/museum';
 import { WORLD } from '../src/save';
 import type { ArchKey } from '../src/sim/archetypes';
 import { t } from './words';
@@ -13,17 +14,20 @@ const shots = process.env['SHOTS'] !== undefined;
 const pick = (name: string, all: readonly string[]): readonly string[] => process.env[name]?.split(',') ?? all;
 
 const SCREENS: Record<string, { width: number; height: number; scale?: number; text?: number }> = {
-  phone: { width: 390, height: 844, scale: 2 },
+  phone: { width: 390, height: 740, scale: 2 },
   small: { width: 320, height: 568, scale: 2 },
   side: { width: 844, height: 390, scale: 2 },
-  pc: { width: 1600, height: 900 },
+  huge: { width: 390, height: 844, scale: 2, text: 2 },
+  pc: { width: 1440, height: 860 },
 };
 
 const SAVE = { version: 1, world: WORLD, taught: true, totals: { runs: 9, time: 9000 } };
 /** Two of three kinds of every room, some of them new. */
 const some = PIECES.filter((_, k) => k % 3 !== 1);
-const kinds = Object.fromEntries(some.map((p, k) => [p.key, [1 + ((k * 37) % 240), '2026-12-28', 'Lower Subsidence', k % 7 === 0 ? 1 : 0]]));
+const kinds = Object.fromEntries(some.map((p, k) => [p.key, [1 + ((k * 37) % 240), '2026-12-28', 'Lower Subsidence', k % 40 === 7 ? 1 : 0]]));
 const MUSEUM = { v: 1, opened: '2026-12-01', late: true, kinds };
+const NEW = PIECES.filter((p) => kinds[p.key]?.[3] === 1);
+const of = (hall: Hall) => PIECES.filter((p) => HALLS[hall].rooms.includes(p.room));
 
 async function open(page: Page, query = '', settings: object = {}, museum: object | null = MUSEUM): Promise<string[]> {
   const errors: string[] = [];
@@ -57,30 +61,41 @@ const drawn = (page: Page): Promise<void> =>
     .poll(
       () =>
         page.evaluate(() =>
-          [...document.querySelectorAll<HTMLCanvasElement>('.museum-page canvas')].every((c) => c.getContext('2d')!.getImageData(0, 0, c.width, c.height).data.some((v, i) => i % 4 === 3 && v > 200)),
+          [...document.querySelectorAll<HTMLCanvasElement>('.museum-page canvas')]
+            .filter((c) => {
+              const b = c.getBoundingClientRect();
+              return b.width > 0 && b.bottom > 0 && b.top < innerHeight;
+            })
+            .every((c) => c.getContext('2d')!.getImageData(0, 0, c.width, c.height).data.some((v, i) => i % 4 === 3 && v > 200)),
         ),
       { timeout: 90_000 },
     )
     .toBe(true);
 
-const enter = (page: Page, room: Room): Promise<void> => page.getByRole('tab', { name: t(`museum.tab_${room}`) }).click();
-const large = (page: Page): Promise<string> => page.locator('.more canvas').evaluate((c: HTMLCanvasElement) => c.toDataURL());
+const museum = (page: Page): Promise<void> => page.getByRole('button', { name: t('page.museum') }).click();
+const enter = (page: Page, hall: Hall): Promise<void> => page.locator('.hall').filter({ hasText: t(`museum.hall_${hall}`) }).click();
+const back = (page: Page): Promise<void> => page.getByRole('button', { name: t('page.back') }).click();
+const large = (page: Page): Promise<string> => page.locator('.about canvas').evaluate((c: HTMLCanvasElement) => c.toDataURL());
+const spot = (page: Page): Promise<number> => page.locator('.list').evaluate((e) => e.scrollTop);
+const card = (page: Page, key: ArchKey) => page.locator('.card').filter({ has: page.locator('b').getByText(t(`thing.${key}`), { exact: true }) });
 
 test('what was eaten can be turned, and what is missing keeps its name to itself', async ({ page }) => {
   const errors = await open(page);
-  await page.getByRole('button', { name: t('page.museum') }).click();
+  await museum(page);
   await expect(page.locator('.museum-page .count')).toContainText(t('museum.of', { all: COUNTED.length }));
-  await enter(page, 'vehicles');
+  await expect(page.locator('.hall')).toHaveCount(6);
+  await enter(page, 'wheels');
   await drawn(page);
-  const here = PIECES.filter((p) => p.room === 'vehicles');
+  const here = of('wheels');
   await expect(page.locator('.card')).toHaveCount(here.length);
-  await expect(page.locator('.leaf small')).toHaveText(t('permits.of', { n: here.filter((p) => p.key in kinds).length, all: here.length }));
+  await expect(page.locator('.museum-page .count')).toHaveText(t('permits.of', { n: here.filter((p) => p.key in kinds).length, all: here.length }));
 
   const eaten = here.find((p) => p.key in kinds)!;
-  await page.locator('.card:not(.unknown)').first().click();
-  await expect(page.locator('.more')).toContainText(t(`thing.${eaten.key}`));
-  await expect(page.locator('.more')).toContainText(t(`piece.${eaten.key}`));
-  await expect(page.locator('.more')).toContainText('Lower Subsidence');
+  await card(page, eaten.key).click();
+  const about = page.locator('.about');
+  await expect(about).toContainText(t(`thing.${eaten.key}`));
+  await expect(about).toContainText(t(`piece.${eaten.key}`));
+  await expect(about).toContainText('Lower Subsidence');
   await drawn(page);
 
   // With a key and with the pointer.
@@ -99,10 +114,10 @@ test('what was eaten can be turned, and what is missing keeps its name to itself
   await page.mouse.up();
   await expect.poll(() => large(page)).not.toBe(front);
 
-  await page.locator('.card.unknown').first().click();
   const missing = here.find((p) => !(p.key in kinds))!;
-  await expect(page.locator('.more')).toContainText(t('museum.unknown'));
-  await expect(page.locator('.more')).toContainText(t(`museum.hint_${missing.hint}`));
+  await page.locator('.card.unknown').first().click();
+  await expect(about).toContainText(t('museum.unknown'));
+  await expect(about).toContainText(t(`museum.hint_${missing.hint}`));
   // As a whole: a bicycle is missing while one with a child seat stands beside it.
   const named = (key: ArchKey) => page.locator('.museum-page').getByText(t(`thing.${key}`), { exact: true });
   await expect(named(eaten.key)).not.toHaveCount(0);
@@ -114,34 +129,132 @@ test('what was eaten can be turned, and what is missing keeps its name to itself
   expect(errors).toEqual([]);
 });
 
-test('the filter keeps the focus, and a new piece is new until somebody has looked at it', async ({ page }) => {
+test('on a phone back leads from the sheet to the same place in the list, then to the entrance, and then out', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 740 });
   const errors = await open(page);
-  await page.getByRole('button', { name: t('page.museum') }).click();
-  await enter(page, 'vehicles');
-  const here = PIECES.filter((p) => p.room === 'vehicles');
+  await museum(page);
+  // All six halls are there at once, each with three whole things at its door.
+  const high = page.viewportSize()!.height;
+  for (const hall of await page.locator('.hall').all()) expect((await hall.boundingBox())!.y + (await hall.boundingBox())!.height).toBeLessThanOrEqual(high);
+  expect(await page.locator('.hall').evaluateAll((all) => all.flatMap((h) => [...h.querySelectorAll('canvas')].filter((c) => c.getBoundingClientRect().left < h.getBoundingClientRect().left - 0.5 || c.getBoundingClientRect().right > h.getBoundingClientRect().right + 0.5)).length)).toBe(0);
+
+  await enter(page, 'water');
+  // Whatever helps to find the way takes at most a quarter of the screen, and three rows are in sight.
+  const list = (await page.locator('.list').boundingBox())!;
+  expect(list.height).toBeGreaterThan(high * 0.75);
+  expect(await page.locator('.card').evaluateAll((all) => new Set(all.map((c) => c.getBoundingClientRect()).filter((b) => b.bottom <= innerHeight - 60).map((b) => Math.round(b.top))).size)).toBeGreaterThanOrEqual(3);
+
+  const names = page.getByRole('navigation', { name: t('museum.rooms') });
+  await names.getByRole('button', { name: t('museum.tab_port') }).click();
+  await expect(names.locator('[aria-current]')).toContainText(t('museum.tab_port'));
+  await expect(page.getByRole('heading', { name: t('museum.room_port') })).toBeInViewport();
+  const at = await spot(page);
+  expect(at).toBeGreaterThan(500);
+  // The sheet lies over the list, and nothing below it moves or can be reached.
+  await page.locator('.card').filter({ hasNotText: 'qqq' }).nth(PIECES.filter((p) => p.room === 'rail').length + 4).click();
+  await expect(page.getByRole('dialog')).toBeVisible();
+  expect(await page.locator('.list').evaluate((e: HTMLElement) => e.inert)).toBe(true);
+  expect(await spot(page)).toBe(at);
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  expect(await spot(page)).toBe(at);
+  // The list goes along with whoever leafs through it.
+  await page.locator('.card').nth(PIECES.filter((p) => p.room === 'rail').length + 4).click();
+  for (let k = 0; k < 9; k++) await page.getByRole('button', { name: t('museum.after') }).click();
+  await page.getByRole('button', { name: t('museum.shut') }).click();
+  await expect(page.locator('.card[aria-current]')).toBeInViewport();
+  await expect(page.locator('.card[aria-current]')).toBeFocused();
+  const later = await spot(page);
+  await back(page);
+  await expect(page.locator('.hall')).toHaveCount(6);
+  await enter(page, 'water');
+  expect(await spot(page)).toBe(later);
+  await back(page);
+  await back(page);
+  await expect(page.locator('.title .dossier')).toHaveCount(6);
+  expect(errors).toEqual([]);
+});
+
+test('the filter keeps the focus and the room', async ({ page }) => {
+  const errors = await open(page);
+  await museum(page);
+  await enter(page, 'wheels');
+  const here = of('wheels');
   const have = here.filter((p) => p.key in kinds).length;
+  await page.getByRole('button', { name: t('museum.room_lorries') }).click();
   const show = page.getByRole('radiogroup', { name: t('museum.show') });
   await show.locator('input[value="all"]').focus();
   await page.keyboard.press('ArrowRight');
   await expect(page.locator('.card')).toHaveCount(have);
   await expect(show.locator('input[value="eaten"]')).toBeFocused();
+  await expect(page.getByRole('heading', { name: t('museum.room_lorries') })).toBeInViewport();
   await page.keyboard.press('ArrowRight');
   await expect(page.locator('.card.unknown')).toHaveCount(here.length - have);
   await page.keyboard.press('ArrowRight');
   await expect(page.locator('.card')).toHaveCount(here.length);
+  expect(errors).toEqual([]);
+});
 
-  const tab = page.getByRole('tab', { name: t('museum.tab_street') });
-  await expect(tab.locator('.fresh-mark')).toHaveCount(1);
-  await tab.click();
-  const mark = page.locator('.card .new');
-  while ((await mark.count()) > 0) await page.locator('.card:has(.new)').first().click();
-  await expect(tab.locator('.fresh-mark')).toHaveCount(0);
-  // Also after a look into another room.
-  await enter(page, 'farm');
-  await tab.click();
-  await expect(mark).toHaveCount(0);
+test('one way leads through everything new, and it is new until somebody has looked at it', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 740 });
+  const errors = await open(page);
+  await museum(page);
+  expect(NEW.length).toBeGreaterThan(2);
+  await page.getByRole('button', { name: t('museum.news', { n: NEW.length }) }).click();
+  const about = page.getByRole('dialog');
+  const names: string[] = [];
+  for (let k = 1; k <= NEW.length; k++) {
+    await expect(about.locator('.where')).toContainText(t('permits.of', { n: k, all: NEW.length }));
+    names.push((await about.locator('strong').textContent())!);
+    if (k < NEW.length) await about.getByRole('button', { name: t('museum.after') }).click();
+  }
+  expect(names.sort()).toEqual(NEW.map((p) => t(`thing.${p.key}`)).sort());
+  await about.getByRole('button', { name: t('museum.done') }).click();
+  await expect(page.locator('.hall')).toHaveCount(6);
+  await expect(page.locator('.tag.new, .walk')).toHaveCount(0);
   const left = await page.evaluate((key) => (JSON.parse(localStorage[key] as string) as typeof MUSEUM).kinds, MUSEUM_KEY);
-  for (const p of PIECES.filter((q) => q.room === 'street' && q.key in kinds)) expect(left[p.key]![3], p.key).toBe(0);
+  for (const p of NEW) expect(left[p.key]![3], p.key).toBe(0);
+  expect(errors).toEqual([]);
+});
+
+test('the search finds what was eaten by its name, and says nothing about what was not', async ({ page }) => {
+  const errors = await open(page);
+  await museum(page);
+  await page.getByRole('button', { name: t('museum.search') }).click();
+  const field = page.getByRole('textbox', { name: t('museum.search') });
+  await expect(field).toBeFocused();
+  const eaten = PIECES.find((p) => p.key in kinds)!;
+  const missing = PIECES.find((p) => !(p.key in kinds))!;
+  await field.fill(t(`thing.${eaten.key}`).toUpperCase());
+  await expect(card(page, eaten.key)).toHaveCount(1);
+  await field.fill(t(`thing.${missing.key}`));
+  await expect(card(page, missing.key)).toHaveCount(0);
+  await field.fill('zzz');
+  await expect(page.getByText(t('museum.search_none'))).toBeVisible();
+  await back(page);
+  await expect(page.locator('.hall')).toHaveCount(6);
+  expect(errors).toEqual([]);
+});
+
+test('a kind of people has many faces', async ({ page }) => {
+  const errors = await open(page, '', {}, { ...MUSEUM, kinds: { person: [3, '2026-12-28', 'Lower Subsidence', 0] } });
+  await museum(page);
+  await enter(page, 'living');
+  await expect(page.getByText(t('museum.people_note'))).toBeVisible();
+  await card(page, 'person').click();
+  await drawn(page);
+  const seen = new Set([await large(page)]);
+  const count = await page.locator('.museum-page .count').textContent();
+  for (let k = 2; k < 8; k++) {
+    await page.getByRole('button', { name: t('museum.other') }).click();
+    await expect.poll(async () => seen.has(await large(page))).toBe(false);
+    await drawn(page);
+    seen.add(await large(page));
+    await expect(page.locator('.other [role=status]')).toHaveText(t('museum.other_now', { n: k }));
+  }
+  expect(seen.size).toBe(7);
+  // Nobody has found more for it.
+  await expect(page.locator('.museum-page .count')).toHaveText(count!);
   expect(errors).toEqual([]);
 });
 
@@ -151,9 +264,9 @@ test('a run fills it, and the pause leads there and back', async ({ page }) => {
   await expect.poll(async () => (await known()).length, { timeout: 120_000 }).toBeGreaterThan(2);
   await page.getByRole('button', { name: t('hud.pause'), exact: true }).click();
   const eaten = await known();
-  await page.getByRole('button', { name: t('page.museum') }).click();
+  await museum(page);
   await expect(page.locator('.museum-page .count')).toContainText(String(COUNTED.filter((p) => eaten.includes(p.key)).length));
-  await page.getByRole('button', { name: t('page.back') }).click();
+  await back(page);
   await expect(page.locator('.pause-slip')).toBeVisible();
   // Written together with the run.
   expect(Object.keys(await page.evaluate((key) => (JSON.parse(localStorage[key] as string) as typeof MUSEUM).kinds, MUSEUM_KEY)).sort()).toEqual((await known()).sort());
@@ -171,19 +284,34 @@ if (shots)
           const context = await browser.newContext({ viewport: { width, height }, deviceScaleFactor: scale, hasTouch: touch, isMobile: touch });
           const page = await context.newPage();
           await open(page, `&lang=${lang}`, { theme, text });
-          await page.screenshot({ path: `shots/museum-${screen}-${lang}-${theme}-title.png` });
+          const take = async (what: string): Promise<void> => {
+            await drawn(page);
+            await page.screenshot({ path: `shots/museum-${screen}-${lang}-${theme}-${what}.png` });
+          };
           await page.locator('.title .dossier').nth(4).click();
-          await drawn(page);
-          await page.screenshot({ path: `shots/museum-${screen}-${lang}-${theme}-rooms.png` });
-          for (const room of pick('ROOM', ROOMS)) {
-            await page.getByRole('tab').nth(ROOMS.indexOf(room as Room)).click();
-            await drawn(page);
-            await page.locator('.card:not(.unknown)').nth(2).click();
-            await drawn(page);
-            await page.screenshot({ path: `shots/museum-${screen}-${lang}-${theme}-${room}.png` });
+          await take('entrance');
+          for (const hall of pick('HALL', Object.keys(HALLS)) as Hall[]) {
+            await page.locator('.hall').nth(Object.keys(HALLS).indexOf(hall)).click();
+            await take(hall);
+            await page.locator('.card:not(.unknown)').nth(hall === 'living' ? 0 : 5).click();
+            await take(`${hall}-thing`);
+            if (hall === 'living') {
+              await page.locator('.other button').click();
+              await page.locator('.other button').click();
+              await take('someone');
+            }
+            await page.keyboard.press('Escape');
+            if (touch) await page.keyboard.press('Escape');
           }
-          await page.locator('.card.unknown').first().click();
-          await drawn(page);
-          await page.screenshot({ path: `shots/museum-${screen}-${lang}-${theme}-missing.png` });
+          await page.locator('.seek').click();
+          await page.locator('.find').fill(lang === 'it' ? 'casa' : 'house');
+          await take('search');
+          await page.keyboard.press('Escape');
+          await page.locator('.walk').click();
+          await take('news');
           await context.close();
         });
+
+test('no room was forgotten', () => {
+  expect(Object.values(HALLS).flatMap((h) => h.rooms).length).toBe(ROOMS.length);
+});

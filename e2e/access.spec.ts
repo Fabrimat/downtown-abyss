@@ -6,6 +6,7 @@
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Page } from '@playwright/test';
 import { WORLD } from '../src/save';
+import { eaten } from './eaten';
 import { t } from './words';
 
 interface Hook {
@@ -39,6 +40,7 @@ const PATIENT = { timeout: 60_000 };
 async function open(page: Page, settings: Settings = {}): Promise<void> {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.addInitScript((s) => (localStorage['downtown-abyss'] ??= JSON.stringify(s)), { ...SAVE, settings: { motion: 'reduced', ...settings } });
+  await eaten(page);
   await page.goto('./?debug&nosw&fixed=low&seed=7&mass=900&lang=en');
   await expect(page.locator('.title .primary')).toBeVisible(PATIENT);
 }
@@ -132,6 +134,19 @@ for (const bigText of [false, true]) {
       await page.locator('.title .files .dossier').nth(k).click();
       await expect(page.locator('header .back')).toBeVisible();
       await look(where);
+      if (where === 'museum') {
+        await page.locator('.hall').first().click();
+        await look('hall');
+        await page.locator('.card:not(.unknown)').first().click();
+        await look('sheet');
+        await page.keyboard.press('Escape');
+        await expect(page.locator('.about')).toBeHidden();
+        await page.keyboard.press('Escape');
+        await page.locator('.seek').click();
+        await look('search');
+        await page.keyboard.press('Escape');
+        await expect(page.locator('.hall')).toHaveCount(6);
+      }
       if (where === 'settings') {
         await page.getByRole('button', { name: t('page.keys') }).click();
         await look('keys');

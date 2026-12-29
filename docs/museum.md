@@ -4,9 +4,11 @@ Every kind of thing that the hole can swallow has a place in the museum: a pictu
 
 ```
 src/museum.ts           which kinds there are, in which room, with which hint; the count and how it is kept
-src/ui/museum.ts        the page (museum.css)
+src/ui/museum.ts        the page: entrance, halls, sheet, news and search (museum.css)
+src/ui/pictures.ts      when which picture is drawn, and the thing that can be turned
 src/render/exhibit.ts   draws one thing on its pedestal into an ordinary canvas
-src/render/sitters.ts   in which colour a thing stands there, and how people do
+src/render/sitters.ts   in which colour a thing stands there
+src/render/guests.ts    who stands for each kind of people, and who else is of that kind
 src/render/facing.ts    which side of a thing one sees first
 src/sim/tints.ts        the colours that a run gives to its things
 src/render/lamps.ts     what the city draws beside a model: the lamps of signals, the bar of a crossing
@@ -15,6 +17,16 @@ src/lang                museum: rooms and hints; thing: names; piece: descriptio
 tests/museum.test.ts    every kind has a place, a name, a description and a hint in every language
 e2e/museum.spec.ts      the page in a browser, and pictures of it
 ```
+
+## Finding one's way
+
+The entrance shows six halls (`HALLS`), each with three things at its door. In a hall all its rooms are one long list, with a heading for each, and a narrow row of names that stays and jumps to them. Whatever is tapped tells about itself on a sheet, which closes again and leaves the list where it was; on a wide screen the sheet stands beside the list. Back leads from the sheet to the list, from there to the entrance, and out. Every hall remembers its place in the list for as long as the museum is open.
+
+On a phone held upright, back, filter and search are at the bottom, for the thumb. Row, title and that bar together take at most a quarter of the screen.
+
+What is new has a tag that says so, its hall says how many there are, and one button at the entrance goes through all of them. A thing is new until somebody has looked at it. The search knows the names of what was eaten, and never tells the name of something that is missing.
+
+Of people the museum shows one for each kind, chosen by hand. "Someone else" shows as many others as anybody wants to meet, dressed like the people of the city. Nothing is counted for that.
 
 ## Adding a kind
 
@@ -27,10 +39,10 @@ giraffe: ['animals', 'zoo', 'rare'],
 That is the room, the hint, and `rare` for what not every city has near its centre. Then:
 
 1. A name in `thing` and a sentence in `piece`, in every language. 80 characters at most, which is two lines on a small phone. No two kinds have the same name.
-2. If the hint is new, its name in `HINTS` and its words as `hint_<name>` in `museum`. A new room goes into `ROOMS`, with `room_<name>`, one short word for its tab as `tab_<name>`, and an icon.
+2. If the hint is new, its name in `HINTS` and its words as `hint_<name>` in `museum`. A new room goes into `ROOMS` and into one of the `HALLS`, with `room_<name>`, and one short word for the row of names as `tab_<name>`.
 3. Its colour, unless the model has all of its own. What a run puts into the city (vehicles, trains, boats, whatever the Department sends) belongs into `tints` in `src/sim/tints.ts`, which reads it from where the run does. What the plan puts there has one of its colours in `PAINT` in `src/render/sitters.ts`. Without either it is white. `tests/museum.test.ts` cuts pieces of several cities, lets some of them run, and fails if a common thing has another colour in the museum than there. What is rare it cannot check: look at that yourself.
 4. The side it is known by, in `SHOWN` in `src/render/facing.ts`: `front` for whatever has a face, a door, a counter or lettering, `side` for whatever is long. That only turns the thing on its pedestal, the model stays as the city needs it. Whatever lies flat, like a pizza, also goes into `FLAT` there, and is seen from higher up. Look at the grey shape as well, without its colours: one still has to know the thing.
-5. For a new kind of person, somebody in `PEOPLE` in `src/render/sitters.ts`: with plain hair, unless a hat or another style belongs to what they do, and unlike the others there.
+5. For a new kind of person, somebody in `PEOPLE` in `src/render/guests.ts`: with plain hair, unless a hat or another style belongs to what they do, and unlike the others there.
 
 `null` instead of a line is for what no city has, not yet or not any more. It is not shown and not counted, because nobody could ever find it. What is only another state of something else is `null` as well and has a line in `SAME`: a tram wire that hangs from one mast or lies on the ground counts as a tram wire, a rocket that fell over is a rocket, and a big wheel stays one when it rolls away. `tests/museum.test.ts` compares that with the simulation: something that is still used must not be `null`, and something that is not used must be.
 
@@ -44,8 +56,8 @@ The sentences are written by the Department: factual, brief, and as if nothing u
 
 ## Pictures
 
-There is one connection to the graphics card, that of the city. `Exhibits` borrows its renderer between two frames of the city, draws one thing into a small target with the materials of the city, reads the picture back and puts it into a canvas of the page. While it does, the shaders are told about a place without a hole, at noon in summer (`CALM`), and everything is put back afterwards. The pictures of a room are made one after the other, a few milliseconds in each frame, and kept until a run begins or goes on. Only the thing on the slip is drawn again, when it is turned.
+There is one connection to the graphics card, that of the city. `Exhibits` borrows its renderer between two frames of the city, draws one thing into a small target with the materials of the city, reads the picture back and puts it into a canvas of the page. While it does, the shaders are told about a place without a hole, at noon in summer (`CALM`), and everything is put back afterwards. Only what is in sight, or soon will be, gets a picture. They are made one after the other, a few milliseconds in each frame, and kept until a run begins or goes on. Only the thing on the sheet is drawn again, when it is turned.
 
 In a run the museum costs one count for each thing that goes down. It is written together with the run, whenever that is kept.
 
-`SHOTS=1 SCREEN=phone ROOM=vehicles npx playwright test --project=smoke museum.spec.ts` takes pictures, see the top of that file.
+`SHOTS=1 SCREEN=phone HALL=wheels npx playwright test --project=smoke museum.spec.ts` takes pictures, see the top of that file.

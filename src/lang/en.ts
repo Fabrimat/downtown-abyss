@@ -1986,7 +1986,7 @@ export const en = {
     nothing_eaten: 'Nothing from this room yet. It is ready and dusted.',
     nothing_missing: 'Complete. The Department has turned off the light.',
     late: 'Open since {day}. Of what was eaten before, only a little is on record.',
-    // On the tabs: one word of at most nine letters, that fits with wide ones too.
+    // In the row of names: one word of at most nine letters, that fits with wide ones too.
     tab_people: 'People',
     tab_animals: 'Animals',
     tab_wild: 'Nature',
