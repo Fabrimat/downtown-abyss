@@ -1332,7 +1332,8 @@ export class Traffic {
     if (c.turn < 0 && Math.abs(c.pull - c.traced) > 0.02) this.trace(c);
 
     // Whoever cannot stop any more drives on, unless they stopped there for somebody on foot: the light may have changed.
-    // Nobody stays in the box, where the next cyclists want to stand: whoever is in it when the light changes leaves it as well.
+    // Not so at a box for cyclists, where the next ones want to stand: whoever is in it leaves it, also after the light has
+    // changed, as soon as the people in front are gone. The others see that and wait for them.
     const bound = !c.pass || front + (c.v * c.v) / (2 * SOFT) <= stopAt + 0.3 || (c.v < 0.5 && ((j.signal && box === 0) || front <= stopAt + 0.6));
     if (c.turn < 0 && !open && bound && front > stopAt - 34) {
       c.gives = false;

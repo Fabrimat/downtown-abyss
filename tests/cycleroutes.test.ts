@@ -5,15 +5,34 @@ import { faults } from '../src/sim/plan/check';
 import { Cutter } from '../src/sim/plan/chunk';
 import { CYCLING, STRIP } from '../src/sim/plan/ground';
 import { Land } from '../src/sim/plan/land';
-import { ROADS, type Line } from '../src/sim/plan/net';
+import { ROADS, type Line, type Node } from '../src/sim/plan/net';
 import { Plan } from '../src/sim/plan/plan';
 import { first } from '../src/sim/plan/routes';
 import { along, away, inside } from '../src/sim/plan/shape';
+import { WALK } from '../src/sim/plan/streets';
 import { CH } from '../src/sim/terrain';
 import { massFor } from './places';
 
 const SEEDS = [1, 7, 11, 21];
 const WIDE = 7;
+
+/** Whatever stands on the ways for cycles where they cross the pavement of a road. */
+function onWay(cutter: Cutter, n: Node): string[] {
+  const out: string[] = [];
+  const reach = Math.max(...n.lines.filter((q) => ROADS[q.kind]).map((q) => q.half)) + WALK;
+  for (const l of n.lines) {
+    if (l.kind !== 'route') continue;
+    for (const cx of [-1, 0, 1]) {
+      for (const cz of [-1, 0, 1]) {
+        for (const it of cutter.cut(Math.floor(n.x / CH) + cx, Math.floor(n.z / CH) + cz).items) {
+          if (it.folk || Math.hypot(it.x - n.x, it.z - n.z) > reach * 1.5) continue;
+          if (away(l.pts, it.x, it.z) < l.half) out.push(`${it.arch.key} at ${it.x.toFixed(1)},${it.z.toFixed(1)}`);
+        }
+      }
+    }
+  }
+  return out;
+}
 
 /** The faces of a city with a way for cycles, and all such ways in them. */
 function routes(seed: number): { plan: Plan; faces: [number, number][]; lines: Line[] } {
@@ -62,6 +81,14 @@ describe('ways for cycles', () => {
       }
     }
     expect(wet).toEqual([]);
+  });
+
+  it.each(SEEDS)('have nothing standing on them where they cross a pavement in city %i', (seed) => {
+    const { plan, lines } = routes(seed);
+    const cutter = new Cutter(plan, new Land(plan));
+    const nodes = new Set(lines.flatMap((l) => [l.a, l.b]).filter((n) => n.lines.some((q) => ROADS[q.kind] && q.kind !== 'lane')));
+    expect(nodes.size).toBeGreaterThan(0);
+    expect([...nodes].flatMap((n) => onWay(cutter, n))).toEqual([]);
   });
 
   it('are red without a gap from the middle of a road they cross to the far side of its pavement, at every angle', () => {
@@ -117,6 +144,7 @@ describe('those who ride there', () => {
     const hits: string[] = [];
     const strays: string[] = [];
     let longest = 0;
+    let held = 0;
     let who = '';
     for (const at of places) {
       // The hole waits beside the road, out of everybody's way.
@@ -133,7 +161,13 @@ describe('those who ride there', () => {
         game.mass = massFor(0.85);
         game.update(1 / 30, 0, 0);
         if (game.choice) game.decline();
-        for (const k of game.traffic.cars) if (k.active && k.line.kind === 'route') strays.push(k.obj.arch.key);
+        for (const k of game.traffic.cars) {
+          if (k.active && k.line.kind === 'route') strays.push(k.obj.arch.key);
+          // Cars that wait where the way crosses. Those that are parked or at a light of their own do not count.
+          const s = k.active && k.v < 0.1 && k.ahead === at ? (still.get(k) ?? 0) + 1 / 30 : 0;
+          still.set(k, s);
+          held = Math.max(held, s);
+        }
         for (const c of game.cycles.list) {
           const s = c.active && c.v < 0.1 ? (still.get(c) ?? 0) + 1 / 30 : 0;
           still.set(c, s);
@@ -153,10 +187,11 @@ describe('those who ride there', () => {
         }
       }
     }
-    if (process.env['TELL']) console.log(`${places.length} places, ${over.size} rode over, longest wait ${longest.toFixed(0)} s (${who}), ${hits.length} touches`, hits.slice(0, 5));
+    if (process.env['TELL']) console.log(`${places.length} places, ${over.size} rode over, longest wait ${longest.toFixed(0)} s (${who}), of a car ${held.toFixed(0)} s, ${hits.length} touches`, hits.slice(0, 5));
     expect(strays).toEqual([]);
     expect(hits).toEqual([]);
     expect(over.size).toBeGreaterThan(3);
     expect(longest).toBeLessThan(45);
+    expect(held).toBeLessThan(45);
   });
 });

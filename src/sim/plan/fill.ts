@@ -948,6 +948,19 @@ export function fillLine(l: Line, seed: number, areaOf: (b: Block | null) => Are
     const [x, z, ux, uz] = spot(d.s, d.side * (l.half + WALK / 2));
     taken.push({ x, z, ux, uz, hw: d.wide / 2 + 1, hd: WALK / 2 + 1 });
   }
+  // Nor on a way for cycles that crosses the pavement at one of its ends, however slanted.
+  if (paved(l)) {
+    for (const n of [l.a, l.b]) {
+      for (const q of n.lines) {
+        if (q.kind !== 'route') continue;
+        const far = Math.min((l.half + WALK) * 2 + 2, q.length);
+        for (let s = 0; s < far; s += 1) {
+          const [x, z, ux, uz] = along(q.pts, q.a === n ? s : q.length - s);
+          taken.push({ x, z, ux, uz, hw: 0.6, hd: q.half + 0.2 });
+        }
+      }
+    }
+  }
   if (l.kind === 'edge') {
     const a = areaOf(l.right);
     const b = areaOf(l.left);
