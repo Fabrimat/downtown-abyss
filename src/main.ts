@@ -32,6 +32,7 @@ import { View } from './render/view';
 import { RUN_KEY, fileOpen, foreignRun, readKept, takeUp, writeKept, type Kept } from './kept';
 import { modeOf } from './modes';
 import { WORLD, loadSave, overtaken, recordRun, runId, storeSave, type RunSummary } from './save';
+import type { Result } from './online/client';
 import { shelf } from './shelf';
 import { arrival } from './sim/atlas';
 import { Autoplayer, CALM_TITLE } from './sim/autoplayer';
@@ -681,9 +682,12 @@ async function boot(): Promise<void> {
   const plans = new Map<string, Plan>();
   const planOf = (seed: number, festive: boolean): string => `${seed}/${festive}`;
 
+  /** The city of a run that counts for the boards, see src/online. Only while such a run begins. */
+  let given: { seed: number; season: Season } | null = null;
+
   const newGame = (opts: Pick<GameOptions, 'seed' | 'mode' | 'x' | 'z' | 'mass' | 'from'>): void => {
     view.stage.clear();
-    shown = planned();
+    shown = __ONLINE__ ? (given?.season ?? planned()) : planned();
     const shuffle = debug ? 0 : (Math.random() * 0x7fffffff) | 0;
     const key = planOf(opts.seed, opts.from?.christmas ?? christmas());
     const plan = plans.get(key);
@@ -796,7 +800,10 @@ async function boot(): Promise<void> {
       left = null;
       shelf.remove(RUN_KEY);
       settle(save);
-      newGame({ seed: seedFor(), mode: save.settings.mode, ...debugStart(), ...tools?.opening() });
+      if (__ONLINE__ && given) {
+        city = '';
+        newGame({ seed: given.seed, mode: 'hungry' });
+      } else newGame({ seed: seedFor(), mode: save.settings.mode, ...debugStart(), ...tools?.opening() });
       running = { id: runId(), n: 0, since: 0 };
     }
     save.season = game.season;
@@ -901,6 +908,12 @@ async function boot(): Promise<void> {
 
   const summary = (): RunSummary => ({ id: running.id, score: game.score, time: game.time, radius: game.widest, city, world: WORLD, day: game.day, meals: game.meals, mode: game.mode, downs: game.downs, corks: game.corks, counts: { ...game.counts } });
 
+  /** The same for the boards. Of a build without them nothing is left of it. */
+  const result = (): Result => {
+    const { score, time, meals, downs, corks, counts, world } = summary();
+    return { score: Math.round(score), time, mass: game.mass, level: game.level, meals, downs, corks, counts, world };
+  };
+
   /** Whether there was room for the run when it was last kept. */
   let stored = true;
   /** Phones throw away hidden pages without asking, and batteries run out. Keeps the run and what has been achieved so far. */
@@ -913,6 +926,7 @@ async function boot(): Promise<void> {
       left = { id: running.id, device: save.device, at: Date.now(), n: ++running.n, city, run: game.freeze(WORLD), books: ledger.books, stamped: stamped.map((g) => [g.permit.id, g.step, g.stamps]) };
       // The run first: without it the summary would be counted, and with it the summary is only a note.
       stored = writeKept(shelf, left);
+      if (__ONLINE__) ui.online?.note(running.id, result());
     } else if (!left) save.open = null;
     storeSave(shelf, save);
     storeMuseum(shelf, museum);
@@ -933,6 +947,7 @@ async function boot(): Promise<void> {
     storeSave(shelf, save);
     storeMuseum(shelf, museum);
     shelf.remove(RUN_KEY);
+    if (__ONLINE__) ui.online?.note(running.id, result(), true);
     // From now on there is something to lose.
     if (run.score > 0) void persist();
     mode = 'over';
@@ -1473,7 +1488,17 @@ async function boot(): Promise<void> {
   attract();
   if (__ONLINE__)
     void import('./online').then(({ connect }) => {
-      ui.online = connect(__ONLINE__, shelf);
+      ui.online = connect(__ONLINE__, shelf, {
+        begin(city) {
+          // Not a run that somebody else plays, or in which the numbers can be changed.
+          if (autoplay || tools) return '';
+          given = city;
+          start();
+          given = null;
+          return mode === 'play' ? running.id : '';
+        },
+        left: () => left?.id ?? '',
+      });
       // Not over a slip in which somebody may be writing. The way back from there draws the title again.
       if (mode === 'title' && app.querySelector('.screen.title')) ui.words();
     }, () => undefined);

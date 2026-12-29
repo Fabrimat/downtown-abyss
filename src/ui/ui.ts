@@ -2,7 +2,7 @@
 import type { Look } from '../looks';
 import { EARLY, LANGS, date, distance, list, metres, number, t, type Key, type Lang, type Plain } from '../lang';
 import type { Kept } from '../kept';
-import type { Entry } from '../online';
+import type { Online } from '../online';
 import type { Copy } from '../transfer';
 import type { OfflineState } from '../offline';
 import type { Fullscreen } from '../fullscreen';
@@ -113,6 +113,8 @@ export interface OfflineInfo {
 }
 
 export interface OverInfo {
+  /** The name of the run. */
+  id?: string;
   score: number;
   best: number;
   rank: number;
@@ -271,7 +273,7 @@ export class Ui {
   /** Writes the current screen anew. */
   private page: (() => void) | null = null;
   /** Only in a build with an address for it, see docs/online.md. Declared, so that other builds have no trace of it. */
-  declare online?: Entry;
+  declare online?: Online;
 
   constructor(
     parent: HTMLElement,
@@ -1013,10 +1015,10 @@ export class Ui {
       },
     });
     if (__ONLINE__)
-      this.online?.(this.screen, {
-        open: (again, name, ...kids) => {
+      this.online?.entry(this.screen, {
+        open: (again, name, out, ...kids) => {
           this.page = again;
-          this.open('sheet account-page', back, this.header(name, back), ...kids);
+          this.open('sheet account-page', out ?? back, this.header(name, out ?? back), ...kids);
         },
         ask: (...given) => this.ask(...given),
         tap: (run) => this.tap(run),
@@ -1508,6 +1510,7 @@ export class Ui {
     this.page = () => this.over(i);
     const quit = (): void => this.actions.quit();
     this.open('dialog', quit, reportSlip(i, i.stamped.length > 0 ? stampLine(i.stamped) : null, this.tap(() => this.actions.start()), this.tap(() => this.museum(() => this.over(i))), this.tap(quit)));
+    if (__ONLINE__) this.online?.report(this.screen, i.id ?? '');
   }
 
   message(title: string, note: string, action?: [string, () => void]): void {

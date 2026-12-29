@@ -8,17 +8,37 @@ import type { Shelf } from '../shelf';
 import { el, icon, type Child } from '../ui/dom';
 import { svg } from '../ui/icons';
 import { button } from '../ui/parts';
-import { Client, SESSION_KEY, returned, type Outcome } from './client';
+import { picture } from './avatars';
+import { boardsPage } from './boards';
+import { Client, SESSION_KEY, returned, type Outcome, type Result, type Ticket, type Verdict } from './client';
+import { profilePage } from './profile';
+import { Ranked } from './ranked';
 import { say, type Word } from './words';
 
-/** What the menus lend to the page. */
+/** What the menus lend to the pages. */
 export interface Host {
-  /** Shows a page with the way back to the title. `again` draws it anew, in another language. */
-  open(again: () => void, name: string, ...kids: Child[]): void;
+  /** Shows a page. `back` is the way out of it, or null for the title. `again` draws it anew, in another language. */
+  open(again: () => void, name: string, back: (() => void) | null, ...kids: Child[]): void;
   /** A question before something that cannot be undone. */
   ask(title: string, lines: readonly string[], yes: string, no: () => void, run: () => void): void;
   /** What a button does, with its click. */
   tap(run: () => void): () => void;
+}
+
+/** What the game does for a run that counts. */
+export interface Game {
+  /** Begins a run with hunger in this city, and gives its name. Empty when it cannot begin now. */
+  begin(city: Pick<Ticket, 'seed' | 'season'>): string;
+  /** The name of the run that was left and can be gone on with, or empty. */
+  left(): string;
+}
+
+/** What every page needs. */
+export interface Part {
+  host: Host;
+  client: Client;
+  ranked: Ranked;
+  game: Game;
 }
 
 const SIGN = svg('<circle cx="12" cy="8" r="4"/><path d="M4 21c0-5 3.500-8 8-8s8 3 8 8z"/>');
@@ -37,7 +57,8 @@ interface Job {
 /** Looks again at the page that was opened last, after another window or an earlier visit has come in between. */
 let lookAgain = (): void => undefined;
 
-function page(h: Host, client: Client, news: Word | null = null, job?: Job): void {
+function page(o: Part, news: Word | null = null, job?: Job): void {
+  const { host: h, client, ranked } = o;
   /** The last thing that happened. It stays until something else does. */
   let told = news;
   /** What is not finished yet. It goes along when the page is drawn anew. */
@@ -46,6 +67,8 @@ function page(h: Host, client: Client, news: Word | null = null, job?: Job): voi
   let turn = 0;
   const box = el('div', 'form');
   box.tabIndex = -1;
+  /** The ways to the other pages, for those that this service has. */
+  const ways = el('div', 'form ways');
   const mark = el('p', 'test-mark');
   mark.hidden = true;
   const status = el('p', 'aside');
@@ -73,12 +96,26 @@ function page(h: Host, client: Client, news: Word | null = null, job?: Job): voi
     mark.hidden = !test;
     mark.replaceChildren(el('b', '', say('test')), ` ${say('test_note')}`);
   };
+  const back = (): void => page(o);
+  const way = (name: string, note: string, open: string, about: string, run: () => void, before: HTMLElement | null = null): HTMLElement => {
+    const b = button(open, h.tap(run));
+    b.setAttribute('aria-label', `${open}: ${about}`);
+    return el('div', 'line', before, el('div', '', el('b', '', name), el('small', '', note)), b);
+  };
+  const lead = (boards: boolean): void => {
+    const { mine, player } = client;
+    ways.replaceChildren(
+      ...(player && mine ? [way(mine.name, say('profile_note'), say('profile_open'), say('profile'), () => profilePage(o, back), picture(mine.avatar, mine.name))] : []),
+      ...(boards ? [way(say('boards'), say('boards_note'), say('boards_open'), say('boards'), () => boardsPage(o, back))] : []),
+    );
+  };
 
   const work = async (job: Job): Promise<void> => {
     turn++;
     running = job;
     status.textContent = say(job.during);
     put(who());
+    ways.replaceChildren();
     told = await job.done;
     running = undefined;
     // What is less than a second old does not have to be asked again.
@@ -88,26 +125,25 @@ function page(h: Host, client: Client, news: Word | null = null, job?: Job): voi
   const signOut = (): void => void work({ during: 'asking', done: client.signOut().then((heard) => (heard ? 'signed_out' : 'signed_out_here')) });
   const remove = (): void => {
     const removal = client.removal();
-    h.ask(
-      say('remove_sure'),
-      [say('remove_what'), say('remove_stays')],
-      say('remove_do'),
-      () => page(h, client),
-      () => page(h, client, null, { during: 'asking', done: removal().then((r) => (r === 'gone' || r === 'busy' ? r : r === 'over' ? 'over_before' : 'kept')) }),
-    );
+    const done = async (): Promise<Word> => {
+      const r = await removal();
+      if (r === 'gone') ranked.forget();
+      return r === 'gone' || r === 'busy' ? r : r === 'over' ? 'over_before' : 'kept';
+    };
+    h.ask(say('remove_sure'), [say('remove_what'), say('remove_stays')], say('remove_do'), back, () => page(o, null, { during: 'asking', done: done() }));
   };
 
   const signedIn = async (test: boolean, sure: boolean): Promise<void> => {
     markTest(test);
     put(who(), door('sign_out', signOut), door('remove', remove));
-    if (sure) return;
     const mine = ++turn;
-    const answer = await client.check();
+    const [answer, meta] = await Promise.all([sure ? 'in' : client.check(), client.meta()]);
     if (mine !== turn || !box.isConnected) return;
     if (answer === 'in') {
       status.textContent = told ? say(told) : '';
       // Not the buttons: one of them may have the focus.
       box.firstElementChild?.replaceWith(who());
+      lead(typeof meta !== 'string' && meta.boards);
     } else if (answer === 'over') {
       told = 'over';
       await look();
@@ -116,6 +152,7 @@ function page(h: Host, client: Client, news: Word | null = null, job?: Job): voi
 
   const signedOut = async (): Promise<void> => {
     put(who());
+    ways.replaceChildren();
     const mine = ++turn;
     const meta = await client.meta();
     if (mine !== turn || !box.isConnected) return;
@@ -143,6 +180,7 @@ function page(h: Host, client: Client, news: Word | null = null, job?: Job): voi
       }
     };
     put(who(), button(say(meta.test ? 'sign_in_test' : 'sign_in'), h.tap(() => void go()), { kind: 'main' }));
+    lead(meta.boards);
   };
 
   /** Shows how things stand, and asks the service whether it agrees. */
@@ -157,21 +195,43 @@ function page(h: Host, client: Client, news: Word | null = null, job?: Job): voi
     told = null;
     void look();
   };
-  h.open(() => page(h, client, told, running), say('title'), mark, status, box);
+  h.open(() => page(o, told, running), say('title'), null, mark, status, box, ways);
   void (job ? work(job) : look());
 }
 
-/** Adds the entry to the files of the title. Called every time the title has been drawn. */
-export type Entry = (screen: HTMLElement, h: Host) => void;
+/** What is said about a result, once there is an answer. */
+function verdict(v: Verdict | null): string {
+  if (v === null || v === 'lost') return say('sent_lost');
+  if (v === 'rejected') return say('sent_rejected');
+  if (v === 'old') return say('sent_old');
+  if (v === 'over') return say('sent_out');
+  if (typeof v === 'string') return say('sent_later');
+  const { day, yesterday, week, all } = v.ranks;
+  if (day) return say('sent_day').replace('{n}', String(day));
+  if (yesterday) return say('sent_yesterday').replace('{n}', String(yesterday));
+  return week && all ? say('sent_open').replace('{n}', String(week)).replace('{m}', String(all)) : say('sent');
+}
 
-export function connect(base: string, shelf: Shelf): Entry {
+/** What the game tells the online part. */
+export interface Online {
+  /** Adds the entry to the files of the title. Called every time the title has been drawn. */
+  entry(screen: HTMLElement, h: Host): void;
+  /** The run has been kept, or is over. Nothing happens unless it counts for the boards. */
+  note(run: string, result: Result, over?: boolean): void;
+  /** Adds what became of the last run to the report about it. Called every time that has been drawn. */
+  report(screen: HTMLElement, run: string): void;
+}
+
+export function connect(base: string, shelf: Shelf, game: Game): Online {
   const client = new Client(base, shelf);
+  const ranked = new Ranked(shelf, client, __BUILD_LABEL__.slice(0, 40));
   let back = returned(location.hash);
   // The code works once, and only together with what this browser has kept. It has no business in the address all the same.
   if (back) history.replaceState(history.state, '', location.pathname + location.search);
   const state = (): string => say(client.player ? 'in' : 'out');
   let note = el('small');
   const changed = (): void => {
+    client.mine = null;
     note.textContent = state();
     lookAgain();
   };
@@ -182,15 +242,39 @@ export function connect(base: string, shelf: Shelf): Entry {
   window.addEventListener('pageshow', (e) => {
     if (e.persisted) changed();
   });
-  return (screen, h) => {
-    note = el('small', '', state());
-    const b = el('button', 'dossier account', icon(SIGN), el('b', '', say('title')), ' ', note);
-    b.type = 'button';
-    b.addEventListener('click', h.tap(() => page(h, client)));
-    screen.querySelector('.files .settings')?.before(b);
-    if (!back) return;
-    const done = client.finish(back).then((o) => ENDED[o]);
-    back = null;
-    page(h, client, null, { during: 'signing_in', done });
+  // Results from an earlier visit. Without any, nobody is asked.
+  ranked.settle(game.left());
+  if (client.player) void ranked.send();
+
+  /** The run that ended last, and what is known about its result. */
+  let sent: { run: string; answer?: Promise<Verdict | null> } | null = null;
+  return {
+    entry(screen, h) {
+      const o: Part = { host: h, client, ranked, game };
+      note = el('small', '', state());
+      const b = el('button', 'dossier account', icon(SIGN), el('b', '', say('title')), ' ', note);
+      b.type = 'button';
+      b.addEventListener('click', h.tap(() => page(o)));
+      screen.querySelector('.files .settings')?.before(b);
+      if (!back) return;
+      const done = client.finish(back).then((r) => ENDED[r]);
+      back = null;
+      page(o, null, { during: 'signing_in', done });
+    },
+    note(run, result, over = false) {
+      if (!ranked.has(run)) return;
+      ranked.note(run, result, over);
+      if (over) sent = { run };
+    },
+    report(screen, run) {
+      const mine = sent;
+      if (mine?.run !== run) return;
+      const line = el('p', 'aside sent', say('sending'));
+      line.setAttribute('role', 'status');
+      screen.querySelector('.result')?.after(line);
+      // Once, also when the report is drawn anew in another language.
+      mine.answer ??= ranked.send(run);
+      void mine.answer.then((answer) => (line.textContent = verdict(answer)));
+    },
   };
 }

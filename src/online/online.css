@@ -1,6 +1,6 @@
 /*
-  The online part: the entry on the title and the page of the account. Everything else about them
-  comes from title.css and pages.css. See index.ts.
+  The online part: the entry on the title, and the pages of the account, the name and the boards.
+  Everything else about them comes from title.css and pages.css. See index.ts.
 */
 
 /* A phone on its side: the column has no room for a sixth line, so the last two files share one. With huge text the column scrolls anyway. */
@@ -50,4 +50,92 @@
 
 .account-page .form > .btn {
   margin-top: var(--gap-3);
+}
+
+.account-page .ways:empty {
+  display: none;
+}
+
+.account-page .who,
+.account-page .ways .line {
+  gap: var(--gap-2) var(--gap-3);
+}
+
+.account-page .line > div {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.account-page .line > .avatar + div {
+  flex: 1 1 6rem;
+}
+
+.avatar {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 2.5rem;
+  height: 2.5rem;
+  border: var(--line) solid var(--ink);
+  border-radius: 50%;
+  background: var(--chalk);
+  color: #1d2126;
+  font-weight: var(--strong);
+}
+
+.avatar svg {
+  width: 1.6rem;
+  height: 1.6rem;
+}
+
+.ideas,
+.answers {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--gap-2);
+}
+
+.ideas {
+  flex: 1 1 100%;
+  margin-bottom: var(--gap-2);
+}
+
+.answers .btn {
+  flex: 1 1 8rem;
+}
+
+.board-page {
+  display: grid;
+  gap: var(--gap-3);
+}
+
+/* Place, picture, name with the points below it, and the button for reporting. */
+.records.board li {
+  grid-template-columns: auto auto minmax(0, 1fr) auto;
+}
+
+.records.board .avatar {
+  grid-row: 1 / span 2;
+  grid-column: 2;
+}
+
+.records.board b {
+  grid-column: 3;
+  font-size: var(--text-m);
+  overflow-wrap: anywhere;
+}
+
+.records.board li > span:not(.avatar) {
+  grid-row: 2;
+  grid-column: 3;
+}
+
+.records.board .btn {
+  grid-row: 1 / span 2;
+  grid-column: 4;
+}
+
+.records.board .own {
+  outline: 3px solid var(--ink);
+  outline-offset: -3px;
 }
