@@ -81,6 +81,7 @@ export const en = {
   },
 
   hud: {
+    source: 'Map © OpenStreetMap contributors · Heights: Regione Siciliana',
     pause: 'Pause',
     map: 'City map',
     gulp: 'Gulp',

@@ -23,7 +23,7 @@ node tools/cities/convert.ts tools/cities/messina.json osm.json terrain.tif src/
 ```
 
 - `messina.json` is the recipe: where the run begins, which part can be played in, how much scenery is around it, and what is placed by hand (see below).
-- `osm.json` is an answer of the [Overpass API](https://wiki.openstreetmap.org/wiki/Overpass_API) for the area with `out geom`: ways and relations with `building`, ways with `highway`, `natural` and `leisure`, nodes with `natural`.
+- `osm.json` is an answer of the [Overpass API](https://wiki.openstreetmap.org/wiki/Overpass_API) for the area with `out geom`: ways and relations with `building`, ways with `highway`, `natural`, `leisure` and `landuse`, nodes with `natural`.
 - `terrain.tif` are heights in metres in UTM zone 33 north, from the [map services of the Region of Sicily](https://map.sitr.regione.sicilia.it/gis/rest/services) (`modelli_digitali/mdt_2013`, `exportImage` with `format=tiff` and `pixelType=F32`).
 
 In the recipe:
@@ -33,10 +33,10 @@ In the recipe:
 - `rows` are lines of trees, one every so many metres.
 - `paved` are ways that are not streets here, because they cross a square that should stay whole.
 
-Nothing is downloaded by the script, and the game never asks for a map either: the file is part of the build.
+The script is TypeScript that Node runs as it is, from 22.18 on. Nothing is downloaded by it, and the game never asks for a map either: the file is part of the build.
 
 The game needs clean streets: at most four at a junction, no sharp corners, no dead ends, no short stumps. `graph.ts` makes them so, joins the two carriageways of a wide street, and prints what it had to leave out. The coast has to run from north to south with the land in the west. Another city will need more than that.
 
 ## Licences
 
-The maps are not under the MIT licence, see [src/cities/LICENCE.md](../src/cities/LICENCE.md). Whoever plays in one is told where it comes from when the run begins.
+The maps are not under the MIT licence, see [src/cities/LICENCE.md](../src/cities/LICENCE.md). Whoever plays in one is told where it comes from when the run begins, and a line at the lower edge of the screen names the sources all the time.

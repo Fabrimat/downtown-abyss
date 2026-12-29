@@ -73,6 +73,7 @@ export const it: Words = {
   },
 
   hud: {
+    source: 'Mappa © OpenStreetMap contributors · Altezze: Regione Siciliana',
     pause: 'Pausa',
     map: 'Mappa della città',
     gulp: 'Risucchia',

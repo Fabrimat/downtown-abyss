@@ -92,6 +92,7 @@ describe('what stands in Messina', () => {
         expect(laneFor(l, 'cycle')).not.toBeNull();
       }
     }
+    expect(boxes).toBeGreaterThan(0);
     expect(boxes).toBeLessThan(12);
   });
 

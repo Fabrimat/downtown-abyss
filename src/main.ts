@@ -41,6 +41,7 @@ import type { MutationId } from './sim/mutations';
 import { Plan } from './sim/plan/plan';
 import { christmasOn, monthAndDay } from './sim/calendar';
 import { SEASONS, nextSeason, yearOf, type Season } from './sim/seasons';
+import { el } from './ui/dom';
 import { Lost, noPicture } from './ui/gone';
 import { CityMap, type Goal } from './ui/map';
 import { forget } from './ui/museum';
@@ -656,7 +657,7 @@ async function boot(): Promise<void> {
     },
     season(s) {
       if (mode !== 'play') return;
-      save.season = s;
+      if (!visiting) save.season = s;
       ui.notice(...seasonNews(s), 'yellow');
       sound.play('dawn');
     },
@@ -691,10 +692,19 @@ async function boot(): Promise<void> {
 
   /** Is this run in a real city? It ends with the page: it is not kept, and does not count for the records. */
   let visiting = false;
+  /** Whose map it is: there for as long as the city is. */
+  const source = el('p', 'source');
+  source.hidden = true;
+  const cite = (): void => void (source.textContent = t('hud.source'));
+  cite();
+  app.append(source);
 
   const newGame = (given: Pick<GameOptions, 'seed' | 'mode' | 'x' | 'z' | 'mass' | 'from'>): void => {
     // A run that was left goes on in its own city.
     visiting = real !== null && !given.from;
+    // The name in the settings belongs to another city.
+    if (visiting) city = '';
+    source.hidden = !visiting;
     const opts = visiting ? { ...given, seed: seedOfCity(real!.name) } : given;
     view.stage.clear();
     shown = planned();
@@ -799,7 +809,8 @@ async function boot(): Promise<void> {
     if (updater.ready) return void updater.apply();
     // First of all, while the browser still remembers the tap.
     if (save.settings.fullscreen) full.set(true);
-    save.world = WORLD;
+    // Nothing of a visit to a real city is kept.
+    if (from || !real) save.world = WORLD;
     sound.unlock();
     if (from) {
       city = from.city;
@@ -815,7 +826,7 @@ async function boot(): Promise<void> {
       newGame({ seed: seedFor(), mode: save.settings.mode, ...debugStart(), ...tools?.opening() });
       running = { id: runId(), n: 0, since: 0 };
     }
-    save.season = game.season;
+    if (!visiting) save.season = game.season;
     storeSave(shelf, save);
     lockUp();
     mode = 'play';
@@ -850,9 +861,10 @@ async function boot(): Promise<void> {
     input.by = ui.usesKeyboard ? 'keys' : phone ? 'touch' : 'mouse';
     coach = auto ? null : new Coach(game, save.learned, save.settings.marks);
     if (coach?.guide.finished) coach = null;
-    if (visiting) ui.notice(...news('real'));
     if (save.taught) ui.notice(...seasonNews(game.season));
     if (save.taught) ui.notice(...(game.rules.hunger ? areaNews(game.district) : news('endless')));
+    // The last one stays the longest.
+    if (visiting) ui.notice(...news('real'));
     // The cards that were on the table still are.
     if (game.choice && !auto) {
       input.release();
@@ -1161,6 +1173,7 @@ async function boot(): Promise<void> {
     introduce();
     ui.words();
     chart.words();
+    cite();
     explain();
   });
 
