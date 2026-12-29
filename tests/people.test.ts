@@ -717,6 +717,29 @@ describe('people of the plan', () => {
     expect([o.look, o.job]).toEqual([77, JOB.nurse]);
     expect(o.act).toBe(Act.Flee);
   });
+
+  test('whoever gets up from a long table goes round it, also between two others', () => {
+    for (const mates of [[], [-0.75, 0.85]]) {
+      for (let k = 0; k < 12; k++) {
+        const { game } = onStreet(3);
+        const { world, hole } = game;
+        for (const c of world.chunks.values()) for (const o of [...c.objs]) if (o && Math.hypot(o.x - hole.x, o.z - hole.z) < o.reach + 7) world.destroy(o);
+        // The hole comes from every side, and is three metres away.
+        const [x, z] = [hole.x + Math.sin(k * 0.5236) * 3, hole.z + Math.cos(k * 0.5236) * 3];
+        const table = world.spawn(ARCH.beertable, x, z - 0.72, 0, 1, 1, 1, 0, State.Still);
+        world.abandon(table);
+        for (const u of mates) world.abandon(world.spawn(ARCH.person, x + u, z, Math.PI, 1, 1, 1, 0, State.Still));
+        const w = game.people.startle(world.spawn(ARCH.person, x + 0.1, z, Math.PI, 1, 1, 1, 0, State.Still))!;
+        expect(w.seat).not.toBeNull();
+        live(game, 1.5, () => {
+          const [u, v] = [w.obj.x - table.x, w.obj.z - table.z];
+          // A corner may be brushed, the middle may not be crossed.
+          expect(Math.abs(u) < 0.75 && Math.abs(v) < 0.36, `from ${k * 30} degrees, ${mates.length} others: at ${u.toFixed(2)}, ${v.toFixed(2)}`).toBe(false);
+        }, ['people']);
+        expect(Math.hypot(w.obj.x - x, w.obj.z - z)).toBeGreaterThan(1.2);
+      }
+    }
+  });
 });
 
 describe('meshes', () => {

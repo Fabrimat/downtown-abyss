@@ -5,7 +5,7 @@ import { parseSave } from '../src/save';
 import { Game } from '../src/sim/game';
 import { wipe } from '../src/transfer';
 
-const NOTHING: Scene = { time: 0, moved: 0, eaten: 0, larger: 0, fits: 3, hunger: 100, gulps: 0, reach: 0, maps: 0, level: 1, cards: false, variety: 0, stamps: 0, files: 0, threat: 'none', afloat: false, fire: false, permits: 0 };
+const NOTHING: Scene = { time: 0, moved: 0, eaten: 0, larger: 0, fits: 3, hunger: 100, gulps: 0, reach: 0, maps: 0, level: 1, cards: false, variety: 0, stamps: 0, files: 0, threat: 'none', seen: false, afloat: false, fire: false, permits: 0 };
 const ALL: GuideOptions = { hunger: true, cards: true, marks: true };
 
 /** Plays for some seconds and lists what was shown. */
@@ -208,6 +208,22 @@ test('while somebody learns to move, waiting starves nobody and the Department l
   expect(calm.hunger).toBeCloseTo(35);
   expect(calm.attention).toBeLessThan(1);
   expect(after(false).hunger).toBeLessThan(35);
+});
+
+test('the eye on the folder is explained while it is open, and only once', () => {
+  const learned = veteran();
+  delete learned['seen'];
+  const g = new Guide(learned, ALL);
+  const s = { ...NOTHING };
+  expect(play(g, s, 5)).toEqual([]);
+  s.seen = true;
+  expect(play(g, s, 5)).toEqual(['seen']);
+  s.seen = false;
+  expect(play(g, s, 5)).toEqual([]);
+  expect(g.step).toBeNull();
+  s.seen = true;
+  expect(play(g, s, 5)).toEqual([]);
+  expect(g.finished).toBe(true);
 });
 
 test('can be skipped at any moment, and starts again from nothing', () => {
