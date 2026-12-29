@@ -112,7 +112,7 @@ for (const [name, width, height, contrast] of [['phone', 390, 844, 'usual'], ['p
         if (name !== 'pc') await page.keyboard.press('Escape');
         await page.locator('.walk').click();
         await see('news');
-        await page.locator('.about .steps button').last().click();
+        await page.locator('.about .leaves button').last().click();
         await expect(page.locator('.hall')).toHaveCount(6);
       }
       if (where === 'settings') {

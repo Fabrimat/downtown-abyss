@@ -1066,7 +1066,7 @@ export class Ui {
     this.page = () => this.museum(back);
     // It has several pages: how one gets from one to the other is up to the museum.
     museumPage(this.actions, back, (title, leave, count, beside, ...body) =>
-      this.open('sheet museum-page', leave, el('div', 'guide', this.header(title, leave, count), ...beside), ...body),
+      this.open('sheet museum-page', leave, el('div', 'finding', this.header(title, leave, count), ...beside), ...body),
     );
   }
 

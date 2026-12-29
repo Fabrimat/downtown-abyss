@@ -219,7 +219,7 @@ export function museumPage(h: Keeper, leave: () => void, open: Open): void {
     const cover = (on: boolean): void => {
       veil.hidden = !on;
       list.inert = on;
-      const guide = list.parentElement?.querySelector<HTMLElement>('.guide');
+      const guide = list.parentElement?.querySelector<HTMLElement>('.finding');
       if (guide) guide.inert = on;
     };
     const shut = (): void => {
@@ -229,7 +229,7 @@ export function museumPage(h: Keeper, leave: () => void, open: Open): void {
     };
     const veil = el('div', 'veil');
     veil.addEventListener('click', shut);
-    const sheet = el('aside', 'about', el('div', 'top', where, signButton(ICON.close, t('museum.shut'), shut, 'shut')), stage, words, el('div', 'steps', button(t('museum.before'), () => step(-1)), after));
+    const sheet = el('aside', 'about', el('div', 'top', where, signButton(ICON.close, t('museum.shut'), shut, 'shut')), stage, words, el('div', 'leaves', button(t('museum.before'), () => step(-1)), after));
     sheet.hidden = veil.hidden = true;
     sheet.tabIndex = -1;
     if (!wide.matches) {

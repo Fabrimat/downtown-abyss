@@ -7,13 +7,13 @@
 .museum-page {
   overflow: hidden;
   grid-template-rows: max-content max-content minmax(0, 1fr) max-content;
-  grid-template-columns: auto minmax(0, 1fr) auto;
+  grid-template-columns: auto minmax(0, 1fr) auto var(--touch);
   align-content: stretch;
   justify-content: stretch;
   gap: var(--gap-2);
 }
 
-.museum-page .guide,
+.museum-page .finding,
 .museum-page header {
   display: contents;
 }
@@ -24,7 +24,7 @@
 }
 
 .museum-page .count {
-  grid-area: 1 / 3 / 2 / 4;
+  grid-area: 1 / 3 / 2 / 5;
   align-self: center;
   min-height: 1.5rem;
   align-content: center;
@@ -45,11 +45,11 @@
 
 .museum-page .walk,
 .museum-page .choice {
-  grid-area: 4 / 2 / 5 / 3;
+  grid-area: 4 / 2 / 5 / 4;
 }
 
 .museum-page .seek {
-  grid-area: 4 / 3 / 5 / 4;
+  grid-area: 4 / 4 / 5 / 5;
 }
 
 /* With its padding there is room for the ring around whatever has the focus. */
@@ -116,9 +116,11 @@
   background: var(--yellow);
 }
 
+/* The ring around the field needs its room. */
 .finder {
   display: grid;
-  gap: var(--gap-1);
+  gap: var(--gap-3);
+  padding-top: var(--gap-1);
 }
 
 .finder .find {
@@ -168,29 +170,63 @@
 
 .hall small {
   font-size: var(--text-s);
+  line-height: 1.6;
   font-variant-numeric: tabular-nums;
 }
 
+/* Beside the count, where no picture is. */
 .hall .tag {
   position: absolute;
-  top: var(--gap-2);
   right: var(--gap-2);
+  bottom: calc(var(--gap-3) - 0.1rem);
+  line-height: 1.2;
 }
 
-/* Three things, each of them whole, a little in front of each other. */
+:root.huge-text .hall .tag {
+  position: static;
+}
+
+/* Three things, each of them whole: side by side, or one behind two others if the door is high. */
 .trio {
+  position: relative;
   display: flex;
   align-items: center;
   justify-content: center;
+  container-type: size;
 }
 
 .trio .exhibit {
+  --one: min(40cqw, 100cqh, 9rem);
+
   flex: none;
-  width: min(42%, 8.5rem);
+  width: var(--one);
 }
 
 .trio .exhibit + .exhibit {
-  margin-left: -11%;
+  margin-left: calc(-0.25 * var(--one));
+}
+
+@container (max-aspect-ratio: 5 / 4) {
+  .trio .exhibit {
+    --one: min(51cqw, 57cqh, 10rem);
+
+    position: absolute;
+    top: calc(50cqh - 0.15 * var(--one));
+    left: calc(50cqw - 0.98 * var(--one));
+  }
+
+  .trio .exhibit:nth-child(2) {
+    top: calc(50cqh - 0.87 * var(--one));
+    left: calc(50cqw - 0.5 * var(--one));
+  }
+
+  .trio .exhibit:nth-child(3) {
+    left: calc(50cqw - 0.02 * var(--one));
+  }
+
+  .trio .exhibit + .exhibit {
+    margin: 0;
+  }
 }
 
 .share {
@@ -383,7 +419,7 @@
   font-size: var(--text-s);
 }
 
-.steps {
+.leaves {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: var(--gap-2);
@@ -403,7 +439,7 @@
     gap: var(--gap-4);
   }
 
-  .museum-page .guide {
+  .museum-page .finding {
     display: grid;
     overflow: hidden auto;
     align-content: start;
@@ -487,7 +523,7 @@
   }
 
   .about .top,
-  .about .steps {
+  .about .leaves {
     grid-column: 1 / -1;
   }
 
@@ -534,10 +570,6 @@
   /* At the entrance nothing has been tapped yet. */
   .museum-page .list:last-child {
     grid-column: 2 / -1;
-  }
-
-  .museum-page .list:last-child .exhibit {
-    max-width: 9.5rem;
   }
 
   .about {
