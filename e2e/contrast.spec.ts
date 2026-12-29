@@ -21,7 +21,7 @@ interface Hook {
   view: { markMesh: { visible: boolean }; render(g: unknown, dt: number): void; project(x: number, y: number, z: number, out: { x: number; y: number }): boolean };
   advance(s: number, dt?: number, draw?: boolean): void;
 }
-type Win = { abyss: Hook };
+type Win = { abyss: Hook; hold(): void; draw(pictures: number): void };
 
 const shots = process.env['SHOTS'] !== undefined;
 const SIZE = { width: 640, height: 480 };
@@ -114,6 +114,32 @@ async function measure(bench: Page, a: Buffer, b: Buffer): Promise<Found> {
   );
 }
 
+/** Runs in the page before the game: after `hold` it only draws when `draw` is called, always 50 milliseconds apart. */
+function byHand(): void {
+  const real = window.requestAnimationFrame.bind(window);
+  let held = false;
+  let now = 0;
+  let waiting: FrameRequestCallback[] = [];
+  window.requestAnimationFrame = (f) => (held ? waiting.push(f) : real((time) => void (held ? waiting.push(f) : f(time))));
+  Object.assign(window, {
+    hold: () => {
+      held = true;
+      now = performance.now() + 1000;
+      // Smoke and drops are thrown by chance.
+      let seed = 7;
+      Math.random = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+    },
+    draw: (pictures: number) => {
+      for (let k = 0; k < pictures; k++) {
+        const due = waiting;
+        waiting = [];
+        now += 50;
+        for (const f of due) f(now);
+      }
+    },
+  });
+}
+
 /** The brightest, the darkest and a middling place of the city, clear of the hole. */
 async function spots(page: Page, bench: Page): Promise<{ name: string; x: number; y: number }[]> {
   const taken = await page.evaluate(() => {
@@ -155,11 +181,16 @@ for (const { name, query, clock, settings } of SCENES) {
     await bench.goto('about:blank');
     await page.bringToFront();
     await page.addInitScript((s) => (localStorage['downtown-abyss'] ??= JSON.stringify(s)), { version: 1, world: WORLD, taught: true, settings });
+    await page.addInitScript(byHand);
     await page.goto(`./?debug&nosw&fixed=low&seed=7&lang=en${query}`);
-    await page.getByRole('button', { name: t('title.start') }).click();
-    await expect.poll(() => page.evaluate(() => (window as never as Win).abyss.mode)).toBe('play');
+    // From here to the measuring no picture depends on the speed of the machine, so the places are always the same.
+    await page.getByRole('button', { name: t('title.start') }).evaluate((start: HTMLElement) => {
+      (window as never as Win).hold();
+      start.click();
+    });
+    expect(await page.evaluate(() => (window as never as Win).abyss.mode)).toBe('play');
     await page.evaluate((time) => {
-      const { abyss } = window as never as Win;
+      const { abyss, draw } = window as never as Win;
       abyss.game.time = time;
       for (let k = 0; k < 3; k++) {
         abyss.game.hunger = 90;
@@ -167,11 +198,11 @@ for (const { name, query, clock, settings } of SCENES) {
         abyss.advance(1, 1 / 30, false);
       }
       abyss.advance(0.1);
+      // Until the camera has come to rest. From then on it stands still.
+      draw(50);
     }, clock);
-    // One more picture for the papers, and from then on it stands still.
-    await page.waitForTimeout(2500);
+    await page.waitForTimeout(1000);
     await page.evaluate(() => {
-      window.requestAnimationFrame = () => 0;
       const box = document.createElement('div');
       box.className = 'bench';
       box.style.cssText = 'position:absolute;z-index:9;left:0;top:0;width:0;height:0';

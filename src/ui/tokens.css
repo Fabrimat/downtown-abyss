@@ -110,7 +110,7 @@
   --ledger: #b4c6b4;
   --ledger-deep: #94ae99;
   --pink: #d39aab;
-  --yellow: #dcb850;
+  --yellow: #e8c45a;
   --hazard: #e2662f;
   --rust: #7d2210;
 }
@@ -148,7 +148,7 @@
 
 /* The dark theme at night: what is bright dims with the city. */
 :root.dark.night {
-  --yellow: #dcb850;
+  --yellow: #e8c45a;
   --hazard: #ea7238;
   --day-sheet: #d6d0c4;
   --day-ledger: #b4c6b4;
