@@ -77,6 +77,24 @@ export class Ranked {
     return this.runs.some((r) => r.id === id);
   }
 
+  /** What another device needs to send the result of this run. */
+  of(id: string): object | null {
+    const run = this.runs.find((r) => r.id === id && !r.over);
+    return run ? { ticket: run.ticket, until: run.until, last: run.last } : null;
+  }
+
+  /** A run that began on another device goes on here. */
+  adopt(id: string, who: string, from: unknown): void {
+    const { ticket, until, last } = (from ?? {}) as Partial<Run>;
+    if (typeof ticket !== 'string' || typeof until !== 'number' || this.has(id)) return;
+    this.runs = [...this.runs, { id, who, ticket, until, last: last ?? null, over: false }];
+  }
+
+  /** It has ended on another device, which sends the result. */
+  drop(id: string): void {
+    this.runs = this.runs.filter((r) => r.id !== id);
+  }
+
   /** The game keeps this run, or it has ended. */
   note(id: string, last: Result, over = false): void {
     const all = this.runs;

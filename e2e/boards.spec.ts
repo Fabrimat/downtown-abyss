@@ -43,6 +43,8 @@ async function service(page: Page) {
       Object.assign(state, change);
     }
     if (pathname === '/v1/me') return say(me());
+    // Progress on other devices is in saves.spec.ts.
+    if (pathname === '/v1/me/save') return say({ error: { code: 'not_found' } }, 404);
     if (pathname === '/v1/runs/tickets') return say({ ticket: 't1', board: 'day', mode: 'hungry', world: 41, seed: 7, season: 'autumn', submitBy: '2099-01-01T00:00:00.000Z', used: state.used });
     if (pathname === '/v1/runs') {
       state.results.push(r.postDataJSON() as Record<string, unknown>);

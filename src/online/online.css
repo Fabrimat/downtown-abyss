@@ -61,6 +61,11 @@
   margin-top: var(--gap-3);
 }
 
+.account-page .progress:focus {
+  outline: none;
+}
+
+.account-page .progress:empty,
 .account-page .ways:empty {
   display: none;
 }

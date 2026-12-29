@@ -13,14 +13,19 @@ export const TRY_KEY = 'downtown-abyss signing-in';
 const TRY = 10 * 60_000;
 /** Milliseconds to wait for an answer. */
 const PATIENCE = 5000;
+/** The same for a whole save on a slow connection. */
+const LONG_PATIENCE = 20_000;
+/** Bytes that a browser still sends for a page that has been closed. */
+const LAST_WORDS = 60_000;
 const DAY = 86_400_000;
+const SAVE = '/v1/me/save';
 
 /**
  * `away`: no answer, or none that makes sense. `busy`: asked too often. `over`: the session has ended.
  * `no`: the service does not want this.
  */
 export type Trouble = 'away' | 'busy' | 'over' | 'no';
-type Method = 'GET' | 'POST' | 'PATCH';
+type Method = 'GET' | 'POST' | 'PATCH' | 'PUT';
 /** `code` and `reason` are what the service calls the trouble, or empty. */
 type Refusal = { ok: false; why: Trouble; code: string; reason: string };
 type Answer = { ok: true; body: unknown } | Refusal;
@@ -81,6 +86,22 @@ export interface Result {
 /** `lost`: the ticket is over, or is that of another account. `old`: the boards want another version of the city. */
 export type Verdict = { ranks: Partial<Record<Board, number>> } | 'rejected' | 'lost' | 'old' | Trouble;
 
+/** A state of the progress, see merge.ts for what is in it. */
+export interface State {
+  format: number;
+  progress: Record<string, unknown>;
+  run: Record<string, unknown> | null;
+}
+
+/** What the service has. `save` is null when there is none, or none that is newer than the known one. */
+export interface Stored {
+  revision: number;
+  save: State | null;
+  /** States of accounts that were joined into this one, and the ids of those accounts. */
+  left: (State & { id: string })[];
+  joined: string[];
+}
+
 /** How a sign-in ended. `late`: it took too long, or began somewhere else. `room`: nothing can be kept here. */
 export type Outcome = 'in' | 'cancelled' | 'late' | 'room' | 'failed' | Trouble;
 
@@ -98,6 +119,11 @@ const parse = (text: string | null): Record<string, unknown> => {
 const day = (v: unknown): string => (typeof v === 'string' && /^\d{4}-\d\d-\d\d/.test(v) && !Number.isNaN(Date.parse(v)) ? v.slice(0, 10) : '');
 const words = (v: unknown): string => (typeof v === 'string' ? v : '');
 const amount = (v: unknown): number => (typeof v === 'number' && Number.isFinite(v) ? v : 0);
+
+function stateOf(v: unknown): State | null {
+  if (!isObject(v) || !isObject(v['progress']) || typeof v['format'] !== 'number') return null;
+  return { format: v['format'], progress: v['progress'], run: isObject(v['run']) ? v['run'] : null };
+}
 
 /** Null when it is not a profile, as from a service that has none. */
 function profileOf(v: unknown): Profile | null {
@@ -154,19 +180,20 @@ export class Client {
   }
 
   private async ask(method: Method, path: string, body?: unknown, session = ''): Promise<Answer> {
+    const text = body === undefined ? null : JSON.stringify(body);
     try {
       const r = await fetch(this.base + path, {
         method,
         headers: { ...(body === undefined ? {} : { 'content-type': 'application/json' }), ...(session ? { authorization: `Bearer ${session}` } : {}) },
-        body: body === undefined ? null : JSON.stringify(body),
+        body: text,
         // No cookies, no copies, and nothing about the page it comes from.
         credentials: 'omit',
         cache: 'no-store',
         referrerPolicy: 'no-referrer',
         redirect: 'error',
         // Signing out and the result of a run arrive also when the page is closed right after them.
-        keepalive: method === 'POST',
-        signal: AbortSignal.timeout(PATIENCE),
+        keepalive: method === 'POST' || (method === 'PUT' && new Blob([text ?? '']).size < LAST_WORDS),
+        signal: AbortSignal.timeout(path.startsWith(SAVE) ? LONG_PATIENCE : PATIENCE),
       });
       if (r.status === 204) return { ok: true, body: null };
       if (r.ok) return { ok: true, body: (await r.json()) as unknown };
@@ -316,6 +343,28 @@ export class Client {
     if (state !== 'accepted') return 'away';
     const places = isObject(ranks) ? ranks : {};
     return { ranks: Object.fromEntries(BOARDS.filter((b) => amount(places[b]) > 0).map((b) => [b, amount(places[b])])) };
+  }
+
+  /** The progress that the account has. Only whole when it is not the one with the known number. */
+  async stored(known: number): Promise<Stored | Trouble> {
+    const a = await this.askAsPlayer('GET', `${SAVE}?known=${known}`);
+    if (!a.ok) return a.why;
+    const { revision, save, left, joined } = isObject(a.body) ? a.body : {};
+    if (typeof revision !== 'number' || !Array.isArray(left) || !Array.isArray(joined)) return 'away';
+    const state = stateOf(save);
+    // Something is there that cannot be read. Better nothing than writing over it.
+    if (!state && (save || (revision > 0 && revision !== known))) return 'away';
+    const waiting = left.map((l) => ({ ...stateOf(l)!, id: words((l as Record<string, unknown> | null)?.['id']) }));
+    if (waiting.some((l) => !l.progress || !l.id)) return 'away';
+    return { revision, save: state, left: waiting, joined: joined.filter((j) => typeof j === 'string') };
+  }
+
+  /** Sends one that was made from the state with this number. `changed`: there is another one meanwhile. */
+  async store(change: State & { revision: number; folded: string[] }): Promise<{ revision: number } | 'changed' | 'old' | Trouble> {
+    const a = await this.askAsPlayer('PUT', SAVE, change);
+    if (!a.ok) return a.code === 'save_changed' ? 'changed' : a.code === 'newer_save' ? 'old' : a.why;
+    const { revision } = isObject(a.body) ? a.body : {};
+    return typeof revision === 'number' ? { revision } : 'away';
   }
 
   /** Tells whoever runs the service that the name of somebody is not right. */

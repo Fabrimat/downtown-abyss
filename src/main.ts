@@ -31,7 +31,7 @@ import { Governor, LEVELS } from './render/quality';
 import { View } from './render/view';
 import { RUN_KEY, fileOpen, foreignRun, readKept, takeUp, writeKept, type Kept } from './kept';
 import { modeOf } from './modes';
-import { WORLD, loadSave, overtaken, recordRun, runId, storeSave, type RunSummary } from './save';
+import { WORLD, loadSave, overtaken, recordRun, reloadSave, runId, storeSave, type RunSummary } from './save';
 import type { Result, Ticket } from './online/client';
 import { shelf } from './shelf';
 import { arrival } from './sim/atlas';
@@ -82,6 +82,8 @@ const save = loadSave(shelf);
 const PLANNED = 500;
 /** The run to go on with, and whether there was one of which only the score is left. */
 const foreign = foreignRun(shelf);
+/** What stood in the save about a run in progress. If nobody can go on with it here, it has been counted. */
+const open = __ONLINE__ ? save.open : null;
 let { left, lost: spoilt } = takeUp({ save, kept: readKept(shelf) });
 if (!left) shelf.remove(RUN_KEY);
 /** Stamps for what older versions had counted already, and for a run that was cut off. */
@@ -797,6 +799,7 @@ async function boot(): Promise<void> {
       newGame({ seed: from.run.seed, from: from.run });
       running = { id: from.id, n: from.n, since: 0 };
     } else {
+      if (__ONLINE__ && save.open) ui.online?.ended(save.open);
       fileOpen(save);
       left = null;
       shelf.remove(RUN_KEY);
@@ -933,6 +936,7 @@ async function boot(): Promise<void> {
     storeSave(shelf, save);
     storeMuseum(shelf, museum);
     if (log.caution > 0) log.keep();
+    if (__ONLINE__) ui.online?.kept(document.hidden || mode === 'paused');
   };
 
   function finish(): void {
@@ -945,11 +949,13 @@ async function boot(): Promise<void> {
     save.open = left = null;
     const { rank } = tools?.marked ? { rank: 0 } : recordRun(save, run);
     const unlocked = LOOKS.filter((l) => l.unlocked(save) && !wardrobe.has(l.id));
+    if (__ONLINE__) ui.online?.ended(run);
     // First it counts, then it goes. The other way round it could be lost in between.
     storeSave(shelf, save);
     storeMuseum(shelf, museum);
     shelf.remove(RUN_KEY);
     if (__ONLINE__ && !tools?.marked) ui.online?.note(running.id, result(), true);
+    if (__ONLINE__) ui.online?.sync();
     // From now on there is something to lose.
     if (run.score > 0) void persist();
     mode = 'over';
@@ -1121,6 +1127,7 @@ async function boot(): Promise<void> {
         if (left) stored = writeKept(shelf, left);
         else shelf.remove(RUN_KEY);
         changed();
+        if (__ONLINE__) ui.online?.replaced();
       },
       wipe: () => {
         if (!upToDate()) return;
@@ -1129,6 +1136,7 @@ async function boot(): Promise<void> {
         left = null;
         shelf.remove(RUN_KEY);
         changed();
+        if (__ONLINE__) ui.online?.replaced();
       },
       relearn: () => {
         if (!upToDate()) return;
@@ -1504,6 +1512,17 @@ async function boot(): Promise<void> {
         },
         // Another window may have begun one since.
         left: () => (overtaken(shelf, save) ? readKept(shelf) : left)?.id ?? '',
+        cut: left ? null : open,
+        // On the title or the page of the account, and nobody is writing or choosing something there.
+        idle: () => mode === 'title' && !leaving && !overtaken(shelf, save) && !!app.querySelector('.screen.title, .account-page') && !document.querySelector('.picker') && !(document.activeElement instanceof HTMLInputElement),
+        take() {
+          reloadSave(shelf, save);
+          Object.assign(museum, loadMuseum(shelf, save));
+          ({ left } = takeUp({ save, kept: readKept(shelf) }));
+          if (!left) shelf.remove(RUN_KEY);
+          changed();
+          if (app.querySelector('.screen.title')) ui.words();
+        },
       });
       // Not over a slip in which somebody may be writing. The way back from there draws the title again.
       if (mode === 'title' && app.querySelector('.screen.title')) ui.words();

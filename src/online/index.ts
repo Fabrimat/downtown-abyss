@@ -4,6 +4,7 @@
  */
 import './online.css';
 import { date } from '../lang';
+import type { RunSummary } from '../save';
 import type { Shelf } from '../shelf';
 import { el, icon, type Child } from '../ui/dom';
 import { svg } from '../ui/icons';
@@ -13,7 +14,9 @@ import { picture } from './avatars';
 import { boardsPage } from './boards';
 import { Client, SESSION_KEY, returned, type Outcome, type Result, type Ticket, type Verdict } from './client';
 import { profilePage } from './profile';
+import { Keeper, progressLines } from './progress';
 import { Ranked } from './ranked';
+import { Saves, type Player } from './saves';
 import { say, type Word } from './words';
 
 /** What the menus lend to the pages. */
@@ -27,11 +30,13 @@ export interface Host {
 }
 
 /** What the game does for a run that counts. */
-export interface Game {
+export interface Game extends Player {
   /** Begins a run with hunger in this city, and gives its name. Empty when it cannot begin now. */
   begin(city: Pick<Ticket, 'seed' | 'season' | 'on'>): string;
   /** The name of the run that can be gone on with, also in another window, or empty. */
   left(): string;
+  /** A run that could not be gone on with when the page was opened. */
+  cut: RunSummary | null;
 }
 
 /** What every page needs. */
@@ -40,6 +45,8 @@ export interface Part {
   client: Client;
   ranked: Ranked;
   game: Game;
+  saves: Saves;
+  keeper: Keeper;
 }
 
 const SIGN = svg('<circle cx="12" cy="8" r="4"/><path d="M4 21c0-5 3.500-8 8-8s8 3 8 8z"/>');
@@ -50,6 +57,9 @@ const ENDED: Record<Outcome, Word> = { in: 'signed_in', cancelled: 'cancelled', 
 /** Exactly the address that the service knows: nothing behind it, and the page itself is not named. */
 const home = (): string => location.origin + location.pathname.replace(/index\.html$/, '');
 
+/** Milliseconds that signing out waits for the last progress. */
+const LAST = 3000;
+
 interface Job {
   during: Word;
   done: Promise<Word>;
@@ -57,9 +67,11 @@ interface Job {
 
 /** Looks again at the page that was opened last, after another window or an earlier visit has come in between. */
 let lookAgain = (): void => undefined;
+/** Says anew how it stands with the progress. */
+let redraw = (): void => undefined;
 
 function page(o: Part, news: Word | null = null, job?: Job): void {
-  const { host: h, client, ranked } = o;
+  const { host: h, client, ranked, saves, keeper } = o;
   /** The last thing that happened. It stays until something else does. */
   let told = news;
   /** What is not finished yet. It goes along when the page is drawn anew. */
@@ -68,6 +80,8 @@ function page(o: Part, news: Word | null = null, job?: Job): void {
   let turn = 0;
   const box = el('div', 'form');
   box.tabIndex = -1;
+  const progress = progressLines(o);
+  redraw = progress.draw;
   /** The ways to the other pages, for those that this service has. */
   const ways = el('div', 'form ways');
   const mark = el('p', 'test-mark');
@@ -127,16 +141,26 @@ function page(o: Part, news: Word | null = null, job?: Job): void {
     if (box.isConnected) await look(told === 'signed_in');
   };
 
-  const signOut = (): void => void work({ during: 'asking', done: client.signOut().then((heard) => (heard ? 'signed_out' : 'signed_out_here')) });
+  const leave = async (): Promise<Word> => {
+    // What is new here goes along, but nobody waits long for it.
+    await Promise.race([saves.note(true), new Promise((go) => setTimeout(go, LAST))]);
+    const heard = await client.signOut();
+    saves.left();
+    return heard ? 'signed_out' : 'signed_out_here';
+  };
+  const signOut = (): void => void work({ during: 'asking', done: leave() });
   const remove = (): void => {
     const removal = client.removal();
     const { id } = client;
     const done = async (): Promise<Word> => {
       const r = await removal();
-      if (r === 'gone') ranked.forget(id);
+      if (r === 'gone') {
+        ranked.forget(id);
+        saves.forget(id);
+      }
       return r === 'gone' || r === 'busy' ? r : r === 'over' ? 'over_before' : 'kept';
     };
-    h.ask(say('remove_sure'), [say('remove_what'), say('remove_stays')], say('remove_do'), () => back(), () => page(o, null, { during: 'asking', done: done() }));
+    h.ask(say('remove_sure'), [say('remove_what'), say(saves.apart ? 'remove_apart' : 'remove_stays')], say('remove_do'), () => back(), () => page(o, null, { during: 'asking', done: done() }));
   };
 
   const signedIn = async (test: boolean, sure: boolean): Promise<void> => {
@@ -193,6 +217,8 @@ function page(o: Part, news: Word | null = null, job?: Job): void {
   const look = (sure = false): Promise<void> => {
     const { player } = client;
     status.textContent = say(told ?? 'asking');
+    progress.draw();
+    if (player) keeper.soon();
     return player ? signedIn(player.test, sure) : signedOut();
   };
 
@@ -201,7 +227,7 @@ function page(o: Part, news: Word | null = null, job?: Job): void {
     told = null;
     void look();
   };
-  h.open(() => page(o, told, running), say('title'), null, mark, status, box, ways);
+  h.open(() => page(o, told, running), say('title'), null, mark, status, box, progress.box, ways);
   void (job ? work(job) : look());
 }
 
@@ -228,6 +254,14 @@ export interface Online {
   started(): void;
   /** The run has been kept, or is over. Nothing happens unless it counts for the boards. */
   note(run: string, result: Result, over?: boolean): void;
+  /** This run is over, and is about to be counted. */
+  ended(run: RunSummary): void;
+  /** Progress has been kept. `now` when it may be the last time. */
+  kept(now: boolean): void;
+  /** All progress has been deleted, or another one was brought in. */
+  replaced(): void;
+  /** There is something new for the other devices. */
+  sync(): void;
   /** Adds what became of the last run to the report about it. Called every time that has been drawn. */
   report(screen: HTMLElement, run: string): void;
 }
@@ -238,12 +272,19 @@ export function connect(base: string, shelf: Shelf, game: Game): Online {
   let back = returned(location.hash);
   // The code works once, and only together with what this browser has kept. It has no business in the address all the same.
   if (back) history.replaceState(history.state, '', location.pathname + location.search);
-  const state = (): string => say(client.player ? 'in' : 'out');
+  const saves = new Saves(shelf, client, ranked, game);
   let note = el('small');
+  const keeper = new Keeper(saves, client, () => {
+    note.textContent = state();
+    redraw();
+    if (keeper.how === 'over') lookAgain();
+  });
+  const state = (): string => say(!client.player ? 'out' : keeper.how === 'both' || keeper.how === 'runs' ? 'progress_question' : 'in');
   const changed = (): void => {
     client.mine = null;
     note.textContent = state();
     lookAgain();
+    void keeper.sync();
   };
   window.addEventListener('storage', (e) => {
     if (e.key === SESSION_KEY || e.key === null) changed();
@@ -252,27 +293,39 @@ export function connect(base: string, shelf: Shelf, game: Game): Online {
   window.addEventListener('pageshow', (e) => {
     if (e.persisted) changed();
   });
+  // Somebody comes back, perhaps from another device.
+  document.addEventListener('visibilitychange', () => {
+    if (!document.hidden && client.player && game.idle()) keeper.soon();
+  });
   /** Sends what is over and still here. Without any, nobody is asked. */
   const settle = (): void => {
     ranked.settle(game.left());
     if (client.player) void ranked.send();
   };
   settle();
+  saves.recover();
+  if (game.cut) saves.ended(game.cut);
 
   /** The run that ended last, and what is known about its result. */
   let sent: { run: string; answer?: Promise<Verdict | 'other' | null> } | null = null;
   return {
     entry(screen, h) {
-      const o: Part = { host: h, client, ranked, game };
+      const o: Part = { host: h, client, ranked, game, saves, keeper };
       note = el('small', '', state());
       const b = el('button', 'dossier account', icon(SIGN), el('b', '', say('title')), ' ', note);
       b.type = 'button';
       b.addEventListener('click', h.tap(() => page(o)));
       screen.querySelector('.files .settings')?.before(b);
-      if (!back) return;
+      if (!back) {
+        if (client.player) keeper.soon();
+        return;
+      }
       const done = client.finish(back).then((r) => {
         // What waited for this player.
-        if (r === 'in') settle();
+        if (r === 'in') {
+          settle();
+          void keeper.sync();
+        }
         return ENDED[r];
       });
       back = null;
@@ -284,6 +337,13 @@ export function connect(base: string, shelf: Shelf, game: Game): Online {
       ranked.note(run, result, over);
       if (over) sent = { run };
     },
+    ended: (run) => saves.ended(run),
+    kept: (now) => void keeper.note(now),
+    replaced() {
+      saves.replaced();
+      void keeper.sync();
+    },
+    sync: () => void keeper.sync(),
     report(screen, run) {
       const mine = sent;
       if (mine?.run !== run) return;

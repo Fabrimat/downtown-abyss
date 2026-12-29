@@ -6,6 +6,7 @@ import { afterEach, describe, expect, test, vi } from 'vitest';
 import { LANGS } from '../src/lang';
 import { Client, SESSION_KEY, TRY_KEY, returned } from '../src/online/client';
 import { NEXT_KEY, RANKED_KEY } from '../src/online/ranked';
+import { ASIDE_KEY, PLAN_KEY, SYNC_KEY } from '../src/online/saves';
 import { WORDS } from '../src/online/words';
 import type { Shelf } from '../src/shelf';
 import { GLYPHS } from '../src/ui/lettering';
@@ -204,7 +205,7 @@ describe('the words', () => {
   });
 
   test('are all in use', () => {
-    const code = ['index', 'profile', 'boards'].map((file) => readFileSync(`src/online/${file}.ts`, 'utf8')).join('');
+    const code = ['index', 'profile', 'boards', 'progress'].map((file) => readFileSync(`src/online/${file}.ts`, 'utf8')).join('');
     const families = ['picture_', 'board_'].filter((start) => code.includes(`\`${start}$`));
     expect(Object.keys(WORDS.en).filter((key) => !families.some((start) => key.startsWith(start)) && !code.includes(`'${key}'`) && !code.includes(` ${key}:`) && !(key.endsWith('_note') && code.includes('_note`')))).toEqual([]);
   });
@@ -224,7 +225,7 @@ describe('a build', () => {
     expect(files.has('index.html')).toBe(true);
     for (const [name, text] of files) {
       expect(name).not.toMatch(/online/);
-      for (const trace of [SESSION_KEY, TRY_KEY, RANKED_KEY, NEXT_KEY, '/v1/', 'signin', 'account-page', 'test-mark', WORDS.en.away, WORDS.it.away]) expect(text.includes(trace), `${trace} in ${name}`).toBe(false);
+      for (const trace of [SESSION_KEY, TRY_KEY, RANKED_KEY, NEXT_KEY, SYNC_KEY, ASIDE_KEY, PLAN_KEY, '/v1/', 'signin', 'account-page', 'test-mark', WORDS.en.away, WORDS.it.away]) expect(text.includes(trace), `${trace} in ${name}`).toBe(false);
     }
   }, 180_000);
 

@@ -53,6 +53,8 @@ async function service(page: Page) {
     }
     if (!state.known || r.headers()['authorization'] !== `Bearer ${TOKEN}`) return route.fulfill({ status: 401, headers, json: { error: { code: 'signed_out' } } });
     if (pathname === '/v1/me') return route.fulfill({ headers, json: me });
+    // This one does not keep progress.
+    if (pathname === '/v1/me/save') return route.fulfill({ headers, json: { revision: 0, save: null, left: [], joined: [] } });
     state.known = false;
     return route.fulfill({ status: 204, headers });
   });
