@@ -49,6 +49,7 @@ import { areaNews, epitaph, news, seasonNews, signText } from './ui/texts';
 import { Ui } from './ui/ui';
 import { loadMuseum, openMuseum, storeMuseum, swallow } from './museum';
 import { Exhibits } from './render/exhibit';
+import { RealPlan, type CityMap as RealMap } from './sim/plan/real';
 import { launch, tools } from './tools';
 import { FILE_NAME, pack, replace, unpack, wipe } from './transfer';
 import { Updater } from './update';
@@ -100,6 +101,12 @@ function greet(): Promise<unknown> {
   return asked === 'xx' ? pretend() : speak(wanted(asked ?? save.settings.lang));
 }
 
+/** The real city that was asked for with `place`, see docs/cities.md. */
+async function realCity(): Promise<RealMap | null> {
+  if (params.get('place') !== 'messina') return null;
+  return (await import('./cities/messina.json')).default as unknown as RealMap;
+}
+
 /** What the page says about itself. */
 function introduce(): void {
   const tag = spoken();
@@ -121,6 +128,7 @@ async function begin(): Promise<void> {
 }
 
 async function boot(): Promise<void> {
+  const real = await realCity();
   let view: View;
   const phone = matchMedia('(pointer: coarse)').matches;
   const log = new PictureLog(tools?.storage ?? siteStorage());
@@ -681,12 +689,18 @@ async function boot(): Promise<void> {
   const plans = new Map<string, Plan>();
   const planOf = (seed: number, festive: boolean): string => `${seed}/${festive}`;
 
-  const newGame = (opts: Pick<GameOptions, 'seed' | 'mode' | 'x' | 'z' | 'mass' | 'from'>): void => {
+  /** Is this run in a real city? It ends with the page: it is not kept, and does not count for the records. */
+  let visiting = false;
+
+  const newGame = (given: Pick<GameOptions, 'seed' | 'mode' | 'x' | 'z' | 'mass' | 'from'>): void => {
+    // A run that was left goes on in its own city.
+    visiting = real !== null && !given.from;
+    const opts = visiting ? { ...given, seed: seedOfCity(real!.name) } : given;
     view.stage.clear();
     shown = planned();
     const shuffle = debug ? 0 : (Math.random() * 0x7fffffff) | 0;
     const key = planOf(opts.seed, opts.from?.christmas ?? christmas());
-    const plan = plans.get(key);
+    const plan = visiting ? new RealPlan(real!, opts.seed, christmas()) : plans.get(key);
     plans.delete(key);
     game = new Game({ ...opts, plan, stage: view.stage, hooks, season: shown, christmas: christmas(), cards: save.settings.cards, shuffle, density: level().density });
     game.crowd = level().crowd;
@@ -792,10 +806,12 @@ async function boot(): Promise<void> {
       newGame({ seed: from.run.seed, from: from.run });
       running = { id: from.id, n: from.n, since: 0 };
     } else {
-      fileOpen(save);
-      left = null;
-      shelf.remove(RUN_KEY);
-      settle(save);
+      if (!real) {
+        fileOpen(save);
+        left = null;
+        shelf.remove(RUN_KEY);
+        settle(save);
+      }
       newGame({ seed: seedFor(), mode: save.settings.mode, ...debugStart(), ...tools?.opening() });
       running = { id: runId(), n: 0, since: 0 };
     }
@@ -822,7 +838,7 @@ async function boot(): Promise<void> {
       },
       from?.books,
     );
-    if (tools?.marked) ledger = null;
+    if (tools?.marked || visiting) ledger = null;
     view.orbit = 0;
     view.seat = null;
     view.marksOn = save.settings.marks;
@@ -834,6 +850,7 @@ async function boot(): Promise<void> {
     input.by = ui.usesKeyboard ? 'keys' : phone ? 'touch' : 'mouse';
     coach = auto ? null : new Coach(game, save.learned, save.settings.marks);
     if (coach?.guide.finished) coach = null;
+    if (visiting) ui.notice(...news('real'));
     if (save.taught) ui.notice(...seasonNews(game.season));
     if (save.taught) ui.notice(...(game.rules.hunger ? areaNews(game.district) : news('endless')));
     // The cards that were on the table still are.
@@ -926,13 +943,13 @@ async function boot(): Promise<void> {
     ledger?.close();
     ledger = null;
     coach = null;
-    save.open = left = null;
-    const { rank } = tools?.marked ? { rank: 0 } : recordRun(save, run);
+    if (!visiting) save.open = left = null;
+    const { rank } = tools?.marked || visiting ? { rank: 0 } : recordRun(save, run);
     const unlocked = LOOKS.filter((l) => l.unlocked(save) && !wardrobe.has(l.id));
     // First it counts, then it goes. The other way round it could be lost in between.
     storeSave(shelf, save);
     storeMuseum(shelf, museum);
-    shelf.remove(RUN_KEY);
+    if (!visiting) shelf.remove(RUN_KEY);
     // From now on there is something to lose.
     if (run.score > 0) void persist();
     mode = 'over';

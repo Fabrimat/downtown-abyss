@@ -1,0 +1,9 @@
+# Maps of real cities
+
+The code of this game is under the MIT licence. The maps in this folder (`src/cities/*.json`) are not.
+
+They contain information from [OpenStreetMap](https://www.openstreetmap.org/copyright), © OpenStreetMap contributors, which is made available under the [Open Database License (ODbL) 1.0](https://opendatacommons.org/licenses/odbl/1-0/). Each map is a database derived from it and is made available under the same licence: you may copy, change and use it, also commercially, as long as you name the source and share your changes to the map under the ODbL.
+
+Heights of Messina: Regione Siciliana, SITR, digital terrain model 2013, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), averaged and measured from the level of the quay.
+
+What was changed: `tools/cities/convert.ts` cuts out a part, joins carriageways, leaves out streets that the game cannot use, cuts buildings into rectangles and guesses the floors where the map does not know them. The same files give the same map again.

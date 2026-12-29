@@ -37,6 +37,18 @@ function bays(p: Plot, a0: number, a1: number, b: number, share: number): void {
   }
 }
 
+/** A car park of one row behind its lane, with a way in from the road. False if there is no room for one. */
+export function parking(l: Lot, spaces: number): boolean {
+  const half = (spaces * BAY) / 2 + 1.5;
+  const p = plot(l, half * 2, 11.6, undefined, [[0, 5.6]]);
+  if (!p) return false;
+  p.pad(-half, half, 0, 11.6, SURFACE.asphalt, ASPHALT, 0);
+  p.drive(0, 5.6, [0, 0, 0, 3.4, 1.4 - half, 3.4, half - 1.4, 3.4]);
+  bays(p, 1.5 - half, half - 1.5, 9.1, 0.75);
+  p.close();
+  return true;
+}
+
 /** Trolleys pushed into one another, and somebody with full bags beside them. */
 function trolleys(p: Plot, a: number, b: number, n: number): void {
   const { rng } = p.lot;

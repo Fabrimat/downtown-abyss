@@ -4,6 +4,7 @@
  * meeting of two lines is a node.
  */
 import type { Dam } from './dam';
+import type { Given } from './real';
 import type { Site } from './site';
 import type { Profile } from './profile';
 import type { Layout } from './yards';
@@ -37,6 +38,8 @@ export interface Line {
   layout?: Layout;
   /** What its width is used for, see profile.ts. Without one it is a street with one lane each way. */
   profile?: Profile;
+  /** Nobody has painted anything for cyclists at its lights. */
+  bare?: boolean;
   /** Part of the road up a mountain. */
   climb?: boolean;
   /** Block on the right hand side when looking from a to b, and on the left. */
@@ -66,6 +69,8 @@ export interface Block {
   pad?: Site;
   /** The large shopping centre in it, see mall.ts. */
   mall?: Site;
+  /** What stands in it, if it is a block of a real city, see real.ts. */
+  given?: Given;
   /** One of its restaurants may have a large sign on the roof. No two such blocks are close to each other. */
   figure?: boolean;
   /** Belongs to a village that keeps Christmas, whatever the date. See villages.ts. */

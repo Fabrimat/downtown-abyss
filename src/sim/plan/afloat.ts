@@ -146,7 +146,7 @@ export function fillWater(out: Item[], cx: number, cz: number, plan: Plan, land:
   const deep = (x: number, z: number): number => WATER - land.ground(x, z);
   let n = 0;
   const put = (key: ArchKey, x: number, z: number, yaw: number, tint: number, scale = 1, more: Partial<Item> = {}): void => {
-    if (!here(x, z)) return;
+    if (!here(x, z) || (plan.fence && (key === 'lilies' || !plan.fence.clear(x, z)))) return;
     out.push({ arch: ARCH[key], x, z, yaw, sx: scale, sy: scale, sz: scale, tint, ...more });
     n++;
   };

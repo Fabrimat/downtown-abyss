@@ -69,7 +69,7 @@ import { DAWN_OFFSET, State, World, type Obj, type Stage } from './world';
 /** Seconds that something slides on a wet floor before it lies still again. */
 const SLIDING = 1.6;
 
-export type CityEvent = 'rush' | 'party' | 'gravy';
+export type CityEvent = 'rush' | 'party' | 'gravy' | 'border';
 
 /** Everything the outside world may react to. */
 export interface GameHooks {
@@ -398,6 +398,8 @@ export class Game {
   /** Where the run began. */
   startX: number;
   startZ: number;
+  /** It has been told where the city ends. */
+  private fenced = false;
   private readonly rng: Rng;
   /** Deals the cards and nothing else, so that a run that is taken up again gets the same ones. */
   private readonly dealer: Rng;
@@ -642,7 +644,7 @@ export class Game {
           if (j.rail || j.arms.length < 3) continue;
           const spot = corner(j, 0);
           const area = cutter.areaAt(spot[0] + (spot[0] - l.a.x) * 0.8, spot[1] + (spot[1] - l.a.z) * 0.8);
-          if (!area || !BUSY.has(area) || Math.abs(land.height(spot[0], spot[1])) > 0.5) continue;
+          if (!area || !BUSY.has(area) || !land.firm(spot[0], spot[1])) continue;
           best = spot;
           break;
         }
@@ -1022,6 +1024,10 @@ export class Game {
     h.z += h.vz * dt;
     this.launch.hold(h, dt);
     this.reservoir.hold(h);
+    if (this.plan.fence?.hold(h) && !this.fenced) {
+      this.fenced = true;
+      this.hooks.cityEvent('border');
+    }
     this.farthest = Math.max(this.farthest, Math.hypot(h.x - this.startX, h.z - this.startZ));
     const cx = Math.floor(h.x / CH);
     const cz = Math.floor(h.z / CH);

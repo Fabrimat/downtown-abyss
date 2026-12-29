@@ -32,7 +32,7 @@ function filesIn(folder: string): string[] {
 /** Minifying drops the notices, and the licences ask to keep them. */
 function notices(): string {
   const read = (file: string): string => readFileSync(file, 'utf8').trim();
-  return [`Downtown Abyss\n\n${read('LICENSE')}`, `three.js, https://threejs.org\n\n${read('node_modules/three/LICENSE')}`, read('docs/sound-credits.md')].join('\n\n\n') + '\n';
+  return [`Downtown Abyss\n\n${read('LICENSE')}`, `three.js, https://threejs.org\n\n${read('node_modules/three/LICENSE')}`, read('docs/sound-credits.md'), read('src/cities/LICENCE.md')].join('\n\n\n') + '\n';
 }
 
 /** The developer tools, with their copy of the game. */
