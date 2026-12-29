@@ -33,8 +33,21 @@ const BELOW = 10;
 const TOP = 2;
 const GAP = 7;
 
-/** Beside a thing these are only a shape, or their eyes would look like a second piece. */
-const LIVING: ReadonlySet<string> = new Set(['people', 'animals']);
+/** So many times as wide as the simulation counts is what one sees: rotors, wings, arms and branches. */
+export const BROAD: { readonly [K in ArchKey]?: number } = {
+  windturbine: 4.2,
+  carrier: 1.6,
+  sprinkler: 1.6,
+  snowman: 1.5,
+  windmill: 1.5,
+  crane: 1.45,
+  chopper: 1.35,
+  watchpost: 1.35,
+  gull: 1.3,
+  steeple: 1.3,
+  points: 1.3,
+  chestnuts: 1.3,
+};
 
 const longOf = (key: ArchKey): number => Math.max(ARCH[key].w, ARCH[key].d);
 
@@ -73,24 +86,30 @@ function sign(n: number): HTMLElement {
   return el('span', '', figure(whole!), ...(point ? [el('i', point === ',' ? 'point comma' : 'point'), figure(part!)] : []), el('b', '', unit!));
 }
 
-/** The thing and what everybody knows on one ground, in the same scale. Nobody is as long as their feet, so people only have a height. `instead` stands where the length of the others is. */
-export function measured(h: Curator, p: Piece, instead: HTMLElement | null = null): HTMLElement {
-  const other = beside(p);
-  const people = p.room === 'people';
-  const { h: high } = ARCH[p.key];
-  const long = people ? ARCH[p.key].w : longOf(p.key);
-  const scale = Math.min(HIGH / Math.max(high, ARCH[other].h), (WIDE - GAP) / (long + longOf(other)));
+/**
+ * The thing and what everybody knows on one ground, in the same scale. Nobody is as long as their feet,
+ * so people only have a height. `instead` stands where the length of the others is. Of something that
+ * is still missing (null) it only says that there is a size, in the same place and the same for all.
+ */
+export function measured(h: Curator, p: Piece | null, instead: HTMLElement | null = null): HTMLElement {
+  const other = p ? beside(p) : 'person';
+  const people = p?.room === 'people';
+  const high = p ? ARCH[p.key].h : ARCH.person.h;
+  const long = !p ? ARCH.person.h : people ? ARCH[p.key].w : longOf(p.key);
+  const broad = long * ((p && BROAD[p.key]) ?? 1);
+  const scale = Math.min(HIGH / Math.max(high, ARCH[other].h), (WIDE - GAP) / (broad + longOf(other)));
   const put = (key: ArchKey, middle: number, className: string): HTMLElement => {
     const { node, metres: span, ground } = side(h, key);
     node.classList.add(className);
-    if (LIVING.has(ARCH[key].cat)) node.classList.add('living');
+    // Beside a thing somebody is only a shape, or their eyes would look like a second piece.
+    if (ARCH[key].cat === 'people') node.classList.add('living');
     const size = span * scale;
     node.style.left = `${((LEFT + middle - size / 2) / (LEFT + WIDE)) * 100}%`;
     node.style.top = `${((TOP + HIGH - size * (1 - ground)) / (TOP + HIGH + BELOW)) * 100}%`;
     node.style.width = `${(size / (LEFT + WIDE)) * 100}%`;
     return node;
   };
-  const w = long * scale;
+  const w = broad * scale;
   const lines = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
   lines.setAttribute('viewBox', `${-LEFT} ${-TOP} ${LEFT + WIDE} ${TOP + HIGH + BELOW}`);
   const draw = (d: string, className: string): void => {
@@ -101,16 +120,18 @@ export function measured(h: Curator, p: Piece, instead: HTMLElement | null = nul
   };
   draw(`M${-LEFT + 1} ${HIGH + 0.6}Q${WIDE * 0.3} ${HIGH - 0.1} ${WIDE * 0.6} ${HIGH + 0.7}T${WIDE - 1} ${HIGH + 0.4}`, 'ground');
   const top = HIGH - high * scale;
-  draw(HIGH - top < SHORT ? down(-4.5, Math.min(top, HIGH - 1.5)) : arrow(-4.5, HIGH - 0.8, -4.5, top), 'span');
-  const half = Math.max(w, SHORT) / 2;
-  if (!people) draw(arrow(w / 2 - half, HIGH + 6, w / 2 + half, HIGH + 6), 'span');
+  const half = Math.max(long * scale, SHORT) / 2;
+  if (p) {
+    draw(HIGH - top < SHORT ? down(-4.5, Math.min(top, HIGH - 1.5)) : arrow(-4.5, HIGH - 0.8, -4.5, top), 'span');
+    if (!people) draw(arrow(w / 2 - half, HIGH + 6, w / 2 + half, HIGH + 6), 'span');
+  }
 
-  const drawing = el('div', 'drawing', put(other, w + GAP + (longOf(other) * scale) / 2, 'known'), put(p.key, w / 2, 'piece'));
+  const drawing = el('div', 'drawing', put(other, w + GAP + (longOf(other) * scale) / 2, 'known'), p && put(p.key, w / 2, 'piece'));
   drawing.append(lines);
-  const tall = el('span', 'metres tall', sign(high));
-  // In the middle of its arrow, but never below the ground.
+  const tall = el('span', 'metres tall', p ? sign(high) : el('b', '', '?'));
+  // In the middle of its arrow, and not much below the ground.
   tall.style.top = `${((TOP + HIGH - Math.max(high * scale, 12) / 2) / (TOP + HIGH + BELOW)) * 100}%`;
-  const wide = el('span', 'metres long', people ? '' : sign(long));
+  const wide = el('span', 'metres long', people ? '' : p ? sign(long) : el('b', '', '?'));
   if (people) wide.classList.add('none');
   const box = el('div', 'measured', el('div', 'beside', tall), drawing, wide);
   box.setAttribute('aria-hidden', 'true');
@@ -127,10 +148,9 @@ export function stamped(n: number): HTMLElement {
   return box;
 }
 
-/** Day and place of the first one, on a label with a pin. */
-export function pinned(day: string, city: string): HTMLElement | null {
-  if (!day) return null;
-  const box = el('span', 'find-label', el('small', '', t('museum.first_one')), el('b', '', date(day)), city ? el('span', '', city) : null);
+/** Day and place of the first one, on a label with a pin. Without a day it cannot be seen, but keeps its place. */
+export function pinned(day: string, city: string): HTMLElement {
+  const box = el('span', day ? 'find-label' : 'find-label none', el('small', '', t('museum.first_one')), el('b', '', day ? date(day) : '\u00a0'), el('span', '', city || '\u00a0'));
   box.setAttribute('aria-hidden', 'true');
   return box;
 }

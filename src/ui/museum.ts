@@ -291,8 +291,8 @@ export function museumPage(h: Keeper, leave: () => void, open: Open): void {
       if (known) {
         const { n, day, city } = museum.kinds[p.key]!;
         const drawn = measured(h, p, p.room === 'people' ? someone(p.key) : null);
-        stage.append(...[pinned(day, city), stamped(n)].filter((c) => c !== null), drawn);
-      }
+        stage.append(pinned(day, city), stamped(n), drawn);
+      } else stage.append(pinned('', ''), measured(h, null));
       words.replaceChildren(el('strong', '', name));
       words.append(...(known ? facts(p) : [el('p', '', t(`museum.hint_${p.hint}`))]));
       // Beside the room it can always be seen. It is said where it was.

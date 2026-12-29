@@ -3,8 +3,9 @@ import { afterEach, describe, expect, test } from 'vitest';
 import { speak } from '../src/lang';
 import { PIECES } from '../src/museum';
 import { SIDE } from '../src/render/exhibit';
+import { buildModel } from '../src/render/geometry';
 import { ARCH } from '../src/sim/archetypes';
-import { beside, figures } from '../src/ui/labels';
+import { BROAD, beside, figures } from '../src/ui/labels';
 import { GROUND, ROOM } from '../src/ui/pictures';
 
 const largest = (key: (typeof PIECES)[number]['key']): number => Math.max(ARCH[key].w, ARCH[key].h, ARCH[key].d);
@@ -19,6 +20,23 @@ describe('beside a thing', () => {
     // A stone beside a lighthouse would be a dot.
     const far = PIECES.filter((p) => largest(beside(p)) / largest(p.key) > 12 || largest(p.key) / largest(beside(p)) > 12);
     expect(far.map((p) => p.key)).toEqual([]);
+  });
+
+  test('it is drawn as wide as its model, and all of it is in the picture', () => {
+    const wrong: string[] = [];
+    for (const { key, room } of PIECES) {
+      if (room === 'people') continue;
+      const { geometry } = buildModel(key);
+      geometry.computeBoundingBox();
+      const { min, max } = geometry.boundingBox!;
+      geometry.dispose();
+      const { w, h, d } = ARCH[key];
+      const wide = d > w ? max.z - min.z : max.x - min.x;
+      const span = Math.max(w, h, d) * SIDE.room;
+      if (wide > Math.max(w, d) * (BROAD[key] ?? 1) * 1.26) wrong.push(`${key} is ${(wide / Math.max(w, d)).toFixed(2)} times as wide`);
+      if (wide > span || max.y - min.y > span * (1 - SIDE.ground)) wrong.push(`${key} is cut off`);
+    }
+    expect(wrong).toEqual([]);
   });
 
   test('the page and the picture agree on how much is around a thing', () => {

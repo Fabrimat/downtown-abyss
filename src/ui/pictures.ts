@@ -15,12 +15,14 @@ export interface Curator {
 }
 
 /** The same as SIDE in render/exhibit.ts, which the pages do not load. */
-export const ROOM = 1.3;
-export const GROUND = 0.1;
+export const ROOM = 1.6;
+export const GROUND = 0.08;
 
 /** Pixels along each side of a picture on a card, and of the large one. */
 const SMALL = 144;
 const LARGE = 360;
+/** One from the side has more room around it. */
+const ASIDE = 440;
 /** Milliseconds of a frame that may go into pictures. */
 const BUDGET = 7;
 /** Milliseconds until it is tried again, if the graphics card has gone for a while. */
@@ -149,7 +151,7 @@ export function turntable(h: Curator, key: ArchKey, guest = 0): HTMLElement {
 
 /** A thing straight from the side: how many metres its picture is wide and high, and which part of that is below the ground. */
 export function side(h: Curator, key: ArchKey): { node: HTMLElement; metres: number; ground: number } {
-  const canvas = picture(LARGE);
+  const canvas = picture(ASIDE);
   later(canvas, () => h.aside(key, canvas));
   const { w, h: high, d } = ARCH[key];
   return { node: el('span', 'aside-view', canvas), metres: Math.max(w, high, d) * ROOM, ground: GROUND };

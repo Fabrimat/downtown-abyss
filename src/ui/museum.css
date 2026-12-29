@@ -446,6 +446,18 @@
   white-space: nowrap;
 }
 
+/* A city can have any name. */
+.find-label > span {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+.find-label.none {
+  visibility: hidden;
+}
+
 /* The pin. */
 .find-label::before {
   content: '';
@@ -563,6 +575,18 @@
 .sizes {
   position: relative;
   width: 100%;
+  /* On a tablet it would push the words off the sheet. */
+  max-width: 23rem;
+}
+
+/* A finger that turns the thing goes through what lies over it. */
+.measured {
+  pointer-events: none;
+}
+
+.metres b:only-child {
+  padding-inline: 0.5rem;
+  font-size: calc(1.05rem * var(--grow));
 }
 
 .sizes .other {
@@ -1009,6 +1033,11 @@
     width: 100%;
     margin-top: var(--gap-2);
     transform: rotate(-0.6deg);
+  }
+
+  /* One line each, so that the name below is always at the same height. */
+  :root.huge-text .find-label > span {
+    -webkit-line-clamp: 1;
   }
 }
 

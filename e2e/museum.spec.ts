@@ -314,6 +314,7 @@ test('sizes and counts are drawn at the same place for everything, and said as p
   await page.setViewportSize({ width: 320, height: 568 });
   const day = '2026-12-28';
   const errors = await open(page, '', { motion: 'reduced' }, { ...MUSEUM, kinds: { person: [3, day, 'Lower Subsidence', 0], cow: [123456, day, 'Lower Subsidence', 0], tree: [1, '', '', 0] } });
+  const unknown = page.locator('.card.unknown').first();
   await museum(page);
   await enter(page, 'living');
   const heights = new Set<number>();
@@ -326,7 +327,7 @@ test('sizes and counts are drawn at the same place for everything, and said as p
     await expect(about.locator('.drawing canvas')).toHaveCount(2);
     await drawn(page);
     await expect(about.locator('.eaten-stamp')).toHaveCount(1);
-    await expect(about.locator('.find-label')).toHaveCount(key === 'tree' ? 0 : 1);
+    await expect(about.locator('.find-label')).toBeVisible({ visible: key !== 'tree' });
     for (const part of await about.locator('.measured, .eaten-stamp, .find-label').all()) await expect(part).toHaveAttribute('aria-hidden', 'true');
     // Whoever listens hears all of it.
     const { w, h, d } = ARCH[key];
@@ -336,7 +337,7 @@ test('sizes and counts are drawn at the same place for everything, and said as p
     if (key !== 'tree') expect(heard).toContain('Lower Subsidence');
     // Nothing sticks out of the sheet at its sides.
     const sheet = (await about.boundingBox())!;
-    for (const part of await about.locator('.metres:not(.none), .eaten-stamp, .find-label').all()) {
+    for (const part of await about.locator('.metres:not(.none), .eaten-stamp, .find-label:not(.none)').all()) {
       const box = (await part.boundingBox())!;
       expect(box.x).toBeGreaterThanOrEqual(sheet.x);
       expect(box.x + box.width).toBeLessThanOrEqual(sheet.x + sheet.width);
@@ -344,7 +345,21 @@ test('sizes and counts are drawn at the same place for everything, and said as p
     await page.keyboard.press('Escape');
     await expect(about).toBeHidden();
   }
+  // What is missing has a size as well, but nobody knows it yet.
+  await unknown.click();
+  await expect(page.locator('.placard strong')).toHaveText(t('museum.unknown'));
+  heights.add(Math.round((await page.locator('.placard strong').boundingBox())!.y));
+  await expect(page.locator('.placard .metres')).toHaveText(['?', '?']);
   expect(heights.size).toBe(1);
+
+  // The drawing of something long reaches over it, and it can be turned nevertheless.
+  await page.keyboard.press('Escape');
+  await card(page, 'cow').click();
+  const over = await page.locator('.placard [role=slider]').evaluate((e) => {
+    const b = e.getBoundingClientRect();
+    return [0.2, 0.5, 0.9].map((y) => e.contains(document.elementFromPoint(b.x + b.width / 2, b.y + b.height * y)));
+  });
+  expect(over).toEqual([true, true, true]);
   expect(errors).toEqual([]);
 });
 

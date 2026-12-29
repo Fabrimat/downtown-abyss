@@ -42,7 +42,7 @@ const LENS = 26;
 /** Part of the picture that stays free around a thing. */
 const MARGIN = 1.06;
 /** A picture from the side shows this much more than the thing is large, and this part of it is below the ground. */
-export const SIDE = { room: 1.3, ground: 0.1 } as const;
+export const SIDE = { room: 1.6, ground: 0.08 } as const;
 /** From the ground to the hair of somebody of ordinary size. */
 const CROWN = 1.76;
 /** At its full length the bar of a crossing would be the whole picture. */
@@ -107,6 +107,8 @@ interface Stand {
   middle: Vector3;
   /** Its lowest point. */
   low: number;
+  /** The bar of a crossing, which is much longer than the crossing itself. */
+  bar: InstancedMesh | null;
   /** For people and what they carry, and where it stands on the pedestal. */
   figure: { of: Figure; at: Vector3 } | null;
   /** The pedestal. */
@@ -145,6 +147,7 @@ export class Exhibits {
     if (this.renderer.getContext().isContextLost()) return false;
     const stand = this.place(key, guest);
     for (const s of stand.steps) s.visible = !bare;
+    if (stand.bar) stand.bar.visible = true;
     stand.group.rotation.y = YAW + facing(key) + (turn ?? 0);
     stand.group.updateMatrixWorld(true);
     this.aim(stand, turn !== undefined);
@@ -160,11 +163,13 @@ export class Exhibits {
     const { w, h, d, cat } = ARCH[key];
     const stand = this.place(key, 0);
     for (const s of stand.steps) s.visible = false;
+    if (stand.bar) stand.bar.visible = false;
     const { group, middle, low } = stand;
     group.rotation.y = cat !== 'people' && d > w ? Math.PI / 2 : 0;
     group.position.set(0, 0, 0);
     group.updateMatrixWorld(true);
-    const centre = middle.clone().applyMatrix4(group.matrixWorld);
+    // Without its bar a crossing stands where it was built, around 0.
+    const centre = stand.bar ? new Vector3() : middle.clone().applyMatrix4(group.matrixWorld);
     group.position.set(-centre.x, -low, -centre.z);
     group.updateMatrixWorld(true);
     const { plain } = this;
@@ -221,6 +226,7 @@ export class Exhibits {
     let own = new Float32Array(0);
     let done = (): void => undefined;
     let figure: Stand['figure'] = null;
+    let bar: Stand['bar'] = null;
     const held = sitter(key, guest);
     if (held) {
       const { lo, hi } = held;
@@ -232,6 +238,7 @@ export class Exhibits {
       const { geometry } = buildModel(key);
       const thing = this.single(geometry, this.city, colourOf(key));
       const more = this.moving(key);
+      if (key === 'gate') bar = more[0] as InstancedMesh;
       geometry.computeBoundingBox();
       ({ min, max } = geometry.boundingBox!);
       own = geometry.getAttribute('position').array as Float32Array<ArrayBuffer>;
@@ -270,7 +277,7 @@ export class Exhibits {
     corners.set(own);
     corners.set(foot, own.length);
     middle.y = (min.y - high * 2 + max.y) / 2;
-    this.stand = { key, guest, group, corners, middle, low: min.y, figure, steps, dispose: done };
+    this.stand = { key, guest, group, corners, middle, low: min.y, bar, figure, steps, dispose: done };
     return this.stand;
   }
 
