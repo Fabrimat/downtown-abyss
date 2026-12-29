@@ -15,6 +15,7 @@ const SCREENS: Record<string, { width: number; height: number; scale?: number; b
   sidehuge: { width: 844, height: 390, scale: 2, huge: true },
   small: { width: 320, height: 568, scale: 2, big: true },
   narrow: { width: 320, height: 568, scale: 2 },
+  usual: { width: 360, height: 740, scale: 2, big: true },
   side: { width: 844, height: 390, scale: 2 },
   pc: { width: 1600, height: 900 },
 };
@@ -48,7 +49,7 @@ function trouble(): string[] {
   if (more && words && (words.bottom > (low ? more.bottom : Math.min(more.bottom, innerHeight)) + 1 || words.top < more.top - 1)) out.push('the slip is cut off');
   const about = document.querySelector('.placard:not([hidden])')?.getBoundingClientRect();
   if (about && (about.top < 0 || about.bottom > innerHeight + 1 || about.left < -1 || about.right > innerWidth + 1)) out.push(`the sheet is not in sight: ${Math.round(about.top)} to ${Math.round(about.bottom)}`);
-  for (const e of document.querySelectorAll<HTMLElement>('.screen button, .screen .choice label, .records li, .facts > div, .more *, .count')) {
+  for (const e of document.querySelectorAll<HTMLElement>('.screen button, .screen .choice, .screen .choice label, .records li, .facts > div, .more *, .count')) {
     const b = e.getBoundingClientRect();
     if (b.width === 0) continue;
     const name = `${e.className} ${e.textContent}`.trim();
