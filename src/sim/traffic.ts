@@ -1234,11 +1234,18 @@ export class Traffic {
   /** Metres along the way of a car until it gets into this box, or deeper into it. */
   private until(c: Car, o: Box, looks: number, exact: boolean): number {
     const b = this.probe;
-    const now = depth(c.box, o);
+    // What it pulls has to get past as well. In a bend that goes a way of its own.
+    const wide = c.tow && c.turn < 0 && c.swing <= 0 && !c.inside ? Math.max(c.box.hw, c.tow.box.hw) : c.box.hw;
+    let now = depth(c.box, o);
+    if (wide > c.box.hw) {
+      Object.assign(b, c.box);
+      b.hw = wide;
+      now = depth(b, o);
+    }
     const limit = Math.max(GRAZE, now + 0.02);
     // They touch already. Past something in front of it there is no way, however shallow it is.
     const stop = now > GRAZE && ((o.x - c.box.x) * c.box.fx + (o.z - c.box.z) * c.box.fz) * c.gear > c.box.hd / 2;
-    b.hw = c.box.hw;
+    b.hw = wide;
     b.hd = c.box.hd;
     for (let k = 1; k <= looks; k++) {
       this.reach(k, b);

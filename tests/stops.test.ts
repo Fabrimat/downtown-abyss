@@ -160,7 +160,8 @@ function busy(game: Game, halt: Halt, seconds: number): Seen {
       if (on !== side || Math.abs(s - b.s) > ISLE + SWING) continue;
       if (Math.abs(d - at) < 0.6) crossed.add(w.obj);
       for (const c of game.cycles.list) {
-        if (c.active && c.line === line && c.turn < 0 && sunk(c.box, w.obj.x, w.obj.z, 0.2) > 0.02) seen.touched.push(`${t.toFixed(1)} s ${w.mode} at ${(s - b.s).toFixed(1)}, ${d.toFixed(2)} v ${c.v.toFixed(1)} ${w.cross ? 'crossing ' : ''}${w.halt ? 'to the stop ' : ''}${w.via.length / 2} to ${w.via.slice(-2).map((q) => q.toFixed(1)).join(',')} from ${w.obj.x.toFixed(1)},${w.obj.z.toFixed(1)}`);
+        // Whoever runs for their life does not look, and may run into somebody from the side.
+        if (w.mode !== 'flee' && c.active && c.line === line && c.turn < 0 && sunk(c.box, w.obj.x, w.obj.z, 0.2) > 0.02) seen.touched.push(`${t.toFixed(1)} s ${w.mode} at ${(s - b.s).toFixed(1)}, ${d.toFixed(2)} v ${c.v.toFixed(1)} ${w.cross ? 'crossing ' : ''}${w.halt ? 'to the stop ' : ''}${w.via.length / 2} to ${w.via.slice(-2).map((q) => q.toFixed(1)).join(',')} from ${w.obj.x.toFixed(1)},${w.obj.z.toFixed(1)}`);
       }
     }
     for (const c of game.cycles.list) {

@@ -1130,6 +1130,7 @@ export class Game {
     this.flotsam.update(dt, this.crews.air.tethered);
     this.world.ease(dt);
     this.world.wires.update(dt);
+    this.world.tidy((o) => this.quiet.needs(o));
     const kinds = this.chain.variety;
     this.chain.linger = this.organs.linger;
     this.chain.tick(dt);
@@ -1144,7 +1145,7 @@ export class Game {
       const { strays } = this.world;
       for (let k = strays.length - 1; k >= 0; k--) {
         const o = strays[k]!;
-        if (Math.hypot(o.x - this.hole.x, o.z - this.hole.z) > Math.max(this.range * 1.3 + 30, this.oddities.reach(o)) && this.world.hidden(o.x, o.z, o.reach, o.arch.h * o.sy)) this.world.destroy(o);
+        if (Math.hypot(o.x - this.hole.x, o.z - this.hole.z) > Math.max(this.range * 1.3 + 30, this.oddities.reach(o)) && !this.quiet.needs(o) && this.world.hidden(o.x, o.z, o.reach, o.arch.h * o.sy)) this.world.destroy(o);
       }
     }
   }

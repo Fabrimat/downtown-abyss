@@ -100,6 +100,8 @@ export class Bodies {
   onSplash: (x: number, z: number, r: number) => void = () => {};
   onBubbles: (x: number, z: number, r: number) => void = () => {};
   onSettled: (o: Obj) => void = () => {};
+  /** What is being counted right now. Something may come out of it, but not at the price of its own body. */
+  private eating: Body | null = null;
   /** How the body that is being moved is turned, for `wade`. */
   private readonly turned: number[] = [1, 0, 0, 0, 1, 0, 0, 0, 1];
 
@@ -201,7 +203,7 @@ export class Bodies {
   /** Makes room: whatever has fallen deepest, and has been counted, is gone a little early. */
   private hurry(): Body | null {
     let deepest: Body | null = null;
-    for (const b of this.list) if (b.eaten && b.py + Math.max(b.hx, b.hy, b.hz) < -0.4 && (!deepest || b.py < deepest.py)) deepest = b;
+    for (const b of this.list) if (b.eaten && b !== this.eating && b.py + Math.max(b.hx, b.hy, b.hz) < -0.4 && (!deepest || b.py < deepest.py)) deepest = b;
     if (deepest) {
       deepest.active = false;
       this.world.destroy(deepest.obj);
@@ -635,7 +637,9 @@ export class Bodies {
     }
     if (!b.eaten && b.py < -Math.min(b.hy * 0.4, hole.r * 0.5) - 0.12) {
       b.eaten = true;
+      this.eating = b;
       this.onSwallowed(o);
+      this.eating = null;
     }
     if (b.py < -(hole.r * 1.9 + Math.max(b.hy, b.hx, b.hz))) {
       b.active = false;

@@ -422,9 +422,18 @@ export class World {
     // What lies in open water drifts, or is on the bed. It is in nobody's way.
     if (!this.open(o.x, o.z)) this.solids.add(o);
     if (o.y < 0.5 && o.arch.key !== 'stake' && this.solids.of(o) && this.solids.sunk(o)) this.easing.set(o, EASED);
-    if (this.strays.length <= LITTER) return;
-    const old = this.strays.find((k) => k !== o && k.arch !== ARCH.woolball && this.hidden(k.x, k.z, k.reach, k.arch.h * k.sy));
-    if (old) this.destroy(old);
+  }
+
+  /**
+   * Clears away what has been lying around out of sight for longest, when there is too much of it. Once in a step and
+   * not in `abandon`: whoever leaves several things one after the other still has them in hand. `needed` are spared.
+   */
+  tidy(needed: (o: Obj) => boolean = () => false): void {
+    while (this.strays.length > LITTER) {
+      const old = this.strays.find((k) => k.arch !== ARCH.woolball && !needed(k) && this.hidden(k.x, k.z, k.reach, k.arch.h * k.sy));
+      if (!old) return;
+      this.destroy(old);
+    }
   }
 
   /** Leaves a piece of something where it was. It is in nobody's way there, no more than the whole thing. */

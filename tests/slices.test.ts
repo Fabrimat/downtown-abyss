@@ -110,6 +110,24 @@ describe.each(KINDS)('%s', (key) => {
     expect(world.ledge(hole.x, hole.z)).toBe(false);
   });
 
+  test('every piece has one owner, also out of sight and with too much lying around already', () => {
+    const { game } = table(key);
+    const { world, hole } = game;
+    // Rubbish that is in the picture, so that only the pieces could be cleared away.
+    for (let k = 0; k < 120; k++) world.abandon(world.spawn(ARCH.cone, hole.x + 200 + (k % 12) * 2, hole.z + Math.floor(k / 12) * 2, 0, 1, 1, 1, 0xffffff, State.Still));
+    world.hidden = (x) => x < hole.x + 150;
+    const o = put(game, key, 0.7);
+    if (!world.strays.includes(o)) throw new Error('it is gone before anything has happened');
+    (game as unknown as { capture(): void }).capture();
+    const falling = game.bodies.list.filter((b) => b.active).map((b) => b.obj);
+    expect(falling.length).toBeGreaterThan(0);
+    expect(falling.length + world.strays.filter((q) => q.stands).length).toBe(slices.length);
+    world.tidy();
+    expect(world.strays.filter((q) => q.stands).length, 'nobody sees the rest go').toBe(0);
+    const later = Array.from({ length: 400 }, () => world.spawn(ARCH.cone, hole.x, hole.z, 0, 1, 1, 1, 0xffffff, State.Still));
+    expect(new Set([...later, ...falling]).size, 'nothing is two things at once').toBe(later.length + falling.length);
+  });
+
   test('all pieces that a wide gulp has caught are pulled in', () => {
     const { game } = table(key);
     const { r } = game.hole;
