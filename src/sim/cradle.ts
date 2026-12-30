@@ -80,7 +80,7 @@ export function cradle(cutter: Cutter, x: number, z: number): Cradle {
   };
   /** Off the road, on level ground, and not behind the houses. */
   const firm = (px: number, pz: number): boolean => {
-    if (cutter.areaAt(px, pz) === null || Math.abs(land.height(px, pz)) > 0.5) return false;
+    if (cutter.areaAt(px, pz) === null || !land.firm(px, pz)) return false;
     let road = Infinity;
     for (const l of cutter.lines(px, pz)) {
       const d = away(l.pts, px, pz) - l.half;

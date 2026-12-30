@@ -14,7 +14,7 @@ const ROAD = 45;
 
 /** Metres that the vehicles stop further back at one end of a line. 0 where there is no box. */
 export function boxAt(l: Line, atStart: boolean): number {
-  if (l.kind !== 'link' && l.kind !== 'street') return 0;
+  if ((l.kind !== 'link' && l.kind !== 'street') || l.bare) return 0;
   if (!laneFor(l, 'cycle') || !junction(atStart ? l.a : l.b).signal) return 0;
   return l.length - clearance(l, true) - clearance(l, false) > ROAD ? BOX : 0;
 }
