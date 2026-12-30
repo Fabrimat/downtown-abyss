@@ -215,8 +215,13 @@ export class RealPlan extends Plan {
       const [a, b] = [node(p), node(q)];
       const l = net.line(a, b, [a.x, a.z, ...between, b.x, b.z], kind, half, half >= HALF.avenue ? 2 : 1, false);
       l.id = FIRST + this.count[0] + n;
-      const profile = PROFILES.find((w) => HALF[w] === half);
+      const way = sheet.rails?.find(([q]) => q === k)?.[1];
+      const profile = way ? (way === 'own' ? 'tram' : 'setts') : PROFILES.find((w) => HALF[w] === half);
       if (profile) l.profile = profile;
+      if (way) {
+        l.lanes = 1;
+        l.halts = (sheet.halts ?? []).filter(([q]) => q === k).map(([, side, s, name]) => ({ side, s, name }));
+      }
       if (!laneFor(l, 'cycle')) l.bare = true;
       this.streets.set(n, l);
       // The same order, whichever tile came first.

@@ -46,9 +46,18 @@ export interface Line {
   bare?: boolean;
   /** Part of the road up a mountain. */
   climb?: boolean;
+  /** Where the trams of a real city stop. Elsewhere `tracks.ts` finds the places. */
+  halts?: readonly Stop[];
   /** Block on the right hand side when looking from a to b, and on the left. */
   right: Block | null;
   left: Block | null;
+}
+
+/** A place where trams stop: on which side of the line, how many metres along it, and its name. */
+export interface Stop {
+  readonly side: number;
+  readonly s: number;
+  readonly name: string;
 }
 
 export interface Side {

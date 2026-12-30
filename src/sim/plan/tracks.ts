@@ -138,6 +138,7 @@ function served(lines: readonly Line[]): ReadonlySet<Line> {
 /** Tram stops along a line. */
 export function tramStops(plan: Plan, l: Line): TramStop[] {
   if (!railed(l)) return [];
+  if (l.halts) return l.halts.map(({ side, s }) => ({ side, s, last: false }));
   const out: TramStop[] = [];
   for (const t of [terminus(l, true), terminus(l, false)]) {
     if (!t) continue;

@@ -7,6 +7,8 @@ import { hypot } from '../../core/exact';
 import type { Area } from './face';
 import type { LineKind } from './net';
 
+export type Way = 'own' | 'shared' | 'foot';
+
 /** Blocks with their lines and nodes, as they are written in a file. */
 export interface Sheet {
   nodes: number[];
@@ -16,6 +18,10 @@ export interface Sheet {
   blocks: { area: Area; ring: number[]; houses?: number[]; trees?: number[] }[];
   /** Which ones of the whole city these are, if it has more. A line between two sheets is in both, with the same number. */
   numbers?: { nodes: number[]; lines: number[]; blocks: number[] };
+  /** Lines with the rails of trams, by their place in `lines`: on a strip of their own, in the lane of the cars, or in a street for people on foot. */
+  rails?: [line: number, way: Way][];
+  /** Where they stop: 1 on the right of the line, for those who drive along it, and -1 on the left. Metres from its beginning. */
+  halts?: [line: number, side: number, s: number, name: string][];
   /** Whose work it is, and under which licence. */
   notice?: string;
   /** Heights in the square of the sheet, see `CityMap.land`. */
