@@ -125,7 +125,7 @@ class Drape {
     for (const y of this.yards) this.enclose(y);
   }
 
-  /** The walls of a yard, from the street down to its floor, as far as they lie in this chunk. */
+  /** The walls of a yard, from the street down to its floor, or of a terrace, from its floor down to the street, as far as they lie in this chunk. */
   private enclose({ floor, pts }: Yard): void {
     for (let k = 0; k < pts.length; k += 2) {
       const [ax, az, bx, bz] = [pts[k]!, pts[k + 1]!, pts[(k + 2) % pts.length]!, pts[(k + 3) % pts.length]!];
@@ -141,8 +141,11 @@ class Drape {
         const [t, u] = [cuts[q - 1]!, cuts[q]!];
         const [mx, mz] = [ax + (dx * (t + u)) / 2, az + (dz * (t + u)) / 2];
         if (u - t < 1e-6 || mx < 0 || mz < 0 || mx >= CH || mz >= CH) continue;
-        // Its face looks into the yard.
-        this.wall(ax + dx * t, az + dz * t, ax + dx * u, az + dz * u, floor, YARD_WALL, this.height(ax + dx * t, az + dz * t), this.height(ax + dx * u, az + dz * u));
+        const [px, pz, qx, qz] = [ax + dx * t, az + dz * t, ax + dx * u, az + dz * u];
+        const [p, r] = [this.height(px, pz), this.height(qx, qz)];
+        // Its face looks into the yard, or away from the terrace. The ground hides what reaches too deep.
+        if (floor * 2 > p + r) this.wall(qx, qz, px, pz, Math.min(p, r), YARD_WALL, floor, floor);
+        else this.wall(px, pz, qx, qz, floor, YARD_WALL, p, r);
       }
     }
   }
