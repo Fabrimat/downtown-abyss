@@ -105,9 +105,15 @@ async function walk(page: Page, where: string): Promise<string[]> {
         inSight: b.bottom > 0 && b.top < innerHeight && b.right > 0 && b.left < innerWidth,
         covered: !(top && (shown.contains(top) || top.contains(shown))),
         ring: s.outlineStyle !== 'none' || s.boxShadow !== 'none',
+        // Words that are longer than their place: the browser stops there by itself, so that the arrow keys can scroll them.
+        scrolls: e.scrollHeight > e.clientHeight && /auto|scroll/.test(s.overflowY),
       };
     });
     if (!at) continue;
+    if (!at.stop && at.scrolls) {
+      if (!at.ring) out.push(`${where}: no ring around the words that scroll, "${at.name}"`);
+      continue;
+    }
     if (!at.stop) {
       out.push(`${where}: the focus leaves the page for "${at.name}"`);
       continue;

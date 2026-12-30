@@ -13,7 +13,8 @@ import { kindOf, nameOf, yardsOf, type Ground } from './yards';
 const TELL = process.env['TELL'] === '1';
 const LONG = 4.2;
 const HALF = 0.95;
-const parks = [1, 2, 3, 5, 7].flatMap((s) => yardsOf(s, 1000, 3)).filter((g) => g.yard.needs.length === 0 && kindOf(g) !== 'coach' && kindOf(g) !== 'mall');
+// The driver of a lorry stays at the dock.
+const parks = [1, 2, 3, 5, 7].flatMap((s) => yardsOf(s, 1000, 3)).filter((g) => g.yard.needs.length === 0 && !['coach', 'mall', 'dock'].includes(kindOf(g)));
 
 test('there is a way on foot from every space to the pavement, and it cuts through no other space', () => {
   const wrong = new Set<string>();
