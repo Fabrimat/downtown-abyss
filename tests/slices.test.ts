@@ -1,7 +1,7 @@
 /** Long things go down piece by piece: the rest stays, and all of it counts as one and is worth no more than that. */
 import { describe, expect, test } from 'vitest';
 import { buildModel } from '../src/render/geometry';
-import { sliced } from '../src/render/saw';
+import { saw, sliced } from '../src/render/saw';
 import { ARCH, ARCHETYPES, type ArchKey } from '../src/sim/archetypes';
 import type { Game } from '../src/sim/game';
 import { radiusForMass } from '../src/sim/rules';
@@ -58,6 +58,52 @@ function eat(game: Game, seconds: number): void {
     game.bodies.step(DT, hole, 1);
   }
 }
+
+test('a stone wall is stone inside as well, and does not look as if it had a door there', () => {
+  /** How bright the ends are that a cut has left, compared with the whole thing. */
+  const ends = (key: ArchKey): number => {
+    const { geometry } = buildModel(key);
+    const bright = (g: typeof geometry, only: (i: number) => boolean): number => {
+      const colour = g.getAttribute('color');
+      let [sum, n] = [0, 0];
+      for (let i = 0; i < colour.count; i++) if (only(i) && ++n) sum += colour.getX(i) + colour.getY(i) + colour.getZ(i);
+      return sum / n;
+    };
+    const [first] = sliced(geometry, slicesOf(ARCH[key])!);
+    const { geometry: g } = first!;
+    g.computeBoundingBox();
+    const at = ARCH[key].w > ARCH[key].d ? 0 : 2;
+    const edge = g.boundingBox!.max.getComponent(at);
+    const [place, normal] = [g.getAttribute('position'), g.getAttribute('normal')];
+    return bright(g, (i) => place.getComponent(i, at) > edge - 1e-3 && normal.getComponent(i, at) > 0.99) / bright(geometry, () => true);
+  };
+  for (const key of ['townwall', 'prisonwall'] as const) expect(ends(key), key).toBeGreaterThan(0.55);
+  // Its stones have several shades, and together they cover what the plain end of it would.
+  for (const key of ['townwall', 'prisonwall'] as const) {
+    const { geometry } = buildModel(key);
+    const cut = { x: [-Infinity, slicesOf(ARCH[key])![0]!.to] as [number, number], cut: true as const };
+    const [plain, stone] = [false, true].map((massive) => {
+      const { geometry: g } = saw(geometry, [cut], massive)[0]!;
+      const [p, normal, colour] = [g.getAttribute('position'), g.getAttribute('normal'), g.getAttribute('color')];
+      const shades = new Set<string>();
+      let area = 0;
+      for (let i = 0; i < p.count; i += 3) {
+        if (normal.getX(i) < 0.99 || Math.abs(p.getX(i) - cut.x[1]) > 1e-3) continue;
+        const [a, b, c] = [i, i + 1, i + 2].map((k) => [p.getY(k), p.getZ(k)] as const) as [readonly [number, number], readonly [number, number], readonly [number, number]];
+        // Seen from outside, each of them runs against the clock.
+        const twice = (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]);
+        expect(twice).toBeGreaterThan(-1e-6);
+        area += twice / 2;
+        shades.add(colour.getX(i).toFixed(3));
+      }
+      return { area, shades: shades.size };
+    });
+    expect(stone!.area, key).toBeCloseTo(plain!.area, 2);
+    expect(stone!.shades, key).toBeGreaterThan(3);
+  }
+  // A ship is hollow.
+  expect(ends('containership')).toBeLessThan(0.55);
+});
 
 describe.each(KINDS)('%s', (key) => {
   const slices = slicesOf(ARCH[key])!;

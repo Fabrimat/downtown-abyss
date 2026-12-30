@@ -85,6 +85,8 @@ for (const s of SCENES) {
     await page.setViewportSize(s.size ?? { width: 390, height: 844 });
     const errors: string[] = [];
     page.on('pageerror', (e) => errors.push(e.message));
+    // The hole of a new player eats nothing before it has been steered.
+    await page.addInitScript(() => (localStorage['downtown-abyss'] ??= JSON.stringify({ version: 1, taught: true })));
     await open(page, `&seed=${s.seed}`);
     const it = await find(page, s.key, s.long);
     expect(it, `no ${s.key} in city ${s.seed}`).not.toBeNull();
