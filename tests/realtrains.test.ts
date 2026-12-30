@@ -40,12 +40,12 @@ test('a switch leads back from the platform of the trains that come in, with a s
 });
 
 /** Drives for so many seconds, and calls `see` after every step. */
-function drive(near: [number, number], seconds: number, see: (game: Game, all: readonly Train[]) => boolean | void): void {
+function drive(near: [number, number], seconds: number, see: (game: Game, all: readonly Train[]) => unknown): void {
   const game = new Game({ seed: 7, plan: railtown(), near, mode: 'sated' });
   for (let k = 0; k < seconds * 30; k++) {
     game.hunger = 90;
     game.update(1 / 30, 0, 0);
-    if (see(game, game.trains.list.filter((t) => t.active))) return;
+    if (see(game, game.trains.list.filter((t) => t.active)) === true) return;
   }
 }
 

@@ -9,6 +9,7 @@
  * are rounded. Nothing depends on chance.
  *
  * `corrections.json` has what somebody who knows the place says about stops. It wins over the map, also over a newer one.
+ * It also says which large stations have a building of the map, see `stations` in parts.ts.
  */
 import { readFileSync, writeFileSync } from 'node:fs';
 import { away, dist, type XZ } from './graph.ts';
@@ -71,7 +72,7 @@ const read = <T>(file: string): T => JSON.parse(readFileSync(file, 'utf8')) as T
 const { local, line } = frame(read<{ origin: [number, number] }>(recipeFile).origin);
 const things = read<{ elements: Thing[] }>(tramFile).elements;
 
-const { stops: moved, open } = correctionsFile ? read<{ stops: Moved[]; open: { stop: string }[] }>(correctionsFile) : { stops: [], open: [] };
+const { stops: moved, open, buildings } = correctionsFile ? read<{ stops: Moved[]; open: { stop: string }[]; buildings: { station: string; wall: number; door: [number, number] }[] }>(correctionsFile) : { stops: [], open: [], buildings: [] };
 /** Stops without a shelter. */
 const bare = new Set(open.map((o) => o.stop));
 
@@ -244,6 +245,10 @@ sheets[0]!.tram = routes[0]!.tags?.['ref'] ?? '';
 sheets.forEach((s, k) => {
   delete s.rails;
   delete s.halts;
+  s.stations = s.stations?.map(([q, house, street, at, name]) => {
+    const own = buildings.find((b) => b.station === name);
+    return own ? [q, house, street, at, name, { wall: own.wall, door: own.door }] : [q, house, street, at, name];
+  });
   const own = s.lines.flatMap((_, q) => (laid.has(s.numbers?.lines[q] ?? q) ? [q] : []));
   const number = (q: number): number => s.numbers?.lines[q] ?? q;
   if (own.length > 0) {

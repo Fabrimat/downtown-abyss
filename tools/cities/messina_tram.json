@@ -14,5 +14,14 @@
       "why": "There is no roof over the stop in Piazza Cairoli any more, as somebody from Messina says.",
       "date": "2026-12-30"
     }
+  ],
+  "buildings": [
+    {
+      "station": "Messina Centrale",
+      "why": "The map has the real building. Its wall is so many metres from the middle of the tracks, and the way through it to the square begins at the door, in metres of the game.",
+      "date": "2026-12-30",
+      "wall": 56,
+      "door": [573.8, 780.1]
+    }
   ]
 }
