@@ -9,7 +9,7 @@
  */
 import { Rng, hash } from '../core/rng';
 import { Box, depth } from './boxes';
-import { DOOR, wayOut } from './outings';
+import { DOOR, wayIn, wayOut } from './outings';
 import type { People, Walker } from './people';
 import { atEnd, type Drive } from './plan/drives';
 import type { Line, Node } from './plan/net';
@@ -72,6 +72,8 @@ const FRIGHT = 13;
 /** How far the car may be from where it was expected, in metres and in radians, before the way is worked out again. */
 const EXACT = 0.01;
 const STRAIGHT = 0.002;
+/** Metres that somebody who goes into a shop keeps their middle away from whatever stands. */
+const CLEAR = 0.3;
 /** Ways that are remembered, and the seconds for which nobody looks again after something stood in every one of them. */
 const KNOWN = 600;
 const SHUT = 10;
@@ -473,7 +475,7 @@ export class Visits {
     }
     // In a space everybody gets out. At a pump only one of them does, and the others wait in the car.
     if (!need) {
-      if (v.yard.needs.length === 0) this.park(v);
+      this.park(v);
       v.aside = obj.riders;
       obj.riders = 0;
     }
@@ -481,17 +483,26 @@ export class Visits {
     this.world.stage.moved(obj);
   }
 
-  /** Whoever has driven to a small car park gets out where there is room, on the side of the wheel if possible, and has something to do nearby. */
+  /** Whoever has parked gets out where there is room, on the side of the wheel if possible, and goes into a shop or has something to do nearby. */
   private park(v: Visit): void {
-    const { box, wide, len, obj } = v.car;
+    const { box, wide } = v.car;
     for (const side of [1, -1]) {
       const by = side * (wide / 2 + DOOR);
-      const door = [box.x + box.fz * by, box.z - box.fx * by] as const;
-      v.driver = this.people?.stretch(obj, wayOut(v.yard, v.stand!, v.into, door, len), v.into, v.timer) ?? null;
+      v.driver = this.stepOut(v, [box.x + box.fz * by, box.z - box.fx * by]);
       if (!v.driver) continue;
       v.who = v.driver.n;
       return;
     }
+  }
+
+  /** Somebody gets out at this side of the car. Null when there is no room for them, or no way. */
+  private stepOut(v: Visit, door: readonly [number, number]): Walker | null {
+    const { len, obj } = v.car;
+    const { yard, into, stand, timer } = v;
+    if (!this.people) return null;
+    if (yard.needs.length === 0) return this.people.stretch(obj, wayOut(yard, stand!, into, door, len), into, timer);
+    const way = wayIn(yard, stand!, into, door, len, (x, z) => this.world.solids.hit(x, z, CLEAR) !== null);
+    return way && this.people.shop(obj, way.points, way.door, yard.needs, timer);
   }
 
   /** Everybody is back in the car, and somebody is at the wheel. */
@@ -503,10 +514,10 @@ export class Visits {
     this.world.stage.moved(obj);
   }
 
-  /** Is the driver still there and busy with the pump, or going to come back? */
+  /** Is the driver still there and busy with the pump, or going to come back? Also from inside a shop. */
   private waits(v: Visit): boolean {
     const w = v.driver!;
-    return w.active && w.n === v.who && (v.stand?.need ? w.mode === 'busy' : w.outing !== null);
+    return (w.active || w.indoors) && w.n === v.who &&(v.stand?.need ? w.mode === 'busy' : w.outing !== null);
   }
 
   /** Back to what it was doing. */
@@ -631,9 +642,7 @@ export class Visits {
   }
 
   private stand(n: Need): boolean {
-    const objs = this.world.chunkAt(n.x, n.z)?.objs;
-    if (objs) for (const o of objs) if (o && o.arch.key === n.key && Math.abs(o.x - n.x) < 0.5 && Math.abs(o.z - n.z) < 0.5) return true;
-    return false;
+    return this.world.stands(n);
   }
 
   private near(x: number, z: number, by: number, env: TrafficEnv): boolean {

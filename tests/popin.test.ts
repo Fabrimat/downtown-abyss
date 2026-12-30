@@ -173,6 +173,7 @@ describe.each(PLACES)('city %i at %s',(seed, _place, atX, atZ) => {
       };
       const doors: [number, number][] = [];
       const spaces: [number, number][] = [];
+      const shops: [number, number][] = [];
       let heli = false;
       let cars = 0;
       let people = 0;
@@ -194,7 +195,7 @@ describe.each(PLACES)('city %i at %s',(seed, _place, atX, atZ) => {
         added.clear();
         moved.clear();
         removed.length = ground.length = 0;
-        doors.length = spaces.length = 0;
+        doors.length = spaces.length = shops.length = 0;
         // The largest reach: whatever is pulled in must still go down through the opening.
         game.gulp();
         // Stakes land where they were seen flying to, see view.dart.
@@ -208,6 +209,11 @@ describe.each(PLACES)('city %i at %s',(seed, _place, atX, atZ) => {
           // Whoever parks or fills up gets out of the car, and in again.
           for (const v of game.traffic.visits.list) if (v.phase === 'stay') spaces.push([v.car.obj.x, v.car.obj.z]);
           for (const q of game.trams.list) if (q.v < 0.5) for (const { obj: o } of q.coaches) doors.push([o.x, o.z]);
+          // Those who have parked at a shop go in and come out behind its door.
+          for (const w of game.people.list) {
+            const d = w.outing?.shop?.door;
+            if (d) shops.push([d.x + d.dx * d.deep, d.z + d.dz * d.deep]);
+          }
         };
         if (typeof (game as { aboard?: number }).aboard === 'number') collect();
         const coupled = game.trams.list.flatMap((q) => q.coaches.map((k) => k.obj));
@@ -256,7 +262,7 @@ describe.each(PLACES)('city %i at %s',(seed, _place, atX, atZ) => {
           const along = h.way - Math.sign(h.way) * 1.2;
           return [h.x + h.ux * along, h.z + h.uz * along] as const;
         }));
-        const hatched = (x: number, z: number): boolean => doors.some((d) => Math.hypot(d[0] - x, d[1] - z) < 9) || spaces.some((d) => Math.hypot(d[0] - x, d[1] - z) < 2) || ways.some((d) => Math.hypot(d[0] - x, d[1] - z) < 1.5);
+        const hatched = (x: number, z: number): boolean => doors.some((d) => Math.hypot(d[0] - x, d[1] - z) < 9) || spaces.some((d) => Math.hypot(d[0] - x, d[1] - z) < 2) || shops.some((d) => Math.hypot(d[0] - x, d[1] - z) < 1) || ways.some((d) => Math.hypot(d[0] - x, d[1] - z) < 1.5);
         for (const o of added) {
           // So do a cart full of pretzels and a pile of presents. Only what flies: those that stand somewhere belong to a chunk.
           if (!o.chunk && Object.values(SPILL).includes(o.arch.key)) continue;

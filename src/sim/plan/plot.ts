@@ -6,7 +6,7 @@ import type { Item, Lot } from './fill';
 import { SURFACE, type Surface } from './ground';
 import { ROADS, type Block, type Line, type LineKind } from './net';
 import { along, away, inside, reversed, type Pts } from './shape';
-import { STANDS, type Need, type Stand } from './stands';
+import { STANDS, type Door, type Need, type Stand } from './stands';
 
 /** A convex piece of ground with a colour of its own. */
 export interface Pad {
@@ -37,6 +37,7 @@ export class Plot {
   private readonly drives: Drive[] = [];
   private readonly stands: Stand[] = [];
   private readonly needs: Need[] = [];
+  private readonly doors: Door[] = [];
   private readonly posts: Pts = [];
 
   constructor(
@@ -151,6 +152,12 @@ export class Plot {
     if (it) this.needs.push({ key: it.arch.key, x: it.x, z: it.z });
   }
 
+  /** A door for people: (a, b) is in front of it, (fa, fb) leads inside, and after `deep` metres nobody can be seen. */
+  door(a: number, b: number, fa: number, fb: number, deep: number): void {
+    const [x, z] = this.at(a, b);
+    this.doors.push({ x, z, dx: this.ux * fa - this.uz * fb, dz: this.uz * fa + this.ux * fb, deep });
+  }
+
   /** Something thin that stands there and that no list knows. */
   post(a: number, b: number): void {
     this.posts.push(...this.at(a, b));
@@ -167,7 +174,7 @@ export class Plot {
     const [x, z] = this.at(0, this.deep / 2);
     const ground = { x, z, ux: this.ux, uz: this.uz, hw: this.wide / 2, hd: this.deep / 2 };
     this.lot.boxes.push(ground);
-    if (this.stands.length > 0) this.lot.yards.push({ block: this.lot.block.id, stands: this.stands, drives: this.drives, needs: this.needs, posts: this.posts, ...ground });
+    if (this.stands.length > 0) this.lot.yards.push({ block: this.lot.block.id, stands: this.stands, drives: this.drives, needs: this.needs, doors: this.doors, posts: this.posts, ...ground });
   }
 }
 

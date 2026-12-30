@@ -16,6 +16,7 @@ import type { Area } from './plan/face';
 import type { Site } from './plan/site';
 import { Land } from './plan/land';
 import type { Node } from './plan/net';
+import type { Need } from './plan/stands';
 import { Plan } from './plan/plan';
 import { along } from './plan/shape';
 import { WALK } from './plan/streets';
@@ -275,6 +276,29 @@ export class World {
   dimmed(x: number, z: number): boolean {
     const { dark } = this;
     return dark.t > 0 && Math.hypot(x - dark.x, z - dark.z) < dark.r;
+  }
+
+  /** Does what a place cannot do without still stand there? */
+  stands(n: Need): boolean {
+    const objs = this.chunkAt(n.x, n.z)?.objs;
+    if (objs) for (const o of objs) if (o && o.arch.key === n.key && Math.abs(o.x - n.x) < 0.5 && Math.abs(o.z - n.z) < 0.5) return true;
+    return false;
+  }
+
+  /** Out of the picture for a while, like somebody who has gone into a shop. */
+  hide(o: Obj): void {
+    this.detach(o);
+    this.stage.removed(o);
+  }
+
+  show(o: Obj): void {
+    this.stage.added(o);
+  }
+
+  /** What was hidden will not come back. */
+  scrap(o: Obj): void {
+    o.state = State.Gone;
+    this.pool.push(o);
   }
 
   /** Does the traffic light for this arm still stand, with power on it? Out of sight they all stand. */
