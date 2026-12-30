@@ -31,7 +31,9 @@ const enough = (r: number): string => goalLength(Math.ceil(r * 10 - 1e-6) / 10);
 
 /** All offices that are known, the headquarters first. */
 export function postsOf(g: Game): Post[] {
+  if (g.department.closed) return [];
   return g.plan.postings.offices
+    .filter((q) => !q.branch || !g.department.without(q.branch))
     .map((office): Post => {
       const { branch } = office;
       const [x, z] = siteOf(office, 0, sizeOf(office).deep / 2);

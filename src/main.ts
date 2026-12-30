@@ -1001,6 +1001,7 @@ async function boot(): Promise<void> {
         if (plans.size > 3) plans.clear();
         plans.set(planOf(seed, festive), (plan = new Plan(seed, festive)));
       }
+      plan.postings.follow(x, z);
       // The map knows the offices of the Department from the beginning.
       return plan.prepare(x, z, PLANNED, end - clock(), clock) && plan.postings.work(end - clock(), clock);
     };
@@ -1756,6 +1757,7 @@ async function boot(): Promise<void> {
     }
     if (tools) dt = tools.run(dt, step);
     else step(dt);
+    game.plan.postings.follow(game.hole.x, game.hole.z, !!goal || game.department.attacking);
     // A slow machine draws few pictures, so it does more in each.
     if ((mode !== 'title' && mode !== 'over') || planAhead(clamp(real * 180, 2.5, 10))) game.world.prepare(game.hole.x, game.hole.z, 2.5, clock);
     ambience(dt);

@@ -3,6 +3,8 @@
  * from the first second of a run. Their places come with the plan of the region they are in. Most of these regions are
  * planned at the start anyway, and the others follow a little at a time.
  */
+import type { Macro } from './macro';
+import type { Zone } from './zones';
 import type { Face } from './face';
 import type { Posted } from './offices';
 
@@ -10,8 +12,10 @@ import type { Posted } from './offices';
 export interface Postable {
   /** The offices of a real city, which are always known. */
   settled(): readonly Posted[];
+  readonly macro: Macro;
+  readonly fence: object | null;
   /** The regions that have an office. */
-  posts(): [i: number, j: number][];
+  posts(a?: number, b?: number): [i: number, j: number][];
   /** The plan of a region if there is one already. */
   planned(i: number, j: number): Face | undefined;
   /** Works on the plan of a region until `end`. Null if it takes longer. */
@@ -19,15 +23,37 @@ export interface Postable {
 }
 
 export class Postings {
-  private readonly known: Posted[] = [];
+  private held = false;
+  private zone: Zone = [0, 0];
+  private known: Posted[] = [];
+  private previous: Posted[] | null = null;
   private left: [number, number][] | null = null;
 
   constructor(private readonly plan: Postable) {}
 
-  /** The offices that are known by now. What is found once stays known, however far away its region is. */
+  /** Keep a course or a battle fixed. At a border the challenger must gain 250 metres.
+   * Keep showing the complete old group until the replacement is ready. */
+  follow(x: number, z: number, held = false): void {
+    this.held = held;
+    if (this.plan.fence || held) return;
+    const { macro } = this.plan;
+    const next = macro.zone(x, z);
+    if (next[0] === this.zone[0] && next[1] === this.zone[1]) return;
+    const distance = (zone: Zone): number => {
+      const [a, b] = macro.anchor(...zone);
+      return Math.sqrt((x - a) ** 2 + (z - b) ** 2);
+    };
+    if (distance(next) + 250 >= distance(this.zone)) return;
+    this.zone = next;
+    if (this.known.length === 4) this.previous = this.known;
+    this.known = [];
+    this.left = null;
+  }
+
+  /** Only one group is ever on display. */
   get offices(): readonly Posted[] {
     this.look();
-    return this.known;
+    return this.previous ?? this.known;
   }
 
   /** Does this city have a Department at all? */
@@ -48,7 +74,7 @@ export class Postings {
   /** Takes note of all regions that are planned by now, and returns the others. */
   private look(): readonly [number, number][] {
     if (!this.left) {
-      this.left = this.plan.posts();
+      this.left = this.plan.posts(...this.zone);
       this.known.push(...this.plan.settled());
     }
     const { left } = this;
@@ -58,6 +84,7 @@ export class Postings {
       left.splice(k, 1);
       for (const b of f.net.blocks) if (b.office) this.known.push(b.office);
     }
+    if (!left.length && !this.held) this.previous = null;
     return left;
   }
 }
