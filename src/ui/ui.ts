@@ -675,7 +675,8 @@ export class Ui {
     const tug = lid.phase === 'tug';
     this.tug.classList.toggle('on', tug);
     this.heave.classList.toggle('on', tug);
-    this.diet.classList.toggle('aside', tug);
+    // The chain goes on counting while the drawn keys are in its place.
+    this.diet.classList.toggle('aside', tug || this.acting.low);
     if (!tug) return;
     this.strain.set(air.strain);
     this.cable.set(lid.t / (lid.big ? CABLE_BIG : CABLE));

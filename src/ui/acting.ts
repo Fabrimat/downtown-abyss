@@ -44,6 +44,11 @@ export class Acting {
     this.el.setAttribute('aria-hidden', 'true');
   }
 
+  /** Whether the lower edge is taken: by the keys, and by the mouse too, which takes turns with them. */
+  get low(): boolean {
+    return !this.el.hidden && this.by !== null && desk(this.by);
+  }
+
   /** Every frame. `held` tells which keys the player has down. */
   show(m: Moment | null, by: Hand, keys: Keys, held: (code: string) => boolean, room: { width: number; height: number; reach: number; left: boolean }): void {
     const { stick } = this;
