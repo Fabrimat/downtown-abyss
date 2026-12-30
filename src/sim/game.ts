@@ -1866,8 +1866,23 @@ export class Game {
       if (this.rules.hunger) this.hunger = Math.max(4, this.hunger - (l.big ? 26 : 18));
       this.chain.reset();
       this.organs.chainBroken();
-    } else if (how === 'miss') this.organs.wasted(l.x, l.z);
+    } else if (how === 'miss') {
+      this.organs.wasted(l.x, l.z);
+      if (!l.big) this.press(l);
+    }
     this.hooks.lidLanded(l, how);
+  }
+
+  /** What a lid comes down on, and would stick out of it, is pressed flat. Walls and people are not. */
+  private press(l: Lid): void {
+    const under: Obj[] = [];
+    const look = (o: Obj | null): void => {
+      if (!o || o.state !== State.Still || o.arch.solid || o.need > l.r || o.arch === ARCH.lid || o.arch.key === 'stake') return;
+      if (o.arch.cat !== 'people' && o.arch.cat !== 'animals' && Math.hypot(o.x - l.x, o.z - l.z) < l.r) under.push(o);
+    };
+    for (const c of this.world.chunks.values()) c.objs.forEach(look);
+    this.world.strays.forEach(look);
+    for (const o of under) this.crushed(o);
   }
 
   /** The survey crawler reports. */

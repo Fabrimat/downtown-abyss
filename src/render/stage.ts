@@ -17,6 +17,7 @@ import {
 } from 'three';
 import { clamp } from '../core/math';
 import { AFLOAT, ARCH, ARCHETYPES, BIRDS, FOOTED, type ArchKey, type Archetype } from '../sim/archetypes';
+import { loadBase } from '../sim/lid';
 import { CRUMB } from '../sim/game';
 import { ROOTED } from '../sim/plan/dam';
 import type { Weather } from '../sim/seasons';
@@ -77,6 +78,10 @@ export function floats(o: Obj): number {
   return upright ? o.lean : key === 'hedge' ? 0 : 1;
 }
 
+/** The land under what is being settled, for `loadBase`, without a new function each time. */
+let bedded: Terrain;
+const surfaceThere = (x: number, z: number): number => bedded.surface(x, z);
+
 function settle(o: Obj, land: Terrain): void {
   if (o.base) {
     // As high as the house it stands on, without a foundation of its own.
@@ -113,6 +118,9 @@ function settle(o: Obj, land: Terrain): void {
   land.slope(x, z);
   seat.gx = land.gx;
   seat.gz = land.gz;
+  bedded = land;
+  // A lid is wide enough for the land to bulge through its middle plane.
+  if (arch.key === 'lid') seat.y = loadBase(surfaceThere, x, z, 0, o.sx, -seat.gx, 1, -seat.gz);
   if (!wide || (!wet && land.gx === 0 && land.gz === 0)) return;
   // A foundation: level, close to the highest corner of the plot, and down to the lowest one.
   const cos = 1 - 2 * (o.qy * o.qy + o.qz * o.qz);
