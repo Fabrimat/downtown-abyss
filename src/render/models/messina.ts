@@ -56,31 +56,6 @@ export function figure(g: Geo, x: number, y: number, z: number, h: number, hex: 
   g.box(x, y, z, h * 0.26, h * 0.8, h * 0.2, hex, 0, 0, 0.75).ball(x, y + h * 0.9, z, h * 0.1, h * 0.11, h * 0.1, hex);
 }
 
-/** Strokes of the letters that are needed, on a field that is 2 wide and 4 high. */
-const LETTERS: Readonly<Record<string, readonly (readonly [number, number, number, number])[]>> = {
-  M: [[0, 0, 0, 4], [0, 4, 1, 2], [1, 2, 2, 4], [2, 4, 2, 0]],
-  V: [[0, 4, 1, 0], [1, 0, 2, 4]],
-  N: [[0, 0, 0, 4], [0, 4, 2, 0], [2, 0, 2, 4]],
-  I: [[1, 0, 1, 4]],
-  C: [[2, 4, 0, 4], [0, 4, 0, 0], [0, 0, 2, 0]],
-  P: [[0, 0, 0, 4], [0, 4, 2, 4], [2, 4, 2, 2], [2, 2, 0, 2]],
-  O: [[0, 0, 0, 4], [0, 4, 2, 4], [2, 4, 2, 0], [2, 0, 0, 0]],
-};
-
-/** A word on a wall that looks along z, with its middle at x = 0. */
-function inscription(g: Geo, word: string, y: number, z: number, h: number, hex: number): void {
-  const f = h / 4;
-  [...word].forEach((c, k) => {
-    const x = (k - (word.length - 1) / 2) * h * 0.86 - f;
-    for (const [x0, y0, x1, y1] of LETTERS[c] ?? []) {
-      const d = Math.hypot(x1 - x0, y1 - y0);
-      const [nx, ny] = [((y1 - y0) / d) * 0.28, (-(x1 - x0) / d) * 0.28];
-      const at = (px: number, py: number): number[] => [x + px * f, y + py * f, z];
-      g.quad(at(x0 + nx, y0 + ny), at(x1 + nx, y1 + ny), at(x1 - nx, y1 - ny), at(x0 - nx, y0 - ny), hex);
-    }
-  });
-}
-
 export const MESSINA: Record<Key, (g: Geo) => void> = {
   // A high gable between two low ones. Stripes below, three windows and a rose above.
   duomofront: (g) => {
@@ -292,57 +267,39 @@ export const MESSINA: Record<Key, (g: Geo) => void> = {
     // One long balcony, and a line under the next floor.
     g.box(0, 6.5, 4.9, 6.4, 0.9, 0.2, MARBLE).box(0, 10.4, 4.87, 11.6, 0.2, 0.1, PALE);
   },
-  // One long front of eleven blocks: high openings below, then rows of square windows. No gap to the next piece.
+  // One long front of eleven blocks: a floor with wide openings, and three plain rows of windows. No gap to the next piece.
   palazzata: (g) => {
     g.box(0, 0, 0, 12, 19, 9.8, WHITE, T).box(0, 0, 0, 11.94, 0.7, 9.9, SMOKE);
-    g.box(0, 5, 0, 11.94, 0.45, 10, MARBLE).box(0, 19, 0, 12, 0.5, 10, MARBLE).box(0, 19.5, 0, 11.6, 0.4, 9, 0xb9b0a0);
+    g.box(0, 4.6, 0, 11.94, 0.3, 10, MARBLE).box(0, 19, 0, 12, 0.5, 10, MARBLE).box(0, 19.5, 0, 11.6, 0.4, 9, 0xb9b0a0);
     for (const s of [-1, 1]) {
-      for (const x of [-4, 0, 4]) {
-        g.box(x, 0.7, s * 4.9, 2.4, 3.7, 0.14, DARK, 0, LAMP);
-        for (const y of [6.7, 10.2, 13.7]) g.box(x, y - 0.2, s * 4.9, 2.1, 2.5, 0.12, MARBLE).box(x, y, s * 4.94, 1.6, 2.1, 0.12, GLASS, 0, LAMP);
-        g.box(x, 17, s * 4.92, 1.5, 0.9, 0.12, GLASS, 0, LAMP);
+      for (const x of [-4.5, -1.5, 1.5, 4.5]) {
+        g.box(x, 0.7, s * 4.9, 1.8, 3.2, 0.14, DARK, 0, LAMP);
+        for (const y of [6.2, 10.4, 14.6]) g.box(x, y, s * 4.92, 1.2, 2.2, 0.12, GLASS, 0, LAMP);
       }
-      for (const z of [-2.4, 2.4]) for (const y of [6.7, 10.2, 13.7]) g.box(s * 5.99, y, z, 0.1, 2.1, 1.6, GLASS, 0, LAMP);
+      for (const z of [-2.4, 2.4]) for (const y of [6.2, 10.4, 14.6]) g.box(s * 5.99, y, z, 0.1, 2.2, 1.2, GLASS, 0, LAMP);
     }
   },
-  // Two high floors between pilasters, with marble tablets, under a flat roof.
+  // Two high floors with tall windows, a line between them, under a flat roof.
   zanca: (g) => {
-    g.box(0, 0, 0, 12, 16.6, 9.7, WHITE, T).box(0, 0, 0, 11.94, 1.4, 9.9, SMOKE).box(0, 8, 0, 12, 0.35, 9.86, WHITE, T);
-    g.box(0, 14.4, 0, 11.94, 0.3, 9.9, MARBLE).box(0, 16.6, 0, 12, 0.6, 10, WHITE, T).box(0, 17.2, 0, 11.4, 1, 9.2, WHITE, T, 0, 0.98);
+    g.box(0, 0, 0, 12, 16.6, 9.7, WHITE, T).box(0, 0, 0, 11.94, 1.2, 9.9, SMOKE).box(0, 8, 0, 11.94, 0.4, 9.9, MARBLE);
+    g.box(0, 16.6, 0, 12, 0.6, 10, MARBLE).box(0, 17.2, 0, 11.4, 1, 9.2, WHITE, T, 0, 0.98);
     for (const s of [-1, 1]) {
-      for (const x of [-5.6, -1.9, 1.9, 5.6]) g.box(x, 1.4, s * 4.86, 0.7, 13, 0.2, WHITE, T).box(x, 13.2, s * 4.9, 0.9, 1, 0.2, MARBLE);
-      for (const x of [-3.75, 3.75]) for (const y of [2.4, 9]) g.box(x, y, s * 4.88, 1.7, 4, 0.12, DARK, 0, LAMP).box(x, y + 4.1, s * 4.88, 2, 0.3, 0.2, MARBLE);
-      for (const y of [2.6, 9.2]) g.box(0, y, s * 4.88, 1.8, 3.8, 0.12, MARBLE);
-      for (const z of [-2.4, 2.4]) for (const y of [2.4, 9]) g.box(s * 5.99, y, z, 0.1, 4, 1.7, DARK, 0, LAMP);
+      for (const x of [-4, 0, 4]) for (const y of [2.6, 10]) g.box(x, y, s * 4.88, 1.5, 3.6, 0.12, DARK, 0, LAMP);
+      for (const z of [-2.4, 2.4]) for (const y of [2.6, 10]) g.box(s * 5.99, y, z, 0.1, 3.6, 1.5, DARK, 0, LAMP);
     }
   },
-  // Six pillars over both floors, the word above them, and a gable with figures.
+  // The middle of the same house: it stands out, is higher, and has a plain gable. Three doors below, windows above.
   zancafront: (g) => {
     const o = 0xe8c690;
-    g.box(0, 0, -1.2, 25, 17, 9.6, o).box(0, 0, 0.6, 26, 0.5, 11.2, SMOKE).box(0, 0.5, 0.4, 25.4, 0.5, 10.6, SMOKE);
-    g.box(0, 1, 3.62, 22, 7, 0.1, DARK).box(0, 9.4, 3.62, 22, 4.6, 0.1, DARK).box(0, 8, 4.1, 23, 1.4, 0.9, o);
-    for (let k = 0; k < 6; k++) {
-      const x = (k - 2.5) * 4.4;
-      g.box(x, 1, 4.8, 1.9, 2.2, 1.9, PALE).box(x, 3.2, 4.8, 1.4, 11, 1.4, o).box(x, 13.4, 4.8, 1.8, 1.2, 1.8, MARBLE);
-      if (k < 5) {
-        for (const y of [1.2, 9.6]) g.box(x + 2.2, y, 3.7, 1.7, y < 5 ? 5.6 : 3.8, 0.12, GLASS, 0, LAMP);
-        for (let j = -2; j <= 2; j++) g.box(x + 2.2 + j * 0.5, 9.4, 4.7, 0.16, 0.8, 0.16, PALE);
-        g.box(x + 2.2, 10.2, 4.7, 2.9, 0.14, 0.3, PALE);
-      }
-    }
-    g.box(0, 14.6, 0, 25.6, 2.6, 11.6, o).box(0, 17.2, 0, 26, 0.5, 12.3, MARBLE);
-    inscription(g, 'MVNICIPIO', 15.2, 5.86, 1.25, DARK);
-    prism(g, [[-12.6, 17.7], [12.6, 17.7], [0, 22.6]], -5.6, 5.2, o);
-    // Raised edges of the gable, and who sits in it and on top of it.
-    prism(g, [[-13, 17.7], [-11.4, 17.7], [0, 22.1], [0, 22.9]], -6, 6, MARBLE);
-    prism(g, [[13, 17.7], [0, 22.9], [0, 22.1], [11.4, 17.7]], -6, 6, MARBLE);
-    figure(g, 0, 17.8, 5.4, 3, MARBLE);
-    for (const s of [-1, 1]) {
-      g.ball(s * 3.4, 18.4, 5.4, 1.5, 0.6, 0.3, MARBLE).ball(s * 2.2, 19, 5.4, 0.4, 0.45, 0.3, MARBLE);
-      g.box(s * 12.2, 17.7, 4.8, 1.2, 1.8, 1.2, PALE).ball(s * 12.2, 19.9, 4.8, 0.55, 0.6, 0.55, MARBLE);
-    }
-    g.box(0, 22.7, 5, 1.2, 1.1, 1.2, PALE).ball(0, 24.2, 5, 0.6, 0.75, 0.6, MARBLE);
-    for (const [x, hex] of [[-4.4, 0x2f4f9a], [0, 0x3f8f5a], [4.4, 0xd9483b]] as const) g.box(x, 10.4, 6, 0.08, 2.8, 0.08, SMOKE).box(x + 0.5, 11.7, 6, 0.9, 1.4, 0.05, hex);
+    g.box(0, 0, 0, 25.4, 17.2, 11.2, o).box(0, 0, 0, 26, 1, 11.8, SMOKE).box(0, 8.4, 0, 25.6, 0.4, 11.6, MARBLE).box(0, 17.2, 0, 26, 0.5, 12.3, MARBLE);
+    prism(g, [[-12.6, 17.7], [12.6, 17.7], [0, 24.4]], -5.6, 5.4, o);
+    // Raised edges of the gable.
+    prism(g, [[-13, 17.7], [-11.6, 17.7], [0, 24.1], [0, 25]], -6, 6, MARBLE);
+    prism(g, [[13, 17.7], [0, 25], [0, 24.1], [11.6, 17.7]], -6, 6, MARBLE);
+    for (const x of [-6, 0, 6]) g.box(x, 1, 5.66, 2.6, 5, 0.14, DARK, 0, LAMP);
+    for (const x of [-10, -6, -2, 2, 6, 10]) g.box(x, 10.4, 5.66, 1.5, 3.8, 0.12, GLASS, 0, LAMP);
+    for (const x of [-10, 10]) g.box(x, 2.4, 5.66, 1.5, 3.4, 0.12, GLASS, 0, LAMP);
+    for (const s of [-1, 1]) for (const z of [-2.4, 2.4]) for (const y of [2.4, 10.4]) g.box(s * 12.76, y, z, 0.12, 3.6, 1.5, GLASS, 0, LAMP);
   },
   // The square tower at the corner of the piazza in front of the town hall.
   harbourtower: (g) => {
@@ -424,7 +381,7 @@ export const MESSINA: Record<Key, (g: Geo) => void> = {
   },
   montaltobody: (g) => {
     g.box(0, 0, 8.5, 10, 13, 19, PALE).roofz(0, 13, 8.5, 10.6, 4, 19, TILE).box(0, 0, -9, 19.6, 12, 18, PALE).box(0, 12, -9, 20, 0.5, 18.4, MARBLE).roof(0, 12.5, -9, 20, 4.4, 18.4, TILE, 0, PALE);
-    g.box(0, 0, 0, 10.2, 0.9, 36, SMOKE);
+    g.box(0, 0, 0, 10.2, 0.9, 36.2, SMOKE);
     for (const s of [-1, 1]) {
       for (const z of [3, 8.5, 14]) arch(g, s * 5, 6.4, z, 1.5, 3, GLASS, true, 0.2, LAMP);
       for (const z of [-13.5, -4.5]) arch(g, s * 9.8, 5, z, 1.7, 3.6, GLASS, true, 0.2, LAMP);
@@ -482,7 +439,7 @@ export const MESSINA: Record<Key, (g: Geo) => void> = {
     g.box(0, 0, 0, 12, 8.6, 9.6, WHITE, T).box(0, 0, 0, 11.95, 0.5, 9.8, SMOKE).box(0, 8.6, 0, 12, 0.4, 10, MARBLE);
     for (const s of [-1, 1]) {
       for (const x of [-4.5, -1.5, 1.5, 4.5]) g.box(x, 0.8, s * 4.8, 1.9, 4.7, 0.12, GLASS, 0, LAMP).box(x, 6.4, s * 4.8, 1.9, 1.2, 0.12, GLASS, 0, LAMP);
-      g.box(0, 5.7, s * 4.86, 12, 0.3, 0.28, MARBLE);
+      g.box(0, 5.7, s * 4.86, 11.9, 0.3, 0.28, MARBLE);
       for (const z of [-2.4, 2.4]) g.box(s * 5.98, 0.8, z, 0.08, 4.7, 1.9, GLASS, 0, LAMP);
     }
   },
