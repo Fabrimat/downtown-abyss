@@ -145,6 +145,15 @@ export interface Pane {
   z: number;
 }
 
+/**
+ * Long and low like a ship. When a tower opens, everything of it goes that is more than half way to the camera. Of a
+ * ship that would be its whole near end, far beside the hole, so it only gets the round opening.
+ */
+export const lies = ({ arch, sx, sy, sz }: Obj): boolean => {
+  const long = Math.max(arch.w * sx, arch.d * sz);
+  return long > 40 && long > arch.h * sy * 3;
+};
+
 export class Curtain {
   /** Everything that is open or on its way there or back. */
   readonly panes: Pane[] = [];

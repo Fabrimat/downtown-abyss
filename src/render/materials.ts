@@ -261,24 +261,25 @@ const CUT = /* glsl */ `
 float sieve2(vec2 p){ return fract(dot(mod(floor(p), 2.), vec2(.5, .75))); }
 float sieve(vec2 p){ return sieve2(p * .25) * .0625 + sieve2(p * .5) * .25 + sieve2(p) + .0078125; }
 float cutShare(){
-  float r = uHole.z, share = 0.;
+  // Below 0 for what is long and low, see curtain.ts.
+  float r = uHole.z, share = 0., open = abs(vOpen);
   if (uCutaway > .5 && vHigh > ${P.above}) {
     vec3 rel = vWPos - uEye;
     float t = dot(rel, uSight.xyz), clearance = uSight.w - r * ${P.low} - ${P.floor} - t;
-    if (vUpright > .5 && vOpen > 0. && t > 0. && clearance > 0.) {
+    if (vUpright > .5 && open > 0. && t > 0. && clearance > 0.) {
       // Narrow things such as trees are often the next bite, and only become a screen.
       float wide = vSee.z < ${P.narrow} ? smoothstep(${P.longFrom}, ${P.longTo}, vSee.y / r) : 1.;
       float core = r * ${P.core} + ${P.rim}, d = length(rel - uSight.xyz * t);
       // As large in the picture at any height as it is around the hole.
       vec2 w = mix(vec2(core, core + ${P.brink}), uPort, wide) * t / uSight.w;
-      share = vOpen * (1. - smoothstep(w.x, w.y, d)) * smoothstep(0., ${P.soft}, clearance) * mix(${P.screen}, 1., wide);
+      share = open * (1. - smoothstep(w.x, w.y, d)) * smoothstep(0., ${P.soft}, clearance) * mix(${P.screen}, 1., wide);
     }
-    vec2 room = mix(vec2(${P.clear}, ${P.whole}), vec2(${P.past}, ${P.beyond}), vUpright > .5 ? vOpen * step(${P.narrow}, vSee.z) : 0.);
+    vec2 room = mix(vec2(${P.clear}, ${P.whole}), vec2(${P.past}, ${P.beyond}), vUpright > .5 ? max(vOpen, 0.) * step(${P.narrow}, vSee.z) : 0.);
     share = max(share, max(vGone, 1. - smoothstep(room.x, room.y, length(rel) / uSight.w)));
   }
   // What an open house stands on is too low to be cut with the rest, and would lie around the hole like a lid.
   if (uCutaway > .5 && vUpright > .5 && vSee.z >= ${P.narrow} && vHigh > .02 && vHigh <= ${P.above})
-    share = max(vOpen, vGone) * (1. - smoothstep(uPort.x, uPort.y, length(vWPos.xz - uHole.xy)));
+    share = max(open, vGone) * (1. - smoothstep(uPort.x, uPort.y, length(vWPos.xz - uHole.xy)));
   // Posts in the water go with the rest of the foot, or their lower ends would hang over the hole alone.
   if (vUpright > .5 && r < vSee.y && (vHigh > .02 || vUpright > 2.5) && vHigh < r * 1.1 + 1.)
     share = max(share, (1. - smoothstep(.97, 1.03, length(vWPos.xz - uHole.xy) / r)) * (r > vSee.z ? .5 : 1.));

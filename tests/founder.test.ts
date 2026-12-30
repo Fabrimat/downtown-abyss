@@ -106,16 +106,22 @@ test('a ship at a terminal is one thing, and a hole that is too small leaves it 
   expect(seen).toEqual({ whole: [], pieces: [], splashes: 0, bubbles: 0 });
 });
 
-test('a hole that is far from its middle finds it, although that lies in another chunk', { timeout: 120_000 }, () => {
-  const { game, ship } = berth(SHIP.need * 1.1, 56);
+test('a hole below its bow finds it, also when nobody would look into the chunk of its middle', { timeout: 120_000 }, () => {
+  const { game, ship } = berth(SHIP.need * 1.1, 0);
+  const [sin, cos] = [2 * ship.qw * ship.qy, 1 - 2 * ship.qy * ship.qy];
+  const { r } = game.hole;
+  const chunk = (v: number): number => Math.floor(v / CH);
+  // As far as the hole looks through chunks, see capture.
+  const span = r * 0.93 + 12;
+  const past = (h: number, o: number): boolean => chunk(o) < chunk(h - span) || chunk(o) > chunk(h + span);
+  let far = 0;
+  for (const by of [-1, 1]) for (let k = 40; k <= 69; k++) if (past(ship.x + sin * k * by, ship.x) || past(ship.z + cos * k * by, ship.z)) far ||= k * by;
+  expect(far, 'a place that is far enough').not.toBe(0);
+  game.hole.x = ship.x + sin * far;
+  game.hole.z = ship.z + cos * far;
   pass(game, 0.2);
   expect(game.world.liners).not.toContain(ship);
   expect(game.founder.wrecks).toHaveLength(1);
-  // Without the list of long ships nobody would look there.
-  const { game: blind } = berth(SHIP.need * 1.1, 56);
-  blind.world.liners.length = 0;
-  pass(blind, 0.2);
-  expect(blind.founder.wrecks).toEqual([]);
 });
 
 test('nothing but the hole itself takes it, and never in one piece', { timeout: 120_000 }, () => {

@@ -54,7 +54,7 @@ import { Diggers } from './diggers';
 import { Drift } from './drift';
 import { Eyes, type Mood } from './eyes';
 import { carrier, CARRIER_ROTORS, craft, Geo } from './geometry';
-import { Curtain } from './curtain';
+import { Curtain, lies } from './curtain';
 import { applyLook, cityMaterial, DECAL, decalMaterial, depthStep, markMaterial, placePool, ringMaterial, shaftMaterial, shared, type LookColours, wallUniforms } from './materials';
 import { SKY } from './daylight';
 import { BAR, LAMP, LAMPS, barGeometry, lampLight } from './lamps';
@@ -1035,7 +1035,7 @@ export class View {
     shared.uPort.value.fromArray(this.port);
     const { panes } = this.curtain;
     shared.uPanes.value = panes.length;
-    panes.forEach((l, i) => shared.uPane.value[i]!.set(l.o.x - origin.x, l.o.z - origin.z, l.open, l.gone));
+    panes.forEach((l, i) => shared.uPane.value[i]!.set(l.o.x - origin.x, l.o.z - origin.z, lies(l.o) ? -l.open : l.open, l.gone));
     this.openings.sync(game.organs.gaps, this.stage.land, shared.uLift.value, origin.x, origin.z);
     shared.uTime.value = this.clock % 1000;
     applyWeather(game.weather, origin.x, origin.z);

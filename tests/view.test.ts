@@ -7,10 +7,13 @@
 import { Vector3 } from 'three';
 import { expect, test } from 'vitest';
 import { lerp, smoothstep } from '../src/core/math';
+import { lies } from '../src/render/curtain';
 import { buildModel } from '../src/render/geometry';
 import type { Veil } from '../src/render/veil';
+import { ARCH, type ArchKey } from '../src/sim/archetypes';
 import { Lens, PORT, porthole, ZOOM } from '../src/sim/lens';
 import { START_RADIUS } from '../src/sim/rules';
+import { Obj } from '../src/sim/world';
 import { measure, walks, type Cut, type Seen } from './sight';
 
 const LONG = process.env['LONG'] === '1';
@@ -62,8 +65,9 @@ const WIDE = rule((r, len, t, d, south, veil, _, far) => {
   return share * Math.min(1, (most - r) / (veil.behind * 0.1)) * lerp(0.7, 1, wide);
 });
 
-/** Follows `cutShare` in materials.ts line by line. */
-const OPEN = rule((r, len, t, d, _, veil, open, far, need) => {
+/** Follows `cutShare` in materials.ts line by line. `part` is below 0 for what is long and low. */
+const OPEN = rule((r, len, t, d, _, veil, part, far, need) => {
+  const open = Math.abs(part);
   const clearance = len - r * PORT.low - PORT.floor - t;
   const [clear, fade] = porthole(r, need);
   let share = 0;
@@ -73,7 +77,7 @@ const OPEN = rule((r, len, t, d, _, veil, open, far, need) => {
     const k = t / len;
     share = open * (1 - smoothstep(lerp(core, clear, wide) * k, lerp(core + PORT.brink, fade, wide) * k, d)) * smoothstep(0, PORT.soft, clearance) * lerp(PORT.screen, 1, wide);
   }
-  const more = veil.porthole >= PORT.narrow ? open : 0;
+  const more = veil.porthole >= PORT.narrow ? Math.max(part, 0) : 0;
   return Math.max(share, 1 - smoothstep(lerp(PORT.clear, PORT.past, more), lerp(PORT.whole, PORT.beyond, more), far / len));
 });
 const NOW: Cut = (s, at) => Math.max(s.high > PORT.above ? s.gone : FOOT(s, at), OPEN(s, at));
@@ -81,7 +85,7 @@ const NOW: Cut = (s, at) => Math.max(s.high > PORT.above ? s.gone : FOOT(s, at),
 const FOOT: Cut = ({ x, z, high, veil, open, gone }, { hole, need }) => {
   if (high <= 0.02 || veil.porthole < PORT.narrow) return 0;
   const [clear, fade] = porthole(hole.r, need);
-  return Math.max(open, gone) * (1 - smoothstep(clear, fade, Math.hypot(x - hole.x, z - hole.z)));
+  return Math.max(Math.abs(open), gone) * (1 - smoothstep(clear, fade, Math.hypot(x - hole.x, z - hole.z)));
 };
 
 const KEYS = ['hole', 'ring', 'lost', 'inside', 'within', 'sliced', 'walled', 'opened', 'haze', 'shown', 'idle', 'flips'] as const;
@@ -144,19 +148,39 @@ test('a small hole and the ground around it stay in sight', { timeout: 900_000 }
   }
 });
 
+const veils = new Map<ArchKey, Veil>();
+function veilOf(key: ArchKey): Veil {
+  let v = veils.get(key);
+  if (!v) veils.set(key, (v = buildModel(key).veil));
+  return v;
+}
+
 /** What is left out of a spot of a thing, seen from the usual place. x and z are metres from the hole. */
-function cutAt(key: 'tree' | 'house' | 'tower', r: number, x: number, y: number, z: number): number {
+function cutAt(key: 'tree' | 'house' | 'tower' | 'containership', r: number, x: number, y: number, z: number, zoom: number = ZOOM.usual): number {
   const lens = new Lens();
   const hole = { x: 0, z: 0, r, vx: 0, vz: 0 };
+  lens.wish = zoom;
   lens.cut(hole);
   lens.follow(hole, 0, 390 / 844);
-  return NOW({ x, y, z, high: y, veil: buildModel(key).veil, open: 1, gone: 0 }, { eye: new Vector3(lens.x, lens.y, lens.z), hole, lift: 0, need: 1 });
+  const o = new Obj();
+  o.arch = ARCH[key];
+  return NOW({ x, y, z, high: y, veil: veilOf(key), open: lies(o) ? -1 : 1, gone: 0 }, { eye: new Vector3(lens.x, lens.y, lens.z), hole, lift: 0, need: 1 });
 }
 
 test('a tree is a screen only where it covers the hole', () => {
   // Its crown is at 4 m, and hides the ground 2.3 m north of it.
   expect(cutAt('tree', START_RADIUS, 0, 4, 2.3)).toBeGreaterThan(0.6);
   for (const [x, z] of [[2.9, 0], [-2.9, 0], [2.9, 2.3], [0, -3], [0, 6.5]] as const) expect(cutAt('tree', START_RADIUS, x, 4, z), `${x}, ${z}`).toBe(0);
+});
+
+test('a ship opens above the hole, and keeps the end that is closer to the camera', () => {
+  for (const zoom of [ZOOM.min, ZOOM.usual, ZOOM.max]) {
+    for (const r of [5, 8, 11]) {
+      // The stacks on deck are 12 m high.
+      expect(cutAt('containership', r, 0, 12, 7, zoom)).toBeGreaterThan(0.9);
+      for (let z = r * 2 + 16; z < 60; z += 4) for (const y of [2, 12]) expect(cutAt('containership', r, 0, y, z, zoom), `${y} m high, ${z} m along, r ${r}`).toBe(0);
+    }
+  }
 });
 
 test('a porthole has no hard edge', () => {
