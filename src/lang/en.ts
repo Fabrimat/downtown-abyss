@@ -2463,7 +2463,6 @@ export const en = {
     zancawing: 'Town hall wing',
     zancaend: 'Corner of the town hall',
     zancaside: 'Side of the town hall',
-    squaresteps: 'Stairs to the town hall',
     squarewall: 'Wall of the square',
     wallfountain: 'Fountain by the wall',
     stonelion: 'Stone lion',

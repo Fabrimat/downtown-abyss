@@ -595,7 +595,6 @@ const PLACES = {
   zancawing: null,
   zancaend: null,
   zancaside: null,
-  squaresteps: null,
   squarewall: null,
   wallfountain: null,
   stonelion: null,

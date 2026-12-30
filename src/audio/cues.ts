@@ -309,7 +309,6 @@ export const OF: Readonly<Partial<Record<ArchKey, Matter>>> = {
   zancawing: 'stone',
   zancaend: 'stone',
   zancaside: 'stone',
-  squaresteps: 'stone',
   squarewall: 'stone',
   wallfountain: 'stone',
   stonelion: 'stone',

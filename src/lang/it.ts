@@ -2423,7 +2423,6 @@ export const it: Words = {
     zancawing: 'Ala del municipio',
     zancaend: 'Angolo del municipio',
     zancaside: 'Lato del municipio',
-    squaresteps: 'Scalinata del municipio',
     squarewall: 'Muro della piazza',
     wallfountain: 'Fontana sotto il muro',
     stonelion: 'Leone di pietra',

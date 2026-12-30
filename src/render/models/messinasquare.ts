@@ -2,10 +2,9 @@
 import type { Geo } from '../geometry';
 import { DARK, LAMP, LIGHT } from './parts';
 
-const STEP = 0xb5afa6;
-const EDGE = 0xcfc9bf;
 const WALL = 0xc4bcae;
 const POST = 0x9d968b;
+const PAVING = 0xd6cdbb;
 const COPING = 0xe6dfd2;
 const MARBLE = 0xfbf7ee;
 const WATER = 0x7fc4d6;
@@ -46,20 +45,15 @@ function fronds(g: Geo, y: number, n: number, reach: number, rise: number, fall:
 }
 
 export const MESSINASQUARE = {
-  // Twelve low steps. Its back is level with the street above. No gap to the next piece.
-  squaresteps(g: Geo) {
-    for (let k = 0; k < 12; k++) {
-      const deep = 4.6 - k * 0.38;
-      g.box(0, k * 0.15, -2.3 + deep / 2, 8, 0.15, deep, k % 2 ? STEP : EDGE);
-    }
-  },
-  // It holds up the street above: round posts with two rails on it. No gap to the next piece.
+  // It holds up the street above, with round posts and two rails along its edge. It stands on the middle of a slope, 0.9 m below
+  // the street and 0.9 m above the square, so its foot reaches below the ground. No gap to the next piece.
   squarewall(g: Geo) {
-    g.box(0, 0, 0, 6, 1.6, 0.5, WALL).box(0, 1.6, 0, 6, 0.2, 0.68, COPING).box(0, 0, 0, 5.92, 0.25, 0.6, POST);
+    g.box(0, -1.15, -0.1, 6, 1.95, 6.8, WALL).box(0, 0.7, 3.2, 6, 0.24, 0.6, COPING).box(0, 0.8, -0.32, 6, 0.1, 6.36, PAVING);
+    g.box(0, -1.15, 0.05, 5.92, 0.5, 6.7, POST);
     // Where the rain runs down.
-    g.box(-1.9, 0.7, 0, 0.5, 0.9, 0.55, 0xb0a798).box(1.2, 0.95, 0, 0.8, 0.65, 0.55, 0xd2cabb);
-    for (const x of [-2, 0, 2]) g.cyl(x, 1.8, 0, 0.22, 0.22, 0.7, 8, POST).cyl(x, 2.5, 0, 0.22, 0.1, 0.18, 8, POST);
-    for (const y of [2.06, 2.36]) g.roll(0, y, 0, 0.05, 6, 5, IRON, 0, true);
+    g.box(-1.9, -0.25, 3.05, 0.5, 0.95, 0.55, 0xb0a798).box(1.2, 0.05, 3.05, 0.8, 0.65, 0.55, 0xd2cabb);
+    for (const x of [-2, 0, 2]) g.cyl(x, 0.94, 3.2, 0.22, 0.22, 0.66, 8, POST).cyl(x, 1.6, 3.2, 0.22, 0.1, 0.18, 8, POST);
+    for (const y of [1.18, 1.46]) g.roll(0, y, 3.2, 0.05, 6, 5, IRON, 0, true);
   },
   // Half round, against the wall: rough stones, a thick edge, one jet, and reeds at both ends.
   wallfountain(g: Geo) {
