@@ -2,6 +2,7 @@
 import { ARCH, type ArchKey } from '../archetypes';
 import { paint, parked } from '../fleet';
 import { Act } from '../folk';
+import { ranks } from './crowds';
 import type { Item, Lot } from './fill';
 import { SURFACE } from './ground';
 import { BALL, CLOCK, DISH, GNOME, GNOMES, HOUSE, PAN, SECOND, SIZES, STONE_ROW, TINY, type Odd } from './oddities';
@@ -44,13 +45,14 @@ function parking(p: Plot, way: number, spaces: number): void {
   p.pad(end, FIRST, near, ROW + BAY / 2, SURFACE.asphalt, ASPHALT);
   p.drive(0, way, [0, 0, 0, LANE, end + 1, LANE, 3.4, LANE]);
   for (let k = 0; k <= spaces; k++) p.pad(end + k * SPACE - 0.06, end + k * SPACE + 0.06, near + 0.3, ROW + BAY / 2 - 0.3, SURFACE.asphalt, LINE, 2);
+  const rank = ranks(rng, spaces);
   for (let k = 0; k < spaces; k++) {
     const a = end + (k + 0.5) * SPACE;
     const [drawn, colour] = parked(rng, 'visit');
     // Anything larger would stand in the way of whoever turns into the next space.
     const [key, tint] = ARCH[drawn].w > 1.9 || ARCH[drawn].d > 4.6 ? (['sedan', paint(rng, 'sedan')] as const) : ([drawn, colour] as const);
-    const there = rng.chance(0.5) && p.put(key, a, ROW, 0, rng.chance(0.7) ? 1 : -1, tint, 1, 0.02);
-    p.stand('space', a, ROW, 0, 1, BAY, 2, !!there);
+    const there = p.car('leisure', rank[k]!, key, a, ROW, rng.chance(0.7) ? 1 : -1, tint);
+    p.stand('space', a, ROW, 0, 1, BAY, 2, there);
   }
 }
 
