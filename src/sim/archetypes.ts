@@ -650,6 +650,16 @@ const rows = {
   openhall: ['buildings', 19.8, 8.8, 15.8, { need: 9, worth: 1.2 }],
   fishgate: ['buildings', 10.2, 14.0, 3.2, { need: 4.6, solid: true, worth: 1.8 }],
   bridgelantern: ['street', 1.8, 6.2, 1.6, { need: 0.9, solid: true, worth: 1.8 }],
+  // Zona Falcata, Messina
+  drydock: ['buildings', 14, 3.47, 26, S],
+  slipway: ['buildings', 8, 2.45, 20.1, S],
+  shiphall: ['buildings', 16, 13.7, 24, S],
+  steelplates: ['buildings', 6, 1.44, 3, S],
+  hullsection: ['buildings', 11.4, 7, 4, S],
+  basewall: ['buildings', 8, 2.82, 0.68, S],
+  basegate: ['buildings', 8, 3.02, 0.8, S],
+  basewing: ['buildings', 22, 5.9, 9, S],
+  bastion: ['buildings', 14, 7.12, 5, S],
 } satisfies Record<string, Row>;
 
 export type ArchKey = keyof typeof rows;
