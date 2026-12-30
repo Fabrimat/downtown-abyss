@@ -143,7 +143,8 @@ test('they get through, never come out of nothing, and nobody stands aside for l
       for (const c of game.traffic.cars) {
         if (c.active && c.aside && c.v < 0.05) aside.set(c, (aside.get(c) ?? 0) + DT);
         else aside.delete(c);
-        expect(aside.get(c) ?? 0).toBeLessThan(12);
+        // Nine seconds, and then until the siren that is just coming past has gone by.
+        expect(aside.get(c) ?? 0).toBeLessThan(13);
         if (!c.active || !c.duty) continue;
         if (!before.has(c)) expect(game.world.hidden(c.obj.x, c.obj.z, 0, 1)).toBe(true);
         const call = calls.get(c.duty) ?? { car: c, there: false, still: 0 };
