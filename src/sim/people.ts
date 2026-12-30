@@ -1856,8 +1856,8 @@ export class People {
       const ez = deck ? o.z - deck.z : 0;
       const ax = deck ? Math.abs(ex * deck.ux + ez * deck.uz) : 0;
       const az = deck ? Math.abs(-ex * deck.uz + ez * deck.ux) : 0;
-      // Whoever is up already may step over to a door. Nobody climbs up from the tracks.
-      const up = deck !== null && deck.standing && w.mode !== 'flee' && ax < 15.2 && az < (w.base > 0 ? 2.8 : 1.9);
+      // Whoever is up already may step over to a door. Nobody climbs up from the tracks. What is left of a platform still carries them.
+      const up = deck !== null && (deck.standing || (w.base > 0 && this.world.ledge(o.x, o.z))) && w.mode !== 'flee' && ax < 15.2 && az < (w.base > 0 ? 2.8 : 1.9);
       w.base = clamp(up ? DECK : 0, w.base - 4 * dt, w.base + 4 * dt);
       if (!up && w.base === 0 && !w.halt && (ax > 16 || az > 3)) w.deck = null;
     }

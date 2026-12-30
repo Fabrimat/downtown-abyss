@@ -128,6 +128,7 @@ export class Bodies {
     b ??= this.hurry();
     if (!b) return null;
     this.world.detach(o);
+    o.stands = false;
     o.state = State.Loose;
     const a = o.arch;
     b.obj = o;

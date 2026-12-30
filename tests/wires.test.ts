@@ -3,6 +3,7 @@ import { describe, expect, test } from 'vitest';
 import { ARCH } from '../src/sim/archetypes';
 import { Game } from '../src/sim/game';
 import type { Item } from '../src/sim/plan/fill';
+import { scoreFor } from '../src/sim/rules';
 import { junction } from '../src/sim/plan/streets';
 import { railed, tramArms } from '../src/sim/plan/tracks';
 import { HELD, WIRE } from '../src/sim/wires';
@@ -195,6 +196,106 @@ describe.each(SEEDS)('tram wires in city %i', (seed) => {
     again.miss([...world.missing()]);
     again.stream(street[0], street[1], 110, Infinity);
     expect(look({ world: again } as Game)).toEqual(before);
+  });
+
+  test('tear above a hole, and the ends hang from the masts, get shorter and come down with them', () => {
+    const far = ({ it }: Piece): number => Math.hypot(it.x - street[0], it.z - street[1]);
+    const { it } = pieces(start(seed, ...street)).filter((k) => k.it.sz > 1.5).sort((a, b) => far(a) - far(b))[0]!;
+    const [sin, cos] = [Math.sin(it.yaw), Math.cos(it.yaw)];
+    const r = it.sz;
+    const game = start(seed, it.x, it.z, r);
+    const { world, hole } = game;
+    const look = (): void => {
+      hole.vx = hole.vz = 0;
+      hole.r = r;
+      (game as unknown as { capture(): void }).capture();
+      game.bodies.step(DT, hole, 1);
+      world.wires.update(DT);
+    };
+    // Nothing else is there to be eaten.
+    for (const c of world.chunks.values()) for (const o of [...c.objs]) if (o && o.arch !== ARCH.trammast && o.arch !== ARCH.tramwire) world.destroy(o);
+    // What each wire is worth, and what was paid for it.
+    const paid = new Map<unknown, { times: number; worth: number; points: number }>();
+    game.hooks = {
+      ...game.hooks,
+      swallowed: (o, p, mult) => {
+        if (!o.whole) return;
+        expect(paid.has(o.whole)).toBe(false);
+        paid.set(o.whole, { times: 1, worth: Math.round(scoreFor(o.need, o.arch.worth, mult)), points: p });
+      },
+      morsel: (o, p) => {
+        const bill = paid.get(o.whole)!;
+        bill.times++;
+        bill.points += p;
+      },
+    };
+    look();
+    const ends = (): Obj[] => world.strays.filter((o) => o.stands && Math.hypot(o.x - it.x, o.z - it.z) < 30 && Math.abs((o.x - it.x) * cos - (o.z - it.z) * sin) < 0.1);
+    expect(ends().map((o) => o.arch.key)).toEqual(['tramwire', 'tramwire']);
+    expect(world.wires.live(it)).toBe(false);
+    const { whole } = ends()[0]!;
+    for (let t = 0; t < 4; t += DT) look();
+    expect(whole!.bitten).toBe(true);
+    expect(world.wires.busy).toBe(0);
+    expect(ends().map((o) => o.arch.key)).toEqual(['wirehang', 'wirehang']);
+    // Each one hangs from its mast, and reaches no further than to the hole.
+    const half = (o: Obj): number => (o.sz * o.arch.d) / 2;
+    const heading = (o: Obj): readonly [number, number] => [2 * o.qw * o.qy, 1 - 2 * o.qy * o.qy];
+    const held = (o: Obj): number => {
+      const [s, c] = heading(o);
+      const [x, z] = [o.x - s * half(o), o.z - c * half(o)];
+      return Math.min(Math.hypot(x - it.hung![0], z - it.hung![1]), Math.hypot(x - it.hung![2], z - it.hung![3]));
+    };
+    for (const o of ends()) {
+      expect(held(o)).toBeLessThan(0.1);
+      const [s, c] = heading(o);
+      expect(Math.hypot(o.x + s * half(o) - it.x, o.z + c * half(o) - it.z)).toBeGreaterThan(r * 0.9);
+    }
+    // The hole goes along the wire, and the end in front of it gets shorter.
+    const long = Math.max(...ends().map(half));
+    [hole.x, hole.z] = [it.x + sin * 1.5, it.z + cos * 1.5];
+    look();
+    expect(ends().length).toBe(2);
+    expect(Math.min(...ends().map(half))).toBeLessThan(long - 0.5);
+    for (const o of ends()) expect(held(o)).toBeLessThan(0.1);
+    // Without its mast it lies there.
+    [hole.x, hole.z] = [it.x + 500, it.z];
+    world.destroy([...world.chunks.values()].flatMap((c) => c.objs).find((o) => o?.arch === ARCH.trammast && Math.hypot(o.x - it.hung![0], o.z - it.hung![1]) < HELD)!);
+    for (let t = 0; t < 2; t += DT) world.wires.update(DT);
+    expect(ends().map((o) => o.arch.key).sort()).toEqual(['wireflat', 'wirehang']);
+    // All of it together is worth one wire. The other wires that go down on the way count for themselves.
+    for (const o of ends()) {
+      for (let t = 0; t < 4; t += DT) {
+        [hole.x, hole.z] = [o.x, o.z];
+        look();
+      }
+    }
+    expect(ends().filter((o) => o.whole === whole)).toEqual([]);
+    const bill = paid.get(whole)!;
+    expect(bill.times).toBe(3);
+    expect(bill.points).toBeGreaterThan(0);
+    expect(bill.points).toBe(bill.worth);
+    // It does not come back, and there is no power in it.
+    expect(world.wires.live(it)).toBe(false);
+    expect(pieces(game).some((k) => Math.hypot(k.it.x - it.x, k.it.z - it.z) < 0.01)).toBe(false);
+  }, 60_000);
+
+  test('in a curve come down on both sides when one piece of it is gone', () => {
+    if (!knot) return;
+    const game = start(seed, ...knot);
+    const list = pieces(game);
+    const pairs = list.flatMap((a) => list.filter((b) => a.o !== b.o && a.it.hung!.every((v, k) => v === b.it.hung![k])).map((b) => [a, b] as const));
+    let looked = 0;
+    for (const [a, b] of pairs) {
+      if (a.o.arch !== ARCH.tramwire || b.o.arch !== ARCH.tramwire || !a.o.chunk || !b.o.chunk) continue;
+      looked++;
+      const { chunk, index } = b.o;
+      game.world.destroy(a.o);
+      wait(game, 1.5);
+      expect(chunk.objs[index]!.arch).toBe(ARCH.wirehang);
+      expect(game.world.wires.live(b.it)).toBe(false);
+    }
+    expect(looked).toBeGreaterThan(0);
   });
 
   test('can be eaten from the ground, and a hole that takes the mast leaves none in the air', () => {
