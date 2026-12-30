@@ -1170,6 +1170,7 @@ export const it: Words = {
     go: 'Vai',
     clear: 'Annulla rotta',
     hint: 'Tocca un punto per tracciare la rotta',
+    beyond: 'I lavori non sono ancora arrivati fin qui',
     fits: '*Ci stanno:* {what}',
     big: '*Troppo grandi:* {what}',
     easy: 'Si mangia benissimo',

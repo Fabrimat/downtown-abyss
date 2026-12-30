@@ -7,6 +7,7 @@ import { Game } from '../src/sim/game';
 import { faults } from '../src/sim/plan/check';
 import { Cutter } from '../src/sim/plan/chunk';
 import type { Item } from '../src/sim/plan/fill';
+import { Painter, paintFence } from '../src/sim/plan/ground';
 import type { Block, Line } from '../src/sim/plan/net';
 import { laneFor } from '../src/sim/plan/profile';
 import { inside } from '../src/sim/plan/shape';
@@ -265,6 +266,42 @@ describe('the sheets of a large city', () => {
     for (const [i, j] of [[0, -13], [-5, -15], [4, 14], [7, -23], [6, 14], [-2, -15]] as const) {
       expect(show(new Game({ seed: SEED, plan: city() }).world.cutter, i, j), `chunk ${i}, ${j}`).toBe(show(cutter, i, j));
     }
+  });
+
+  it('are filled a little at a time, and end up the same', () => {
+    const show = (c: Cutter, i: number, j: number): string => JSON.stringify(c.cut(i, j).items.map((q) => [q.arch.key, q.x, q.z, q.yaw, q.tint]));
+    // The hill with the most houses, the harbour, and the square of the Duomo.
+    for (const [i, j] of [[-10, -18], [19, 3], [0, 0]] as const) {
+      const { cutter } = new Game({ seed: SEED, plan: city() }).world;
+      let pieces = 0;
+      while (cutter.advance(i, j)) {
+        // Somebody needs one of them at once.
+        if (++pieces === 15) for (const f of cutter.plan.around(i * CH, j * CH, i * CH, j * CH)) for (const b of f.net.blocks.slice(0, 2)) cutter.fill(b, cutter.plan.areaOf(b));
+        if (pieces > 100_000) throw new Error('it goes on and on');
+      }
+      expect(pieces).toBeGreaterThanOrEqual(15);
+      expect(cutter.advance(i, j)).toBe(false);
+      expect(show(cutter, i, j), `chunk ${i}, ${j}`).toBe(show(new Game({ seed: SEED, plan: city() }).world.cutter, i, j));
+    }
+  });
+
+  it('has every post of the border in the chunk where it stands', () => {
+    const fence = city().fence!;
+    const { posts, land } = fence;
+    const keys = new Set(posts.map((q) => `${Math.floor(q.x / CH)},${Math.floor(q.z / CH)}`));
+    expect([...keys].reduce((n, k) => n + fence.postsIn(...(k.split(',').map(Number) as [number, number])).length, 0)).toBe(posts.length);
+    expect(fence.postsIn(10_000, 10_000)).toEqual([]);
+    // And the whole line on land is painted, however long it is.
+    let painted = 0;
+    const [p] = land as [number[]];
+    for (const c of new Set(p.flatMap((x, k) => (k % 2 === 0 ? [`${Math.floor(x / CH)},${Math.floor(p[k + 1]! / CH)}`] : [])))) {
+      const [i, j] = c.split(',').map(Number) as [number, number];
+      const g = new Painter(i * CH, j * CH, CH);
+      paintFence(g, land);
+      expect(g.polys.length, `chunk ${c}`).toBeGreaterThan(0);
+      painted++;
+    }
+    expect(painted).toBeGreaterThan(50);
   });
 
   it('may go and come back while one plays', () => {

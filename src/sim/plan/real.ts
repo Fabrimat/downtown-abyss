@@ -7,6 +7,7 @@
 import { atan2, cos, hypot, sin } from '../../core/exact';
 import { clamp } from '../../core/math';
 import { AFLOAT, ARCH, type ArchKey } from '../archetypes';
+import { CH } from '../terrain';
 import type { Area, Border, Face } from './face';
 import type { Berth, Route } from './ferries';
 import type { Item } from './fill';
@@ -380,6 +381,7 @@ export class Fence {
   readonly middle: readonly [number, number];
   /** The line with its first corner at the end once more. */
   private readonly closed: Pts;
+  private byChunk: Map<string, Item[]> | null = null;
   /** Where it held something the last time. */
   private lastX = Infinity;
   private lastZ = Infinity;
@@ -406,6 +408,20 @@ export class Fence {
     const mean = (k: number): number => pts.reduce((s, v, i) => (i % 2 === k ? s + v : s), 0) / n;
     this.middle = [mean(0), mean(1)];
     this.closed = [...pts, pts[0]!, pts[1]!];
+  }
+
+  /** The posts that stand in a chunk. */
+  postsIn(cx: number, cz: number): readonly Item[] {
+    if (!this.byChunk) {
+      this.byChunk = new Map();
+      for (const it of this.posts) {
+        const key = `${Math.floor(it.x / CH)},${Math.floor(it.z / CH)}`;
+        const list = this.byChunk.get(key);
+        if (list) list.push(it);
+        else this.byChunk.set(key, [it]);
+      }
+    }
+    return this.byChunk.get(`${cx},${cz}`) ?? [];
   }
 
   /** Is this place inside, and at least `by` metres from the line? */

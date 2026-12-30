@@ -1600,6 +1600,7 @@ async function boot(): Promise<void> {
     click: () => sound.play('click'),
     known: (a) => save.feats.areas.includes(a),
     key: (code) => onMap(code, save.settings.keys),
+    around: () => (visiting ? maps.around(visiting) : Promise.resolve(null)),
   });
   void readKeyboard();
 

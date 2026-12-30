@@ -1208,6 +1208,7 @@ export const en = {
     go: 'Go',
     clear: 'Clear course',
     hint: 'Tap anywhere to set a course',
+    beyond: 'The works have not reached this part yet',
     fits: '*Fits:* {what}',
     big: '*Too big:* {what}',
     easy: 'Easy eating',

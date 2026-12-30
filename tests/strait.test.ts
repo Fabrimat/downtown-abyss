@@ -241,6 +241,29 @@ describe('a ferry', () => {
     }
   });
 
+  it.each([1, 3, 8, 10, 12])('they come ashore too when others stand about far behind the quay, seed %i', { timeout: 60_000 }, (seed) => {
+    const { id, from: b, to, pts } = routes[0]!;
+    const clock = new Ferries(seed);
+    const lies = (at: number): boolean => clock.call({ id, from: b.id, to: to.id, pts }, at, 0)!.berth === b.id;
+    let t = 200;
+    // By day, when most of them are out.
+    do {
+      while (lies(t)) t++;
+      while (!lies(t)) t++;
+    } while (t % 180 > 60 || t % 180 < 5);
+    const game = new Game({ seed, plan: new RealPlan(map, seed, false, all), x: b.x - b.dx * 7 + b.dz * 17, z: b.z - b.dz * 7 - b.dx * 17, mass: massFor(3), mode: 'sated', hooks: NO_HOOKS });
+    game.time = t - 5;
+    game.lens.follow(game.hole, 0, 1.5);
+    game.range = game.lens.range;
+    game.prepare();
+    const came = new Set<Mover>();
+    run(game, 14, () => {
+      for (const m of game.ferries.boarding.movers) if (m.exit) came.add(m);
+    });
+    expect([...came].filter((m) => !m.walks).length, 'cars').toBeGreaterThan(1);
+    expect([...came].filter((m) => m.walks).length, 'people').toBeGreaterThan(1);
+  });
+
   it('stays out at sea for a while, without letting down its ramp, and comes back', () => {
     const r = routes[0]!;
     const game = open(r, 40);

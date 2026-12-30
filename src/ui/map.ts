@@ -15,6 +15,7 @@ import { FINDS, RUMOUR, isFind } from '../sim/plan/finds';
 import type { Pts } from '../sim/plan/shape';
 import type { Weather } from '../sim/seasons';
 import { CH } from '../sim/terrain';
+import { DIM, Greyscale, PALE, Rim, type Around } from './around';
 import { el, icon, marked, onPress } from './dom';
 import { DISTRICT_PATH, ICON, MAP_PATH, UNKNOWN_PATH, svg } from './icons';
 import { lettering } from './lettering';
@@ -36,6 +37,8 @@ export interface MapHost {
   known(area: Area): boolean;
   /** What a key does by the settings, and the key of the map that means the same. */
   key(code: string): { act: Act | null; code: string };
+  /** What lies around the real city that is played in. Null without a connection. */
+  around(): Promise<Around | null>;
 }
 
 
@@ -61,6 +64,8 @@ interface Inks {
 const LIGHT: Inks = { ink: SOOT, paper: '#e2f1df', chalk: WHITE, road: WHITE, state: '#2f6fb0', fast: '#1f7a45', cycle: '#b0432f', stop: WHITE, bus: 0, field: 'rgb(38 26 63 / 0.22)', height: 'rgb(110 72 40 / 0.6)', dug: 'rgb(38 26 63 / 0.6)' };
 /** The dark theme, with the colours of tokens.css. */
 const DARK: Inks = { ink: '#efe4cd', paper: '#20323a', chalk: '#1b1330', road: '#b8b0c9', state: '#2c4a86', fast: '#5fbf86', cycle: '#ff9a84', stop: '#efe4cd', bus: 0.55, field: 'rgb(239 228 205 / 0.16)', height: 'rgb(222 178 138 / 0.4)', dug: 'rgb(239 228 205 / 0.45)' };
+/** Metres over which the map of the city goes over into the simple shapes around it. */
+const BLEND = 12;
 /** What every area is dyed with in the dark theme, and how much. */
 const DYE = '#191430';
 const DYED = 0.64;
@@ -161,6 +166,9 @@ const TAP_SLOP = 10;
 const TAP_TIME = 450;
 /** Milliseconds per frame for the survey, and again for painting tiles. The run stands still meanwhile. */
 const BUDGET = 12;
+/** How far the view gives way beyond its limit, and in how many milliseconds it comes back. */
+const GIVE = 0.5;
+const BACK = 90;
 /** Ferries are asked for in squares of so many metres. */
 const SEA = 800;
 
@@ -268,6 +276,11 @@ export class CityMap {
   private surveyed = false;
   private retry = 0;
   private parcels = 0;
+  /** Only for a real city: where it ends, and what is around it, if that has arrived. */
+  private rim: Rim | null = null;
+  private around: Greyscale | null = null;
+  /** Two sheets for painting it, one with the greys and one with the paper that covers them. */
+  private readonly layers = [el('canvas'), el('canvas')] as const;
   private readonly ways = new Map<string, readonly Route[]>();
   private readonly tiles = new Map<string, Tile>();
   private readonly spare: HTMLCanvasElement[] = [];
@@ -371,6 +384,16 @@ export class CityMap {
     this.game = game;
     this.survey = new Survey(game.seed, game.plan.christmas, game.plan.again());
     this.surveyed = false;
+    this.rim = game.plan.fence ? new Rim(game.plan.fence.pts) : null;
+    this.around = null;
+    if (this.rim) {
+      void this.host.around().then((a) => {
+        if (!a || this.game !== game || !this.on) return;
+        this.around = new Greyscale(a);
+        this.discard();
+        this.dirty = true;
+      });
+    }
     this.goal = goal;
     const dark = document.documentElement.classList.contains('dark');
     this.inks = dark ? DARK : LIGHT;
@@ -402,6 +425,7 @@ export class CityMap {
     this.fingers.clear();
     this.game = null;
     this.survey = null;
+    this.rim = this.around = null;
     this.plates = new WeakMap();
     this.ways.clear();
     this.discard();
@@ -411,7 +435,7 @@ export class CityMap {
   /** Throws away what was painted. Hands the memory back right away instead of waiting for the garbage collector. */
   private discard(): void {
     for (const t of this.tiles.values()) t.canvas.width = t.canvas.height = 0;
-    for (const c of this.spare) c.width = c.height = 0;
+    for (const c of [...this.spare, ...this.layers]) c.width = c.height = 0;
     this.tiles.clear();
     this.spare.length = 0;
   }
@@ -435,6 +459,7 @@ export class CityMap {
 
   private fly(x: number, z: number, s: number): void {
     this.vx = this.vz = 0;
+    if (this.rim) [x, z] = this.rim.hold(x, z);
     if (this.calm) {
       this.x = x;
       this.z = z;
@@ -456,13 +481,24 @@ export class CityMap {
     this.x += (dx / this.scale - dx / to) * CH;
     this.z += (dy / this.scale - dy / to) * CH;
     this.scale = to;
+    this.rein(GIVE);
     this.dirty = true;
   }
 
   private pan(dx: number, dy: number): void {
     this.x -= (dx / this.scale) * CH;
     this.z -= (dy / this.scale) * CH;
+    this.rein(GIVE);
     this.dirty = true;
+  }
+
+  /** Around a real city the view goes only so far. It gives way a little, unless nothing is to move by itself. */
+  private rein(give: number): void {
+    if (!this.rim) return;
+    const [x, z] = this.rim.hold(this.x, this.z);
+    const k = this.calm ? 0 : give;
+    this.x = x + (this.x - x) * k;
+    this.z = z + (this.z - z) * k;
   }
 
   private readonly down = (e: PointerEvent): void => {
@@ -611,6 +647,10 @@ export class CityMap {
     }
     const x = this.x + ((px - this.w / 2) / this.scale) * CH;
     const z = this.z + ((py - this.mid) / this.scale) * CH;
+    if (this.rim && this.rim.beyond(x, z) > 0) {
+      this.host.click();
+      return this.describe(t('map.beyond'));
+    }
     const d = this.shown(this.survey!.at(x, z));
     // Somebody who points at themselves is not going anywhere.
     const { hole } = this.game!;
@@ -646,8 +686,8 @@ export class CityMap {
     return this.secret(d) ? 'fields' : d;
   }
 
-  /** The card at the bottom: where you are, or what is waiting at the destination. */
-  private describe(): void {
+  /** The card at the bottom: where you are, or what is waiting at the destination. `note` is about what was pointed at. */
+  private describe(note?: string): void {
     const g = this.game!;
     const { hole } = g;
     const at = this.goal ?? hole;
@@ -673,6 +713,7 @@ export class CityMap {
       this.canvas.focus({ preventScroll: true });
     });
     this.card.replaceChildren(
+      ...(note ? [el('p', 'map-note', note)] : []),
       el('h3', '', sign(rumour ? UNKNOWN_PATH : DISTRICT_PATH[d]), el('span', '', place), el('small', '', way)),
       rumour ? el('p', 'map-grade', t('map.rumour_note')) : el('p', 'map-grade', pips(a.grade), t(`map.${a.grade}_at`, { size: holeSize(hole.r) })),
       ...(a.fits.length && !rumour ? [el('p', 'map-fits', ...marked(t('map.fits', { what: list(a.fits.map((k) => t(`many.${k}`))) })))] : []),
@@ -680,7 +721,8 @@ export class CityMap {
       this.goal ? el('div', 'map-act', go, clear) : el('p', 'map-hint', t('map.hint')),
     );
     // Later, because text that arrives together with its container is not announced.
-    const news = t('map.news', { place, way, grade: t(rumour ? 'map.rumour_note' : `map.${a.grade}`) });
+    const news = note ?? t('map.news', { place, way, grade: t(rumour ? 'map.rumour_note' : `map.${a.grade}`) });
+    if (note) this.live.textContent = '';
     setTimeout(() => (this.live.textContent = news), 150);
   }
 
@@ -752,6 +794,13 @@ export class CityMap {
       this.vx *= k;
       this.vz *= k;
       if (Math.hypot(this.vx, this.vz) < 0.02) this.vx = this.vz = 0;
+    } else if (this.fingers.size === 0 && this.rim) {
+      const [x, z] = this.rim.hold(this.x, this.z);
+      const over = (Math.hypot(this.x - x, this.z - z) / CH) * this.scale;
+      if (over > 0.01) {
+        this.rein(over < 0.5 ? 0 : Math.exp(-dt / BACK));
+        this.dirty = true;
+      }
     }
     if (!this.dirty) return;
     this.dirty = this.flight !== null;
@@ -879,10 +928,13 @@ export class CityMap {
           // At least one tile per frame, however slow the survey was.
           if (!t && (painted === 0 || performance.now() - t0 < BUDGET)) {
             const m = n * CH;
-            const sheets = this.survey!.sheets(tx * m - MARGIN, tz * m - MARGIN, (tx + 1) * m + MARGIN, (tz + 1) * m + MARGIN);
+            const beyond = this.rim?.beyond((tx + 0.5) * m, (tz + 0.5) * m) ?? -Infinity;
+            // Far out there is nothing to survey.
+            const sheets = this.rim && beyond - m * 0.71 > this.rim.soft ? [] : this.survey!.sheets(tx * m - MARGIN, tz * m - MARGIN, (tx + 1) * m + MARGIN, (tz + 1) * m + MARGIN);
             if (sheets) {
               painted++;
               t = { canvas: this.paint(level, tx, tz, sheets), used: 0 };
+              if (beyond + m * 0.71 > 0) this.surround(t.canvas, tx * m, tz * m, m, beyond);
               this.tiles.set(key, t);
             }
           }
@@ -1048,6 +1100,44 @@ export class CityMap {
     return c;
   }
 
+  /** Lays the greys over a tile at the border of a real city, and the paper over those. `beyond` is how far out its middle lies. */
+  private surround(tile: HTMLCanvasElement, x: number, z: number, m: number, beyond: number): void {
+    const rim = this.rim!;
+    const px = tile.width;
+    const u = px / m;
+    const [grey, cover] = this.layers.map((c) => {
+      if (c.width !== px) c.width = c.height = px;
+      const ctx = c.getContext('2d')!;
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
+      ctx.clearRect(0, 0, px, px);
+      ctx.setTransform(u, 0, 0, u, -x * u, -z * u);
+      return ctx;
+    }) as [CanvasRenderingContext2D, CanvasRenderingContext2D];
+    const far = beyond + m * 0.71;
+    const tiled = tile.getContext('2d', { alpha: false })!;
+    tiled.setTransform(1, 0, 0, 1, 0, 0);
+    const close = beyond - m * 0.71 < rim.soft;
+    if (this.around && close) {
+      // Streets and houses go on in their colours while these fade, so that the city does not end at a line.
+      const { inks, tint } = this;
+      this.around.paint(cover, x, z, m, 1 / u, { land: tint.meadow, sea: tint.water, green: tint.park, built: tint.oldtown, hill: inks.height, road: inks.road, kerb: inks.road, rail: inks.ink });
+      rim.cut(cover, 0, BLEND, 1 / u);
+      tiled.drawImage(cover.canvas, 0, 0);
+      cover.clearRect(x, z, m, m);
+    }
+    if (this.around) this.around.paint(grey, x, z, m, 1 / u, this.inks === DARK ? DIM : PALE);
+    if (!this.around || far > rim.margin) {
+      cover.fillStyle = this.inks.paper;
+      cover.fillRect(x, z, m, m);
+      if (this.around) rim.cut(cover, rim.margin, rim.margin + rim.end, 1 / u);
+      grey.setTransform(1, 0, 0, 1, 0, 0);
+      grey.drawImage(cover.canvas, 0, 0);
+      grey.setTransform(u, 0, 0, u, -x * u, -z * u);
+    }
+    if (close) rim.cut(grey, 0, rim.soft, 1 / u);
+    tiled.drawImage(grey.canvas, 0, 0);
+  }
+
   // Labels and symbols
 
   private block(x: number, y: number, hw: number, hh: number): void {
@@ -1094,6 +1184,7 @@ export class CityMap {
     names.sort((a, b) => Number(this.secret(b.area)) - Number(this.secret(a.area)) || b.size - a.size || a.x - b.x);
     const placed: [number, number, Area][] = [];
     for (const { x, z, area: d } of names) {
+      if (this.rim && this.rim.beyond(x, z) > 0) continue;
       const p = this.locate(x, z);
       if (this.secret(d)) {
         if (Math.hypot(x - g.hole.x, z - g.hole.z) >= RUMOUR) continue;
@@ -1266,6 +1357,7 @@ export class CityMap {
 
   private crews(g: Game, draw: boolean): void {
     const spot = (x: number, z: number, path: string, fill: string, r: number): void => {
+      if (this.rim && this.rim.beyond(x, z) > 0) return;
       const p = this.locate(x, z);
       if (draw) this.badge(p.x, p.y, r, path, fill, SOOT);
       else this.block(p.x, p.y, r + 2, r + 2);
