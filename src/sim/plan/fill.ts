@@ -850,10 +850,10 @@ function* real(l: Lot, { houses, trees, marks, cars, things, lawns = [], terrace
     if (tint < PLASTER.length || modern) parts.push({ k, x, z, yaw: (turn * Math.PI) / 180, w, d, high: floors * FLOOR + ATTIC, tint, modern });
   }
   const looks = new Map<number, Terrace>(
-    terraces(parts, (x, z) => {
+    (yield* terraces(parts, (x, z) => {
       for (const { line } of block.ring) if (paved(line) && away(line.pts, x, z) <= line.half + WALK + 1.6) return line.id;
       return null;
-    }).map((t, n) => [parts[n]!.k, t]),
+    })).map((t, n) => [parts[n]!.k, t]),
   );
   for (let k = 0; k < houses.length; k += 7) {
     const [x, z, turn, wide, deep, floors, tint] = houses.slice(k, k + 7) as [number, number, number, number, number, number, number];
