@@ -1255,27 +1255,35 @@ export class Traffic {
     for (let k = 1; k <= looks; k++) {
       this.reach(k, b);
       const d = depth(b, o);
-      if (d > limit) return Math.max(0, (exact ? this.contact(c, o, k, limit) : k * this.pace - Math.min(this.pace, d)) - (c.swing > 0 || c.inside ? CLOSE : BUMPER));
+      // A corner that comes out of a yard can be in and out again between two looks.
+      const brush = d <= limit && c.inside && this.between(c, o, k, 0.5) > limit;
+      if (d > limit || brush) return Math.max(0, (exact ? this.contact(c, o, k, limit, brush ? 0.5 : 1) : k * this.pace - Math.min(this.pace, d)) - (c.swing > 0 || c.inside ? CLOSE : BUMPER));
       if (stop && k === 1 && d > now - 0.01) return 0;
     }
     return Infinity;
   }
 
   /** Between two looks: the metres at which it touches. A corner that it meets at a slant is hardly inside after a whole step. */
-  private contact(c: Car, o: Box, k: number, limit: number): number {
+  private contact(c: Car, o: Box, k: number, limit: number, within: number): number {
+    let lo = 0;
+    for (let by = within / 2; by > 0.05; by /= 2) if (this.between(c, o, k, lo + by) <= limit) lo += by;
+    return (k - 1 + lo) * this.pace;
+  }
+
+  /** How deep it is in a box when it has done this share of the way from the look before to this one. */
+  private between(c: Car, o: Box, k: number, t: number): number {
     const { way, probe: b } = this;
     const i = (k - 1) * 4;
-    const [x, z, fx, fz] = k > 1 ? [way[i - 4]!, way[i - 3]!, way[i - 2]!, way[i - 1]!] : [c.box.x, c.box.z, c.box.fx, c.box.fz];
-    let lo = 0;
-    for (let by = 0.5; by > 0.05; by /= 2) {
-      const t = lo + by;
-      b.x = x + (way[i]! - x) * t;
-      b.z = z + (way[i + 1]! - z) * t;
-      b.fx = fx + (way[i + 2]! - fx) * t;
-      b.fz = fz + (way[i + 3]! - fz) * t;
-      if (depth(b, o) <= limit) lo = t;
-    }
-    return (k - 1 + lo) * this.pace;
+    const first = k === 1;
+    const x = first ? c.box.x : way[i - 4]!;
+    const z = first ? c.box.z : way[i - 3]!;
+    const fx = first ? c.box.fx : way[i - 2]!;
+    const fz = first ? c.box.fz : way[i - 1]!;
+    b.x = x + (way[i]! - x) * t;
+    b.z = z + (way[i + 1]! - z) * t;
+    b.fx = fx + (way[i + 2]! - fx) * t;
+    b.fz = fz + (way[i + 3]! - fz) * t;
+    return depth(b, o);
   }
 
   /** The ground that a car covers now and in the next moment. */
