@@ -1,11 +1,13 @@
 /**
  * Lays the line of a tram into the streets of a real city. Runs after `convert.ts`, on the files that it has written.
  *
- *   node tools/cities/transit.ts <recipe.json> <tram.json> <city.json>
+ *   node tools/cities/transit.ts <recipe.json> <tram.json> <city.json> [<corrections.json>]
  *
  * `tram.json` is an answer of the Overpass API with `out body geom`: the relations of the line, one for each direction, with
  * their stops, and the ways with its tracks. The tracks do not become lines of their own. They run in the middle of the
  * streets that lie closest to them, all the way from one end of the map to the other. Nothing depends on chance.
+ *
+ * `corrections.json` has what somebody who knows the place says about stops. It wins over the map, also over a newer one.
  */
 import { readFileSync, writeFileSync } from 'node:fs';
 import { away, dist, type XZ } from './graph.ts';
@@ -14,6 +16,10 @@ import { frame, type Thing } from './place.ts';
 /** Metres between the tracks and a street that they may run in, and how much a metre beside it counts. */
 const NEAR = 30;
 const ASIDE = 8;
+/** Metres from the tracks to a junction where the line can begin or end, and to a street beside a square that takes its stop. */
+const REACH = 60;
+/** Metres of tracks without a street that may be left at the end. */
+const GAP = 60;
 /** Metres of straight street that a stop needs on each side of its middle, the junction included. */
 const ROOM = 22;
 /** Half of the width from which on a street has room for a strip of the tram, see `HALF.strip` in profile.ts. */
@@ -37,15 +43,25 @@ interface Street {
   length: number;
   way: Way;
 }
+/** A stop that was moved: the one of the map with this name is left out, and a new one stands here, in latitude and longitude. */
+interface Moved {
+  stop: string;
+  why: string;
+  date: string;
+  name: string;
+  at: [number, number];
+}
 interface Relation extends Thing {
   members: { type: string; ref: number; role: string; geometry?: { lat: number; lon: number }[] }[];
 }
 
-const [recipeFile, tramFile, cityFile] = process.argv.slice(2);
-if (!recipeFile || !tramFile || !cityFile) throw new Error('usage: transit.ts <recipe.json> <tram.json> <city.json>');
+const [recipeFile, tramFile, cityFile, correctionsFile] = process.argv.slice(2);
+if (!recipeFile || !tramFile || !cityFile) throw new Error('usage: transit.ts <recipe.json> <tram.json> <city.json> [<corrections.json>]');
 const read = <T>(file: string): T => JSON.parse(readFileSync(file, 'utf8')) as T;
 const { local, line } = frame(read<{ origin: [number, number] }>(recipeFile).origin);
 const things = read<{ elements: Thing[] }>(tramFile).elements;
+
+const moved = correctionsFile ? read<{ stops: Moved[] }>(correctionsFile).stops : [];
 
 const files = [cityFile];
 const sheets = [read<Sheet>(cityFile)];
@@ -105,13 +121,10 @@ for (const street of streets.values()) {
   }
 }
 
-/** The first and the last node that the tracks pass, in the direction of the first relation. */
-const passed = tracks[0]!.flatMap((p) => {
-  const [n] = [...where].map(([k, q]) => [k, dist(p, q)] as const).filter(([, d]) => d < NEAR).sort((a, b) => a[1] - b[1] || a[0] - b[0]);
-  return n ? [n[0]] : [];
-});
-const [first, last] = [passed[0], passed[passed.length - 1]];
-if (first === undefined || last === undefined) throw new Error('the tracks pass no street');
+/** The nodes beside the tracks, in the order in which the first relation passes them. */
+const passed = [...where].filter(([, p]) => away(tracks[0]!, ...p) < REACH).map(([n, p]) => ({ n, s: along(tracks[0]!, p) })).sort((a, b) => a.s - b.s || a.n - b.n);
+if (passed.length < 2) throw new Error('the tracks pass no street');
+const first = passed[0]!.n;
 
 const cost = new Map([[first, 0]]);
 const back = new Map<number, { street: Street; from: number }>();
@@ -127,17 +140,16 @@ while (todo.size > 0) {
     todo.add(to);
   }
 }
+/** The last one that can be reached. If the streets go on much further there is a gap, and somebody has to close it. */
+const reached = passed.filter(({ n }) => cost.has(n));
+const { n: last, s: end } = reached[reached.length - 1]!;
+if (passed[passed.length - 1]!.s - end > GAP) throw new Error(`no way for the tram: the streets beside its tracks end at ${where.get(last)!.map(Math.round).join()}`);
 /** The streets of the line one after the other, and whether it runs along them or against them. */
 const chain: { street: Street; dir: number }[] = [];
 for (let at = last; at !== first;) {
-  const step = back.get(at);
-  if (!step) {
-    // Says where the gap is, so that somebody can close it.
-    const [x, z] = passed.filter((n) => cost.has(n)).map((n) => where.get(n)!).pop()!;
-    throw new Error(`no way for the tram: the streets beside its tracks end at ${Math.round(x)},${Math.round(z)}`);
-  }
-  chain.unshift({ street: step.street, dir: step.street.b === at ? 1 : -1 });
-  at = step.from;
+  const { street, from } = back.get(at)!;
+  chain.unshift({ street, dir: street.b === at ? 1 : -1 });
+  at = from;
 }
 
 /** Metres along a street to the place on it that is closest. */
@@ -159,9 +171,10 @@ routes.forEach((r, k) => {
   // The first relation runs along the chain and the second one against it.
   const way = k === 0 ? 1 : -1;
   for (const node of stopsOf(r)) {
-    const at = local(node.lat!, node.lon!);
-    const name = node.tags?.['name'] ?? '';
-    const close = chain.filter(({ street }) => away(street.pts, ...at) < NEAR);
+    const instead = moved.find((m) => m.stop === node.tags?.['name']);
+    const at = instead ? local(...instead.at) : local(node.lat!, node.lon!);
+    const name = instead?.name ?? node.tags?.['name'] ?? '';
+    const close = chain.filter(({ street }) => away(street.pts, ...at) < REACH);
     if (close.length === 0) {
       console.log(`${name} at ${at.map(Math.round).join()} is not on the line of the game`);
       continue;

@@ -1,0 +1,11 @@
+{
+  "stops": [
+    {
+      "stop": "Repubblica",
+      "why": "The tracks no longer go around Piazza della Repubblica. They run straight between Via Primo Settembre and Via La Farina, and the stop is in Via La Farina now. The map still has the old one. Where exactly it stands in that street is not known.",
+      "date": "2026-12-30",
+      "name": "Via La Farina",
+      "at": [38.184902, 15.559089]
+    }
+  ]
+}
