@@ -102,7 +102,7 @@ export interface House {
 export const PART = 12;
 const SMALL = 16;
 /** Length of a terrace. */
-export const TERRACE = 16;
+export const TERRACE = 17;
 
 export function house(l: Line, side: number): House {
   const flip = swapped(l, side);
@@ -113,9 +113,9 @@ export function house(l: Line, side: number): House {
 }
 
 /** The way onto the terrace between its tables, from the end of the house. */
-export const AISLE = 8.4;
+export const AISLE = 9;
 /** Tables on it, from the end of the house and from the middle of the road. Seats are on both sides along `u`. */
-const COLUMNS = [3.6, 6.2, 10.6, 13.2] as const;
+const COLUMNS = [3.2, 6.6, 11.4, 14.8] as const;
 const ROWS = [38.7, 41.7] as const;
 export const SEAT = 0.78;
 /** Where the queue at the counter stands: from the end of the house to the first one and from there to the next, and from the middle of the road. */
@@ -214,7 +214,6 @@ export function visit(l: Line, side: number, s: number, off: number, shoulder: n
   if (outer) {
     if (JOIN[0] > u + 1) on(p, l, side, u, JOIN[0], LEAVES);
     bend(p, l, side, [Math.max(u, JOIN[0]), LEAVES, 1, 0], [JOIN[1], THROUGH, 1, 0], 1);
-    u = JOIN[1];
   } else on(p, l, side, u, BACK[0] - half, THROUGH);
   bend(p, l, side, [BACK[0] - half, THROUGH, 1, 0], [BACK[1] - half, shoulder, 1, 0], 1);
   return [p, stop];

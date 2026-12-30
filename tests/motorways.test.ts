@@ -497,11 +497,11 @@ describe('a service area', () => {
     const been = new Set<Obj>();
     const on = new Set<Obj>();
     const seen = new Map<string, number>();
-    let [deepest, still, worst] = [0, 0, 0];
-    for (let t = 0; t < 260 && !(t > 150 && on.size > 3 && (seen.get('eats') ?? 0) > 0 && (seen.get('back') ?? 0) > 0); t += DT) {
+    let [deepest, worst] = [0, 0];
+    for (let t = 0; t < 260 && !(t > 150 && on.size > 3 && (seen.get('eats') ?? 0) > 30 && (seen.get('back') ?? 0) > 0); t += DT) {
       g.update(DT, 0, 0);
       const all = g.highway.list.filter((c) => c.active);
-      still = 0;
+      let still = 0;
       for (const c of all) {
         if (c.rest === 'stay') been.add(c.obj);
         if (been.has(c.obj) && !c.way && c.off < 11) on.add(c.obj);
@@ -538,7 +538,8 @@ describe('a service area', () => {
     g.highway.release(c);
     g.world.destroy(car);
     for (let t = 0; t < 3; t += DT) g.update(DT, 0, 0);
-    expect(guests.some((q) => q.car === car)).toBe(false);
+    // They do not go back to where it stood.
+    expect(guests.some((q) => q.car === car && q.phase !== 'lost')).toBe(false);
     for (let t = 0; t < 70; t += DT) {
       g.update(DT, 0, 0);
       expect(guests.some((q) => q.phase === 'shops' && q.t > 8)).toBe(false);

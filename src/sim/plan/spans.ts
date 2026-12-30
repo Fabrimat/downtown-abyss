@@ -252,10 +252,10 @@ function station(l: Line, side: number, out: Stand[]): void {
   all.forEach((s, k) => {
     if (s.taken) put('person', s.u + s.f * CHAIR, s.o, -s.f, 0, pick(CLOTHES, 130 + k), { act: Act.Sit, day: k % 3 > 0 });
   });
-  for (const d of h.grand ? [2, 4, 6, 11, 13, 15] : [2, 4, 6, 11]) put('planter', beside(d), KERB + 1.6, 0, -1);
+  for (const d of h.grand ? [2, 4, 6, 12, 14, 16] : [2, 4, 6, 12]) put('planter', beside(d), KERB + 1.6, 0, -1);
   put('menuboard', beside(AISLE + 1.3), KERB + 1.2, 0, -1);
   put('bin', beside(AISLE - 1.6), KERB + 2, 0, -1);
-  put('person', beside(7.6), 40.2, h.t, 0, 0xf4efe2, { role: 'waiter', act: Act.Use, held: 'plate' });
+  put('person', beside(11.2), 44.6, -h.t, 0, 0xf4efe2, { role: 'waiter', act: Act.Use, held: 'plate' });
   if (luck(l, side, 2) < 0.7) put('person', h.mid - h.t * 2, KERB + 1.4, 0, 1, pick(CLOTHES, 3), { act: Act.Use, held: 'coffee', day: true });
 }
 
