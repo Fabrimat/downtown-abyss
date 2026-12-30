@@ -1,9 +1,7 @@
 import { expect, test } from 'vitest';
-import { Game, NO_HOOKS } from '../src/sim/game';
+import { Game } from '../src/sim/game';
 import { drainRate } from '../src/sim/rules';
-import { Autoplayer } from '../src/sim/autoplayer';
 import { LEVELS } from '../src/sim/difficulty';
-import { MODE_IDS } from '../src/sim/modes';
 import { LID_AIM, WARNING as CORK } from '../src/sim/airlift';
 import { POUR_TIME } from '../src/sim/crews';
 import { NOTICE_TIME } from '../src/sim/inspection';
@@ -26,26 +24,6 @@ test('normal keeps the original points and drain', () => {
   game.prepare();
   game.update(0.01, 0, 0);
   expect(game.hunger).toBeCloseTo(100 - 0.01 * drainRate(game.time, 1, game.night, game.larder.plenty));
-});
-
-const cities = Array.from({ length: 8 }, (_, i) => i + 1);
-const runs = MODE_IDS.flatMap(mode => LEVELS.flatMap(difficulty => cities.map(seed => ({ mode, difficulty, seed }))));
-test.skipIf(!process.env['DIFFICULTY_RUNS']).each(runs)('$mode $difficulty city $seed', { timeout: 240000 }, ({ mode, difficulty, seed }) => {
-  let hits = 0, attention = 0, frames = 0;
-  const hit = (how: string) => { if (how === 'hit') hits++; };
-  const game = new Game({ seed, mode, difficulty, hooks: { ...NO_HOOKS, lidLanded: (_, how) => hit(how), plug: hit } });
-  const auto = new Autoplayer(game);
-  game.range = 78;
-  game.prepare();
-  const dt = 1 / 10;
-  while (frames < 6000 && !game.over) {
-    game.range = 70 + 8.5 * game.hole.r;
-    auto.update(dt);
-    game.update(dt, auto.ix, auto.iz);
-    attention += game.attention;
-    frames++;
-  }
-  console.log('RUN', mode, difficulty, seed, game.time, hits, attention / frames, game.hole.r, game.corks);
 });
 
 test.each(LEVELS)('minimum warnings on %s', difficulty => {
