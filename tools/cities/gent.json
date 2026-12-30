@@ -1,0 +1,376 @@
+{
+  "name": "gent",
+  "origin": [51.0546, 3.7219],
+  "around": [
+    [51.057717, 3.719594],
+    [51.057706, 3.721378],
+    [51.057562, 3.722802],
+    [51.057824, 3.724091],
+    [51.057552, 3.724443],
+    [51.056613, 3.723501],
+    [51.055567, 3.725482],
+    [51.054747, 3.727253],
+    [51.053841, 3.728309],
+    [51.052403, 3.728215],
+    [51.052011, 3.72614],
+    [51.052257, 3.719795],
+    [51.053018, 3.718808],
+    [51.053992, 3.718395],
+    [51.055154, 3.719554],
+    [51.055788, 3.718851]
+  ],
+  "rivers": [2393380, 87240798, 107566015],
+  "scenery": 130,
+  "far": 700,
+  "quay": 7,
+  "heights": "Digitaal Hoogtemodel Vlaanderen II, DTM 1 m, bron: Digitaal Vlaanderen, Modellicentie Gratis Hergebruik",
+  "gables": true,
+  "paved": [121291831],
+  "without": [501472628, 501469592, 591005766, 105192350, 493778720, 87239553, 105194546, 493993761, 134866547],
+  "styles": [
+    {
+      "what": "cityhall",
+      "floors": 4.8,
+      "ways": [7340960]
+    },
+    {
+      "what": "postwing",
+      "floors": 5.1,
+      "ways": [107539763]
+    }
+  ],
+  "landmarks": [
+    {
+      "at": [51.053661, 3.724792],
+      "turn": 234,
+      "room": [15, 15],
+      "what": "gentbelfry"
+    },
+    {
+      "at": [51.053688, 3.725053],
+      "turn": 54,
+      "room": [44, 15],
+      "parts": [
+        ["clothhall", -14.1, 0, 0],
+        ["clothhall", 0, 0, 0],
+        ["clothhall", 14.1, 0, 0]
+      ]
+    },
+    {
+      "at": [51.05396, 3.722942],
+      "turn": 257,
+      "room": [36, 94],
+      "tint": "c2bbad",
+      "parts": [
+        ["niklaasfront", 0, -41.6, 0],
+        ["niklaastower", 0, -7.4, 0],
+        ["gothicnave", 0, -31.8, 0, 1, 1],
+        ["gothicaisle", 10.6, -31.8, 0],
+        ["gothicaisle", -10.6, -31.8, 180],
+        ["gothicnave", 0, -20.2, 0, 1, 1],
+        ["gothicaisle", 10.6, -20.2, 0],
+        ["gothicaisle", -10.6, -20.2, 180],
+        ["gothicnave", 0, 5.0, 0, 1, 1],
+        ["gothicaisle", 10.6, 5.0, 0],
+        ["gothicaisle", -10.6, 5.0, 180],
+        ["gothicnave", 0, 16.6, 0, 1, 1],
+        ["gothicaisle", 10.6, 16.6, 0],
+        ["gothicaisle", -10.6, 16.6, 180],
+        ["gothicnave", 11.6, -7.4, 90, 1, 1],
+        ["gothicgable", 18.7, -7.4, 90, 1, 1],
+        ["gothicnave", -11.6, -7.4, 90, 1, 1],
+        ["gothicgable", -18.7, -7.4, -90, 1, 1],
+        ["gothicapse", 0, 30, 180, 1.3, 1]
+      ]
+    },
+    {
+      "at": [51.052982, 3.727188],
+      "turn": 256,
+      "room": [50, 122],
+      "tint": "d8ccb0",
+      "parts": [
+        ["baafstower", 0, -52.6, 0],
+        ["gothicnave", 0, -39.0, 0, 1, 1.12],
+        ["gothicaisle", 10.6, -39.0, 0],
+        ["gothicaisle", -10.6, -39.0, 180],
+        ["gothicnave", 0, -27.4, 0, 1, 1.12],
+        ["gothicaisle", 10.6, -27.4, 0],
+        ["gothicaisle", -10.6, -27.4, 180],
+        ["gothicnave", 0, -15.8, 0, 1, 1.12],
+        ["gothicaisle", 10.6, -15.8, 0],
+        ["gothicaisle", -10.6, -15.8, 180],
+        ["gothicnave", 0, 7.4, 0, 1, 1.12],
+        ["gothicaisle", 10.6, 7.4, 0],
+        ["gothicaisle", -10.6, 7.4, 180],
+        ["gothicnave", 0, 19.0, 0, 1, 1.12],
+        ["gothicaisle", 10.6, 19.0, 0],
+        ["gothicaisle", -10.6, 19.0, 180],
+        ["gothicnave", 0, 30.6, 0, 1, 1.12],
+        ["gothicaisle", 10.6, 30.6, 0],
+        ["gothicaisle", -10.6, 30.6, 180],
+        ["gothicnave", 11.6, -4.2, 90, 1, 1.12],
+        ["gothicgable", 18.7, -4.2, 90, 1, 1.12],
+        ["gothicnave", -11.6, -4.2, 90, 1, 1.12],
+        ["gothicgable", -18.7, -4.2, -90, 1, 1.12],
+        ["gothicnave", 0, -4.2, 0, 1, 1.12],
+        ["gothicapse", 0, 44.5, 180, 1.4, 1.12],
+        ["gothicaisle", 19.2, 7.4, 0, 0.9, 0.66],
+        ["gothicaisle", -19.2, 7.4, 180, 0.9, 0.66],
+        ["gothicaisle", 19.2, 18.0, 0, 0.9, 0.66],
+        ["gothicaisle", -19.2, 18.0, 180, 0.9, 0.66],
+        ["gothicaisle", 19.2, 28.6, 0, 0.9, 0.66],
+        ["gothicaisle", -19.2, 28.6, 180, 0.9, 0.66]
+      ]
+    },
+    {
+      "at": [51.053499, 3.719815],
+      "turn": 259,
+      "room": [48, 100],
+      "tint": "cdbfa2",
+      "parts": [
+        ["gothicstump", 0, -41.6, 0],
+        ["gothicnave", 0, -28.4, 0, 1, 1],
+        ["gothicaisle", 10.6, -28.4, 0],
+        ["gothicaisle", -10.6, -28.4, 180],
+        ["gothicnave", 0, -16.8, 0, 1, 1],
+        ["gothicaisle", 10.6, -16.8, 0],
+        ["gothicaisle", -10.6, -16.8, 180],
+        ["gothicnave", 0, 6.4, 0, 1, 1],
+        ["gothicaisle", 10.6, 6.4, 0],
+        ["gothicaisle", -10.6, 6.4, 180],
+        ["gothicnave", 0, 18.0, 0, 1, 1],
+        ["gothicaisle", 10.6, 18.0, 0],
+        ["gothicaisle", -10.6, 18.0, 180],
+        ["gothicnave", 11.6, -5.2, 90, 1, 1],
+        ["gothicgable", 18.7, -5.2, 90, 1, 1],
+        ["gothicnave", -11.6, -5.2, 90, 1, 1],
+        ["gothicgable", -18.7, -5.2, -90, 1, 1],
+        ["gothicnave", 0, -5.2, 0, 1, 1],
+        ["gothicapse", 0, 31.5, 180, 1.35, 1],
+        ["gothicaisle", 19.2, 6.4, 0, 0.9, 0.66],
+        ["gothicaisle", -19.2, 6.4, 180, 0.9, 0.66],
+        ["gothicaisle", 19.2, 17.0, 0, 0.9, 0.66],
+        ["gothicaisle", -19.2, 17.0, 180, 0.9, 0.66]
+      ]
+    },
+    {
+      "at": [51.055905, 3.721659],
+      "turn": 42,
+      "room": [73, 14],
+      "parts": [
+        ["meathall", -30, 0, 0],
+        ["meathall", -18, 0, 0],
+        ["meathall", -6, 0, 0],
+        ["meathall", 6, 0, 0],
+        ["meathall", 18, 0, 0],
+        ["meathall", 30, 0, 0],
+        ["meatgable", 36.3, 0, 90],
+        ["meatgable", -36.3, 0, 270]
+      ]
+    },
+    {
+      "at": [51.054991, 3.721069],
+      "turn": 247,
+      "room": [10, 11.4],
+      "what": "masonhouse"
+    },
+    {
+      "at": [51.054915, 3.721009],
+      "turn": 252,
+      "room": [10, 11.4],
+      "what": "grainhouse"
+    },
+    {
+      "at": [51.054799, 3.720984],
+      "turn": 256,
+      "room": [16.4, 15.4],
+      "what": "spijker"
+    },
+    {
+      "at": [51.054728, 3.720896],
+      "turn": 265,
+      "room": [3, 7],
+      "what": "tollhouse"
+    },
+    {
+      "at": [51.054659, 3.720918],
+      "turn": 267,
+      "room": [12.4, 11.4],
+      "what": "measurers"
+    },
+    {
+      "at": [51.054538, 3.720909],
+      "turn": 267,
+      "room": [10.8, 11.8],
+      "what": "skippers"
+    },
+    {
+      "at": [51.055186, 3.720134],
+      "turn": 62,
+      "room": [9.8, 11.4],
+      "what": "unfreeskippers"
+    },
+    {
+      "at": [51.054614, 3.725453],
+      "turn": 135,
+      "room": [11, 11],
+      "what": "cityhallbay"
+    },
+    {
+      "at": [51.05407, 3.721482],
+      "turn": 357,
+      "room": [9.4, 9.4],
+      "what": "posttower"
+    },
+    {
+      "at": [51.05401, 3.724378],
+      "turn": 335,
+      "room": [41, 17],
+      "parts": [
+        ["openhall", -9.9, 0, 0],
+        ["openhall", 9.9, 0, 0]
+      ],
+      "tint": "ffffff"
+    },
+    {
+      "at": [51.056396, 3.721137],
+      "turn": 194,
+      "room": [10.4, 3.4],
+      "what": "fishgate"
+    },
+    {
+      "at": [51.053914, 3.720548],
+      "turn": 184,
+      "what": "bridgelantern"
+    },
+    {
+      "at": [51.056922, 3.721043],
+      "turn": 71,
+      "room": [15, 13],
+      "what": "countsgate"
+    },
+    {
+      "at": [51.056837, 3.720949],
+      "turn": 37,
+      "what": "countswall"
+    },
+    {
+      "at": [51.056801, 3.720825],
+      "turn": 19,
+      "what": "countswall"
+    },
+    {
+      "at": [51.056788, 3.720691],
+      "turn": 0,
+      "what": "countswall"
+    },
+    {
+      "at": [51.056808, 3.720562],
+      "turn": 332,
+      "what": "countswall"
+    },
+    {
+      "at": [51.056859, 3.720453],
+      "turn": 314,
+      "what": "countswall"
+    },
+    {
+      "at": [51.056927, 3.720369],
+      "turn": 300,
+      "what": "countswall"
+    },
+    {
+      "at": [51.05701, 3.720347],
+      "turn": 274,
+      "what": "countswall"
+    },
+    {
+      "at": [51.057096, 3.720339],
+      "turn": 274,
+      "what": "countswall"
+    },
+    {
+      "at": [51.057182, 3.720328],
+      "turn": 275,
+      "what": "countswall"
+    },
+    {
+      "at": [51.057268, 3.720337],
+      "turn": 260,
+      "what": "countswall"
+    },
+    {
+      "at": [51.057347, 3.720385],
+      "turn": 236,
+      "what": "countswall"
+    },
+    {
+      "at": [51.057408, 3.720481],
+      "turn": 217,
+      "what": "countswall"
+    },
+    {
+      "at": [51.057443, 3.720604],
+      "turn": 195,
+      "what": "countswall"
+    },
+    {
+      "at": [51.057454, 3.720738],
+      "turn": 178,
+      "what": "countswall"
+    },
+    {
+      "at": [51.057445, 3.720874],
+      "turn": 168,
+      "what": "countswall"
+    },
+    {
+      "at": [51.057415, 3.721002],
+      "turn": 154,
+      "what": "countswall"
+    },
+    {
+      "at": [51.057357, 3.721099],
+      "turn": 121,
+      "what": "countswall"
+    },
+    {
+      "at": [51.057276, 3.721143],
+      "turn": 100,
+      "what": "countswall"
+    },
+    {
+      "at": [51.05719, 3.721149],
+      "turn": 92,
+      "what": "countswall"
+    },
+    {
+      "at": [51.057104, 3.72114],
+      "turn": 82,
+      "what": "countswall"
+    },
+    {
+      "at": [51.057022, 3.721101],
+      "turn": 70,
+      "what": "countswall"
+    },
+    {
+      "at": [51.057211, 3.720706],
+      "turn": 12,
+      "room": [23, 19],
+      "what": "countskeep"
+    },
+    {
+      "at": [51.057226, 3.720493],
+      "turn": 102,
+      "room": [16, 12],
+      "what": "countshouse"
+    },
+    {
+      "at": [51.057049, 3.720675],
+      "turn": 192,
+      "room": [16, 12],
+      "what": "countshouse"
+    }
+  ]
+}

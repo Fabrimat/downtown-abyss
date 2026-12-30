@@ -529,12 +529,61 @@ const rows = {
   pizzasign: ['street', 2.9, 3.2, 0.6, { need: 0.8, worth: 2 }],
   pylon: ['street', 2.7, 6.4, 0.6, { need: 1.0 }],
   parksign: ['street', 0.9, 3.0, 0.3],
+  // Messina, see docs/cities.md. The cathedral comes in parts.
+  duomofront: ['buildings', 36.0, 35.0, 5.2, { need: 9, solid: true, worth: 2 }],
+  duomonave: ['buildings', 16.7, 27.4, 11.6, { solid: true, worth: 1.6 }],
+  duomoaisle: ['buildings', 9.6, 19.2, 11.6, { solid: true, worth: 1.4 }],
+  duomotransept: ['buildings', 21.8, 28.2, 20.0, { need: 9.5, solid: true, worth: 1.6 }],
+  duomoapse: ['buildings', 17.4, 19.5, 17.4, { need: 8, solid: true, worth: 1.6 }],
+  duomotower: ['buildings', 11.8, 60.8, 12.4, { need: 7, solid: true, worth: 2.4 }],
+  orion: ['street', 13.0, 11.7, 13.0, { need: 4.4, solid: true, worth: 2.4 }],
+  catalani: ['buildings', 17.8, 18.8, 23.8, { need: 8.5, solid: true, worth: 2 }],
+  palazzo: ['buildings', 12.0, 16.6, 10.0, S],
+  palazzata: ['buildings', 12.0, 19.9, 10.0, S],
+  zanca: ['buildings', 12.0, 18.2, 10.0, S],
+  zancafront: ['buildings', 26.0, 25.0, 12.4, { need: 8, solid: true, worth: 2 }],
+  harbourtower: ['buildings', 16.0, 30.0, 12.0, { solid: true, worth: 1.4 }],
+  // Gent, see docs/cities.md. The churches, the castle and the halls come in parts.
+  stepgable: ['buildings', 8.0, 13.4, 9.0, S],
+  bellgable: ['buildings', 8.2, 13.4, 9.0, S],
+  longhouse: ['buildings', 8.0, 12.6, 9.0, S],
+  tilehouse: ['buildings', 12.0, 18.6, 10.0, S],
+  gothicnave: ['buildings', 12.0, 27.8, 11.7, { solid: true, worth: 1.6 }],
+  gothicaisle: ['buildings', 10.0, 15.0, 11.7, { solid: true, worth: 1.4 }],
+  gothicapse: ['buildings', 14.4, 28.0, 14.4, { need: 7.5, solid: true, worth: 1.6 }],
+  gothicgable: ['buildings', 13.2, 28.4, 2.6, { need: 5.5, solid: true, worth: 1.6 }],
+  gothicstump: ['buildings', 16.2, 25.6, 15.4, { need: 8.5, solid: true, worth: 2 }],
+  niklaasfront: ['buildings', 33.4, 35.6, 8.0, { need: 9, solid: true, worth: 2 }],
+  niklaastower: ['buildings', 13.0, 62.0, 13.0, { need: 7.2, solid: true, worth: 2.2 }],
+  baafstower: ['buildings', 15.8, 88.0, 15.8, { need: 8.5, solid: true, worth: 2.4 }],
+  gentbelfry: ['buildings', 13.8, 95.0, 13.8, { need: 7.6, solid: true, worth: 2.6 }],
+  clothhall: ['buildings', 14.2, 20.6, 13.4, { solid: true, worth: 1.6 }],
+  meathall: ['buildings', 12.1, 16.6, 12.5, { solid: true, worth: 1.5 }],
+  meatgable: ['buildings', 13.0, 19.8, 2.2, { need: 5.4, solid: true, worth: 1.6 }],
+  countskeep: ['buildings', 22.4, 32.4, 17.8, { need: 10, solid: true, worth: 2.4 }],
+  countshouse: ['buildings', 16.0, 15.6, 12.2, { need: 7.6, solid: true, worth: 1.8 }],
+  countswall: ['buildings', 10.0, 12.2, 4.4, { solid: true, worth: 1.4 }],
+  countsgate: ['buildings', 14.2, 17.3, 12.0, { need: 7.4, solid: true, worth: 2 }],
+  masonhouse: ['buildings', 9.8, 22.6, 11.2, { solid: true, worth: 1.8 }],
+  grainhouse: ['buildings', 9.8, 19.2, 11.2, { solid: true, worth: 1.6 }],
+  spijker: ['buildings', 16.2, 19.8, 15.2, { need: 8, solid: true, worth: 1.8 }],
+  tollhouse: ['buildings', 2.9, 8.6, 6.8, { solid: true, worth: 1.8 }],
+  measurers: ['buildings', 12.2, 18.6, 11.2, { solid: true, worth: 1.6 }],
+  skippers: ['buildings', 10.6, 22.1, 11.6, { solid: true, worth: 2 }],
+  unfreeskippers: ['buildings', 9.7, 20.4, 11.2, { solid: true, worth: 2 }],
+  cityhall: ['buildings', 12.0, 17.5, 10.0, S],
+  cityhallbay: ['buildings', 11.0, 29.4, 11.0, { need: 6.4, solid: true, worth: 2 }],
+  postwing: ['buildings', 12.0, 18.5, 10.0, S],
+  posttower: ['buildings', 9.0, 53.8, 9.0, { need: 5.6, solid: true, worth: 2 }],
+  openhall: ['buildings', 19.8, 8.8, 15.8, { need: 9, worth: 1.2 }],
+  fishgate: ['buildings', 10.2, 14.0, 3.2, { need: 4.6, solid: true, worth: 1.8 }],
+  bridgelantern: ['street', 1.8, 6.2, 1.6, { need: 0.9, solid: true, worth: 1.8 }],
 } satisfies Record<string, Row>;
 
 export type ArchKey = keyof typeof rows;
 
 /** Besides people and buildings. */
-const UPRIGHT = new Set<ArchKey>(['charger', 'burgersign', 'conesign', 'doughnutsign', 'pizzasign', 'pylon', 'parksign', 'trammast', 'tramsign', 'tramlight', 'townwall', 'walltower', 'towngate', 'belfry', 'well', 'pretzelcart', 'onionchurch', 'maypole', 'cheesestand', 'yuletree', 'candycane', 'reindeer', 'cocoastand', 'nutcracker', 'powerpylon', 'transformer', 'windturbine', 'solarpanel', 'towercrane', 'scaffold', 'sitehut', 'prisonwall', 'watchpost', 'prisongate', 'goal', 'floodlight', 'scoreboard', 'crypt', 'grave', 'ghost', 'windsock', 'menuboard', 'garland', 'pump', 'priceboard', 'trolley', 'icekiosk', 'flowerkiosk', 'marketstall', 'chestnuts', 'xmasstall', 'awning', 'powerpost', 'pitchsign', 'playtower', 'hydrant', 'postbox', 'lamp', 'signal', 'sign', 'table', 'stall', 'kiosk', 'busstop', 'stopsign', 'statue', 'fountain', 'billboard', 'gate', 'tree', 'pine', 'poplar', 'bigtree', 'crag', 'portal', 'scarecrow', 'sprinkler', 'beehive', 'corn', 'sunflower', 'vine', 'appletree', 'cow', 'sheep', 'pig', 'hen', 'horse', 'post', 'jetty', 'stake', 'mole', 'beacon', 'linkspan', 'pontoon', 'boatlift', 'parasol', 'volleynet', 'points', 'railsignal', 'sirenmast', 'spyglass', 'wheelframe', 'loosewheel', 'coasterpost', 'fairgate', 'ticketbooth', 'fusebox', 'fairstall', 'balloonstand', 'stagedrop', 'rocketstage', 'launcharm', 'fuelhose', 'launchbutton', 'launchboard', 'radardish', 'glassroof', 'glasspost', 'mallfountain', 'saleboard', 'escalator', 'podium', 'palmpot', 'clothesrack', 'stadiummast', 'matchboard', 'stadiumgate', 'finisharch', 'cauldron', 'highbar', 'padwall', 'foulpole', 'dugout', 'rinkboard', 'hockeygoal', 'icemachine', 'goalfork', 'hoop', 'tennisnet', 'umpirechair']);
+const UPRIGHT = new Set<ArchKey>(['charger', 'burgersign', 'conesign', 'doughnutsign', 'pizzasign', 'pylon', 'parksign', 'trammast', 'tramsign', 'tramlight', 'townwall', 'walltower', 'towngate', 'belfry', 'well', 'pretzelcart', 'onionchurch', 'maypole', 'cheesestand', 'yuletree', 'candycane', 'reindeer', 'cocoastand', 'nutcracker', 'powerpylon', 'transformer', 'windturbine', 'solarpanel', 'towercrane', 'scaffold', 'sitehut', 'prisonwall', 'watchpost', 'prisongate', 'goal', 'floodlight', 'scoreboard', 'crypt', 'grave', 'ghost', 'windsock', 'menuboard', 'garland', 'pump', 'priceboard', 'trolley', 'icekiosk', 'flowerkiosk', 'marketstall', 'chestnuts', 'xmasstall', 'awning', 'powerpost', 'pitchsign', 'playtower', 'hydrant', 'postbox', 'lamp', 'signal', 'sign', 'table', 'stall', 'kiosk', 'busstop', 'stopsign', 'statue', 'fountain', 'billboard', 'gate', 'tree', 'pine', 'poplar', 'bigtree', 'crag', 'portal', 'scarecrow', 'sprinkler', 'beehive', 'corn', 'sunflower', 'vine', 'appletree', 'cow', 'sheep', 'pig', 'hen', 'horse', 'post', 'jetty', 'stake', 'mole', 'beacon', 'linkspan', 'pontoon', 'boatlift', 'parasol', 'volleynet', 'points', 'railsignal', 'sirenmast', 'spyglass', 'wheelframe', 'loosewheel', 'coasterpost', 'fairgate', 'ticketbooth', 'fusebox', 'fairstall', 'balloonstand', 'stagedrop', 'rocketstage', 'launcharm', 'fuelhose', 'launchbutton', 'launchboard', 'radardish', 'glassroof', 'glasspost', 'mallfountain', 'saleboard', 'escalator', 'podium', 'palmpot', 'clothesrack', 'stadiummast', 'matchboard', 'stadiumgate', 'finisharch', 'cauldron', 'highbar', 'padwall', 'foulpole', 'dugout', 'rinkboard', 'hockeygoal', 'icemachine', 'orion', 'bridgelantern', 'goalfork', 'hoop', 'tennisnet', 'umpirechair']);
 const ROUND = new Set<ArchKey>(['can', 'barrel', 'rock', 'log', 'pumpkin', 'bale', 'beachball', 'pizza', 'doughnut', 'gasbottle', 'cheesewheel', 'football']);
 
 /** Everything that belongs on the water. Birds fly up, the rest makes way for nobody. */
