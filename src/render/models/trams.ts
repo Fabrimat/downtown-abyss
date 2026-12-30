@@ -20,7 +20,7 @@ function truck(g: Geo, z: number, r = 0.34): void {
 }
 
 /** The arm on the roof that touches the wire, folded like a knee. `y` is the height of the roof. */
-function arm(g: Geo, y: number, z: number): void {
+export function arm(g: Geo, y: number, z: number): void {
   g.box(0, y, z, 1.1, 0.12, 1.3, DARK);
   for (const s of [-1, 1]) {
     g.limb(s * 0.4, y + 0.1, z - 0.5, s * 0.34, y + 0.85, z + 0.55, 0.035, STEEL, 0.035);
