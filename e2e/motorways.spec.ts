@@ -22,7 +22,7 @@ interface Scene {
   /** Takes away the closest pier, and looks this many seconds later. */
   falls?: number;
   /** Not at a junction, but where a motorway has this. */
-  at?: 'viaduct' | 'tunnel';
+  at?: 'viaduct' | 'tunnel' | 'service' | 'toll' | 'sign';
   /** Waits until so many vehicles are beside the hole, wherever the crossing is. */
   busy?: number;
 }
@@ -38,6 +38,10 @@ const SCENES: Scene[] = [
   { name: 'night', along: 0, aside: 22, mass: 2500, size: WIDE, clock: 135 },
   { name: 'viaduct', along: 20, aside: 42, mass: 14000, size: WIDE, at: 'viaduct' },
   { name: 'tunnel', along: -34, aside: 4, mass: 6000, size: WIDE, at: 'tunnel' },
+  { name: 'service', along: 100, aside: 26, mass: 9000, size: WIDE, at: 'service' },
+  { name: 'servicephone', along: 112, aside: 24, mass: 1500, at: 'service' },
+  { name: 'toll', along: 40, aside: 9, mass: 2500, size: WIDE, at: 'toll' },
+  { name: 'sign', along: 150, aside: 10, mass: 2500, size: WIDE, at: 'sign' },
   { name: 'tunnelphone', along: -26, aside: 2, mass: 2500, at: 'tunnel' },
   { name: 'expressway', along: 0, aside: 22, mass: 2500, size: WIDE, rank: 'expressway' },
 ];
@@ -50,6 +54,7 @@ interface Obj {
 interface Line {
   kind: string;
   tunnel?: boolean;
+  service?: boolean;
   pts: number[];
   a: Node;
   b: Node;
@@ -109,8 +114,8 @@ const find = (page: Page, rank: string): Promise<[number, number, number, number
     throw new Error(`no ${what}`);
   }, rank);
 
-/** The nearest viaduct over a river, or the nearest mouth of a tunnel with the way into it. */
-const special = (page: Page, what: 'viaduct' | 'tunnel'): Promise<[number, number, number, number]> =>
+/** The nearest viaduct over a river, mouth of a tunnel, service area, or ramp from a road, with the way from there. */
+const special = (page: Page, what: NonNullable<Scene['at']>): Promise<[number, number, number, number]> =>
   page.evaluate((kind) => {
     const { plan } = (window as never as { abyss: Hook }).abyss.game.world.cutter;
     for (let r = 1; r < 10; r++) {
@@ -118,9 +123,10 @@ const special = (page: Page, what: 'viaduct' | 'tunnel'): Promise<[number, numbe
         for (let i = -r; i <= r; i++) {
           if (Math.max(Math.abs(i), Math.abs(j)) !== r) continue;
           for (const l of plan.face(i, j).net.lines) {
-            if (l.kind !== 'fast' || (kind === 'tunnel') !== (l.tunnel === true)) continue;
+            const other = (q: Line): boolean => (kind === 'tunnel' ? q.kind === 'fast' && !q.tunnel : kind === 'viaduct' ? q.kind === 'river' : kind === 'toll' ? q.kind === 'link' : kind === 'sign' ? q.kind === 'ramp' : q.kind === 'fast');
+            if (l.kind !== (kind === 'toll' ? 'ramp' : 'fast') || (kind === 'tunnel') !== (l.tunnel === true) || (kind === 'service') !== (l.service === true)) continue;
             for (const n of [l.a, l.b]) {
-              if (!n.lines.some((q) => (kind === 'tunnel' ? q.kind === 'fast' && !q.tunnel : q.kind === 'river'))) continue;
+              if (!n.lines.some((q) => q !== l && other(q))) continue;
               const [x, z] = l.a === n ? [l.pts[2]!, l.pts[3]!] : [l.pts.at(-4)!, l.pts.at(-3)!];
               const d = Math.hypot(x - n.x, z - n.z);
               return [n.x, n.z, (x - n.x) / d, (z - n.z) / d] as [number, number, number, number];

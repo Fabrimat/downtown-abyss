@@ -8,6 +8,7 @@ import type { Line, Node } from '../src/sim/plan/net';
 import { ROADS, rampEnd } from '../src/sim/plan/net';
 import { Plan } from '../src/sim/plan/plan';
 import { rankOf } from '../src/sim/plan/ranks';
+import { THROUGH, gantry, toll } from '../src/sim/plan/rest';
 import { along, away } from '../src/sim/plan/shape';
 import { DECK, bridged, half } from '../src/sim/plan/spans';
 import { State, type Obj } from '../src/sim/world';
@@ -323,12 +324,86 @@ describe('a tunnel', () => {
   });
 });
 
+describe('a service area', () => {
+  const place = closest(4, (n) => n.lines.some((l) => l.service));
+  const area = (g: Game): Line => [...g.highway.around(place.x, place.z, 60)].find((l) => l.service)!;
+
+  test('is level, has the same on both sides, and nothing stands in its lane', () => {
+    const g = around(place, 60);
+    const l = area(g);
+    const { land } = g.world;
+    const [x0, z0] = along(l.pts, l.length / 2);
+    const here = [...g.world.chunks.values()].flatMap((c) => c.objs).filter((o): o is Obj => !!o && Math.hypot(o.x - x0, o.z - z0) < 75);
+    for (const key of ['fuelroof', 'servicehouse'] as const) expect(here.filter((o) => o.arch === ARCH[key]).length, key).toBe(2);
+    for (let s = 60; s < l.length - 60; s += 6) {
+      const [x, z, dx, dz] = along(l.pts, s);
+      for (const o of [-38, -THROUGH, 0, THROUGH, 38]) expect(Math.abs(land.ground(x - dz * o, z + dx * o) - land.ground(x0, z0))).toBeLessThan(0.2);
+      for (const o of [-THROUGH, THROUGH]) {
+        for (const it of here) {
+          if (it.arch.key === 'fuelroof' || it.arch.cat === 'people') continue;
+          const [ox, oz] = [it.x - (x - dz * o), it.z - (z + dx * o)];
+          const [along1, side] = [Math.abs(ox * dx + oz * dz), Math.abs(ox * -dz + oz * dx)];
+          expect(along1 > 3 || side > 1.6, `${it.arch.key} in the lane at ${s}`).toBe(true);
+        }
+      }
+    }
+  });
+
+  test('is where some of them stop for fuel, and go on again', { timeout: 120_000 }, () => {
+    const g = around(place, 60);
+    g.range = 240;
+    const been = new Set<Obj>();
+    const gone = new Set<Obj>();
+    let deepest = 0;
+    for (let t = 0; t < 200 && gone.size < 3; t += DT) {
+      g.update(DT, 0, 0);
+      const on = g.highway.list.filter((c) => c.active);
+      for (const c of on) {
+        if (c.rest === 'fuel') {
+          been.add(c.obj);
+          expect(Math.abs(c.off - THROUGH)).toBeLessThan(0.3);
+        }
+        if (been.has(c.obj) && c.rest === 'no' && c.off < 10) gone.add(c.obj);
+        for (const o of on) if (o !== c && o.high === c.high) deepest = Math.max(deepest, depth(c.box, o.box));
+      }
+    }
+    if (process.env.TELL) console.log(`${been.size} vehicles stopped for fuel, ${gone.size} are on their way again, deepest ${deepest.toFixed(2)} m`);
+    expect(gone.size).toBeGreaterThan(0);
+    expect(deepest).toBeLessThan(0.4);
+  });
+});
+
+test('motorways have toll gates on their ramps, and expressways have none', () => {
+  let [paid, free, signs] = [0, 0, 0];
+  for (const seed of SEEDS) {
+    const plan = new Plan(seed);
+    for (let j = -R; j < R; j++) {
+      for (let i = -R; i < R; i++) {
+        if (plan.macro.highways.passes(i, j).length === 0) continue;
+        for (const l of plan.face(i, j).net.lines) {
+          if (l.kind === 'fast') for (const dir of [1, -1]) if (gantry(l, dir) >= 0) signs++;
+          if (l.kind !== 'ramp' || !l.a.lines.concat(l.b.lines).some((q) => q.kind === 'link')) continue;
+          const motorway = rampEnd(l, 'fast')!.lines.some((q) => q.fast === 'motorway');
+          const s = toll(l);
+          if (!motorway) expect(s).toBe(-1);
+          else if (s >= 0) paid++;
+          else free++;
+          if (s >= 0) expect(Math.min(s, l.length - s)).toBeGreaterThan(19);
+        }
+      }
+    }
+  }
+  if (process.env.TELL) console.log(`${paid} ramps with a toll gate, ${free} without, ${signs} large signs`);
+  expect(paid).toBeGreaterThan(free * 5);
+  expect(signs).toBeGreaterThan(4);
+});
+
 test('nothing stands on the asphalt', () => {
   const { g } = beside(4, 24, 30);
   const lines = [...g.highway.around(g.hole.x, g.hole.z, 190)];
   let n = 0;
   for (const o of [...g.world.chunks.values()].flatMap((c) => c.objs)) {
-    if (!o || ['roadpier', 'roadspan', 'crashrail', 'jersey', 'gallery'].includes(o.arch.key) || o.base) continue;
+    if (!o || ['roadpier', 'roadspan', 'crashrail', 'jersey', 'gallery', 'gantry'].includes(o.arch.key) || o.base) continue;
     for (const l of lines) {
       if (away(l.pts, o.x, o.z) > PLATFORM - 1) continue;
       // Low things below a bridge are fine: they stand beside the road down there.
