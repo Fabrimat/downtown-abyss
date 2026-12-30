@@ -234,5 +234,6 @@
 [1565157034,"Viale San Martino","residential",null,[-237,1261,-230,1252,-183,1185,-176,1176,-129,1109,-123,1101]],
 [1565157035,"Viale San Martino","residential",null,[-136,1093,-141,1100,-189,1167,-196,1177,-221,1213,-240,1239,-243,1243,-249,1252,-254,1259,-286,1305,-315,1346,-319,1351]],
 [1566453715,"","footway","pavement beside a street",[152,-556,158,-553,164,-551]],
-[1578013800,"Corso Cavour","primary",null,[165,-566,162,-560]]
+[1578013800,"Corso Cavour","primary",null,[165,-566,162,-560]],
+[-1,"the tracks of the tram across Piazza Cairoli","pedestrian",null,[199,665,182,667,174,674,155,680]]
 ]}
