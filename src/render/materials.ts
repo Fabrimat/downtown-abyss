@@ -920,7 +920,7 @@ vec3 glowOut = vec3(0.);
  * Flat decals: contact shadows, light pools, cement, target markers.
  * Premultiplied output, so one draw call can both darken and add light.
  */
-export const DECAL = { shadow: 0, lamp: 1, car: 2, cement: 3, target: 4, pulse: 5, scar: 6, round: 7, beam: 8, wake: 9, paint: 10, reach: 11, tree: 12, closing: 13 } as const;
+export const DECAL = { shadow: 0, lamp: 1, car: 2, cement: 3, target: 4, pulse: 5, scar: 6, round: 7, beam: 8, wake: 9, paint: 10, reach: 11, tree: 12, closing: 13, floor: 14 } as const;
 
 /** Third colour of the shadow of a thing: whether it lies on a quay or a bridge, and whether it ends where the quay does. */
 export const DECK = { none: 0, edge: 1, whole: 2 } as const;
@@ -1013,6 +1013,18 @@ void main(){
     float oval = max(0., 1. - 1. / l) * length(vP);
     float s = clamp(1. - mix(length(ex), oval, vTint.r) / vMargin, 0., 1.);
     o.a = s * s * vTint.a;
+  }
+  else if (k == 14) {
+    // The floor of a church: slabs in two colours, a carpet from the door to the steps, and nothing beside the tower.
+    vec2 slab = floor(vP / .75), at = abs(fract(vP / .75) - .5);
+    float in_ = step(vP.y, 4.6 * vHalf.y / 8.73) > .5 ? 1. : step(abs(vP.x), 2.4 * vHalf.x / 4.2);
+    vec3 c = mix(vec3(.72, .66, .56), vec3(.60, .54, .46), mod(slab.x + slab.y, 2.));
+    c *= 1. - .16 * smoothstep(.46, .49, max(at.x, at.y));
+    float runner = smoothstep(.62, .6, abs(vP.x)) * step(-5.6 * vHalf.y / 8.73, vP.y);
+    c = mix(c, abs(vP.x) > .5 ? vec3(.80, .62, .28) : vec3(.52, .13, .15), runner);
+    // Warm from the candles when it is dark outside.
+    c *= mix(vec3(1.), vec3(.62, .46, .34), uNight);
+    o = vec4(c, 1.) * in_ * vTint.a;
   }
   else if (k == 7) { float d = length(vP) / (vHalf.x + vMargin); o.a = vTint.a * smoothstep(1., .35, d); }
   else if (k == 12) {

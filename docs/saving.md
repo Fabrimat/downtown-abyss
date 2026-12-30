@@ -38,6 +38,7 @@ The city is only its seed. Kept is what is different:
 - `feast`: the event of the year in which the run began, if there was one. It stays for the whole run, for the same reason
 - `ufo`: the second of the run at which the visitors from far away come, or -1 when they have been there or do not come at all. Whoever was in the city when the run was put away is gone after coming back, and what hung in the beam stands in its place
 - `golden`: whether the golden train has been there, because it comes once in a run
+- `rooms`: for each church with something missing inside, its chunk, its number in there and one bit for each thing in the order of `INSIDE`, for the last 60 of them; a run without it has eaten nothing in there. Whoever changes the order of `INSIDE` changes what is missing in kept runs
 - `waits`: the seconds until a gulp, the lip, the sights and the files work again
 - `books`: what counts towards permits within one run
 - `stamped`: what was stamped during it, for the report at the end

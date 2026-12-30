@@ -934,7 +934,8 @@ async function boot(): Promise<void> {
   const survey = (dt: number): void => {
     if (!sights) return;
     sights.update(dt, game.hole);
-    const { now } = sights;
+    // Inside there is nothing to step back from.
+    const now = game.rooms.inside ? null : sights.now;
     wary = now && (game.pressed || game.spectacle > 0) ? WARY : wary - dt;
     game.lens.sight = save.settings.sights && !ui.reduced && wary <= 0 ? now : null;
     game.lens.reach = Math.min(1, level().zoom / FULL_VIEW) * nearer;

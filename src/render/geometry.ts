@@ -19,6 +19,7 @@ import { LORRIES } from './models/lorries';
 import { MALL } from './models/mall';
 import { OFFICES } from './models/offices';
 import { FEAST_THINGS } from './models/feasts';
+import { CHURCH_PIECES, INTERIOR } from './models/inside';
 import { VISITORS } from './models/visitors';
 import { MESSINA } from './models/messina';
 import { ODDITIES } from './models/oddities';
@@ -30,6 +31,7 @@ import { SHIPS } from './models/ships';
 import { SHORE } from './models/shore';
 import { FALLEN } from './models/sky';
 import { STADIUM } from './models/stadium';
+import type { Piece } from '../sim/rooms';
 import { TERMINAL } from './models/terminal';
 import { ZOO } from './models/zoo';
 import { TRAMS } from './models/trams';
@@ -550,6 +552,7 @@ const MODELS: Record<ArchKey, (g: Geo) => void> = {
   ...FALLEN,
   ...VISITORS,
   ...FEAST_THINGS,
+  ...INTERIOR,
   ...STADIUM,
   ...ZOO,
   ...ODDITIES,
@@ -1260,11 +1263,29 @@ export function carrier(g: Geo, y: number): Geo {
 
 const GRIMY: ReadonlySet<Category> = new Set<Category>(['vehicles', 'rail', 'civic']);
 
-export function buildModel(key: ArchKey): { geometry: BufferGeometry; triangles: number; veil: Veil } {
+interface Model {
+  geometry: BufferGeometry;
+  triangles: number;
+  veil: Veil;
+}
+
+export function buildModel(key: ArchKey): Model {
   const g = new Geo();
   g.grimy = GRIMY.has(ARCH[key].cat) && !AFLOAT.has(key);
   MODELS[key](g);
+  return finish(g, key);
+}
+
+/** A piece of a building with an inside, see rooms.ts, around its own middle. */
+export function buildPiece(p: Piece): Model {
+  const g = new Geo();
+  CHURCH_PIECES[p.name](g);
+  return finish(g, p.of.key, p.at);
+}
+
+function finish(g: Geo, key: ArchKey, middle: readonly [number, number] = [0, 0]): Model {
   const geometry = g.build();
+  if (middle[0] !== 0 || middle[1] !== 0) geometry.translate(-middle[0], 0, -middle[1]);
   const position = geometry.getAttribute('position') as BufferAttribute;
   const veil = measureVeil(position.array);
   const { need, cat } = ARCH[key];

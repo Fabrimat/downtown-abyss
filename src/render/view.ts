@@ -1145,7 +1145,8 @@ export class View {
     // Whatever covers the hole opens up.
     this.v.set(eye.x + origin.x, eye.y, eye.z + origin.z);
     if (this.tour) this.curtain.clear();
-    else this.curtain.update(this.stage.pools, this.stage.land, this.v, h, dt);
+    else this.curtain.update(this.stage.pools, this.stage.land, this.v, h, dt, game.rooms);
+    this.stage.bright(game.rooms.lifted);
     porthole(h.r, this.curtain.need, this.port);
     shared.uPort.value.fromArray(this.port);
     const { panes } = this.curtain;
