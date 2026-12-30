@@ -5,7 +5,7 @@
  * TONGUE, THEME and HALL pick some of them.
  */
 import { expect, test, type Page } from '@playwright/test';
-import { metres } from '../src/lang';
+import { thingSize } from '../src/lang';
 import { COUNTED, HALLS, MUSEUM_KEY, PIECES, ROOMS, type Hall } from '../src/museum';
 import { WORLD } from '../src/save';
 import { ARCH, type ArchKey } from '../src/sim/archetypes';
@@ -333,7 +333,7 @@ test('sizes and counts are drawn at the same place for everything, and said as p
     // Whoever listens hears all of it.
     const { w, h, d } = ARCH[key];
     const heard = await about.ariaSnapshot();
-    expect(heard).toContain(key === 'person' ? t('museum.tall', { high: metres(h) }) : t('museum.size', { long: metres(Math.max(w, d)), high: metres(h) }));
+    expect(heard).toContain(key === 'person' ? t('museum.tall', { high: thingSize(h) }) : t('museum.size', { long: thingSize(Math.max(w, d)), high: thingSize(h) }));
     expect(heard).toContain(t('museum.times', { n: { person: 3, cow: 123456, tree: 1 }[key] }));
     if (key !== 'tree') expect(heard).toContain('Lower Subsidence');
     // Nothing sticks out of the sheet at its sides.

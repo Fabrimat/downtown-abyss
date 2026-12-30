@@ -2,6 +2,7 @@
 import { USUAL_KEYS, parseKeys, type Keys } from './keys';
 import { parseLearned, veteran, type Learned } from './guide';
 import { LANGS, type Lang } from './lang/early';
+import { SYSTEMS, type System } from './measures';
 import { EXTRAS, LIMITS } from './render/extras';
 import { CATEGORIES, type Category } from './sim/archetypes';
 import { ZOOM } from './sim/lens';
@@ -103,6 +104,8 @@ export interface Settings {
   cities: string[];
   /** Empty for the language of the device. Nothing else in here depends on it. */
   lang: Lang | '';
+  /** What lengths are shown in. Everything that is kept is in metres. */
+  units: System;
 }
 
 export interface RunRecord {
@@ -190,7 +193,7 @@ const perMode = (results: (id: ModeId) => Results): Record<ModeId, Results> => O
 export function defaultSave(): Save {
   return {
     version: SAVE_VERSION,
-    settings: { sound: 0.8, music: 0.5, ambience: 0.6, haptics: true, shake: true, motion: 'auto', theme: 'auto', contrast: 'auto', keys: { ...USUAL_KEYS }, stays: false, reach: 1, leftHand: false, speed: 1, mono: false, signs: false, marks: true, sights: true, charms: false, rich: false, ...EXTRAS, meter: false, fullscreen: false, quality: 'auto', text: 1, distance: ZOOM.usual, mode: MODE_IDS[0], cards: true, season: 'next', city: '', cities: [], lang: '' },
+    settings: { sound: 0.8, music: 0.5, ambience: 0.6, haptics: true, shake: true, motion: 'auto', theme: 'auto', contrast: 'auto', keys: { ...USUAL_KEYS }, stays: false, reach: 1, leftHand: false, speed: 1, mono: false, signs: false, marks: true, sights: true, charms: false, rich: false, ...EXTRAS, meter: false, fullscreen: false, quality: 'auto', text: 1, distance: ZOOM.usual, mode: MODE_IDS[0], cards: true, season: 'next', city: '', cities: [], lang: '', units: SYSTEMS[0] },
     modes: perMode(() => ({ records: [], totals: noTotals() })),
     divided: true,
     totals: noTotals(),
@@ -361,6 +364,7 @@ export function parseSave(raw: string | null): Save {
     city: text(s['city'], 24),
     cities: Array.isArray(s['cities']) ? [...new Set(s['cities'].map((c) => text(c, 24)))].filter((c) => c !== '').slice(0, CITIES) : [],
     lang: oneOf(s['lang'], ['', ...LANGS], ''),
+    units: oneOf(s['units'], SYSTEMS, SYSTEMS[0]),
   };
   d.totals = parseTotals(data['totals']);
   d.modes = parseModes(data, d.totals);

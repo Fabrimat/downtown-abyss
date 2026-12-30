@@ -2,12 +2,13 @@
 import type { NoMap } from '../cities/maps';
 import type { RealName } from '../cities/names';
 import type { Look } from '../looks';
-import { EARLY, LANGS, date, distance, list, metres, number, t, type Key, type Lang, type Plain } from '../lang';
+import { EARLY, LANGS, date, distance, holeSize, list, measureIn, number, t, type Key, type Lang, type Plain } from '../lang';
 import type { Kept } from '../kept';
 import type { Copy } from '../transfer';
 import type { Installer, OfflineState } from '../offline';
 import type { Fullscreen } from '../fullscreen';
 import { countStamps, stampOf, type Grant, type Live } from '../permits';
+import { SYSTEMS } from '../measures';
 import { MODES, type ModeId } from '../modes';
 import type { Save, Settings } from '../save';
 import type { LightState } from '../render/quality';
@@ -345,7 +346,7 @@ export class Ui {
     // Whatever counts or changes while it is shown has its full size from the start.
     this.labels.push(() => {
       reserve(this.planDo, [t('hud.do_move'), t('hud.do_dodge'), t('hud.do_bite'), t('hud.do_pull')]);
-      reserve(this.courseRoom, [distance(880), distance(8880)]);
+      reserve(this.courseRoom, [distance(290), distance(880), distance(8880)]);
     });
     this.alarm.append(this.alarmText, this.alarmCount);
     this.grantSlip.hidden = true;
@@ -439,6 +440,7 @@ export class Ui {
   }
 
   applySettings(): void {
+    measureIn(this.save.settings.units);
     // Up to a quarter everything grows. Beyond that only the texts do, or nothing would fit beside them.
     const { text } = this.save.settings;
     document.documentElement.classList.toggle('big-text', text > 1);
@@ -496,7 +498,7 @@ export class Ui {
   update(g: Game, stick: { active: boolean; ox: number; oy: number; x: number; y: number }, project: (x: number, z: number, out: { x: number; y: number }, up?: number) => boolean): void {
     const now = performance.now();
     this.score.set(number(g.score));
-    this.set(this.size, 'size', metres(g.hole.r));
+    this.set(this.size, 'size', holeSize(g.hole.r));
     const people = g.counts.people;
     if (this.shown['crowd'] !== number(people)) {
       this.set(this.crowdCount, 'crowd', number(people));
@@ -1339,6 +1341,7 @@ export class Ui {
     const part = (name: string, sign: string): void => form.append(el('h3', '', icon(sign), name));
     part(t('settings.part_text'), ICON.legend);
     this.languages(choice, commit);
+    choice(t('settings.units'), s.units, SYSTEMS.map((v) => [v, t(`settings.units_${v}`)]), (v) => (s.units = v), t('settings.units_note'));
     const door = (label: string, note: string, open: string, go: () => void): void => {
       const b = this.button(open, 'link', go);
       b.setAttribute('aria-label', label);
