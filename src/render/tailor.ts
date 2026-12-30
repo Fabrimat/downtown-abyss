@@ -496,8 +496,9 @@ const ITEM = {
   bat: (s) => void s.tube(HAND, [[-0.12, 0.025, 0.025], [0.25, 0.028, 0.028], [0.6, 0.055, 0.055], [0.95, 0.06, 0.06]], s.far ? 4 : 6, fixed('bread'), { top: fixed('bread') }),
   racket: (s) => {
     s.rod(HAND, 0, -0.08, 0, 0.02, 0.36, fixed('ink'));
-    // An oval of a few straight pieces, and strings that are only seen from close by.
-    const n = s.far ? 5 : 8;
+    // From far away the head is one plate with a lighter one in it, from close by an oval of a few straight pieces with strings.
+    if (s.far) return void s.box(HAND, 0, 0.28, 0, 0.02, 0.36, 0.26, fixed('orange'), 0.7).box(HAND, 0, 0.31, 0, 0.026, 0.3, 0.2, fixed('white'), 0.7);
+    const n = 8;
     const at = (k: number): [number, number] => [0.46 + Math.cos((k / n) * TAU) * 0.18, Math.sin((k / n) * TAU) * 0.13];
     for (let k = 0; k < n; k++) {
       const [[y0, z0], [y1, z1]] = [at(k), at(k + 1)];

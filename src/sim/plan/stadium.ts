@@ -217,7 +217,7 @@ export const OUTSIDE = [RINK[0] + EDGE + SECTOR[1] + HALL.deep, RINK[1] + EDGE +
 export const CORNERS: readonly Spot[] = [-1, 1].flatMap((s) => [-1, 1].map((e) => ({ a: s * (OUTSIDE[0] - HALL.corner[0] / 2 + 1.6), b: MID + e * (OUTSIDE[1] - HALL.corner[1] / 2 + 1.6), fa: 0, fb: e })));
 
 /** Through the gap in the boards at the corner, and along between the seats. */
-const HALL_DOORS = both((s) => ({ off: [[s * 19.2, MID - 7.8], [s * 22.2, MID - 10.3], [s * 25.4, MID - 10.6]], from: s < 0 ? 0 : 2, at: [s * 24.4, MID - 15.3], way: [[s * 28.4, MID - 16], [s * 30, MID - OUTSIDE[1] - 3]] }));
+const HALL_DOORS = both((s) => ({ off: [[s * 19.2, MID - 7.8], [s * 22.2, MID - 10.3], [s * 25.4, MID - 10.6]], from: s < 0 ? 0 : 2, at: [s * 23.6, MID - 15.3], way: [[s * 28.4, MID - 16], [s * 30, MID - OUTSIDE[1] - 3]] }));
 
 const HOCKEY: Ground = {
   stands: hall(SECTOR[1] / 2),
