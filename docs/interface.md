@@ -76,7 +76,7 @@ It opens after 0.3 seconds and closes after 0.9, so it does not blink. The flag 
 
 ## Landmarks
 
-Near a building that is worth a look a button appears that lets the camera go once around it. If all of the building fits well into the picture together with the hole, the camera also steps back for it. If not, it stays where it is, and the button turns yellow with the name of the building beside it.
+Near a building that is worth a look a button appears that lets the camera go once around it. If all of the building fits well into the picture together with the hole, the camera also steps back for it. If not, it stays where it is, and the button turns orange with the name of the building beside it.
 
 - `src/sim/sights.ts` knows the landmarks: those put into the map of a real city by hand, their parts taken together as one building with one name, and single kinds such as churches and keeps in every other city. A new model for a landmark belongs into `WHOLES` or `SINGLE`. The hole is near within `NEAR.in` metres and stays so until `NEAR.out`, so nothing swings at the border. A building of which most is gone counts no more.
 - `src/sim/framing.ts` works out the place of the camera, and `Lens.lookAt` in `src/sim/lens.ts` glides there. It is all or nothing (`Lens.suits`): a part of a roof is worse than the usual picture. The hole keeps at least the share `SPECK` of the shorter side of the picture and stays in its middle part (`CALM`), away from cards and buttons, and the building fills no more than about the share `FULL`. So a hole of 1 m steps back for a church but not for a cathedral. At the limit it does not go to and fro (`SLACK`, `REST`).
