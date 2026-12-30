@@ -130,7 +130,7 @@ describe('a yard below the streets', () => {
     expect(raised).toHaveLength(2);
     const [montalto, cristo] = raised as [Yard, Yard];
     const drops = (y: Yard): number[] => [...around(y)].filter(([x, z]) => inYard(y, x, z) && !inYard(y, x, z, -0.8)).map(([x, z]) => y.floor - land.streets(x, z));
-    expect(Math.max(...drops(montalto))).toBeGreaterThan(9);
+    expect(Math.max(...drops(montalto))).toBeGreaterThan(5);
     expect(Math.max(...drops(cristo))).toBeGreaterThan(10);
     expect(Math.min(...drops(cristo))).toBeGreaterThan(2);
     for (const l of everything(plan).net.lines) {

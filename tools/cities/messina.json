@@ -187,11 +187,11 @@
  ],
  "raised": [
   {
-   "why": "the terrace of the sanctuary of Montalto with its retaining walls, up to 20 metres high; the walls are in the map, the heights were measured from the air",
+   "why": "the terrace of the sanctuary of Montalto with its retaining walls, above the street that passes south of it; the walls are in the map, the heights were measured from the air",
    "floor": 61.6,
-   "rim": [[-347, -156], [-343, -163], [-320.3, -166.4], [-305, -166.2], [-288.5, -162.8], [-280.3, -148.3], [-294.3, -125.5], [-312, -117], [-345, -117], [-347, -121]],
-   "open": [9],
-   "stone": [-346, -155.5, -342.5, -162, -320.3, -165.4, -305, -165.2, -289, -161.9, -281.5, -148.3, -295, -126.3, -312.2, -118, -344.5, -118, -346, -121]
+   "rim": [[-347, -156], [-343, -163], [-320.3, -166.4], [-305, -166.2], [-288.5, -162.8], [-280.3, -148.3], [-293.5, -127.5], [-304, -126.8], [-347, -136.6]],
+   "open": [8],
+   "stone": [-346, -155.5, -342.5, -162, -320.3, -165.4, -305, -165.2, -289, -161.9, -281.5, -148.3, -294, -128.4, -304, -127.8, -346, -137.3]
   },
   {
    "why": "the terrace of Cristo Re, 5 to 15 metres above the ground around it, measured from the air",

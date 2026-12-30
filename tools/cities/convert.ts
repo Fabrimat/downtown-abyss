@@ -813,7 +813,7 @@ for (const q of osm.elements) {
   // The names are of long and broad ones. Hardly any has its width in the map.
   const half = t.width ? Math.min(6, Math.max(1.5, Number.parseFloat(t.width))) / 2 : t.name || long > 60 ? 2.2 : 1.5;
   const free = ([x, z]: XZ): boolean =>
-    !g.edges.some((e) => away(e.pts, x, z) < (e.kind === 'street' ? halfOf.get(e)! + WALK - 0.2 : e.kind === 'shore' ? 6 : (railway.get(e)?.free ?? 1))) && !houses.some((h) => inside(h.outer, x, z)) && ![...rims, ...tops].some((r) => inside(r, x, z) || away([...r, r[0]!], x, z) < half);
+    x > x0 && x < x1 && z > z0 && z < z1 && !g.edges.some((e) => away(e.pts, x, z) < (e.kind === 'street' ? halfOf.get(e)! + WALK - 0.2 : e.kind === 'shore' ? 6 : (railway.get(e)?.free ?? 1))) && !houses.some((h) => inside(h.outer, x, z)) && ![...rims, ...tops].some((r) => inside(r, x, z) || away([...r, r[0]!], x, z) < half);
   const at = (s: number): XZ => {
     let left = s;
     for (let k = 1; k < p.length; k++) {
@@ -1336,7 +1336,15 @@ if (!recipe.sheets) {
       const f = ashore(x, z);
       now[k] = landAt(x, z, foot(x, z) ?? sum / 9) * f;
       const held = (recipe.levels ?? []).flatMap((l) => l.boxes).some(([w, n, e, s]) => x >= w! && x <= e! && z >= n! && z <= s!);
-      if (f === 0 || held) fixed[k] = 1;
+      // Where one walks onto a terrace the ground beside it is as high as the terrace.
+      const level = raised.findIndex(({ open = [] }, n) => open.some((c) => {
+        const [[ax, az], [bx, bz]] = [tops[n]![c]!, tops[n]![(c + 1) % tops[n]!.length]!];
+        const long = Math.hypot(bx - ax, bz - az);
+        const t = ((x - ax) * (bx - ax) + (z - az) * (bz - az)) / long;
+        return t >= 0 && t <= long && Math.abs((x - ax) * (bz - az) - (z - az) * (bx - ax)) / long < AROUND[0];
+      }));
+      if (level >= 0) now[k] = raised[level]!.floor - recipe.quay;
+      if (f === 0 || held || level >= 0) fixed[k] = 1;
       // Below a terrace, but not where one walks in.
       if (tops.some((p, n) => inside(p, x, z) && !(raised[n]!.open ?? []).some((c) => away([p[c]!, p[(c + 1) % p.length]!], x, z) < AROUND[1] / 2))) loose[k] = 1;
     }
