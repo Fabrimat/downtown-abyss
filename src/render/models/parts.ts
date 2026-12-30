@@ -39,8 +39,12 @@ export const MOVES = { trolley: 1, load: 2, jib: 3, bird: 4, wing: 5, neck: 6, h
  * of a plain block, `ridge` is that of a roof, and `some` have it and others do not. The others are measured from the
  * highest floor that they need: `storey` in a house, `level` in a plain block, `left` and `right` beside the windows on
  * either side of the middle of a house. `cut` are walls that end early, at a corner that is cut off.
+ * From `tank` on they are small things on a flat roof, see `ONTOP`: only some houses have them, and none on a narrow roof.
  */
-export const SLICE = { plain: 8, modern: 9, left: 10, right: 11, ridge: 12, some: 13, storey: 14, level: 15, cut: 16 } as const;
+export const SLICE = { plain: 8, modern: 9, left: 10, right: 11, ridge: 12, some: 13, storey: 14, level: 15, cut: 16, tank: 17, aerial: 18, wash: 19, shade: 20 } as const;
+
+/** Out of a hundred pieces with a flat roof, how many have it. */
+export const ONTOP = { some: 35, tank: 45, aerial: 50, wash: 20, shade: 16 } as const;
 
 export type P = readonly [number, number, number];
 

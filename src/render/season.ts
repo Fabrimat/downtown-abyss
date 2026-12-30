@@ -8,7 +8,7 @@ import { mod, smoothstep } from '../core/math';
 import { WINGS } from '../core/wings';
 import { MAX_SPOTS, SNOW_FADE, type Weather } from '../sim/seasons';
 import { OPEN, SIDE, TERRACE } from '../sim/plan/terraces';
-import { BOXED, MOVES, SLICE } from './models/parts';
+import { BOXED, MOVES, ONTOP, SLICE } from './models/parts';
 
 export const climate = {
   /** Cover at street level, height of the snow line, metres it fades over. */
@@ -177,6 +177,27 @@ float ownNumber(){
   #endif
   return n;
 }
+// The same for a piece of a house. Only from its proportions: things far away are drawn smaller and smaller.
+float pieceNumber(){
+  float n = .5;
+  #ifdef USE_INSTANCING
+    vec3 s = madeSize();
+    n = dot(s.xz / s.y, vec2(411.7, 233.3));
+    #ifdef USE_INSTANCING_COLOR
+      n += dot(vec2(mod(instanceColor.r, 2.), instanceColor.g), vec2(7.31, 3.17));
+    #endif
+    n = fract(n);
+  #endif
+  return n;
+}
+// And for a whole house, whose pieces have the same colour. In steps, for its last digits are not the same in all of them.
+float houseNumber(){
+  float n = .5;
+  #ifdef USE_INSTANCING_COLOR
+    n = fract(sin(dot(floor(vec2(mod(instanceColor.r, 2.), instanceColor.g) * 255. + .5), vec2(12.9898, 78.233))) * 437.585);
+  #endif
+  return n;
+}
 // A house whose size is up to the map: how many windows there are along a wall of so many metres.
 float baysOf(float wide){ return max(1., floor(wide / 3.1 + .5)); }
 // Its floors above the street: how many, and how high each of them is. See TERRACE.
@@ -184,6 +205,10 @@ vec2 storeysOf(float high, int move){
   float left = high - ${(TERRACE.street + TERRACE.attic).toFixed(1)}, least = move == ${SLICE.modern} || move == ${SLICE.level} ? ${TERRACE.later.toFixed(1)} : ${TERRACE.floor.toFixed(1)};
   float n = max(0., floor(left / least + .5));
   return vec2(n, max(left, .01) / max(n, 1.));
+}
+// What a flat roof is made of, seen from the air: mostly light or grey, some paved with brick, few dark.
+vec3 roofOf(float house){
+  return house < .28 ? vec3(.687, .651, .571) : house < .4 ? vec3(.584, .509, .381) : house < .66 ? vec3(.434, .413, .371) : house < .76 ? vec3(.323, .352, .347) : house < .92 ? vec3(.552, .323, .216) : vec3(.227, .212, .191);
 }
 // Where a corner of it goes. Nothing is stretched, and what belongs to a side is only there if that one is open.
 vec3 sliceAt(vec3 at, int move){
@@ -197,7 +222,10 @@ vec3 sliceAt(vec3 at, int move){
     int floors = 1 + int(up.x + .5), least = need / 32;
     int sides = need & ${SIDE.left | SIDE.right | SIDE.back | SIDE.tiles};
     if ((sides & has) != sides || ((need & ${SIDE.flat}) != 0 && (has & ${OPEN.tiles}) != 0) || floors < least) return vec3(0.);
-    if (move == ${SLICE.some} && ownNumber() > .35) return vec3(0.);
+    if (move == ${SLICE.some} || move >= ${SLICE.tank}) {
+      float often = move == ${SLICE.some} ? ${(ONTOP.some / 100).toFixed(2)} : move == ${SLICE.tank} ? ${(ONTOP.tank / 100).toFixed(2)} : move == ${SLICE.aerial} ? ${(ONTOP.aerial / 100).toFixed(2)} : move == ${SLICE.wash} ? ${(ONTOP.wash / 100).toFixed(2)} : ${(ONTOP.shade / 100).toFixed(2)};
+      if (fract(pieceNumber() * (7.3 * float(move - ${SLICE.some}) + 9.7)) > often || (move != ${SLICE.some} && min(full.x, full.z) < (move == ${SLICE.wash} ? 9.5 : 8.))) return vec3(0.);
+    }
     vec2 q = position.xz, half_ = full.xz * .5;
     vec2 m = mix(q, sign(q) * (half_ + abs(q) - ${(TERRACE.size / 2).toFixed(1)}), step(${(TERRACE.size / 4).toFixed(2)}, abs(q)));
     float y = move == ${SLICE.left} || move == ${SLICE.right} || move == ${SLICE.storey} || move == ${SLICE.level} ? ${TERRACE.street.toFixed(1)} + up.y * float(least - 2) + position.y

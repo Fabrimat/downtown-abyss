@@ -1,6 +1,8 @@
 /** Houses wall to wall, see src/sim/plan/terraces.ts: pieces of one house look like one. */
 import { describe, expect, it } from 'vitest';
-import { OPEN, floorsOf, terraces, type Part } from '../src/sim/plan/terraces';
+import { buildModel, type Parts } from '../src/render/geometry';
+import { SLICE } from '../src/render/models/parts';
+import { OPEN, TERRACE, floorsOf, terraces, type Part } from '../src/sim/plan/terraces';
 
 const part = (x: number, z: number, more: Partial<Part> = {}): Part => ({ x, z, yaw: 0, w: 10, d: 10, high: 13, tint: 1, ...more });
 /** One street in the south at z = 5, and one in the east at `x`. */
@@ -25,14 +27,16 @@ describe('houses wall to wall', () => {
       // South is always its front, and the street in the east on its right.
       expect(Math.sin(corner!.yaw)).toBeCloseTo(0, 5);
       expect(Math.cos(corner!.yaw)).toBeCloseTo(1, 5);
-      expect(sides(corner!.colour)).toBe(open);
+      // It always looks at both streets.
+      expect(sides(corner!.colour)).toBe(open | OPEN.right);
     }
   });
 
   it('keep width and depth when a corner is turned', () => {
     const [corner] = terraces([part(0, 0, { yaw: Math.PI / 2, w: 10, d: 14 })], (x, z) => (x > 6.9 ? 1 : z > 4.9 ? 2 : null));
     expect(corner!.key).toBe('canto');
-    expect(corner!.w).toBeCloseTo(14.1, 5);
+    expect(corner!.w).toBeGreaterThanOrEqual(14.1);
+    expect(corner!.w).toBeLessThan(14.16);
     expect(corner!.d).toBeCloseTo(10.1, 5);
   });
 
@@ -62,5 +66,33 @@ describe('houses wall to wall', () => {
     expect(tiles).toBeGreaterThan(5);
     expect(tiles).toBeLessThan(30);
     expect(new Set(all.map((t) => t.colour >> 4)).size).toBeGreaterThan(6);
+  });
+
+  it('keep the small things on their roofs whole, and draw them last', () => {
+    const ONTOP: readonly number[] = [SLICE.some, SLICE.tank, SLICE.aerial, SLICE.wash, SLICE.shade];
+    for (const key of ['casa', 'canto', 'condominio'] as const) {
+      const { geometry } = buildModel(key);
+      const [pos, fx] = [geometry.getAttribute('position'), geometry.getAttribute('aFx')];
+      const { extras, leaves } = geometry.userData as Parts;
+      expect(extras).toBeGreaterThan(0);
+      expect(extras).toBeLessThan(pos.count);
+      // Winter takes nothing away.
+      expect(leaves).toBe(pos.count);
+      const places = new Map<number, Set<string>>();
+      for (let i = 0; i < pos.count; i++) {
+        const [move, x, z] = [fx.getZ(i), pos.getX(i), pos.getZ(i)];
+        if (move >= SLICE.tank) expect(i).toBeGreaterThanOrEqual(extras!);
+        if (move === SLICE.some) expect(i).toBeLessThan(extras!);
+        // Simple graphics do without the balconies of the fifth floor.
+        if (key !== 'condominio' && fx.getW(i) >> 5 === 5) expect(i).toBeGreaterThanOrEqual(extras!);
+        if (!ONTOP.includes(move)) continue;
+        // In the middle, or close to one edge: whatever lies on both sides of the limit would be pulled apart.
+        const half = (v: number): number => (Math.abs(v) < TERRACE.size / 4 ? 0 : v < 0 ? -1 : 1);
+        places.set(move, (places.get(move) ?? new Set<string>()).add(`${half(x)},${half(z)}`));
+        expect(Math.max(Math.abs(x), Math.abs(z))).toBeLessThan(TERRACE.size / 2 - 0.2);
+      }
+      expect([...places.keys()].sort()).toEqual(ONTOP);
+      for (const place of places.values()) expect(place.size).toBe(1);
+    }
   });
 });

@@ -32,6 +32,8 @@ const MODERN = 31;
 const EVEN = 0.8;
 /** Pieces reach so far into each other that no light falls through between them. */
 const LAP = 0.1;
+/** They differ by up to so much in their width: from its size the shader knows one piece from the next, and what stands on its roof. */
+const ODD = 0.05;
 /** Pieces closer than this touch. */
 const GAP = 0.6;
 /** Narrower than this no corner is cut off. */
@@ -105,14 +107,15 @@ export function terraces(parts: readonly Part[], street: (x: number, z: number) 
     const [front, right, back, left] = sides[k]!;
     const modern = a.modern === true || high > MODERN;
     const paint = modern ? LATER : PLASTER;
-    const base = paint[Math.floor(luck(881) * paint.length)]!;
+    // No two houses have quite the same colour. Nobody can see that, but the shader knows by it which house it is.
+    const base = paint[Math.floor(luck(881) * paint.length)]! + (Math.floor(luck(884) * 8) << 16) + (Math.floor(luck(885) * 8) << 8);
     const roof = !modern && luck(882) < 0.25 ? OPEN.tiles : 0;
-    const done = (key: Terrace['key'], yaw: number, w: number, d: number, open: number): Terrace => ({ x, z, yaw, w: w + LAP, d: d + LAP, high, tint, key, colour: (base & 0xfffff0) | open | roof });
+    const done = (key: Terrace['key'], yaw: number, w: number, d: number, open: number): Terrace => ({ x, z, yaw, w: w + LAP + ODD * hash01(Math.round(x * 4), Math.round(z * 4), 883), d: d + LAP, high, tint, key, colour: (base & 0xfffff0) | open | roof });
     if (!modern && floorsOf(high) > 1 && Math.min(a.w, a.d) >= NARROW && front.street !== null) {
       const other = (s: Side): boolean => s.street !== null && s.street !== front.street;
       // The cut one is between its front and its right side. Turned by a quarter, its left side is the front.
-      if (other(right)) return done('canto', a.yaw, a.w, a.d, (left.closed ? 0 : OPEN.left) | (back.closed ? 0 : OPEN.back));
-      if (other(left)) return done('canto', a.yaw - Math.PI / 2, a.d, a.w, (back.closed ? 0 : OPEN.left) | (right.closed ? 0 : OPEN.back));
+      if (other(right)) return done('canto', a.yaw, a.w, a.d, OPEN.right | (left.closed ? 0 : OPEN.left) | (back.closed ? 0 : OPEN.back));
+      if (other(left)) return done('canto', a.yaw - Math.PI / 2, a.d, a.w, OPEN.right | (back.closed ? 0 : OPEN.left) | (right.closed ? 0 : OPEN.back));
     }
     return done(modern ? 'condominio' : 'casa', a.yaw, a.w, a.d, (left.closed ? 0 : OPEN.left) | (right.closed ? 0 : OPEN.right) | (back.closed ? 0 : OPEN.back));
   });

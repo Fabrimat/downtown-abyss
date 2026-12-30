@@ -204,7 +204,7 @@ export class Breaking {
       s.pool = pool;
       s.of = o;
       pool.land = stage.land;
-      pool.wear(this.dress.bare, this.dress.leaves);
+      pool.wear(this.dress.bare, this.dress.leaves, true);
       s.age = 0;
       const c = s.obj;
       c.arch = o.arch;
@@ -508,7 +508,7 @@ export class Breaking {
 
   wear(bare: boolean, leaves: boolean): void {
     Object.assign(this.dress, { bare, leaves });
-    for (const s of this.shards) s.pool!.wear(bare, leaves);
+    for (const s of this.shards) s.pool!.wear(bare, leaves, true);
   }
 
   rewrite(): void {

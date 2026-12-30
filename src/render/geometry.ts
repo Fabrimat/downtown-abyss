@@ -80,6 +80,8 @@ export interface Parts {
   kits: boolean;
   /** Its size is up to the map, see `SLICE` in models/parts.ts: the last four bits of its colour say which sides are open. */
   sliced?: boolean;
+  /** Vertices from here on are small things that simple graphics do without. They come last. */
+  extras?: number;
 }
 
 /** The dirt under everything that drives. */
@@ -445,6 +447,7 @@ export class Geo {
   private cold = 0;
   /** What comes after are leaves. */
   private leaves = Infinity;
+  private small = false;
 
   coldSoFar(): this {
     this.cold = this.pos.length / 3;
@@ -456,10 +459,18 @@ export class Geo {
     return this;
   }
 
+  /** What comes after are small things that simple graphics do without. Not for anything with leaves. */
+  extrasFromHere(): this {
+    this.small = true;
+    return this.leavesFromHere();
+  }
+
   build(): BufferGeometry {
     this.close();
     const g = new BufferGeometry();
-    g.userData = { cold: this.cold, leaves: Math.min(this.leaves, this.pos.length / 3), kits: this.kits, sliced: this.fx[2]! >= SLICE.plain } satisfies Parts;
+    const all = this.pos.length / 3;
+    const last = Math.min(this.leaves, all);
+    g.userData = { cold: this.cold, leaves: this.small ? all : last, extras: this.small ? last : all, kits: this.kits, sliced: this.fx[2]! >= SLICE.plain } satisfies Parts;
     g.setAttribute('position', new BufferAttribute(new Float32Array(this.pos), 3));
     const n = new Int8Array(this.nor.length);
     for (let i = 0; i < n.length; i++) n[i] = Math.round(this.nor[i]! * 127);
@@ -1268,7 +1279,7 @@ export function buildModel(key: ArchKey): { geometry: BufferGeometry; triangles:
   MODELS[key](g);
   const geometry = g.build();
   const position = geometry.getAttribute('position') as BufferAttribute;
-  const veil = measureVeil(position.array);
+  const veil = measureVeil(position.array.subarray(0, (geometry.userData as Parts).extras! * 3));
   const { need, cat } = ARCH[key];
   // What the hole can swallow falls in and needs no opening; a building needs one until then.
   // Something wide that lies flat, like a ramp, hides nothing behind it.

@@ -47,6 +47,12 @@ export const origin = { x: 0, z: 0 };
 const colour = new Color();
 /** Part of the way up from the middle to the highest corner of its plot that a building is raised. */
 const RAISE = 0.7;
+/**
+ * Houses that stand wall to wall, see models/terraces.ts. On a slope their floors are at whole steps of so many metres:
+ * most pieces of a house are level with the next one, and where they are not one sees a step instead of a thin gap.
+ */
+const JOINED: ReadonlySet<ArchKey> = new Set<ArchKey>(['casa', 'canto', 'condominio']);
+const STEP = 0.5;
 /** Things with next to no ground under them. */
 const THIN: ReadonlySet<ArchKey> = new Set<ArchKey>(['bike', 'fence', 'railing', 'sign', 'stopsign', 'sightsign', 'washline', 'netrack']);
 /** Shadow slots from here on belong to the decals that bend. */
@@ -113,7 +119,7 @@ function settle(o: Obj, land: Terrain): void {
   land.slope(x, z);
   seat.gx = land.gx;
   seat.gz = land.gz;
-  if (!wide || (!wet && land.gx === 0 && land.gz === 0)) return;
+  if (!wide || (!wet && land.gx === 0 && land.gz === 0 && !JOINED.has(arch.key))) return;
   // A foundation: level, close to the highest corner of the plot, and down to the lowest one.
   const cos = 1 - 2 * (o.qy * o.qy + o.qz * o.qz);
   const sin = 2 * (o.qx * o.qz + o.qw * o.qy);
@@ -129,8 +135,9 @@ function settle(o: Obj, land: Terrain): void {
     hi = Math.max(hi, y);
   }
   if (arch.cat === 'buildings' && (land.gx !== 0 || land.gz !== 0)) seat.y += (hi - seat.y) * RAISE * (1 - o.lean);
+  if (JOINED.has(arch.key)) seat.y += (Math.round(seat.y / STEP) * STEP - seat.y) * (1 - o.lean);
   // Rocks have roots of their own, and a tunnel starts at the rails.
-  if (arch.key !== 'crag' && arch.key !== 'portal') seat.drop = Math.min(DEEPEST, seat.y - lo + 0.05);
+  if (arch.key !== 'crag' && arch.key !== 'portal') seat.drop = Math.min(DEEPEST, Math.max(0, seat.y - lo) + 0.05);
 }
 
 /** Where the land puts an object, and its turn once it lies along the slope. Used again for the next one. */
@@ -223,13 +230,14 @@ export class Pool {
   private solid: Bulk | null = null;
   /** Most kinds never come between the camera and the hole, so it is only measured when asked for. */
   get bulk(): Bulk {
-    return (this.solid ??= bulkOf(this.geometry.getAttribute('position').array));
+    const { extras } = this.geometry.userData as Parts;
+    return (this.solid ??= bulkOf(this.geometry.getAttribute('position').array.subarray(0, (extras ?? Infinity) * 3)));
   }
 
-  wear(bare: boolean, leaves: boolean): void {
+  wear(bare: boolean, leaves: boolean, extras: boolean): void {
     const parts = this.geometry.userData as Parts;
     const from = bare ? 0 : parts.cold;
-    this.geometry.setDrawRange(from, (leaves ? Infinity : parts.leaves) - from);
+    this.geometry.setDrawRange(from, Math.min(leaves ? Infinity : parts.leaves, extras ? Infinity : (parts.extras ?? Infinity)) - from);
   }
 
   private make(capacity: number): InstancedMesh {
@@ -847,7 +855,7 @@ export class CityStage implements Stage {
     }
     // Trees in the snow are bare at any time of the year.
     const bare = w.leaf < 1 || w.spots.length > 0 || this.peak > w.snowLine;
-    for (const p of this.pools) p.wear(bare, w.leaf > 0);
+    for (const p of this.pools) p.wear(bare, w.leaf > 0, this.extras);
     this.breaking.wear(bare, w.leaf > 0);
     this.folk.climate = climateOf(w.cold, w.heat);
   }
@@ -917,6 +925,8 @@ export class CityStage implements Stage {
 
   /** Whether signs are painted in full detail, from the next time they are painted. Null while nobody looks. */
   fine: boolean | null = null;
+  /** Small things on roofs, see `Parts`. */
+  extras = true;
 
   private readonly fadeOf = (o: Obj): number => this.pools[o.arch.id]!.fade;
 

@@ -838,7 +838,7 @@ function real(l: Lot, { houses, trees, marks, terraces: joined }: Given): void {
   }
   const looks = new Map<number, Terrace>(
     terraces(parts, (x, z) => {
-      for (const { line } of block.ring) if (paved(line) && away(line.pts, x, z) <= line.half + WALK + 1.6) return line.id;
+      for (const { line } of block.ring) if (paved(line) && away(line.pts, x, z) <= line.half + WALK + 3) return line.id;
       return null;
     }).map((t, n) => [parts[n]!.k, t]),
   );

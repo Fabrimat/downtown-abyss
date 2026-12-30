@@ -464,6 +464,7 @@ export class View {
     this.water.detail(q.waves);
     this.torrent.detail(q.waves);
     this.stage.fine = q.pixelRatio > 1;
+    this.stage.extras = q.roofs;
     sharpen(q.name, this.stage.groundMat);
     const on = q.shadow > 0;
     if (this.renderer.shadowMap.enabled !== on) {

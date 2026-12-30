@@ -12,7 +12,7 @@ import { NODE, WATER, type Pool } from '../sim/terrain';
 import { MOST } from './curtain';
 import { TIER } from './drape';
 import { GAPS, GAP_CITY, GAP_GROUND, GAP_WATER, gapUniforms } from './openings';
-import { NOTCH, TERRACE } from '../sim/plan/terraces';
+import { NOTCH, OPEN, SIDE, TERRACE } from '../sim/plan/terraces';
 import { MOVES, SLICE } from './models/parts';
 import { FLOOD, RIDE_HEAD, rideUniforms } from './rides';
 import { FALL, LEAF_HEAD, NOISE, SHAPE_BODY, SHAPE_HEAD, SNOW_AT, TINT, climate, glsl } from './season';
@@ -365,7 +365,10 @@ flat varying float vUpright;
       vFacade.x = slant ? .5 * sign(position.x - ${((TERRACE.size - NOTCH) / 2).toFixed(1)}) : along / wide * bays + (mod(bays, 2.) < .5 ? .5 : 0.);
       vFacade.y = vGlow < 6.5 ? (vFacade.y - ${TERRACE.street.toFixed(1)}) / storeysOf(scl.y * ${TERRACE.high.toFixed(1)}, int(aFx.z + .5)).y : vFacade.y / ${TERRACE.street.toFixed(1)};
       #ifdef USE_INSTANCING_COLOR
-        vFacade.z = (int(aFx.z + .5) == ${SLICE.modern} ? 2. : 1.) + (floor(31. * fract(dot(vec2(mod(instanceColor.r, 2.), instanceColor.g), vec2(57.3, 91.7)))) + .5) / 32.;
+        // Where the next house is, the uppermost metre has no windows: on a slope a strip of that wall can be seen.
+        int open = int(floor(instanceColor.r * .5 + .01));
+        if (vGlow < 6.5 && !slant && normal.z < .5 && (open & (normal.x > .5 ? ${OPEN.right} : normal.x < -.5 ? ${OPEN.left} : ${OPEN.back})) == 0) vFacade.y += .1;
+        vFacade.z = (int(aFx.z + .5) == ${SLICE.modern} ? 2. : 1.) + (floor(31. * houseNumber()) + .5) / 32.;
       #endif
     }
   #endif
@@ -404,6 +407,15 @@ vSeed = 0.;
     tint = vec3(1.);
   }
   vColor.rgb = base * mix(vec3(1.), tint, min(aFx.x, 1.));
+  #ifdef USE_INSTANCING
+    if (int(aFx.z + .5) >= ${SLICE.plain} && aFx.x < .5) {
+      // Every house has its own kind of roof. A long flat one was not laid in one go.
+      int bits = int(aFx.w + .5);
+      float house = houseNumber();
+      if (bits == ${SIDE.flat}) vColor.rgb = roofOf(house) * (.94 + .12 * pieceNumber());
+      else if ((bits & ${SIDE.tiles}) != 0) vColor.rgb *= mix(vec3(.72, .66, .62), vec3(1.16, 1.2, 1.12), house);
+    }
+  #endif
   #ifdef USE_INSTANCING_COLOR
     // The glass of a lamp that is off is grey, so that nobody takes it for a lit one by day.
     float kind = mod(aFx.y + .5, 8.) - .5;
