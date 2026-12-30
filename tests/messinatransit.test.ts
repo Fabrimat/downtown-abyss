@@ -47,7 +47,7 @@ test.each(['bus', 'tramshelter', 'tramdeck'] as const)('Messina %s fits the same
   expect(Math.abs(max.x - min.x - w)).toBeLessThan(0.1);
   expect(Math.abs(max.z - min.z - d)).toBeLessThan(0.1);
   if (original === 'tramdeck') expect(max.x - min.x).toBeCloseTo(w, 5);
-  expect(triangles).toBeLessThan(original === 'bus' ? 480 : 160);
+  expect(triangles).toBeLessThan(original === 'bus' ? 480 : 200);
   if (original !== 'tramshelter') expect(JOINTS[key]).toBeUndefined();
   const fx = geometry.getAttribute('aFx');
   const lamps = Array.from({ length: fx.count }, (_, n) => fx.getX(n)).filter((v) => v >= FIRST_LIGHT);

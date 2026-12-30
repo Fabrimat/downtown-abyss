@@ -23,6 +23,10 @@ interface Recipe {
   around: [number, number][];
   /** Outlines in which the streets stay exactly as they are: dead ends, both carriageways, the blocks between them. */
   exact?: [number, number][][];
+  /** Gardens that the map has only as an outline, see `instead`: their beds, and the trees that one sees from above. */
+  gardens?: { why: string; instead: number[]; beds: [number, number][][]; trees: [number, number][] }[];
+  /** Streets for people alone that the map does not have, like the way of a tram across a square. */
+  own?: { why: string; along: [number, number][] }[];
   /** Ways that carry the trams of the game where the real ones have a way of their own. */
   trams?: number[];
   /** Paths and service roads of the map that are streets there. */
@@ -112,6 +116,8 @@ const [recipeFile, osmFile, terrainFile, outFile, ...models] = process.argv.slic
 if (!recipeFile || !osmFile || !terrainFile || !outFile) throw new Error('convert.ts <recipe.json> <osm.json> <terrain.tif> <out.json>');
 const recipe = JSON.parse(readFileSync(recipeFile, 'utf8')) as Recipe;
 const osm = (JSON.parse(readFileSync(osmFile, 'utf8')) as { elements: Thing[]; osm3s: { timestamp_osm_base: string } });
+
+(recipe.own ?? []).forEach(({ why, along }, k) => osm.elements.push({ type: 'way', id: -1 - k, nodes: along.map((_, n) => -1000 * (k + 1) - n), geometry: along.map(([lat, lon]) => ({ lat, lon })), tags: { highway: 'pedestrian', name: why } }));
 
 const { local, line, terrain, above } = frame(recipe.origin);
 const height = terrain(terrainFile);
@@ -354,7 +360,10 @@ for (const s of streets) {
       const b = knot(part[part.length - 1]!, s.nodes![k]!, p[k]!);
       // Nothing out on the piers.
       const mid = part[Math.floor(part.length / 2)]!;
-      if (a !== b && (!coast || away(shore, ...mid) > 8)) g.add(a, b, part, 'street', RANK[s.tags!.highway!] ?? 1);
+      if (a !== b && (!coast || away(shore, ...mid) > 8)) {
+        const e = g.add(a, b, part, 'street', RANK[s.tags!.highway!] ?? 1);
+        if (s.id < 0) e.own = true;
+      }
     }
     from = k;
   }
@@ -582,7 +591,7 @@ for (const e of g.edges) {
 const lots = osm.elements.filter((q) => q.type === 'way' && q.tags?.amenity === 'parking' && (q.tags.parking ?? 'surface') === 'surface').map((q) => middle(line(q.geometry)));
 const greens = osm.elements.filter((q) => q.type === 'way' && (q.tags?.leisure === 'park' || q.tags?.leisure === 'garden' || q.tags?.landuse === 'grass')).map((q) => line(q.geometry)).filter((p) => p.length > 3);
 /** Lawns and flower beds, for the blocks that have just what the source has. */
-const lawns = osm.elements.filter((q) => q.type === 'way' && (q.tags?.leisure === 'park' || q.tags?.leisure === 'garden' || q.tags?.landuse === 'grass' || q.tags?.natural === 'grassland')).map((q) => line(q.geometry).slice(0, -1)).filter((p) => p.length > 2).map((p) => (area2(p) < 0 ? p.reverse() : p));
+const lawns = [...osm.elements.filter((q) => q.type === 'way' && !recipe.gardens?.some((h) => h.instead.includes(q.id)) && (q.tags?.leisure === 'park' || q.tags?.leisure === 'garden' || q.tags?.landuse === 'grass' || q.tags?.natural === 'grassland')).map((q) => line(q.geometry).slice(0, -1)), ...(recipe.gardens ?? []).flatMap((h) => h.beds.map((b) => b.map((p) => local(...p))))].filter((p) => p.length > 2).map((p) => (area2(p) < 0 ? p.reverse() : p));
 const trees: XZ[] = [];
 for (const q of osm.elements) {
   if (q.tags?.natural === 'tree' && q.type === 'node') trees.push(local(q.lat!, q.lon!));
@@ -594,6 +603,8 @@ for (const q of osm.elements) {
   }
 }
 
+// Where the map has one already it stays.
+for (const p of (recipe.gardens ?? []).flatMap((h) => h.trees)) if (!trees.some((q) => dist(q, local(...p)) < 5)) trees.push(local(...p));
 for (const { every, along } of recipe.rows ?? []) {
   const p = along.map((q) => local(...q));
   for (let k = 1; k < p.length; k++) {
@@ -736,7 +747,7 @@ const fittings = osm.elements.flatMap((q) => {
 /** Fountains and statues of the source, where no landmark by hand stands for them and no street runs over them. */
 const monuments = osm.elements.flatMap((q) => {
   const t = q.tags;
-  if (!t || q.type === 'relation') return [];
+  if (!t || q.type === 'relation' || recipe.without.includes(q.id)) return [];
   const wet = t.amenity === 'fountain';
   if (!wet && t.artwork_type !== 'statue') return [];
   const p = q.type === 'node' ? [local(q.lat!, q.lon!)] : line(q.geometry);
@@ -773,7 +784,7 @@ for (let [x, z] of trees) {
       continue;
     }
   }
-  if (planted.some((q) => dist(q, [x, z]) < 2.5) || houses.some((h) => Math.abs(h.outer[0]![0] - x) < 200 && Math.abs(h.outer[0]![1] - z) < 200 && inside(h.outer, x, z))) {
+  if (planted.some((q) => dist(q, [x, z]) < 2.5) || g.edges.some((e, k) => foot.has(k) && waysOf[k]!.some((q) => q.id < 0) && away(e.pts, x, z) < 4) || houses.some((h) => Math.abs(h.outer[0]![0] - x) < 200 && Math.abs(h.outer[0]![1] - z) < 200 && inside(h.outer, x, z))) {
     felled++;
     continue;
   }
@@ -825,7 +836,7 @@ function thingsIn(ring: Ring, pts: XZ[]): number[] {
         const [ix, iz] = [x - uz * OPEN, z + ux * OPEN];
         if (!inside(pts, x, z) || !inside(pts, ix, iz) || wall(x, z) < OPEN || wall(ix, iz) < 4) continue;
         if (ring.some((q) => q.e !== e && q.e.kind === 'street' && away(q.e.pts, x, z) < keep(q.e) + 4)) continue;
-        if (views.some((v) => away(v.line, x, z) < v.half) || seen.some((q) => dist(q, [x, z]) < 6) || planted.some((q) => dist(q, [x, z]) < 1.6) || taken(x, z) || rails.some((p) => away(p, x, z) < 5)) continue;
+        if (views.some((v) => away(v.line, x, z) < v.half) || seen.some((q) => dist(q, [x, z]) < 6) || planted.some((q) => dist(q, [x, z]) < 1.6) || taken(x, z) || rails.some((p) => away(p, x, z) < 5) || lawns.some((p) => inside(p, x, z))) continue;
         put(0, x, z, (Math.atan2(-uz, ux) * 180) / Math.PI);
       }
       s -= d + ROW;

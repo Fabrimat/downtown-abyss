@@ -1,6 +1,6 @@
 /** Keeps the books during a run: what happens is written down, and what is earned gets its stamp. */
 import type { Books } from './kept';
-import { settle, type Feat, type Grant } from './permits';
+import { ASKED, settle, type Feat, type Grant } from './permits';
 import type { Save } from './save';
 import type { Landing, Lid, SiegeEvent } from './sim/airlift';
 import type { ArchKey } from './sim/archetypes';
@@ -35,9 +35,8 @@ const WAGONS: ReadonlySet<ArchKey> = new Set<ArchKey>(['carriage', 'gravy', 'fla
 const PAUSE = 0.5;
 /** The night of the books, as part of the day: from dusk to dawn. */
 const DUSK = 0.55;
-/** Metres from the shore that make the open sea, and from the start that make a journey. */
+/** Metres from the shore that make the open sea. */
 const OFFSHORE = 170;
-const JOURNEY = 3000;
 /** Part of the radius of a mountain that is its top. */
 const TOP = 0.1;
 /** Fullness that counts as almost empty, and as saved. */
@@ -274,11 +273,11 @@ export class Ledger {
     this.best('level', g.level);
     this.best('day', g.day);
     this.best('score', g.score);
-    if (g.widest >= 5 && this.gulps === 0) this.best('nogulp', 1);
-    if (g.widest >= 3 && counts.people + counts.animals === 0) this.best('meatless', 1);
-    if (Math.hypot(hole.x - g.startX, hole.z - g.startZ) >= JOURNEY) this.best('far', 1);
+    if (g.widest >= ASKED.nogulp && this.gulps === 0) this.best('nogulp', 1);
+    if (g.widest >= ASKED.vegetarian && counts.people + counts.animals === 0) this.best('meatless', 1);
+    if (Math.hypot(hole.x - g.startX, hole.z - g.startZ) >= ASKED.far) this.best('far', 1);
     if (rules.hunger) {
-      if (hole.r >= 8) this.best('hungry', 1);
+      if (hole.r >= ASKED.hungry) this.best('hungry', 1);
       if (g.time - this.bite >= FAST) this.best('fast', 1);
       if (g.hunger < EMPTY) this.low = true;
       else if (this.low && g.hunger >= SAVED) {

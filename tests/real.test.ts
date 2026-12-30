@@ -7,6 +7,7 @@ import { Game } from '../src/sim/game';
 import { faults } from '../src/sim/plan/check';
 import { Cutter } from '../src/sim/plan/chunk';
 import type { Item } from '../src/sim/plan/fill';
+import { Land } from '../src/sim/plan/land';
 import { Painter, paintFence } from '../src/sim/plan/ground';
 import type { Block, Line } from '../src/sim/plan/net';
 import { laneFor } from '../src/sim/plan/profile';
@@ -364,7 +365,12 @@ describe('the sheets of a large city', () => {
     const show = (c: Cutter, i: number, j: number): string => JSON.stringify(c.cut(i, j).items.map((q) => [q.arch.key, q.x, q.z, q.yaw, q.tint]));
     // The hill with the most houses, the harbour, and the square of the Duomo.
     for (const [i, j] of [[-10, -18], [19, 3], [0, 0]] as const) {
-      const { cutter } = new Game({ seed: SEED, plan: city() }).world;
+      // Without a game, which fills the blocks around its start.
+      const fresh = (): Cutter => {
+        const plan = city();
+        return new Cutter(plan, new Land(plan));
+      };
+      const cutter = fresh();
       let pieces = 0;
       while (cutter.advance(i, j)) {
         // Somebody needs one of them at once.
@@ -373,7 +379,7 @@ describe('the sheets of a large city', () => {
       }
       expect(pieces, `pieces of chunk ${i}, ${j}`).toBeGreaterThanOrEqual(15);
       expect(cutter.advance(i, j)).toBe(false);
-      expect(show(cutter, i, j), `chunk ${i}, ${j}`).toBe(show(new Game({ seed: SEED, plan: city() }).world.cutter, i, j));
+      expect(show(cutter, i, j), `chunk ${i}, ${j}`).toBe(show(fresh(), i, j));
     }
   });
 

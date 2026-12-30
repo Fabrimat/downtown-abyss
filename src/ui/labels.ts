@@ -3,7 +3,7 @@
  * knows, a stamp for how often it was eaten, and the label of the first one. Everything has the same
  * place for every thing. None of it is read out: museum.ts says the same in plain sentences.
  */
-import { date, length, metres, t } from '../lang';
+import { date, t, thingSize } from '../lang';
 import type { Piece } from '../museum';
 import { ARCH, type ArchKey } from '../sim/archetypes';
 import { el } from './dom';
@@ -72,7 +72,7 @@ function arrow(x1: number, y1: number, x2: number, y2: number): string {
 
 /** A length in pieces: before the point, the point, after it, the unit. From ten metres on nobody needs tenths. */
 export function figures(n: number): string[] {
-  const [, whole = '', point = '', part = '', unit = ''] = /^(\d+)(?:([.,])(\d+))?\s*(.*)$/.exec(n < 9.95 ? metres(n) : length(Math.round(n))) ?? [];
+  const [, whole = '', point = '', part = '', unit = ''] = /^(\d+)(?:([.,])(\d+))?\s*(.*)$/.exec(thingSize(n)) ?? [];
   return [whole, point, part, unit];
 }
 

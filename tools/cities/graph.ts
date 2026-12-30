@@ -24,6 +24,8 @@ export interface Edge {
   rank: number;
   /** It stands for two carriageways. */
   double?: boolean;
+  /** Drawn by hand: the blocks beside it may be as narrow as they like. */
+  own?: boolean;
 }
 
 /** One block: its lines in order, with the block on the right hand side. */
@@ -268,6 +270,7 @@ export class Graph {
     e.pts = head;
     const t = this.add(n, b, tail, e.kind, e.rank);
     if (e.double) t.double = true;
+    if (e.own) t.own = true;
   }
 
   /** Everything that ended at `from` ends at `to`. */
@@ -324,6 +327,7 @@ export class Graph {
       this.drop(f);
       const m = this.add(a, b, [...head, ...tail.slice(1)], e.kind, long.rank);
       if (long.double) m.double = true;
+      if (long.own) m.own = true;
       return true;
     }
     return false;
@@ -365,6 +369,7 @@ export class Graph {
       if (this.rivers && ring.some(({ e }) => e.kind === 'shore')) continue;
       if (streets.length === 0 || wide > STRIP || (wide > THIN && this.built(p))) continue;
       if (wide > NARROW && ring.every(({ e }) => this.kept(e))) continue;
+      if (ring.some(({ e }) => e.own)) continue;
       if (ring.length > 2) {
         const short = streets.filter((e) => e.a !== e.b && (e.a.fixed < 2 || e.b.fixed < 2)).sort((a, b) => lengthOf(a.pts) - lengthOf(b.pts))[0];
         if (short && lengthOf(short.pts) < 24) {
