@@ -94,10 +94,14 @@ export class Bodies {
   readonly list: Body[] = [];
   /** 1 while gulping: edible bodies are pulled in from further away. */
   gulp = 0;
+  /** Something that somebody else moves: nothing on the loose knocks it over, however light it is. */
+  steady: Obj | null = null;
   /** Something as wide as 2 r falls into the water, air comes up from it, and it has come to rest there. */
   onSplash: (x: number, z: number, r: number) => void = () => {};
   onBubbles: (x: number, z: number, r: number) => void = () => {};
   onSettled: (o: Obj) => void = () => {};
+  /** What is being counted right now. Something may come out of it, but not at the price of its own body. */
+  private eating: Body | null = null;
   /** How the body that is being moved is turned, for `wade`. */
   private readonly turned: number[] = [1, 0, 0, 0, 1, 0, 0, 0, 1];
 
@@ -199,7 +203,7 @@ export class Bodies {
   /** Makes room: whatever has fallen deepest, and has been counted, is gone a little early. */
   private hurry(): Body | null {
     let deepest: Body | null = null;
-    for (const b of this.list) if (b.eaten && b.py + Math.max(b.hx, b.hy, b.hz) < -0.4 && (!deepest || b.py < deepest.py)) deepest = b;
+    for (const b of this.list) if (b.eaten && b !== this.eating && b.py + Math.max(b.hx, b.hy, b.hz) < -0.4 && (!deepest || b.py < deepest.py)) deepest = b;
     if (deepest) {
       deepest.active = false;
       this.world.destroy(deepest.obj);
@@ -588,6 +592,7 @@ export class Bodies {
         if (out.d <= 0.03) continue;
         // The lighter one gives way.
         if (w.o.need < o.need * 0.6) {
+          if (w.o === this.steady) continue;
           if (this.count < MAX_BODIES - 30) this.add(w.o, -out.x * 2, -out.z * 2);
           break;
         }
@@ -632,7 +637,9 @@ export class Bodies {
     }
     if (!b.eaten && b.py < -Math.min(b.hy * 0.4, hole.r * 0.5) - 0.12) {
       b.eaten = true;
+      this.eating = b;
       this.onSwallowed(o, b.home);
+      this.eating = null;
     }
     if (b.py < -(hole.r * 1.9 + Math.max(b.hy, b.hx, b.hz))) {
       b.active = false;

@@ -2,7 +2,7 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { expect, test } from 'vitest';
 import type { TestSpecification, Vitest } from 'vitest/node';
-import { differing, divide, measure, secondsOf, testsIn, totalOf, unitsIn, WHOLE, type Times } from '../scripts/parts';
+import { differing, divide, measure, secondsOf, testsIn, totalOf, unitsIn, WHOLE, WORKERS, type Times } from '../scripts/parts';
 import { ByTime, nameOf } from '../scripts/units';
 
 const times = JSON.parse(readFileSync('e2e/times.json', 'utf8')) as Times;
@@ -33,6 +33,15 @@ test('files that build something first are not divided', () => {
   const parts = divide(tests, 5, times);
   expect(parts.flat().sort()).toEqual([...tests].sort());
   expect(parts.filter((p) => p.some((t) => t.startsWith('update')))).toHaveLength(1);
+});
+
+test('a file whose tests run one after the other gets the time of the whole machine', () => {
+  expect(readFileSync('playwright.config.ts', 'utf8')).toContain(`workers: process.env['CI'] ? ${WORKERS} :`);
+  const known: Times = { 'update.spec.ts': 10, 'a.spec.ts': 10 };
+  const tests = [...Array.from({ length: 10 }, (_, k) => `update.spec.ts › number ${k}`), ...Array.from({ length: 40 }, (_, k) => `a.spec.ts › number ${k}`)];
+  const parts = divide(tests, 3, known);
+  // Ten of them keep one worker busy for as long as twenty others keep two.
+  expect(parts.map((p) => p.length).sort((a, b) => a - b)).toEqual([10, 20, 20]);
 });
 
 test('one that has not been measured counts like the others of its file', () => {

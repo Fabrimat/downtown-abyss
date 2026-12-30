@@ -33,7 +33,7 @@ import { Folk, type Bed } from './folk';
 import { Fronts } from './fronts';
 import { paintSigns, signTexture } from './signs';
 import { footprintOf, type Footprint } from './footprint';
-import { ANCHORED, DECAL, DECK, FOOTING, cityMaterial, cityShadowMaterial, decalMaterial, groundMaterial } from './materials';
+import { ANCHORED, ASIDE, DECAL, DECK, FOOTING, cityMaterial, cityShadowMaterial, decalMaterial, groundMaterial } from './materials';
 import { LAMP } from './models/parts';
 import { Breaking } from './breaking';
 import { Relief } from './relief';
@@ -532,6 +532,7 @@ class GroundMesh {
     attr('normal', new BufferAttribute(new Int16Array(this.verts * 4), 4, true));
     attr('color', new BufferAttribute(new Uint16Array(this.verts * 4), 4, true));
     attr('aKind', new BufferAttribute(new Float32Array(this.verts), 1));
+    attr('aLook', new BufferAttribute(new Int16Array(this.verts * 4), 4));
     g.setIndex(new BufferAttribute(new Uint16Array(this.idx), 1));
     g.boundingSphere = new Sphere(new Vector3(CH / 2, 0, CH / 2), CH * 0.72);
     this.mesh.geometry = g;
@@ -558,6 +559,7 @@ class GroundMesh {
     load(g.getAttribute('normal') as BufferAttribute, drape.nor, verts * 4);
     load(g.getAttribute('color') as BufferAttribute, drape.col, verts * 4);
     load(g.getAttribute('aKind') as BufferAttribute, drape.kind, verts);
+    load(g.getAttribute('aLook') as BufferAttribute, drape.look, verts * 4);
     // Backwards, so roughly from the top layer down: what lies below a road is then hidden before it is painted.
     const index = g.index!;
     for (let k = 0; k < count; k++) index.array[k] = drape.index[count - 3 - k + 2 * (k % 3)]!;
@@ -596,7 +598,7 @@ export class CityStage implements Stage {
   private written = '';
   private readonly grounds = new Map<number, GroundMesh>();
   private readonly spare: GroundMesh[] = [];
-  private readonly groundMat = groundMaterial();
+  readonly groundMat = groundMaterial();
   readonly chunks = new Set<Chunk>();
   /** Highest land of all chunks, NaN while nobody knows. */
   private peak = NaN;
@@ -740,6 +742,24 @@ export class CityStage implements Stage {
       kind = DECAL.lamp;
       hw = hd = a.key === 'campfire' ? 5 : 4.2;
       margin = 0.4;
+    } else if ((a.key === 'floodlight' || a.key === 'fuelroof' || a.key === 'carousel') && Math.abs(o.qx) + Math.abs(o.qz) < 0.05) {
+      // Light from high up, as long as it stands, around the shadow of what it stands on. See the marks in materials.ts.
+      kind = DECAL.lamp;
+      r = hw;
+      g = hd;
+      alpha *= Math.min(1, 0.35 + foot.cover * 0.95);
+      hw = hd = a.key === 'floodlight' ? 11 : 8;
+      if (a.key === 'floodlight') {
+        r = -r;
+        x += (sin / n) * ASIDE;
+        z += (cos / n) * ASIDE;
+      }
+    } else if (a.key === 'rocket' && o.y > 0.05 && Math.abs(o.qx) + Math.abs(o.qz) < 0.05) {
+      // The fire of a rocket on its way up lights the ground, the higher the less.
+      kind = DECAL.lamp;
+      hw = hd = 18 * Math.max(0.01, 1 - o.y / 45);
+      margin = 0.4;
+      alpha = 0;
     } else if (lamps && a.cat === 'vehicles' && !AFLOAT.has(a.key) && a.key !== 'caravan' && a.key !== 'canoe' && !vacant(o)) {
       kind = DECAL.car;
       margin = 7;

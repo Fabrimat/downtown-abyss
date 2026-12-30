@@ -15,7 +15,7 @@ import { svg } from '../ui/icons';
 import { button } from '../ui/parts';
 import { KEY, visit } from './door';
 import { qr } from './qr';
-import { nameText, ownName } from './who';
+import { nameText, ownName, passFor } from './who';
 import { say } from './words';
 
 /** Seconds between two times that the run is kept. */
@@ -133,6 +133,8 @@ export class Together {
   /** Those whose operation has been ended by eating, until it is. */
   private readonly ending = new Set<number>();
   private trying = false;
+  /** How many times it has been tried to get in. */
+  private tries = 0;
   private done = false;
   private readonly bar = el('div', 'team');
   private readonly rows = el('dl');
@@ -199,7 +201,13 @@ export class Together {
   private async ask(): Promise<void> {
     const { kept, stage } = this;
     const token = kept?.token ?? '';
-    const v = (this.visit = knock(this.url, { world: stage.world, code: kept?.code ?? this.code, token, name: ownName(), ticket: '', ...stage.city() }, (n) => this.wait(n)));
+    const code = kept?.code ?? this.code;
+    const turn = ++this.tries;
+    // Whoever comes back is known there already.
+    const ticket = token ? '' : ((await passFor(code))?.ticket ?? '');
+    // Left meanwhile, or tried again.
+    if (this.done || turn !== this.tries) return;
+    const v = (this.visit = knock(this.url, { world: stage.world, code, token, name: ownName(), ticket, ...stage.city() }, (n) => this.wait(n)));
     try {
       const company = await v.company;
       if (this.visit !== v) return;

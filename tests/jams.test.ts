@@ -7,8 +7,12 @@ import { Autoplayer } from '../src/sim/autoplayer';
 import { Game } from '../src/sim/game';
 import { GROWTH_BASE, GROWTH_POWER, START_RADIUS } from '../src/sim/rules';
 import { ARCH } from '../src/sim/archetypes';
+import { along } from '../src/sim/plan/shape';
+import { signalPhase } from '../src/sim/signals';
 import type { Arm } from '../src/sim/plan/streets';
 import { ROADS, type Line, type Node } from '../src/sim/plan/net';
+import { depth } from '../src/sim/boxes';
+import type { Cycle } from '../src/sim/cycles';
 import type { Car } from '../src/sim/traffic';
 import { State } from '../src/sim/world';
 import { clear as emptied, driver, empty, linesAround, live } from './places';
@@ -103,16 +107,56 @@ test('a car that turns round near a wide junction stays on its road', () => {
     const c = driver(game, 'car', line, 1, clear(line, line.a, true) + d / 2 + 2.1);
     c.v = 0;
     c.blocked = 5.1;
+    // It was asked to back up just before.
+    [c.since, c.vain] = [2, 3];
     const wreck = game.world.spawn(ARCH.truck, c.obj.x + Math.sin(c.yaw) * apart, c.obj.z + Math.cos(c.yaw) * apart, c.yaw, 1, 1, 1, 0, State.Still);
     game.world.strays.push(wreck);
     live(game, 0.5, () => c.dir < 0 && (turned = true), ['traffic']);
     expect(c.line).toBe(line);
+    if (turned) expect([c.since, c.vain], 'that is over when it has turned round').toEqual([0, 0]);
     game.traffic.release(c);
     game.world.destroy(c.obj);
     game.world.destroy(wreck);
     if (turned) break;
   }
   expect(turned).toBe(true);
+});
+
+test.each(['another road', 'the same road'] as const)('two at the light, of whom the one behind turns off into a narrower road and has waited longest, do not wait for each other when the other goes to %s', { timeout: 120_000 }, (where) => {
+  let tried = 0;
+  for (const seed of [24, 7, 3, 1, 2, 5]) {
+    const game = empty({ seed });
+    for (const line of linesAround(game.world, 0, 0, 6)) {
+      if (tried >= 6) break;
+      // Whoever is further than that from the hole is taken off the road.
+      if (line.lanes < 2 || Math.hypot(line.b.x, line.b.z) > 150) continue;
+      const j = game.world.cutter.junction(line.b);
+      const from = j.arms.findIndex((a) => a.line === line && !a.start);
+      const f = j.arms[from];
+      if (!j.signal || !f || j.rail) continue;
+      const to = (a: Arm): number => -(f.dx * a.dx + f.dz * a.dz);
+      const right = j.arms.find((a) => a !== f && a.line.kind === 'street' && a.line.lanes === 1 && a.line.length > 40 && Math.abs(to(a)) < 0.3 && f.dx * a.dz - f.dz * a.dx < 0);
+      const on = j.arms.find((a) => a !== f && a.line.lanes > 1 && a.line.length > 40 && to(a) > 0.9);
+      if (!right || !on) continue;
+      tried++;
+      // Their light has just changed to green.
+      while (signalPhase(seed, line.b.id, game.time) === f.group) game.time += 0.1;
+      while (signalPhase(seed, line.b.id, game.time) !== f.group) game.time += 0.1;
+      const at = (lane: number, left: number, a: Arm, way: number, queued: number): Car => {
+        const c = driver(game, 'car', line, 1, line.length - f.clear - 6 - left, lane);
+        Object.assign(c, { v: 0, next: a.line, nextDir: a.start ? 1 : -1, nextLane: a.line.lanes - 1, way, queued, pass: false, over: false });
+        (game.traffic as unknown as { trace(c: Car): void }).trace(c);
+        return c;
+      };
+      const inner = at(0, 1.4, right, 1, 60);
+      const outer = where === 'another road' ? at(1, 0, on, 0, 24) : at(1, 0, right, 1, 24);
+      let went = false;
+      live(game, 7.5, () => (went ||= inner.turn >= 0 || outer.turn >= 0), ['traffic']);
+      expect(went, `city ${seed}, ${line.b.x.toFixed(0)},${line.b.z.toFixed(0)}`).toBe(true);
+      emptied(game);
+    }
+  }
+  expect(tried).toBeGreaterThan(2);
 });
 
 test('nobody meets a bus nose to nose in a road that is too short for the two', { timeout: 120_000 }, () => {
@@ -160,6 +204,133 @@ test('nobody meets a bus nose to nose in a road that is too short for the two', 
   }
   expect(tried).toBeGreaterThan(3);
   expect(turned).toBeGreaterThan(0);
+});
+
+test('nobody follows into a junction when those in front fill the road behind it', { timeout: 60_000 }, () => {
+  const { d } = ARCH.car;
+  let tried = 0;
+  for (const seed of [7, 42, 3]) {
+    const game = empty({ seed });
+    const { cutter } = game.world;
+    const { traffic } = game;
+    for (const from of [...linesAround(game.world, game.hole.x, game.hole.z, 4)]) {
+      if (from.kind !== 'street' || from.length < 50 || tried >= 8) continue;
+      const j = cutter.junction(from.b);
+      const own = j.arms.find((a) => a.line === from && !a.start);
+      const to = j.arms.find((a) => a.line !== from && a.line.kind === 'street' && a.line.length > 55 && own && a.dx * own.dx + a.dz * own.dz < -0.9);
+      if (!own || !to || j.through || j.signal || j.rail) continue;
+      // Whoever is far from the hole is taken away at once.
+      game.hole.x = from.b.x;
+      game.hole.z = from.b.z;
+      const dir = to.start ? 1 : -1;
+      const rule = traffic as unknown as { full(c: Car, next: Line, out: number): boolean };
+      const room = d + 1.5;
+      // One stands there and one still rolls up to it. Behind those two there is room for one more, who is in the junction already.
+      const stands = driver(game, 'car', to.line, dir, to.clear + 3 * room + d / 2);
+      stands.v = 0;
+      const rolls = driver(game, 'car', to.line, dir, to.clear + room + d / 2 + 1.5);
+      const [first, second] = [6, 6 + d + 3].map((left) => {
+        const c = driver(game, 'car', from, 1, from.length - own.clear - d / 2 - left);
+        Object.assign(c, { next: to.line, nextDir: dir, nextLane: 0, way: 0, pass: false, over: false });
+        return c;
+      }) as [Car, Car];
+      rolls.v = first.v = 5;
+      first.turn = 1;
+      tried++;
+      const at = `city ${seed}, ${from.b.x.toFixed(0)},${from.b.z.toFixed(0)}`;
+      expect([stands, rolls, first, second].every((c) => c.active), at).toBe(true);
+      expect(rule.full(second, to.line, to.clear + 1), at).toBe(true);
+      // With one less in front of it there is a place for it as well.
+      rolls.active = false;
+      expect(rule.full(second, to.line, to.clear + 1), at).toBe(false);
+      rolls.active = true;
+      emptied(game);
+    }
+  }
+  expect(tried).toBeGreaterThan(3);
+});
+
+/** A straight street with a lot of room, away from the hole. */
+function straight(game: Game): Line {
+  for (const l of linesAround(game.world)) {
+    game.world.cutter.junction(l.a);
+    game.world.cutter.junction(l.b);
+    if (l.kind === 'street' && !l.profile && l.lanes === 1 && l.length > 90 && Math.hypot(l.b.x - l.a.x, l.b.z - l.a.z) > l.length * 0.999 && Math.hypot(l.a.x - game.hole.x, l.a.z - game.hole.z) > 60) return l;
+  }
+  throw new Error('no such street');
+}
+
+test.each(['cars', 'a car and one with a siren'])('whoever meets somebody nose to nose with a queue of %s behind it gets the queue to back up, and lets them past', { timeout: 60_000 }, (queue) => {
+  const game = empty({ seed: 7 });
+  const line = straight(game);
+  // Whoever drives away from the hole and is far from it leaves the scene.
+  const [x, z, dx, dz] = along(line.pts, line.length / 2);
+  Object.assign(game.hole, { x: x - dz * 80, z: z + dx * 80 });
+  const { d } = ARCH.car;
+  const s = line.length / 2 + 8;
+  const first = driver(game, 'car', line, 1, s);
+  // With a siren they stand close together: nobody has room to back up before those behind have been asked, one after the other.
+  const gap = queue === 'cars' ? 1.3 : 0.3;
+  const second = driver(game, 'car', line, 1, s - d - gap);
+  const third = driver(game, 'car', line, 1, s - 2 * (d + gap));
+  // This one stands on the wrong side of the road, and a wreck behind it leaves it no way back.
+  const other = driver(game, 'car', line, -1, line.length - s - d - 0.25);
+  other.pull = -line.half;
+  game.traffic.settleIn(other);
+  const wreck = game.world.spawn(ARCH.car, other.obj.x - Math.sin(other.yaw) * (d + 0.4), other.obj.z - Math.cos(other.yaw) * (d + 0.4), other.yaw, 1, 1, 1, 0, State.Still);
+  game.world.strays.push(wreck);
+  for (const c of [first, second, third, other]) c.v = 0;
+  if (queue !== 'cars') second.duty = { x: x + dx * 400, z: z + dz * 400, near: 2, there: false };
+  let past = -1;
+  /** What they did, second by second, for whoever has to find out why. */
+  const told: string[] = [];
+  live(game, 90, (t) => {
+    if (Math.floor(t) > Math.floor(t - 1 / 60)) told.push(`${Math.floor(t)} s: ${[other, first, second, third].map((c) => (c.active ? `${(c.dir > 0 ? c.s : line.length - c.s).toFixed(1)} off ${c.drift.off.toFixed(1)} v ${c.v.toFixed(1)} stuck ${c.stuck.toFixed(1)} back ${c.retreat.toFixed(1)} vain ${c.vain.toFixed(1)} crash ${c.crash.toFixed(1)} spared ${c.spared.toFixed(1)}` : 'gone')).join(' | ')}`);
+    if (other.line !== line || line.length - other.s < third.s - d) past = t;
+    return past >= 0;
+  }, ['traffic']);
+  expect([first, second, third, other].map((c) => c.active), told.slice(0, 40).join('\n')).toEqual([true, true, true, true]);
+  expect(past, told.slice(0, 40).join('\n')).toBeGreaterThan(0);
+});
+
+test.each([false, true])('cyclists who are in the way of a vehicle in the junction walk back, or get off when they cannot (blocked: %s)', { timeout: 60_000 }, (blocked) => {
+  const game = empty({ seed: 7 });
+  const line = straight(game);
+  const env = { x: game.hole.x, z: game.hole.z, r: 0.1, time: game.time, range: 400, tick: 1000, railClosed: () => false };
+  const end = line.length - game.world.cutter.junction(line.b).arms.find((a) => a.line === line && !a.start)!.clear;
+  type Enter = (kind: object, line: Line, dir: number, s: number, off: number, top: number, from: number, env: object) => Cycle | null;
+  const enter = (game.cycles as unknown as { enter: Enter }).enter.bind(game.cycles);
+  const off = line.half - 0.42;
+  const [one, two] = [0, 2.6].map((by) => enter({ key: 'cycle', tints: [0xffffff] }, line, 1, end - 1.5 - by, off, 4.6, 0, env)!) as [Cycle, Cycle];
+  game.cycles.target = 0;
+  for (const c of [one, two]) c.v = 0;
+  const was = one.s;
+  // The one that cannot go on, somewhere else: only what it says about them counts here.
+  const bus = driver(game, 'bus', line, 1, 30);
+  if (blocked) {
+    const car = driver(game, 'car', line, 1, two.s - two.box.hd - ARCH.car.d / 2 - 0.15);
+    car.pull = off - line.half / 2;
+    game.traffic.settleIn(car);
+  }
+  let back = 0;
+  let gone = -1;
+  for (let t = 0; t < 12 && gone < 0; t += DT) {
+    bus.bars = blocked || t < 1 ? one : null;
+    game.cycles.update(DT, env);
+    if (!one.active) gone = t;
+    else {
+      back = Math.max(back, was - one.s);
+      if (two.active) expect(depth(one.box, two.box)).toBeLessThan(0.1);
+      if (!blocked && t > 4.5 && t < 6) expect(was - one.s).toBeGreaterThan(2.9);
+    }
+  }
+  if (blocked) {
+    expect(back).toBeLessThan(1);
+    expect(gone).toBeGreaterThan(7);
+  } else {
+    expect(gone).toBe(-1);
+    expect(back).toBeCloseTo(3, 1);
+  }
 });
 
 // A bus that turned right against a cyclist at the line, and a coach that met a tanker which was past its line already.

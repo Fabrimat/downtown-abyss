@@ -111,7 +111,7 @@ The police, the harbour tender, the balloon and the inspection that closes stree
 
 ## What is missing on purpose
 
-- Fires, ambulances and the police do not come. Nor do meteorites, thunderstorms, the golden train, the visitors from above and the streets that are closed on quiet days. Dams, amusement parks, rockets, matches and the shopping centre are still a matter of each page: what falls over there is gone for all, but each page sees it happen by itself.
+- Fires, ambulances and the police do not come. Nor do meteorites, thunderstorms, the golden train, the visitors from above, the streets that are closed on quiet days, the events of the year and those who bring something to a door. The animals of a zoo stay behind their fences when those are gone, and the largest ball of wool, the cuckoo clock and the row of dominoes stay as they are. Dams, amusement parks, rockets, matches and the shopping centre are still a matter of each page: what falls over there is gone for all, but each page sees it happen by itself.
 - The prisoners who run and the lamps that go out are only there on the page of whoever ate the prison or the power station. Nobody dances in the street, and there are no gravy trains.
 - Long things and large ships do not break up. They go down whole, or not at all.
 - There are no real cities: a shared one is always made up from its seed. For a real one the first page would have to name it, and the session would have to pass the name on and build its streets from the same map, which it does not have today. The page of the friend would have to load that map before it goes in, and both sides would have to refuse a map of another version.

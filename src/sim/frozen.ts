@@ -3,9 +3,11 @@
  * People, vehicles and everything in the air are set again. The format is described in docs/saving.md.
  */
 import { CATEGORIES, type Category } from './archetypes';
+import { FEASTS, type Feast } from './calendar';
 import { parseClosed, type Closed } from './department';
 import { formerMode, isMode, type ModeId } from './modes';
 import type { FerryLog } from './ferries';
+import type { Fallen } from './oddities';
 
 /** Goes up when a kept run of the last version cannot be read any more. */
 export const RUN_FORMAT = 1;
@@ -21,6 +23,8 @@ export interface Frozen {
   year: number;
   /** Was it Christmas when the run began? Its city stays as it was: what was eaten is counted by its place in it. */
   christmas: boolean;
+  /** The event of the year that it began in, which stays as well. Older runs do not know any. */
+  feast?: Feast;
   /** State of the dice, so that nobody gets better cards by coming back. */
   dice: [cards: number, organs: number];
   /** Seconds until these work again, so that coming back is not a way around the wait. */
@@ -80,6 +84,8 @@ export interface Frozen {
   matches?: string;
   /** The second at which somebody from far away comes, see ufo.ts. Below zero nobody does any more. Older runs do not know it. */
   ufo?: number;
+  /** Rows of dominoes of which something has fallen. The same holds for them. */
+  stones?: Fallen[];
 }
 
 const toText = (bytes: Uint8Array): string => {
@@ -186,6 +192,7 @@ export function parseFrozen(v: unknown, world: number): Frozen | null {
   // Nor this one, from when every day was Christmas.
   const christmas = f['christmas'] ?? true;
   if (typeof christmas !== 'boolean') return null;
+  if (f['feast'] !== undefined && !FEASTS.includes(f['feast'] as Feast)) return null;
   // Nor this one, from before there was such a train.
   const golden = f['golden'] ?? false;
   if (typeof golden !== 'boolean') return null;
@@ -202,6 +209,8 @@ export function parseFrozen(v: unknown, world: number): Frozen | null {
   if (typeof trail !== 'string' || typeof taken !== 'string' || typeof biggest !== 'string') return null;
   if (f['ferries'] !== undefined && !sunk(f['ferries'])) return null;
   if (f['ufo'] !== undefined && !(finite(f['ufo']) && Math.abs(f['ufo']) <= 1e6)) return null;
+  const { stones } = f;
+  if (stones !== undefined && !(Array.isArray(stones) && stones.length < 1000 && stones.every((s) => Array.isArray(s) && s.length === 3 && s.every(finite)))) return null;
   try {
     unpackPairs(trail);
     if (matches !== undefined) unpackPairs(matches as string);

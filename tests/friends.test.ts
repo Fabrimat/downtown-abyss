@@ -2,7 +2,7 @@
 import { afterEach, describe, expect, test, vi } from 'vitest';
 import { build, type Rolldown } from 'vite';
 import { DOOR } from '../src/coop/door-words';
-import { qr } from '../src/coop/qr';
+import { account, passFor } from '../src/coop/who';
 import { WORDS } from '../src/coop/words';
 
 const ADDRESS = 'https://sessions.example';
@@ -13,7 +13,7 @@ test('every language has all words, with the same places for names and numbers',
   const holes = (text: string): string[] => (text.match(/\{\w+\}/g) ?? []).sort();
   for (const all of [WORDS, DOOR]) {
     const en: Record<string, string> = all.en;
-    for (const [lang, words] of Object.entries(all)) {
+    for (const [lang, words] of Object.entries<Record<string, string>>(all)) {
       for (const [key, text] of Object.entries(words)) {
         expect(text, `${lang}.${key}`).not.toBe('');
         expect(text, `${lang}.${key}`).not.toMatch(/[\u2014\u2019]/);
@@ -21,6 +21,15 @@ test('every language has all words, with the same places for names and numbers',
       }
     }
   }
+});
+
+test('nobody is kept out because an account does not answer', async () => {
+  expect(await passFor('')).toBeNull();
+  account.pass = async (code) => ({ ticket: `a.${code}`, name: 'Ada' });
+  expect(await passFor('ABC234')).toEqual({ ticket: 'a.ABC234', name: 'Ada' });
+  account.pass = () => Promise.reject(new Error('away'));
+  expect(await passFor('')).toBeNull();
+  account.pass = null;
 });
 
 /** All that a build is made of, as one text. */

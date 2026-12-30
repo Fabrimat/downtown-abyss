@@ -1,14 +1,13 @@
 /**
  * How each kind of thing appears in the museum: in one of the colours that it has in the city, and
- * for people, who moves how with what in their hands.
+ * for people, how they stand there. Who they are is in guests.ts.
  */
 import type { ArchKey } from '../sim/archetypes';
-import type { Role } from '../sim/folk';
+import type { Aid } from '../sim/folk';
 import { tints } from '../sim/tints';
 import { Person, loose, type Figure } from './figures';
-import type { ClipName } from './gait';
-import { DYE, PIECES, STEP, make, type Colour, type Wear } from './tailor';
-import { cap, dress, type Mane } from './wardrobe';
+import { guest } from './guests';
+import { PIECES, STEP, make, type Colour, type Wear } from './tailor';
 
 const GREEN = 0x5f9e4a;
 const YELLOW = 0xf0b63c;
@@ -68,9 +67,28 @@ export const PAINT: Partial<Record<ArchKey, number>> = {
   stadiumwall: 0xd9483b,
   matchboard: YELLOW,
   stadiumgate: 0xd9483b,
+  // The zoo
+  elephant: 0x9a9da3,
+  giraffe: 0xeec06a,
+  lion: 0xdfaa58,
+  kangaroo: 0xb9764a,
+  flamingo: 0xf49aa8,
+  parrot: 0xe4483c,
+  zoofence: 0xb98556,
+  zoosign: 0x3f8f6b,
+  zoowall: 0xc07a58,
+  zoomural: 0x5fb0a8,
+  zooservice: 0x3f8f6b,
+  zoogate: 0x3f8f6b,
   padwall: 0x2f6f5a,
   hallwall: 0xd9483b,
   icemachine: 0xd9483b,
+  // What a small town is proud of
+  woolball: 0xd9484f,
+  woolroof: 0x9a5b3c,
+  yarn: 0xd9484f,
+  cuckoohouse: 0x9a5b3c,
+  prideboard: YELLOW,
   // Homes
   trampoline: BLUE,
   swing: 0xe4574c,
@@ -244,6 +262,7 @@ export const PAINT: Partial<Record<ArchKey, number>> = {
   flatcar: 0x7a3d34,
   buffers: 0xd9483b,
   tramsign: 0x3f6b62,
+  tramshelter: 0x3f6b62,
   platform: TEAL,
   station: 0xc8745a,
   stairs: 0xc8745a,
@@ -340,6 +359,13 @@ export const PAINT: Partial<Record<ArchKey, number>> = {
   spyglass: 0x3f8f9d,
   // Visitors from far away
   alien: 0xf2b07c,
+  // The events of the year
+  wokdish: 0x9fd8b8,
+  starpost: 0xf2b07c,
+  cardrocket: 0xd9574a,
+  stargazer: 0x3a7ca5,
+  moonlantern: 0xf0a030,
+  broomrack: 0x8a5aa8,
 };
 
 /** The colour of a thing on its pedestal. What a run paints always has a colour of the run: from the list above, or else the first one. */
@@ -348,33 +374,6 @@ export function colourOf(key: ArchKey): number {
   const run = tints(key);
   return run.length > 0 && (mine === undefined || !run.includes(mine)) ? run[0]! : (mine ?? 0xffffff);
 }
-
-interface Part {
-  role: Role;
-  /** Decides the face, the build and the clothes, see wardrobe.ts. */
-  seed: number;
-  /** Their hair, chosen for the kind and not by the seed. */
-  mane: Mane;
-  dye: Colour;
-  hat?: Wear['hair'];
-  load?: Wear['load'];
-  walk: ClipName;
-  hands?: ClipName;
-  item?: Wear['item'];
-}
-
-/**
- * Whoever stands for a kind is known by what they do and wear. Their hair is a plain style, so that
- * nobody takes it for the mark of the kind; who they are otherwise differs as much as in the city.
- */
-export const PEOPLE: Partial<Record<ArchKey, Part>> = {
-  person: { role: 'casual', seed: 13, mane: 'bob', dye: 'black', walk: 'stroll' },
-  jogger: { role: 'sport', seed: 7, mane: 'tail', dye: 'coffee', walk: 'jog' },
-  gazer: { role: 'casual', seed: 21, mane: 'crop', dye: 'black', load: 'hood', walk: 'stroll', hands: 'text', item: 'phone' },
-  worker: { role: 'office', seed: 10, mane: 'crop', dye: 'sand', load: 'tie', walk: 'brisk', hands: 'carry', item: 'briefcase' },
-  reveller: { role: 'smart', seed: 32, mane: 'long', dye: 'chestnut', walk: 'dance', hands: 'wave' },
-  farmer: { role: 'farmer', seed: 28, mane: 'crop', dye: 'snow', hat: 'straw', walk: 'stand', hands: 'shoulder', item: 'hoe' },
-};
 
 /** What people drop, in two of the colours that wardrobe.ts gives to what they carry. */
 const THINGS: Partial<Record<ArchKey, readonly [Wear['item'], Colour, Colour]>> = {
@@ -408,22 +407,22 @@ export interface Sitter {
   hi: readonly [number, number, number];
 }
 
-/** Null for everything that has a model. */
-export function sitter(key: ArchKey): Sitter | null {
-  const who = PEOPLE[key];
+/** How far whatever goes along with somebody reaches to their right, and ahead. */
+const BESIDE: Record<Aid, readonly [number, number]> = { none: [0.42, 0.42], stick: [0.42, 0.42], wheelchair: [0.42, 0.6], pram: [0.42, 1.3], dog: [0.8, 1.2] };
+
+/** Null for everything that has a model. `n` is for people: 0 for whoever stands for the kind, and then as many others as anybody wants to meet. */
+export function sitter(key: ArchKey, n = 0): Sitter | null {
+  const who = guest(key, n);
   if (who) {
-    const look = dress(who.seed, who.role);
-    look.mane = who.mane;
-    look.dyes[DYE.hair] = who.dye;
-    look.load = who.load ?? null;
-    cap(look, who.hat ?? null);
+    const { look, walk, hands, item } = who;
     const p = new Person(look);
-    p.motion.play(who.walk, who.hands);
+    p.motion.play(walk, hands);
     // Far enough for the change to be over.
-    p.motion.step(1, 0);
-    if (who.item) p.hold(who.item);
-    const high = 1.95 * look.size;
-    return { figure: p, lo: [-0.42, 0, -0.42], hi: [0.42, high, 0.42] };
+    p.step(1, 0);
+    if (item) p.hold(item);
+    const [side, ahead] = BESIDE[look.aid];
+    const high = (item === 'balloon' ? 2.95 : 1.95) * look.size;
+    return { figure: p, lo: [-side, 0, -0.42], hi: [0.42, high, ahead] };
   }
   const thing = THINGS[key];
   if (!thing) return null;

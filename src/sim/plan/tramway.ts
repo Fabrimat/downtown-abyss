@@ -1,4 +1,5 @@
 /** What stands along the tracks of the trams: masts, the wire over each track and the buffers at the end. */
+import { atan2 } from '../../core/exact';
 import { ARCH } from '../archetypes';
 import type { Item } from './fill';
 import type { Line, Node } from './net';
@@ -11,7 +12,7 @@ const BENT = 1.02;
 /** A piece of wire between two places. */
 function wire(ax: number, az: number, bx: number, bz: number, hung: Item['hung'] = [ax, az, bx, bz]): Item {
   const d = dist(ax, az, bx, bz);
-  return { arch: ARCH.tramwire, x: (ax + bx) / 2, z: (az + bz) / 2, yaw: Math.atan2(bx - ax, bz - az), sx: 1, sy: 1, sz: d / ARCH.tramwire.d, tint: 0xffffff, hung };
+  return { arch: ARCH.tramwire, x: (ax + bx) / 2, z: (az + bz) / 2, yaw: atan2(bx - ax, bz - az), sx: 1, sy: 1, sz: d / ARCH.tramwire.d, tint: 0xffffff, hung };
 }
 
 /** A place `s` metres along a line and `o` beside it, with the direction there. */
@@ -58,7 +59,7 @@ export function hang(l: Line): Item[] {
   if (!railed(l)) return out;
   for (const s of masts(l)) {
     const [x, z, dx, dz] = spot(l, s, 0);
-    out.push({ arch: ARCH.trammast, x, z, yaw: Math.atan2(dx, dz), sx: 1, sy: 1, sz: 1, tint: 0xffffff });
+    out.push({ arch: ARCH.trammast, x, z, yaw: atan2(dx, dz), sx: 1, sy: 1, sz: 1, tint: 0xffffff });
   }
   // From mast to mast, on the right and then on the left. What is gone is remembered by its number, so the order stays.
   const [right, left] = [spans(l, 1), spans(l, -1)];
@@ -71,7 +72,7 @@ export function hang(l: Line): Item[] {
     if (!t) continue;
     const f = t.start ? 1 : -1;
     const [x, z, dx, dz] = spot(l, t.start ? t.buffers - 0.6 : l.length - t.buffers + 0.6, -f * trackAt(l));
-    out.push({ arch: ARCH.buffers, x, z, yaw: Math.atan2(dx * f, dz * f), sx: 0.8, sy: 0.8, sz: 0.8, tint: 0xd9483b });
+    out.push({ arch: ARCH.buffers, x, z, yaw: atan2(dx * f, dz * f), sx: 0.8, sy: 0.8, sz: 0.8, tint: 0xd9483b });
   }
   return out;
 }

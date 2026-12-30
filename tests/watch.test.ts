@@ -8,6 +8,7 @@ import { AIM_TIME } from '../src/sim/tender';
 import { ARCH, type ArchKey } from '../src/sim/archetypes';
 import { GLANCE, LOUD, SIGHT, UNSEEN, WATCHERS, watchers, type Who } from '../src/sim/watch';
 import { State, type Obj } from '../src/sim/world';
+import type { Runner } from '../src/sim/zoo';
 import { empty, herds, massFor, walker, waters } from './places';
 
 const DT = 1 / 30;
@@ -175,7 +176,7 @@ describe('who would report a bite', () => {
     return game;
   };
   const glance = (game: Game, night = 0, times = 2, hushed = false): boolean => {
-    for (let k = 0; k < times; k++) game.witnesses.update(GLANCE, { hole: game.hole, night, people: game.people, traffic: game.traffic, world: game.world, organs: { hushed } });
+    for (let k = 0; k < times; k++) game.witnesses.update(GLANCE, { hole: game.hole, night, people: game.people, traffic: game.traffic, world: game.world, zoo: game.zoo, organs: { hushed } });
     return watchers(game).length > 0;
   };
   const bite = (game: Game, key: ArchKey, need?: number): { gain: number; unseen: boolean } => {
@@ -256,6 +257,19 @@ describe('who would report a bite', () => {
     expect(glance(game)).toBe(true);
     expect(watchers(game).map((w) => w.who)).toEqual(['passer']);
     expect(bite(game, 'bench').unseen).toBe(false);
+  });
+
+  test('a keeper on the run, but not the animal in front of them', () => {
+    const game = meadow();
+    const run = (key: ArchKey, keeper: boolean): void => {
+      const obj = game.world.spawn(ARCH[key], game.hole.x + 6, game.hole.z, 0, 1, 1, 1, 0, State.Driven);
+      game.zoo.out.push({ obj, keeper } as Runner);
+    };
+    run('lion', false);
+    expect(glance(game)).toBe(false);
+    run('person', true);
+    expect(glance(game)).toBe(true);
+    expect(watchers(game).map((w) => w.who)).toEqual(['passer']);
   });
 
   test('those behind them are still there when the closest go down', () => {

@@ -9,7 +9,7 @@ import { el, icon, type Child } from '../ui/dom';
 import { ICON, svg } from '../ui/icons';
 import { button, signButton } from '../ui/parts';
 import { DOOR } from './door-words';
-import { drawName, nameText, ownName } from './who';
+import { drawName, nameText, ownName, passFor } from './who';
 
 /** What is kept of a visit, for a page that is loaded again. Only as long as the window is open. */
 export const KEY = 'downtown-abyss visit';
@@ -54,11 +54,19 @@ function called(click: () => void): HTMLElement {
     click();
     name.textContent = nameText(drawName());
   });
+  // Whoever has an account is called what their profile says.
+  void passFor('').then((pass) => {
+    if (!pass) return;
+    name.textContent = pass.name;
+    other.remove();
+  });
   return el('p', 'called', el('span', '', say('called')), ' ', name, other);
 }
 
+const LORRY = /* @__PURE__ */ svg('<path d="M2.500 16V6H14v10zM14 9.500h4l3.500 3.500v3H14"/><circle cx="7" cy="17.500" r="2"/><circle cx="17.500" cy="17.500" r="2"/>');
+
 function rules(): HTMLElement {
-  const rows = ([[ICON.eat, 'why'], [ICON.again, 'why_closed'], [ICON.lorry, 'why_dept'], [ICON.cards, 'not_yet']] as const).map(([sign, key]) => el('li', '', icon(sign), el('span', '', say(key))));
+  const rows = ([[ICON.eat, 'why'], [ICON.again, 'why_closed'], [LORRY, 'why_dept'], [ICON.cards, 'not_yet']] as const).map(([sign, key]) => el('li', '', icon(sign), el('span', '', say(key))));
   return el('details', 'rules', el('summary', '', say('how')), el('ul', '', ...rows));
 }
 

@@ -17,9 +17,14 @@ interface Log {
   car: Car;
   obj: Car['obj'];
   from: number;
+  /** Seconds in its place, and those in which it only let another one out. */
   parked: number;
+  lent: number;
   left: number;
   held: number;
+  /** Where it was last seen on its visit. */
+  x: number;
+  z: number;
 }
 
 export interface Seen {
@@ -67,9 +72,10 @@ export function watch(game: Game, seconds: number, each: (t: number) => void = (
       if (!c.active || c.visit !== v) continue;
       let log = logs.get(v);
       if (!log) {
-        logs.set(v, (log = { phases: [], car: c, obj: c.obj, from: t, parked: 0, left: 0, held: 0 }));
+        logs.set(v, (log = { phases: [], car: c, obj: c.obj, from: t, parked: 0, lent: 0, left: 0, held: 0, x: 0, z: 0 }));
         seen.visits.push(log);
       }
+      ({ x: log.x, z: log.z } = c.obj);
       const last = log.phases[log.phases.length - 1];
       if (last !== v.phase) {
         log.phases.push(v.phase);
@@ -95,7 +101,11 @@ export function watch(game: Game, seconds: number, each: (t: number) => void = (
       }
       expect(c.line).toBe(NOWHERE);
       if (v.phase === 'stay') {
-        log.parked += DT;
+        // Whoever is done and only lets another one out first is not staying. How long that one may stand is looked at below.
+        const lets = v.timer <= 0 && !v.driver && game.traffic.visits.list.some((o) => o !== v && o.phase === 'go' && o.car.active && o.car.visit === o && o.yard.x === v.yard.x && o.yard.z === v.yard.z);
+        // Two minutes of that at most, or nobody would notice one that is passed over again and again.
+        if (lets && log.lent < 120) log.lent += DT;
+        else log.parked += DT;
         const s = v.stand!;
         if (v.looks === 0 && (Math.hypot(c.obj.x - s.x, c.obj.z - s.z) > 0.05 || Math.abs(c.box.fx * s.fx + c.box.fz * s.fz) < 0.9995)) wrong.add('beside its place');
       } else {
@@ -123,7 +133,8 @@ export function watch(game: Game, seconds: number, each: (t: number) => void = (
         log.left = t;
         const { car: c } = v;
         if (away(c.line.pts, c.obj.x, c.obj.z) > c.line.half) wrong.add('not on the road when it is back');
-      } else if (last !== 'come' && log.obj.state === State.Still) seen.given++;
+        // One that is gone out of sight may be something else already, which stands in another place.
+      } else if (last !== 'come' && log.obj.state === State.Still && Math.hypot(log.obj.x - log.x, log.obj.z - log.z) < 1) seen.given++;
     }
   }
   // The rear axle rolls and never slides, and nobody moves against the nose without being in reverse.

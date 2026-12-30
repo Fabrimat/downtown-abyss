@@ -1,7 +1,7 @@
 /** What the chunks of the city hold, near the start and far away: sound, edible and out of the way. */
 import { describe, expect, test } from 'vitest';
 import { hash, hash01, Rng, seedFromText } from '../src/core/rng';
-import { edge } from '../src/sim/plan/bays';
+import { front } from '../src/sim/plan/bays';
 import { Cutter, type Tile } from '../src/sim/plan/chunk';
 import type { Area } from '../src/sim/plan/face';
 import { SURFACE } from '../src/sim/plan/ground';
@@ -100,7 +100,7 @@ describe('chunks', () => {
         }
         for (const s of t.stops) {
           const it = t.items[s.item]!;
-          expect(it.arch.key, at).toBe('busstop');
+          expect(it.arch.key, at).toBe(s.tram ? 'tramshelter' : 'busstop');
           expect(ROADS[s.line.kind], at).toBe(true);
           expect(w.cutter.lines(it.x, it.z), at).toContain(s.line);
           expect(Math.abs(s.side)).toBe(1);
@@ -108,8 +108,8 @@ describe('chunks', () => {
           expect(s.s).toBeLessThan(s.line.length);
           // On the pavement beside its road, or on an island between the road and the cycle path.
           const d = away(s.line.pts, it.x, it.z);
-          const island = w.cutter.bays(s.line).some((b) => b.side === s.side && b.island);
-          expect(d, at).toBeGreaterThan(island ? edge(s.line) : s.line.half);
+          const island = w.cutter.bays(s.line).find((b) => b.side === s.side && b.island);
+          expect(d, at).toBeGreaterThan(island ? front(s.line, island) : s.line.half);
           expect(d, at).toBeLessThan(s.line.half + WALK + 0.5);
         }
         for (const s of t.platforms) {

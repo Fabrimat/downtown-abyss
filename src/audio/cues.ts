@@ -125,6 +125,7 @@ export const CUES = {
   air: cue('street', -16, 1, 1.5),
   doors: cue('street', -14, 1, 1.5),
   'train-horn': cue('street', -8, 5, 3, { vary: 0.3 }),
+  'tram-bell': cue('street', -17, 2, 12, { vary: 0.2 }),
   steam: cue('street', -13, 2, 3),
   // Paper and buttons.
   click: cue('desk', -15, 6, 0.04, { vary: 0.4 }),
@@ -148,6 +149,8 @@ export const CUES = {
   gull: cue('place', -21, 1, 5, { sway: 3 }),
   ship: cue('place', -18, 1, 25, { vary: 0.3 }),
   cheer: cue('place', -14, 2, 6),
+  // The bird of a clock as large as a house.
+  cuckoo: cue('beast', -9, 4, 0.25, { vary: 0.2, sway: 0.5 }),
 } satisfies Record<string, Cue>;
 
 export type CueName = keyof typeof CUES;
@@ -181,6 +184,8 @@ export const OF: Readonly<Partial<Record<ArchKey, Matter>>> = {
   stall: 'wood',
   kiosk: 'wood',
   busstop: 'glass',
+  tramshelter: 'glass',
+  tramdeck: 'stone',
   barrel: 'wood',
   pallet: 'wood',
   crate: 'wood',
@@ -320,6 +325,9 @@ export const OF: Readonly<Partial<Record<ArchKey, Matter>>> = {
   bricks: 'stone',
   hospital: 'glass',
   prisonwall: 'stone',
+  zoowall: 'stone',
+  zoomural: 'stone',
+  zooservice: 'wood',
   prisongate: 'stone',
   grandstand: 'metal',
   football: 'soft',
@@ -346,6 +354,13 @@ export const OF: Readonly<Partial<Record<ArchKey, Matter>>> = {
   glassroof: 'glass',
   mallfountain: 'stone',
   clothesrack: 'soft',
+  woolball: 'soft',
+  woolroof: 'wood',
+  yarn: 'soft',
+  cuckoohouse: 'wood',
+  cuckoobird: 'wood',
+  domino: 'stone',
+  prideboard: 'wood',
   motorhall: 'metal',
   helihangar: 'metal',
   corkworks: 'stone',

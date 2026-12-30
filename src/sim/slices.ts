@@ -26,6 +26,16 @@ const PIECES: Readonly<Partial<Record<ArchKey, number | readonly number[]>>> = {
   containership: [-35.9, -12, 12, 35.9],
   // Between the lifeboats, on both sides of the funnels.
   carferry: [-16, -7.4, 7.4, 16],
+  // Beside a picket, a post or a pilaster, and between the clothes and the planks. Every piece keeps something that it stands on.
+  fence: [0.3],
+  railing: 2,
+  washline: 2,
+  netrack: [0.3],
+  volleynet: [0.4],
+  townwall: [-2.2, -0.5, 2.17],
+  prisonwall: [-2.2, 0.45, 2.2],
+  jetty: [-2, 2],
+  pontoon: [-2, 2],
 };
 
 /** Smaller than this share of the hole, a thing goes down whole: nobody would see its pieces. */

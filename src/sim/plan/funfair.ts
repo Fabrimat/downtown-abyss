@@ -4,6 +4,7 @@
  *
  * The frame is that of site.ts. The big wheel stands at one end of a broad avenue, which is kept free for it all the way.
  */
+import { cbrt, cos, hypot, sin } from '../../core/exact';
 import { TAU } from '../../core/math';
 import type { Area } from './face';
 import type { Macro } from './macro';
@@ -47,15 +48,15 @@ export const START = 0.065;
 /** Length of a round, seen from above. */
 export const ROUND = (() => {
   let n = 0;
-  for (let k = 0; k < 720; k++) n += Math.hypot(oval(k / 720)[0] - oval((k + 1) / 720)[0], oval(k / 720)[1] - oval((k + 1) / 720)[1]);
+  for (let k = 0; k < 720; k++) n += hypot(oval(k / 720)[0] - oval((k + 1) / 720)[0], oval(k / 720)[1] - oval((k + 1) / 720)[1]);
   return n;
 })();
 
 /** Something between an ellipse and a rectangle, from the middle of the side towards the avenue. */
 function oval(t: number): [number, number] {
-  const c = Math.cos(t * TAU);
-  const s = Math.sin(t * TAU);
-  const r = (Math.abs(c) ** 3 + Math.abs(s) ** 3) ** (-1 / 3);
+  const c = cos(t * TAU);
+  const s = sin(t * TAU);
+  const r = 1 / cbrt(Math.abs(c * c * c) + Math.abs(s * s * s));
   return [RX * s * r, -RZ * c * r];
 }
 
@@ -67,7 +68,7 @@ const EVEN = (() => {
   let last = oval(0);
   for (let k = 1; k <= 7200; k++) {
     const p = oval(k / 7200);
-    n += Math.hypot(p[0] - last[0], p[1] - last[1]);
+    n += hypot(p[0] - last[0], p[1] - last[1]);
     last = p;
     while (out.length < steps && n >= (ROUND * out.length) / steps) out.push(k / 7200);
   }
@@ -101,7 +102,7 @@ export function track(u: number, out: [number, number, number]): [number, number
 export const posts: readonly { u: number; a: number; b: number; h: number }[] = POSTS.map((u) => {
   const [x, h, z] = track(u, [0, 0, 0]);
   const [nx, nz] = [x / (RX * RX), z / (RZ * RZ)];
-  const n = BESIDE / Math.hypot(nx, nz);
+  const n = BESIDE / hypot(nx, nz);
   return { u, a: COASTER[0] + x + nx * n, b: COASTER[1] + z + nz * n, h };
 });
 
@@ -125,7 +126,7 @@ export function carAt(u: number, out: Car): Car {
   const half = 0.8 / ROUND;
   track(u - half, from);
   track(u + half, to);
-  const l = Math.hypot(to[0] - from[0], to[2] - from[2]);
+  const l = hypot(to[0] - from[0], to[2] - from[2]);
   out.a = COASTER[0] + (from[0] + to[0]) / 2;
   out.b = COASTER[1] + (from[2] + to[2]) / 2;
   out.y = (from[1] + to[1]) / 2;

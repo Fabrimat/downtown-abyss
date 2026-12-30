@@ -19,5 +19,23 @@ export function ownName(): number {
 /** Another one than now. */
 export const drawName = (): number => keep((ownName() + 1 + Math.floor(Math.random() * (NAMES.length - 1))) % NAMES.length);
 
+/** What an account server says of somebody: a signed ticket for the session server, and the name in it. */
+export interface Pass {
+  ticket: string;
+  name: string;
+}
+
+/** Where a build with accounts puts the way to get one, for the code of a city or '' for a new one. Without it everybody has a name from the list. */
+export const account: { pass: ((code: string) => Promise<Pass | null>) | null } = { pass: null };
+
+/** The pass for a city, if there is one. Whatever goes wrong with it, one gets in without. */
+export const passFor = async (code: string): Promise<Pass | null> => {
+  try {
+    return (await account.pass?.(code)) ?? null;
+  } catch {
+    return null;
+  }
+};
+
 /** In the language that the game speaks. */
 export const nameText = (name: Called): string => written(name, wanted(spoken()));

@@ -33,8 +33,12 @@ export const FILED = 40;
  * the roads that lead to rare places. The Department has three branch offices and its headquarters in
  * every city. 58: ways into the harbour from the road, with gates and barriers, places for lorries on
  * the piers, in the terminals and in the yards, and a container ship that is one thing, not five.
+ * 59: cycle routes of their own between the districts, boxes for cyclists only where a path or a lane
+ * leads into them, and platforms beside the track where trams stop.
+ * 60: a zoo, the odd things that a town is proud of, and three more sports. The scooters in front of a pizzeria
+ * are longer, and take other room, and all browsers build the same city.
  */
-export const WORLD = 58;
+export const WORLD = 60;
 
 export const TEXT_SIZES = [1, 1.25, 1.5, 2] as const;
 export type TextSize = (typeof TEXT_SIZES)[number];
@@ -144,6 +148,8 @@ export interface Save {
   feats: Feats;
   /** Season in which the last run ended. Empty before the first one. */
   season: Season | '';
+  /** The last event of the year that a slip has told about, like 2027-04. Empty before the first one. */
+  feast: string;
   /** Has the player seen the controls hint? */
   taught: boolean;
   /** What the tutorial has explained so far, see guide.ts. */
@@ -191,6 +197,7 @@ export function defaultSave(): Save {
     permits: {},
     feats: noFeats(),
     season: '',
+    feast: '',
     taught: false,
     learned: {},
     world: WORLD,
@@ -364,6 +371,7 @@ export function parseSave(raw: string | null): Save {
     LOOKS[0]!.id,
   );
   d.season = oneOf(data['season'], ['', ...SEASONS], '');
+  d.feast = text(data['feast'], 10);
   d.taught = bool(data['taught'], false);
   // Whoever has played before there was a tutorial does not need one.
   d.learned = data['learned'] === undefined && (d.taught || d.totals.runs > 0) ? veteran() : parseLearned(data['learned']);
