@@ -26,7 +26,7 @@ import { aboard, cast, paint, topOf } from './fleet';
 import type { Halt } from './halts';
 import { ROOM, type People } from './people';
 import { ISLE, LANESIDE, PLATFORM, RAISED, SLIM, SWING as BENT, TRACKSIDE, ZEBRA, bentAt, crossAt, edge, pathAt, reachOf, type Bay } from './plan/bays';
-import type { Route } from './plan/buses';
+import { after, type Route } from './plan/buses';
 import { ROADS, type Line, type Node } from './plan/net';
 import { mixed } from './plan/profile';
 import { away, locate as closest } from './plan/shape';
@@ -467,6 +467,15 @@ export const ELBOWS = 0.1;
 /** Vehicles whose middles are further apart than this cannot touch. */
 const LONGEST = 24;
 
+/** Does it stop at bus stops? */
+const serves = (o: Obj): boolean => o.arch === ARCH.bus || o.arch === ARCH.straitbus;
+
+/** One of the bus lines on a road, those with many buses more often than the others. */
+function often(rng: Rng, ways: readonly { route: Route; leg: number }[]): { route: Route; leg: number } {
+  let roll = rng.next() * ways.reduce((sum, w) => sum + (w.route.often ?? 1), 0);
+  return ways.find((w) => (roll -= w.route.often ?? 1) < 0) ?? ways[0]!;
+}
+
 export class Traffic {
   readonly cars: Car[] = [];
   /** Wanted number of ordinary cars. */
@@ -709,12 +718,14 @@ export class Traffic {
     if (key === 'bus') {
       // Only where a bus line runs, and not two of the same line behind each other.
       const ways = roads.flatMap((l) => world.cutter.buses(l));
-      const w = ways.length > 0 ? rng.pick(ways) : null;
+      const w = ways.length === 0 ? null : world.plan.buses ? often(rng, ways) : rng.pick(ways);
       if (!w || this.cars.some((o) => o.active && o.route?.number === w.route.number && Math.hypot(o.obj.x - env.x - Math.cos(a) * d, o.obj.z - env.z - Math.sin(a) * d) < 130)) {
         ({ key, tint } = cast(rng, world, line, false));
       } else {
         ({ route, leg } = w);
-        ({ line, dir } = route.legs[leg]!);
+        const on = route.legs[leg]!;
+        line = on.line!;
+        ({ dir } = on);
         ({ tint } = route);
       }
     }
@@ -722,7 +733,7 @@ export class Traffic {
     const lane = call ? 0 : key === 'bus' ? line.lanes - 1 : rng.int(line.lanes);
     // What the traffic draws as a pair is two things on the road.
     const pair = PULLED[key];
-    const arch = ARCH[pair?.front ?? key];
+    const arch = ARCH[key === 'bus' && world.plan.buses ? 'straitbus' : (pair?.front ?? key)];
     const len = arch.d * scale;
     const wide = Math.max(arch.w, pair ? ARCH[pair.behind].w : 0) * scale;
     const span = pair ? spanOf(key) : len;
@@ -752,6 +763,7 @@ export class Traffic {
     c.yaw = Math.atan2(dx, dz);
     c.obj = world.spawn(arch, px, pz, c.yaw, scale, scale, scale, tint, State.Driven);
     c.obj.riders = call ? call.riders : aboard(rng, key);
+    if (arch === ARCH.straitbus) c.obj.line = `${route!.number}`;
     this.settleIn(c);
     if (pair) this.hitch(c, pair);
     if (saddled(key)) {
@@ -967,7 +979,8 @@ export class Traffic {
     c.blind = j.signal && !c.hunter && !c.duty && rng.chance(BLIND) && this.cars.filter((o) => o.active && o.crash > 0).length < CRASHES;
     c.quick = rng.chance(QUICK);
     // A bus knows its way. After waiting too long it looks for another one.
-    const plan = c.route && c.leg >= 0 && c.waited === 0 ? c.route.legs[(c.leg + 1) % c.route.legs.length]! : null;
+    const then = c.route && c.leg >= 0 && c.waited === 0 ? after(c.route, c.leg) : -1;
+    const plan = then >= 0 ? c.route!.legs[then]! : null;
     const from = j.arms.find((a) => a.line === c.line && a.start === c.dir < 0)!;
     let best = from;
     let way = 2;
@@ -1015,7 +1028,7 @@ export class Traffic {
     const { lanes } = best.line;
     if (lanes === 1 || c.duty) c.nextLane = 0;
     // Buses keep to the kerb, and so do lorries that may turn in.
-    else if (c.obj.arch === ARCH.bus || (c.obj.arch === ARCH.truck && this.docks(best.line, c.nextDir))) c.nextLane = lanes - 1;
+    else if (serves(c.obj) || (c.obj.arch === ARCH.truck && this.docks(best.line, c.nextDir))) c.nextLane = lanes - 1;
     else if (j.arms.length < 3) c.nextLane = Math.min(c.lane, lanes - 1);
     else c.nextLane = way > 0 ? lanes - 1 : way < 0 ? 0 : Math.min(c.lane, lanes - 1);
     this.trace(c);
@@ -1752,7 +1765,7 @@ export class Traffic {
     if (c.visit) cap = Math.min(cap, this.visits.approach(c, c.visit, dt));
     gap = Math.min(gap, this.across(c), this.zebra(c, front, before ? queue + (before.v * before.v) / (2 * SOFT) : Infinity));
     if (c.turn < 0 && !duty && !c.hunter) gap = Math.min(gap, this.visits.lets(c, front));
-    if (o.arch === ARCH.bus) cap = Math.min(cap, this.serve(c, dt, env));
+    if (serves(o)) cap = Math.min(cap, this.serve(c, dt, env));
     if (c.stop < Infinity && c.turn < 0) {
       const left = c.stop - c.s;
       cap = left > 0.12 ? Math.min(cap, Math.max(0.5, Math.sqrt(2 * 2.6 * left))) : 0;
@@ -1885,9 +1898,9 @@ export class Traffic {
       c.line = next;
       c.dir = c.nextDir;
       if (c.route) {
-        const n = (c.leg + 1) % c.route.legs.length;
-        const { line, dir } = c.route.legs[n]!;
-        c.leg = c.leg >= 0 && line === next && dir === c.dir ? n : this.leg(c.route, next, c.dir);
+        const n = c.leg >= 0 ? after(c.route, c.leg) : -1;
+        const on = n >= 0 ? c.route.legs[n]! : null;
+        c.leg = on?.line === next && on.dir === c.dir ? n : this.leg(c.route, next, c.dir);
       }
       c.s = this.clear(next, c.dir, false) + over;
       c.next = null;

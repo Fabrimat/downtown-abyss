@@ -3,6 +3,8 @@
  * the wider roads where that is no detour. Neighbours share the roads between them, so two
  * lines often meet at the same stop. Only looks at what belongs to the face, so a line is the same
  * wherever somebody comes from.
+ *
+ * A real city has the lines of its map instead. Those lead from one end to the other, and often several share a road.
  */
 import { hash } from '../../core/rng';
 import type { Area, Face } from './face';
@@ -29,18 +31,36 @@ export interface Leg {
 
 export interface Route {
   /** What is written on the bus. */
-  number: number;
+  number: number | string;
   tint: number;
-  /** A closed loop: the last leg ends where the first one starts. */
-  legs: Leg[];
+  /** A closed loop, unless it is open: the last leg ends where the first one starts. The roads of a real city are only there around the hole. */
+  legs: readonly { readonly line: Line | null; readonly dir: number }[];
+  /** Leads from one end to the other. */
+  open?: boolean;
+  /** How often its buses come, compared with the other ones on the road. */
+  often?: number;
   /** Legs with a stop, if the pavement there has room for one. */
   calls: Set<number>;
 }
+
+/** The bus lines that the map of a real city has. */
+export interface Lines {
+  /** Those on a road, with the number of the leg. */
+  on(line: Line): { route: Route; leg: number }[];
+  /** Where they stop there: 1 on the right, -1 on the left, and metres from the beginning. */
+  stops(line: Line): readonly { side: number; s: number }[];
+  /** The colour of the stops. */
+  readonly tint: number;
+}
+
+/** The leg after this one, or -1 at the end of the line. */
+export const after = (r: Route, leg: number): number => (leg + 1 < r.legs.length ? leg + 1 : r.open ? -1 : 0);
 
 const known = new WeakMap<Face, Route | null>();
 
 /** The bus line of a face, or null where hardly anybody lives. */
 export function routeOf(plan: Plan, f: Face): Route | null {
+  if (plan.buses) return null;
   let r = known.get(f);
   if (r === undefined) known.set(f, (r = draw(plan, f)));
   return r;
@@ -48,6 +68,7 @@ export function routeOf(plan: Plan, f: Face): Route | null {
 
 /** Bus lines that use a road, with the number of the leg: at most one per face and direction. */
 export function routesOn(plan: Plan, line: Line): { route: Route; leg: number }[] {
+  if (plan.buses) return plan.buses.on(line);
   const out: { route: Route; leg: number }[] = [];
   const [x, z] = along(line.pts, line.length / 2);
   for (const f of plan.around(x - 1, z - 1, x + 1, z + 1)) {
@@ -65,6 +86,12 @@ export function stopsOn(plan: Plan, line: Line): { side: number; s: number; tint
   // Where the tram stops, people take the tram.
   if (tramStops(plan, line).length > 0) return [];
   const out: { side: number; s: number; tint: number }[] = [];
+  if (plan.buses) {
+    const lo = clearance(line, true) + ROOM / 2;
+    const hi = line.length - clearance(line, false) - ROOM / 2;
+    if (hi >= lo) for (const { side, s } of plan.buses.stops(line)) out.push({ side, s: Math.min(hi, Math.max(lo, s)), tint: plan.buses.tint });
+    return out.sort((p, q) => q.side - p.side);
+  }
   for (const { route, leg } of routesOn(plan, line)) {
     const side = route.legs[leg]!.dir;
     if (!route.calls.has(leg) || out.some((q) => q.side === side)) continue;

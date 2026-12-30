@@ -99,6 +99,21 @@ The tracks do not become streets of their own. They lie in the middle of the str
 
 The strip is paved with setts between low kerbs, with clipped hedges along it and dark masts in the middle. Only the tram of the city itself runs there (`straits` in `trams.ts`), with the number of its line on the front. What is different from the real line: where the tracks lie between two carriageways, the game has them in one of the two, there is no platform beside a strip, and the line ends with the streets.
 
+## The buses
+
+```sh
+node tools/cities/buses.ts tools/cities/messina.json <timetable> src/cities/messina.json tools/cities/messina_buses.json
+```
+
+lays bus lines into the streets of a city. It runs after `transit.ts`, every time, and changes nothing but the file of the city itself: `buses`, every line and direction as a chain of streets with the number on the bus and how often it comes, and `stops`.
+
+- `<timetable>` is a folder with a timetable in the GTFS form. It stays outside of the repository.
+- `messina_buses.json` names the lines that the game has.
+
+Of each line and direction the game has the most frequent way on a weekday. It is followed along the streets that lie close to it and lead the same way. Streets for people on foot are left out: there, and where the map has no street, the line goes round by the next ones, if that is not far. The script writes down every such place. A line ends where the streets of the map end, or at its terminal in the city. Its bus drives on from there like any other car until nobody sees it.
+
+In such a city `Plan.buses` has the lines, and nothing is made up (`routeOf` in `buses.ts`). The buses are of a kind of their own (`straitbus`) with the number of the line on the front. How many there are is up to the traffic, like anywhere else: which line comes next depends on how often it runs, and two of the same line keep their distance. All buses of a street stop at all of its stops, except where the tram has one.
+
 ## Licences
 
 The maps are not under the MIT licence, see [src/cities/LICENCE.md](../src/cities/LICENCE.md). Whoever plays in one is told where it comes from when the run begins, and a line at the lower edge of the screen names the sources all the time.

@@ -8,8 +8,9 @@ import { atan2, cos, hypot, sin } from '../../core/exact';
 import { clamp } from '../../core/math';
 import { AFLOAT, ARCH, type ArchKey } from '../archetypes';
 import { CH } from '../terrain';
+import type { Lines, Route } from './buses';
 import type { Area, Border, Face } from './face';
-import type { Berth, Route } from './ferries';
+import type { Berth, Route as Fairway } from './ferries';
 import type { Item } from './fill';
 import { Land } from './land';
 import { Macro, type Climb, type Flow, type Hub, type Link, type Massif, type Quay, type Site } from './macro';
@@ -86,6 +87,10 @@ export interface CityMap extends Sheet {
   sheets?: Index;
   /** The number of the tram line. */
   tram?: string;
+  /** Bus lines, each direction for itself: the number on the bus, how often it comes, and the streets one after the other, as numbers from 1 on in the whole city, below zero if they are driven from their end. */
+  buses?: { number: string; often: number; legs: number[] }[];
+  /** Where buses stop: the street, 1 on its right and -1 on its left, and metres from its beginning. */
+  stops?: [line: number, side: number, s: number][];
   /** Where a run can begin, besides the middle. */
   places?: Record<string, [x: number, z: number]>;
 }
@@ -102,6 +107,8 @@ const DROP = 1300;
 /** The barriers stand so far outside of the line. */
 const BEHIND = 0.7;
 const RED = 0xd9483b;
+/** Of the shelters at its bus stops. */
+const TEAL = 0x2f8f9d;
 /** Metres in one step out of a place that has become too narrow. */
 const DRIFT = 0.06;
 
@@ -166,7 +173,7 @@ class Alone extends Macro {
     return null;
   }
 
-  override routes(): Route[] {
+  override routes(): Fairway[] {
     return [];
   }
 
@@ -199,12 +206,14 @@ export class RealPlan extends Plan {
   override readonly fence: Fence;
   override readonly canals: boolean;
   override readonly tram: string;
+  override readonly buses: Lines | null;
 
   constructor(readonly map: CityMap, seed: number, christmas = false, readonly parts = new Parts(map.sheets)) {
     super(seed, christmas, new Alone(seed, map.bounds, map.calm ?? false));
     this.canals = map.calm ?? false;
     this.tram = map.tram ?? '';
     this.count = map.sheets?.count ?? [map.nodes.length / 2, map.lines.length, map.blocks.length];
+    this.buses = map.buses ? this.timetable(map.buses, map.stops ?? []) : null;
     this.home = { i: 0, j: 0, net: new Net(FIRST), area: new Map(), room: null, bounds: map.bounds, failed: [] };
     this.fixed = tilesOf(map).map((tile) => ({ tile, face: this.make(tile) }));
     for (const { face } of this.fixed) {
@@ -216,6 +225,33 @@ export class RealPlan extends Plan {
     this.home.net.nodes.push(...[...this.nodes.values()].sort((a, b) => a.id - b.id));
     this.places = [...this.fixed];
     this.fence = new Fence(map.fence, map.wet, map.landmarks.filter((m) => AFLOAT.has(m[0])));
+  }
+
+  /** The bus lines of the map, by the streets that they use. */
+  private timetable(all: NonNullable<CityMap['buses']>, places: NonNullable<CityMap['stops']>): Lines {
+    const { streets } = this;
+    const first = FIRST + this.count[0];
+    const on = new Map<number, { route: Route; leg: number }[]>();
+    for (const { number, often, legs } of all) {
+      const route: Route = {
+        number,
+        often,
+        open: true,
+        tint: TEAL,
+        // A street is only there while somebody is close to it.
+        legs: legs.map((n) => ({ dir: Math.sign(n), get line(): Line | null { return streets.get(Math.abs(n) - 1) ?? null; } })),
+        calls: new Set(),
+      };
+      legs.forEach((n, leg) => {
+        const k = Math.abs(n) - 1;
+        const list = on.get(k);
+        if (list) list.push({ route, leg });
+        else on.set(k, [{ route, leg }]);
+      });
+    }
+    const stops = new Map<number, { side: number; s: number }[]>();
+    for (const [k, side, s] of places) stops.set(k, [...(stops.get(k) ?? []), { side, s }]);
+    return { on: (l) => on.get(l.id - first) ?? [], stops: (l) => stops.get(l.id - first) ?? [], tint: TEAL };
   }
 
   /** Makes a tile. */
