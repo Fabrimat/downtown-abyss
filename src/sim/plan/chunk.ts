@@ -449,7 +449,7 @@ export class Cutter {
         const a = buffer(this.plan, l, l.a);
         const b = buffer(this.plan, l, l.b);
         paintRails(g, l, (s) => apart(l, s, a, b));
-      } else paintLine(g, l, plan.areaOf, this.bays(l), this.drives(l));
+      } else paintLine(g, l, plan.areaOf, this.bays(l), this.drives(l), this.halts(l));
       for (const s of this.halts(l)) paintStop(g, l, s.side, s.s);
       const { gate } = l.layout ?? {};
       if (gate) paintGate(g, gate, [...this.halts(gate.line), ...this.tramStops(gate.line)], this.bays(gate.line).reduce((most, b) => Math.max(most, reachOf(b)), this.bays(gate.line).length > 0 ? ISLE + SWING : 0));

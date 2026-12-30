@@ -396,7 +396,7 @@ function walked(roads: readonly Line[], areaOf: (b: Block | null) => Area): bool
 }
 
 /** `drives` are the ways into the yards along this line. */
-export function paintLine(g: Painter, l: Line, areaOf: (b: Block) => Area, bays: readonly Bay[] = [], drives: readonly Drive[] = []): void {
+export function paintLine(g: Painter, l: Line, areaOf: (b: Block) => Area, bays: readonly Bay[] = [], drives: readonly Drive[] = [], stops: readonly { side: number; s: number }[] = []): void {
   g.deck = wheeled(l);
   switch (l.kind) {
     case 'route': {
@@ -453,7 +453,7 @@ export function paintLine(g: Painter, l: Line, areaOf: (b: Block) => Area, bays:
         g.ribbon(l.pts, 0, side * (l.half + WALK), open ? LAYER.shoulder : LAYER.walk, open ? SURFACE.loose : SURFACE.paving, open ? TRACK : PAVING);
       }
       g.ribbon(l.pts, -l.half, l.half, LAYER.road, SURFACE.asphalt, ASPHALT);
-      marks(g, l, bays);
+      marks(g, l, bays, stops);
       for (const side of [1, -1]) {
         let from = kerb(l, true, side);
         const to = l.length - kerb(l, false, side);
@@ -650,7 +650,7 @@ type Place = { side: number; s: number };
 /** Half of the length of its place. */
 const BAY = 6.2;
 
-function marks(g: Painter, l: Line, bays: readonly Bay[]): void {
+function marks(g: Painter, l: Line, bays: readonly Bay[], stops: readonly { side: number; s: number }[]): void {
   const a = clearance(l, true);
   const b = clearance(l, false);
   const open = l.length - a - b;
@@ -718,8 +718,15 @@ function marks(g: Painter, l: Line, bays: readonly Bay[]): void {
       g.ribbon(p, dir * (LINE - 0.09), dir * (LINE + 0.09), LAYER.mark, SURFACE.plain, MARKING);
     }
   }
-  // A line at both edges, and beside it a strip on which nobody drives.
-  if (l.profile === 'state') for (const side of [-1, 1]) g.ribbon(mid, side * (l.half - 0.78), side * (l.half - 0.62), LAYER.mark, SURFACE.plain, MARKING);
+  // A line at both edges, and beside it a strip on which nobody drives. The frame of a bus stop takes its place.
+  if (l.profile === 'state') {
+    for (const side of [-1, 1]) {
+      const ends = stops.filter((q) => q.side === side).sort((p, q) => p.s - q.s).flatMap((q) => [q.s - BAY - 0.3, q.s + BAY + 0.3]);
+      ends.unshift(a + 2);
+      ends.push(l.length - b - 2);
+      for (let k = 0; k < ends.length; k += 2) if (ends[k + 1]! - ends[k]! > 0.5) g.ribbon(slice(l.pts, ends[k]!, ends[k + 1]!), side * (l.half - 0.78), side * (l.half - 0.62), LAYER.mark, SURFACE.plain, MARKING);
+    }
+  }
   if (track) return;
   for (let s = a + 2.5; s + 2 < l.length - b - 1; s += 4) {
     const [x, z, dx, dz] = along(l.pts, s);
