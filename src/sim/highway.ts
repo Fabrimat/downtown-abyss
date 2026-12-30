@@ -52,6 +52,8 @@ const MERGE = 26;
 /** How many take a ramp, off the motorway and onto it. */
 const LEAVE = 0.3;
 const ENTER = 0.35;
+/** Metres that everybody needs to stop at most. */
+const STOPS = 120;
 /** Metres before a bridge that is gone at which everybody stands. */
 const BRINK = 5;
 /** Seconds between two looks at the bridges, and between two arrivals out of sight. */
@@ -247,7 +249,8 @@ export class Highway {
     const arch = ARCH[key];
     if (from > 0.5 && !(line.tunnel && Math.min(s, line.length - s) > 30) && !world.hidden(x, z, arch.d, arch.h + HIGH)) return;
     if (this.list.some((o) => o.active && o.box.fx * dx + o.box.fz * dz > 0 && Math.hypot(o.box.x - x, o.box.z - z) < (arch.d + o.len) / 2 + (Math.abs(o.off - LANES[lane]!) < 2.4 ? (this.rush ? ROOM.rush : ROOM.day) : 1))) return;
-    if (!this.carries(line, s, dir)) return;
+    // Nor so close to a bridge that is gone that there is no time to stop.
+    if (this.gone(line, dir, s) < STOPS) return;
     this.start(c, line, dir, s, LANES[lane]!, world.spawn(arch, x, z, Math.atan2(dx, dz), 1, 1, 1, paint(rng, key, 0), State.Driven), top * rng.range(0.92, 1.08));
     c.v = this.limit(c) * 0.9;
     c.obj.riders = aboard(rng, key);
@@ -299,6 +302,16 @@ export class Highway {
   private broken(line: Line, dir: number, s: number): number {
     for (const c of this.crossings(line, dir)) if (c.to > s && !this.stands(c)) return Math.max(0, c.from - s);
     return Infinity;
+  }
+
+  /** The same with the first metres of the next line. */
+  private gone(line: Line, dir: number, s: number): number {
+    const d = this.broken(line, dir, s);
+    const left = line.length - s;
+    if (d < Infinity || left > STOPS) return d;
+    const n = dir > 0 ? line.b : line.a;
+    const on = onward(n, line);
+    return on ? left + this.broken(on, on.a === n ? 1 : -1, 0) : Infinity;
   }
 
   /** The bridge at this place, or null on solid ground. Counted in the direction of travel. */
@@ -413,12 +426,7 @@ export class Highway {
       this.keep(c, env, far, pace);
       const left = c.line.length - c.s;
       // Are all bridges still there, on this line and on the next one? Whoever cannot stop any more finds out.
-      let gone = this.broken(c.line, c.dir, c.s);
-      if (left < 120 && gone === Infinity) {
-        const n = c.dir > 0 ? c.line.b : c.line.a;
-        const on = onward(n, c.line);
-        if (on) gone = left + this.broken(on, on.a === n ? 1 : -1, 0);
-      }
+      const gone = this.gone(c.line, c.dir, c.s);
       if (gone - c.len / 2 - BRINK < far) {
         far = gone - c.len / 2 - BRINK;
         pace = 0;

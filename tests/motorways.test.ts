@@ -271,8 +271,7 @@ const ending = (g: Game): [Line, (d: number, o: number) => [number, number]][] =
 
 test('the road goes from the dam onto a bridge without a step, over its whole width', () => {
   let n = 0;
-  for (const k of [overpass(4), closest(4, (q) => valley(q) > 0)]) {
-    const g = around(k, 30);
+  for (const g of [beside(4, 24, 30).g, around(closest(4, (q) => valley(q) > 0), 30)]) {
     for (const [l, at] of ending(g)) {
       n++;
       for (const o of [-12, -9, -4, 0, 4, 9, 12]) expect(Math.abs(g.world.land.surface(...at(0, o)) - HIGH), `${l.fast} ${at(0, 0)}, ${o} m aside`).toBeLessThan(0.3);
