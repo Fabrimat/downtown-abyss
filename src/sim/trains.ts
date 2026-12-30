@@ -253,7 +253,7 @@ export class Trains {
   /** Is a signal green? Only for a train that is on its way to it and has what comes after it for itself. */
   clear(m: Semaphore): boolean {
     for (const t of this.list) {
-      if (!t.active || t.retreat || !t.holds.has(m.z)) continue;
+      if (!t.active || t.retreat || !t.holds.has(m.z) || (m.also !== undefined && !t.holds.has(m.also))) continue;
       const nose = t.at + PITCH / 2;
       const s = m.dir > 0 ? m.s : m.line.length - m.s;
       if (t.path.some((l) => l.line === m.line && l.dir === m.dir && l.lane === m.lane && l.from + s > nose)) return true;

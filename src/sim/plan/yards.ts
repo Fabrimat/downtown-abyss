@@ -201,6 +201,8 @@ export interface Semaphore {
   readonly off: number;
   /** What a train has to hold to pass it. */
   readonly z: number;
+  /** And this as well, where the way out leads over the switches of those who come in. */
+  readonly also?: number;
   /** The track it stands at. Null for the main one. */
   readonly lane: Lane | null;
 }
@@ -213,8 +215,8 @@ const BEFORE = 8;
 export function semaphores(line: Line): Semaphore[] {
   const out: Semaphore[] = [];
   const y = line.layout;
-  const put = (dir: number, s: number, track: number, z: number, lane: Lane | null = null): void => {
-    out.push({ line, dir, s, off: track + BESIDE * dir, z, lane });
+  const put = (dir: number, s: number, track: number, z: number, lane: Lane | null = null, also?: number): void => {
+    out.push({ line, dir, s, off: track + BESIDE * dir, z, lane, ...(also === undefined ? {} : { also }) });
   };
   for (const dir of [1, -1]) {
     // Metres along the line from metres on the way.
@@ -224,7 +226,7 @@ export function semaphores(line: Line): Semaphore[] {
       if (y.end === dir) continue;
       const z = gate(line, 'out', dir);
       if (y.end === 0) put(dir, at(line.length - RAMP), TRACK * dir, z);
-      for (const l of y.lanes) if (l.calls && (y.end !== 0 || Math.sign(l.off) === dir || (y.turns && dir < 0))) put(dir, at(line.length - RAMP), l.off, z, l);
+      for (const l of y.lanes) if (l.calls && (y.end !== 0 || Math.sign(l.off) === dir || (y.turns && dir < 0))) put(dir, at(line.length - RAMP), l.off, z, l, y.end === 0 && Math.sign(l.off) !== dir ? gate(line, 'in', -dir) : undefined);
     } else if (line.open && line.length > 40) {
       const node = dir > 0 ? line.b : line.a;
       if (crossing(node)) put(dir, at(line.length - BEFORE), TRACK * dir, zone(node));

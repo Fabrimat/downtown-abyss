@@ -258,6 +258,8 @@ routes.forEach((r, k) => {
   }
 });
 
+for (const { station } of buildings) if (!sheets.some((s) => s.stations?.some(([, , , , name]) => name === station))) console.warn(`the map has no station ${station}, so its building is left out`);
+
 const laid = new Map(chain.map(({ street }) => [street.n, street]));
 sheets[0]!.tram = routes[0]!.tags?.['ref'] ?? '';
 sheets.forEach((s, k) => {
