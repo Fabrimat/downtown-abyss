@@ -1231,7 +1231,7 @@ export function fillLine(l: Line, seed: number, areaOf: (b: Block | null) => Are
           const s = h.s + side * (PLATFORM - 0.15 - (k + 0.5) * long);
           const [x, z] = spot(s, (side * (TRACKSIDE + LANESIDE)) / 2);
           const [fx, fz] = face(s, true);
-          items.push({ arch: ARCH.tramdeck, x, z, yaw: Math.atan2(fx, fz), sx: 1, sy: 1, sz: 1, tint: 0xffffff });
+          items.push({ arch: ARCH.tramdeck, x, z, yaw: atan2(fx, fz), sx: 1, sy: 1, sz: 1, tint: 0xffffff });
         }
         const back = (key: ArchKey, u: number, tint?: number): number => drop(key, h.s + side * u, side * (LANESIDE - 0.12 - ARCH[key].d / 2), ...face(h.s + side * u, true), tint);
         const item = back(shelter, 0, h.tint);
