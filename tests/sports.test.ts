@@ -184,6 +184,8 @@ describe.each(cases)('%s', { timeout: 240_000 }, (sport: Sport, f: Found) => {
         went[k]! += step;
         last[k] = [p.a, p.b];
       }
+      // A baseball is thrown back from wherever it was, and a glove reaches this far.
+      if (sport === 'baseball' && v.t > 1) expect(Math.hypot(a - pa, b - pb), `the ball jumps to ${a.toFixed(1)},${b.toFixed(1)}`).toBeLessThan(2.5);
       still = Math.hypot(a - pa, b - pb) < 0.01 ? still + DT : 0;
       longest = Math.max(longest, still);
       [pa, pb] = [a, b];
