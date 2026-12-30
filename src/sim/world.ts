@@ -524,7 +524,7 @@ export class World {
   /** Works on the plan and on the blocks further out for some milliseconds, so that streaming never has to wait. */
   prepare(x: number, z: number, budget: number, now: () => number): void {
     const end = now() + budget;
-    if (this.plan.prepare(x, z, AHEAD, budget, now)) while (now() < end && this.queue.length > 0 && this.cutter.warm(this.queue));
+    if (this.plan.prepare(x, z, AHEAD, budget, now) && this.plan.postings.work(end - now(), now)) while (now() < end && this.queue.length > 0 && this.cutter.warm(this.queue));
   }
 
   chunkAt(x: number, z: number): Chunk | undefined {

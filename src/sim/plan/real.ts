@@ -178,6 +178,11 @@ export class RealPlan extends Plan {
     return this.home;
   }
 
+  /** No real city has any offices of the Department yet. */
+  override posts(): [i: number, j: number][] {
+    return [];
+  }
+
   override around(x0: number, z0: number, x1: number, z1: number): Face[] {
     const [w, n, e, s] = this.map.bounds;
     return w <= x1 && e >= x0 && n <= z1 && s >= z0 ? [this.home] : [];
