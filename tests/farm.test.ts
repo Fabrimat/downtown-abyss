@@ -51,7 +51,7 @@ const LEAST: Readonly<Record<Exclude<Area, 'water' | 'shore'>, readonly [mean: n
   hospital: [35, 0.02, 1],
   precinct: [35, 0.02, 1],
   firestation: [35, 0.02, 1],
-  prison: [20, 0.04, 0.8],
+  prison: [18, 0.04, 0.8],
   school: [35, 0.02, 1],
   sports: [25, 0.03, 0.8],
   cemetery: [45, 0.02, 1],

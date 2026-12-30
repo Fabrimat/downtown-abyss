@@ -422,7 +422,7 @@ export class Land extends Terrain {
     for (const q of a.odds) level = Math.min(level, outside(q, SIZES[q.kind].half, SIZES[q.kind].deep, x, z));
     // Where a motorway passes over something the land is level, and all its bridges lie equally high.
     const { over } = a.earth;
-    for (let k = 0; k < over.length; k += 4) level = Math.min(level, beside(gap(over[k]!, over[k + 1]!, over[k]!, over[k + 1]!, x, z), LEVEL));
+    for (let k = 0; k < over.length; k += 5) level = Math.min(level, beside(gap(over[k]!, over[k + 1]!, over[k]!, over[k + 1]!, x, z), Math.max(LEVEL, over[k + 4]! + 4)));
     const { flat } = a.earth;
     for (let k = 0; k < flat.length; k += 5) level = Math.min(level, beside(gap(flat[k]!, flat[k + 1]!, flat[k + 2]!, flat[k + 3]!, x, z), flat[k + 4]!));
     const off = Math.min(d, level + BANK);

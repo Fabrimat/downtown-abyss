@@ -11,7 +11,7 @@ import { along } from './shape';
 /** Half of the level ground on top: two carriageways with their hard shoulders. The slopes begin there. */
 export const PLATFORM = 13;
 /** The same where there is a service area. */
-export const BROAD = 47;
+export const BROAD = 52;
 /** The same of a ramp. */
 export const RAMPED = 4;
 /** Metres above the land out in the open, and over whatever it crosses. The wire of a tram fits below. */
@@ -23,6 +23,11 @@ const FALL = 116;
 /** Steepness of the slopes beside it, and of the end of the dam in front of a gap. */
 const SIDE = 0.5;
 const FACE = 0.6;
+/**
+ * The land is measured every few metres and flat in between, so the slope beside the road begins further out than the
+ * road ends: else its edges would hang down.
+ */
+const SHELF = PLATFORM + 3.5;
 /** Free ground beside a road, a track, water or a way for cycles, from its edge to the foot of the dam. */
 const CLEAR = 4.2;
 /** An expressway goes on level ground where a motorway passes over it: so far, and back up over so many metres. */
@@ -33,8 +38,10 @@ const CLIMB = 0.05;
 const STREET = 6;
 /** Around whatever a motorway crosses the land is level, so far, and below a viaduct. */
 export const LEVEL = 40;
-/** Nothing further away than this matters to a place. */
-export const NEAR = TOP + FALL;
+/** A slab goes on from the end of a bridge as flat as the deck, and the road comes down behind it: over so many metres at least. */
+export const SLAB = 11;
+const AFTER = SLAB + 9;
+const GENTLE = 76;
 /** Along the dam from where it has its full height to level ground. Decks reach a little further. */
 export const FOOT = HIGH / FACE + 1;
 /** Length of a bridge from one pier to the next, and the most of them on either side of what a viaduct crosses. */
@@ -42,6 +49,9 @@ export const SPAN = 20;
 const MOST = 3;
 /** So much of a motorway stays on the ground between a viaduct and the ramps at the other end of a line. */
 const MERGE = 130;
+/** From the middle of a motorway and of a ramp to where the land is as it was, wherever that is. */
+export const TOE = SHELF + HIGH / SIDE;
+export const RAMP_TOE = RAMPED + LOW / SIDE;
 
 /** What there is around a chunk. */
 export interface Earth {
@@ -49,7 +59,7 @@ export interface Earth {
   fast: number[];
   /** ax, az, bx, bz, and where it leaves the road: pieces of ramps. */
   ramps: number[];
-  /** x, z, 1 where an expressway goes through below, metres from there to the ends of a viaduct or 0: places where something crosses. */
+  /** x, z, 1 where an expressway goes through below, metres from there to the ends of a viaduct or 0, and to where the road has to be level at least: places where something crosses. */
   over: number[];
   /** ax, az, bx, bz, half of the width: what crosses there. */
   below: number[];
@@ -65,18 +75,32 @@ export const bare = (): Earth => ({ fast: [], ramps: [], over: [], below: [], mo
 
 /** The earth over the mouth of a tunnel: where it begins to rise behind it, how high it gets, and how far it reaches. */
 const RISES = 10;
-const COVER = 8.5;
-const REACHES = 40;
+const COVER = 13;
+const REACHES = 48;
+/**
+ * The shoulders on both sides of the road there: where they are as high as the road before the mouth and beside it, how
+ * steep they rise from there, how far their tops reach, and how high they are. They begin inside the wall of the tunnel.
+ */
+const BEFORE = 7;
+const BESIDE = 12.6;
+const STEEP = 2.6;
+const SHOULDERS = 34;
+const TALL = 10;
+/** The slopes go on below the road, until there is no land any more that could lie lower. */
+const DEEP = 24;
 
 /** Metres that the ground lies above the road at the mouth of a tunnel at least, or -Infinity where that says nothing. */
 export function hood(m: readonly number[], k: number, x: number, z: number): number {
   const dx = x - m[k]!;
   const dz = z - m[k + 1]!;
   const u = dx * m[k + 2]! + dz * m[k + 3]!;
-  if (u < RISES || u > 100) return -Infinity;
+  if (u < -BEFORE - DEEP / FACE || u > 124) return -Infinity;
   const v = Math.abs(dz * m[k + 2]! - dx * m[k + 3]!);
-  const up = Math.min(COVER, (u - RISES) * FACE) - Math.max(0, u - REACHES) * SIDE - Math.max(0, v - PLATFORM - 1) * SIDE;
-  return v > 60 ? -Infinity : up;
+  if (v > 90) return -Infinity;
+  // The lowest of its slopes, so that two of them never add up.
+  const top = Math.min(COVER, (u - RISES) * FACE, COVER - (u - REACHES) * SIDE, COVER - (v - PLATFORM - 1) * SIDE);
+  const side = Math.min(TALL, (u + BEFORE) * FACE, (v - BESIDE) * STEEP, TALL - (v - SHOULDERS) * SIDE, TALL - (u - REACHES) * SIDE);
+  return Math.max(top, side);
 }
 
 /** Does a tunnel begin at this node? */
@@ -114,6 +138,18 @@ export function valley(n: Node): number {
   const first = 2 * (gapOf(c) + FOOT);
   const n1 = Math.min(MOST, Math.floor((room - first) / SPAN));
   return n1 > 0 ? first + n1 * SPAN : 0;
+}
+
+/**
+ * Metres along a line from what crosses it to the end of an ordinary bridge. Whatever crosses at an angle takes more of
+ * the way, and most of it at one of the edges.
+ */
+export function clears(l: Line, start: boolean, c: Line): readonly [end: number, sin: number] {
+  const n = start ? l.a : l.b;
+  const [, , ux, uz] = along(l.pts, start ? 0 : l.length);
+  const [, , vx, vz] = along(c.pts, c.a === n ? 0 : c.length);
+  const sin = Math.max(0.5, Math.abs(ux * vz - uz * vx));
+  return [(gapOf(c) + FOOT + PLATFORM * Math.abs(ux * vx + uz * vz)) / sin, sin];
 }
 
 /** Adds what a line does to the ground around it. */
@@ -155,7 +191,9 @@ export function collect(l: Line, to: Earth, seen: Set<Node>): void {
         to.flat.push(ax, az, bx, bz, LEVEL);
       }
     }
-    to.over.push(n.x, n.z, c.kind === 'fast' ? 1 : 0, far);
+    let end = far;
+    for (const q of n.lines) if (q.kind === 'fast' && !q.tunnel && (!motorway || q.fast === 'motorway')) end = Math.max(end, clears(q, q.a === n, c)[0]);
+    to.over.push(n.x, n.z, c.kind === 'fast' ? 1 : 0, far, Math.max(TOP, end + AFTER));
     for (const q of n.lines) {
       if (q.kind !== c.kind) continue;
       // Not all of it, only as far as the dam reaches.
@@ -196,23 +234,23 @@ export function lift(e: Earth, x: number, z: number): number {
   }
   // Beside a service area the level ground goes on.
   for (let k = 0; k < e.wide.length; k += 4) motorway = Math.min(motorway, Math.max(0, off(e.wide[k]!, e.wide[k + 1]!, e.wide[k + 2]!, e.wide[k + 3]!, x, z) - BROAD + PLATFORM));
-  if (Math.min(motorway, expressway) < PLATFORM + HIGH / SIDE) {
+  if (Math.min(motorway, expressway) < TOE) {
     // How far it is to a place where something goes through, and to one where a motorway passes above.
     let high = 0;
     let under = UNDER + BACK;
     let open = Infinity;
-    for (let k = 0; k < e.over.length; k += 4) {
+    for (let k = 0; k < e.over.length; k += 5) {
       const d = off(e.over[k]!, e.over[k + 1]!, e.over[k]!, e.over[k + 1]!, x, z);
       const far = e.over[k + 3]!;
-      // Behind a viaduct it comes down in what is left of the way.
-      const from = Math.max(TOP, far + 4);
-      high = Math.max(high, Math.min(1, 1 - (d - from) / (NEAR - from)));
+      // As level as the slab that lies there, and then down in what is left of the way.
+      const from = e.over[k + 4]!;
+      high = Math.max(high, Math.min(1, 1 - (d - from) / Math.max(TOP + FALL - from, GENTLE)));
       if (far > 0) open = Math.min(open, Math.max(0, d - far + FOOT) * FACE);
       if (e.over[k + 2]) under = Math.min(under, d);
     }
     const top = LOW + (HIGH - LOW) * high;
-    if (motorway < Infinity) y = Math.max(y, top - Math.max(0, motorway - PLATFORM) * SIDE);
-    if (expressway < Infinity) y = Math.max(y, top * Math.min(1, Math.max(0, (under - UNDER) / BACK)) - Math.max(0, expressway - PLATFORM) * SIDE);
+    if (motorway < Infinity) y = Math.max(y, top - Math.max(0, motorway - SHELF) * SIDE);
+    if (expressway < Infinity) y = Math.max(y, top * Math.min(1, Math.max(0, (under - UNDER) / BACK)) - Math.max(0, expressway - SHELF) * SIDE);
     y = Math.min(y, open);
     const b = e.below;
     for (let k = 0; k < b.length && y > 0; k += 5) y = Math.min(y, Math.max(0, off(b[k]!, b[k + 1]!, b[k + 2]!, b[k + 3]!, x, z) - b[k + 4]!) * FACE);

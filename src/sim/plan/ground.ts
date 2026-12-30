@@ -19,7 +19,7 @@ import { rankOf } from './ranks';
 import { first, reach } from './routes';
 import { aside, courses, type Course, type Gate } from './yards';
 import { opens } from './earth';
-import { BACK, LOT, OUT, lane as through } from './rest';
+import { AISLE, BACK, KERB as EDGING, LEAVES, LOT, NARROW, OUT, TERRACE, THROUGH, at, house, lane as through, places } from './rest';
 import { half } from './spans';
 import { TURN, turning, WALK, clearance, junction, type Arm, type Junction } from './streets';
 import { GAUGE, bends, crossover, railed, terminus, trackAt, tracks, type TramStop } from './tracks';
@@ -488,26 +488,48 @@ function paintFast(g: Painter, l: Line): void {
     g.ribbon(wide, side * TARMAC[0], side * TARMAC[1], LAYER.road, SURFACE.asphalt, ASPHALT);
     for (const o of EDGES) g.ribbon(p, side * (o - 0.1), side * (o + 0.1), LAYER.mark, SURFACE.plain, MARKING);
   }
-  for (let s = a + 3; s + 4 < l.length - b; s += 12) {
-    const [x, z, dx, dz] = along(l.pts, s);
+  // As far apart as on a bridge, more or less: so many that the last one is as far from the end as the first.
+  const open = l.length - a - b;
+  const dashes = Math.max(1, Math.round(open / 10));
+  for (let k = 0; k < dashes && open > 5; k++) {
+    const [x, z, dx, dz] = along(l.pts, a + ((k + 0.5) * open) / dashes - 2);
     for (const side of [-1, 1]) bar(g, x, z, dx, dz, 0, 4, side * BETWEEN - 0.08, side * BETWEEN + 0.08);
   }
 }
 
-/** A service area on each side: the lane that leads through, and the ground for all that stands there. */
+/** A service area on each side: both lanes, the spaces between them, and the pavement around the house. */
 function paintService(g: Painter, l: Line): void {
-  const [s0, s1, o0, o1] = LOT;
+  const [u0, u1, o0, o1] = LOT;
   for (const side of [-1, 1]) {
-    const p = through(l, side, TARMAC[1] - 1.8);
-    g.ribbon(p, -2.4, 2.4, LAYER.lane, SURFACE.asphalt, ASPHALT);
-    g.ribbon(slice(l.pts, s0, s1), side * o0, side * o1, LAYER.lane, SURFACE.asphalt, ASPHALT);
-    const at = (s: number): number => (side > 0 ? s : l.length - s);
-    // Places for cars beside the house, and for lorries on its other side.
-    for (const [from, step, n, deep] of [[s0 + 2.3, 3.4, 5, 5], [s1 - 3.8, -4.4, 3, 9.5]] as const) {
-      for (let k = 0; k < n; k++) {
-        const [x, z, dx, dz] = along(l.pts, at(from + k * step));
-        bar(g, x, z, dx, dz, -0.07, 0.07, side * (o1 - 1 - deep), side * (o1 - 1));
-      }
+    const row = (from: number, to: number): Pts => slice(l.pts, l.length / 2 + (side > 0 ? from : -to), l.length / 2 + (side > 0 ? to : -from));
+    g.ribbon(through(l, side, TARMAC[1] - 1.8), -2.4, 2.4, LAYER.lane, SURFACE.asphalt, ASPHALT);
+    g.ribbon(row(u0, u1), side * o0, side * (EDGING + 0.2), LAYER.lane, SURFACE.asphalt, ASPHALT);
+    // A pavement as long as the house and its terrace.
+    const h = house(l, side);
+    const [a, b] = [Math.min(h.mid - h.half, h.mid + h.half, h.end + h.t * TERRACE), Math.max(h.mid - h.half, h.mid + h.half, h.end + h.t * TERRACE)];
+    g.ribbon(row(a - 4, b + 4), side * EDGING, side * o1, LAYER.walk, SURFACE.concrete, PAVING);
+    const [c, d] = h.t > 0 ? [h.end, h.end + TERRACE] : [h.end - TERRACE, h.end];
+    g.ribbon(row(c, d), side * 37, side * (o1 - 2), LAYER.slab, SURFACE.concrete, h.grand ? 0xe2c9a0 : 0xd9b48c);
+    const mark = (u: number, o: number, fu: number, fo: number, s0: number, s1: number, p0: number, p1: number): void => {
+      const [x, z, dx, dz] = at(l, side, u, o);
+      bar(g, x, z, dx * fu - dz * fo, dz * fu + dx * fo, s0, s1, p0, p1);
+    };
+    // Lines between the spaces, one more than there are of them.
+    const spaces = places(l, side);
+    for (const kind of ['car', 'lorry'] as const) {
+      const all = spaces.filter((q) => q.kind === kind);
+      const [half, wide] = kind === 'car' ? [2.6, 1.45] : [5.2, 2];
+      all.forEach((q, k) => {
+        mark(q.u, q.o, q.fu, q.fo, -half, half, wide - 0.06, wide + 0.06);
+        if (k === all.length - 1) mark(q.u, q.o, q.fu, q.fo, -half, half, -wide - 0.06, -wide + 0.06);
+      });
+    }
+    // Over the second lane to the terrace, for those on foot.
+    for (let o = LEAVES - NARROW + 0.4; o < LEAVES + NARROW; o += 0.9) mark(h.end + h.t * AISLE, o, 1, 0, -1.6, 1.6, -0.22, 0.22);
+    // An arrow at the beginning of each lane says where it goes.
+    for (const [u, o] of [[-60, THROUGH], [-20, THROUGH], [-20, LEAVES], [40, LEAVES]] as const) {
+      mark(u, o, 1, 0, -1.4, 0.6, -0.1, 0.1);
+      for (const f of [-1, 1]) mark(u + 0.75, o + f * 0.32, 0.76, -f * 0.65, -0.55, 0.55, -0.1, 0.1);
     }
   }
   // The edge of the road is broken where one leaves it and comes back.

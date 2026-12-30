@@ -6,7 +6,7 @@ import { hash } from '../core/rng';
 import type { ArchKey } from './archetypes';
 
 /** Every kind of kitchen, in an order that never changes: a save remembers them by number. */
-export const KITCHENS = ['pizzeria', 'bakery', 'cafe', 'gelateria', 'burgerbar', 'kebabhouse', 'sushibar', 'noodlebar', 'taqueria', 'trattoria', 'fishgrill', 'brewery', 'inn', 'farmshop', 'diner', 'beachbar', 'cabin'] as const satisfies readonly ArchKey[];
+export const KITCHENS = ['pizzeria', 'bakery', 'cafe', 'gelateria', 'burgerbar', 'kebabhouse', 'sushibar', 'noodlebar', 'taqueria', 'trattoria', 'fishgrill', 'brewery', 'inn', 'farmshop', 'diner', 'beachbar', 'cabin', 'servicehouse', 'grillhall'] as const satisfies readonly ArchKey[];
 export type Kitchen = (typeof KITCHENS)[number];
 
 /** So many names each kind has. */
@@ -49,4 +49,6 @@ export const DISH: Readonly<Partial<Record<ArchKey, ArchKey>>> = {
   noodlebar: 'maki',
   fishgrill: 'fishbox',
   brewery: 'barrel',
+  servicehouse: 'doughnut',
+  grillhall: 'burger',
 };

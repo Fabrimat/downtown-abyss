@@ -1,6 +1,6 @@
 /** Streams chunks around the hole and owns every object in the city. */
 import { hash } from '../core/rng';
-import { ARCH, BIRDS, type ArchKey, type Archetype } from './archetypes';
+import { ARCH, BIRDS, rooted, type ArchKey, type Archetype } from './archetypes';
 import type { Feast } from './calendar';
 import { signOf, type Sign } from './eateries';
 import { Act, HOLD, SEATED, STEEP, cast, chill } from './folk';
@@ -350,7 +350,7 @@ export class World {
 
   /** Removes an object for good. */
   destroy(o: Obj): void {
-    if (o.state === State.Gone) return;
+    if (o.state === State.Gone || rooted(o.arch)) return;
     // Nothing is left hanging in the air.
     if (o.top) this.destroy(o.top);
     this.detach(o);
@@ -757,7 +757,7 @@ export class World {
   private furnish(chunk: Chunk, items: readonly Item[], bits: Uint8Array | undefined): void {
     for (const it of items) {
       const i = chunk.objs.length;
-      if (bits && bits[i >> 3]! & (1 << (i & 7))) {
+      if (bits && bits[i >> 3]! & (1 << (i & 7)) && !rooted(it.arch)) {
         chunk.objs.push(null);
         continue;
       }

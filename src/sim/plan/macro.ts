@@ -557,7 +557,7 @@ export class Macro {
   }
 
   private ridden(l: Link): boolean {
-    return l.road && !l.quiet && l.coast < 0 && (l.avenue || !l.state) && this.rides(l.i, l.j) && this.rides(l.south ? l.i : l.i + 1, l.south ? l.j + 1 : l.j);
+    return l.road && !l.quiet && l.coast < 0 && this.rides(l.i, l.j) && this.rides(l.south ? l.i : l.i + 1, l.south ? l.j + 1 : l.j);
   }
 
   /** What the road along a link is used for. Everybody who asks gets the same answer. */
@@ -566,7 +566,8 @@ export class Macro {
     if (this.railed(l)) return 'tram';
     // A path that leads nowhere is no use to anybody.
     const goes = this.ridden(l) && [...this.around(i, j), ...(south ? this.around(i, j + 1) : this.around(i + 1, j))].some((q) => q !== l && (this.ridden(q) || this.railed(q)));
-    if (!l.avenue) return l.state ? 'state' : goes ? 'road' : 'provincial';
+    // Between two such places a state road leaves its room to the cycles.
+    if (!l.avenue) return goes ? 'road' : l.state ? 'state' : 'provincial';
     if (goes) return 'cycle';
     return hash01(this.seed, i, j, south ? 833 : 832) < 0.6 ? 'bus' : 'avenue';
   }
@@ -1025,8 +1026,26 @@ export class Macro {
       }
       const [, , dx, dz] = along(up, 0);
       const way = track(from.x, from.z, from.dx, from.dz, up[0]!, up[1]!, dx, dz, from.rail ? RAIL_OFF + 24 : 20, 4);
-      return { path: join(way, up), turns, border: from.border, slot: from.slot };
+      const path = join(way, up);
+      // Its hairpins would run into the dam of a motorway. Then nobody drives up there.
+      for (const { from: a, to: b } of this.highways.passes(i, j)) {
+        const course = this.course(i, j, a, b);
+        for (let k = 0; course && k < path.length; k += 2) if (away(course, path[k]!, path[k + 1]!) < 32) return null;
+      }
+      return { path, turns, border: from.border, slot: from.slot };
     });
+  }
+
+  /** The middle of a motorway from one border of a face to another, or null where nothing crosses them. */
+  course(i: number, j: number, from: number, to: number): Pts | null {
+    const at = (k: number): [number, number, number, number] | null => {
+      const l = k === 0 ? this.link(i, j, false) : k === 1 ? this.link(i + 1, j, true) : k === 2 ? this.link(i, j + 1, false) : this.link(i, j, true);
+      if (!l.fast) return null;
+      const [x, z, dx, dz] = along(l.pts, l.fast.s);
+      return k < 2 ? [x, z, -dz, dx] : [x, z, dz, -dx];
+    };
+    const [a, b] = [at(from), at(to)];
+    return a && b && curve(a[0], a[1], a[2], a[3], b[0], b[1], -b[2], -b[3], 1.25);
   }
 
   /** The rectangle around a face: west, north, east, south. */

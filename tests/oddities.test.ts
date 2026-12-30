@@ -454,7 +454,8 @@ describe.each(some('domino'))('the %s', { timeout: 240_000 }, (_name, f) => {
   test('stands until somebody touches it', () => {
     const v = new Visit(f, 0.5, -8, 2);
     v.wait(12);
-    expect(v.said.map((s) => s.e)).toEqual([boast(f.q)]);
+    // The bird of a clock nearby has its own hours.
+    expect(v.said.filter((s) => s.e !== 'call').map((s) => s.e)).toEqual([boast(f.q)]);
     for (const s of STONE_ROW) expect(v.find('domino', s.a, s.b)).toBeDefined();
   });
 
@@ -499,7 +500,7 @@ describe.each(some('domino'))('the %s', { timeout: 240_000 }, (_name, f) => {
     v.wait(1);
     const w = v.again();
     w.wait(6);
-    expect(w.said.filter((s) => s.e !== boast(f.q))).toEqual([]);
+    expect(w.said.filter((s) => s.e !== boast(f.q) && s.e !== 'call')).toEqual([]);
     expect(lying(w)).toBe(STONES);
   });
 

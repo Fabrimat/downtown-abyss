@@ -947,6 +947,8 @@ export class Organs {
     let almost = 0;
     let adrift = 0;
     this.around(h.x, h.z, h.r * 4 + 45, (o) => {
+      // What belongs to the land is nothing to work with.
+      if (o.need === Infinity) return;
       near[o.arch.cat]++;
       if (AFLOAT.has(o.arch.key) && !FOOTED.has(o.arch.key)) adrift++;
       if (o.arch.cat === 'buildings' && o.need > h.r && o.need < h.r * 1.4) almost++;

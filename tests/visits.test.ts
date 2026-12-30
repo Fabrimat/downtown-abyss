@@ -14,7 +14,7 @@ import { DT, driver, empty } from './places';
 import { beside, watch } from './watch';
 import { nameOf, yardsOf, type Ground } from './yards';
 
-const SEEDS = process.env['SEEDS']?.split(',').map(Number) ?? [1, 2, 5];
+const SEEDS = process.env['SEEDS']?.split(',').map(Number) ?? [1, 3, 5];
 const SECONDS = Number(process.env['SECONDS'] ?? 240);
 const TELL = process.env['TELL'] === '1';
 

@@ -66,7 +66,8 @@ function walkers(p: Plot, n: number, a0: number, a1: number, b: number): void {
 function petrol(l: Lot): boolean {
   // Traffic keeps right, so whoever comes along the road reaches the way in first.
   const ways = [[-10.5, 5], [8, 5]] as const;
-  const p = plot(l, 28, 17, 'link', ways) ?? plot(l, 28, 17, undefined, ways);
+  // Nobody gets round the corner from a narrow lane.
+  const p = plot(l, 28, 17, 'link', ways) ?? plot(l, 28, 17, 'street', ways);
   if (!p) return false;
   const { rng } = l;
   const brand = rng.pick(BRANDS);

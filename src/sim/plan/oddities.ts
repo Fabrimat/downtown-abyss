@@ -187,7 +187,8 @@ function wishOf(kind: OddKey, homes: readonly (readonly [number, number])[]): Wi
   return {
     ...SIZES[kind],
     ground: GROUND[kind],
-    road: kind === 'domino' ? 2.4 : 3,
+    // From a provincial road nobody gets round the corner to the places there.
+    road: kind === 'domino' ? 2.4 : 3.5,
     dense: DENSE[kind],
     score: (q, b, d, at) => {
       // Rather so that one looks at it from the road, and in the middle of its side.
@@ -196,7 +197,8 @@ function wishOf(kind: OddKey, homes: readonly (readonly [number, number])[]): Wi
         const way = near(q.x, q.z);
         return way > STROLL ? -Infinity : seen - way / 80 + (q.line.kind === 'lane' ? 0 : 0.6);
       }
-      if (kind === 'cuckoo') return q.line.kind === 'link' ? seen + d - b.area / 60000 : -Infinity;
+      // At a street only where no wide road goes past.
+      if (kind === 'cuckoo') return seen + d - b.area / 60000 - (q.line.kind === 'link' ? 0 : 20);
       return seen + 2 * d - b.area / 60000;
     },
   };

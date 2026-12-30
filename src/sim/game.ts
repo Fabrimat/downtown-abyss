@@ -2,7 +2,7 @@
 import { cos, hypot, sin } from '../core/exact';
 import { TAU, clamp, damp, smoothstep } from '../core/math';
 import { Rng, hash, hash01 } from '../core/rng';
-import { ARCH, MENU, type ArchKey, type Archetype, type Category, type Milestone } from './archetypes';
+import { ARCH, MENU, rooted, type ArchKey, type Archetype, type Category, type Milestone } from './archetypes';
 import { Consequences, SPILL, type Aftermath } from './aftermath';
 import { DISH } from './eateries';
 import { Birds } from './birds';
@@ -669,6 +669,7 @@ export class Game {
     this.people.rushing = (x, z) => this.traffic.rushing(x, z) || this.trams.rushing(x, z);
     this.people.cars = this.traffic.cars;
     this.people.visits = this.traffic.visits.list;
+    this.highway.people = this.people;
     this.people.cycles = this.cycles.list;
     this.people.cycling = this.cycles.passing;
     this.people.driving = this.traffic.rolling;
@@ -1052,6 +1053,9 @@ export class Game {
     // Roughly constant density: the living area grows with the camera.
     const area = (this.range / 62) ** 2;
     const { night } = this;
+    this.highway.rush = this.rush > 0;
+    this.highway.night = night;
+    this.highway.density = this.density;
     this.traffic.target = Math.round(clamp(20 * area, 14, 62) * this.density * (1 - 0.35 * night) * (this.rush > 0 ? 1.7 : this.match.busy > 0 ? 1.5 : 1));
     this.boats.density = this.density * (1 - 0.35 * night);
     this.trams.density = Math.min(1, this.density) * (1 - 0.5 * night);
@@ -2170,7 +2174,7 @@ export class Game {
 
   /** Something breaks where it stands. A large ship holds out, see claim. */
   private crushed(o: Obj): void {
-    if (LARGE.has(o.arch.key) && !o.whole) return;
+    if ((LARGE.has(o.arch.key) && !o.whole) || rooted(o.arch)) return;
     this.hooks.wrecked(o.x, o.z, o.reach);
     this.world.destroy(o);
   }

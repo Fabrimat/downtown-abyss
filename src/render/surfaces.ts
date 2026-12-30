@@ -435,7 +435,7 @@ function city(s: Shader, figure: boolean, more = ''): void {
   f = swap(f, 'glowOut = diffuseColor.rgb * .9;', 'glowOut = diffuseColor.rgb * mix(1.1, 2.6, uNight);');
   f = swap(f, 'glowOut *= 1. - s;', 'glowOut *= 1. - s; soak *= 1. - s; glassy *= 1. - s; tilt *= 1. - s; stuff = mix(stuff, vec3(.62, 0., .05), s); relief = mix(relief, .05 * n, s); diffuseColor.rgb *= mix(1., .87 + .1 * n, s);');
   // The passes find the corners by themselves.
-  f = swap(f, 'float ao = mix(.66, 1., smoothstep(-.1, 2.4, vHigh));', 'float ao = mix(.8, 1., smoothstep(-.1, 2.4, vHigh));');
+  f = swap(f, 'float ao = g == 6 ? 1. : mix(.66,', 'float ao = g == 6 ? 1. : mix(.8,');
   f = swap(f, 'void main() {', 'flat varying vec4 vStuff;\nvarying vec3 vBulge;\nvoid main() {');
   s.fragmentShader = f;
   relight(s, 'uniform float uWet;');

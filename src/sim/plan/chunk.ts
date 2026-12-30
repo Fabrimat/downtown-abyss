@@ -58,6 +58,8 @@ const KEEP = 700;
 const FRINGE = 3;
 /** Nothing that belongs to a line or a node reaches further than this from it. */
 const REACH = 16;
+/** The trees around the mouth of a tunnel stand further away from it. */
+const WILDS = 36;
 
 export interface SignalSpot {
   item: number;
@@ -356,6 +358,8 @@ export class Cutter {
   private dress(l: Line): LineItems {
     return this.dressed.get(l.id, () => {
       const all = this.beside(l);
+      // The road that crosses a mountain above a tunnel stays free.
+      if (l.tunnel) return { ...all, items: all.items.filter((it) => it.arch.cat !== 'nature' || !this.plan.around(it.x, it.z, it.x, it.z).some((f) => this.plan.lines(f).some((q) => (ROADS[q.kind] || q.kind === 'rail') && away(q.pts, it.x, it.z) < q.half + 2))) };
       if (l.kind === 'fast' || l.kind === 'ramp') return all;
       const over = [...l.a.lines, ...l.b.lines].filter((q) => (q.kind === 'fast' && !q.tunnel) || q.kind === 'ramp');
       if (over.length === 0) return all;
@@ -397,11 +401,13 @@ export class Cutter {
   private span(s: Stand): Item {
     const it: Item = { arch: ARCH[s.key], x: s.x, z: s.z, yaw: atan2(s.dx, s.dz), sx: 1, sy: 1, sz: s.long, tint: s.tint ?? 0xffffff };
     const ground = this.land.ground(s.x, s.z);
+    if (s.size) it.sx = it.sy = s.size;
     if (s.key === 'roadpier') it.sy = (HIGH - DECK - ground) / ARCH.roadpier.h;
+    if (s.folk) it.folk = s.folk;
     if (s.foot) it.y = this.land.ground(...s.foot) - ground;
     if (s.y !== undefined) {
       it.y = s.y - Math.max(ground, this.land.surface(s.x, s.z));
-      it.on = true;
+      it.on = s.on;
     }
     return it;
   }
@@ -551,7 +557,7 @@ export class Cutter {
         if (!touches(b.id, b.pts, FRINGE)) continue;
         (touches(b.id, b.pts, 0) ? blocks : fringe).push({ block: b, area: f.area.get(b.id) ?? 'fields' });
       }
-      for (const l of plan.lines(f)) if (touches(l.id, l.pts, l.layout ? YARD_HALF + GATE + 14 : REACH)) lines.set(l.id, l);
+      for (const l of plan.lines(f)) if (touches(l.id, l.pts, l.layout ? YARD_HALF + GATE + 14 : l.tunnel ? WILDS : l.service ? l.half + 8 : REACH)) lines.set(l.id, l);
     }
     // The order decides which number everything gets, and the city remembers what was eaten by its number.
     blocks.sort((a, b) => a.block.id - b.block.id);
@@ -816,7 +822,8 @@ export class Cutter {
         for (const l of this.plan.lines(f)) {
           if (!wheeled(l) && l.kind !== 'rail') continue;
           const b = this.box(l.id, l.pts);
-          if (b.x1 > x0 && b.x0 < x0 + size && b.z1 > z0 && b.z0 < z0 + size) out.set(l.id, l);
+          const by = l.service ? l.half : 0;
+          if (b.x1 + by > x0 && b.x0 - by < x0 + size && b.z1 + by > z0 && b.z0 - by < z0 + size) out.set(l.id, l);
         }
       }
       return [...out.values()].sort((a, b) => a.id - b.id);
@@ -826,7 +833,8 @@ export class Cutter {
   /** Is this place on asphalt or on rails, or within `by` metres of them? The island of a stop is not, nor is a cycle path that is raised there. */
   onRoad(x: number, z: number, by = 0): boolean {
     for (const l of this.lines(x, z)) {
-      if (away(l.pts, x, z) >= l.half + by) continue;
+      // All of a service area belongs to the motorway, but only the carriageways are the road.
+      if (away(l.pts, x, z) >= (l.service ? TOP : l.half) + by) continue;
       const bays = this.bays(l);
       if (bays.length === 0) return true;
       const [d, s, side] = locate(l.pts, x, z);
