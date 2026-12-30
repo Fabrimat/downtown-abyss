@@ -3,7 +3,6 @@ import gent from '../src/cities/gent.json';
 import messina from '../src/cities/messina.json';
 import { dress } from '../src/sim/seasonal';
 import { Cutter } from '../src/sim/plan/chunk';
-import { Land } from '../src/sim/plan/land';
 import { Plan } from '../src/sim/plan/plan';
 import { RealPlan, type CityMap } from '../src/sim/plan/real';
 
@@ -24,7 +23,7 @@ function print(v: unknown): string {
 for (const city of cities) {
   const map = MAPS[city];
   const plan = map ? new RealPlan(map, 7) : new Plan(Number(city));
-  const cutter = new Cutter(plan, map ? plan.land() : new Land(plan));
+  const cutter = new Cutter(plan, plan.land());
   const out: string[] = [];
   for (let cx = -FAR; cx < FAR; cx++) {
     for (let cz = -FAR; cz < FAR; cz++) {
