@@ -225,6 +225,38 @@ describe('the ears', () => {
     expect(listen()).toEqual([]);
   });
 
+  it('hear a tram ring as it leaves its stop and when somebody is in its way, but not every time', () => {
+    const game = new Game({ seed: 7, mass: 60 });
+    game.prepare();
+    const t = { active: true, v: 0, dwell: -1, held: 0, blocked: 0, coaches: [{ obj: { x: game.hole.x + 5, z: game.hole.z } }] };
+    Object.assign(game.trams, { list: [t] });
+    const rung: (number | undefined)[] = [];
+    const ears = new Ears({ play: (name: CueName, w: Where = {}) => void (name === 'tram-bell' && rung.push(w.take)), mood: () => undefined }, () => 0.5);
+    const listen = (seconds: number): (number | undefined)[] => {
+      rung.length = 0;
+      for (let k = 0; k < seconds; k += 0.11) ears.update(0.11, game);
+      return [...rung];
+    };
+    expect(listen(1)).toEqual([]);
+    t.dwell = 3;
+    expect(listen(1)).toEqual([]);
+    t.dwell = -1;
+    expect(listen(1)).toEqual([0]);
+    // Somebody is in its way right after that. Everybody has heard it already.
+    t.held = 2;
+    expect(listen(1)).toEqual([]);
+    t.held = 0;
+    expect(listen(60)).toEqual([]);
+    t.held = 2;
+    expect(listen(60)).toEqual([1]);
+    // Two streets away it is nobody's business.
+    t.held = 0;
+    t.coaches[0]!.obj.x += game.range * 2;
+    listen(1);
+    t.held = 2;
+    expect(listen(1)).toEqual([]);
+  });
+
   it('hear a bus open its doors at a stop, and close them', () => {
     const { game, halt } = findHalt('bus', (h) => h.s >= 38 && h.line.length - h.s >= 22);
     const bus = driver(game, 'bus', halt.line, halt.side, halt.s - 20, halt.line.lanes - 1);
