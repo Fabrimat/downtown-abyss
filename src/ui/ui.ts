@@ -82,6 +82,8 @@ export interface Actions extends Keeper {
   look(id: string): void;
   /** Where the title leaves room for the hole. */
   seat(at: Seat): void;
+  /** The name of a city for the next run: letters as they come, a name that is taken over, or back to the one of the settings. */
+  city(name: string, how: 'typing' | 'chosen' | 'kept'): void;
   click(): void;
   back(): void;
   /** A volume was moved. */

@@ -53,6 +53,8 @@ export interface Host {
   told(which: 'spoilt' | 'backlog'): void;
   /** Where the hole should stand. */
   seat(at: Seat): void;
+  /** The city behind the title follows the name: see Actions in ui.ts. */
+  city(name: string, how: 'typing' | 'chosen' | 'kept'): void;
   readonly installer: Installer;
   /** The steps to install the game by hand. */
   installHow(): void;
@@ -146,6 +148,11 @@ function citySlip(h: Host, back: () => void): void {
     s.city = city;
     if (city) s.cities = [...new Set([city, ...s.cities])].slice(0, CITIES);
     h.settings(s);
+    h.city(city, 'chosen');
+    back();
+  };
+  const leave = (): void => {
+    h.city('', 'kept');
     back();
   };
   const cards = stampCards(t('settings.city'), [{ value: '', name: t('title.city_new'), sign: ICON.city }, ...lastCities(h.save).map((c) => ({ value: c, name: c, ...(realCityOf(c) ? { note: t('title.city_real') } : {}) }))], s.city, (c) => {
@@ -179,10 +186,13 @@ function citySlip(h: Host, back: () => void): void {
     if (note.textContent !== text) note.textContent = text;
     note.classList.toggle('real', real);
   };
-  input.addEventListener('input', tell);
+  input.addEventListener('input', () => {
+    tell();
+    h.city(input.value.trim(), 'typing');
+  });
   tell();
   input.setAttribute('aria-describedby', note.id);
-  slip(h, 'cities', t('settings.city'), back, cards, el('div', 'typed', label, input, press(h, button(t('title.city_done'), done, { kind: 'main' }))), note);
+  slip(h, 'cities', t('settings.city'), leave, cards, el('div', 'typed', label, input, press(h, button(t('title.city_done'), done, { kind: 'main' }))), note);
 }
 
 /** While the map of a real city is on its way, or when it did not come. */

@@ -8,7 +8,7 @@ A real city is a map in a file instead of one that the generator makes up. There
 
 Before there were real cities, "Messina" was a made-up city. Its records stay as they are, and nothing is ever added to them from the real one, because a visit does not count. A run that was left there goes on in the made-up city. A new run under that name begins in the real one.
 
-A map is a file of its own. It is fetched when a run begins in that city (`src/cities/maps.ts`), and it is neither in the game that is loaded at the start nor in the copy for playing offline that everybody gets. Once it has been opened, the service worker keeps it and takes it along to new versions.
+A map is a file of its own. It is fetched when a run begins in that city, or when its name is entered on the title, which then shows it (`src/cities/maps.ts`), and it is neither in the game that is loaded at the start nor in the copy for playing offline that everybody gets. Once it has been opened, the service worker keeps it and takes it along to new versions.
 
 They are first pieces. A run in one is not kept and does not count for the records, the streets are open in both directions, there is no tram, and only the landmarks look like themselves. Every other house has the right outline and a guessed height.
 
