@@ -96,16 +96,16 @@ export const TRAMS: Record<Key, (g: Geo) => void> = {
   },
   // Stands between the tracks and holds both wires.
   trammast: (g) => {
-    g.cyl(0, 0, 0, 0.22, 0.2, 0.4, 7, STONE).cyl(0, 0.4, 0, 0.11, 0.08, 5.7, 6, 0x3f6b62, 0, 0, false).ball(0, 6.16, 0, 0.13, 0.13, 0.13, BRASS);
+    g.cyl(0, 0, 0, 0.22, 0.2, 0.4, 7, STONE).cyl(0, 0.4, 0, 0.11, 0.08, 5.7, 6, WHITE, T, 0, false).ball(0, 6.16, 0, 0.13, 0.13, 0.13, BRASS);
     for (const s of [-1, 1]) {
-      g.box(s * 1.05, WIRE + 0.34, 0, 2.0, 0.08, 0.08, 0x3f6b62).limb(0, WIRE - 0.35, 0, s * 1.3, WIRE + 0.34, 0, 0.03, 0x3f6b62, 0.03);
+      g.box(s * 1.05, WIRE + 0.34, 0, 2.0, 0.08, 0.08, WHITE, T).limb(0, WIRE - 0.35, 0, s * 1.3, WIRE + 0.34, 0, 0.03, WHITE, 0.03, T);
       g.box(s * 1.8, WIRE + 0.02, 0, 0.09, 0.32, 0.09, CREAM);
     }
   },
   // Stands on the pavement and holds one wire over the lane, at the end of a long arm.
   wirepole: (g) => {
-    g.cyl(0, 0, 0, 0.2, 0.18, 0.4, 7, STONE).cyl(0, 0.4, 0, 0.11, 0.08, 5.7, 6, 0x3f6b62, 0, 0, false).ball(0, 6.16, 0, 0.13, 0.13, 0.13, BRASS);
-    g.box(0, WIRE + 0.34, ARM / 2 + 0.1, 0.08, 0.08, ARM, 0x3f6b62).limb(0, WIRE + 0.8, 0, 0, WIRE + 0.4, 2.7, 0.025, 0x3f6b62, 0.025);
+    g.cyl(0, 0, 0, 0.2, 0.18, 0.4, 7, STONE).cyl(0, 0.4, 0, 0.11, 0.08, 5.7, 6, WHITE, T, 0, false).ball(0, 6.16, 0, 0.13, 0.13, 0.13, BRASS);
+    g.box(0, WIRE + 0.34, ARM / 2 + 0.1, 0.08, 0.08, ARM, WHITE, T).limb(0, WIRE + 0.8, 0, 0, WIRE + 0.4, 2.7, 0.025, WHITE, 0.025, T);
     g.box(0, WIRE + 0.02, ARM, 0.09, 0.32, 0.09, CREAM);
   },
   // Ten metres of it, made longer or shorter to reach from mast to mast.

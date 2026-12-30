@@ -168,6 +168,15 @@ export function masts(l: Line): number[] {
   return out;
 }
 
+/** Metres from the middle of the road to the edge of the ground that belongs to the trams alone. 0 where they share it. */
+export function verge(l: Line): number {
+  const lane = mixed(l) ? null : laneFor(l, 'tram');
+  return lane ? lane.at + lane.wide / 2 : 0;
+}
+
+/** In a real city this ground is paved with setts between low kerbs, with clipped hedges along it. */
+export const kerbed = (l: Line): boolean => l.halts !== undefined && verge(l) > 0;
+
 /** Every way through a junction with tracks. */
 export function bends(n: Node): Pts[] {
   const arms = tramArms(junction(n));

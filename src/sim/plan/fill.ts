@@ -42,6 +42,7 @@ import { along, away, centroid, inside, lengthOf, locate, reversed, type Pts } f
 import { paved } from './ground';
 import { reach } from './routes';
 import { POLE, type Poles } from './tramway';
+import { kerbed, verge } from './tracks';
 import { SLOPE, docks } from './land';
 import type { junction } from './streets';
 import { SHOPFRONTS, TRADES, chance, choose, type Front } from '../trades';
@@ -1187,6 +1188,10 @@ const SLAB = 0.65;
 /** So many slabs make a platform beside the track. */
 const SLABS = 4;
 
+/** Metres from the middle of a tram stop that stay free of the hedges along the track, and their green. */
+const STOPPING = 17;
+const CLIPPED = 0x4b8a55;
+
 /** Lamps, bins, trees and parked cars along a line, and what floats beside a shore. */
 export function fillLine(l: Line, seed: number, areaOf: (b: Block | null) => Area, halts: readonly Shelter[] = [], planned: (x: number, z: number) => boolean = () => false, doorsteps: readonly Doorstep[] = [], drives: readonly Drive[] = [], bays: readonly Bay[] = [], poles: Poles | null = null, sight: Guide | null = null): LineItems {
   const out: LineItems = { items: [], stops: [] };
@@ -1337,6 +1342,23 @@ export function fillLine(l: Line, seed: number, areaOf: (b: Block | null) => Are
     for (let s = a + 4; s < b - 4; s += rng.range(9, 22)) for (const side of [-1, 1]) if (rng.chance(0.35)) drop(rng.chance(0.4) ? 'poplar' : 'tree', s, side * (l.half + 2.4), 0, 1, rng.pick(LEAVES), rng.range(0.8, 1.2));
     signpost(1.3, a + 2, b - 2);
     return out;
+  }
+  if (kerbed(l)) {
+    // Clipped hedges along the track, three in a row and then a gap. Never where people cross to a stop, where cars turn into a yard, or in a bend.
+    const { w, h, d } = ARCH.hedge;
+    const open = (s: number): boolean => halts.every((q) => Math.abs(q.s - s) > STOPPING) && drives.every((q) => Math.abs(q.s - s) > q.wide / 2 + w);
+    let k = 0;
+    for (let s = a + 5 + w / 2; s + w / 2 < b - 5; s += w + 0.02) {
+      if (k++ % 4 === 3 || !open(s)) continue;
+      const [x0, z0] = spot(s - w / 2, 0);
+      const [x1, z1] = spot(s + w / 2, 0);
+      const [mx, mz, dx, dz] = spot(s, 0);
+      if (hypot((x0 + x1) / 2 - mx, (z0 + z1) / 2 - mz) > 0.05) continue;
+      for (const side of [1, -1]) {
+        const [x, z] = spot(s, side * verge(l));
+        items.push({ arch: ARCH.hedge, x, z, yaw: atan2(-dz, dx), sx: 1, sy: 0.7 / h, sz: 0.36 / d, tint: CLIPPED });
+      }
+    }
   }
   for (const side of [1, -1]) {
     const area = areaOf(side > 0 ? l.right : l.left);
