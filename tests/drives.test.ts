@@ -39,8 +39,8 @@ function yards(seed: number): Yard[] {
     for (const l of plan.lines(f)) lines.set(l.id, l);
     for (const b of f.net.blocks) {
       if (b.use && NEEDS[b.use]) blocks.add(b);
-      // Schools, camp sites and others have ways in as well, but no yard with spaces. The shopping centre is tested on its own.
-      if (b.use || b.mall || !b.ring.some((s) => cutter.drives(s.line).some((d) => d.block === b.id && cutter.yard(d)))) continue;
+      // Schools, camp sites and others have ways in as well, but no yard with spaces. The shopping centre and the odd places are tested on their own.
+      if (b.use || b.mall || b.odd || !b.ring.some((s) => cutter.drives(s.line).some((d) => d.block === b.id && cutter.yard(d)))) continue;
       const area = plan.areaOf(b);
       const n = few.get(area) ?? 0;
       few.set(area, n + 1);

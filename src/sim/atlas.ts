@@ -279,6 +279,7 @@ const DISHES = {
   launch: ['launchbutton', 'person', 'launchboard', 'radardish', 'fueltank', 'launchtower', 'rocket', 'assemblyhall'],
   mall: ['trolley', 'person', 'clothesrack', 'saleboard', 'car', 'glassroof', 'toyshop', 'mallgate'],
   stadium: ['matchball', 'person', 'goal', 'stadiummast', 'stadiumgate', 'matchboard', 'stand', 'stadiumwall'],
+  zoo: ['flamingo', 'penguin', 'kangaroo', 'lion', 'zebra', 'giraffe', 'elephant', 'zoosign', 'zoofence', 'zoowall', 'zoogate', 'birdhouse'],
   suburbs: ['bin', 'person', 'tree', 'shed', 'car', 'house', 'villa'],
   oldtown: ['person', 'table', 'marketstall', 'car', 'cornershop', 'rowhouse', 'church'],
   park: ['person', 'bench', 'tree', 'swing', 'bigtree', 'fountain', 'gazebo'],

@@ -357,6 +357,8 @@ export class Car {
 /** Something that moves and is no car: the crawler, or what slides over the road. */
 export interface Guest {
   obj: Obj;
+  /** It never throws a car about, however heavy it is. */
+  gentle?: boolean;
   vx: number;
   vz: number;
 }
@@ -487,7 +489,7 @@ export class Traffic {
     let alive = 0;
     this.filled = 0;
     for (const o of this.world.strays) {
-      if (o.stands || (o.need < HINDERS && !saddled(o.arch.key)) || o.arch.cat === 'people') continue;
+      if (o.stands || (o.need < HINDERS && !saddled(o.arch.key)) || o.arch.cat === 'people' || this.guests.some((g) => g.obj === o)) continue;
       // A fallen lamp has its foot on the pavement and its head on the road.
       const lies = this.world.solids.of(o);
       if (lies ? this.world.cutter.ridden(lies.x, lies.z, Math.max(lies.hw, lies.hd)) : this.world.cutter.ridden(o.x, o.z, o.reach)) this.note(o);
@@ -1932,7 +1934,7 @@ export class Traffic {
     const weight = t.obj.need / c.obj.need;
     if (weight < 0.3) return false;
     if (c.crash <= 0) this.crashed((c.obj.x + t.obj.x) / 2, (c.obj.z + t.obj.z) / 2, v);
-    if (v < HURLED || weight < 0.6) {
+    if (v < HURLED || weight < 0.6 || t.from?.gentle) {
       if (c.crash <= 0) this.dent(c, this.rng.range(6, 9));
       if (t.from) t.from.vx = t.from.vz = 0;
       return !c.active;

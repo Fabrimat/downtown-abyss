@@ -69,6 +69,7 @@ import { Openings } from './openings';
 import { Rehearsal } from './rehearsal';
 import { Sunlight } from './steady';
 import { LEAKS, Torrent, fan } from './torrent';
+import { sharpen } from './street';
 import { Water } from './water';
 
 const BALLOONS = [0xd9483b, 0x3f8f9d, 0xf0b63c, 0xf2a7b8, 0x6a4c93] as const;
@@ -434,6 +435,7 @@ export class View {
     this.water.detail(q.waves);
     this.torrent.detail(q.waves);
     this.stage.fine = q.pixelRatio > 1;
+    sharpen(q.name, this.stage.groundMat);
     const on = q.shadow > 0;
     if (this.renderer.shadowMap.enabled !== on) {
       this.renderer.shadowMap.enabled = on;
@@ -1241,6 +1243,7 @@ export class View {
     rideUniforms.uRide.value.set(funfair.wheel, funfair.table, funfair.swing, funfair.lift);
     rideUniforms.uRoll.value = funfair.roll;
     this.stands(g);
+    rideUniforms.uBall.value = g.oddities.wool.roll;
     this.rocket(g, dt);
     this.sprinklers(g, dt);
     this.fires(g, dt);
