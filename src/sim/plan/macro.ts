@@ -1025,8 +1025,26 @@ export class Macro {
       }
       const [, , dx, dz] = along(up, 0);
       const way = track(from.x, from.z, from.dx, from.dz, up[0]!, up[1]!, dx, dz, from.rail ? RAIL_OFF + 24 : 20, 4);
-      return { path: join(way, up), turns, border: from.border, slot: from.slot };
+      const path = join(way, up);
+      // Its hairpins would run into the dam of a motorway. Then nobody drives up there.
+      for (const { from: a, to: b } of this.highways.passes(i, j)) {
+        const course = this.course(i, j, a, b);
+        for (let k = 0; course && k < path.length; k += 2) if (away(course, path[k]!, path[k + 1]!) < 32) return null;
+      }
+      return { path, turns, border: from.border, slot: from.slot };
     });
+  }
+
+  /** The middle of a motorway from one border of a face to another, or null where nothing crosses them. */
+  course(i: number, j: number, from: number, to: number): Pts | null {
+    const at = (k: number): [number, number, number, number] | null => {
+      const l = k === 0 ? this.link(i, j, false) : k === 1 ? this.link(i + 1, j, true) : k === 2 ? this.link(i, j + 1, false) : this.link(i, j, true);
+      if (!l.fast) return null;
+      const [x, z, dx, dz] = along(l.pts, l.fast.s);
+      return k < 2 ? [x, z, -dz, dx] : [x, z, dz, -dx];
+    };
+    const [a, b] = [at(from), at(to)];
+    return a && b && curve(a[0], a[1], a[2], a[3], b[0], b[1], -b[2], -b[3], 1.25);
   }
 
   /** The rectangle around a face: west, north, east, south. */

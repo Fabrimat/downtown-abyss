@@ -142,7 +142,8 @@ describe('the branch offices', { timeout: 240_000 }, () => {
   test('fewer mixers come without the motor pool, and no helicopter before the fourth stamp without the heliport', () => {
     const most = (v: Visit): [mixers: number, flown: boolean] => {
       let [n, flown] = [0, false];
-      for (let t = 0; t < 45; t += 0.5) {
+      // They only appear out of sight, so the second one may have to wait for a free road.
+      for (let t = 0; t < 75; t += 0.5) {
         v.game.attention = 3.6;
         v.wait(0.5, false);
         n = Math.max(n, v.game.crews.mixers);

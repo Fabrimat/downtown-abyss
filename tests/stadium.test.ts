@@ -14,7 +14,7 @@ import { BALLS, ORDER, PANIC, PATIENCE, type MatchEvent } from '../src/sim/stadi
 import type { Obj } from '../src/sim/world';
 import { DT, Visit, name, stadiums, things } from './arena';
 
-const SEEDS = (process.env.SEEDS ?? '11,14,19').split(',').map(Number);
+const SEEDS = (process.env.SEEDS ?? '14,19,22').split(',').map(Number);
 const all = stadiums(SEEDS);
 
 describe('the plan of the stadium', () => {

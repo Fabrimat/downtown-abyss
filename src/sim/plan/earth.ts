@@ -31,6 +31,9 @@ const CLIMB = 0.05;
 const STREET = 6;
 /** Nothing further away than this matters to a place. */
 export const NEAR = TOP + FALL;
+/** From the middle of a motorway and of a ramp to where the land is as it was, wherever that is. */
+export const TOE = PLATFORM + HIGH / SIDE;
+export const RAMP_TOE = RAMPED + LOW / SIDE;
 
 /** What there is around a chunk. */
 export interface Earth {
