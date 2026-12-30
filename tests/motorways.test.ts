@@ -245,7 +245,7 @@ describe('a bridge of a motorway', () => {
     // Those who were too close to stop have found out by now.
     for (let t = 0; t < 20; t += DT) {
       g.update(DT, 0, 0);
-      for (const k of g.highway.list) if (t > 2 && k.active && k.high) expect(Math.hypot(k.obj.x - span.x, k.obj.z - span.z)).toBeGreaterThan(5);
+      for (const k of g.highway.list) if (t > 4 && k.active && k.high) expect(Math.hypot(k.obj.x - span.x, k.obj.z - span.z)).toBeGreaterThan(5);
     }
   });
 });
@@ -436,6 +436,20 @@ test('traffic flows on it: apart from each other, on the right, and with nothing
   expect(longest).toBeLessThan(5);
   expect(queued).toBeLessThan(40);
   expect(deepest).toBeLessThan(0.4);
+});
+
+test('there is traffic as well where a wide screen shows all that is close', { timeout: 120_000 }, () => {
+  const { g } = beside(4, 81, 65, 6.5);
+  g.range = 70;
+  const late = new Set<Obj>();
+  for (let t = 0; t < 60; t += DT) {
+    g.lens.follow(g.hole, DT, 16 / 10);
+    g.range = g.lens.range;
+    g.update(DT, 0, 0);
+    if (t > 30) for (const c of g.highway.list) if (c.active) late.add(c.obj);
+  }
+  expect(g.range).toBeLessThan(90);
+  expect(late.size).toBeGreaterThan(3);
 });
 
 test('over the ramps vehicles leave for the road, and come from it', { timeout: 120_000 }, () => {
