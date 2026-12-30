@@ -80,6 +80,13 @@
   overflow-wrap: anywhere;
 }
 
+/* The field and its button go below the words together. */
+.account-page .line > .typed {
+  flex: 0 1 18rem;
+  min-width: min(100%, 13rem);
+  margin-block: var(--gap-2);
+}
+
 /* A name may break anywhere, but these are words: the button goes below them instead. */
 .account-page .ways .line > div:first-child {
   min-width: auto;

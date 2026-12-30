@@ -24,6 +24,9 @@ async function begin(page: Page, motion: 'auto' | 'reduced'): Promise<void> {
   });
 }
 
+/** Draws a picture of the way around, and says where the game is. On a slow machine the way there and back would take a minute by itself. */
+const drawn = (page: Page): Promise<{ mode: string; yaw: number }> => abyss(page, (a) => (a.view.render(a.game, 0.5), { mode: a.mode, yaw: Math.abs(a.view.tour?.pose.yaw ?? 0) }));
+
 const button = (page: Page) => page.getByRole('button', { name: t('hud.sight', { building: t('sight.duomo') }) });
 
 test('the camera goes around a landmark while the run stands still, and any key ends it', async ({ page }) => {
@@ -36,18 +39,18 @@ test('the camera goes around a landmark while the run stands still, and any key 
   await button(page).click();
   await expect(page.locator('.tour-name')).toHaveText(t('sight.duomo'));
   const time = await abyss(page, (a) => a.game.time);
-  // The turn begins after a second of the way, for which a slow machine needs a minute: a picture never counts for more than a twentieth of it.
-  await expect.poll(() => abyss(page, (a) => (a.view.render(a.game, 0.5), Math.abs(a.view.tour?.pose.yaw ?? 0))), { timeout: 60_000 }).toBeGreaterThan(0.01);
+  // The turn begins after a second of the way.
+  await expect.poll(async () => (await drawn(page)).yaw, { timeout: 60_000 }).toBeGreaterThan(0.01);
   expect(await abyss(page, (a) => a.game.time)).toBe(time);
   // The key of the pause does not open its menu here.
   await page.keyboard.press('Escape');
-  await expect.poll(() => abyss(page, (a) => a.mode), { timeout: 60_000 }).toBe('play');
+  await expect.poll(async () => (await drawn(page)).mode, { timeout: 60_000 }).toBe('play');
   await expect(page.locator('.tour-name')).toBeHidden();
   // By its key, and out again with a touch.
   await page.keyboard.press('KeyV');
   await expect.poll(() => abyss(page, (a) => a.mode)).toBe('tour');
   await page.mouse.click(100, 300);
-  await expect.poll(() => abyss(page, (a) => a.mode), { timeout: 60_000 }).toBe('play');
+  await expect.poll(async () => (await drawn(page)).mode, { timeout: 60_000 }).toBe('play');
 });
 
 test('with less motion it is a still picture of the front, and nothing moves by itself', async ({ page }) => {

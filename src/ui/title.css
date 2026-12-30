@@ -590,6 +590,18 @@
   font-weight: var(--strong);
 }
 
+/* One line: whichever of the two needs more room gives its height to the other. */
+:root .typed input[type='text'] {
+  align-self: stretch;
+  width: 100%;
+  height: auto;
+  min-height: var(--touch);
+}
+
+.typed .btn {
+  min-height: var(--touch);
+}
+
 /* In the hand: up from below, as wide as the phone. */
 @media (orientation: portrait) and (max-width: 640px) {
   .dialog.picker {

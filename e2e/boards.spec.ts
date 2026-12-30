@@ -250,6 +250,11 @@ for (const [width, height] of [[320, 568], [390, 844], [844, 390]] as const) {
               if (r.left < Math.max(0, b.left) - 1 || r.right > Math.min(innerWidth, b.right) + 1) out.push(`${where}, cut: ${text}`);
             }
             for (const b of document.querySelectorAll<HTMLElement>('.screen.on :is(button, .choice label)')) if (b.checkVisibility() && Math.min(b.offsetHeight, b.offsetWidth) < 43.5) out.push(`${where}, too small: ${b.textContent}`);
+            // A field and the button beside it are one line.
+            for (const row of document.querySelectorAll('.screen.on .typed')) {
+              const [f, b] = [row.querySelector('input')!.getBoundingClientRect(), row.querySelector('button')!.getBoundingClientRect()];
+              if (Math.abs(f.top - b.top) > 0.5 || Math.abs(f.bottom - b.bottom) > 0.5) out.push(`${where}, crooked: ${f.top} to ${f.bottom} beside ${b.top} to ${b.bottom}`);
+            }
             return out;
           }, where)),
         );

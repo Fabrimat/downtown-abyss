@@ -113,7 +113,7 @@ export function profilePage(o: Part, back: (news?: Word) => void, state: State =
       'div',
       'form',
       now,
-      el('div', 'line', el('div', '', label, note('online-name-rules', 'name_rules'), note('online-name-real', 'name_real')), field, button(say('save'), h.tap(save))),
+      el('div', 'line', el('div', '', label, note('online-name-rules', 'name_rules'), note('online-name-real', 'name_real')), el('div', 'typed', field, button(say('save'), h.tap(save)))),
       el('div', 'line', el('div', '', el('b', '', say('ideas')), el('small', '', say('ideas_note'))), list),
       el('div', 'line', el('div', '', el('b', '', say('picture'))), pictures),
     ),
