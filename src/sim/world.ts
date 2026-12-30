@@ -1,9 +1,11 @@
 /** Streams chunks around the hole and owns every object in the city. */
 import { hash } from '../core/rng';
 import { ARCH, BIRDS, rooted, type ArchKey, type Archetype } from './archetypes';
+import type { Feast } from './calendar';
 import { signOf, type Sign } from './eateries';
 import { Act, HOLD, SEATED, STEEP, cast, chill } from './folk';
 import { WAIT, front } from './plan/bays';
+import { furnishFeast } from './feasts';
 import { sellerNear, serve, type Seller } from './food';
 import { SEATS } from './plan/folk';
 import { MEMORY, type Taken } from './frozen';
@@ -16,6 +18,7 @@ import type { Area } from './plan/face';
 import type { Site } from './plan/site';
 import type { Land } from './plan/land';
 import type { Node } from './plan/net';
+import type { Need } from './plan/stands';
 import type { Office } from './plan/offices';
 import type { Odd, OddKey } from './plan/oddities';
 import { Plan } from './plan/plan';
@@ -74,6 +77,8 @@ export class Obj {
   awaited = false;
   /** Another number each time that this object becomes something new, for whoever remembers it for longer than a step. */
   serial = 0;
+  /** It came with an event of the year: something for the museum, and worth nothing else. */
+  keepsake = false;
   /** People only, see folk.ts: the number that decides how they look, their job, what goes along, what they hold and do. */
   look = 0;
   job = 0;
@@ -225,6 +230,8 @@ export class World {
   night = 0;
   /** Time of day, see `dayPhase` of the game. The game keeps it up to date. */
   hour = DAWN_OFFSET;
+  /** The event of the year that the run began in. Set before the first chunk is loaded. */
+  feast: Feast | null = null;
   /** Objects ever allocated, to verify pooling. */
   allocated = 0;
   /** Things made since the beginning: each has its own number, see Obj.serial. */
@@ -263,7 +270,7 @@ export class World {
     o.index = -1;
     o.chunk = null;
     o.riders = 0;
-    o.idle = o.awaited = false;
+    o.idle = o.awaited = o.keepsake = false;
     o.serial = ++this.spawned;
     o.look = o.job = o.aid = o.held = 0;
     o.act = Act.Free;
@@ -299,6 +306,29 @@ export class World {
   dimmed(x: number, z: number): boolean {
     const { dark } = this;
     return dark.t > 0 && Math.hypot(x - dark.x, z - dark.z) < dark.r;
+  }
+
+  /** Does what a place cannot do without still stand there? */
+  stands(n: Need): boolean {
+    const objs = this.chunkAt(n.x, n.z)?.objs;
+    if (objs) for (const o of objs) if (o && o.arch.key === n.key && Math.abs(o.x - n.x) < 0.5 && Math.abs(o.z - n.z) < 0.5) return true;
+    return false;
+  }
+
+  /** Out of the picture for a while, like somebody who has gone into a shop. */
+  hide(o: Obj): void {
+    this.detach(o);
+    this.stage.removed(o);
+  }
+
+  show(o: Obj): void {
+    this.stage.added(o);
+  }
+
+  /** What was hidden will not come back. */
+  scrap(o: Obj): void {
+    o.state = State.Gone;
+    this.pool.push(o);
   }
 
   /** Does the traffic light for this arm still stand, with power on it? Out of sight they all stand. */
@@ -383,6 +413,12 @@ export class World {
           }
         }
       }
+    }
+    // Whoever wrote down the first things did not count those of an event.
+    if (index >> 3 >= bits.length) {
+      const more = new Uint8Array(Math.max((of + 7) >> 3, (index >> 3) + 1));
+      more.set(bits);
+      this.taken.set(key, (bits = more));
     }
     bits[index >> 3]! |= 1 << (index & 7);
   }
@@ -701,6 +737,7 @@ export class World {
     o.base = base;
     if (base) base.top = o;
     o.riders = it.riders ?? 0;
+    o.keepsake = it.keepsake ?? false;
     // Nobody drives what is parked, not even when people live in it.
     o.idle = it.roam === undefined && it.arch.cat === 'vehicles';
     // A bird comes right after its post. Without the post it is on the water.
@@ -749,7 +786,24 @@ export class World {
     const z = (data.cz + 0.5) * CH;
     // Snowmen need snow. Once it has melted, winter is over for them.
     const season = seasonAt(this.weather.year);
-    return dress(data, this.cutter, snowAt(this.weather, x, this.land.ground(x, z), z) > 0.5 ? 'winter' : season === 'winter' ? 'spring' : season, season);
+    const out = dress(data, this.cutter, snowAt(this.weather, x, this.land.ground(x, z), z) > 0.5 ? 'winter' : season === 'winter' ? 'spring' : season, season);
+    // Last of all, so that everything else has the same number as in a year without events.
+    return this.feast ? [...out, ...furnishFeast(data, this.cutter, this.feast, out)] : out;
+  }
+
+  /** Leaves out what an event would put within `r` metres. Only before the first chunk is loaded: a run begins in the open. */
+  vacate(x: number, z: number, r: number): void {
+    if (!this.feast) return;
+    for (let cx = Math.floor((x - r) / CH); cx <= Math.floor((x + r) / CH); cx++) {
+      for (let cz = Math.floor((z - r) / CH); cz <= Math.floor((z + r) / CH); cz++) {
+        const key = chunkKey(cx, cz);
+        const data = this.kept.get(key) ?? this.cutter.cut(cx, cz);
+        this.kept.set(key, data);
+        const extras = this.extras(data);
+        const of = data.items.length + extras.length;
+        extras.forEach((it, k) => it.keepsake && Math.hypot(it.x - x, it.z - z) < r && this.forfeit({ key, index: data.items.length + k, of }));
+      }
+    }
   }
 
   /** Swaps the things of the season in all loaded chunks at once. Only while nobody is playing: it happens in view. */

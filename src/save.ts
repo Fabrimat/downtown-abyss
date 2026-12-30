@@ -149,6 +149,8 @@ export interface Save {
   feats: Feats;
   /** Season in which the last run ended. Empty before the first one. */
   season: Season | '';
+  /** The last event of the year that a slip has told about, like 2027-04. Empty before the first one. */
+  feast: string;
   /** Has the player seen the controls hint? */
   taught: boolean;
   /** What the tutorial has explained so far, see guide.ts. */
@@ -196,6 +198,7 @@ export function defaultSave(): Save {
     permits: {},
     feats: noFeats(),
     season: '',
+    feast: '',
     taught: false,
     learned: {},
     world: WORLD,
@@ -369,6 +372,7 @@ export function parseSave(raw: string | null): Save {
     LOOKS[0]!.id,
   );
   d.season = oneOf(data['season'], ['', ...SEASONS], '');
+  d.feast = text(data['feast'], 10);
   d.taught = bool(data['taught'], false);
   // Whoever has played before there was a tutorial does not need one.
   d.learned = data['learned'] === undefined && (d.taught || d.totals.runs > 0) ? veteran() : parseLearned(data['learned']);

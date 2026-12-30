@@ -19,6 +19,7 @@ import { LAUNCH } from './models/launch';
 import { LORRIES } from './models/lorries';
 import { MALL } from './models/mall';
 import { OFFICES } from './models/offices';
+import { FEAST_THINGS } from './models/feasts';
 import { VISITORS } from './models/visitors';
 import { MESSINA } from './models/messina';
 import { ODDITIES } from './models/oddities';
@@ -552,6 +553,7 @@ const MODELS: Record<ArchKey, (g: Geo) => void> = {
   ...OFFICES,
   ...FALLEN,
   ...VISITORS,
+  ...FEAST_THINGS,
   ...STADIUM,
   ...ZOO,
   ...ODDITIES,

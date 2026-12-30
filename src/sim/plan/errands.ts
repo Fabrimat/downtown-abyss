@@ -102,6 +102,8 @@ function supermarket(l: Lot): boolean {
   p.pad(-16, 16, 0, 32, SURFACE.asphalt, ASPHALT, 0);
   const brand = rng.pick(BRANDS);
   p.need(p.put('supermarket', 0, 25, 0, -1, brand));
+  // The doors are a little to one side of the middle of the glass front, under their small roof. They have two leaves with a bar in between.
+  p.door(1.8, 18.1, 0, 1, 1.1);
   p.put('pylon', 5, 0.45, 0, -1, brand, 1, 0.02);
   p.pad(-11, 11, 16.5, 18.4, SURFACE.concrete, PAVE, 1);
   // In between the first row, then to both sides along all spaces.
@@ -126,6 +128,8 @@ function retail(l: Lot): boolean {
   p.pad(-25, 25, 0, 38, SURFACE.asphalt, ASPHALT, 0);
   const brand = rng.pick(BRANDS);
   p.need(p.put('mall', -6.5, 28.6, 0, -1, brand));
+  // Three doors under three canopies. Two of them are a little to one side, to pass beside the trolleys.
+  for (const a of [-17.9, -5.6, 5.4]) p.door(a, 19.2, 0, 1, 2.1);
   p.pad(-23.5, 10.5, 17.2, 19.4, SURFACE.concrete, PAVE, 1);
   // A restaurant of its own at the corner of the car park.
   p.put('burgerbar', 16.6, 7, -1, 0, rng.pick(BRANDS));

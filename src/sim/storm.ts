@@ -146,7 +146,7 @@ export class Storm implements Occasion {
     let best = 0;
     for (const c of this.world.chunks.values()) {
       for (const o of c.objs) {
-        if (!o || o.state !== State.Still || o.arch.cat === 'people' || o.arch.h * o.sy < TALL) continue;
+        if (!o || o.keepsake || o.state !== State.Still || o.arch.cat === 'people' || o.arch.h * o.sy < TALL) continue;
         const d = Math.hypot(o.x - h.x, o.z - h.z);
         if (d < near || d > far) continue;
         const wired = ELECTRIC.has(o.arch.key);

@@ -138,12 +138,12 @@ export class Witnesses {
       const d = Math.hypot(o.x - hole.x, o.z - hole.z) - hole.r;
       if (d < this.range && d > -0.3 && standing(o)) near.push({ o, who, d });
     };
-    for (const w of people.list) if (w.active && !DAZED.has(w.obj.act)) add(w.obj, 'passer');
+    for (const w of people.list) if (w.active && !DAZED.has(w.obj.act) && !w.obj.keepsake) add(w.obj, 'passer');
     // Those on benches, at stalls and in the fields.
     const far = this.range + hole.r;
     for (let i = Math.floor((hole.x - far) / CH); i <= Math.floor((hole.x + far) / CH); i++)
       for (let j = Math.floor((hole.z - far) / CH); j <= Math.floor((hole.z + far) / CH); j++)
-        for (const o of world.chunks.get(chunkKey(i, j))?.objs ?? []) if (o?.arch.cat === 'people') add(o, 'passer');
+        for (const o of world.chunks.get(chunkKey(i, j))?.objs ?? []) if (o?.arch.cat === 'people' && !o.keepsake) add(o, 'passer');
     // Everybody has got out of some that are parked.
     for (const c of traffic.cars) if (c.active && c.obj.riders > 0) add(c.obj, 'driver');
     // Whoever sits on two wheels, in the open.
