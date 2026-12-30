@@ -40,6 +40,8 @@ export interface Line {
   layout?: Layout;
   /** What its width is used for, see profile.ts. Without one it is a street with one lane each way. */
   profile?: Profile;
+  /** It belongs to the bicycles, and cars are guests, see cyclestreets.ts. */
+  guests?: boolean;
   /** Nobody has painted anything for cyclists at its lights. */
   bare?: boolean;
   /** Part of the road up a mountain. */

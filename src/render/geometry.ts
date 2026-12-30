@@ -691,6 +691,13 @@ const MODELS: Record<ArchKey, (g: Geo) => void> = {
     g.box(0, 2.9, -0.15, 0.6, 1.36, 0.04, 0xf0c04a).box(0, 2.88, -0.2, 0.65, 1.4, 0.07, 0x3a4152);
   },
   sign: (g) => void g.cyl(0, 0, 0, 0.05, 0.05, 2.0, 5, STEEL, 0, 0, false).box(0, 1.7, 0.04, 0.6, 0.6, 0.06, WHITE, T).box(0, 1.94, 0.085, 0.36, 0.12, 0.02, WHITE),
+  // Blue, with a bicycle in front and a small red car behind it.
+  cyclesign: (g) => {
+    g.cyl(0, 0, 0, 0.05, 0.05, 2.7, 5, STEEL, 0, 0, false).box(0, 1.62, 0.05, 0.86, 1.02, 0.06, WHITE).box(0, 1.66, 0.09, 0.78, 0.94, 0.03, 0x2f6db0);
+    for (const x of [-0.18, 0.18]) g.roll(x, 1.86, 0.115, 0.13, 0.02, 10, WHITE).roll(x, 1.86, 0.12, 0.08, 0.025, 10, 0x2f6db0);
+    g.limb(-0.18, 1.86, 0.125, 0.12, 2.06, 0.125, 0.02, WHITE, 0.02).limb(0.12, 2.06, 0.125, 0.18, 1.86, 0.125, 0.02, WHITE, 0.02).limb(-0.08, 2.08, 0.125, 0, 1.86, 0.125, 0.02, WHITE, 0.02);
+    g.box(0, 2.3, 0.11, 0.42, 0.1, 0.03, 0xd9483b).box(0, 2.4, 0.11, 0.24, 0.09, 0.03, 0xd9483b);
+  },
   bike: (g) => {
     // Along x, like its footprint: a row of them stands side by side.
     g.roll(0.52, 0.34, 0, 0.33, 0.06, 9, TYRE).roll(-0.52, 0.34, 0, 0.33, 0.06, 9, TYRE);

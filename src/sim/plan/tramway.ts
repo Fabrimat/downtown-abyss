@@ -28,12 +28,48 @@ export interface Span {
   readonly it: Item;
 }
 
+/** Where the masts beside the tracks of a line stand, on its right and on its left. Only a street that trams share with cars has them, see `poles`. */
+export type Poles = readonly [right: readonly number[], left: readonly number[]];
+/** A piece of the pavement on one side of a line that has to stay free: metres along the line, and half its length. */
+export interface Kept {
+  readonly side: number;
+  readonly s: number;
+  readonly half: number;
+}
+/** Metres from the middle of the road to a mast on the pavement. The length of its arm fits this. */
+export const POLE = 6;
+/** Metres between two masts at least, and so many it moves at a time to get out of the way. */
+const CLOSE = 5;
+const ASIDE = 0.5;
+
+/**
+ * Where the rails lie in the lane of the cars no mast can stand between them. Then there is one for each track, on the
+ * pavement beside it. It keeps out of the way of stops and yards, and where there is no place for it the wire hangs
+ * from the one before to the one after it. The first and the last one have their places.
+ */
+export function poles(l: Line, side: number, kept: readonly Kept[]): number[] {
+  const all = masts(l);
+  const free = (s: number): boolean => kept.every((k) => k.side !== side || Math.abs(k.s - s) > k.half);
+  const out: number[] = [all[0]!];
+  for (let k = 1; k < all.length - 1; k++) {
+    const [from, to] = [out[out.length - 1]! + CLOSE, all[k + 1]! - CLOSE];
+    for (let by = 0; from + by < to; by += ASIDE) {
+      const s = [all[k]! - by, all[k]! + by].find((q) => q >= from && q <= to && free(q));
+      if (s === undefined) continue;
+      out.push(s);
+      break;
+    }
+  }
+  if (all.length > 1) out.push(all[all.length - 1]!);
+  return out;
+}
+
 /** The wire over the track of one direction, from mast to mast. */
-export function spans(l: Line, dir: number): Span[] {
+export function spans(l: Line, dir: number, beside: Poles | null = null): Span[] {
   const out: Span[] = [];
   if (!railed(l)) return out;
   const at = dir * trackAt(l);
-  const all = masts(l);
+  const all = beside ? beside[dir > 0 ? 0 : 1] : masts(l);
   // Trams leave a terminus on the track on which they came, and change over on the switch.
   const t = terminus(l, dir > 0);
   for (let k = 1; k < all.length; k++) {
@@ -54,15 +90,24 @@ export function spans(l: Line, dir: number): Span[] {
 }
 
 /** Along a line. */
-export function hang(l: Line): Item[] {
+export function hang(l: Line, beside: Poles | null = null): Item[] {
   const out: Item[] = [];
   if (!railed(l)) return out;
-  for (const s of masts(l)) {
+  if (beside) {
+    for (const side of [1, -1]) {
+      for (const s of beside[side > 0 ? 0 : 1]) {
+        const [x, z, dx, dz] = spot(l, s, side * POLE);
+        const [hx, hz] = spot(l, s, side * trackAt(l));
+        // It looks at the road, and holds the wire at the end of its arm.
+        out.push({ arch: ARCH.wirepole, x, z, yaw: atan2(dz * side, -dx * side), sx: 1, sy: 1, sz: 1, tint: 0xffffff, holds: [hx, hz] });
+      }
+    }
+  } else for (const s of masts(l)) {
     const [x, z, dx, dz] = spot(l, s, 0);
     out.push({ arch: ARCH.trammast, x, z, yaw: atan2(dx, dz), sx: 1, sy: 1, sz: 1, tint: 0xffffff });
   }
   // From mast to mast, on the right and then on the left. What is gone is remembered by its number, so the order stays.
-  const [right, left] = [spans(l, 1), spans(l, -1)];
+  const [right, left] = [spans(l, 1, beside), spans(l, -1, beside)];
   let [a, b] = [0, 0];
   while (a < right.length || b < left.length) {
     const first = b >= left.length || (a < right.length && right[a]!.from <= left[b]!.from);
