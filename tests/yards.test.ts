@@ -1,4 +1,4 @@
-/** Yards below the streets of Messina: the ground of the old city around the Catalani and behind the Duomo. */
+/** Yards below the streets of Messina: the ground of the old city around the Catalani and behind the Duomo. And terraces above them: Montalto and Cristo Re. */
 import { describe, expect, it } from 'vitest';
 import { LAYER, drape } from '../src/render/drape';
 import { CityStage } from '../src/render/stage';
@@ -7,13 +7,17 @@ import { Game } from '../src/sim/game';
 import { Cutter } from '../src/sim/plan/chunk';
 import { LAYERS } from '../src/sim/plan/ground';
 import { RealPlan } from '../src/sim/plan/real';
+import { along } from '../src/sim/plan/shape';
 import { CH, inYard, type Yard } from '../src/sim/terrain';
 import { pack, unpack } from '../src/cities/heights';
-import { messina as map, parts } from './cities';
+import { everything, messina as map, parts } from './cities';
 
 const plan = new RealPlan(map, 7, false, parts());
 const land = plan.land();
-const { yards } = land;
+const all = land.yards;
+/** Below the streets, and above them. */
+const yards = all.slice(0, 3);
+const raised = all.slice(3);
 
 /** Places in a yard and right beside it, on a net of half a metre. */
 function* around({ pts }: Yard): Generator<[number, number]> {
@@ -55,7 +59,7 @@ describe('a yard below the streets', () => {
   });
 
   it('has no corner that points inwards', () => {
-    for (const { pts } of yards) {
+    for (const { pts } of all) {
       for (let k = 0; k < pts.length; k += 2) {
         const [a, b, c, d, e, f] = [0, 1, 2, 3, 4, 5].map((q) => pts[(k + q) % pts.length]!) as [number, number, number, number, number, number];
         expect((c - a) * (f - d) - (d - b) * (e - c)).toBeGreaterThan(0);
@@ -63,11 +67,11 @@ describe('a yard below the streets', () => {
     }
   });
 
-  it('is drawn without a gap, with upright walls that look into it', () => {
+  it('is drawn without a gap, with upright walls that look down', () => {
     const cutter = new Cutter(plan, land);
     let walls = 0;
     let floor = 0;
-    for (const y of yards) {
+    for (const y of all) {
       for (let cx = Math.floor((y.pts[0]! - 60) / CH); cx <= Math.floor((y.pts[0]! + 60) / CH); cx++) {
         for (let cz = Math.floor((y.pts[1]! - 60) / CH); cz <= Math.floor((y.pts[1]! + 60) / CH); cz++) {
           if (!land.touches(y, cx, cz)) continue;
@@ -82,12 +86,12 @@ describe('a yard below the streets', () => {
             const flat = -((b[0]! - a[0]!) * (c[2]! - a[2]!) - (c[0]! - a[0]!) * (b[2]! - a[2]!)) / 2;
             const [mx, mz] = [(a[0]! + b[0]! + c[0]!) / 3 + cx * CH, (a[2]! + b[2]! + c[2]!) / 3 + cz * CH];
             const high = (a[1]! + b[1]! + c[1]!) / 3;
-            if (Math.abs(flat) < 1e-4 && Math.max(a[1]!, b[1]!, c[1]!) - Math.min(a[1]!, b[1]!, c[1]!) > 1) {
+            if (Math.abs(flat) < 1e-4 && Math.max(a[1]!, b[1]!, c[1]!) - Math.min(a[1]!, b[1]!, c[1]!) > 0.1) {
               // A little further along the direction in which it looks is the yard.
               const n = [(b[1]! - a[1]!) * (c[2]! - a[2]!) - (b[2]! - a[2]!) * (c[1]! - a[1]!), (b[0]! - a[0]!) * (c[1]! - a[1]!) - (b[1]! - a[1]!) * (c[0]! - a[0]!)] as const;
               const d = Math.hypot(...n);
-              expect(land.yard(mx + (n[0] / d) * 0.1, mz + (n[1] / d) * 0.1)).not.toBeNull();
-              expect(land.yard(mx - (n[0] / d) * 0.1, mz - (n[1] / d) * 0.1)).toBeNull();
+              const [ahead, behind] = [1, -1].map((s) => land.ground(mx + ((s * n[0]) / d) * 0.1, mz + ((s * n[1]) / d) * 0.1)) as [number, number];
+              expect(behind, `${mx}, ${mz}`).toBeGreaterThan(ahead);
               walls += d / 2;
               continue;
             }
@@ -112,7 +116,7 @@ describe('a yard below the streets', () => {
     const items = [0, 1, 2, 3].flatMap((i) => [-1, 0, 1, 2].flatMap((j) => cutter.cut(i, j).items));
     const rails = items.filter((it) => it.arch === ARCH.yardrail);
     expect(rails.length).toBeGreaterThan(40);
-    for (const r of rails) expect(yards.some((y) => inYard(y, r.x, r.z, 0.6)) && !yards.some((y) => inYard(y, r.x, r.z))).toBe(true);
+    for (const r of rails.filter((r) => !raised.some((y) => inYard(y, r.x, r.z)))) expect(yards.some((y) => inYard(y, r.x, r.z, 0.6)) && !yards.some((y) => inYard(y, r.x, r.z))).toBe(true);
     const church = items.find((it) => it.arch === ARCH.catalani)!;
     expect(land.ground(church.x, church.z)).toBe(yards[1]!.floor);
     const [w, d] = [church.arch.w / 2, church.arch.d / 2];
@@ -120,6 +124,23 @@ describe('a yard below the streets', () => {
       expect(inYard(yards[1]!, church.x + a * Math.cos(church.yaw) + b * Math.sin(church.yaw), church.z - a * Math.sin(church.yaw) + b * Math.cos(church.yaw))).toBe(true);
     }
     expect(items.filter((it) => it.arch === ARCH.yardsteps)).toHaveLength(2);
+  });
+
+  it('may lie above the streets: there the walls are high, and no street runs over an edge that is not level', () => {
+    expect(raised).toHaveLength(2);
+    const [montalto, cristo] = raised as [Yard, Yard];
+    const drops = (y: Yard): number[] => [...around(y)].filter(([x, z]) => inYard(y, x, z) && !inYard(y, x, z, -0.8)).map(([x, z]) => y.floor - land.streets(x, z));
+    expect(Math.max(...drops(montalto))).toBeGreaterThan(5);
+    expect(Math.max(...drops(cristo))).toBeGreaterThan(10);
+    expect(Math.min(...drops(cristo))).toBeGreaterThan(2);
+    for (const l of everything(plan).net.lines) {
+      if (l.kind === 'shore') continue;
+      for (let s = 1; s < l.length; s += 1) {
+        const [ax, az] = along(l.pts, s - 1);
+        const [bx, bz] = along(l.pts, s);
+        for (const y of all) if (inYard(y, ax, az) !== inYard(y, bx, bz)) expect(Math.abs(y.floor - land.streets(bx, bz)), `${bx}, ${bz}`).toBeLessThan(0.5);
+      }
+    }
   });
 
   it('lets the hole go down and out again, and eat what is in there', () => {

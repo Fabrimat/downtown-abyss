@@ -55,7 +55,7 @@ export function poolSide(p: Pool, x: number, z: number): -1 | 0 | 1 {
   return a > 0 ? 1 : -1;
 }
 
-/** A yard that lies below the streets around it, with upright walls: its floor, and its corners, x and z in turn, clockwise as seen from above. No corner points inwards. */
+/** A yard below the streets around it, or a terrace above them, with upright walls: its floor, and its corners, x and z in turn, clockwise as seen from above. No corner points inwards. */
 export interface Yard {
   readonly floor: number;
   readonly pts: readonly number[];
@@ -91,7 +91,7 @@ export abstract class Terrain {
   gz = 0;
   /** No land here is steeper than this. */
   steepest = STEEPEST;
-  /** Yards below the streets. There are few of them, and most land has none. */
+  /** Yards below the streets and terraces above them. There are few of them, and most land has none. */
   yards: readonly Yard[] = [];
   /** The dam nearby, if there is one. */
   pool: Pool | null = null;
@@ -216,7 +216,11 @@ export abstract class Terrain {
         hi = Math.max(hi, y);
       }
     }
-    for (const y of this.yards) if (this.touches(y, cx, cz)) lo = Math.min(lo, y.floor);
+    for (const y of this.yards) {
+      if (!this.touches(y, cx, cz)) continue;
+      lo = Math.min(lo, y.floor);
+      hi = Math.max(hi, y.floor);
+    }
     this.chunkKeys[at] = key;
     this.lows[at] = lo;
     this.highs[at] = hi;

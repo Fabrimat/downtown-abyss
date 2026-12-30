@@ -63,7 +63,7 @@ In the recipe:
 - A street that a tram of the map runs along is wide enough for two tracks. `trams` are ways that carry it in the game where the real one has a way of its own.
 - `levels` give a place heights of its own, in metres of the game, where the measured ones are too coarse: boxes, light paving, and stairs that are painted on the ramp between two boxes.
 - `yards` lie below the streets around them, with upright walls: ruins and old churches on the ground of an older city. The recipe has the height of the floor and of the street at each corner. There is a rail along the edge, and the hole goes down and out again as it likes.
-- `keep` are terraces high above their surroundings that keep their height.
+- `raised` are terraces above the streets around them, the same as `yards` the other way up: with upright walls, a rail along the edge, and the ground at their foot as high as it was measured. On the sides in `open` one walks in on the level.
 - `gardens` have the beds and trees of a garden that the map only has as an outline, and which ways they stand for.
 - `own` are streets for people alone that the map does not have, like the way of a tram across a square.
 - `views` are lines of sight that nothing is put into.
