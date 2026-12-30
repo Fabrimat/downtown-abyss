@@ -360,7 +360,7 @@ The sounds are in three files in `src/audio/packs`, 2.5 MB together. The effects
 1. Find a CC0 recording and add it to `tools/sound/sources.json`: number, file, author, page, licence and the day you checked it. No other licence.
 2. Write a recipe in `tools/sound/effects.py`: a function with the name of the sound that cuts, layers and returns one or more takes. The tool brings all of them to the same loudness.
 3. Add a line with the same name to `CUES` in `cues.ts`. Its gain is what makes it loud or quiet in the game.
-4. Run `effects.py`, `check.py`, `pack.js` and `credits.py`. `record.js` and `judge.py` record a minute of the built game and measure it. The tests fail if a sound has no file, or if all of them get larger than 3.5 MB.
+4. Run `effects.py`, `check.py`, `pack.js` and `credits.py`. With the name of the sound `effects.py` makes only that one, and `pack.js` takes all others as they are now. `record.js` and `judge.py` record a minute of the built game and measure it. The tests fail if a sound has no file, or if all of them get larger than 3.5 MB.
 5. Play it with `sound.play('name', where)` from a hook in `main.ts`, or from `ears.ts` if the game does not announce it.
 
 A new object that can be swallowed gets its material in `OF`, a new area its line in `AIR` in `ears.ts`. For traffic there are already `doors`, `air` (brakes of buses and lorries), `horn`, `toot` and `brake`.
