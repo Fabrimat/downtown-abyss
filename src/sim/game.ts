@@ -1137,7 +1137,9 @@ export class Game {
     if (this.over || this.choice || this.verdict) return;
     this.time += dt;
     this.turnYear();
+    const before = this.attention;
     this.move(dt, ix, iz);
+    const active = this.sought === DIG_TIME || (this.gulpTime > 0 && this.gulpAge < this.organs.gulpLength);
     // More of the city is visible to the north, away from the camera.
     this.surround(1);
     this.population();
@@ -1175,7 +1177,7 @@ export class Game {
     this.inspection.update(dt, this.hole, this.attention, quiet, busy || this.struck || this.occasions.now !== null || this.ufo.engaged, env);
     this.quiet.update(dt, this.hole, this.attention, this.crews.air.truce > 0, this.range);
     if (this.witnesses.update(dt, this)) this.noticed = watchers(this).length > 0;
-    if (!this.fasting) this.known += dt * (this.noticed ? CLOCK.seen : CLOCK.unseen);
+    if (active && !this.fasting) this.known += dt * (this.noticed ? CLOCK.seen : CLOCK.unseen);
     this.reservoir.update(dt, this.hole);
     this.funfair.update(dt, this.hole);
     this.launch.update(dt, this.hole);
@@ -1209,7 +1211,9 @@ export class Game {
     this.chain.linger = this.organs.linger;
     this.chain.tick(dt);
     if (kinds > 0 && this.chain.count === 0) this.organs.chainOver(kinds);
-    this.live(dt);
+    // Passing traffic still feeds the hole. It cannot open a case on its own.
+    if (!active) this.attention = Math.min(before, this.attention);
+    this.live(dt, active);
     this.events(dt);
     this.giftWait -= dt;
     this.unwrap();
@@ -1754,7 +1758,7 @@ export class Game {
     this.hooks.gift();
   }
 
-  private live(dt: number): void {
+  private live(dt: number, active: boolean): void {
     if (this.fasting) this.watched += dt;
     const time = this.time - this.watched;
     // Somebody who is still learning is spared at first, and during the big operation everybody else stands back.
@@ -1790,11 +1794,13 @@ export class Game {
       // Nobody is left who could open a file.
       this.attention = 0;
       this.ponder(dt);
-    } else if (air.final) this.attention = 5;
+    } else if (active && air.final) this.attention = 5;
     else {
-      // While a patrol is looking, the file stays open on the desk. With somebody up in a balloon it is not closed at all.
-      const eased = attentionDecay(this.attention, this.known, this.night, dt);
-      const slow = this.lookout.sees ? 0 : this.services.watched ? 0.35 : 1;
+      // Only steering and deliberate gulps keep the clock running. After the same
+      // respite as digging, even a balloon loses interest in an idle hole.
+      const eased = attentionDecay(this.attention, active ? this.known : 0, this.night, dt);
+      const held = active ? this.lookout.sees : this.sought > 0;
+      const slow = held ? 0 : this.services.watched ? 0.35 : 1;
       this.attention += (eased - this.attention) * (eased < this.attention ? slow : 1);
       this.attention = Math.max(this.attention, this.department.fury);
       // Whoever eats the headquarters is not new here any more.

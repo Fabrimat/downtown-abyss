@@ -2,6 +2,7 @@
 import { describe, expect, test } from 'vitest';
 import { WORLD } from '../src/save';
 import type { ArchKey } from '../src/sim/archetypes';
+import { Autoplayer } from '../src/sim/autoplayer';
 import { SCARCE_BUDGET } from '../src/sim/airlift';
 import { BUILDINGS, FURY, STAND, parseClosed, type DepartmentEvent } from '../src/sim/department';
 import type { Frozen } from '../src/sim/frozen';
@@ -380,6 +381,13 @@ test('even a very large hole must visit all three branches before headquarters',
   expect(d.battles.state(null)).toBe('quiet');
   const tower = game.world.chunkAt(...siteOf(places.get(null)!, 0, 44.1))!.objs.find((o) => o?.arch.key === 'hqtower')!;
   expect(game.claim(tower, 0, 0)).toBe(false);
+  (game as unknown as { crushed(o: typeof tower): void }).crushed(tower);
+  d.update(1);
+  expect(d.buildings).toBe(0);
+  Object.assign(game.hole, { x: tower.x, z: tower.z, r: 16 });
+  const player = new Autoplayer(game) as unknown as { look(): void; goal: typeof tower | null };
+  player.look();
+  expect(player.goal && d.protects(player.goal.arch.key)).toBeFalsy();
   bite();
   expect(d.buildings).toBe(0);
   for (const b of BRANCHES) {
@@ -405,4 +413,23 @@ test('a save with headquarters gone before any branch stays that way', () => {
   expect(v.game.department).toMatchObject({ closed: true, locked: false, offices: 0 });
   expect(v.game.department.battles.state(null)).toBe('won');
   expect(v.said).toEqual([]);
+});
+
+test('a half-eaten headquarters keeps its missing buildings and locks the rest', () => {
+  const frozen = new Visit().game.freeze(WORLD);
+  const old = { gone: [], parts: 5, stand: 0, asked: false };
+  const v = new Visit('hungry', null, { ...frozen, department: old });
+  v.wait(1);
+  const d = v.game.department;
+  expect(d.freeze()).toEqual(old);
+  expect(d.locked).toBe(true);
+  expect(d.standingAt({ branch: null })).toEqual(['hqwing', 'hqtower']);
+  expect([...d.targets()]).toEqual([]);
+  expect(v.said).toEqual([]);
+  d.thaw({ ...old, gone: [...BRANCHES] });
+  expect([...d.targets()].map((o) => o.arch.key)).toEqual(['hqwing', 'hqtower']);
+  v.building(1);
+  v.building(3);
+  v.wait(1);
+  expect(v.heard('closed')).toBe(1);
 });

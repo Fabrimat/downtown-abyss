@@ -43,7 +43,7 @@ import type { Goal } from './map';
 import { museumPage, type Keeper } from './museum';
 import { Figures, bar, choice as pickOne, fill, reserve, signButton } from './parts';
 import { Passing } from './passing';
-import { Loud, enqueue, interrupt, reading, same, slipTime, type News, type Rank, type Waiting } from './reading';
+import { Loud, QUEUE, enqueue, interrupt, reading, same, slipTime, type News, type Rank, type Waiting } from './reading';
 import { DOOR, known, tools, turn } from '../tools';
 import { BUILD_LABEL, type Found } from '../update';
 import { findPage, lookPage, mutationPage, permitPage, recordPage, seal } from './pages';
@@ -175,6 +175,8 @@ const grantText = (news: readonly Grant[]): [string, string] => {
 const POPS = 12;
 
 interface Slip extends Waiting {
+  urgent?: boolean;
+  afterOffice?: boolean;
   kind: 'plain' | 'pink' | 'yellow';
 }
 
@@ -254,7 +256,8 @@ export class Ui {
   private readonly lock = el('div', 'office-lock', icon(ICON.lock), this.lockText);
   private readonly offices: News[] = [];
   private officeTime = 0;
-  private readonly deferred: Slip[] = [];
+  private readonly warning = el('div', 'office-warning');
+  private warningTime = 0;
   private readonly banner = el('div', 'banner');
   private readonly live = el('div', 'sr-only');
   private readonly signs = new Signs();
@@ -351,6 +354,7 @@ export class Ui {
     this.passing = new Passing([this.plan, this.alarm, this.slot, this.guideSlip.el, this.grantSlip], () => this.reduced, () => !this.hud.hidden && !this.hud.classList.contains('away'));
     this.guideSlip.passing = this.passing;
     this.live.setAttribute('aria-live', 'polite');
+    this.warning.setAttribute('role', 'alert');
     this.bulletin.setAttribute('role', 'status');
     this.lock.setAttribute('role', 'status');
 
@@ -370,12 +374,11 @@ export class Ui {
         el('div', 'tally', el('div', 'row head', this.score.el, this.crowd), el('div', 'row fullness', icon(ICON.eat), this.hunger.el), el('div', 'row', this.biteSign, this.bite.el, this.size), this.biteLabel),
         this.plan,
         this.alarm,
+        el('div', 'office-stack', this.bulletin, this.lock, this.warning),
         this.notices,
       ),
       pause,
       this.banner,
-      this.bulletin,
-      this.lock,
       el('div', 'bottom', el('div', 'mid', this.diet, this.tug), el('div', 'desk', this.today, this.folder.el), el('div', 'hands', this.course, map, this.gulpButton)),
     );
     for (let k = 0; k < POPS; k++) {
@@ -751,8 +754,8 @@ export class Ui {
 
   /** Paper slip from the Department or the city. Urgent ones jump the queue. */
   notice(title: string, note: string, kind: Slip['kind'] = 'plain', urgent = false): void {
-    const next: Slip = { title, note, kind };
-    if (this.offices.length) return this.defer(next);
+    const next: Slip = { title, note, kind, urgent };
+    if (this.officeBusy) return urgent ? this.warn(next) : this.defer(next);
     if (!urgent) return this.wait(next);
     // Slips cannot be seen while there is large lettering, so that has to go as well.
     const cut = this.loud.cut();
@@ -772,8 +775,24 @@ export class Ui {
     if (this.offices.length === 1) this.showOffice();
   }
 
+  private warn(news: News): void {
+    this.warningTime = /^\d+$/.test(news.title) ? 1 : reading(news);
+    this.warning.textContent = news.note ? t('hud.said', { title: news.title, note: news.note }) : news.title;
+  }
+
   private showOffice(): void {
     this.officeTime = 5;
+    for (const slip of this.queue) slip.afterOffice = true;
+    if (this.slip) this.slip.afterOffice = true;
+    if (this.slip?.urgent) {
+      this.warn(this.slip);
+      this.passing.change(() => this.dropSlip());
+    }
+    if (this.loud.live) {
+      this.warn(this.loud.live);
+      this.loud.cut();
+      this.lower();
+    }
     this.banner.hidden = true;
     this.notices.classList.add('quiet');
     const { title, note } = this.offices[0]!;
@@ -781,13 +800,13 @@ export class Ui {
   }
 
   private officeUpdate(g: Game, passed: number): void {
+    if (this.warningTime > 0 && (this.warningTime -= passed) <= 0) this.warning.replaceChildren();
     if (this.offices.length && (this.officeTime -= passed) <= 0) {
       this.offices.shift();
       if (this.offices.length) this.showOffice();
       else {
         this.bulletin.replaceChildren();
         this.banner.hidden = false;
-        this.queue.push(...this.deferred.splice(0));
       }
     }
     if (this.offices.length || !g.department.locked) {
@@ -807,8 +826,21 @@ export class Ui {
     this.lock.hidden = true;
   }
 
+  /** Keep interruptions separate until the last waiting slip has been read. */
+  private get officeBusy(): boolean {
+    return this.offices.length > 0 || !!this.slip?.afterOffice || this.queue.some((s) => s.afterOffice);
+  }
+
   private defer(next: Slip): void {
-    if (!this.deferred.some((s) => same(s, next))) this.deferred.push(next);
+    if ((this.slip && same(this.slip, next)) || this.queue.some((s) => same(s, next))) return;
+    if (this.queue.length < QUEUE) {
+      this.queue.push({ ...next, afterOffice: true });
+      return;
+    }
+    // When both places are taken, print the extra line on the last slip.
+    const last = this.queue[QUEUE - 1]!;
+    const line = next.note ? t('hud.said', { title: next.title, note: next.note }) : next.title;
+    last.note = last.note ? `${last.note} · ${line}` : line;
   }
 
   private wait(next: Slip): void {
@@ -822,6 +854,7 @@ export class Ui {
    * as it tells what has happened. With `all` that goes too, and the large lettering, for a step of the tutorial that has to be seen now.
    */
   hush(all = false): void {
+    if (this.officeBusy) return;
     this.queue.splice(0, this.queue.length, ...(all ? [] : this.queue.filter((q) => q.kept)));
     if (all || !this.slip?.kept) this.passing.change(() => this.dropSlip());
     if (!all) return;
@@ -848,7 +881,9 @@ export class Ui {
 
   /** Replaces the slip on screen when its time is up. */
   private turnSlip(): void {
-    if (this.slip ? this.slip.age < slipTime(this.slip, this.queue.length > 0) : this.queue.length === 0) return;
+    if (this.offices.length) return;
+    const waiting = this.queue.length;
+    if (this.slip ? this.slip.age < slipTime(this.slip, waiting > 0) : !waiting) return;
     this.passing.change(() => {
       this.dropSlip();
       this.nextSlip();
@@ -947,7 +982,10 @@ export class Ui {
    * the last one, only one of them has the place, and the other goes on as a slip, see reading.ts.
    */
   shout(title: string, note = '', rank: Rank = 'news'): void {
-    if (this.offices.length) return this.defer({ title, note, kind: 'yellow', kept: true });
+    if (this.officeBusy) {
+      if (rank !== 'news') return this.warn({ title, note });
+      return this.defer({ title, note, kind: 'yellow', kept: true });
+    }
     const news = { title, note };
     this.keep(this.loud.say(news, rank));
     if (this.loud.news !== news) return;
@@ -1057,7 +1095,9 @@ export class Ui {
     this.bulletin.replaceChildren();
     this.lock.hidden = true;
     this.banner.hidden = false;
-    this.offices.length = this.deferred.length = 0;
+    this.warning.replaceChildren();
+    this.warningTime = 0;
+    this.offices.length = 0;
     this.banner.classList.remove('go', 'going');
     this.folk.classList.remove('go');
   }

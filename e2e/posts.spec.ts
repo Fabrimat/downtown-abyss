@@ -108,40 +108,116 @@ for (const lang of ['en', 'it']) {
   test(`an office has five seconds to itself in ${lang}`, async ({ page }) => {
     await page.setViewportSize({ width: 960, height: 480 });
     await page.addInitScript((motion) => localStorage.setItem('downtown-abyss', JSON.stringify({ version: 1, settings: { motion }, taught: true })), lang === 'it' ? 'reduced' : 'auto');
-    await page.goto(`./?debug&nosw&fixed=low&seed=7&lang=${lang}`);
+    await page.goto(`./?debug&nosw&fixed=low&seed=7&lang=${lang}&place=messina&at=763,858`);
     await page.getByRole('button', { name: lang === 'it' ? 'Apri i lavori' : t('title.start') }).click();
     await page.waitForFunction("window.abyss.mode === 'play'");
-    const particles = await page.evaluate(() => {
+    const result = await page.evaluate(() => {
       const { game, ui, view } = (window as never as { abyss: {
         game: Game;
         ui: Ui;
         view: { debris(): void; crumble(): void };
       } }).abyss;
-      game.department.thaw({ gone: ['heliport', 'motorpool', 'foundry'], parts: 0, stand: 0, asked: false });
+      ui.hush(true);
+      game.department.thaw({ gone: ['heliport', 'motorpool'], parts: 0, stand: 0, asked: false });
       let calls = 0;
       const { debris, crumble } = view;
       view.debris = view.crumble = () => calls++;
-      game.hooks.department('branch', game.hole.x, game.hole.z, 100, 'foundry');
+      const foundry = [...game.department.targets()].find((o) => o.arch.key === 'corkworks')!;
+      game.world.destroy(foundry);
+      game.department.update(1);
+      game.department.update(1);
       Object.assign(view, { debris, crumble });
-      ui.notice('Waiting', 'Next', 'pink', true);
-      ui.shout('Later', '', 'now');
-      return calls;
+      ui.notice('Waiting', 'Next');
+      ui.shout('Later');
+      ui.notice('Third', 'Last');
+      ui.hush();
+      ui.notice('Lid', 'Move', 'pink', true);
+      const state = ui as unknown as { offices: unknown[]; queue: unknown[]; officeTime: number };
+      return { calls, notices: state.offices.length, waiting: state.queue.length, seconds: state.officeTime };
     });
-    expect(particles).toBe(lang === 'it' ? 0 : 2);
+    expect(result).toEqual({ calls: lang === 'it' ? 0 : 2, notices: 1, waiting: 2, seconds: 5 });
     const news = page.locator('.office-news[role=status]');
     await expect(news).toContainText(lang === 'it' ? 'Sede distrutta' : 'Office destroyed');
     await expect(news).toContainText('3/4');
     await expect(news).toContainText(lang === 'it' ? 'Ora la sede centrale è aperta' : 'Headquarters are now open');
+    const warning = page.locator('.office-warning');
+    await expect(warning).toContainText('Lid');
+    await page.evaluate(() => {
+      const { ui } = (window as never as { abyss: { ui: Ui } }).abyss;
+      ui.shout('5', '', 'now');
+      ui.shout('4', '', 'now');
+    });
+    await expect(warning).toHaveText('4');
+    expect(await page.evaluate(() => (window as never as { abyss: { ui: { queue: unknown[] } } }).abyss.ui.queue)).not.toContainEqual(expect.objectContaining({ title: '5' }));
     await page.screenshot({ path: `shots/office-${lang}.png` });
     await page.waitForTimeout(3000);
     await expect(news).toBeVisible();
     await expect(page.locator('.banner')).toBeHidden();
+    // Advance the reading clock independently of the frame rate.
+    const shown = await page.evaluate(() => {
+      const { ui, game } = (window as never as { abyss: { ui: Ui; game: Game } }).abyss;
+      const slips = new Set<string>();
+      for (let frame = 0; frame < 60; frame++) {
+        Object.assign(ui, { slipClock: performance.now() - 250 });
+        ui.update(game, { active: false, ox: 0, oy: 0, x: 0, y: 0 }, () => false);
+        const slip = document.querySelector('.slot .notice');
+        if (slip && !document.querySelector('.office-news')!.textContent) slips.add(slip.textContent!);
+      }
+      return [...slips];
+    });
+    await expect(warning).toBeEmpty();
     await expect(news).toBeEmpty();
-    await expect(page.locator('.notice').filter({ hasText: 'Waiting' })).toBeVisible();
-    await expect(page.locator('.notice').filter({ hasText: 'Later' })).toBeVisible();
+    expect(shown[0]).toContain('Waiting');
+    expect(shown[1]).toContain('Later');
+    expect(shown[1]).toContain('Third');
+    expect(shown).not.toContain('4');
+    expect(shown).not.toContain('5');
     await page.evaluate(() => document.querySelector<HTMLElement>('.chart')!.click());
     await settled(page);
     expect((await signs(page)).map((s) => s.post.left).sort()).toEqual([0, 0, 0, 4]);
     await page.screenshot({ path: `shots/open-${lang}.png` });
+  });
+}
+
+for (const lang of ['en', 'it']) for (const text of [1, 1.5]) {
+  test(`office messages clear the instruments in ${lang} at ${text}`, async ({ page }) => {
+    test.setTimeout(300_000);
+    await page.setViewportSize({ width: 320, height: 568 });
+    await page.addInitScript((text) => localStorage.setItem('downtown-abyss', JSON.stringify({ version: 1, settings: { text, motion: 'reduced' }, taught: true })), text);
+    await page.goto(`./?debug&nosw&fixed=low&lang=${lang}&place=messina&at=584,-1591`);
+    await page.getByRole('button', { name: lang === 'it' ? 'Apri i lavori' : t('title.start') }).click();
+    await expect(page.locator('.office-lock')).toBeVisible();
+    await page.evaluate(() => {
+      const { game } = (window as never as { abyss: { game: Game } }).abyss;
+      game.update = () => undefined;
+      game.hunger = 0;
+      Object.assign(game.crews.air.siege, { phase: 'on', need: 4, limit: 3, t: 60 });
+    });
+    await expect(page.locator('.alarm.on')).toBeVisible();
+    await expect(page.locator('.plan')).toBeVisible();
+    for (const kind of ['lock', 'news']) {
+      if (kind === 'news') await page.evaluate(() => {
+        const { game, ui } = (window as never as { abyss: { game: Game; ui: Ui } }).abyss;
+        game.department.thaw({ gone: ['heliport', 'foundry', 'motorpool'], parts: 0, stand: 0, asked: false });
+        game.hooks.department('branch', game.hole.x, game.hole.z, 100, 'foundry');
+        Object.assign(ui, { officeTime: 120 });
+      });
+      for (const [width, height] of [[320, 568], [390, 740], [640, 360], [844, 390]] as const) {
+        await page.setViewportSize({ width, height });
+        const sign = page.locator(`.office-${kind}`);
+        await expect(sign).toBeVisible();
+        const clashes = await sign.evaluate((node) => {
+          const a = node.getBoundingClientRect();
+          const issues = a.left < 0 || a.top < 0 || a.right > innerWidth || a.bottom > innerHeight ? ['screen'] : [];
+          for (const name of ['.tally', '.fullness', '.plan', '.alarm.on']) {
+            const b = document.querySelector(name)!.getBoundingClientRect();
+            if (a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top) issues.push(name);
+          }
+          return issues;
+        });
+        await page.screenshot({ path: `shots/office-${kind}-${lang}-${text}-${width}.png` });
+        expect.soft(clashes, `${kind} ${width}`).toEqual([]);
+      }
+    }
   });
 }

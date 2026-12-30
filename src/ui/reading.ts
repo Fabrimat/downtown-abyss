@@ -40,6 +40,10 @@ export class Loud {
   private rank: Rank = 'news';
   private left = 0;
 
+  get live(): News | null {
+    return this.rank === 'now' ? this.news : null;
+  }
+
   /** Whether somebody may still be reading. A number of a count-down is read at once. */
   private get unread(): boolean {
     return this.news !== null && this.left > LEAVE && !/^\d+$/.test(this.news.title);
@@ -78,7 +82,7 @@ export interface Waiting extends News {
 export const same = (a: News, b: News): boolean => a.title === b.title && a.note === b.note;
 
 /** Most slips that wait. */
-const QUEUE = 2;
+export const QUEUE = 2;
 
 /** Puts a slip at the end of the queue. If there are too many the oldest one goes, but none that is kept unless all of them are. */
 export function enqueue<T extends Waiting>(queue: T[], next: T): void {
