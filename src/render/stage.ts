@@ -21,7 +21,7 @@ import { CRUMB } from '../sim/game';
 import { ROOTED } from '../sim/plan/dam';
 import type { Weather } from '../sim/seasons';
 import { spoken, t } from '../lang';
-import { CH, Level, type Terrain } from '../sim/terrain';
+import { CH, Level, NODE, inYard, type Terrain } from '../sim/terrain';
 import { ENGINES } from '../sim/trains';
 import { LARGE } from '../sim/founder';
 import { SLICES, slicesOf } from '../sim/slices';
@@ -33,7 +33,7 @@ import { Folk, type Bed } from './folk';
 import { Fronts } from './fronts';
 import { paintSigns, signTexture } from './signs';
 import { footprintOf, type Footprint } from './footprint';
-import { ANCHORED, ASIDE, DECAL, DECK, FOOTING, cityMaterial, cityShadowMaterial, decalMaterial, groundMaterial } from './materials';
+import { ANCHORED, ASIDE, DECAL, DECK, FLAT, FOOTING, cityMaterial, cityShadowMaterial, decalMaterial, groundMaterial } from './materials';
 import { LAMP } from './models/parts';
 import { Breaking } from './breaking';
 import { Relief } from './relief';
@@ -49,6 +49,8 @@ const colour = new Color();
 const RAISE = 0.7;
 /** Things with next to no ground under them. */
 const THIN: ReadonlySet<ArchKey> = new Set<ArchKey>(['bike', 'fence', 'railing', 'sign', 'stopsign', 'sightsign', 'washline', 'netrack']);
+/** At the edge of a yard: half of their shadow would hang in the air. */
+const LINING: ReadonlySet<ArchKey> = new Set<ArchKey>(['yardrail', 'yardsteps']);
 /** Shadow slots from here on belong to the decals that bend. */
 export const BENT = 65536;
 /** Deepest foundation in metres. */
@@ -800,7 +802,20 @@ export class CityStage implements Stage {
       }
     }
     const into = o.shadowSlot >= BENT ? this.bent : this.decals;
-    into.set(o.shadowSlot % BENT, x, z, hw, hd, sin / n, cos / n, kind, margin, r, g, even || fade === 0 ? DECK.none : this.deck(o, x, z, hw, hd, sin / n, cos / n), alpha);
+    const yard = this.land.yards.length > 0 ? this.beside(o, wide) : 0;
+    if (LINING.has(a.key)) alpha = 0;
+    into.set(o.shadowSlot % BENT, x, z, hw, hd, sin / n, cos / n, kind, margin, r, g, yard > 0 ? yard : even || fade === 0 ? DECK.none : this.deck(o, x, z, hw, hd, sin / n, cos / n), alpha);
+  }
+
+  /** Where a shadow lies level because a yard is so close: its height and `FLAT`, or 0. `far` is how wide it is. */
+  private beside({ x, z }: Obj, far: number): number {
+    const { land } = this;
+    for (const y of land.yards) {
+      if (inYard(y, x, z)) return y.floor + FLAT;
+      // What is larger lies on the street, which leans.
+      if (far < 4 && inYard(y, x, z, far + NODE * 1.5)) return land.streets(x, z) + FLAT;
+    }
+    return 0;
   }
 
   /** Is the land level as far as `far` around a place? */

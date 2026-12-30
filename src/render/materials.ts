@@ -31,6 +31,7 @@ export const shared = {
   uLift: { value: 0 },
   /** Heights of the nodes around the camera, see relief.ts, and the node at the origin of the scene. */
   uRelief: { value: null as Texture | null },
+  uSill: { value: new Vector4(0, 0, 0, 0) },
   uNodes: { value: new Vector2() },
   /**
    * The dam nearby, see `Pool` in terrain.ts: where it stands in scene space and the direction upstream, half of
@@ -108,8 +109,11 @@ float rimRadius(vec2 d){
 const LAND = /* glsl */ `
 uniform highp sampler2D uRelief;
 uniform vec2 uNodes;
+// Around the hole at the edge of a yard: where, how high and how far. Between the nodes there is a wall, and no slope.
+uniform vec4 uSill;
 float node(ivec2 n){ return texelFetch(uRelief, n & ${RELIEF - 1}, 0).r; }
 float land(vec2 p){
+  if (distance(p, uSill.xy) < uSill.w) return uSill.z;
   vec2 q = p / ${NODE.toFixed(1)};
   vec2 i = floor(q), f = q - i;
   ivec2 n = ivec2(i) + ivec2(uNodes);
@@ -989,6 +993,9 @@ export const DECAL = { shadow: 0, lamp: 1, car: 2, cement: 3, target: 4, pulse: 
 /** Third colour of the shadow of a thing: whether it lies on a quay or a bridge, and whether it ends where the quay does. */
 export const DECK = { none: 0, edge: 1, whole: 2 } as const;
 
+/** Added to the height of a level shadow, which then takes the place of `DECK`: near the edge of a yard the shaders do not know the land. */
+export const FLAT = 1000;
+
 /** Metres between a floodlight and the middle of its light. */
 export const ASIDE = 6;
 
@@ -1030,7 +1037,8 @@ void main(){
   float y = surface(vW);
   vShelf = 0.;
   // Under a quay or a bridge is only the bed of the water. The third colour of these kinds says whether there is one, see DECK.
-  if (aTint.z > .5 && (vKind < 2.5 || vKind == 7. || vKind == 12.)) {
+  if (aTint.z > ${(FLAT / 2).toFixed(1)}) y = aTint.z - ${FLAT.toFixed(1)};
+  else if (aTint.z > .5 && (vKind < 2.5 || vKind == 7. || vKind == 12.)) {
     float bed = land(vW);
     y = max(bed, 0.);
     // How deep the bed is tells where the quay ends.
