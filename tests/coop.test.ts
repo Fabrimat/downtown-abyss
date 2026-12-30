@@ -375,7 +375,8 @@ test('who drives into one hole is gone for the other, and comes back when that c
   const large = pick();
   eat(large);
   expect(shown(a).has(large)).toBe(false);
-  table.rest();
+  // It drives on meanwhile, and may soon be out of sight.
+  for (let k = 0; k < 60 && !shown(a).has(large); k++) table.rest(1);
   expect(shown(a).has(large)).toBe(true);
   expect(shown(b).has(large)).toBe(true);
   expect(table.referee.players.get(a.id)!.refused).toBe(1);

@@ -66,7 +66,7 @@ const GATE = 4;
 /** The most vehicles that fit on the single track before a buffer stop. */
 const SHORT = 6;
 
-export type TrainKind = 'passenger' | 'freight' | 'gravy';
+export type TrainKind = 'passenger' | 'freight' | 'gravy' | 'golden';
 
 /** A sort of train: what it is made of, how fast it goes and where it calls. */
 export interface Make {
@@ -93,6 +93,7 @@ export const MAKES = {
   shuttle: { kind: 'freight', engine: 'loco', cars: ['flatcar'], cruise: 10.5, pull: 2.4, n: [3, 5], tints: [0xe07f3a, 0x2f7fa8], calls: 'none' },
   works: { kind: 'freight', engine: 'shunter', cars: ['railcrane', 'flatcar', 'hopper'], cruise: 8, pull: 1.6, n: [2, 4], tints: [0xf0b23a], calls: 'none' },
   gravy: { kind: 'gravy', engine: 'loco', cars: ['gravy'], cruise: 14, pull: 3.5, n: [5, 5], tints: [0x8a4a2c], calls: 'none' },
+  golden: { kind: 'golden', engine: 'loco', cars: ['goldwagon'], cruise: 12, pull: 3, n: [5, 5], tints: [0xf2c230], calls: 'none' },
 } as const satisfies Record<string, Make>;
 export type MakeKey = keyof typeof MAKES;
 
@@ -101,9 +102,10 @@ const TRAFFIC: Record<TrainKind, readonly (readonly [MakeKey, number])[]> = {
   passenger: [['commuter', 0.36], ['regional', 0.3], ['express', 0.11], ['crimson', 0.11], ['steam', 0.12]],
   freight: [['goods', 0.42], ['containers', 0.24], ['shuttle', 0.2], ['works', 0.14]],
   gravy: [['gravy', 1]],
+  golden: [['golden', 1]],
 };
 /** What a train is if nobody says more than its kind. */
-const PLAIN: Record<TrainKind, Make> = { passenger: MAKES.regional, freight: MAKES.containers, gravy: MAKES.gravy };
+const PLAIN: Record<TrainKind, Make> = { passenger: MAKES.regional, freight: MAKES.containers, gravy: MAKES.gravy, golden: MAKES.golden };
 /** Vehicles that people ride in. */
 export const COACHES: ReadonlySet<ArchKey> = new Set<ArchKey>(['carriage', 'expresscar', 'crimsoncar', 'railcar', 'railcoach', 'oldcoach']);
 /** Those that pull. */
@@ -177,7 +179,7 @@ export class Train {
   exit = 0;
 
   get special(): boolean {
-    return this.kind === 'gravy';
+    return this.kind === 'gravy' || this.kind === 'golden';
   }
 
   /** Middle of the last vehicle on the path. */

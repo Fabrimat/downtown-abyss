@@ -59,10 +59,14 @@ const PACE = 7.5;
 const THIN = 1.1;
 /** Seconds that it looks for a place in the picture. */
 const SHY = 9;
+/** How much sooner it is ready again while it is told where the hole is. */
+const HELP = 1.5;
 
 export class Field {
   readonly rover = { active: false, obj: null as Obj | null, yaw: 0, v: 0, stock: 0, leaving: false };
   readonly ring = { phase: 'none' as 'none' | 'mark' | 'shoot' | 'taped', x: 0, z: 0, r: 1, t: 0, stakes: [] as Stake[], tear: 0 };
+  /** Set while somebody up in the balloon tells it where the hole is, see `lookout.ts`. */
+  told = false;
   private outside = 0;
   private rest = 8;
   private reload = 0;
@@ -341,7 +345,9 @@ export class Field {
     const still = busy || (this.taped && d > close + 3);
     const off = wrap(this.want - rover.yaw);
     rover.yaw += clamp(off, -1.9 * dt, 1.9 * dt);
-    const pace = still ? 0 : (PACE + h.r * 0.45) * (rover.leaving || d > far + 12 ? 1.25 : 1) * clamp(1.2 - Math.abs(off), 0.1, 1) * clamp(this.run / 4, 0, 1);
+    let pace = still ? 0 : (PACE + h.r * 0.45) * (rover.leaving || d > far + 12 ? 1.25 : 1) * clamp(1.2 - Math.abs(off), 0.1, 1) * clamp(this.run / 4, 0, 1);
+    // Never faster at the hole than it can brake before the edge.
+    if (Math.sin(rover.yaw) * dx + Math.cos(rover.yaw) * dz > d * 0.5) pace = Math.min(pace, Math.sqrt(12 * Math.max(0, d - h.r - 4)));
     rover.v += clamp(pace - rover.v, -9 * dt, 5 * dt);
     const x = o.x + Math.sin(rover.yaw) * rover.v * dt;
     const z = o.z + Math.cos(rover.yaw) * rover.v * dt;
@@ -363,13 +369,14 @@ export class Field {
     o.setYaw(rover.yaw);
     this.world.stage.moved(o);
     if (rover.leaving || ring.phase !== 'none') return;
-    this.reload -= dt;
+    this.reload -= dt * (this.told ? HELP : 1);
     if (wait || !shown || this.reload > 0 || d > far + 4 || d < h.r + 4 || rover.stock <= 0 || this.outside < 2) return;
     ring.phase = 'mark';
     ring.t = MARK_TIME;
     // Where the hole is going to be, if nobody warns it.
-    ring.x = h.x + h.vx * 0.7;
-    ring.z = h.z + h.vz * 0.7;
+    const lead = this.told ? 1.1 : 0.7;
+    ring.x = h.x + h.vx * lead;
+    ring.z = h.z + h.vz * lead;
     ring.r = h.r * 2 + 4;
     this.reload = 9;
     this.hooks.field('mark', ring.x, ring.z);

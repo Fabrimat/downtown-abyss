@@ -32,7 +32,7 @@ export const POUR_TIME = 1.1;
 /** Seconds before the cement lands in which a gulp can send it back. */
 export const RETURN_TIME = 0.6;
 const PATCH_LIFE = 15;
-/** Most mixers at the same time as the cork. */
+/** Most mixers at the same time as the cork, or as the inspection. */
 const ESCORT = 3;
 
 /** A mixer has to fit the hole it comes for. */
@@ -49,6 +49,8 @@ export class Crews {
   private spawnTimer = 4;
   /** Something that everybody takes for the hole. */
   bait: Target | null = null;
+  /** The motor pool is gone: half as many mixers, and the next one takes twice as long. */
+  few = false;
 
   constructor(
     world: World,
@@ -99,7 +101,11 @@ export class Crews {
 
   /** How many mixers there should be. */
   wanted(attention: number): number {
-    return attention < 1 || this.air.truce > 0 ? 0 : Math.min(this.air.siege.phase === 'none' ? 5 : ESCORT, Math.floor(attention + 0.2));
+    // At 4 the ministry comes itself, see inspection.ts. The fourth and the fifth only drive out for the large operation.
+    // In a shared city it does not, so they come at once.
+    const most = this.air.siege.phase === 'none' && (this.remote || attention >= 4.8) ? 5 : ESCORT;
+    const all = attention < 1 || this.air.truce > 0 ? 0 : Math.min(most, Math.floor(attention + 0.2));
+    return this.few ? Math.ceil(all / 2) : all;
   }
 
   /** The hole has closed: nothing more to do here. */
@@ -112,7 +118,7 @@ export class Crews {
     const wanted = this.wanted(attention);
     this.spawnTimer -= dt;
     if (!this.remote && this.spawnTimer <= 0 && this.mixers < wanted) {
-      if (this.traffic.spawn(env, 0.8, true, mixerScale(h.r))) this.spawnTimer = sending(attention);
+      if (this.traffic.spawn(env, 0.8, true, mixerScale(h.r))) this.spawnTimer = sending(attention) * (this.few ? 2 : 1);
       else this.spawnTimer = 0.1;
     }
     for (const c of this.traffic.cars) {

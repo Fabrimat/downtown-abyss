@@ -145,6 +145,12 @@ export interface Pane {
   z: number;
 }
 
+/** Long and low like a ship. It must not vanish as a whole because one end of it is close to the camera. */
+const lies = ({ arch, sx, sy, sz }: Obj): boolean => {
+  const long = Math.max(arch.w * sx, arch.d * sz);
+  return long > 40 && long > arch.h * sy * 3;
+};
+
 export class Curtain {
   /** Everything that is open or on its way there or back. */
   readonly panes: Pane[] = [];
@@ -247,7 +253,8 @@ export class Curtain {
         if (!near && !hides) continue;
         // What tips over is on its way down and stays whole.
         if (Math.abs(o.qx) + Math.abs(o.qz) > 0.05) continue;
-        if (near && this.away(o, c.bulk, eye) < far * (this.gone(o) > 0 ? LOOM.out : LOOM.in)) {
+        // Of a ship only what is right in front of the camera goes, and the shader does that by itself.
+        if (near && !lies(o) && this.away(o, c.bulk, eye) < far * (this.gone(o) > 0 ? LOOM.out : LOOM.in)) {
           this.found.push({ o, own: 2 });
           continue;
         }

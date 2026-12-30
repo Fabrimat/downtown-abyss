@@ -85,6 +85,13 @@
   display: none;
 }
 
+/* On a phone held sideways the news stands beside the receipt, and would run below the points of the team. */
+@media (orientation: landscape) and (max-height: 560px) {
+  body:has(.team:not([hidden])) .side {
+    max-width: calc(100% - 7.5rem);
+  }
+}
+
 .friend-mark {
   position: absolute;
   z-index: 2;

@@ -29,19 +29,26 @@ The look is the paperwork of the Department of Subsidence: a receipt for the gau
 
 ## A step of the tutorial
 
-`ui.guide(note, skip)` shows a step and `ui.guide(null)` takes it away. It is one slip in the column of the news, with a picture of the hand or a key, and always with "Skip tutorial". News goes first; the step comes back after it. A ring stands around the part that `note.at` names. The hole, a threat and a place are in the city, so `ui.guideAt(x, y, r)` says where they are, in every frame. The arrows on what fits are their own marker, and a step about the cards stands on their page.
+`ui.guide(note, skip)` shows a step and `ui.guide(null)` takes it away. It is one slip in the column of the news, with a picture that moves above the words, and always with "Skip tutorial" and its sign. News goes first; the step comes back after it. A ring stands around the part that `note.at` names. The hole, a threat and a place are in the city, so `ui.guideAt(x, y, r)` says where they are, in every frame. The arrows on what fits are their own marker, and a step about the cards stands on their page.
 
 The text has 32 characters at most and the note 45, in every language, or the slip gets too high for a small phone.
 
-What is explained, and when, is in three files:
+Nobody should have to read. What a step is about is shown, and the words are there for those who want them and for screen readers. A picture without words has to be understood by somebody who has never seen the game.
+
+What is explained, and when, is in these files:
 
 - `src/guide.ts` has the steps in `STEPS`: the reason to show each one, and how it is done. It knows nothing about the page or the city.
 - `src/coach.ts` watches a run for it, and knows where the thing is that a step is about.
-- `src/ui/steps.ts` has the words and the picture, for a finger, a mouse or the keyboard.
+- `src/ui/steps.ts` has the words, for a finger, a mouse or the keyboard.
+- `src/ui/scenes.ts` has the picture of each step: a drawing with named parts, and the poses each part goes through. The cards need none, they lie there themselves.
+- `src/demo.ts` shows how to steer while nobody does: it moves the stick, keys, the mouse or a gamepad, and the hole follows. It gives way at once and comes back after three seconds without the player. Meanwhile nothing falls in, hunger waits and so does the Department (`game.fasting`), and the way the hole goes does not count as learned.
+- `src/ui/acting.ts` draws that over the running game, with the real stick and the keys the player has, and presses the real button in a step about one. A touch is a ring that closes. There are no hands in it: they are always somebody's, and never everybody's.
 
-A step goes away when the player has done it, and somebody who does it already never sees it. Steps with `core` belong to the first run, the others wait until there is a reason, also in later runs. An `urgent` one takes the place of what can wait, and then the news about the same thing stays silent. No time passes for a step while something else is in its place.
+With less movement the pictures are still ones that follow each other, and the hole stays where it is.
 
-A new feature that needs explaining gets a row in `STEPS`, two texts in every language (`lesson.<id>` and `lesson.<id>_note`), and a line in `where()` of the coach if it is in the city.
+A step goes away when the player has done it, and somebody who does it already never sees it. Steps that can wait make room after 20 seconds for the others and come back a minute later, until they are done. Steps with `core` belong to the first run, the others wait until there is a reason, also in later runs. An `urgent` one takes the place of what can wait, and then the news about the same thing stays silent. No time passes for a step while something else is in its place.
+
+A new feature that needs explaining gets a row in `STEPS`, a picture in `SCENES`, two texts in every language (`lesson.<id>` and `lesson.<id>_note`), and a line in `where()` of the coach if it is in the city.
 
 ## The eye
 

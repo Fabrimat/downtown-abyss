@@ -1,12 +1,14 @@
 /**
  * What floats, and what stands on the bottom although there is water around it: houses on stilts, jetties, posts,
  * breakwaters, and whatever else is built or grows. Only what floats goes along with the water around the hole.
+ * Large ships float, but they are far longer than the dip around the hole is wide, and stay level above it.
  */
 import type { InstancedBufferAttribute } from 'three';
 import { describe, expect, test } from 'vitest';
 import { ANCHORED, FOOTING } from '../src/render/materials';
 import { CityStage, floats } from '../src/render/stage';
 import { AFLOAT, ARCH, ARCHETYPES, FOOTED, type ArchKey, type Archetype } from '../src/sim/archetypes';
+import { LARGE } from '../src/sim/founder';
 import { ROOTED } from '../src/sim/plan/dam';
 import { CH, WATER } from '../src/sim/terrain';
 import { State, World, type Obj } from '../src/sim/world';
@@ -44,6 +46,11 @@ describe('over open water', () => {
       const o = put(arch);
       const stands = arch.key === 'hedge' || (arch.cat !== 'animals' && arch.upright && (!AFLOAT.has(arch.key) || FOOTED.has(arch.key)));
       const share = along(o);
+      if (LARGE.has(arch.key)) {
+        if (share !== 0) wrong.push(`${arch.key} leans into the dip`);
+        world.destroy(o);
+        continue;
+      }
       if (Math.abs(share - (stands ? 0 : 1)) > 0.01) wrong.push(`${arch.key} goes ${share.toFixed(2)} of the way with the water`);
       // A dam is as high as its lake is deep: it stands on the bottom itself, without a foundation.
       if (ROOTED.has(arch.key)) {

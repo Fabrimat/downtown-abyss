@@ -90,8 +90,8 @@ export class Table {
   }
 
   /** Stands still until everything has been told. */
-  rest(): void {
-    for (let k = 0; k < 60; k++) {
+  rest(steps = 60): void {
+    for (let k = 0; k < steps; k++) {
       this.tick();
       for (const p of this.pages) {
         p.company.update(1 / 30);

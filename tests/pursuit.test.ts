@@ -48,11 +48,15 @@ test('the mixers follow the one they were sent for, and nobody else', () => {
   expect(poured).toBe(true);
   // One of them has had enough, and drives on like everybody else, for all.
   const c = a.game.traffic.cars.find((q) => q.active && q.hunter)!;
-  const n = after(table, a.id);
+  const { id } = [...a.company.streets!.all()].find(({ obj }) => obj === c.obj)!;
+  const { ids, game } = table.referee.street as unknown as { ids: Map<number, { o: Obj }>; game: Table['pages'][0]['game'] };
+  const there = game.traffic.cars.find((q) => q.active && q.obj === ids.get(id)!.o)!;
+  expect(there.hunter).toBe(true);
   a.game.crews.dismiss(c);
   table.play(0.5);
   expect(c.hunter).toBe(false);
-  expect(after(table, a.id)).toBe(n - 1);
+  expect(there.hunter).toBe(false);
+  expect(there.prey).toBeNull();
   // Nobody is left when the case is closed.
   a.game.attention = 0;
   table.play(1);
@@ -74,6 +78,12 @@ function besieged(): ReturnType<typeof wanted> {
   return all;
 }
 
+/** The friend stands somewhere else, where no truck comes close by itself. */
+function aside({ table, a, b }: ReturnType<typeof wanted>): void {
+  b.auto.update = () => void ([b.auto.ix, b.auto.iz] = [0, 0]);
+  place(table, b, a.game.hole.x + 90, a.game.hole.z);
+}
+
 /** As if the page of this player had let it fall into its hole. */
 function eat(t: Table, id: number, c: Car): void {
   const { street } = t.referee;
@@ -82,7 +92,9 @@ function eat(t: Table, id: number, c: Car): void {
 }
 
 test('a friend who eats the trucks of the site stops the big operation', () => {
-  const { table, a, b, play } = besieged();
+  const both = besieged();
+  aside(both);
+  const { table, a, b, play } = both;
   const all = (seconds: number): void => {
     for (let k = 0; k < seconds && trucks(table, a.id).length < 3; k++) play(1);
   };
@@ -423,6 +435,18 @@ test('the site waits for a page that is away', () => {
   expect(sites.has(seat)).toBe(false);
 });
 
+test('without the motor pool half as many mixers come during a common operation', () => {
+  const { table, a, b, hot } = pair(20);
+  for (const p of [a, b]) p.game.crews.few = true;
+  let most = 0;
+  for (let k = 0; k < 60; k++) {
+    hot(1);
+    if (table.referee.street.joint().close) most = Math.max(most, after(table, a.id));
+  }
+  expect(most).toBeGreaterThan(0);
+  expect(most).toBeLessThanOrEqual(2);
+});
+
 test('nobody is called to help between a common operation and the next', () => {
   const { table, a, b, hot } = pair(20);
   hot(40);
@@ -452,7 +476,9 @@ test('nobody is called to help between a common operation and the next', () => {
 });
 
 test('after a lost connection the site is the same one', () => {
-  const { table, a, b, play } = besieged();
+  const both = besieged();
+  aside(both);
+  const { table, a, b, play } = both;
   const site = (): Car[] => trucks(table, a.id);
   for (let k = 0; k < 40 && site().length < 3; k++) play(1);
   eat(table, b.id, site()[0]!);

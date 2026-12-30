@@ -3,6 +3,7 @@
  * People, vehicles and everything in the air are set again. The format is described in docs/saving.md.
  */
 import { CATEGORIES, type Category } from './archetypes';
+import { parseClosed, type Closed } from './department';
 import { formerMode, isMode, type ModeId } from './modes';
 import type { FerryLog } from './ferries';
 
@@ -64,6 +65,10 @@ export interface Frozen {
   /** Cards on the table. */
   choice: string[] | null;
   gifted: boolean;
+  /** Has the golden train been there? It comes once in a run. */
+  golden: boolean;
+  /** What is gone of the Department. */
+  department: Closed;
   pantry: number;
   spare: number;
   /** Chunks the hole has been in, and what was taken from the city. Both packed. */
@@ -73,6 +78,8 @@ export interface Frozen {
   ferries?: FerryLog;
   /** Chunks of the stadiums in which the match is over, packed as well. Older runs have none. */
   matches?: string;
+  /** The second at which somebody from far away comes, see ufo.ts. Below zero nobody does any more. Older runs do not know it. */
+  ufo?: number;
 }
 
 const toText = (bytes: Uint8Array): string => {
@@ -179,6 +186,12 @@ export function parseFrozen(v: unknown, world: number): Frozen | null {
   // Nor this one, from when every day was Christmas.
   const christmas = f['christmas'] ?? true;
   if (typeof christmas !== 'boolean') return null;
+  // Nor this one, from before there was such a train.
+  const golden = f['golden'] ?? false;
+  if (typeof golden !== 'boolean') return null;
+  // Nor this one, from when the Department could not be closed.
+  const department = parseClosed(f['department']);
+  if (!department) return null;
   const { dice, waits, counts, owned, choice, trail, taken, matches, biggest } = f;
   if (!Array.isArray(dice) || dice.length !== 2 || !dice.every(finite)) return null;
   if (!Array.isArray(waits) || waits.length !== 4 || !waits.every((w) => finite(w) && w >= 0 && w <= 600)) return null;
@@ -188,6 +201,7 @@ export function parseFrozen(v: unknown, world: number): Frozen | null {
   if (matches !== undefined && typeof matches !== 'string') return null;
   if (typeof trail !== 'string' || typeof taken !== 'string' || typeof biggest !== 'string') return null;
   if (f['ferries'] !== undefined && !sunk(f['ferries'])) return null;
+  if (f['ufo'] !== undefined && !(finite(f['ufo']) && Math.abs(f['ufo']) <= 1e6)) return null;
   try {
     unpackPairs(trail);
     if (matches !== undefined) unpackPairs(matches as string);
@@ -195,5 +209,5 @@ export function parseFrozen(v: unknown, world: number): Frozen | null {
   } catch {
     return null;
   }
-  return { ...(f as unknown as Frozen), mode, hits, known, filled, christmas, mass: Math.min(f['mass'] as number, HEAVIEST) };
+  return { ...(f as unknown as Frozen), mode, hits, known, filled, christmas, golden, department, mass: Math.min(f['mass'] as number, HEAVIEST) };
 }

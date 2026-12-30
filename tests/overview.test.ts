@@ -23,6 +23,8 @@ const FILL: Record<Area, string> = {
   food: '#ff2f6d',
   camping: '#1fd07a',
   power: '#e8b800',
+  wind: '#00c8a0',
+  solar: '#1f4fff',
   landfill: '#8a6a3c',
   site: '#ff8a1f',
   hospital: '#ff4f4f',
@@ -40,6 +42,8 @@ const FILL: Record<Area, string> = {
   funfair: '#ff00c8',
   launch: '#101010',
   mall: '#ff7a00',
+  bureau: '#1a2cff',
+  branch: '#8a96ff',
   stadium: '#101010',
 };
 

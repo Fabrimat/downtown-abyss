@@ -82,13 +82,13 @@ test('a city has one place to start, in every season and every mode', { timeout:
 });
 
 test('a rare place is noticed as well where the start has cut the city before', { timeout: 600_000 }, () => {
-  const seen = { dam: 0, fair: 0, pad: 0, mall: 0, arena: 0 };
+  const seen = { dam: 0, fair: 0, pad: 0, mall: 0, office: 0, arena: 0 };
   for (const seed of [1, 2, 3, 5]) {
     const plan = new Plan(seed);
     for (let i = -3; i <= 3; i++) {
       for (let j = -3; j <= 3; j++) {
         for (const b of plan.face(i, j).net.blocks) {
-          for (const what of ['dam', 'fair', 'pad', 'mall', 'arena'] as const) {
+          for (const what of ['dam', 'fair', 'pad', 'mall', 'office', 'arena'] as const) {
             const q = b[what];
             if (!q) continue;
             const { world } = new Game({ seed, plan, x: q.x, z: q.z });
@@ -96,9 +96,10 @@ test('a rare place is noticed as well where the start has cut the city before', 
             expect(cut.length).toBeGreaterThan(0);
             world.keep(cut);
             world.stream(q.x, q.z, 40, Infinity);
-            expect(world[what]?.id, `${what} of city ${seed}`).toBe(q.id);
+            const found = what === 'office' ? world.offices.get(q.id) : world[what];
+            expect(found?.id, `${what} of city ${seed}`).toBe(q.id);
             seen[what]++;
-            if (what === 'dam') continue;
+            if (what === 'dam' || what === 'office') continue;
             // As if another one had come into the picture since. All streets are there, so none of them is made again.
             world[what] = { ...(q as Site), id: -7, x: q.x + 900 };
             world.stream(q.x, q.z, 35, Infinity);

@@ -97,6 +97,11 @@ export const FULL_ATTENTION = 4.9;
 /** Seconds without a helicopter after a run has been taken up again. */
 const WELCOME = 8;
 
+/** Without the heliport, and without the foundry: seconds until another helicopter, seconds of budget, and bites. */
+export const LATE_REPLACEMENT = 110;
+export const SCARCE_BUDGET = 40;
+export const SCARCE_NEED = 2;
+
 /** Size of the helicopter as drawn: it grows with the hole, so that it stays a worthy opponent. */
 export const craftScale = (r: number, big: boolean): number => (0.45 + r * 0.11) * (big ? 1.2 : 1);
 /** Half its length, rotors and swinging load included. */
@@ -130,6 +135,14 @@ export class Airlift {
   private readonly from = { x: 0, y: 0, z: 0 };
   /** Something the pilot takes for the hole. */
   bait: Target | null = null;
+  /** One of the large events is on. The big operation begins after it, whatever the attention does until then. */
+  wait = false;
+  /** The heliport is gone: they come later, and another one takes longer. */
+  late = false;
+  /** The foundry is gone: what is left are a few corks that do not take much, and a small budget. */
+  scarce = false;
+  /** There is no Department any more. What hangs on the cable is still pulled, but nothing new begins. */
+  dissolved = false;
   /** The lid was last aimed at that, and not at the hole. It stays so until the next aim. */
   fooled = false;
   /** The helicopter is on its way home, or comes down, and does not look for the hole any more. */
@@ -183,7 +196,7 @@ export class Airlift {
     if (siege.phase === 'none') this.pending = true;
     else {
       siege.need += REINFORCED;
-      if (siege.phase === 'on') siege.t = BUDGET;
+      if (siege.phase === 'on') siege.t = this.scarce ? SCARCE_BUDGET : BUDGET;
     }
   }
 
@@ -207,6 +220,15 @@ export class Airlift {
     }
   }
 
+  /** The foundry is gone, perhaps in the middle of an operation. What has been bitten off counts, and one more bite is always needed. */
+  ration(): void {
+    this.scarce = true;
+    const { siege } = this;
+    if (siege.phase === 'none') return;
+    siege.need = Math.max(siege.bites + (siege.bites < siege.need ? 1 : 0), Math.min(siege.need, SCARCE_NEED));
+    if (siege.phase === 'on') siege.t = Math.min(siege.t, SCARCE_BUDGET);
+  }
+
   /** The lid went down while it was still on the cable. */
   eaten(o: Obj): void {
     if (o !== this.obj || this.lid.phase !== 'rest') return;
@@ -221,7 +243,7 @@ export class Airlift {
     this.campaign(dt, attention);
     const { heli, lid, siege } = this;
     // Once in the air it stays a little longer than it took to call it.
-    const small = siege.phase === 'none' && this.truce <= 0 && attention >= (heli.active ? 2.6 : 3);
+    const small = siege.phase === 'none' && this.truce <= 0 && attention >= (heli.active ? 2.6 : 3) + (this.late ? 1 : 0);
     const wanted = siege.phase === 'on' || small;
     if (!heli.active) {
       this.grounded = Math.max(0, this.grounded - dt);
@@ -244,18 +266,24 @@ export class Airlift {
 
   private campaign(dt: number, attention: number): void {
     const { siege, lid } = this;
+    if (this.dissolved) {
+      this.pending = false;
+      // Not while something is in the air: that comes down first.
+      if (siege.phase === 'warn' || lid.phase === 'idle') siege.phase = 'none';
+      return;
+    }
     if (siege.phase === 'none') {
       if (this.truce > 0) {
         this.called = false;
         return;
       }
       this.pending ||= attention >= FULL_ATTENTION;
-      if (!this.pending || lid.phase !== 'idle') return;
+      if (!this.pending || this.wait || lid.phase !== 'idle') return;
       this.pending = false;
       siege.phase = 'warn';
       siege.t = WARNING;
       siege.bites = 0;
-      siege.need = Math.min(5, 3 + siege.wave);
+      siege.need = Math.min(this.scarce ? SCARCE_NEED : 5, 3 + siege.wave);
       siege.limit = this.plugging ? LIMITS[Math.min(siege.wave, LIMITS.length - 1)]! : 0;
       siege.hits = Math.min(this.carried, Math.max(0, siege.limit - 1));
       this.carried = 0;
@@ -266,7 +294,7 @@ export class Airlift {
       siege.t -= dt;
       if (siege.t > 0) return;
       siege.phase = 'on';
-      siege.t = BUDGET;
+      siege.t = this.scarce ? SCARCE_BUDGET : BUDGET;
       this.grounded = 0;
       this.hooks.siege('start');
     } else {
@@ -459,8 +487,8 @@ export class Airlift {
         this.hooks.lidLanded(lid, 'caught');
         return this.bite(2);
       }
-      // Whoever has outlasted the budget is safe, even from the one that is still on its way.
-      if (hit && siege.limit > 0 && siege.t > 0) siege.hits++;
+      // Whoever has outlasted the budget, or the Department, is safe, even from the one that is still on its way.
+      if (hit && siege.limit > 0 && siege.t > 0 && !this.dissolved) siege.hits++;
       this.hooks.lidLanded(lid, hit ? 'hit' : 'miss');
       if (hit) {
         if (siege.limit === 0 || siege.hits < siege.limit) return this.rewind(2.6, false);
@@ -579,7 +607,7 @@ export class Airlift {
     heli.active = false;
     lid.phase = 'idle';
     this.strain = 0;
-    this.grounded = REPLACEMENT;
+    this.grounded = this.late ? LATE_REPLACEMENT : REPLACEMENT;
     this.hooks.downed(big);
     if (!big) return;
     siege.phase = 'none';

@@ -103,12 +103,15 @@ What a page says about its file is taken with care: a new operation at most ever
 
 The common file is kept by the session (`Chase.joint`): it alone knows that both are highly wanted, and how far they are from each other. It tells all pages who is in it. Those pages begin the operation at once, each with a helicopter of its own.
 
-The police and the harbour tender do not come in a shared city.
+The Department can be closed together: what one eats of its offices and of the headquarters is gone for both. A page notices that when it has that part of the city loaded, so a friend who is far away is hunted until they come by. What was gone before a page has seen it brings no last stand there. The points go to whoever was there. Nobody is asked whether the run is complete: it goes on until both holes have closed.
+
+The police, the harbour tender, the balloon and the inspection that closes streets do not come in a shared city.
 
 ## What is missing on purpose
 
-- Fires, ambulances and the police do not come. Dams, amusement parks, rockets, matches and the shopping centre are still a matter of each page: what falls over there is gone for all, but each page sees it happen by itself.
-- Long things do not break up. They go down whole, or not at all.
+- Fires, ambulances and the police do not come. Nor do meteorites, thunderstorms, the golden train, the visitors from above and the streets that are closed on quiet days. Dams, amusement parks, rockets, matches and the shopping centre are still a matter of each page: what falls over there is gone for all, but each page sees it happen by itself.
+- The prisoners who run and the lamps that go out are only there on the page of whoever ate the prison or the power station. Nobody dances in the street, and there are no gravy trains.
+- Long things and large ships do not break up. They go down whole, or not at all.
 - There are no real cities: a shared one is always made up from its seed. For a real one the first page would have to name it, and the session would have to pass the name on and build its streets from the same map, which it does not have today. The page of the friend would have to load that map before it goes in, and both sides would have to refuse a map of another version.
 - Things that were knocked over by a page lie around only there.
 - Railway signals stay red, and the bright doors of trains are not shown. Animals do not beat their wings.

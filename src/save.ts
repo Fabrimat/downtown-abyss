@@ -29,8 +29,12 @@ export const FILED = 40;
  * 41: every yard that vehicles stand in has a way in from the road. 43: goods trains, with a yard of
  * their own at a terminal. The car parks came out after all of these.
  * 19: a stadium. 26: other sports in it. 56: all of these in one city, and the real cities.
+ * 57: three kinds of power stations, full prisons, and one castle in a walled village. Brown signs on
+ * the roads that lead to rare places. The Department has three branch offices and its headquarters in
+ * every city. 58: ways into the harbour from the road, with gates and barriers, places for lorries on
+ * the piers, in the terminals and in the yards, and a container ship that is one thing, not five.
  */
-export const WORLD = 56;
+export const WORLD = 58;
 
 export const TEXT_SIZES = [1, 1.25, 1.5, 2] as const;
 export type TextSize = (typeof TEXT_SIZES)[number];
@@ -102,6 +106,8 @@ export interface RunRecord {
   city: string;
   /** The world the city stood in, see WORLD. */
   world: number;
+  /** The Department was closed, and that was all. */
+  completed?: true;
 }
 
 export interface Totals {
@@ -205,7 +211,7 @@ function parseRecords(v: unknown): RunRecord[] {
   if (!Array.isArray(v)) return [];
   return v
     .map(obj)
-    .map((r) => ({ score: Math.round(num(r['score'], 0)), time: num(r['time'], 0), radius: num(r['radius'], 0), city: text(r['city'], 24), world: num(r['world'], 1) }))
+    .map((r) => ({ score: Math.round(num(r['score'], 0)), time: num(r['time'], 0), radius: num(r['radius'], 0), city: text(r['city'], 24), world: num(r['world'], 1), ...(r['completed'] === true && { completed: true as const }) }))
     .filter((r) => r.score > 0)
     .sort((a, b) => b.score - a.score)
     .slice(0, MAX_RECORDS);
@@ -412,7 +418,7 @@ export function recordRun(save: Save, run: RunSummary): { rank: number; unlocked
   if (RULES[run.mode].hunger) widen(save.totals, run);
   let rank = 0;
   if (run.score > 0) {
-    const entry: RunRecord = { score: run.score, time: run.time, radius: run.radius, city: run.city, world: run.world };
+    const entry: RunRecord = { score: run.score, time: run.time, radius: run.radius, city: run.city, world: run.world, ...(run.completed && { completed: true }) };
     const list = own.records;
     list.push(entry);
     list.sort((a, b) => b.score - a.score);

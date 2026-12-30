@@ -15,7 +15,9 @@ import { clamp, damp } from '../core/math';
 import type { Rng } from '../core/rng';
 import { emptiest, forAll, nearest } from './around';
 import { ARCH, BIRDS, FLAT, type ArchKey } from './archetypes';
+import { shoals } from './founder';
 import { OFFING, wetAt, type Wet } from './plan/afloat';
+import { rounds } from './plan/rounds';
 import { CH, WATER } from './terrain';
 import { State, type Chunk, type Obj, type World } from './world';
 
@@ -186,7 +188,7 @@ export class Boats {
     let alive = 0;
     if (this.target > 0 || this.active > 0) {
       this.loose.length = 0;
-      for (const o of this.world.strays) if (o.need > 0.5 && o.y > -2 && !FLAT.has(o.arch.key) && this.world.land.ground(o.x, o.z) < this.world.land.tide(o.x, o.z)) this.loose.push(o);
+      for (const o of this.world.strays) if (o.need > 0.5 && shoals(o) && !FLAT.has(o.arch.key) && this.world.land.ground(o.x, o.z) < this.world.land.tide(o.x, o.z)) this.loose.push(o);
     }
     for (const b of this.list) {
       if (!b.active) continue;
@@ -287,6 +289,13 @@ export class Boats {
         if (c) this.moored(c, x, z, r, reach);
       }
     }
+    for (const o of this.world.liners) {
+      const [sin, cos] = [2 * o.qw * o.qy, 1 - 2 * o.qy * o.qy];
+      rounds(o.arch.w * o.sx, o.arch.d * o.sz, (by, far) => {
+        const [px, pz] = [o.x + sin * by, o.z + cos * by];
+        if (Math.hypot(px - x, pz - z) < reach + far + r) this.add(px, pz, far + r + 0.4);
+      });
+    }
     const out = b !== null && !Number.isNaN(b.leave);
     for (const o of this.wide) if (!(out && o.soft) && Math.hypot(o.x - x, o.z - z) < reach + o.r + r) this.add(o.x, o.z, o.r + r + APART);
     for (const o of this.loose) if (Math.hypot(o.x - x, o.z - z) < reach + o.reach + r) this.add(o.x, o.z, o.reach + r + 0.4);
@@ -296,7 +305,7 @@ export class Boats {
     for (const k of c.data.floats) {
       const o = c.objs[k];
       // Birds fly up in time, and lilies do not mind.
-      if (!o || o.state !== State.Still || BIRDS.has(o.arch.key) || FLAT.has(o.arch.key)) continue;
+      if (!o || o.state !== State.Still || BIRDS.has(o.arch.key) || FLAT.has(o.arch.key) || o.arch === ARCH.containership) continue;
       if (Math.abs(o.x - x) < reach + o.reach + r && Math.abs(o.z - z) < reach + o.reach + r) this.add(o.x, o.z, o.reach + r + 0.4);
     }
   }

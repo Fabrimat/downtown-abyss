@@ -320,7 +320,7 @@ export class Cycles {
     const { rng, world } = this;
     const a = rng.range(0, 6.283);
     const d = env.range * rng.range(from, 1.02);
-    const roads = world.cutter.lines(env.x + Math.cos(a) * d, env.z + Math.sin(a) * d).filter((l) => ROADS[l.kind]);
+    const roads = world.cutter.lines(env.x + Math.cos(a) * d, env.z + Math.sin(a) * d).filter((l) => ROADS[l.kind] && !this.traffic.closed(l));
     if (roads.length === 0) return 0;
     // Most of them are where there is a path for them.
     const own = roads.filter((l) => laneFor(l, 'cycle'));
@@ -408,6 +408,7 @@ export class Cycles {
         const end = a.start ? a.line.b : a.line.a;
         if (turning(end)) v -= 3;
         if (a.line === not) v -= 5;
+        if (this.traffic.closed(a.line)) v -= 40;
         if (Cycles.holed(c, j, a, env)) v -= 4;
         if (v > score) {
           score = v;

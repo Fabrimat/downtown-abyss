@@ -1,6 +1,7 @@
 /** Finds, builds and remembers the pieces of the plan. */
 import { faults } from './check';
 import { ATTEMPTS, FaceBuilder, type Area, type Border, type Face } from './face';
+import { sightOf } from './finds';
 import { Land } from './land';
 import { Macro } from './macro';
 import type { Block, Line, LineKind, Node } from './net';
@@ -264,6 +265,19 @@ export class Plan {
     const f = this.faces.get(Math.floor(b.id / 16384));
     return f?.area.get(b.id) ?? 'fields';
   };
+
+  /** The rare places in the regions on both sides of a line. */
+  sights(l: Line): { x: number; z: number }[] {
+    const out: { x: number; z: number }[] = [];
+    const keys = new Set([l.right, l.left].flatMap((b) => (b ? [Math.floor(b.id / 16384)] : [])));
+    for (const k of keys) {
+      for (const b of this.faces.get(k)?.net.blocks ?? []) {
+        const q = sightOf(b);
+        if (q) out.push(q);
+      }
+    }
+    return out;
+  }
 
   get size(): number {
     return this.faces.size;

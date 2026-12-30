@@ -26,7 +26,7 @@ export function stepNote({ id, at }: Step, by: Hand, keys: Keys = USUAL_KEYS): G
   const text = id === 'gulp' || id === 'map' || id === 'move' ? t(SAID[id][by], { key: keyName(keys.map) }) : t(`lesson.${id}`);
   const note = t(`lesson.${id}_note`);
   const key = by === 'keys' ? keyOf(id, keys) : null;
-  if (key !== null) return { at, text, note, how: { key } };
-  if (id === 'move' && by !== 'pad') return { at, text, note, how: by === 'touch' ? 'drag' : 'mouse' };
-  return { at, text, note, how: id === 'gulp' || id === 'map' || id === 'stamp' || id === 'cards' ? 'tap' : 'look' };
+  if (key !== null) return { at, text, note, how: { key }, scene: id };
+  if (id === 'move' && by !== 'pad') return { at, text, note, scene: id, how: by === 'touch' ? 'drag' : 'mouse' };
+  return { at, text, note, scene: id, how: id === 'gulp' || id === 'map' || id === 'stamp' || id === 'cards' ? 'tap' : 'look' };
 }

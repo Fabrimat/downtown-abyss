@@ -119,7 +119,9 @@ export class Chase {
   /** How many mixers this one gets. */
   private mixing(eye: Eye): number {
     const n = eye.wanted ?? 0;
-    return n > 0 && this.joint.has(eye) ? (this.close ? TOGETHER : DIVIDED) : n;
+    if (n === 0 || !this.joint.has(eye)) return n;
+    // Whoever is highly wanted gets less than three only when the motor pool is gone.
+    return (this.close ? TOGETHER : DIVIDED) / (n < 3 ? 2 : 1);
   }
 
   private mixers(dt: number, all: readonly TrafficEnv[]): void {
