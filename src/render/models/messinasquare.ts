@@ -53,7 +53,7 @@ export const MESSINASQUARE = {
   },
   // It holds up the street above: round posts with two rails on it. No gap to the next piece.
   squarewall(g: Geo) {
-    g.box(0, 0, 0, 6, 1.6, 0.5, WALL).box(0, 1.6, 0, 6, 0.2, 0.68, COPING).box(0, 0, 0, 6, 0.25, 0.6, POST);
+    g.box(0, 0, 0, 6, 1.6, 0.5, WALL).box(0, 1.6, 0, 6, 0.2, 0.68, COPING).box(0, 0, 0, 5.92, 0.25, 0.6, POST);
     // Where the rain runs down.
     g.box(-1.9, 0.7, 0, 0.5, 0.9, 0.55, 0xb0a798).box(1.2, 0.95, 0, 0.8, 0.65, 0.55, 0xd2cabb);
     for (const x of [-2, 0, 2]) g.cyl(x, 1.8, 0, 0.22, 0.22, 0.7, 8, POST).cyl(x, 2.5, 0, 0.22, 0.1, 0.18, 8, POST);
@@ -61,13 +61,13 @@ export const MESSINASQUARE = {
   },
   // Half round, against the wall: rough stones, a thick edge, one jet, and reeds at both ends.
   wallfountain(g: Geo) {
-    half(g, 0, -2.4, 4.2, 0.18, [COPING]);
-    half(g, 0.18, -2.4, 3.3, 0.36, [0xc9b18e, 0xb99f7c, 0xd4bf9d]);
-    half(g, 0.54, -2.4, 3.36, 0.32, [0xb99f7c, 0xd4bf9d, 0xc9b18e, 0xc0a886]);
-    half(g, 0.86, -2.4, 3.5, 0.14, [COPING]);
-    half(g, 1, -2.4, 3.1, 0.03, [WATER]);
-    g.ball(0, 1.05, -1.2, 0.5, 0.3, 0.42, 0xb99f7c).cyl(0, 1.2, -1.2, 0.1, 0.24, 0.6, 6, 0xdff5f5);
-    for (const [x, z, s] of [[-3.55, -1.9, 1], [-3.3, -1.3, 0.75], [3.5, -1.8, 0.9], [3.2, -1.2, 0.65], [3.75, -2.1, 0.6]] as const) {
+    half(g, 0, -2.1, 4.2, 0.18, [COPING]);
+    half(g, 0.18, -2.1, 3.3, 0.36, [0xc9b18e, 0xb99f7c, 0xd4bf9d]);
+    half(g, 0.54, -2.1, 3.36, 0.32, [0xb99f7c, 0xd4bf9d, 0xc9b18e, 0xc0a886]);
+    half(g, 0.86, -2.1, 3.5, 0.14, [COPING]);
+    half(g, 1, -2.1, 3.1, 0.03, [WATER]);
+    g.ball(0, 1.05, -0.9, 0.5, 0.3, 0.42, 0xb99f7c).cyl(0, 1.2, -0.9, 0.1, 0.24, 0.6, 6, 0xdff5f5);
+    for (const [x, z, s] of [[-3.55, -1.6, 1], [-3.3, -1, 0.75], [3.5, -1.5, 0.9], [3.2, -0.9, 0.65], [3.75, -1.75, 0.6]] as const) {
       for (let k = 0; k < 4; k++) g.limb(x, 0.1, z, x + Math.cos(k * 1.6 + x) * 0.35 * s, 1.8 * s, z + Math.sin(k * 1.6 + x) * 0.25 * s, 0.1, k % 2 ? REED : FRESH, 0.03);
     }
   },
@@ -105,13 +105,13 @@ export const MESSINASQUARE = {
   // Low, several trunks from one root, each with a tuft of fans.
   fanpalm(g: Geo) {
     for (const [x, z, h, lean] of [[0, 0, 1.5, 0], [0.55, 0.3, 0.9, 0.2], [-0.5, 0.35, 0.6, -0.2], [-0.1, -0.6, 1, 0]] as const) {
-      g.limb(x * 0.4, 0, z * 0.4, x + lean + 0.02, h, z, 0.17, BARK, 0.15);
-      for (let k = 0; k < 6; k++) {
-        const a = (k / 6) * Math.PI * 2 + h * 3;
-        const up = k % 2 ? 0.95 : 0.35;
+      g.limb(x * 0.4, 0.12, z * 0.4, x + lean + 0.02, h, z, 0.17, BARK, 0.15);
+      for (let k = 0; k < 9; k++) {
+        const a = (k / 9) * Math.PI * 2 + h * 3;
+        const up = [0.9, 0.55, 0.2][k % 3]!;
         const p = (out: number, y: number, side: number): number[] => [x + lean + Math.cos(a) * out - Math.sin(a) * side, h + y, z + Math.sin(a) * out + Math.cos(a) * side];
         const hex = [LEAF, FRESH, DEEP][(k + Math.round(h * 10)) % 3]!;
-        g.sheet(p(0, 0, 0), p(0.5, up, 0.34), p(0.72, up * 0.9, 0), hex).sheet(p(0, 0, 0), p(0.72, up * 0.9, 0), p(0.5, up, -0.34), hex);
+        g.sheet(p(0, 0, 0), p(0.5, up, 0.4), p(0.82, up * 0.9, 0), hex).sheet(p(0, 0, 0), p(0.82, up * 0.9, 0), p(0.5, up, -0.4), hex);
       }
     }
   },

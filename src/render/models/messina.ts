@@ -139,6 +139,7 @@ function bronze(g: Geo, x: number, y: number, z: number, h: number, turn: number
     const [u, w] = pose.feet[k];
     const [hip, knee]: Joint[] = [[e * 0.055, 0.5, 0], [(e * 0.055 + u) / 2, 0.27, w / 2 + 0.05]];
     bone(hip!, knee!, 0.066, 0.05);
+    lump(knee!, 0.042, 0.045, 0.045);
     bone(knee!, [u, 0.04, w], 0.052, 0.034);
     lump([u, 0.03, w + 0.03], 0.04, 0.032, 0.065);
     const [elbow, hand] = pose.arms[k];
@@ -592,8 +593,8 @@ export const MESSINA: Record<Key, (g: Geo) => void> = {
       g.tri3([x0!, y, z0!], [x1!, y, z1!], [x1!, y + h, z1!], hex, glow).tri3([x0!, y, z0!], [x1!, y + h, z1!], [x0!, y + h, z0!], hex, glow);
     };
     g.box(0, 0, -4.45, 10.1, 16.4, 7.9, WHITE, T);
-    for (let k = 0; k < 7; k++) g.quad(at(k, -0.4, 16.45), at(k + 1, -0.4, 16.45), [at(k + 1, 0, 0)[0]!, 16.45, -0.6], [at(k, 0, 0)[0]!, 16.45, -0.6], 0xb9b0a0);
-    g.box(0, 16.4, -4.4, 10.2, 0.05, 7.6, 0xb9b0a0);
+    for (let k = 0; k < 7; k++) g.quad(at(k, -0.4, 16.5), at(k + 1, -0.4, 16.5), [at(k + 1, 0, 0)[0]!, 16.5, -0.6], [at(k, 0, 0)[0]!, 16.5, -0.6], 0xb9b0a0);
+    g.box(0, 16.4, -4.4, 10.2, 0.1, 7.6, 0xb9b0a0);
     for (let k = 0; k < 7; k++) g.quad(at(k, 0, 1.9), at(k + 1, 0, 1.9), at(k + 1, 0, 16), at(k, 0, 16), WHITE, T);
     for (let k = 0; k < 7; k++) g.quad([at(k, 0, 0)[0]!, 0, -0.6], [at(k + 1, 0, 0)[0]!, 0, -0.6], at(k + 1, 0, 0), at(k, 0, 0), PLINTH);
     band(0, 1.9, 0.1, 0, PLINTH);
