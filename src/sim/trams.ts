@@ -109,7 +109,7 @@ export const TRAM_MAKES = {
   modern: { cars: ['tramcab', 'tramcar', 'tramcab'], pitch: 6.6, cruise: 11, pull: 1.5, calls: true, tints: [0xe4574c, 0x2f8f9d, 0xf0b23a] },
   old: { cars: ['oldtram'], pitch: 0, cruise: 8, pull: 1.1, calls: true, tints: [0x3f6b4f, 0xb0553f, 0xe0b04a] },
   /** The only one in a real city, where it runs on the line of the map. */
-  straits: { cars: ['tramcab', 'tramcar', 'tramcab'], pitch: 6.6, cruise: 11, pull: 1.5, calls: true, tints: [0xc4362e] },
+  straits: { cars: ['straittramcab', 'straittramlink', 'straittrammid', 'straittramlink', 'straittramcab'], pitch: 3.9, cruise: 11, pull: 1.5, calls: true, tints: [0xc4362e] },
   works: { cars: ['worktram'], pitch: 0, cruise: 6, pull: 1, calls: false, tints: [0xf0b23a] },
 } as const satisfies Record<string, Make>;
 export type TramKey = keyof typeof TRAM_MAKES;
@@ -117,7 +117,7 @@ export type TramKey = keyof typeof TRAM_MAKES;
 const MIX: readonly (readonly [TramKey, number])[] = [['modern', 0.66], ['old', 0.26], ['works', 0.08]];
 
 /** Doors on the right, in metres in front of the middle of the vehicle. */
-const DOORS: Partial<Record<ArchKey, readonly number[]>> = { tramcab: [0.6], tramcar: [1.6, -1.6], oldtram: [3.95, -3.95] };
+const DOORS: Partial<Record<ArchKey, readonly number[]>> = { tramcab: [0.6], tramcar: [1.6, -1.6], straittramcab: [0.4], straittrammid: [1.4, -1.4], oldtram: [3.95, -3.95] };
 
 /** Along a street, or through the junction at the end of it. */
 interface Piece {
@@ -556,7 +556,7 @@ export class Trams {
     if (p.cuts.length > 0) return null;
     const t = this.launch(line, dir, s, key);
     // On its way already, but it can still stop in front of the junction.
-    if (t && unseen) t.v = Math.min(make.cruise * 0.6, this.brake(hi + 2 - s));
+    if (t && unseen) t.v = Math.min(make.cruise * 0.6, p.top, this.brake(hi + 2 - s));
     return t;
   }
 

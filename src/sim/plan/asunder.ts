@@ -40,7 +40,7 @@ const MOVES: Readonly<Partial<Record<ArchKey, number>>> = {
 };
 export const movable = (it: Item): boolean => it.arch.key in MOVES;
 /** Soft or flat: nobody minds what grows into them. */
-const SOFT: ReadonlySet<ArchKey> = new Set<ArchKey>(['bloom', 'flowers', 'wheat', 'corn', 'cabbage', 'sunflower', 'vine', 'pumpkin', 'bush', 'lilies', 'shoal', 'campfire', 'tramdeck']);
+const SOFT: ReadonlySet<ArchKey> = new Set<ArchKey>(['bloom', 'flowers', 'wheat', 'corn', 'cabbage', 'sunflower', 'vine', 'pumpkin', 'bush', 'lilies', 'shoal', 'campfire', 'tramdeck', 'straittramdeck']);
 const STONES: ReadonlySet<ArchKey> = new Set<ArchKey>(['crag', 'rock']);
 /** Sixteen directions, without asking the browser for a sine. */
 const RING = [1, 0, 0.92388, 0.38268, 0.70711, 0.70711, 0.38268, 0.92388, 0, 1, -0.38268, 0.92388, -0.70711, 0.70711, -0.92388, 0.38268, -1, 0, -0.92388, -0.38268, -0.70711, -0.70711, -0.38268, -0.92388, 0, -1, 0.38268, -0.92388, 0.70711, -0.70711, 0.92388, -0.38268] as const;
