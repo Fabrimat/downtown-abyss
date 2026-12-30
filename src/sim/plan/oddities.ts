@@ -134,7 +134,8 @@ function wishOf(kind: OddKey, homes: readonly (readonly [number, number])[]): Wi
   return {
     ...SIZES[kind],
     ground: GROUND[kind],
-    road: kind === 'domino' ? 2.4 : 3,
+    // From a provincial road nobody gets round the corner to the places there.
+    road: kind === 'domino' ? 2.4 : 3.5,
     dense: DENSE[kind],
     score: (q, b, d, at) => {
       // Rather so that one looks at it from the road, and in the middle of its side.

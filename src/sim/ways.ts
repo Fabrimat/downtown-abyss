@@ -20,7 +20,7 @@ const LOOK = 0.4;
 /** Pieces of a way that are looked at before somebody gives up. */
 const MOST = 300;
 /** Places that are looked at in one step of the game. A search that needs more goes on in the next one. */
-const AT_ONCE = 480;
+const AT_ONCE = 460;
 /** Metres to the side of the middle of the lane where somebody may drive on the way to a place. */
 const BESIDE = [0, 0.8, -0.8, 1.6, -1.6, 2.2, -2.2] as const;
 /** Curves as tight as the wheels allow, and wider ones. */
