@@ -1,0 +1,197 @@
+/**
+ * Lays the line of a tram into the streets of a real city. Runs after `convert.ts`, on the files that it has written.
+ *
+ *   node tools/cities/transit.ts <recipe.json> <tram.json> <city.json>
+ *
+ * `tram.json` is an answer of the Overpass API with `out body geom`: the relations of the line, one for each direction, with
+ * their stops, and the ways with its tracks. The tracks do not become lines of their own. They run in the middle of the
+ * streets that lie closest to them, all the way from one end of the map to the other. Nothing depends on chance.
+ */
+import { readFileSync, writeFileSync } from 'node:fs';
+import { away, dist, type XZ } from './graph.ts';
+import { frame, type Thing } from './place.ts';
+
+/** Metres between the tracks and a street that they may run in, and how much a metre beside it counts. */
+const NEAR = 30;
+const ASIDE = 8;
+/** Metres of straight street that a stop needs on each side of its middle, the junction included. */
+const ROOM = 22;
+/** Half of the width from which on a street has room for a strip of the tram, see `HALF.strip` in profile.ts. */
+const STRIP = 7;
+
+type Way = 'own' | 'shared' | 'foot';
+interface Sheet {
+  nodes: number[];
+  lines: [kind: string, a: number, b: number, half: number, ...between: number[]][];
+  numbers?: { nodes: number[]; lines: number[] };
+  foot?: number[];
+  rails?: [line: number, way: Way][];
+  halts?: [line: number, side: number, s: number, name: string][];
+  sheets?: { list: unknown[] };
+}
+interface Street {
+  n: number;
+  a: number;
+  b: number;
+  pts: XZ[];
+  length: number;
+  way: Way;
+}
+interface Relation extends Thing {
+  members: { type: string; ref: number; role: string; geometry?: { lat: number; lon: number }[] }[];
+}
+
+const [recipeFile, tramFile, cityFile] = process.argv.slice(2);
+if (!recipeFile || !tramFile || !cityFile) throw new Error('usage: transit.ts <recipe.json> <tram.json> <city.json>');
+const read = <T>(file: string): T => JSON.parse(readFileSync(file, 'utf8')) as T;
+const { local, line } = frame(read<{ origin: [number, number] }>(recipeFile).origin);
+const things = read<{ elements: Thing[] }>(tramFile).elements;
+
+const files = [cityFile];
+const sheets = [read<Sheet>(cityFile)];
+sheets[0]!.sheets?.list.forEach((_, k) => {
+  files.push(cityFile.replace(/\.json$/, `_${k}.json`));
+  sheets.push(read<Sheet>(files[files.length - 1]!));
+});
+
+/** All streets of the city, by their number. */
+const streets = new Map<number, Street>();
+for (const s of sheets) {
+  const at = (k: number): XZ => [s.nodes[k * 2]!, s.nodes[k * 2 + 1]!];
+  s.lines.forEach(([kind, a, b, half, ...between], k) => {
+    const n = s.numbers?.lines[k] ?? k;
+    if (kind !== 'street' || streets.has(n)) return;
+    const pts = [at(a)];
+    for (let q = 0; q < between.length; q += 2) pts.push([between[q]!, between[q + 1]!]);
+    pts.push(at(b));
+    const length = pts.reduce((sum, p, q) => (q > 0 ? sum + dist(pts[q - 1]!, p) : 0), 0);
+    streets.set(n, { n, a: s.numbers?.nodes[a] ?? a, b: s.numbers?.nodes[b] ?? b, pts, length, way: s.foot?.includes(k) ? 'foot' : half >= STRIP ? 'own' : 'shared' });
+  });
+}
+
+const routes = things.filter((t): t is Relation => t.type === 'relation' && t.tags?.['route'] === 'tram');
+if (routes.length !== 2) throw new Error(`there should be one relation for each direction, and there are ${routes.length}`);
+const nodes = new Map(things.filter((t) => t.type === 'node').map((t) => [t.id, t]));
+const stopsOf = (r: Relation): Thing[] => r.members.flatMap(({ type, ref, role }) => (type === 'node' && role.startsWith('stop') ? nodes.get(ref) ?? [] : []));
+/** The tracks of each direction, in the order in which its trams pass the stops. */
+const tracks = routes.map((r) => {
+  const way = r.members.filter((m) => m.type === 'way' && m.role === '').map((m) => line(m.geometry)).reduce((a, b) => (a.length > b.length ? a : b));
+  const stops = stopsOf(r);
+  const [from, to] = [stops[0]!, stops[stops.length - 1]!].map((n) => along(way, local(n.lat!, n.lon!)));
+  return from! < to! ? way : [...way].reverse();
+});
+
+/** Metres between a street and the closer one of the tracks, on average. */
+function beside({ pts }: Street): number {
+  let [sum, n] = [0, 0];
+  for (let k = 1; k < pts.length; k++) {
+    const [a, b] = [pts[k - 1]!, pts[k]!];
+    const steps = Math.max(1, Math.ceil(dist(a, b) / 6));
+    for (let q = 0; q <= steps; q++, n++) sum += Math.min(...tracks.map((t) => away(t, a[0] + ((b[0] - a[0]) * q) / steps, a[1] + ((b[1] - a[1]) * q) / steps)));
+  }
+  return sum / n;
+}
+
+/** The streets at each node that the tracks could run in. */
+const graph = new Map<number, { street: Street; to: number; cost: number }[]>();
+const where = new Map<number, XZ>();
+for (const street of streets.values()) {
+  const off = beside(street);
+  if (off > NEAR) continue;
+  const cost = street.length * (0.05 + (off / ASIDE) ** 2);
+  for (const [from, to, p] of [[street.a, street.b, street.pts[0]!], [street.b, street.a, street.pts[street.pts.length - 1]!]] as const) {
+    graph.set(from, [...(graph.get(from) ?? []), { street, to, cost }]);
+    where.set(from, p);
+  }
+}
+
+/** The first and the last node that the tracks pass, in the direction of the first relation. */
+const passed = tracks[0]!.flatMap((p) => {
+  const [n] = [...where].map(([k, q]) => [k, dist(p, q)] as const).filter(([, d]) => d < NEAR).sort((a, b) => a[1] - b[1] || a[0] - b[0]);
+  return n ? [n[0]] : [];
+});
+const [first, last] = [passed[0], passed[passed.length - 1]];
+if (first === undefined || last === undefined) throw new Error('the tracks pass no street');
+
+const cost = new Map([[first, 0]]);
+const back = new Map<number, { street: Street; from: number }>();
+const todo = new Set([first]);
+while (todo.size > 0) {
+  const at = [...todo].sort((a, b) => cost.get(a)! - cost.get(b)! || a - b)[0]!;
+  todo.delete(at);
+  for (const { street, to, cost: more } of graph.get(at) ?? []) {
+    const c = cost.get(at)! + more;
+    if (c >= (cost.get(to) ?? Infinity)) continue;
+    cost.set(to, c);
+    back.set(to, { street, from: at });
+    todo.add(to);
+  }
+}
+/** The streets of the line one after the other, and whether it runs along them or against them. */
+const chain: { street: Street; dir: number }[] = [];
+for (let at = last; at !== first;) {
+  const step = back.get(at);
+  if (!step) {
+    // Says where the gap is, so that somebody can close it.
+    const [x, z] = passed.filter((n) => cost.has(n)).map((n) => where.get(n)!).pop()!;
+    throw new Error(`no way for the tram: the streets beside its tracks end at ${Math.round(x)},${Math.round(z)}`);
+  }
+  chain.unshift({ street: step.street, dir: step.street.b === at ? 1 : -1 });
+  at = step.from;
+}
+
+/** Metres along a street to the place on it that is closest. */
+function along(pts: readonly XZ[], [x, z]: XZ): number {
+  let [s, best, found] = [0, Infinity, 0];
+  for (let k = 1; k < pts.length; k++) {
+    const [[ax, az], [bx, bz]] = [pts[k - 1]!, pts[k]!];
+    const long = dist(pts[k - 1]!, pts[k]!);
+    const t = long > 0 ? Math.min(1, Math.max(0, ((x - ax) * (bx - ax) + (z - az) * (bz - az)) / long ** 2)) : 0;
+    const d = Math.hypot(ax + (bx - ax) * t - x, az + (bz - az) * t - z);
+    if (d < best) [best, found] = [d, s + long * t];
+    s += long;
+  }
+  return found;
+}
+
+const halts = new Map<number, [side: number, s: number, name: string][]>();
+routes.forEach((r, k) => {
+  // The first relation runs along the chain and the second one against it.
+  const way = k === 0 ? 1 : -1;
+  for (const node of stopsOf(r)) {
+    const at = local(node.lat!, node.lon!);
+    const name = node.tags?.['name'] ?? '';
+    const close = chain.filter(({ street }) => away(street.pts, ...at) < NEAR);
+    if (close.length === 0) {
+      console.log(`${name} at ${at.map(Math.round).join()} is not on the line of the game`);
+      continue;
+    }
+    // The closest street that is long enough. The stop moves along it until it is clear of the junctions.
+    const fits = close.filter(({ street }) => street.length >= ROOM * 2).sort((a, b) => away(a.street.pts, ...at) - away(b.street.pts, ...at) || a.street.n - b.street.n)[0];
+    if (!fits) {
+      console.warn(`no room for the stop ${name} at ${at.map(Math.round).join()}`);
+      continue;
+    }
+    const { street, dir } = fits;
+    const side = way * dir;
+    const own = halts.get(street.n) ?? [];
+    if (own.some(([q]) => q === side)) console.warn(`${name} would be a second stop on its side of street ${street.n}`);
+    else halts.set(street.n, [...own, [side, Math.round(10 * Math.min(street.length - ROOM, Math.max(ROOM, along(street.pts, at)))) / 10, name]]);
+  }
+});
+
+const laid = new Map(chain.map(({ street }) => [street.n, street.way]));
+sheets.forEach((s, k) => {
+  delete s.rails;
+  delete s.halts;
+  const own = s.lines.flatMap((_, q) => (laid.has(s.numbers?.lines[q] ?? q) ? [q] : []));
+  const number = (q: number): number => s.numbers?.lines[q] ?? q;
+  if (own.length > 0) {
+    s.rails = own.map((q) => [q, laid.get(number(q))!]);
+    s.halts = own.flatMap((q) => (halts.get(number(q)) ?? []).map(([side, at, name]): [number, number, number, string] => [q, side, at, name]));
+  }
+  writeFileSync(files[k]!, JSON.stringify(s) + '\n');
+});
+const metres = chain.reduce((sum, { street }) => sum + street.length, 0);
+console.log(`from ${where.get(first)!.map(Math.round).join()} to ${where.get(last)!.map(Math.round).join()}`);
+console.log(`${chain.length} streets with ${Math.round(metres)} metres of rails and ${[...halts.values()].flat().length} stops`);
