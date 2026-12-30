@@ -607,6 +607,16 @@ A new kind of object needs a row in `archetypes.ts` and a shape with the same ke
 
 Things tip over the edge, so no shape may be open from below. Boxes, cylinders and roofs get their underside by themselves, but only where it can be seen (`underside.ts`), and it is dark on everything that drives. A face made with `tri3` is seen from one side and needs a partner; `sheet` has two. `REPORT=1 npx vitest run tests/closed.test.ts` names what is open, and `PROPS=bus RADII=3 npx playwright test --project=shots e2e/props.spec.ts -g below` shows it on its back.
 
+What makes a model look as if it belonged here:
+
+1. One clear outline that is known from above. The roof counts as much as the front.
+2. One warm, strong colour fills about two thirds. Pale edges, a grey foot, and one small part in a loud colour.
+3. Parts are thicker than real ones, nothing under about 10 cm. Frames, caps and steps stand clear of the wall, by 2 cm or more.
+4. A window is blue grey glass in a pale frame, with a bar and a sill, and it glows at night. A door has a frame, and a roof or a lamp.
+5. A few small things out of line tell that somebody is there: an open door, a bucket, a plant on the balcony. Round things have 8 to 20 sides, and people have knees and elbows.
+
+Put a new piece into the game beside three neighbours that are there already, in the same light, and compare.
+
 Look at the result from above before judging it. `OVERVIEW=1 npx vitest run tests/overview.test.ts` draws large maps of many seeds into `shots/`. `SEEDS=1,2,3 npx vitest run tests/plan.test.ts tests/land.test.ts tests/tile.test.ts` checks more worlds than usual.
 
 `climb()` in `rules.ts` makes the hole slower uphill and faster downhill.

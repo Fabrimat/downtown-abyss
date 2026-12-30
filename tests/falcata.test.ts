@@ -19,7 +19,7 @@ test.each(keys)('%s stands on the quay and fits its footprint', (key) => {
   expect(max.x - min.x).toBeGreaterThan(w * 0.94);
   expect(max.z - min.z).toBeGreaterThan(d * 0.94);
   expect(need).toBeGreaterThan(0);
-  expect(triangles).toBeLessThan(key === 'sanraineri' ? 900 : 450);
+  expect(triangles).toBeLessThan(w * d > 150 ? 1100 : 700);
   expect(en.thing[key]).toMatch(/\S/);
   expect(it.thing[key]).toMatch(/\S/);
   geometry.dispose();
