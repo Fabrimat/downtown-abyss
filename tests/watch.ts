@@ -20,6 +20,9 @@ interface Log {
   parked: number;
   left: number;
   held: number;
+  /** Where it was last seen on its visit. */
+  x: number;
+  z: number;
 }
 
 export interface Seen {
@@ -67,9 +70,10 @@ export function watch(game: Game, seconds: number, each: (t: number) => void = (
       if (!c.active || c.visit !== v) continue;
       let log = logs.get(v);
       if (!log) {
-        logs.set(v, (log = { phases: [], car: c, obj: c.obj, from: t, parked: 0, left: 0, held: 0 }));
+        logs.set(v, (log = { phases: [], car: c, obj: c.obj, from: t, parked: 0, left: 0, held: 0, x: 0, z: 0 }));
         seen.visits.push(log);
       }
+      ({ x: log.x, z: log.z } = c.obj);
       const last = log.phases[log.phases.length - 1];
       if (last !== v.phase) {
         log.phases.push(v.phase);
@@ -123,7 +127,8 @@ export function watch(game: Game, seconds: number, each: (t: number) => void = (
         log.left = t;
         const { car: c } = v;
         if (away(c.line.pts, c.obj.x, c.obj.z) > c.line.half) wrong.add('not on the road when it is back');
-      } else if (last !== 'come' && log.obj.state === State.Still) seen.given++;
+        // One that is gone out of sight may be something else already, which stands in another place.
+      } else if (last !== 'come' && log.obj.state === State.Still && Math.hypot(log.obj.x - log.x, log.obj.z - log.z) < 1) seen.given++;
     }
   }
   // The rear axle rolls and never slides, and nobody moves against the nose without being in reverse.

@@ -11,7 +11,7 @@ import type { Car, Guest } from '../src/sim/traffic';
 import type { Visit } from '../src/sim/visits';
 import { State } from '../src/sim/world';
 import { Pilot, Traveller, type Gate, type Vehicle, type Way } from '../src/sim/ways';
-import { DT, driver, empty } from './places';
+import { DT, driver, empty, massFor } from './places';
 import { beside, watch } from './watch';
 import { meets, nameOf, spanOf, under, yardsOf, type Ground } from './yards';
 
@@ -248,6 +248,71 @@ describe('one lorry', () => {
   });
 });
 
+describe('the hole at the docks', () => {
+  /** The whole game goes on, with the hole there and so large. */
+  function feast(game: Game, x: number, z: number, r: number, seconds: number, each: () => void = () => undefined): void {
+    for (let t = 0; t < seconds; t += DT) {
+      game.attention = 0;
+      game.hunger = 90;
+      game.mass = massFor(r);
+      game.traffic.target = 0;
+      game.people.target = 0;
+      Object.assign(game.hole, { x, z, vx: 0, vz: 0 });
+      game.update(DT, 0, 0);
+      if (game.choice) game.decline();
+      each();
+    }
+  }
+
+  test.each(['in', 'stay', 'go'] as const)('eats a lorry halfway, %s, and the dock is free again', { timeout: 120_000 }, (phase) => {
+    const { game, car, v, step } = coming();
+    // With its tail in the yard and its nose still on the road, in its place, or on the way back.
+    expect(until(step, () => v.phase !== 'come' && (phase !== 'in' || v.road.gone > 6), 60)).toBe(true);
+    if (phase !== 'in') expect(until(step, () => v.phase === 'stay', 60)).toBe(true);
+    if (phase === 'go') {
+      v.timer = 0;
+      expect(until(step, () => v.phase === 'go' && v.road.gone > 4, 60)).toBe(true);
+    }
+    expect(v.phase).toBe(phase);
+    const { visits } = game.traffic;
+    const { obj, box } = car;
+    const claimed = (): boolean => (visits as unknown as { claimed(s: Visit['stand']): boolean }).claimed(v.stand);
+    expect(claimed()).toBe(true);
+    // The ground opens under it, and nothing of its visit stays behind.
+    feast(game, box.x, box.z, 9, 4);
+    expect(obj.state).toBe(State.Gone);
+    expect(car.active && car.obj === obj).toBe(false);
+    expect(visits.list).not.toContain(v);
+    expect(claimed()).toBe(false);
+  });
+
+  test('a lorry leaves its dock when the hole comes close', { timeout: 120_000 }, () => {
+    const { game, car, v, step } = coming();
+    expect(until(step, () => v.phase === 'stay', 60)).toBe(true);
+    const s = v.stand!;
+    v.timer = 1e6;
+    let left = false;
+    // Behind the goods: the way out is free.
+    feast(game, s.x + s.fx * 16, s.z + s.fz * 16, 3, 40, () => (left ||= car.active && car.visit === null));
+    expect(left).toBe(true);
+  });
+
+  test('nobody turns in at a dock with the hole beside it, and the same lorry does without it', () => {
+    const { game, g, car, v } = coming();
+    const { visits } = game.traffic;
+    const { x, z } = g.yard;
+    const look = (r: number): boolean => {
+      const env = { x: r ? x : 1e6, z: r ? z : 1e6, r: r || 0.1, time: 0, range: 1e7, tick: 1, railClosed: () => false };
+      for (let k = 0; k < 60 && !car.visit; k++) visits.scout(car, env);
+      return car.visit !== null;
+    };
+    visits.drop(v);
+    visits.list.length = 0;
+    expect(look(3)).toBe(false);
+    expect(look(0)).toBe(true);
+  });
+});
+
 describe('people on the pavement', () => {
   /** Somebody who walks along the pavement, from `u` metres beside the middle of the way in to as far on the other side. */
   function walker(game: Game, v: Visit, g: Gate, u: number): Walker {
@@ -300,6 +365,36 @@ describe('people on the pavement', () => {
     expect(waited).toBe(true);
     expect(done).toBe(true);
     expect(until(step, () => v.phase === 'stay', 60)).toBe(true);
+  });
+
+  test('walk around a lorry that stands across it, and never through it', { timeout: 120_000 }, () => {
+    const { game, car, v, step } = coming();
+    game.world.hidden = () => false;
+    const env = { x: 1e6, z: 1e6, r: 0.1, time: 0, range: 1e7, tick: 1, railClosed: () => false };
+    const g = v.gateIn;
+    expect(until(step, () => v.phase === 'in' && across(g, car.box) > g.walk / 2, 60)).toBe(true);
+    // It does not get any further.
+    car.crash = 1e6;
+    const all = [-9, 9].map((u) => ({ u, w: walker(game, v, g, u) }));
+    let deepest = 0;
+    const past = new Set<Walker>();
+    const done = until(
+      () => {
+        step();
+        env.tick++;
+        env.time += DT;
+        game.people.update(DT, env);
+        for (const { u, w } of all) {
+          if (past.has(w) || !w.active) continue;
+          deepest = Math.max(deepest, sunk(car.box, w.obj.x, w.obj.z, 0));
+          if (((w.obj.x - g.x) * g.ux + (w.obj.z - g.z) * g.uz) * Math.sign(u) < -3) past.add(w);
+        }
+      },
+      () => past.size === all.length,
+      60,
+    );
+    expect(deepest).toBeLessThan(0.05);
+    expect(done).toBe(true);
   });
 
   test('come first as long as nobody has turned in yet, also when they only just set out', () => {
