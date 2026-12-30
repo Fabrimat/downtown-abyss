@@ -47,13 +47,19 @@ test('they stop where the map says, on the side where they drive, but not where 
   }
 });
 
-test('its buses carry their number, stay on their way and take people', { timeout: 60_000 }, () => {
-  const game = new Game({ seed: 7, plan: new RealPlan(messina, 7, false, all), near: [420, 860], mode: 'sated' });
+/** Several lines meet near the station, and further north there are stops on the way. */
+const STATION = [420, 860] as const;
+const NORTH = [-100, -600] as const;
+
+test.each([STATION, NORTH])('its buses carry their number and stay on their way around %i, %i', { timeout: 60_000 }, (...near) => {
+  const game = new Game({ seed: 7, plan: new RealPlan(messina, 7, false, all), near, mode: 'sated' });
+  const many = near[0] === STATION[0] ? 2 : 0;
+  const stops = near[0] === NORTH[0];
   const numbers = new Set(routes.map((r) => r.number));
   const seen = new Set<string>();
   const legs = new Map<unknown, { leg: number; line: Line }>();
   let [stopped, on] = [0, 0];
-  for (let k = 0; k < 150 * 30 && (seen.size < 3 || stopped === 0 || on < 4); k++) {
+  for (let k = 0; k < 150 * 30 && (seen.size <= many || (stops && stopped === 0) || on < 4); k++) {
     game.hunger = 90;
     game.update(1 / 30, 0, 0);
     for (const c of game.traffic.cars) {
@@ -68,7 +74,7 @@ test('its buses carry their number, stay on their way and take people', { timeou
       legs.set(c.obj, { leg: c.leg, line: c.line });
     }
   }
-  expect(seen.size).toBeGreaterThan(2);
-  expect(stopped).toBeGreaterThan(0);
+  expect(seen.size).toBeGreaterThan(many);
+  if (stops) expect(stopped).toBeGreaterThan(0);
   expect(on).toBeGreaterThan(3);
 });

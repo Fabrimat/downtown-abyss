@@ -43,6 +43,11 @@ export interface Route {
   calls: Set<number>;
 }
 
+/** A line that is made up. Its roads are always there. */
+export interface Loop extends Route {
+  legs: readonly Leg[];
+}
+
 /** The bus lines that the map of a real city has. */
 export interface Lines {
   /** Those on a road, with the number of the leg. */
@@ -56,10 +61,10 @@ export interface Lines {
 /** The leg after this one, or -1 at the end of the line. */
 export const after = (r: Route, leg: number): number => (leg + 1 < r.legs.length ? leg + 1 : r.open ? -1 : 0);
 
-const known = new WeakMap<Face, Route | null>();
+const known = new WeakMap<Face, Loop | null>();
 
 /** The bus line of a face, or null where hardly anybody lives. */
-export function routeOf(plan: Plan, f: Face): Route | null {
+export function routeOf(plan: Plan, f: Face): Loop | null {
   if (plan.buses) return null;
   let r = known.get(f);
   if (r === undefined) known.set(f, (r = draw(plan, f)));
@@ -104,7 +109,7 @@ export function stopsOn(plan: Plan, line: Line): { side: number; s: number; tint
   return out.sort((p, q) => q.side - p.side);
 }
 
-function draw(plan: Plan, f: Face): Route | null {
+function draw(plan: Plan, f: Face): Loop | null {
   const lines = plan.lines(f).filter((l) => (l.kind === 'link' || l.kind === 'street') && !l.foot);
   const rails = new Set<Node>();
   for (const l of f.net.lines) {
