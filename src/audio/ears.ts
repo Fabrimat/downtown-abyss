@@ -41,6 +41,8 @@ const AIR: Readonly<Record<Area, readonly [green: number, water: number, height:
   food: [0.1, 0, 0],
   camping: [0.9, 0.1, 0.1],
   power: [0.2, 0, 0.1],
+  wind: [0.6, 0, 0.6],
+  solar: [0.8, 0, 0.1],
   landfill: [0.2, 0, 0.15],
   site: [0, 0, 0],
   hospital: [0.4, 0, 0],
@@ -58,6 +60,8 @@ const AIR: Readonly<Record<Area, readonly [green: number, water: number, height:
   funfair: [0.4, 0, 0],
   launch: [0.1, 0.7, 0.5],
   mall: [0.2, 0, 0],
+  bureau: [0.2, 0, 0.05],
+  branch: [0.3, 0, 0.1],
   stadium: [0.3, 0, 0],
 };
 
@@ -154,6 +158,9 @@ export class Ears {
     if (match.middle) near.stands = match.noise * strength(Ears.where(game, ...match.middle).far * 0.6);
     const { heli, lid } = game.crews;
     if (heli.active) near.helicopter = strength(Ears.where(game, heli.x, heli.z).far * 0.8);
+    // It hums rather than roars, and hardly at all once it stands.
+    const { craft, phase } = game.ufo;
+    if (craft) near.engine = Math.max(near.engine ?? 0, strength(Ears.where(game, craft.x, craft.z).far) * (phase === 'stay' || phase === 'board' ? 0.2 : 0.7));
     if (lid.phase === 'tug') this.to.play('strain', { rate: 1 + 0.25 * game.crews.air.strain });
     this.rim(game);
     this.country(step, game, near);
@@ -376,7 +383,7 @@ export class Ears {
       if (Math.hypot((c.cx + 0.5) * CH - game.hole.x, (c.cz + 0.5) * CH - game.hole.z) > reach) continue;
       for (const i of c.herd) {
         const o = c.objs[i];
-        if (!o) continue;
+        if (!o || o.arch.cat === 'people') continue;
         const { far } = Ears.where(game, o.x, o.z);
         if (far > 1.2) continue;
         if (o.arch.cat === 'vehicles') near.mixer = Math.max(near.mixer ?? 0, 0.6 * strength(far));

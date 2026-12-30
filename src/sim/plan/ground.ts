@@ -87,6 +87,8 @@ const GROUND: Record<Area, readonly [Surface, readonly number[]]> = {
   food: [SURFACE.cobble, [0xdcc3a0, 0xd6b995, 0xe0c9a8]],
   camping: [SURFACE.grass, [0x86b45e, 0x7fae5a]],
   power: [SURFACE.grass, [0xa3b46a, 0x9aad66]],
+  wind: [SURFACE.grass, [0xa9bf6e, 0xa2b968]],
+  solar: [SURFACE.grass, [0xa3b86a, 0x9cb266]],
   landfill: [SURFACE.grass, [0xaeae6c, 0xa5a768]],
   site: [SURFACE.paving, [0xb4bcc6, 0xadb8c2]],
   hospital: [SURFACE.grass, [0x8fb56a, 0x98ba6c]],
@@ -104,6 +106,8 @@ const GROUND: Record<Area, readonly [Surface, readonly number[]]> = {
   funfair: [SURFACE.grass, [0x93bd66, 0x9bc46d]],
   launch: [SURFACE.grass, [0x9ab865, 0xa2be6b]],
   mall: [SURFACE.grass, [0x93b866, 0x9bbf6c]],
+  bureau: [SURFACE.paving, [0xb9b0a2]],
+  branch: [SURFACE.grass, [0x93b866, 0x9bbf6c]],
   stadium: [SURFACE.grass, [0x86bd5c, 0x8fc264]],
 };
 
@@ -369,9 +373,9 @@ function beyond(p: Pts, a: number, b: number, limit: number): Pts {
   return out;
 }
 
-/** Lanes, car parks, squares and lawns of what is laid out as a whole. Call right after the block. */
-export function paintPads(g: Painter, pads: readonly { pts: Pts; surface: Surface; colour: number; layer: 0 | 1 | 2 }[], heaps: readonly { pts: Pts; side: 1 | -1 }[] = []): void {
-  g.deck = false;
+/** Lanes, car parks, squares and lawns of what is laid out as a whole, and lanes in a harbour. Call right after the block. */
+export function paintPads(g: Painter, pads: readonly { pts: Pts; surface: Surface; colour: number; layer: 0 | 1 | 2 }[], heaps: readonly { pts: Pts; side: 1 | -1 }[] = [], deck = false): void {
+  g.deck = deck;
   for (const p of pads) g.piece(p.pts, [LAYER.river, LAYER.yard, LAYER.verge][p.layer]!, p.surface, p.colour);
   // Only up to the line: a heap to both sides of it must not lie over itself.
   for (const h of heaps) g.slush(h.pts, -KERB, h.side, SNOWED);

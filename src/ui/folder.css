@@ -137,6 +137,19 @@
   font-variant-numeric: tabular-nums;
 }
 
+.case-losses {
+  display: grid;
+  gap: var(--gap-2);
+  padding: 0;
+  list-style: none;
+  font-size: var(--text-s);
+}
+
+.case-losses b {
+  display: block;
+  font-weight: var(--strong);
+}
+
 .case-cards {
   display: grid;
   grid-template-columns: minmax(0, 1fr);

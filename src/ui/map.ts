@@ -10,11 +10,12 @@ import { MARGIN, Survey, appetite, arrival, cover, heading, type Grade, type Nam
 import type { Game } from '../sim/game';
 import { AREAS, type Area } from '../sim/plan/face';
 import type { Route } from '../sim/plan/ferries';
+import { FINDS, RUMOUR, isFind } from '../sim/plan/finds';
 import type { Pts } from '../sim/plan/shape';
 import type { Weather } from '../sim/seasons';
 import { CH } from '../sim/terrain';
 import { el, icon, marked, onPress } from './dom';
-import { DISTRICT_PATH, ICON, MAP_PATH, svg } from './icons';
+import { DISTRICT_PATH, ICON, MAP_PATH, UNKNOWN_PATH, svg } from './icons';
 import { lettering } from './lettering';
 import { sportOf } from '../sim/plan/stadium';
 import { areaName, signText } from './texts';
@@ -30,6 +31,8 @@ export interface MapHost {
   /** The player picked a destination, or dropped it. */
   course(goal: Goal | null): void;
   click(): void;
+  /** Has the player been to such a place, in this run or an earlier one? */
+  known(area: Area): boolean;
   /** What a key does by the settings, and the key of the map that means the same. */
   key(code: string): { act: Act | null; code: string };
 }
@@ -63,6 +66,8 @@ const DYED = 0.64;
 const YELLOW = '#ffe07a';
 const HAZARD = '#f2703a';
 const PINK = '#f9c6d2';
+/** Like the road signs that lead to something worth a visit. */
+const BROWN = '#7a4a2b';
 const WATER = '#4fa3c0';
 /** What no longer runs, and the line through its sign. */
 const GREY = '#b9b7c2';
@@ -86,6 +91,8 @@ export const TINT: Record<Area, string> = {
   food: '#f59a86',
   camping: '#9fd6a4',
   power: '#e3c65a',
+  wind: '#a5dfd0',
+  solar: '#8fb4e8',
   landfill: '#c2a878',
   site: '#eeb06a',
   hospital: '#f3b9b4',
@@ -103,11 +110,13 @@ export const TINT: Record<Area, string> = {
   funfair: '#f49ac1',
   launch: '#d5d9a4',
   mall: '#f0b27a',
+  bureau: '#8f9bc4',
+  branch: '#b3bbd6',
   stadium: '#6fcf97',
 };
 
 /** How much of the season shows in an area: trees and grass, and snow. All water stays as it is, since the sea does not freeze. */
-const GREEN: Partial<Record<Area, number>> = { suburbs: 0.7, park: 1, village: 0.6, fields: 0.35, forest: 1, meadow: 0.6, shore: 0.25, mountain: 0.4, beach: 0.1, fishing: 0.3, camping: 0.9, landfill: 0.2, prison: 0.3, power: 0.2, school: 0.3, sports: 0.8, cemetery: 0.9, airfield: 0.6, walled: 0.2, alpine: 0.8, yule: 0.6, dam: 0.5, funfair: 0.2, launch: 0.5, mall: 0.2, stadium: 0.3 };
+const GREEN: Partial<Record<Area, number>> = { suburbs: 0.7, park: 1, village: 0.6, fields: 0.35, forest: 1, meadow: 0.6, shore: 0.25, mountain: 0.4, beach: 0.1, fishing: 0.3, camping: 0.9, landfill: 0.2, prison: 0.3, power: 0.2, wind: 0.7, solar: 0.3, school: 0.3, sports: 0.8, cemetery: 0.9, airfield: 0.6, walled: 0.2, alpine: 0.8, yule: 0.6, dam: 0.5, funfair: 0.2, launch: 0.5, mall: 0.2, bureau: 0.2, branch: 0.2, stadium: 0.3 };
 
 const mix = (a: string, b: string, t: number): string => {
   const at = (hex: string, k: number): number => parseInt(hex.slice(k, k + 2), 16);
@@ -233,15 +242,11 @@ export class CityMap {
   private game: Game | null = null;
   private goal: Goal | null = null;
   private calm = false;
-  /** The colours of the season, and where the legend shows them. */
+  /** The colours of the season. */
   private tint: Record<Area, string> = TINT;
   private inks = LIGHT;
-  private readonly swatches = new Map<Area, HTMLElement>();
-  private readonly titles = new Map<Area, HTMLElement>();
   /** The line about the next town. It is only shown to a hungry hole. */
   private meal = el('li');
-  /** The line about the Christmas village, which is only there on some days. */
-  private yule: HTMLElement = el('li');
 
   /** Middle of the view in metres, and the scale in pixels per chunk. */
   private x = 0;
@@ -366,10 +371,7 @@ export class CityMap {
     const dark = document.documentElement.classList.contains('dark');
     this.inks = dark ? DARK : LIGHT;
     this.tint = dark ? dyed(tintOf(game.weather)) : tintOf(game.weather);
-    for (const [area, s] of this.swatches) s.style.background = this.tint[area];
-    for (const [area, s] of this.titles) s.textContent = areaName(area, game.seed);
-    this.meal.hidden = !game.rules.hunger;
-    this.yule.hidden = !game.plan.christmas;
+    this.fillLegend();
     this.calm = calm;
     this.on = true;
     this.cross = false;
@@ -601,7 +603,7 @@ export class CityMap {
     }
     const x = this.x + ((px - this.w / 2) / this.scale) * CH;
     const z = this.z + ((py - this.mid) / this.scale) * CH;
-    const d = this.survey!.at(x, z);
+    const d = this.shown(this.survey!.at(x, z));
     // Somebody who points at themselves is not going anywhere.
     const { hole } = this.game!;
     this.goal = Math.hypot(x - hole.x, z - hole.z) < arrival(hole.r) ? null : { x, z, area: d };
@@ -611,14 +613,41 @@ export class CityMap {
     this.dirty = true;
   }
 
+  /** Is this one of the rare places, and nobody has found one yet? Then the map shows open country there. */
+  private secret(d: Area): boolean {
+    return isFind(d) && !this.host.known(d);
+  }
+
+  /** Is there a question mark for the rare place at this spot? It stands in the middle of the place, and that has to be near enough. */
+  private rumoured(d: Area, x: number, z: number): boolean {
+    const { hole } = this.game!;
+    let best = Infinity;
+    let far = Math.hypot(x - hole.x, z - hole.z);
+    for (const s of this.survey!.drawn(x, z, x, z)) {
+      for (const q of s.names) {
+        const e = Math.hypot(q.x - x, q.z - z);
+        if (q.area !== d || e >= best) continue;
+        best = e;
+        far = Math.hypot(q.x - hole.x, q.z - hole.z);
+      }
+    }
+    return far < RUMOUR;
+  }
+
+  private shown(d: Area): Area {
+    return this.secret(d) ? 'fields' : d;
+  }
+
   /** The card at the bottom: where you are, or what is waiting at the destination. */
   private describe(): void {
     const g = this.game!;
     const { hole } = g;
     const at = this.goal ?? hole;
-    const d = this.survey!.at(at.x, at.z);
+    const real = this.survey!.at(at.x, at.z);
+    const rumour = this.secret(real) && this.rumoured(real, at.x, at.z);
+    const d = this.shown(real);
     const a = appetite(d, hole.r, sportOf(g.seed));
-    const place = areaName(d, g.seed);
+    const place = rumour ? t('map.rumour') : areaName(d, g.seed);
     const way = this.goal ? t(`way.${heading(at.x - hole.x, at.z - hole.z)}`, { distance: distance(Math.hypot(at.x - hole.x, at.z - hole.z)) }) : t('map.here');
     const go = el('button', 'btn main map-go', el('span', 'btn-text', t('map.go')));
     const clear = el('button', 'btn plain map-clear', el('span', 'btn-text', t('map.clear')));
@@ -636,14 +665,14 @@ export class CityMap {
       this.canvas.focus({ preventScroll: true });
     });
     this.card.replaceChildren(
-      el('h3', '', sign(DISTRICT_PATH[d]), el('span', '', place), el('small', '', way)),
-      el('p', 'map-grade', pips(a.grade), t(`map.${a.grade}_at`, { size: metres(hole.r) })),
-      ...(a.fits.length ? [el('p', 'map-fits', ...marked(t('map.fits', { what: list(a.fits.map((k) => t(`many.${k}`))) })))] : []),
-      ...(a.tooBig.length ? [el('p', 'map-big', ...marked(t('map.big', { what: list(a.tooBig.map((k) => t(`many.${k}`))) })))] : []),
+      el('h3', '', sign(rumour ? UNKNOWN_PATH : DISTRICT_PATH[d]), el('span', '', place), el('small', '', way)),
+      rumour ? el('p', 'map-grade', t('map.rumour_note')) : el('p', 'map-grade', pips(a.grade), t(`map.${a.grade}_at`, { size: metres(hole.r) })),
+      ...(a.fits.length && !rumour ? [el('p', 'map-fits', ...marked(t('map.fits', { what: list(a.fits.map((k) => t(`many.${k}`))) })))] : []),
+      ...(a.tooBig.length && !rumour ? [el('p', 'map-big', ...marked(t('map.big', { what: list(a.tooBig.map((k) => t(`many.${k}`))) })))] : []),
       this.goal ? el('div', 'map-act', go, clear) : el('p', 'map-hint', t('map.hint')),
     );
     // Later, because text that arrives together with its container is not announced.
-    const news = t('map.news', { place, way, grade: t(`map.${a.grade}`) });
+    const news = t('map.news', { place, way, grade: t(rumour ? 'map.rumour_note' : `map.${a.grade}`) });
     setTimeout(() => (this.live.textContent = news), 150);
   }
 
@@ -651,15 +680,12 @@ export class CityMap {
     const rows = el('ul');
     const row = (mark: Node, text: string | Node): void => rows.append(el('li', '', mark, text));
     for (const d of AREAS) {
+      if (this.secret(d) || (d === 'yule' && !this.game?.plan.christmas)) continue;
       const s = el('span', 'map-swatch', sign(DISTRICT_PATH[d]));
       s.style.background = this.tint[d];
-      this.swatches.set(d, s);
-      const text = el('span', '', t(`area.${d}`));
-      this.titles.set(d, text);
-      row(s, text);
-      if (d === 'yule') this.yule = rows.lastElementChild as HTMLElement;
+      row(s, this.game ? areaName(d, this.game.seed) : t(`area.${d}`));
     }
-    this.yule.hidden = !this.game?.plan.christmas;
+    if (FINDS.some((d) => this.secret(d))) row(el('span', 'map-swatch rumour', sign(UNKNOWN_PATH)), t('map.rumour'));
     const drawn = (cls: string): Node => el('span', `map-swatch ${cls}`);
     row(drawn('roads'), t('map.roads'));
     row(drawn('fast'), t('map.fast'));
@@ -681,6 +707,9 @@ export class CityMap {
     row(el('span', 'map-swatch civic', sign(MAP_PATH.heli)), t('map.heli'));
     row(el('span', 'map-swatch civic', sign(MAP_PATH.crawler)), t('map.crawler'));
     row(el('span', 'map-swatch civic', sign(MAP_PATH.tender)), t('map.tender'));
+    row(el('span', 'map-swatch civic', sign(MAP_PATH.inspector)), t('map.inspector'));
+    row(el('span', 'map-swatch civic', sign(MAP_PATH.lookout)), t('map.lookout'));
+    row(el('span', 'map-swatch civic', sign(MAP_PATH.quiet)), t('map.quiet'));
     row(el('span', 'map-swatch event', sign(MAP_PATH.fire)), t('map.fire'));
     for (const g of ['easy', 'fair', 'hard'] as const) row(pips(g), t(`map.${g}`));
     const shut = el('button', 'btn sign', icon(ICON.close));
@@ -904,7 +933,7 @@ export class CityMap {
     for (const p of plates) {
       for (const [area, path] of p.areas) {
         // The outline as well, or the paper shows between neighbours.
-        ctx.fillStyle = ctx.strokeStyle = this.tint[area];
+        ctx.fillStyle = ctx.strokeStyle = this.tint[this.shown(area)];
         ctx.fill(path);
         ctx.stroke(path);
       }
@@ -1041,10 +1070,17 @@ export class CityMap {
     const sport = sportOf(g.seed);
     for (const s of this.survey!.drawn(...this.view(260))) names.push(...s.names);
     // Large areas first, also those just out of view, so that names do not hop around while panning.
-    names.sort((a, b) => b.size - a.size || a.x - b.x);
+    // Question marks come before all of them: they are small, and a name in their place would hide them.
+    names.sort((a, b) => Number(this.secret(b.area)) - Number(this.secret(a.area)) || b.size - a.size || a.x - b.x);
     const placed: [number, number, Area][] = [];
     for (const { x, z, area: d } of names) {
       const p = this.locate(x, z);
+      if (this.secret(d)) {
+        if (Math.hypot(x - g.hole.x, z - g.hole.z) >= RUMOUR) continue;
+        this.badge(p.x, p.y, 13, UNKNOWN_PATH, BROWN, WHITE);
+        this.block(p.x, p.y, 15, 15);
+        continue;
+      }
       const name = areaName(d, g.seed);
       ctx.font = `800 ${px}px ${this.family}`;
       let tw = this.widths.get(name);
@@ -1218,6 +1254,12 @@ export class CityMap {
     const { rover } = g.field;
     if (rover.active) spot(rover.obj!.x, rover.obj!.z, MAP_PATH.crawler, HAZARD, 9);
     if (g.tender.boat) spot(g.tender.boat.obj.x, g.tender.boat.obj.z, MAP_PATH.tender, HAZARD, 9);
+    const { obj } = g.inspection.visit;
+    if (obj) spot(obj.x, obj.z, MAP_PATH.inspector, HAZARD, 9);
+    const up = g.lookout.balloon.obj;
+    if (up) spot(up.x, up.z, MAP_PATH.lookout, HAZARD, 9);
+    const { zone } = g.quiet;
+    if (zone.phase !== 'none') spot(zone.x, zone.z, MAP_PATH.quiet, HAZARD, 9);
     for (const f of g.services.fires) if (f.active && f.lit) spot(f.x, f.z, MAP_PATH.fire, YELLOW, 10);
     if (g.crews.heli.active) spot(g.crews.heli.x, g.crews.heli.z, MAP_PATH.heli, HAZARD, 11);
     if (g.larder.town) spot(g.larder.town.x, g.larder.town.z, MAP_PATH.meal, PINK, 13);

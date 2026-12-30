@@ -116,11 +116,19 @@ void main(){
     this.mesh.renderOrder = 5;
   }
 
-  /** What the sky does now. Before anything of the picture is drawn. */
-  tell(seed: number, time: number, cold: number): Sky {
+  /**
+   * What the sky does now. Before anything of the picture is drawn. A thunderstorm comes on top, from 0 to 1: how
+   * dark it is, and how wet the streets are. Its clouds are there also for those who have switched the rain off.
+   */
+  tell(seed: number, time: number, cold: number, storm = 0, damp = 0): Sky {
     const { now } = this;
     if (this.always) now.rain = now.wet = now.cover = 1;
     else showerAt(seed, time, cold, now);
+    now.cover = Math.max(now.cover, storm);
+    if (cold < 1) {
+      now.rain = Math.max(now.rain, smoothstep(0.45, 1, storm));
+      now.wet = Math.max(now.wet, damp);
+    }
     return now;
   }
 

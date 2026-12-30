@@ -117,6 +117,16 @@ describe('a run that is put away', () => {
     for (const other of [{ mode: 'upside down' }, { mode: 'upside down', relaxed: true }, { mode: 3 }, {}]) expect(parseFrozen({ ...before, ...other }, WORLD)).toBeNull();
   });
 
+  test('remembers that the golden train has been there, and one from before there was such a train can still get it', () => {
+    const run = new Game({ seed: 4 });
+    run.occasions.gold.been = true;
+    const { golden, ...before } = run.freeze(WORLD);
+    expect(golden).toBe(true);
+    expect(new Game({ seed: 1, from: copy({ ...before, golden }) }).occasions.gold.been).toBe(true);
+    expect(parseFrozen(before, WORLD)).toEqual({ ...before, golden: false });
+    expect(parseFrozen({ ...before, golden: 1 }, WORLD)).toBeNull();
+  });
+
   test('has to wait as long as before for what takes its time', () => {
     const g = played(1);
     g.gulpWait = 4;

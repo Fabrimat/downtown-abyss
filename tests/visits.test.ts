@@ -2,145 +2,25 @@
 import { describe, expect, test } from 'vitest';
 import { ARCH } from '../src/sim/archetypes';
 import { Box, cover, depth } from '../src/sim/boxes';
-import { Game } from '../src/sim/game';
-import { away } from '../src/sim/plan/shape';
+import type { Game } from '../src/sim/game';
 import { laneAt, ride } from '../src/sim/plan/streets';
 import { NOWHERE, type Visit } from '../src/sim/visits';
 import type { Car } from '../src/sim/traffic';
 import { State } from '../src/sim/world';
 import type { Walker } from '../src/sim/people';
 import type { Gate, Way } from '../src/sim/ways';
-import { DT, driver, empty, massFor } from './places';
-import { Slips, slides } from './slides';
 import type { Pose } from '../src/sim/steering';
+import { DT, driver, empty } from './places';
+import { beside, watch } from './watch';
 import { nameOf, yardsOf, type Ground } from './yards';
 
 const SEEDS = process.env['SEEDS']?.split(',').map(Number) ?? [1, 2, 5];
 const SECONDS = Number(process.env['SECONDS'] ?? 240);
 const TELL = process.env['TELL'] === '1';
 
-interface Log {
-  phases: string[];
-  car: Car;
-  obj: Car['obj'];
-  from: number;
-  parked: number;
-  left: number;
-  held: number;
-  trail: string[];
-}
-
-export interface Seen {
-  visits: Log[];
-  wrong: Set<string>;
-  /** Longest time that anybody stood in a yard outside of a place, and at the way in on the road. */
-  stood: number;
-  /** The same for whoever could not come out because a queue on the road stood across the way out. */
-  queued: number;
-  kerb: number;
-  given: number;
-}
-
-/** A yard of this kind with a hole beside it that does nothing. */
-function beside(g: Ground, by = 48): Game {
-  const [gate] = g.drives;
-  const { yard } = g;
-  // On the other side of the yard than the road, or along it if there is water.
-  const f = Math.sign((yard.x - gate!.aisle[0]!) * -yard.uz + (yard.z - gate!.aisle[1]!) * yard.ux) || 1;
-  const game = new Game({ seed: g.seed, x: yard.x - yard.uz * f * by, z: yard.z + yard.ux * f * by, mass: massFor(0.85), mode: 'sated' });
-  game.range = 125;
-  game.prepare();
-  return game;
-}
-
-export function watch(game: Game, seconds: number, each: (t: number) => void = () => undefined, enough: (seen: Seen) => boolean = () => false): Seen {
-  const logs = new Map<Visit, Log>();
-  const wrong = new Set<string>();
-  const seen: Seen = { visits: [], wrong, stood: 0, queued: 0, kerb: 0, given: 0 };
-  const still = new Map<Car, number>();
-  const queued = new Map<Car, number>();
-  const slid = slides();
-  const slips = new Slips(game, slid);
-  for (let t = 0; t < seconds && !enough(seen); t += DT) {
-    game.attention = 0;
-    game.update(DT, 0, 0);
-    if (game.choice) game.choose(game.choice[0]!);
-    each(t);
-    slips.look(DT);
-    const taken = new Set<number>();
-    for (const v of game.traffic.visits.list) {
-      const { car: c } = v;
-      if (!c.active || c.visit !== v) continue;
-      let log = logs.get(v);
-      if (!log) {
-        logs.set(v, (log = { phases: [], car: c, obj: c.obj, from: t, parked: 0, left: 0, held: 0, trail: [] }));
-        seen.visits.push(log);
-      }
-      // The last seconds of each, for whoever gives up.
-      if (TELL && Math.floor(t) > Math.floor(t - DT)) log.trail = [...log.trail.slice(-19), `${v.phase} ${c.v.toFixed(1)} at ${c.box.x.toFixed(1)},${c.box.z.toFixed(1)} jammed ${c.jammed.toFixed(1)} lost ${c.lost.toFixed(1)} moves ${c.about.moves}${v.shut ? ' shut' : ''} held ${c.held.toFixed(1)}${c.foe ? ` behind ${c.foe.obj.arch.key}` : ''} near ${[...game.people.list.filter((w) => w.active).map((w) => ({ o: w.obj, as: w.mode as string })), ...game.traffic.cars.filter((k) => k.active && k !== c).map((k) => ({ o: k.obj, as: k.visit?.phase ?? 'road' })), ...game.cycles.list.filter((k) => k.active).map((k) => ({ o: k.obj, as: 'rides' })), ...game.world.strays.map((o) => ({ o, as: 'stray' }))].map(({ o, as }) => ({ o, as, d: Math.hypot(o.x - c.box.x, o.z - c.box.z) })).filter((k) => k.d < 4.5).sort((p, q) => p.d - q.d).slice(0, 4).map((k) => `${k.o.arch.key} ${k.as} ${k.d.toFixed(1)}`).join(', ')}`];
-      const last = log.phases[log.phases.length - 1];
-      if (last !== v.phase) {
-        log.phases.push(v.phase);
-        still.delete(c);
-        queued.delete(c);
-      }
-      if (v.stand) {
-        if (taken.has(v.stand.id)) wrong.add('two for one place');
-        taken.add(v.stand.id);
-      }
-      // A queue at the next light that stands right across the way out is nobody's fault. It is counted apart.
-      const counts = v.phase === 'go' && v.shut ? queued : still;
-      if (c.v < 0.05) counts.set(c, (counts.get(c) ?? 0) + DT);
-      else {
-        still.delete(c);
-        queued.delete(c);
-      }
-      if (v.phase === 'come') {
-        // A queue on the road is no waiting for the way in.
-        if (c.foe) still.delete(c);
-        if (c.s > v.at - 1) seen.kerb = Math.max(seen.kerb, still.get(c) ?? 0);
-        continue;
-      }
-      expect(c.line).toBe(NOWHERE);
-      if (v.phase === 'stay') {
-        log.parked += DT;
-        const s = v.stand!;
-        if (v.looks === 0 && (Math.hypot(c.obj.x - s.x, c.obj.z - s.z) > 0.05 || Math.abs(c.box.fx * s.fx + c.box.fz * s.fz) < 0.9995)) wrong.add('beside its place');
-      } else {
-        seen.stood = Math.max(seen.stood, still.get(c) ?? 0);
-        seen.queued = Math.max(seen.queued, queued.get(c) ?? 0);
-      }
-      for (const w of game.world.solids.at(c.box.x, c.box.z)) {
-        if (w.o.arch.cat === 'people' || depth(c.box, w) <= 0.05) continue;
-        wrong.add(`inside a ${w.o.arch.key}, ${v.phase}`);
-        if (TELL) console.log(`=${t.toFixed(2)} ${c.obj.arch.key} at ${c.box.x.toFixed(2)},${c.box.z.toFixed(2)} nose ${c.box.fx.toFixed(2)},${c.box.fz.toFixed(2)} v ${c.v.toFixed(2)} ${depth(c.box, w).toFixed(3)} m in ${w.o.arch.key} at ${w.x.toFixed(2)},${w.z.toFixed(2)} state ${w.o.state} idle ${w.o.idle} stand ${v.stand?.x.toFixed(2)},${v.stand?.z.toFixed(2)}`);
-      }
-      for (const o of game.traffic.cars) if (o !== c && o.active && depth(c.box, o.box) > 0.1) wrong.add(`inside a car, ${v.phase}`);
-    }
-    for (const [v, log] of logs) {
-      if (v.car.active && v.car.visit === v) continue;
-      logs.delete(v);
-      const last = log.phases[log.phases.length - 1];
-      if (last === 'go' && v.car.active && v.car.obj === log.obj) {
-        log.left = t;
-        const { car: c } = v;
-        if (away(c.line.pts, c.obj.x, c.obj.z) > c.line.half) wrong.add('not on the road when it is back');
-      } else if (last !== 'come' && log.obj.state === State.Still) {
-        seen.given++;
-        if (TELL) console.log(`=gave up at ${t.toFixed(1)}: ${log.obj.arch.key} ${log.phases.join(' ')} ${log.trail.join(' | ')}`);
-      }
-    }
-  }
-  // The rear axle rolls and never slides, and nobody moves against the nose without being in reverse.
-  const row = slid.causes.get('yard');
-  if (TELL && row) console.log(`=yard: ${JSON.stringify(row)}`);
-  if (row && (row.above > 0 || row.standing > 0.01 || row.back > 0)) wrong.add(`slides: ${row.note}`);
-  return seen;
-}
-
 describe('one car', () => {
   // The first yard of its kind with room for a car to come along the road.
-  const grounds = [1, 2, 5].flatMap((s) => yardsOf(s));
+  const grounds = [1, 2, 5].flatMap((s) => yardsOf(s)).filter((g) => g.yard.stands[0]?.kind !== 'dock');
 
   /** Somebody who comes along the road and turns in here, and the game around them. The hole is far away and does nothing. */
   function guest(use: string): { game: Game; g: Ground; car: Car; v: Visit; step: (dt?: number) => void } {
@@ -310,6 +190,48 @@ describe('one car', () => {
     expect(v.waits).toBeGreaterThan(7.9);
     leaves(game, w);
     expect(until(step, () => v.car.visit === null, 30)).toBe(true);
+  });
+
+  test('beside a full pavement a car gets in and out again, and hits nobody', { timeout: 120_000 }, () => {
+    const { game, car, v, step } = guest('supermarket');
+    game.world.hidden = () => false;
+    let hits = 0;
+    game.people.onKnock = () => hits++;
+    const REACH = 14;
+    // Somebody every four metres, in both directions, and new ones as soon as they are past.
+    const send = (w: Walker, g: Gate, from: number, dir: number): void => {
+      const at = (u: number): [number, number] => [g.x + g.ux * u + g.nx * (g.walk / 2 + dir * 0.5), g.z + g.uz * u + g.nz * (g.walk / 2 + dir * 0.5)];
+      [w.obj.x, w.obj.z] = at(from);
+      const [tx, tz] = at(dir * (REACH + 8));
+      Object.assign(w, { mode: 'walk', line: v.into.line, side: v.into.side, dir, over: null, tx, tz, yaw: Math.atan2(g.ux * dir, g.uz * dir), speed: 1.4, v: 1.4, mind: 1e6, bend: 0, tries: 0, looking: 0 });
+      w.via.length = 0;
+    };
+    const crowd = [1, -1].flatMap((dir) => Array.from({ length: 7 }, (_, k) => ({ dir, w: somebody(game, 0, 0), k })));
+    let gate = v.gateIn;
+    for (const { dir, w, k } of crowd) send(w, gate, -REACH + k * 4, dir);
+    const busy = (): void => {
+      step();
+      const g = v.phase === 'come' || v.phase === 'in' ? v.gateIn : v.gateOut;
+      const other = g !== gate;
+      gate = g;
+      for (const { dir, w, k } of crowd) {
+        const u = (w.obj.x - g.x) * g.ux + (w.obj.z - g.z) * g.uz;
+        if (other || Math.abs(u) > REACH + 1 || !w.active) send(w, g, other ? -REACH + k * 4 : -dir * REACH, dir);
+      }
+    };
+    let kerb = 0;
+    expect(until(() => (busy(), (kerb = v.inside ? kerb : v.waits)), () => v.inside || car.visit !== v, 40)).toBe(true);
+    expect(v.inside, 'it turned in').toBe(true);
+    expect(until(busy, () => v.phase === 'stay', 40), 'it got to its place').toBe(true);
+    expect(until(busy, () => v.phase === 'go', 150)).toBe(true);
+    // From its place to the road, with the wait at the edge.
+    let took = 0;
+    let edge = 0;
+    expect(until(() => (busy(), (took += DT), (edge = v.off ? edge : v.waits)), () => car.visit === null, 60), 'it came out').toBe(true);
+    if (TELL) console.log(`=full pavement: waited ${kerb.toFixed(1)} s to get in and ${edge.toFixed(1)} s to get out, ${took.toFixed(1)} s from its place to the road`);
+    expect(took).toBeLessThan(45);
+    expect(car.active).toBe(true);
+    expect(hits).toBe(0);
   });
 
   /** On the path beside the lane, or at the kerb where there is none, so many metres before the middle of a way in. */

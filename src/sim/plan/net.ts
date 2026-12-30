@@ -4,6 +4,7 @@
  * meeting of two lines is a node.
  */
 import type { Dam } from './dam';
+import type { Office } from './offices';
 import type { Given } from './real';
 import type { Site } from './site';
 import type { Profile } from './profile';
@@ -74,6 +75,8 @@ export interface Block {
   pad?: Site;
   /** The large shopping centre in it, see mall.ts. */
   mall?: Site;
+  /** The headquarters of the Department or one of its branch offices, see offices.ts. */
+  office?: Office;
   /** The stadium in it, see stadium.ts. */
   arena?: Site;
   /** What stands in it, if it is a block of a real city, see real.ts. */
