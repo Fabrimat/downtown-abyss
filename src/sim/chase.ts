@@ -67,8 +67,8 @@ export class Chase {
   private readonly out: Sent[] = [];
   /** Seconds until the next of each kind. */
   private readonly next = { site: 0, guard: 0 };
-  /** Everybody gets a try in turn. */
-  private turn = 0;
+  /** Everybody gets a try in turn, for each kind. */
+  private readonly turn = { site: 0, guard: 0 };
   /** The holes with one common file. The value is the seconds until the operation has begun there, or null when it has. */
   readonly joint = new Map<Eye, number | null>();
   /** Those around whom it did not begin. They get another file when they have been less wanted. */
@@ -160,7 +160,9 @@ export class Chase {
     for (const [e, site] of sites) {
       if (!all.some((o) => o.eye === e)) sites.delete(e);
       else if (!e.siege) {
-        if ((site.t += dt) > KEPT) sites.delete(e);
+        // Whoever is away finds the same site, however long it takes.
+        if (e.away) site.t ||= dt;
+        else if ((site.t += dt) > KEPT) sites.delete(e);
       } else {
         // The page did not hear that it was over.
         if (site.t > 0) site.left = Math.max(1, site.left);
@@ -189,8 +191,9 @@ export class Chase {
       this.next[what] = AGAIN;
       const lack = open.filter((e) => out.filter((o) => o.eye === e.eye && o.what === what).length < wanted(e, what));
       // There may be no road around the first one.
-      const env = lack[this.turn++ % Math.max(1, lack.length)];
+      const env = lack[this.turn[what] % Math.max(1, lack.length)];
       if (!env) continue;
+      this.turn[what]++;
       const largest = Math.max(...open.filter((e) => e !== env).map((e) => e.r));
       if (this.send(env, what, what === 'site' ? clamp((largest * FITS) / ARCH.truck.need, SMALLEST, 1) : 1)) this.next[what] = NEXT;
     }

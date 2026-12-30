@@ -112,8 +112,8 @@ function greet(): Promise<unknown> {
   return asked === 'xx' ? pretend() : speak(wanted(asked ?? save.settings.lang));
 }
 
-/** The real city that the address asks for with `place`, see docs/cities.md. */
-const place = realCityOf(params.get('place') ?? '');
+/** The real city that the address asks for with `place`, see docs/cities.md. A shared one is never real. */
+const place = shared ? null : realCityOf(params.get('place') ?? '');
 const maps = new Maps();
 
 /** What the page says about itself. */

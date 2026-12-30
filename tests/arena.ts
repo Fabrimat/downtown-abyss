@@ -64,10 +64,10 @@ export class Visit {
   readonly q: Site;
   t = 0;
 
-  constructor(readonly f: Found, readonly r = 1, public a = 0, public b = 20, relaxed = false) {
+  constructor(readonly f: Found, readonly r = 1, public a = 0, public b = 20, relaxed = false, shared = false) {
     this.q = f.q;
     const [x, z] = siteOf(f.q, a, b);
-    this.game = new Game({ seed: f.seed, x, z, mass: massFor(r), mode: relaxed ? 'sated' : 'hungry', hooks: { ...NO_HOOKS, match: (e, _x, _z, n) => void this.said.push({ e, n }) } });
+    this.game = new Game({ seed: f.seed, x, z, mass: massFor(r), mode: relaxed ? 'sated' : 'hungry', ...(shared ? { joined: { taken: [], time: 0, season: 'summer' as const, christmas: false } } : {}), hooks: { ...NO_HOOKS, match: (e, _x, _z, n) => void this.said.push({ e, n }) } });
     this.game.range = 150;
     this.game.prepare();
   }

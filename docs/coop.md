@@ -99,7 +99,7 @@ These were measured with thirty steps a second. A step usually takes 2 ms. The l
 
 The page keeps the file of its hole and works out what is thrown at it: cement, lids, the cork, the crawler, fences. So a friend does not see the helicopter over somebody else. Only the vehicles are in the streets of the session. A page says in each report how many mixers it should have and whether the big operation is on, and the session sends them. It decides as well whether a truck of a site was eaten, and by whom.
 
-What a page says about its file is taken with care: a new operation at most every ten seconds, and none that lasts longer than five minutes. After a lost connection the site has as many trucks as before.
+What a page says about its file is taken with care: a new operation at most every ten seconds, and none that lasts longer than five minutes. A pause of less than half a minute does not count as an end. After a lost connection the site has as many trucks as before.
 
 The common file is kept by the session (`Chase.joint`): it alone knows that both are highly wanted, and how far they are from each other. It tells all pages who is in it. Those pages begin the operation at once, each with a helicopter of its own.
 
@@ -115,6 +115,7 @@ The police and the harbour tender do not come in a shared city.
 - When two eat the same thing at once, both get the points on their own page. The referee knows who was first.
 - What the referee refuses of the things of a chunk stays gone on the page that sent it. That happens when two were at it at once.
 - After 4000 chunks everybody forgets what was taken from the oldest ones, see `REMEMBERED`. That is hours of play: two automatic players eat from 1200 in half an hour.
+- Which parked cars stand there depends on the hour at which a chunk is loaded. The hour of a page and that of the session differ a little, so now and then one has a parked car that the other has not.
 - Pages need the same browser engine: a few chunks of some cities are numbered differently in others.
 
 `tests/coop.test.ts` plays several holes in one process: what is gone is the same on all pages and at the referee, everybody who moves is at the same place on both, and no vehicle comes or goes where one of them looks. It also goes through closing, coming back, and what a page must not be able to do.

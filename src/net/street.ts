@@ -27,6 +27,8 @@ const CALM = 10;
 /** No operation lasts as long as this many seconds, and so long it is quiet after one that did. */
 export const LONGEST = 300;
 const QUIET = 60;
+/** Seconds without an operation after which the next one is another one. */
+const PAUSE = 30;
 /** Milliseconds in each step for the plan of the city further out. */
 const AHEAD = 5;
 /** Metres beyond what a page sees in which it is told what moves, and more until it is no longer told. */
@@ -57,9 +59,10 @@ interface Track extends Known {
 }
 
 interface Seat extends Eye {
-  /** When it may next report an operation, or that it is highly wanted, and since when the operation is on. */
+  /** When it may next report an operation, or that it is highly wanted, since when the operation is on, and when it was last over. */
   calm: { siege: number; high: number };
   since: number;
+  ended: number;
   silent: number;
   aspect: number;
   /** What the page thinks. */
@@ -156,7 +159,7 @@ export class Street {
   sit(id: number, spot: Spot): void {
     const { game } = this;
     const lens = new Lens(game.world.land);
-    const seat: Seat = { ...spot, r: Math.max(spot.r, game.hole.r), lens, silent: 0, calm: { siege: 0, high: 0 }, since: 0, aspect: 1.6, known: new Map(), shut: '-' };
+    const seat: Seat = { ...spot, r: Math.max(spot.r, game.hole.r), lens, silent: 0, calm: { siege: 0, high: 0 }, since: 0, ended: -Infinity, aspect: 1.6, known: new Map(), shut: '-' };
     lens.cut(seat);
     lens.follow(seat, 0, seat.aspect);
     this.seats.set(id, seat);
@@ -191,6 +194,7 @@ export class Street {
   spare(id: number): void {
     const s = this.seats.get(id);
     if (!s) return;
+    if (s.siege) s.ended = this.game.time;
     s.wanted = 0;
     s.siege = s.high = false;
     s.away = true;
@@ -232,12 +236,14 @@ export class Street {
       if (!on || s[what]) return on;
       if (time < s.calm[what]) return false;
       s.calm[what] = time + CALM;
-      if (what === 'siege') s.since = time;
+      if (what === 'siege' && time - s.ended > PAUSE) s.since = time;
       return true;
     };
+    if (s.siege && !siege) s.ended = time;
     Object.assign(s, spot, { silent: 0, away: false, aspect, wanted, siege: may('siege', siege), high: may('high', high) });
     if (s.siege && time - s.since > LONGEST) {
       s.siege = s.high = false;
+      s.ended = time;
       s.calm = { siege: time + QUIET, high: time + QUIET };
     }
     s.lens.wish = zoom;

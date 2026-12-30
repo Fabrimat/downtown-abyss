@@ -1328,6 +1328,8 @@ export class Game {
       else if (o.arch.cat === 'people') this.people.startle(o);
     }
     if (this.guest) {
+      // Each page has a match of its own, and those who play in it.
+      this.pitch(bite, rim, crumb);
       for (const w of this.people.list) if (w.active && this.under(w.obj, rim) && this.take(w.obj, 0, 0)) this.people.release(w);
       this.cast?.offer((o, vx, vz, rail) => {
         const over = rail ? Math.hypot(o.x - h.x, o.z - h.z) <= rim + o.reach * 0.45 : this.under(o, rim);
@@ -1367,15 +1369,7 @@ export class Game {
       const m = boarding.movers[k]!;
       if (canSwallow(m.obj.need, h.r, bite) && this.under(m.obj, rim) && this.take(m.obj, 0, 0)) boarding.lose(m);
     }
-    // Those on the pitch, and the ball. With the last ball the match ends, and most of them are not on the list any more.
-    const { near } = this.match;
-    for (let k = near.length - 1; k >= 0; k--) {
-      const o = near[k];
-      if (!o || !canSwallow(o.need, h.r, bite) || !this.under(o, rim)) continue;
-      if (o.need < crumb) this.world.destroy(o);
-      else if (!this.take(o, 0, 0)) continue;
-      this.match.eaten(o);
-    }
+    this.pitch(bite, rim, crumb);
     for (const w of this.people.list) {
       if (!w.active || !this.under(w.obj, rim)) continue;
       if (this.take(w.obj, 0, 0)) this.people.release(w);
@@ -1926,9 +1920,23 @@ export class Game {
     this.hooks.mall(e, x, z, points);
   }
 
+  /** Those on the pitch, and the ball. With the last ball the match ends, and most of them are not on the list any more. */
+  private pitch(bite: number, rim: number, crumb: number): void {
+    const { near } = this.match;
+    for (let k = near.length - 1; k >= 0; k--) {
+      const o = near[k];
+      if (!o || !canSwallow(o.need, this.hole.r, bite) || !this.under(o, rim)) continue;
+      if (o.need < crumb) this.world.destroy(o);
+      else if (!this.take(o, 0, 0)) continue;
+      this.match.eaten(o);
+    }
+  }
+
   /** The stadium reports. */
   private played(e: MatchEvent, x: number, z: number): void {
     let n = 0;
+    // In a shared city a friend may have brought the stand down, away from this hole.
+    if (e === 'panic' && this.guest && Math.hypot(x - this.hole.x, z - this.hole.z) > this.hole.r * 2 + 20) return this.hooks.match(e, x, z, 0);
     if (e === 'ball') n = this.reward(900 + 200 * this.level);
     else if (e === 'won') n = this.reward(3000 + 600 * this.level);
     else if (e === 'panic') n = this.reward(1500 + 300 * this.level);

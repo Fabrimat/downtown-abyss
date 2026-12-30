@@ -6,9 +6,11 @@ import { REOPEN } from '../src/net/session';
 import { ASLEEP, LONGEST } from '../src/net/street';
 import { BUDGET, REINFORCED } from '../src/sim/airlift';
 import { ARCH } from '../src/sim/archetypes';
+import type { Eye } from '../src/sim/around';
+import { Chase, SITE } from '../src/sim/chase';
 import { CORDON_TIME } from '../src/sim/cordon';
 import { massForRadius } from '../src/sim/rules';
-import type { Car } from '../src/sim/traffic';
+import type { Car, Traffic, TrafficEnv } from '../src/sim/traffic';
 import type { Obj } from '../src/sim/world';
 import { Table } from './table';
 
@@ -372,6 +374,81 @@ test('a page cannot flood the others with operations, nor have one for ever', ()
   }
   expect(on).toBeGreaterThan(LONGEST - 20);
   expect(on).toBeLessThanOrEqual(LONGEST + 2);
+});
+
+test('a short break does not begin the five minutes anew', () => {
+  const { table, a } = wanted(0);
+  const { street } = table.referee;
+  const seat = street.eye(a.id)!;
+  const look = (siege: boolean): void => street.look(a.id, { spot: { ...a.game.hole }, bites: [], caught: [], aspect: 1.6, zoom: 1, wanted: 3, siege, high: siege });
+  let on = 0;
+  for (let k = 0; k < LONGEST + 50; k++) {
+    look(k % 50 !== 49);
+    if (seat.siege) on++;
+    street.game.time++;
+  }
+  expect(on).toBeGreaterThan(LONGEST * 0.7);
+  expect(on).toBeLessThanOrEqual(LONGEST + 2);
+  expect(seat.siege).toBe(false);
+});
+
+test('where no truck can get to one hole, the others still get theirs', () => {
+  const eyes = [0, 200].map((x) => ({ x, z: 0, r: 4, wanted: 0, siege: true, high: true, away: false }) as unknown as Eye);
+  const all = eyes.map((eye) => ({ x: eye.x, z: 0, r: 4, eye }) as unknown as TrafficEnv);
+  const cars: Car[] = [];
+  const spawn = (env: TrafficEnv, _far: number, _hunter: boolean, _scale: number, sent?: object): Car | null => {
+    if (!sent || env.eye === eyes[0]) return null;
+    const c = { active: true, hunter: false, turn: 0, obj: { x: env.x, z: 0 }, ...sent } as unknown as Car;
+    cars.push(c);
+    return c;
+  };
+  const chase = new Chase({ cars, spawn } as unknown as Traffic);
+  for (let k = 0; k < 100; k++) chase.update(0.1, all);
+  expect(cars.length).toBe(SITE);
+});
+
+test('the site waits for a page that is away', () => {
+  const { table, a, b, play } = besieged();
+  for (let k = 0; k < 40 && trucks(table, a.id).length < 3; k++) play(1);
+  eat(table, b.id, trucks(table, a.id)[0]!);
+  const seat = table.referee.street.eye(a.id)!;
+  const { chase } = table.referee.street.game;
+  const { sites } = chase as unknown as { sites: Map<Eye, { left: number }> };
+  const env = { x: seat.x, z: seat.z, r: seat.r, eye: seat } as unknown as TrafficEnv;
+  table.referee.street.spare(a.id);
+  for (let k = 0; k < 60; k++) chase.update(1, [env]);
+  expect(sites.get(seat)?.left).toBe(2);
+  seat.away = false;
+  for (let k = 0; k < 60; k++) chase.update(1, [env]);
+  expect(sites.has(seat)).toBe(false);
+});
+
+test('nobody is called to help between a common operation and the next', () => {
+  const { table, a, b, hot } = pair(20);
+  hot(40);
+  const { street } = table.referee;
+  const { session } = table;
+  const said = table.said.get(b.line)!;
+  const joint = street.joint();
+  expect(joint.ids).toContain(a.id);
+  const seat = street.eye(a.id)!;
+  seat.siege = true;
+  session.tick();
+  said.length = 0;
+  // In one step the operation is over and the common file is closed.
+  street.step = () => undefined;
+  seat.siege = false;
+  street.joint = () => ({ ids: [], close: false });
+  table.time += 1;
+  session.tick();
+  expect(said.filter((n) => n.t === 'siege' || n.t === 'joint').map((n) => n.t)).toEqual(['siege', 'joint']);
+  // And the other way round.
+  said.length = 0;
+  seat.siege = true;
+  street.joint = () => joint;
+  table.time += 1;
+  session.tick();
+  expect(said.filter((n) => n.t === 'siege' || n.t === 'joint').map((n) => n.t)).toEqual(['joint', 'siege']);
 });
 
 test('after a lost connection the site is the same one', () => {

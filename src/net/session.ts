@@ -170,19 +170,25 @@ export class Session {
     for (const [id, list] of this.referee.tell()) for (const m of list) this.send(id, m);
     const { street } = this.referee;
     for (const { of, by, left } of street.helps.splice(0)) this.tell({ t: 'helped', ids: of, by, left });
+    // First what is over, then who is in it together, then what begins: so nobody is called to help in between.
+    this.sieges(false);
     const joint = street.joint();
     if (joint.close !== this.joint.close || joint.ids.join() !== this.joint.ids.join()) this.tell((this.joint = { t: 'joint', ...joint }));
-    for (const [id, m] of this.members) {
-      const on = street.eye(id)?.siege ?? false;
-      if (on === m.siege) continue;
-      m.siege = on;
-      this.tell({ t: 'siege', id, on }, id);
-    }
+    this.sieges(true);
     for (const [id, m] of this.members) {
       if (m.score === m.told || now - m.toldAt < POINTS) continue;
       m.told = m.score;
       m.toldAt = now;
       this.tell({ t: 'score', id, n: m.score }, id);
+    }
+  }
+
+  /** Tells the others around whom the big operation has begun, or is over. */
+  private sieges(on: boolean): void {
+    for (const [id, m] of this.members) {
+      if (m.siege === on || (this.referee.street.eye(id)?.siege ?? false) !== on) continue;
+      m.siege = on;
+      this.tell({ t: 'siege', id, on }, id);
     }
   }
 
