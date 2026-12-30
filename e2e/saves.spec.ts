@@ -138,6 +138,31 @@ test('whoever has played here before is asked once, and has it back after signin
   expect(state.save!.progress.totals.runs).toBe(5);
 });
 
+test('a window on the title takes nothing over while somebody plays in another one', async ({ page, context }) => {
+  const state = await service(context);
+  await open(page, 1);
+  await expect.poll(() => state.revision, PATIENT).toBe(1);
+  await play(page, 500);
+  await expect.poll(() => state.save?.run, PATIENT).toBeTruthy();
+  const before = await kept(page);
+  // Another device has played meanwhile.
+  state.save!.progress.totals.runs = 7;
+  state.revision = 99;
+  const title = await context.newPage();
+  await title.goto('./?debug&nosw&fixed=low&lang=en');
+  await expect(title.locator('.title .primary')).toBeVisible(PATIENT);
+  await title.locator('.account').click();
+  await expect(progress(title)).toContainText(en.progress_later, PATIENT);
+  expect(await kept(title)).toEqual(before);
+  expect(await page.evaluate(() => window.abyss.mode)).toBe('paused');
+  await title.close();
+  // Back on the title it comes by itself.
+  await press(page, t('pause.end'));
+  await expect(page.locator('.report')).toBeVisible(PATIENT);
+  await press(page, t('over.quit'));
+  await expect.poll(async () => (await runs(page)) >= 8, PATIENT).toBe(true);
+});
+
 test('of two runs one is chosen, and without the service nothing changes', async ({ page, browser }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   const other = await browser.newContext();

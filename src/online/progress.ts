@@ -52,7 +52,7 @@ export class Keeper {
 }
 
 /** Of a service that does not keep progress nothing is said, as of everything else that it does not have. */
-const NOTES: Record<Exclude<Settled, 'both' | 'runs' | 'over' | 'no'>, Word> = {
+const NOTES: Record<Exclude<Settled, 'both' | 'runs' | 'over' | 'other' | 'no'>, Word> = {
   same: 'progress_same',
   later: 'progress_later',
   old: 'progress_old',
@@ -74,6 +74,7 @@ export function progressLines({ host: h, client, saves, keeper }: Part): Lines {
   /** Only what is said, not the buttons: they would be read out each time. */
   const said = el('div');
   said.setAttribute('role', 'status');
+  box.append(said);
   let working = false;
 
   const reply = (text: string, answer: Answer): HTMLElement =>
@@ -91,7 +92,7 @@ export function progressLines({ host: h, client, saves, keeper }: Part): Lines {
 
   const lines = (): Child[] => {
     const { how } = keeper;
-    if (!client.player || how === 'no' || how === 'over') return [];
+    if (!client.player || how === 'no' || how === 'over' || how === 'other') return [];
     if (working || how === null) return [line('progress', 'progress_asking')];
     if (how === 'both') return [saves.foreign ? line('progress_foreign', 'progress_foreign_note') : line('progress_both', 'progress_both_note'), el('div', 'answers', reply(say('progress_together'), 'together'), reply(say('progress_theirs'), 'theirs'))];
     const { runs } = saves;
@@ -103,7 +104,9 @@ export function progressLines({ host: h, client, saves, keeper }: Part): Lines {
     const inside = box.contains(document.activeElement);
     const [first, ...buttons] = lines().filter((k) => k !== null);
     said.replaceChildren(...(first ? [first] : []));
-    box.replaceChildren(said, ...buttons);
+    // It stays where it is, or a screen reader would not notice that something else stands in it.
+    while (said.nextSibling) said.nextSibling.remove();
+    box.append(...buttons);
     if (inside) (box.querySelector('button') ?? box).focus({ preventScroll: true });
   };
   draw();

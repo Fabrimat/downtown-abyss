@@ -71,8 +71,9 @@ interface Here extends Progress {
  * `same`: nothing to do, or done. `later`: not while somebody plays. `old`: a newer version of the game has
  * written there. `both`: here and there is progress, and somebody has to say whether it belongs together.
  * `runs`: two different runs are in progress. `refused`: too much, or the service wants none of it.
+ * `other`: nobody is signed in, or somebody else than when it began.
  */
-export type Settled = 'same' | 'later' | 'old' | 'both' | 'runs' | 'room' | 'refused' | Trouble;
+export type Settled = 'same' | 'later' | 'old' | 'both' | 'runs' | 'room' | 'refused' | 'other' | Trouble;
 export type Answer = 'together' | 'theirs' | 'here' | 'there';
 
 export interface Player {
@@ -110,6 +111,8 @@ export class Saves {
   private agreed = '';
   /** Somebody plays in another window. */
   private crowded = false;
+  /** Counts how often somebody has left. */
+  private turn = 0;
   private busy: Promise<Settled> | null = null;
   private pushed = 0;
 
@@ -239,21 +242,28 @@ export class Saves {
   }
 
   /** Nobody is signed in. The progress stays, unless this device had one of its own that was kept apart. Asked again until nobody plays. */
-  left(): void {
+  async left(): Promise<void> {
     this.agreed = '';
+    this.turn++;
     if (this.apart) {
-      if (this.game.idle()) this.swap('');
+      if (!this.game.idle() || (await this.game.elsewhere())) return;
+      if (this.game.idle() && !this.client.player) this.swap('');
     } else if (this.memory?.gone) this.shelf.remove(SYNC_KEY);
   }
 
   /** The account is gone. What is here belongs to nobody now. */
-  forget(who: string): void {
+  async forget(who: string): Promise<void> {
     const aside = this.others(who);
     if (Object.keys(aside).length) this.shelf.write(ASIDE_KEY, JSON.stringify(aside));
     else this.shelf.remove(ASIDE_KEY);
     const m = this.memory;
     if (m?.owner === who) this.remember({ ...m, gone: true });
-    this.left();
+    await this.left();
+  }
+
+  /** Does the account have this progress? Then whatever happens to it here happens there as well. */
+  get shared(): boolean {
+    return !!this.client.player && this.ours && !!this.memory?.was;
   }
 
   /** Is there something that comes back after signing out? */
@@ -286,21 +296,24 @@ export class Saves {
 
   private async round(answer: Answer | undefined, quick: boolean): Promise<Settled> {
     const shown = this.runs;
+    const { turn } = this;
     this.runs = null;
     // Another device may be faster, but not for ever.
     for (let k = 0; k < 4; k++) {
       const who = this.client.id;
-      if (!this.client.player || !who) return 'over';
+      if (!this.client.player || !who) return 'other';
       const m = this.memory;
       const known = m && this.ours && !m.strange && !m.gone ? m.revision : 0;
       let there: Stored | Trouble = { revision: known, save: null, left: [], joined: [] };
       if (k > 0 || !quick || known === 0 || !m?.was || m.sent.length > 0) there = await this.client.stored(known);
       // What waits has to be put into something.
       if (typeof there !== 'string' && known > 0 && !there.save && there.left.length > 0) there = await this.client.stored(0);
+      // The session has not ended by itself.
+      if (this.turn !== turn) return 'other';
       if (typeof there === 'string') return there;
       this.crowded = await this.game.elsewhere();
       // Another window may have signed in somebody else since.
-      if (this.client.id !== who) return 'over';
+      if (this.client.id !== who) return 'other';
       const done = await this.meet(who, there, answer, shown);
       if (done !== 'again') return done;
     }
@@ -366,7 +379,7 @@ export class Saves {
 
     /** The account knows this copy of the run. So whatever it has now is newer, also if that is none. */
     const settled = !still && !instead && here.run?.kept.at === ranThen;
-    const next = this.run(settled ? null : here.run, all, still || instead ? null : foreign, over, answer, shown);
+    const next = this.run(settled ? null : here.run, all, still || instead ? null : foreign, ranThen, over, answer, shown);
     if (next === 'runs') return 'runs';
     const { run, raw } = next;
     all.save.open = run?.open ?? null;
@@ -389,9 +402,10 @@ export class Saves {
       const { instead: since, ...rest } = m;
       if (!this.remember({ ...rest, owner: who, was, ran: ranThen, n, sent, ...(instead && { instead: since }) })) return 'room';
       const r = await this.client.store({ revision, format: FORMAT, progress, run: told, folded: there.left.map((l) => l.id) });
+      this.crowded = await this.game.elsewhere();
       // Somebody has signed out meanwhile, or another account is here. What was sent stands in the memory of the one it belongs to, if there still is one.
       const after = this.memory;
-      if (this.client.id !== who || after?.owner !== who || after.n !== n || after.gone) return 'over';
+      if (this.client.id !== who || after?.owner !== who || after.n !== n || after.gone) return 'other';
       if (r === 'changed') return 'again';
       if (typeof r === 'string') return r === 'no' ? 'refused' : r;
       ({ revision } = r);
@@ -416,8 +430,8 @@ export class Saves {
       [SYNC_KEY]: JSON.stringify(fresh),
     };
     if (!this.write(pile)) return 'room';
-    // A run that is over in another place must not send what it had reached here.
-    if (here.run && before.has(here.run.kept.id)) ranked.drop(here.run.kept.id);
+    // A run that is over, or goes on, in another place must not send what it had reached here.
+    if (here.run && run?.kept.id !== here.run.kept.id && (settled || before.has(here.run.kept.id))) ranked.drop(here.run.kept.id);
     if (run && run !== here.run) ranked.adopt(run.kept.id, who, ticketOf(foreign, run.kept.id));
     this.game.take(false);
     return 'same';
@@ -434,7 +448,7 @@ export class Saves {
   }
 
   /** The run that can be gone on with. Other ones are counted as they are, and go to `over`. */
-  private run(here: Open | null, { save }: Progress, foreign: Foreign | null, over: Told[], answer: Answer | undefined, shown: Saves['runs']): { run: Open | null; raw: Told | null } | 'runs' {
+  private run(here: Open | null, { save }: Progress, foreign: Foreign | null, ranThen: number, over: Told[], answer: Answer | undefined, shown: Saves['runs']): { run: Open | null; raw: Told | null } | 'runs' {
     const mine = here && !save.filed.includes(here.kept.id) ? here : null;
     const open = foreign && summary(foreign.raw);
     if (!foreign || !open || save.filed.includes(open.id ?? '')) return { run: mine, raw: null };
@@ -449,7 +463,8 @@ export class Saves {
     }
     const theirs: Open = { kept: foreign.kept, open };
     if (!mine) return { run: theirs, raw: null };
-    if (mine.kept.id === theirs.kept.id) return { run: later(mine.kept, theirs.kept) ? theirs : mine, raw: null };
+    // The account may still have the copy that this one goes on from. Then no clock has to be asked.
+    if (mine.kept.id === theirs.kept.id) return { run: theirs.kept.at !== ranThen && later(mine.kept, theirs.kept) ? theirs : mine, raw: null };
     // The answer is about the two that were shown.
     const asked = shown !== null && shown.here.id === mine.open.id && shown.there.id === open.id;
     if (!asked || (answer !== 'here' && answer !== 'there')) {

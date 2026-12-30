@@ -481,7 +481,7 @@ describe('somebody who has played before', () => {
     expect(tablet.save.modes.hungry.records.map((r) => r.score)).toEqual([1000]);
     tablet.play(3000);
     await tablet.client.signOut();
-    tablet.saves.left();
+    await tablet.saves.left();
     expect(tablet.save.modes.hungry.records.map((r) => r.score)).toEqual([2000]);
     // Back again: nobody is asked a second time, and what was not sent yet is there.
     tablet.signIn('p1');
@@ -516,7 +516,7 @@ describe('somebody who has played before', () => {
     d.play(1000);
     await d.settle();
     d.kept.delete(SESSION_KEY);
-    d.saves.forget('p1');
+    await d.saves.forget('p1');
     expect(d.save.totals.runs).toBe(1);
     expect([SYNC_KEY, ASIDE_KEY].some((k) => d.kept.has(k))).toBe(false);
   });
@@ -539,13 +539,13 @@ test('whoever leaves while something is on its way takes nothing of the account 
       const r = await fetch.call(service, url, init);
       if (init.method === 'PUT') {
         d.kept.delete(SESSION_KEY);
-        if (how === 'signs out') d.saves.left();
-        else if (how === 'deletes') d.saves.forget('p1');
+        if (how === 'signs out') await d.saves.left();
+        else if (how === 'deletes') await d.saves.forget('p1');
         else d.signIn('p2');
       }
       return r;
     };
-    expect(await d.settle(), how).toBe('over');
+    expect(await d.settle(), how).toBe('other');
     service.fetch = fetch;
     if (how === 'somebody else') {
       expect(await d.settle('theirs')).toBe('same');
@@ -570,7 +570,7 @@ describe('somebody who is signed out', () => {
     await phone.settle();
     await shared.settle();
     shared.kept.delete(SESSION_KEY);
-    shared.saves.left();
+    await shared.saves.left();
     shared.change(wipe);
     shared.shelf.remove(MUSEUM_KEY);
     shared.saves.replaced();
@@ -590,10 +590,10 @@ describe('somebody who is signed out', () => {
     await d.settle('theirs');
     d.kept.delete(SESSION_KEY);
     d.idle = false;
-    d.saves.forget('p1');
+    await d.saves.forget('p1');
     expect(d.save.modes.hungry.records.map((r) => r.score)).toEqual([1000]);
     d.idle = true;
-    d.saves.left();
+    await d.saves.left();
     expect(d.save.modes.hungry.records.map((r) => r.score)).toEqual([2000]);
     expect([SYNC_KEY, ASIDE_KEY].some((k) => d.kept.has(k))).toBe(false);
   });
@@ -630,7 +630,7 @@ describe('a run that counts for the boards', () => {
     await d.settle('theirs');
     begin(d, 'r1', 500);
     d.kept.delete(SESSION_KEY);
-    d.saves.left();
+    await d.saves.left();
     expect(readKept(d.shelf)).toBeNull();
     d.ranked.settle('', ...d.saves.waiting());
     expect(waits(d)).toEqual([['r1', false, 500]]);
@@ -685,7 +685,9 @@ describe('a run in progress that the account knows', () => {
     clock -= 600_000;
     await phone.settle();
     phone.leave('r1', 5000);
-    // Its counter goes on from the copy of the other device.
+    // The other one sends something else meanwhile, with the old copy of the run.
+    tablet.change((s) => void (s.settings.theme = 'dark'));
+    await tablet.settle();
     await phone.settle();
     await tablet.settle();
     await phone.settle();
@@ -731,6 +733,36 @@ describe('a run in progress that the account knows', () => {
     expect(await phone.settle()).toBe('same');
     expect(service.row('p1').save!.run).toBeNull();
   });
+});
+
+test('an answer about two runs is only for the two that were shown', async () => {
+  const [phone, tablet] = [new Device('p1'), new Device('p1')];
+  phone.play(10);
+  await phone.settle();
+  await tablet.settle();
+  phone.leave('r1', 500);
+  tablet.leave('r2', 700);
+  await phone.settle();
+  expect(await tablet.settle()).toBe('runs');
+  phone.play(600, { id: 'r1' });
+  phone.leave('r3', 800);
+  await phone.settle();
+  expect(await tablet.settle('there')).toBe('runs');
+  expect(tablet.saves.runs).toMatchObject({ there: { id: 'r3' } });
+  expect(await tablet.settle('there')).toBe('same');
+  expect(readKept(tablet.shelf)!.id).toBe('r3');
+  expect(tablet.save.totals.runs).toBe(3);
+});
+
+test('what was explained again here stays so', async () => {
+  const [phone, tablet] = [new Device('p1'), new Device('p1')];
+  phone.play(10);
+  phone.change((s) => void (s.learned = { move: 9, gulp: 2 }));
+  await phone.settle();
+  await tablet.settle();
+  phone.change((s) => void (s.learned = { gulp: 1 }));
+  for (const d of [phone, tablet]) expect(await d.settle()).toBe('same');
+  for (const d of [phone, tablet]) expect(d.save.learned).toEqual({ gulp: 1 });
 });
 
 test('nothing is taken over while somebody plays in another window', async () => {
@@ -817,9 +849,9 @@ test('nothing is sent without an account', async () => {
   const d = new Device();
   d.play(10);
   d.leave('r1');
-  expect(await d.settle()).toBe('over');
+  expect(await d.settle()).toBe('other');
   await d.saves.note(true);
-  d.saves.left();
+  await d.saves.left();
   expect(service.asked).toEqual([]);
 });
 

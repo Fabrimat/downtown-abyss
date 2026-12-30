@@ -149,7 +149,7 @@ function page(o: Part, news: Word | null = null, job?: Job): void {
     // What is new here goes along, but nobody waits long for it.
     await Promise.race([saves.note(true), new Promise((go) => setTimeout(go, LAST))]);
     const heard = await client.signOut();
-    saves.left();
+    await saves.left();
     return heard ? 'signed_out' : 'signed_out_here';
   };
   const signOut = (): void => void work({ during: 'asking', done: leave() });
@@ -160,7 +160,7 @@ function page(o: Part, news: Word | null = null, job?: Job): void {
       const r = await removal();
       if (r === 'gone') {
         ranked.forget(id);
-        saves.forget(id);
+        await saves.forget(id);
       }
       return r === 'gone' || r === 'busy' ? r : r === 'over' ? 'over_before' : 'kept';
     };
@@ -289,7 +289,10 @@ export function connect(base: string, shelf: Shelf, game: Game): Online {
     const done = locks?.request(here, async () => {
       while (game.playing()) await new Promise((go) => setTimeout(go, 2000));
     });
-    void Promise.resolve(done).finally(() => (held = false));
+    void Promise.resolve(done).finally(() => {
+      held = false;
+      playing();
+    });
   };
   const elsewhere = async (): Promise<boolean> => {
     const { held: all = [] } = (await locks?.query()) ?? {};
@@ -304,9 +307,9 @@ export function connect(base: string, shelf: Shelf, game: Game): Online {
       saves.closed = false;
       void ranked.send();
     }
-    if (keeper.how !== 'over') return;
-    saves.left();
-    lookAgain('over');
+    if (client.player) return;
+    void saves.left();
+    if (keeper.how === 'over') lookAgain('over');
   });
   const state = (): string => say(!client.player ? 'out' : keeper.how === 'both' || keeper.how === 'runs' ? 'progress_question' : 'in');
   const changed = (): void => {
@@ -331,8 +334,8 @@ export function connect(base: string, shelf: Shelf, game: Game): Online {
     ranked.settle(game.left(), ...saves.waiting());
     if (client.player) void ranked.send();
   };
-  settle();
   saves.recover();
+  settle();
   if (game.cut) saves.ended(game.cut);
   playing();
 
@@ -349,7 +352,7 @@ export function connect(base: string, shelf: Shelf, game: Game): Online {
       if (!back) {
         if (client.player) keeper.soon();
         // Not before the title stands.
-        else setTimeout(() => saves.left());
+        else setTimeout(() => void saves.left());
         return;
       }
       const done = client.finish(back).then((r) => {
@@ -377,7 +380,7 @@ export function connect(base: string, shelf: Shelf, game: Game): Online {
     sync: () => void keeper.sync(),
     playing,
     warn(screen, all) {
-      if (!client.player) return;
+      if (!saves.shared) return;
       const line = el('p', all ? '' : 'aside', say(all ? 'progress_all' : 'progress_where'));
       if (all) screen.querySelector('.question .go')?.before(line);
       else screen.querySelector('.aside')?.after(line);
