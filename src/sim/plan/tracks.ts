@@ -6,10 +6,11 @@
  *
  * Only looks at a line and the junctions at its ends, which have to be known, see `Cutter.junction`.
  */
+import { hypot } from '../../core/exact';
 import type { Line, Node } from './net';
 import type { Plan } from './plan';
 import { laneFor, mixed } from './profile';
-import { curve, type Pts } from './shape';
+import { along, curve, type Pts } from './shape';
 import { clearance, junction, ride, type Arm, type Junction } from './streets';
 
 /** Half of the distance between two rails. */
@@ -47,9 +48,30 @@ export function tramArms(j: Junction): Arm[] {
   return j.arms.filter((a) => railed(a.line));
 }
 
+/**
+ * The streets of a real city meet at any angle. Where the track turns sharply its curve begins earlier, or a tram would
+ * fold up in it: so many metres from the node that the curve has this radius, if both streets are long enough.
+ */
+const RADIUS = 15;
+const EARLY = 25;
+function sweep(l: Line, start: boolean): number {
+  const n = start ? l.a : l.b;
+  const o = l.halts && n.lines.find((q) => q !== l && railed(q));
+  if (!o) return 0;
+  const away = (q: Line): [number, number] => {
+    const [, , x, z] = along(q.pts, q.a === n ? 1 : q.length - 1);
+    return q.a === n ? [x, z] : [-x, -z];
+  };
+  const [ax, az] = away(l);
+  const [bx, bz] = away(o);
+  // Half of the turn has the tangent |a + b| / |a - b|: the two look away from each other where it goes straight on.
+  // Both streets begin it at the same distance.
+  return Math.min(EARLY, o.length * 0.42, (RADIUS * hypot(ax + bx, az + bz)) / Math.max(0.1, hypot(ax - bx, az - bz)));
+}
+
 /** Metres from a node to where the straight track of a line begins. */
 export function easing(l: Line, start: boolean): number {
-  return Math.min(clearance(l, start) + EASE, l.length * 0.42);
+  return Math.min(Math.max(clearance(l, start) + EASE, sweep(l, start)), l.length * 0.42);
 }
 
 /** The way of a tram through a junction, from one road to another, in the middle of its track. */
@@ -58,7 +80,9 @@ export function bend(from: Arm, to: Arm): Pts {
   const b = to.line;
   const [ax, az, adx, adz] = ride(a, from.start ? -1 : 1, a.length - easing(a, from.start), trackAt(a));
   const [bx, bz, bdx, bdz] = ride(b, to.start ? 1 : -1, easing(b, to.start), trackAt(b));
-  return curve(ax, az, adx, adz, bx, bz, bdx, bdz, 1.1, 2.4);
+  // The more it turns the longer is the pull that makes it an arc.
+  const pull = a.halts ? Math.max(1.1, 2 / (1 + Math.sqrt(Math.max(0, 1 + adx * bdx + adz * bdz) / 2))) : 1.1;
+  return curve(ax, az, adx, adz, bx, bz, bdx, bdz, pull, 2.4);
 }
 
 /** The end of a tram line, in metres from the node it lies at. */

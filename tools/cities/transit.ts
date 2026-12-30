@@ -5,7 +5,8 @@
  *
  * `tram.json` is an answer of the Overpass API with `out body geom`: the relations of the line, one for each direction, with
  * their stops, and the ways with its tracks. The tracks do not become lines of their own. They run in the middle of the
- * streets that lie closest to them, all the way from one end of the map to the other. Nothing depends on chance.
+ * streets that lie closest to them, all the way from one end of the map to the other. Sharp corners inside these streets
+ * are rounded. Nothing depends on chance.
  *
  * `corrections.json` has what somebody who knows the place says about stops. It wins over the map, also over a newer one.
  */
@@ -24,6 +25,11 @@ const GAP = 60;
 const ROOM = 22;
 /** Half of the width from which on a street has room for a strip of the tram, see `HALF.strip` in profile.ts. */
 const STRIP = 7;
+
+/** Corners of more degrees than this are rounded for the rails, with this radius in metres if there is room, but never cut by more metres than this. */
+const SHARP = 6;
+const RADIUS = 25;
+const CUT = 3;
 
 type Way = 'own' | 'shared' | 'foot';
 interface Sheet {
@@ -167,6 +173,39 @@ function along(pts: readonly XZ[], [x, z]: XZ): number {
   return found;
 }
 
+/** A street with its corners rounded: an arc in the place of each, in steps that are too small to be rounded again. */
+function rounded(pts: readonly XZ[]): XZ[] {
+  const out: XZ[] = [pts[0]!];
+  for (let k = 1; k < pts.length - 1; k++) {
+    const [p, q, r] = [pts[k - 1]!, pts[k]!, pts[k + 1]!];
+    const [d, e] = [dist(p, q), dist(q, r)];
+    const [ux, uz, vx, vz] = [(q[0] - p[0]) / d, (q[1] - p[1]) / d, (r[0] - q[0]) / e, (r[1] - q[1]) / e];
+    const turn = Math.atan2(ux * vz - uz * vx, ux * vx + uz * vz);
+    const half = Math.abs(turn) / 2;
+    if (half * 360 <= SHARP * Math.PI) {
+      out.push(q);
+      continue;
+    }
+    const long = Math.min(RADIUS * Math.tan(half), (CUT / (1 / Math.cos(half) - 1)) * Math.tan(half), d * 0.48, e * 0.48);
+    const radius = long / Math.tan(half);
+    const [ax, az] = [q[0] - ux * long, q[1] - uz * long];
+    const side = Math.sign(turn);
+    const [cx, cz] = [ax - uz * radius * side, az + ux * radius * side];
+    const steps = Math.ceil((half * 360) / Math.PI / (SHARP - 1));
+    for (let n = 0; n <= steps; n++) {
+      const [c, s] = [Math.cos((turn * n) / steps), Math.sin((turn * n) / steps)];
+      const [x, z] = [ax - cx, az - cz];
+      out.push([cx + x * c - z * s, cz + x * s + z * c].map((w) => Math.round(w * 100) / 100) as XZ);
+    }
+  }
+  out.push(pts[pts.length - 1]!);
+  return out;
+}
+for (const { street } of chain) {
+  street.pts = rounded(street.pts);
+  street.length = street.pts.reduce((sum, p, q) => (q > 0 ? sum + dist(street.pts[q - 1]!, p) : 0), 0);
+}
+
 const halts = new Map<number, [side: number, s: number, name: string][]>();
 routes.forEach((r, k) => {
   // The first relation runs along the chain and the second one against it.
@@ -194,7 +233,7 @@ routes.forEach((r, k) => {
   }
 });
 
-const laid = new Map(chain.map(({ street }) => [street.n, street.way]));
+const laid = new Map(chain.map(({ street }) => [street.n, street]));
 sheets[0]!.tram = routes[0]!.tags?.['ref'] ?? '';
 sheets.forEach((s, k) => {
   delete s.rails;
@@ -202,7 +241,11 @@ sheets.forEach((s, k) => {
   const own = s.lines.flatMap((_, q) => (laid.has(s.numbers?.lines[q] ?? q) ? [q] : []));
   const number = (q: number): number => s.numbers?.lines[q] ?? q;
   if (own.length > 0) {
-    s.rails = own.map((q) => [q, laid.get(number(q))!]);
+    s.rails = own.map((q) => [q, laid.get(number(q))!.way]);
+    for (const q of own) {
+      const [kind, a, b, half] = s.lines[q]!;
+      s.lines[q] = [kind, a, b, half, ...laid.get(number(q))!.pts.slice(1, -1).flat()];
+    }
     s.halts = own.flatMap((q) => (halts.get(number(q)) ?? []).map(([side, at, name]): [number, number, number, string] => [q, side, at, name]));
   }
   writeFileSync(files[k]!, JSON.stringify(s) + '\n');

@@ -827,6 +827,9 @@ const STYLED: readonly (readonly [ArchKey, number])[] = [
 /** Colours of what the map puts on a square. */
 const FITTED: Readonly<Record<(typeof THINGS)[number], number>> = { bench: 0xffffff, bin: 0x46597a, lamp: 0xffffff, kiosk: 0x3f8f86, postbox: 0xd9483b };
 
+/** Metres from the middle of a street with rails within which only small trees stand. */
+const CROWN = 8;
+
 /**
  * A block of a real city: what stands there is given, and only what people leave about is not. Some have hundreds of
  * houses, so it stops after every few things. Whoever has time goes on.
@@ -895,7 +898,12 @@ function* real(l: Lot, { houses, trees, marks, cars, things, lawns = [], terrace
     if (k % 16 === 0) yield;
     // On a pavement the map has made sure that they are in nobody's way.
     const [x, z] = [trees[k]!, trees[k + 1]!];
-    if (l.free(x, z, 0.6) || block.ring.some(({ line }) => paved(line) && away(line.pts, x, z) < line.half + WALK + 0.7)) l.put(houses.length === 0 && rng.next() < 0.6 ? 'bigtree' : 'tree', trees[k]!, trees[k + 1]!, rng.range(0, 6.283), rng.pick(LEAVES), rng.range(0.85, 1.15));
+    if (l.free(x, z, 0.6) || block.ring.some(({ line }) => paved(line) && away(line.pts, x, z) < line.half + WALK + 0.7)) {
+      const large = houses.length === 0 && rng.next() < 0.6;
+      // No large crown over the rails of a tram.
+      const low = block.ring.some(({ line }) => line.halts && away(line.pts, x, z) < CROWN);
+      l.put(large && !low ? 'bigtree' : 'tree', x, z, rng.range(0, 6.283), rng.pick(LEAVES), low ? 0.8 : rng.range(0.85, 1.15));
+    }
   }
   if (country) return;
   yield;

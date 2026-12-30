@@ -66,9 +66,8 @@ const BED = 0xb9ab7c;
 const TRACK = 0xb59f7c;
 const RAILS = 0xd8dbe0;
 export const LAWN = 0x87a765;
-/** The setts between the tracks of a real city, and the low kerb beside them. */
+/** The setts between the tracks of a real city. */
 const STONES = 0x8e8981;
-const CURB = 0xcdc8bd;
 /** Paths for cycles, and the lane of the buses. */
 export const CYCLING = 0xb0584a;
 const BUSES = 0x8a7a5e;

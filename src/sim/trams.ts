@@ -108,6 +108,8 @@ interface Make {
 export const TRAM_MAKES = {
   modern: { cars: ['tramcab', 'tramcar', 'tramcab'], pitch: 6.6, cruise: 11, pull: 1.5, calls: true, tints: [0xe4574c, 0x2f8f9d, 0xf0b23a] },
   old: { cars: ['oldtram'], pitch: 0, cruise: 8, pull: 1.1, calls: true, tints: [0x3f6b4f, 0xb0553f, 0xe0b04a] },
+  /** The only one in a real city, where it runs on the line of the map. */
+  straits: { cars: ['tramcab', 'tramcar', 'tramcab'], pitch: 6.6, cruise: 11, pull: 1.5, calls: true, tints: [0xc4362e] },
   works: { cars: ['worktram'], pitch: 0, cruise: 6, pull: 1, calls: false, tints: [0xf0b23a] },
 } as const satisfies Record<string, Make>;
 export type TramKey = keyof typeof TRAM_MAKES;
@@ -522,7 +524,7 @@ export class Trams {
     if (lines.length === 0 || this.count >= MOST * this.density) return null;
     const line = rng.pick(lines);
     let roll = rng.next();
-    const key = (MIX.find(([, share]) => (roll -= share) < 0) ?? MIX[0]!)[0];
+    const key = world.plan.tram ? 'straits' : (MIX.find(([, share]) => (roll -= share) < 0) ?? MIX[0]!)[0];
     const make: Make = TRAM_MAKES[key];
     const { w, d: long } = ARCH[make.cars[0]!];
     const len = make.pitch * (make.cars.length - 1) + long;
