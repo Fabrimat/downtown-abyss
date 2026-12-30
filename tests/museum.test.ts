@@ -6,14 +6,21 @@ import { it as italian } from '../src/lang/it';
 import { COUNTED, HINTS, MUSEUM_KEY, PIECES, ROOMS, SAME, dump, found, loadMuseum, openMuseum, parseMuseum, storeMuseum, swallow, today, type Museum } from '../src/museum';
 import { calmed } from '../src/render/exhibit';
 import { shared } from '../src/render/materials';
-import { sitter } from '../src/render/sitters';
+import { FLAT, SHOWN, TURN, above, facing } from '../src/render/facing';
+import { PAINT, PEOPLE, colourOf, sitter } from '../src/render/sitters';
+import { DYE } from '../src/render/tailor';
+import { dress } from '../src/render/wardrobe';
 import { defaultSave, storeSave } from '../src/save';
 import type { Shelf } from '../src/shelf';
-import { ARCHETYPES } from '../src/sim/archetypes';
+import { ARCH, ARCHETYPES, type ArchKey } from '../src/sim/archetypes';
 import { CHRISTMAS_ONLY } from '../src/sim/calendar';
+import { DEPARTMENT } from '../src/sim/department';
 import { HELD, dropOf } from '../src/sim/folk';
 import { KINDS } from '../src/sim/fleet';
+import { LOOKS } from '../src/sim/services';
+import { tints } from '../src/sim/tints';
 import { pack, unpack } from '../src/transfer';
+import { driven, plain, planned } from './dyes';
 
 const DAY = '2026-12-28';
 
@@ -80,6 +87,79 @@ describe('every kind of thing', () => {
     expect(found(m)).toBe(0);
     for (const p of COUNTED) swallow(m, p.key, 'Gravelton', DAY);
     expect(found(m)).toBe(COUNTED.length);
+  });
+});
+
+describe('the side that every thing shows', () => {
+  test('is known, and only one', () => {
+    const listed = Object.values(SHOWN).flat() as string[];
+    const keys = PIECES.map((p) => p.key as string);
+    // What is new has to be looked at once: which side is it known by?
+    expect(keys.filter((key) => !listed.includes(key)), 'without a side in src/render/facing.ts').toEqual([]);
+    expect(listed.filter((key) => !keys.includes(key)), 'not in the museum').toEqual([]);
+    expect(listed.filter((key, k) => listed.indexOf(key) !== k), 'listed twice').toEqual([]);
+    expect(facing('phone')).toBe(TURN.back);
+    expect(FLAT.filter((key) => !keys.includes(key)), 'flat, but not in the museum').toEqual([]);
+    expect(above('pizza')).toBeGreaterThan(above('car'));
+  });
+});
+
+describe('whoever stands for a kind of people', () => {
+  test('wears plain hair and nothing that says something else', () => {
+    const keys = PIECES.map((p) => p.key).filter((key) => ARCH[key].cat === 'people');
+    expect(Object.keys(PEOPLE).sort()).toEqual([...keys].sort());
+    for (const [key, who] of Object.entries(PEOPLE)) {
+      expect(['crop', 'buzz', 'bob', 'long', 'tail'], key).toContain(who.mane);
+      const look = dress(who.seed, who.role);
+      expect(look.cover, key).toBeNull();
+      expect(look.age, key).not.toBe('child');
+    }
+  });
+
+  test('is somebody else in every kind', () => {
+    const looks = Object.values(PEOPLE).map((who) => dress(who.seed, who.role));
+    expect(new Set(looks.map((l) => l.dyes[DYE.skin])).size).toBe(looks.length);
+    expect(new Set(looks.map((l) => l.expression)).size).toBe(3);
+    expect(looks.some((l) => l.age === 'old')).toBe(true);
+  });
+});
+
+describe('the colour of every thing', () => {
+  /** Everybody is dressed on their own, see wardrobe.ts. */
+  const models = PIECES.map((p) => p.key).filter((key) => ARCH[key].cat !== 'people' && !sitter(key));
+  const text = (colour: number): string => colour.toString(16).padStart(6, '0');
+
+  test('is one of a run, for whatever a run paints', () => {
+    // A colour in the list of the museum that no run gives would be forgotten there.
+    const wrong = models.filter((key) => PAINT[key] !== undefined && tints(key).length > 0 && !tints(key).includes(PAINT[key]));
+    expect(wrong.map((key) => `${key}: ${text(PAINT[key]!)}, not ${tints(key).map(text).join(' ')}`)).toEqual([]);
+    for (const [key, tint] of Object.entries(DEPARTMENT)) expect(colourOf(key as ArchKey), key).toBe(tint);
+    for (const { key, tint } of Object.values(LOOKS)) expect(colourOf(key), key).toBe(tint);
+  });
+
+  test('is one that things have where they stand in a city', { timeout: 120_000 }, () => {
+    const city = planned([3, 77, 1204], 30);
+    // What always has the same colour shows it at once. Of the others these few cities do not show every colour, unless they are common.
+    const often = models.filter((key) => {
+      const of = [...(city.get(key)?.values() ?? [])];
+      return of.reduce((a, b) => a + b, 0) >= (of.length > 1 ? 100 : 8);
+    });
+    // What a run paints as well is compared above and below.
+    const still = often.filter((key) => tints(key).length === 0);
+    expect(still.length).toBeGreaterThan(50);
+    const wrong = still.filter((key) => !city.get(key)!.has(plain(colourOf(key))));
+    expect(wrong.map((key) => `${key}: ${text(colourOf(key))}, not ${[...city.get(key)!.keys()].map(text).join(' ')}`)).toEqual([]);
+  });
+
+  test('is one that things have while they drive and float', { timeout: 120_000 }, () => {
+    const run = driven([3, 77], 4);
+    const seen = models.filter((key) => run.has(key));
+    expect(seen.length).toBeGreaterThan(25);
+    const wrong = seen.filter((key) => {
+      const all = tints(key);
+      return !(all.length > 0 ? all : [colourOf(key)]).some((c) => run.get(key)!.has(plain(c)));
+    });
+    expect(wrong.map((key) => `${key}: ${text(colourOf(key))}, not ${[...run.get(key)!.keys()].map(text).join(' ')}`)).toEqual([]);
   });
 });
 

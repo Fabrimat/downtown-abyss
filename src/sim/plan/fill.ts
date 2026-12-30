@@ -9,18 +9,21 @@ import { paint, parked } from '../fleet';
 import { Act, type Held, type Role } from '../folk';
 import { ISLE, SHELTER, SIGN, SWING, edge, type Bay } from './bays';
 import { civic, isCivic } from './civic';
+import type { Crowd } from './crowds';
 import { layDam } from './damyard';
 import { layFair } from './fairground';
 import { layPad } from './launchyard';
 import { layMall } from './mallyard';
+import { layStadium } from './stadiumyard';
 import type { Berth, Drive } from './drives';
 import type { Area } from './face';
 import { eatery, figure, food } from './eats';
+import { carpark } from './carparks';
 import { errand, parking } from './errands';
 import { camp, field, meadow, settle } from './farm';
 import { entrance, type Heap, type Pad } from './plot';
 import type { Round } from '../rounds';
-import type { Yard } from './stands';
+import { clearOf, type Yard } from './stands';
 import { settleIn, takeSeats } from './folk';
 import type { Climb } from './macro';
 import { LANDING } from './ferries';
@@ -60,6 +63,8 @@ export interface Item {
   riders?: number;
   /** People who do something particular. `day`: at night hardly any of them are there. */
   folk?: { act?: Act; role?: Role; held?: Held; day?: boolean };
+  /** A parked car that is there only when its rank is below the share of its kind of place, see crowds.ts. */
+  busy?: readonly [when: Crowd, rank: number];
   /** Businesses on the ground floor. */
   fronts?: readonly Front[];
   /** A wire: the places at both ends where a mast holds it, as x and z in turn. */
@@ -167,7 +172,7 @@ export class Lot {
   constructor(
     readonly block: Block,
     readonly area: Area,
-    private readonly seed: number,
+    readonly seed: number,
     obstacles: readonly Pts[],
     /** The stops along a line. */
     readonly berths: (l: Line) => readonly Berth[] = () => [],
@@ -370,6 +375,7 @@ function row(l: Lot, pick: (line: Line) => [ArchKey, number, number, number, num
 
 function suburbs(l: Lot): void {
   const { rng } = l;
+  carpark(l);
   row(
     l,
     // What people need every day is around the corner, most of it on the main road.
@@ -408,6 +414,7 @@ function village(l: Lot): void {
   const { rng } = l;
   const [cx, cz] = centroid(l.block.pts);
   if (rng.chance(0.1)) l.place('church', cx, cz, 0, 1, rng.pick(l.walls), 0.85);
+  carpark(l);
   row(
     l,
     (line) => (rng.chance(line.kind === 'link' ? 0.8 : 0.24) ? ['cornershop', 0.95, rng.range(0.92, 0.98), 0.9, rng.pick(l.walls)] : ['house', rng.range(0.85, 1.15), rng.range(0.85, 1.05), rng.range(0.9, 1.1), rng.pick(l.walls)]),
@@ -432,6 +439,7 @@ function oldtown(l: Lot): void {
   if (roll < 0.11) {
     // A market square.
     l.place(rng.chance(0.6) ? 'fountain' : 'statue', cx, cz, 0, 1, 0xffffff);
+    carpark(l, true);
     l.scatter('marketstall', 9, [0xd9574a, 0x3f8f86, 0xf0b63c], 0.9, 1.05, 0.8);
     l.scatter('table', 8, [0xd9574a, 0xf4d9a0]);
     l.scatter('bench', 4, WHITE);
@@ -441,11 +449,13 @@ function oldtown(l: Lot): void {
     return;
   }
   if (roll < 0.17 && l.place('church', cx, cz, 0, 1, rng.pick([0xf3e6cf, 0xe6b8a2, 0xc9b28f]), rng.range(0.9, 1.15))) {
+    carpark(l, true);
     l.scatter('bigtree', 9, LEAVES_OLD, 0.7, 1);
     l.scatter('bench', 5, WHITE);
     l.scatter('flowers', 5, [0xf2b8c6, 0xf4d35e]);
     return;
   }
+  carpark(l);
   row(
     l,
     () => {
@@ -469,6 +479,7 @@ function downtown(l: Lot, grand: number): void {
   if (rng.chance(0.12)) {
     const [cx, cz] = centroid(l.block.pts);
     l.place(rng.chance(0.5) ? 'statue' : 'fountain', cx, cz, 0, 1, 0xffffff);
+    carpark(l, true);
     l.scatter('foodtruck', 3, [0xe4574c, 0xf4b942, 0x3f8f86], 1, 1, 0.6);
     l.scatter('kiosk', 1, [0x3f8f86, 0xd9574a]);
     l.scatter('flowerkiosk', 1, [0x3f8f86, 0x8a5aa8]);
@@ -478,6 +489,7 @@ function downtown(l: Lot, grand: number): void {
     l.scatter('worker', 14, [0x3d4a66, 0x59616e, 0xf2efe6, 0x7a4b52]);
     return;
   }
+  carpark(l);
   row(
     l,
     () => {
@@ -533,7 +545,8 @@ function yards(l: Lot, port: Port | null): void {
   const large = port !== null && wharf(port.quay, mx, mz);
   // Nothing else in front of the stacks, not even a crate.
   if (large) l.hem(STRIP);
-  // A shop or a petrol station in it has brought its own.
+  else carpark(l);
+  // A shop, a petrol station or a car park in it has brought its own.
   if (!port && l.drives.length === 0) entrance(l, 6.5, 20);
   row(
     l,
@@ -597,6 +610,7 @@ function park(l: Lot): void {
   // In a crooked park the middle may lie on a path.
   if (!l.place(piece, cx, cz, 0, 1, 0xffffff)) l.scatter(piece, 1, WHITE);
   if (l.block.area > 20000) l.scatter(piece === 'fountain' ? 'gazebo' : 'fountain', 1, WHITE);
+  carpark(l);
   l.scatter('icekiosk', rng.chance(0.5) ? 1 : 0, [0xf2a7b8, 0x8fd0c4, 0xf6d27a]);
   l.scatter('flowerkiosk', rng.chance(0.2) ? 1 : 0, [0x3f8f86, 0x8a5aa8]);
   const n = Math.min(4, l.block.area / 4000);
@@ -678,6 +692,7 @@ function fishing(l: Lot): void {
 function beach(l: Lot): void {
   const { rng } = l;
   l.hem(5);
+  carpark(l);
   // Huts in a row along the road, all looking at the sea.
   let next = rng.range(10, 30);
   let bar = rng.range(20, 60);
@@ -866,13 +881,16 @@ export function fillBlock(b: Block, area: Area, seed: number, grand: number, obs
     } else if (area === 'mall') {
       if (b.mall) layMall(l, b.mall);
       meadow(l);
+    } else if (area === 'stadium') {
+      if (b.arena) layStadium(l, b.arena);
+      meadow(l);
     } else if (area === 'walled' || area === 'alpine' || area === 'yule') {
       square(l);
       row(l, () => home(l), () => l.rng.range(0.5, 2.4), () => l.rng.range(1.4, 5.5));
       gardens(l);
     }
     settle(l);
-    settleIn(l.out, area, seed);
+    settleIn(l.out, area, seed, (x, z) => l.yards.every((y) => clearOf(y, x, z, 0.4)));
   }
   return { items: l.out, boxes: l.boxes, doorsteps: l.doorsteps, pads: l.pads, heaps: l.heaps, drives: l.drives, yards: l.yards };
 }
@@ -907,6 +925,7 @@ export function wild(area: Area, seed: number, i: number, j: number, high = 0, s
     case 'funfair':
     case 'launch':
     case 'mall':
+    case 'stadium':
     case 'meadow':
       if (r < 0.03) return ['bigtree', 0.9 + 0.3 * s, tint(LEAVES)];
       if (r < 0.06) return ['rock', 0.6 + 0.8 * s, 0xb9b4aa];

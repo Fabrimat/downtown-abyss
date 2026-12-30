@@ -61,6 +61,7 @@ import { Field, type FieldEvent } from './field';
 import { Funfair, type FairEvent } from './funfair';
 import { Launch, type LaunchEvent } from './launch';
 import { Shopping, type MallEvent } from './mall';
+import { Match, type MatchEvent } from './stadium';
 import { Services, type Fire, type Service } from './services';
 import { Tender, type PlugEvent } from './tender';
 import { Trains, type Train } from './trains';
@@ -129,6 +130,8 @@ export interface GameHooks {
   launch(e: LaunchEvent, x: number, z: number, n: number): void;
   /** The large shopping centre, its alarm and its sale. */
   mall(e: MallEvent, x: number, z: number, points: number): void;
+  /** Something has happened in the stadium. `n` is what it was worth. */
+  match(e: MatchEvent, x: number, z: number, n: number): void;
   /** Something large has broken to pieces here: `size` is about how wide. */
   wrecked(x: number, z: number, size: number): void;
   /** Something heavy meets the water: `r` is about how wide. */
@@ -186,6 +189,7 @@ export const NO_HOOKS: GameHooks = {
   fair: noop,
   launch: noop,
   mall: noop,
+  match: noop,
   wrecked: noop,
   splash: noop,
   bubbles: noop,
@@ -313,6 +317,8 @@ export class Game {
   readonly launch: Launch;
   /** The large shopping centre nearby. */
   readonly shopping: Shopping;
+  /** The match in the stadium nearby. */
+  readonly match: Match;
   /** What the mutations do. */
   readonly organs: Organs;
   /** What there is to eat around. */
@@ -505,6 +511,7 @@ export class Game {
     const calm = !this.rules.hunger;
     this.funfair = new Funfair(this.world, this.people, { fair: (e, x, z) => this.amused(e, x, z), thrown: (o, vx, vy, vz) => void this.claim(o, vx, vz, null, 0, vy), crushed: (o) => this.crushed(o) }, calm);
     this.launch = new Launch(this.world, this.people, { launch: (e, x, z) => this.launched(e, x, z), crushed: (o) => this.crushed(o) }, calm);
+    this.match = new Match(this.world, this.people, { match: (e, x, z) => this.played(e, x, z) });
     this.reservoir = new Reservoir(this.world, this.people, { dam: (e, x, z) => this.dammed(e, x, z), swept: (o, vx, vz) => this.swept(o, vx, vz) }, calm);
     // Slowly at first: the water does the rest.
     const slid = (o: Obj, dx: number, dz: number): boolean => this.bodies.count < MAX_BODIES / 3 && this.claim(o, dx * 2, dz * 2, null, SLIDING);
@@ -583,6 +590,7 @@ export class Game {
       trail: packPairs(this.trail),
       taken: packTaken(this.world.missing()),
       ferries: this.ferries.timetable.save(),
+      matches: packPairs(this.match.ended),
     };
   }
 
@@ -634,6 +642,7 @@ export class Game {
     for (const [cx, cz] of unpackPairs(f.trail)) this.trail.mark(cx, cz);
     this.world.miss(unpackTaken(f.taken));
     if (f.ferries) this.ferries.timetable.load(f.ferries);
+    this.match.ended.push(...unpackPairs(f.matches ?? ''));
     this.dealer.state = f.dice[0];
     this.organs.rng.state = f.dice[1];
     this.gulpWait = f.waits[0];
@@ -691,7 +700,7 @@ export class Game {
 
   /** From how many metres away one sees all of what goes on around the hole: a dam that breaks, a wheel that rolls, a rocket. 0 when there is nothing. */
   get spectacle(): number {
-    return Math.max(this.reservoir.show(this.hole), this.funfair.show(this.hole), this.launch.show(this.hole));
+    return Math.max(this.reservoir.show(this.hole), this.funfair.show(this.hole), this.launch.show(this.hole), this.match.show(this.hole));
   }
 
   /** The picture has changed at once, for example because the phone was turned. */
@@ -816,7 +825,7 @@ export class Game {
     // Roughly constant density: the living area grows with the camera.
     const area = (this.range / 62) ** 2;
     const { night } = this;
-    this.traffic.target = Math.round(clamp(20 * area, 14, 62) * this.density * (1 - 0.35 * night) * (this.rush > 0 ? 1.7 : 1));
+    this.traffic.target = Math.round(clamp(20 * area, 14, 62) * this.density * (1 - 0.35 * night) * (this.rush > 0 ? 1.7 : this.match.busy > 0 ? 1.5 : 1));
     this.boats.density = this.density * (1 - 0.35 * night);
     this.trams.density = Math.min(1, this.density) * (1 - 0.5 * night);
     this.cycles.target = Math.round(clamp(9 * area, 7, 26) * this.density * (1 - 0.6 * night) * (1 - 0.75 * this.weather.cold));
@@ -956,6 +965,7 @@ export class Game {
     this.launch.update(dt, this.hole);
     this.shopping.update(dt, this.hole);
     this.traffic.visits.alarmed =this.shopping.shut;
+    this.match.update(dt, this.hole);
     this.capture();
     if (this.people.screams > 0) this.hooks.scream(this.people.screams);
     if (this.animals.scared > 0) this.hooks.startled(this.animals.scaredKey, this.animals.scaredX, this.animals.scaredZ);
@@ -1146,6 +1156,15 @@ export class Game {
     for (let k = boarding.movers.length - 1; k >= 0; k--) {
       const m = boarding.movers[k]!;
       if (canSwallow(m.obj.need, h.r, bite) && this.under(m.obj, rim) && this.take(m.obj, 0, 0)) boarding.lose(m);
+    }
+    // Those on the pitch, and the ball. With the last ball the match ends, and most of them are not on the list any more.
+    const { near } = this.match;
+    for (let k = near.length - 1; k >= 0; k--) {
+      const o = near[k];
+      if (!o || !canSwallow(o.need, h.r, bite) || !this.under(o, rim)) continue;
+      if (o.need < crumb) this.world.destroy(o);
+      else if (!this.take(o, 0, 0)) continue;
+      this.match.eaten(o);
     }
     for (const w of this.people.list) {
       if (!w.active || !this.under(w.obj, rim)) continue;
@@ -1588,6 +1607,16 @@ export class Game {
     else if (e === 'down') points = this.reward(2500 + 500 * this.level);
     if (e === 'alarm' || e === 'down') this.attention = Math.min(5, this.attention + 0.5);
     this.hooks.mall(e, x, z, points);
+  }
+
+  /** The stadium reports. */
+  private played(e: MatchEvent, x: number, z: number): void {
+    let n = 0;
+    if (e === 'ball') n = this.reward(900 + 200 * this.level);
+    else if (e === 'won') n = this.reward(3000 + 600 * this.level);
+    else if (e === 'panic') n = this.reward(1500 + 300 * this.level);
+    if (e === 'won' || e === 'panic') this.attention = Math.min(5, this.attention + 0.6);
+    this.hooks.match(e, x, z, n);
   }
 
   /** Water takes something along: what is small tumbles on, what is large breaks. */

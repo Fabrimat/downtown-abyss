@@ -56,6 +56,59 @@
   font-weight: var(--strong);
 }
 
+/* The offer to install the game, on Android: its icon, a few words, one button, and a way to put it away. */
+.get {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: var(--gap-1) var(--gap-2);
+  padding: var(--gap-1) 0 var(--gap-1) var(--gap-2);
+  border: var(--line) solid var(--ink);
+  border-radius: var(--corner);
+  background: var(--yellow);
+  font-size: var(--text-s);
+  line-height: 1.2;
+}
+
+.get img {
+  width: 2.5rem;
+  height: 2.5rem;
+}
+
+.get .words {
+  display: grid;
+}
+
+.get b {
+  font-size: var(--text-m);
+  font-weight: var(--strong);
+}
+
+.get .btn {
+  background: var(--ink);
+  color: var(--chalk);
+}
+
+/* Little room: the name says it all. */
+@container (max-width: 21rem) {
+  .get:not(.inside) small {
+    position: absolute;
+    overflow: hidden;
+    width: 1px;
+    height: 1px;
+    clip-path: inset(50%);
+  }
+
+  .get b {
+    font-size: var(--text-s);
+  }
+
+  .get .btn {
+    padding-inline: var(--gap-2);
+    font-size: var(--text-s);
+  }
+}
+
 /* News: one line, and the rest of it on a tap. */
 .news {
   display: grid;
@@ -557,12 +610,55 @@
   }
 
   /* With a word of welcome, news or a run that was left there is less room: the numbers stay, their bars do not. */
-  .title:has(.pitch, .news, .left) .dossier:not(.settings) {
+  .title:has(.pitch, .news, .left, .get:not([hidden])) .dossier:not(.settings) {
     min-height: var(--touch);
     padding-block: var(--gap-1);
   }
 
-  .title:has(.pitch, .news, .left) .dossier .bar {
+  .title:has(.pitch, .news, .left, .get:not([hidden])) .dossier .bar {
+    display: none;
+  }
+
+  /* Nor is there room for the offer to install the game and for every word: the files would be below the screen. */
+  .title:has(.get:not([hidden])) .pitch {
+    display: none;
+  }
+
+  .title:has(.get:not([hidden])) .modes .mode {
+    padding-block: var(--gap-1);
+  }
+
+  .title:has(.get:not([hidden])) .modes .tick {
+    width: 2rem;
+    height: 2rem;
+  }
+
+  .title:has(.get:not([hidden])) .modes .words b {
+    grid-area: 1 / 2 / span 2;
+    align-self: center;
+  }
+
+  .title:has(.get:not([hidden])) .modes .words small {
+    position: absolute;
+    overflow: hidden;
+    width: 1px;
+    height: 1px;
+    clip-path: inset(50%);
+  }
+
+  .title:has(.get:not([hidden])) .modes .best {
+    grid-area: 1 / 3 / span 2;
+    align-self: center;
+  }
+
+  .title:has(.get:not([hidden])) .options .tile {
+    padding-block: var(--gap-1);
+  }
+}
+
+/* Beside a name in large letters there is no room for the record, and below it none either. */
+@container (max-width: 18.5rem) {
+  .title:has(.get:not([hidden])) .modes .best {
     display: none;
   }
 }
@@ -815,6 +911,20 @@
 }
 
 /* Text up to twice as large: one thing per line, and what does not fit is further down and not on top of something else. */
+:root.huge-text .modes .mode {
+  grid-template-columns: auto minmax(0, 1fr);
+}
+
+:root.huge-text .modes .tick {
+  grid-row: 1 / span 3;
+}
+
+:root.huge-text .modes .best {
+  grid-row: 3;
+  grid-column: 2;
+  text-align: left;
+}
+
 :root.huge-text .paper .options {
   display: grid;
   grid-template-columns: minmax(0, 1fr);

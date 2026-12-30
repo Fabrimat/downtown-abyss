@@ -3,6 +3,7 @@
  * supermarket, retail park, cinema and market square. Which block gets which, see places.ts.
  */
 import { Act } from '../folk';
+import { ranks } from './crowds';
 import { figure } from './eats';
 import { CLOTHES, type Lot } from './fill';
 import { SURFACE } from './ground';
@@ -24,16 +25,17 @@ const BAY = 2.9;
 const ROWS = [3.1, 14.1] as const;
 
 /** One row of a car park: painted bays `a0` to `a1`, `b` metres in, and cars in some of them. */
-function bays(p: Plot, a0: number, a1: number, b: number, share: number): void {
+function bays(p: Plot, a0: number, a1: number, b: number): void {
   const { rng } = p.lot;
   // Whoever drives in has the lane behind them.
   const into = b < LANE ? -1 : 1;
   const n = Math.floor((a1 - a0) / BAY + 0.01);
   for (let k = 0; k <= n; k++) p.pad(a0 + k * BAY - 0.07, a0 + k * BAY + 0.07, b - 2.3, b + 2.3, SURFACE.asphalt, PAINT, 2);
+  const rank = ranks(rng, n);
   for (let k = 0; k < n; k++) {
     const a = a0 + (k + 0.5) * BAY;
-    const there = rng.chance(share) && p.put(rng.chance(0.5) ? 'car' : 'sedan', a, b, 0, rng.chance(0.5) ? 1 : -1, rng.pick(CARS), 1, 0.05);
-    p.stand('space', a, b, 0, into, 4.8, 2, !!there);
+    const there = p.car('shop', rank[k]!, rng.chance(0.5) ? 'car' : 'sedan', a, b, rng.chance(0.5) ? 1 : -1, rng.pick(CARS));
+    p.stand('space', a, b, 0, into, 4.8, 2, there);
   }
 }
 
@@ -81,7 +83,7 @@ function petrol(l: Lot): boolean {
   if (rng.chance(0.6)) p.under('car', -0.9, 11, 1, 0, rng.pick(CARS));
   p.under('person', -4.9, 9.5, -1, 1, rng.pick(CLOTHES), { act: Act.Use, held: 'none' });
   for (const [a, b, at] of [[-5.6, 5.1, -4.5], [2.2, 4.5, -1.2]] as const) {
-    p.stand('pump', a, b, 1, 0, 4.8, 2, false, { at: [at, 8.1], beside: [at + 0.8, 6.8], into: [-10.5, 0, -10.5, 2, a, 2], out: [a, 2, 8, 2, 8, 0] });
+    p.stand('pump', a, b, 1, 0, 4.8, 2, false, { pump: { at: [at, 8.1], beside: [at + 0.8, 6.8] }, into: [-10.5, 0, -10.5, 2, a, 2], out: [a, 2, 8, 2, 8, 0] });
   }
   p.need(p.put('fuelshop', 8.6, 12.6, 0, -1, brand));
   p.put('priceboard', 12.8, 1.2, 0, -1, brand);
@@ -103,10 +105,10 @@ function supermarket(l: Lot): boolean {
   p.pad(-11, 11, 16.5, 18.4, SURFACE.concrete, PAVE, 1);
   // In between the first row, then to both sides along all spaces.
   p.drive(0, 6, [0, 0, 0, LANE, -14, LANE, 14, LANE]);
-  bays(p, -15.2, -3.6, ROWS[0], 0.6);
-  bays(p, 3.6, 15.2, ROWS[0], 0.6);
-  bays(p, -14.5, 0, ROWS[1], 0.5);
-  bays(p, 0, 14.5, ROWS[1], 0.5);
+  bays(p, -15.2, -3.6, ROWS[0]);
+  bays(p, 3.6, 15.2, ROWS[0]);
+  bays(p, -14.5, 0, ROWS[1]);
+  bays(p, 0, 14.5, ROWS[1]);
   trolleys(p, 5.5, 17.7, 5);
   trolleys(p, -9.5, 17.7, 3);
   walkers(p, 3, -4, 4, 17.9);
@@ -133,10 +135,10 @@ function retail(l: Lot): boolean {
     p.under('person', 8.6, b + 0.3, 1, 0, rng.pick(CLOTHES), { act: Act.Sit });
   }
   p.drive(-7, 6, [-7, 0, -7, LANE, -22.5, LANE, 5.5, LANE]);
-  bays(p, -22.2, -10.6, ROWS[0], 0.55);
-  bays(p, -3.4, 5.3, ROWS[0], 0.55);
-  bays(p, -21.7, -7.2, ROWS[1], 0.55);
-  bays(p, -7.2, 4.4, ROWS[1], 0.55);
+  bays(p, -22.2, -10.6, ROWS[0]);
+  bays(p, -3.4, 5.3, ROWS[0]);
+  bays(p, -21.7, -7.2, ROWS[1]);
+  bays(p, -7.2, 4.4, ROWS[1]);
   // Behind the restaurant, where no car gets to.
   p.pad(12, 24, 13.4, 19, SURFACE.grass, 0x8fb56a, 1);
   for (const a of [14, 18, 22]) p.put('tree', a, 16.2, 0, -1, 0x79b052, 1, 0.02);
