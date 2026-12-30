@@ -8,7 +8,7 @@ import { Rng, hash, hash01 } from '../../core/rng';
 import { AFLOAT, ARCH, type Archetype, type ArchKey } from '../archetypes';
 import { paint, parked } from '../fleet';
 import { Act, type Held, type Role } from '../folk';
-import { ISLE, SHELTER, SIGN, SWING, edge, type Bay } from './bays';
+import { ISLE, LANESIDE, PLATFORM, SHELTER, SIGN, SWING, TRACKSIDE, edge, reachOf, type Bay } from './bays';
 import { civic, isCivic, isStation } from './civic';
 import type { Crowd } from './crowds';
 import { layDam } from './damyard';
@@ -39,6 +39,7 @@ import { ROADS, type Block, type Line } from './net';
 import { laneFor } from './profile';
 import { along, away, centroid, inside, lengthOf, locate, reversed, type Pts } from './shape';
 import { paved } from './ground';
+import { reach } from './routes';
 import { SLOPE, docks } from './land';
 import type { junction } from './streets';
 import { SHOPFRONTS, TRADES, chance, choose, type Front } from '../trades';
@@ -92,6 +93,8 @@ export interface Doorstep {
 }
 
 const LEAVES = [0x5f9e4a, 0x79b052, 0x4b8a55, 0xa3b84b] as const;
+/** Where lamps stand along a way for cycles. */
+const LIT: ReadonlySet<Area> = new Set<Area>(['suburbs', 'oldtown', 'downtown', 'village', 'fishing', 'industrial', 'harbour', 'park']);
 const LEAVES_OLD = [0x6fa04c, 0xd9a441, 0xc9743c, 0x88ad55] as const;
 const PINES = [0x3e7a5a, 0x4a8a5e, 0x356b57] as const;
 export const CLOTHES = [0xe4574c, 0x2f8f9d, 0xf4b942, 0x6a4c93, 0xf2efe6, 0x3d5a80, 0xe98a6b, 0x5b8e55] as const;
@@ -141,6 +144,7 @@ function keep(l: Line): number {
   if (paved(l)) return l.half + WALK + 0.2;
   switch (l.kind) {
     case 'lane':
+    case 'route':
       return l.half + 1;
     case 'rail':
       return l.half + 1.6;
@@ -1063,6 +1067,8 @@ export interface Shelter {
 const CONES = 0.3;
 /** The shelter of an island is not as deep as others. */
 const SLAB = 0.65;
+/** So many slabs make a platform beside the track. */
+const SLABS = 4;
 
 /** Lamps, bins, trees and parked cars along a line, and what floats beside a shore. */
 export function fillLine(l: Line, seed: number, areaOf: (b: Block | null) => Area, halts: readonly Shelter[] = [], planned: (x: number, z: number) => boolean = () => false, doorsteps: readonly Doorstep[] = [], drives: readonly Drive[] = [], bays: readonly Bay[] = [], sight: Guide | null = null): LineItems {
@@ -1113,6 +1119,19 @@ export function fillLine(l: Line, seed: number, areaOf: (b: Block | null) => Are
     if (atEnd(d)) taken.push({ x, z, ux: -uz, uz: ux, hw: d.wide / 2 + 1, hd: WALK / 2 + 2 });
     else taken.push({ x, z, ux, uz, hw: d.wide / 2 + 1, hd: WALK / 2 + 1 });
   }
+  // Nor on a way for cycles that crosses the pavement at one of its ends, however slanted.
+  if (paved(l)) {
+    for (const n of [l.a, l.b]) {
+      for (const q of n.lines) {
+        if (q.kind !== 'route') continue;
+        const far = Math.min((l.half + WALK) * 2 + 2, q.length);
+        for (let s = 0; s < far; s += 1) {
+          const [x, z, ux, uz] = along(q.pts, q.a === n ? s : q.length - s);
+          taken.push({ x, z, ux, uz, hw: 0.6, hd: q.half + 0.2 });
+        }
+      }
+    }
+  }
   if (l.kind === 'edge') {
     const a = areaOf(l.right);
     const b = areaOf(l.left);
@@ -1154,6 +1173,27 @@ export function fillLine(l: Line, seed: number, areaOf: (b: Block | null) => Are
     }
     return out;
   }
+  if (l.kind === 'route') {
+    // Trees and benches, lamps where people live close by, and a post at both ends that tells the way.
+    const [a, b] = [reach(l.a) + 2.5, l.length - reach(l.b) - 2.5];
+    if (b - a < 12) return out;
+    const water = [l.right, l.left].findIndex((q) => q?.ring.some((r) => r.line.kind === 'river')) === 0 ? 1 : -1;
+    const homes = [l.right, l.left].some((q) => LIT.has(areaOf(q)));
+    for (const [s, way] of [[a, -1], [b, 1]] as const) {
+      const [, , dx, dz] = spot(s, 0);
+      if (reach(way < 0 ? l.a : l.b) > 0) drop('sign', s, -way * (l.half + 0.8), dx * -way, dz * -way, 0x3a7ca5);
+    }
+    for (let s = a + 6, k = 0; s < b - 6; s += rng.range(11, 17), k++) {
+      const [, , dx, dz] = spot(s, 0);
+      if (homes && k % 2 === 0) drop('lamp', s, -water * (l.half + 0.7), dz * -water, dx * water);
+      // With the back to those who pass, looking at the water.
+      if (k % 6 === 3) {
+        drop('bench', s + 3, water * (l.half + 1.5), -dz * water, dx * water, 0xb98a5e);
+        drop('bin', s + 5, water * (l.half + 1.3), 0, 1, 0x46597a);
+      } else if (rng.chance(0.55)) drop(rng.chance(0.3) ? 'poplar' : 'tree', s + 2, -water * (l.half + rng.range(2.3, 3.2)), 0, 1, rng.pick(LEAVES), rng.range(0.85, 1.25));
+    }
+    return out;
+  }
   if (!ROADS[l.kind]) return out;
   const a = clearance(l, true) + 1;
   const b = l.length - clearance(l, false) - 1;
@@ -1183,10 +1223,33 @@ export function fillLine(l: Line, seed: number, areaOf: (b: Block | null) => Are
     for (const h of halts) {
       if (h.side !== side) continue;
       const b = bays.find((q) => q.side === side && q.island);
+      const shelter = h.tram ? 'tramshelter' : 'busstop';
+      if (b?.deck) {
+        // Beside the track, with its back to the cars. Slabs lie from behind the crossing to the other end.
+        const long = ARCH.tramdeck.w;
+        for (let k = 0; k < SLABS; k++) {
+          const s = h.s + side * (PLATFORM - 0.15 - (k + 0.5) * long);
+          const [x, z] = spot(s, (side * (TRACKSIDE + LANESIDE)) / 2);
+          const [fx, fz] = face(s, true);
+          items.push({ arch: ARCH.tramdeck, x, z, yaw: Math.atan2(fx, fz), sx: 1, sy: 1, sz: 1, tint: 0xffffff });
+        }
+        const back = (key: ArchKey, u: number, tint?: number): number => drop(key, h.s + side * u, side * (LANESIDE - 0.12 - ARCH[key].d / 2), ...face(h.s + side * u, true), tint);
+        const item = back(shelter, 0, h.tint);
+        out.stops.push({ item, side, s: h.s, tram: true });
+        back('tramsign', 8.8, h.tint);
+        back('bench', 4.6);
+        back('bin', 6.5, 0x46597a);
+        back('lamp', -3.6);
+        for (let s = h.s - reachOf(b); s <= h.s + reachOf(b); s += 2) {
+          const [x, z, ux, uz] = spot(s, side * (l.half + WALK / 2));
+          taken.push({ x, z, ux, uz, hw: 1.1, hd: WALK / 2 });
+        }
+        continue;
+      }
       if (b) {
         // On the island, with its back to the cycle path. The path and the way around it stay free.
         const at = (o: number): number => side * (edge(l) + o);
-        const item = drop('busstop', h.s, at(SHELTER), ...face(h.s, true), h.tint);
+        const item = drop(shelter, h.s, at(SHELTER), ...face(h.s, true), h.tint);
         const it = items[item];
         if (it) it.sz = SLAB;
         out.stops.push(h.tram ? { item, side, s: h.s, tram: true } : { item, side, s: h.s });
@@ -1199,7 +1262,7 @@ export function fillLine(l: Line, seed: number, areaOf: (b: Block | null) => Are
         }
         continue;
       }
-      const item = drop('busstop', h.s, wall, ...face(h.s, true), h.tint);
+      const item = drop(shelter, h.s, wall, ...face(h.s, true), h.tint);
       out.stops.push(h.tram ? { item, side, s: h.s, tram: true } : { item, side, s: h.s });
       // Hands off the pavement in front of it, where people queue and get off.
       const [qx, qz, ux, uz] = spot(h.s, side * (l.half + 1.1));

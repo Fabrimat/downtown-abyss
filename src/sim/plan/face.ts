@@ -5,7 +5,7 @@
 import { Rng, hash, hash01 } from '../../core/rng';
 import { found } from './civic';
 import { dams } from './dam';
-import { M, RAIL_OFF, TERMINAL as WHARF, type Link, type Macro, type Site } from './macro';
+import { M, RAIL_OFF, RURAL, TERMINAL as WHARF, type Link, type Macro, type Site } from './macro';
 import { LANDING, STRAIGHT, type Jetty } from './ferries';
 import { fairs } from './funfair';
 import { pads } from './launch';
@@ -13,10 +13,11 @@ import { malls } from './mall';
 import { grounds } from './stadium';
 import { zoos } from './zoo';
 import { odds } from './oddities';
-import { Net, ROADS, ringLength, type Block, type Line, type LineKind, type Node, type Side } from './net';
+import { Net, ROADS, ringLength, wheeled, type Block, type Line, type LineKind, type Node, type Side } from './net';
 import { offices } from './offices';
 import { assign } from './places';
 import { GOODS, GOODS_HALF } from './goods';
+import { HALF } from './profile';
 import { CURVE, onward } from './rails';
 import { along, area2, away, centroid, cross, curve, dist, inside, join, lengthOf, offset, quarter, reversed, slice, type Pts } from './shape';
 import { TURN, turning, WALK } from './streets';
@@ -548,8 +549,9 @@ export class FaceBuilder {
     const n = o.length;
     // The ends belong to the links.
     const p = [from.x, from.z, ...o.slice(4, n - 4), to.x, to.z];
-    const made = this.net.draw(p, from, to, kind, STREET);
+    const made = this.net.draw(p, from, to, kind, kind === 'route' ? HALF.route : STREET);
     if (!made) this.failed.push(`along: ${this.net.why}`);
+    else if (kind === 'route') for (const l of made) l.profile = 'route';
     return !!made;
   }
 
@@ -636,15 +638,17 @@ export class FaceBuilder {
       return made;
     };
     const roads = (path: Pts, p: number, q: number, width: number): void => {
-      if (this.urban < 0.16 || this.attempt >= PLAIN) return;
+      // The neighbours count on a way for cycles, so it is there however often this has gone wrong.
+      const route = this.macro.route(this.i, this.j);
+      if (!route && (this.urban < RURAL || this.attempt >= PLAIN)) return;
       const by = width / 2 + 17;
-      for (const side of [-1, 1]) {
+      for (const side of route ? [this.macro.bank] : [-1, 1]) {
         // The bank slots of a link lie before and after its river.
         const pick = (k: number, entering: boolean): Node => {
           const right = entering === k < 2;
           return this.slot(this.borders[k]!, 'bank', (side > 0) === right ? 0 : 1)!;
         };
-        this.along(path, by * side, pick(p, true), pick(q, false), 'street');
+        this.along(path, by * side, pick(p, true), pick(q, false), route ? 'route' : 'street');
       }
     };
     // Main course: from the widest inflow to the outflow. A spring starts at the middle.
@@ -1090,6 +1094,8 @@ export class FaceBuilder {
 
   private *streets(): Generator<undefined, void> {
     const massif = this.macro.massif(this.i, this.j) !== null;
+    // Water has crossed the ways for cycles by now. Nothing else joins them on their way.
+    for (const l of this.own) if (l.kind === 'route') l.open = false;
     // First the quarters, then what is inside them.
     const done = new Set<number>();
     for (let k = 0; k < this.net.blocks.length; k++) {
@@ -1389,5 +1395,5 @@ function inset(ax: number, az: number, bx: number, bz: number): [number, number,
 
 /** Is there a railway or water between two places? */
 function blocked(lines: readonly Line[], ax: number, az: number, bx: number, bz: number): boolean {
-  return lines.some((l) => l.kind !== 'edge' && !ROADS[l.kind] && crossed(l.pts, ax, az, bx, bz));
+  return lines.some((l) => l.kind !== 'edge' && !wheeled(l) && crossed(l.pts, ax, az, bx, bz));
 }

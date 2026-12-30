@@ -50,6 +50,7 @@ export const JOINTS: Readonly<Partial<Record<ArchKey, readonly Joint[]>>> = {
   tramlight: [over(2.4), over(1.2, CUT)],
   railsignal: [over(3.45, CUT), over(1.7, CUT)],
   stairs: [over(2.75, CUT), right(0, CUT)],
+  tramshelter: wide(2.09, right(0, CUT)),
   // Boards
   billboard: wide(2.99, right(0)),
   saleboard: wide(1.05, right(0)),

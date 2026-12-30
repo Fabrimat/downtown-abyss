@@ -12,7 +12,7 @@ import type { Area } from './face';
 import type { Item, Lot } from './fill';
 import { SURFACE, paved } from './ground';
 import type { Macro } from './macro';
-import { ROADS, type Block, type Line } from './net';
+import { wheeled, type Block, type Line } from './net';
 import { largest, seat, type Plot, type Way, type Ways } from './plot';
 import { centroid, type Pts } from './shape';
 import { WALK } from './streets';
@@ -122,7 +122,7 @@ const COAST = 260;
  * How far a place stays from the middle of a line, a little more than what fill.ts asks for in the
  * end. That one cannot be asked here: it knows the animals, and they know the whole world.
  */
-const margin = (l: Line): number => (paved(l) ? l.half + WALK : l.kind === 'river' ? l.half + 14 : ROADS[l.kind] || l.kind === 'rail' ? l.half + 1.6 : 0.6) + 0.5;
+const margin = (l: Line): number => (paved(l) ? l.half + WALK : l.kind === 'river' ? l.half + 14 : wheeled(l) || l.kind === 'rail' ? l.half + 1.6 : 0.6) + 0.5;
 
 /** Picks the blocks. `taken` are those that are kept free for something special. */
 export function* found(macro: Macro, i: number, j: number, blocks: readonly Block[], area: Map<number, Area>, taken: ReadonlySet<Block>): Generator<undefined> {

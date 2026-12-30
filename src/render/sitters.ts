@@ -263,6 +263,7 @@ export const PAINT: Partial<Record<ArchKey, number>> = {
   flatcar: 0x7a3d34,
   buffers: 0xd9483b,
   tramsign: 0x3f6b62,
+  tramshelter: 0x3f6b62,
   platform: TEAL,
   station: 0xc8745a,
   stairs: 0xc8745a,

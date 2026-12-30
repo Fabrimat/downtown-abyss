@@ -13,7 +13,7 @@ import { DEEP as ARENA_DEEP, HALF as ARENA_HALF } from './stadium';
 import { DEEP as ZOO_DEEP, HALF as ZOO_HALF } from './zoo';
 import { TERMINAL, type Quay } from './macro';
 import { DEEP as MALL_DEEP, HALF as MALL_HALF } from './mall';
-import { ROADS, type Line } from './net';
+import { wheeled, type Line } from './net';
 import { SIZES, type Odd } from './oddities';
 import { sizeOf, type Office } from './offices';
 import type { Plan } from './plan';
@@ -208,7 +208,7 @@ export class Land extends Terrain {
         if (lake) out.lakes.push(b.pts);
       }
     }
-    if (out.rivers.length + out.shores.length > 0 || (plan.canals && out.quays.length > 0)) for (const l of seen) if (ROADS[l.kind] || l.kind === 'rail') this.raise(l, out, x, z);
+    if (out.rivers.length + out.shores.length > 0 || (plan.canals && out.quays.length > 0)) for (const l of seen) if (wheeled(l) || l.kind === 'rail') this.raise(l, out, x, z);
     return out;
   }
 
