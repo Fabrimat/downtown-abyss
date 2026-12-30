@@ -423,6 +423,7 @@ export const NEAR = {
   fire: { gain: -18 },
   'siren-high': { gain: -19 },
   'siren-low': { gain: -18 },
+  stands: { gain: -11 },
 } satisfies Record<string, { readonly gain: number }>;
 
 export type NearName = keyof typeof NEAR;

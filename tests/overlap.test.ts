@@ -119,7 +119,8 @@ describe('vehicles do not drive through each other', () => {
       const n = out.events.length;
       const m = out.accidents.length;
       const w = out.waits.length;
-      play(run, seed, SECONDS, out);
+      // The mutant throws so much about that a short run says little.
+      play(run, seed, run === 'mutant' && SECONDS < 200 ? 200 : SECONDS, out);
       if (TELL > 1) for (const a of out.waits.slice(w)) console.log(`${run} ${seed} waits: ${a}`);
       if (TELL > 1) for (const a of out.accidents.slice(m)) console.log(`${run} ${seed} accident: ${a.note}`);
       if (TELL > 1) for (const e of out.events.slice(n)) console.log(`${run} ${seed} ${e.from.toFixed(1)} s${e.crash ? ' crash' : ''} ${e.what}: ${e.time.toFixed(1)} s, ${e.deep.toFixed(2)} m, slid ${e.slid.toFixed(1)}, at ${e.x.toFixed(0)},${e.z.toFixed(0)} | ${e.note}`);
