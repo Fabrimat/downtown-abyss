@@ -1414,10 +1414,16 @@ function wall(x: number, z: number, why: string, beds: readonly Profile[], ways:
     const [px, pz, dx, dz] = p.at(s);
     return Math.abs(high(px - dz * way.road, pz + dx * way.road) - high(px + dz * way.road, pz - dx * way.road)) / way.road / 2;
   };
-  // A wall ends where another street begins.
-  const [first, last] = [way.a, way.b].map((n) => {
+  // A wall ends where another street begins. One that comes in at a sharp angle runs beside it for a while, on the same ground.
+  const [first, last] = [way.a, way.b].map((n, end) => {
     const others = ways.filter((w) => w !== way && (w.a === n || w.b === n));
-    return others.length > 0 ? Math.max(...others.map((w) => w.half)) + 0.5 : 0;
+    if (others.length === 0) return 0;
+    let s = Math.max(...others.map((w) => w.half)) + 0.5;
+    for (; s < length; s++) {
+      const [px, pz] = p.at(end ? length - s : s);
+      if (others.every((w) => away(w.pts, px, pz) > way.road + w.road + 1)) break;
+    }
+    return s;
   }) as [number, number];
   let here = 0;
   for (let s = 0; s <= length; s++) {
@@ -1428,21 +1434,24 @@ function wall(x: number, z: number, why: string, beds: readonly Profile[], ways:
   for (let s = here; s >= first && from - s < 9; s--) if (lean(s) > 0.05) from = s;
   for (let s = here; s <= length - last && s - to < 9; s++) if (lean(s) > 0.05) to = s;
   [from, to] = [Math.max(first, from - 7), Math.min(length - last, to + 7)];
-  if (to - from < 8) throw new Error(`no room for walls at ${x}, ${z}: ${why}`);
+  if (to - from < 8) throw new Error(`no room for walls at ${x}, ${z}: ${why}, from ${from} to ${to} of ${length}`);
   const cut: Cut = { left: [], right: [], high: [] };
   const ahead: XZ[] = [];
-  const n = Math.max(2, Math.round((to - from) / 6));
+  const n = Math.max(2, Math.round((to - from) / 4));
   for (let k = 0; k <= n; k++) {
     const s = from + ((to - from) * k) / n;
     const [px, pz] = p.at(s);
     const [a, b] = [p.at(s - 2), p.at(s + 2)];
     const d = Math.hypot(b[0] - a[0], b[1] - a[1]);
     const [dx, dz] = [(b[0] - a[0]) / d, (b[1] - a[1]) / d];
-    // As wide as the street with its pavements, but not on the pavement of the next one.
+    // The other arm of a hairpin bend, which may be very close.
+    const arm: XZ[] = [];
+    for (let q = 0; q <= length; q += 2) if (Math.abs(q - s) > 25) arm.push([p.at(q)[0], p.at(q)[1]]);
+    // As wide as the street with its pavements, but not on the pavement of the next one, and only halfway to the other arm.
     const side = (to: 1 | -1): XZ => {
       const place = (w: number): XZ => [round2(px - dz * w * to), round2(pz + dx * w * to)];
       let w = way.half;
-      while (w > way.road && streets.some((q) => q !== p && away(q.way.pts, ...place(w)) < q.way.half)) w -= 0.25;
+      while (w > way.road && (streets.some((q) => q !== p && away(q.way.pts, ...place(w)) < q.way.half) || arm.some((c) => dist(c, place(w)) < w + 0.5))) w -= 0.25;
       return place(w);
     };
     cut.right.push(side(1));
@@ -1460,7 +1469,7 @@ function wall(x: number, z: number, why: string, beds: readonly Profile[], ways:
     return out;
   };
   const folds = (l: readonly XZ[], r: readonly XZ[]): boolean => l.some((_, k) => k > 0 && [[l[k - 1]!, l[k]!, r[k]!], [r[k]!, r[k - 1]!, l[k - 1]!]].some(([a, b, c]) => (b![0] - a![0]) * (c![1] - b![1]) - (b![1] - a![1]) * (c![0] - b![0]) < 0));
-  const least = [2.7, 2, 1.5, 1, 0.5].find((v) => !folds(joined(cut.left, v), joined(cut.right, v)));
+  const least = [1.8, 1.4, 1, 0.5].find((v) => !folds(joined(cut.left, v), joined(cut.right, v)));
   if (least === undefined) throw new Error(`walls that turn too much at ${x}, ${z}`);
   Object.assign(cut, { left: joined(cut.left, least), right: joined(cut.right, least) });
   p.walled.push([from, to]);
