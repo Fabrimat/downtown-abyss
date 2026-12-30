@@ -175,7 +175,8 @@ export class Geo {
       [x + A, y + h, z + C],
       [x - A, y + h, z + C],
     ] as const;
-    this.face(p[7], p[6], p[5], p[4], hex, tint, 0);
+    // Nothing shines on top, but a piece of road is one there above all.
+    this.face(p[7], p[6], p[5], p[4], hex, tint, glow === GLOW.road ? glow : 0);
     this.face(p[3], p[2], p[6], p[7], hex, tint, glow);
     this.face(p[1], p[0], p[4], p[5], hex, tint, glow);
     this.face(p[2], p[1], p[5], p[6], hex, tint, glow);

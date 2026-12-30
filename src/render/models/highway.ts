@@ -59,10 +59,10 @@ function hillside(g: Geo): void {
 }
 
 /** A low wall at the edge of a bridge, with the rail of the road running on along it. The road lies on the side of the middle. */
-function parapet(g: Geo, x: number, y: number, z: number, h: number, d: number): void {
+function parapet(g: Geo, x: number, y: number, z: number, h: number, d: number, glow = 0): void {
   const f = x > 0 ? -1 : 1;
   const top = y + h;
-  g.box(x, y, z, 0.32, h, d, SHADED).box(x + f * 0.2, top - 0.46, z, 0.08, 0.34, d, WHITE).box(x + f * 0.27, top - 0.34, z, 0.06, 0.1, d, STEEL);
+  g.box(x, y, z, 0.32, h, d, SHADED, 0, glow).box(x + f * 0.2, top - 0.46, z, 0.08, 0.34, d, WHITE, 0, glow).box(x + f * 0.27, top - 0.34, z, 0.06, 0.1, d, STEEL, 0, glow);
 }
 
 export const HIGHWAY: Record<Key, (g: Geo) => void> = {
@@ -105,17 +105,18 @@ export const HIGHWAY: Record<Key, (g: Geo) => void> = {
       // They end behind the wall, where the slope of the dam begins to fall.
       const [x, o, a, b] = [f * 13, f * 17.5, 3, -6.2];
       const face = (p: number[], q: number[], r: number[], s: number[], hex: number): void => void (f > 0 ? g.quad(p, q, r, s, hex) : g.quad(s, r, q, p, hex));
-      face([x, 5, a], [o, 2.75, a], [o, 2.75, b], [x, 5, b], PITCHED);
-      face([x, 0, a], [o, 0, a], [o, 2.75, a], [x, 5, a], CONCRETE);
-      face([o, 0, a], [o, 0, b], [o, 2.75, b], [o, 2.75, a], SHADED);
-      face([o, 0, b], [x, 0, b], [x, 5, b], [o, 2.75, b], SHADED);
+      // A little below the grass at the top, or it shows here and there.
+      face([x, 4.6, a], [o, 2.45, a], [o, 2.45, b], [x, 4.6, b], PITCHED);
+      face([x, 0, a], [o, 0, a], [o, 2.45, a], [x, 4.6, a], CONCRETE);
+      face([o, 0, a], [o, 0, b], [o, 2.45, b], [o, 2.45, a], SHADED);
+      face([o, 0, b], [x, 0, b], [x, 4.6, b], [o, 2.45, b], SHADED);
       // The road, its lines, and the rail that goes over into the parapet.
       g.box(f * 6.6, 5, -2.1, 11.4, 0.06, 9.6, ROAD, 0, GLOW.road);
       for (const [o, z, w, d] of [[1.25, -2.1, 0.2, 9.4], [8.75, -2.1, 0.2, 9.4], [5.05, -2.2, 0.16, 4]] as const) g.box(f * o, 5.06, z, w, 0.02, d, LINES, 0, GLOW.road);
-      parapet(g, f * 12.46, 5, -1.7, 0.94, 9);
+      parapet(g, f * 12.46, 5, -1.7, 0.94, 9, GLOW.road);
     }
     g.box(0, 5, -2.1, 1.8, 0.06, 9.6, MEDIAN, 0, GLOW.road).box(0, 5, 2.75, 24.6, 0.04, 0.1, GAP);
-    g.box(0, 5.06, -1.7, 0.6, 0.28, 9, SHADED).box(0, 5.34, -1.7, 0.3, 0.62, 9, CONCRETE);
+    g.box(0, 5.06, -1.7, 0.6, 0.28, 9, SHADED, 0, GLOW.road).box(0, 5.34, -1.7, 0.3, 0.62, 9, CONCRETE, 0, GLOW.road);
   },
   // A steel rail on posts. It looks at the road.
   crashrail: (g) => {
