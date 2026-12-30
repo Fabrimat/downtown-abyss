@@ -842,6 +842,15 @@ export const en = {
     install_do: 'Install',
     install_note: 'It gets an icon and a window of its own',
     install_apple: 'Tap Share, then Add to Home Screen. In the browser, a week without a visit can delete your records',
+    /** The card on the title, on Android. Two short lines at most. */
+    install_card: 'Full screen, and it plays offline',
+    install_inside: 'This app cannot do it. Open the page in your browser',
+    /** The steps, each beside a picture. The names of the buttons are those of the browser. */
+    install_menu: 'Open the menu of the browser.',
+    install_menu_samsung: 'Open the menu at the lower edge.',
+    install_chrome: 'Tap Install app or Add to Home screen.',
+    install_firefox: 'Tap Install or Add app to Home screen.',
+    install_samsung: 'Tap Add page to, then Home screen.',
   },
 
   /** Moving all progress to another device. */

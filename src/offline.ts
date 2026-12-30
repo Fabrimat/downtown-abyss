@@ -98,30 +98,109 @@ export function installed(): boolean {
 /** iPads pretend to be computers, but no computer of that make has a touch screen. */
 export const apple = (): boolean => /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.userAgent.includes('Macintosh') && navigator.maxTouchPoints > 1);
 
+export const android = (agent: string): boolean => agent.includes('Android');
+
+/** The browser that an app opens inside itself. It cannot install anything. */
+export const insideApp = (agent: string): boolean => /; wv\)|FBA[NV]|FB_IAB|Instagram|Line\/|MicroMessenger|Snapchat|Pinterest|LinkedInApp|Twitter|BytedanceWebview|musical_ly|TikTok/.test(agent);
+
+/** Whose words and signs the steps have to use. */
+export const browserOf = (agent: string): 'samsung' | 'firefox' | 'chrome' => (agent.includes('SamsungBrowser') ? 'samsung' : agent.includes('Firefox') ? 'firefox' : 'chrome');
+
+/** Belongs to this device, like the one in home.ts: the game has been installed, and the browser shares its memory with it. */
+const OWNED = 'downtown-abyss app';
+/** When somebody has said not now. It belongs to this visit, and a new version that loads the page again does not end that. */
+const LATER = 'downtown-abyss later';
+/** Milliseconds. Phones keep a page open for days, and whoever comes back to it is on another visit. */
+const VISIT = 3 * 3_600_000;
+
+function recall(store: () => Storage, key: string): string | null {
+  try {
+    return store().getItem(key);
+  } catch {
+    // Nothing can be stored here.
+    return null;
+  }
+}
+
+function note(store: () => Storage, key: string, what: string | null): void {
+  try {
+    if (what === null) store().removeItem(key);
+    else store().setItem(key, what);
+  } catch {
+    // Then it asks again.
+  }
+}
+
+/** `ask` for a button, `steps` and `apple` for instructions, `inside` where only another browser helps, `none` for nothing at all. */
+export type InstallWay = 'ask' | 'steps' | 'apple' | 'inside' | 'none';
+
+export function installWay(has: { own: boolean; offer: boolean; apple: boolean; android: boolean; inside: boolean }): InstallWay {
+  if (has.own) return 'none';
+  if (has.offer) return 'ask';
+  if (has.apple) return 'apple';
+  if (!has.android) return 'none';
+  return has.inside ? 'inside' : 'steps';
+}
+
 export class Installer {
   private offer: InstallEvent | null = null;
-  private done = installed();
+  // The app for Android is a page inside a window of its own.
+  private done = installed() || 'Capacitor' in window;
+  private readonly android = android(navigator.userAgent);
+  private later = Number(recall(() => sessionStorage, LATER) ?? -Infinity);
   changed: () => void = () => undefined;
+  private shown: () => void = () => undefined;
 
   constructor() {
+    if (this.done) note(() => localStorage, OWNED, 'yes');
     window.addEventListener('beforeinstallprompt', (e) => {
       // Shown when the player asks for it, not over the game.
       e.preventDefault();
       this.offer = e as InstallEvent;
-      this.changed();
+      // Browsers only offer what is not there, or no longer.
+      note(() => localStorage, OWNED, null);
+      this.tell();
     });
     window.addEventListener('appinstalled', () => {
       this.offer = null;
       this.done = true;
+      note(() => localStorage, OWNED, 'yes');
       void persist();
-      this.changed();
+      this.tell();
     });
   }
 
-  /** `ask` for a button, `apple` for instructions, `none` for nothing at all. */
-  get way(): 'ask' | 'apple' | 'none' {
-    if (this.done) return 'none';
-    return this.offer ? 'ask' : apple() ? 'apple' : 'none';
+  get way(): InstallWay {
+    return installWay({ own: this.done, offer: this.offer !== null, apple: apple(), android: this.android, inside: insideApp(navigator.userAgent) });
+  }
+
+  /** Whether there can be an offer at some time while this page is open. */
+  get possible(): boolean {
+    return this.android && this.way !== 'none';
+  }
+
+  /** Whether the game offers it by itself: only on Android, at every visit, until somebody says not now. */
+  get offered(): boolean {
+    return this.possible && Date.now() - this.later > VISIT && (this.offer !== null || recall(() => localStorage, OWNED) === null);
+  }
+
+  /** Until the next visit. */
+  notNow(): void {
+    this.later = Date.now();
+    note(() => sessionStorage, LATER, String(this.later));
+    this.tell();
+  }
+
+  /** Calls back whenever something changes, for as long as the element is on the page. Only one page is open at a time. */
+  follow(e: HTMLElement, show: () => void): void {
+    this.shown = () => {
+      if (e.isConnected) show();
+    };
+  }
+
+  private tell(): void {
+    this.changed();
+    this.shown();
   }
 
   async ask(): Promise<void> {
@@ -131,7 +210,8 @@ export class Installer {
     this.offer = null;
     await offer.prompt();
     await offer.userChoice;
-    this.changed();
+    // Either way it has been answered.
+    this.notNow();
   }
 }
 
