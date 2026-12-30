@@ -19,6 +19,7 @@ import { hourOf, type Hour } from './food';
 import type { People, Walker } from './people';
 import { FLARE } from './plan/drives';
 import type { Line } from './plan/net';
+import { mixed } from './plan/profile';
 import { laneAt, ride as placeOn } from './plan/streets';
 import { saddled, yawOf } from './saddles';
 import { CH, WATER } from './terrain';
@@ -445,7 +446,8 @@ export class Deliveries {
   private seek(r: Round, env: TrafficEnv): void {
     const { ride } = r;
     const { line, dir } = ride;
-    if (line.half < NARROW[r.open ? 0 : 1] || ride.turn >= 0 || ride.stop < Infinity) return;
+    // Where the tram shares the lane everybody would wait behind whoever stops.
+    if (mixed(line) || line.half < NARROW[r.open ? 0 : 1] || ride.turn >= 0 || ride.stop < Infinity) return;
     if ('lane' in ride && (ride.lane !== line.lanes - 1 || ride.visit || line.profile === 'bus' || line.profile === 'cycle' || line.profile === 'tram' || line.profile === 'road')) return;
     const list = this.doorsOf(line);
     if (list.length === 0) return;

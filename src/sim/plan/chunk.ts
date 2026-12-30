@@ -16,7 +16,7 @@ import { blocks } from './dam';
 import { asunder, movable } from './asunder';
 import { GATE, type Area, type Face } from './face';
 import { signOf, type Kitchen } from '../eateries';
-import { BERTH, spot, type Berth, type Drive } from './drives';
+import { BERTH, FLARE, spot, type Berth, type Drive } from './drives';
 import { parks } from './carparks';
 import { clearOf, type Yard } from './stands';
 import { Lot, fillBlock, fillClimb, fillLine, fillNode, wild, type Doorstep, type Item, type LineItems } from './fill';
@@ -39,8 +39,9 @@ import { PLATFORM, PLATFORM_AT, apart, buffer, crossing, footway, stations } fro
 import { YARD_HALF, furnish, semaphores, type Semaphore } from './yards';
 import { along, away, centroid, inside, locate, offset, slice, type Pts } from './shape';
 import { TURN, turning, WALK, forget, junction, type Junction } from './streets';
+import { mixed } from './profile';
 import { railed, tramArms, tramStops, type TramStop } from './tracks';
-import { hang, hangOver } from './tramway';
+import { hang, hangOver, poles, type Kept, type Poles } from './tramway';
 import { VILLAGES, fair, hearts, type Heart } from './villages';
 
 export type { Item } from './fill';
@@ -52,6 +53,8 @@ const CELL = CH / CELLS;
 const KEEP = 700;
 /** Houses whose block ends this close to a chunk may reach into it, or their roofs do. */
 const FRINGE = 3;
+/** Half of what a stop at the pavement keeps free of masts. */
+const HOP = 7.5;
 /** Nothing that belongs to a line or a node reaches further than this from it. */
 const REACH = 16;
 
@@ -181,6 +184,7 @@ export class Cutter {
   private readonly busesOf = new Shelf<ReturnType<typeof routesOn>>();
   private readonly stopsOf = new Shelf<ReturnType<typeof stopsOn>>();
   private readonly baysOf = new Shelf<readonly Bay[]>();
+  private readonly polesOf = new Shelf<Poles>();
   private readonly courts = new Shelf<readonly Item[]>();
   private readonly around = new Shelf<Line[]>();
   private readonly knots = new Map<Node, Junction>();
@@ -295,7 +299,7 @@ export class Cutter {
         for (let k = 0; k < gates.length; k += 4) if (away(gates.slice(k, k + 4), x, z) < GATE_WIDE * 0.6 + 0.5) return true;
         return false;
       };
-      const all = fillLine(l, this.plan.seed, this.plan.areaOf, trams.length > 0 ? trams : this.halts(l), l.kind === 'shore' ? (x, z) => this.ports.at(x, z) !== null : gates.length > 0 ? way : undefined, paved(l) ? this.doorsteps(l) : undefined, this.drives(l), this.bays(l), ROADS[l.kind] ? guide(l, this.plan.seed, this.plan.sights(l)) : null);
+      const all = fillLine(l, this.plan.seed, this.plan.areaOf, trams.length > 0 ? trams : this.halts(l), l.kind === 'shore' ? (x, z) => this.ports.at(x, z) !== null : gates.length > 0 ? way : undefined, paved(l) ? this.doorsteps(l) : undefined, this.drives(l), this.bays(l), this.poles(l), ROADS[l.kind] ? guide(l, this.plan.seed, this.plan.sights(l)) : null);
       // At a dam the shore is the wall itself: no boats and nobody with a rod there.
       if (l.kind === 'shore') return { ...all, items: all.items.filter((it) => !this.land.dam(it.x, it.z)) };
       // A lane has no pavement between its trees and a car park.
@@ -393,6 +397,17 @@ export class Cutter {
     if (l.profile === undefined || l.profile === 'path' || !paved(l)) return PLAIN;
     this.refresh();
     return this.baysOf.get(l.id, () => [...this.halts(l).map((h) => this.shape(l, h)), ...this.tramStops(l).map((h) => this.shape(l, h, true))].filter((b) => b !== null));
+  }
+
+  /** Where the masts on the pavements of a street stand that trams share with cars. Null on all others. */
+  poles(l: Line): Poles | null {
+    if (!mixed(l)) return null;
+    this.refresh();
+    return this.polesOf.get(l.id, () => {
+      const stops = [...this.halts(l), ...this.tramStops(l)].map(({ side, s }) => ({ side, s, half: HOP }));
+      const kept: Kept[] = [...stops, ...this.drives(l).map((d) => ({ side: d.side, s: d.s, half: d.wide / 2 + FLARE + 0.3 }))];
+      return [poles(l, 1, kept), poles(l, -1, kept)];
+    });
   }
 
   /** Is a stop here in the way of the entrance to a dam, a park, a launch site, a large shopping centre, a zoo, an office of the Department or one of the odd places? Those have their place before there are stops. */
@@ -528,7 +543,7 @@ export class Cutter {
         const item = first.get(s.item);
         if (item !== undefined) out.stops.push(s.tram ? { item, line: l, side: s.side, s: s.s, tram: true } : { item, line: l, side: s.side, s: s.s });
       }
-      for (const it of hang(l)) if (here(it)) items.push(it);
+      for (const it of hang(l, this.poles(l))) if (here(it)) items.push(it);
     }
     for (const n of knots) if (tramArms(this.junction(n)).length > 1) for (const it of hangOver(n)) if (here(it)) items.push(it);
     for (const n of knots) {
