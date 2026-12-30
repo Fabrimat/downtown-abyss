@@ -4,7 +4,7 @@
  * sheets: a run begins when those around its start are here, and the others follow while it is played.
  */
 import { Parts, type Sheet } from '../sim/plan/parts';
-import type { CityMap } from '../sim/plan/real';
+import type { CityMap, Timetable } from '../sim/plan/real';
 import type { Around } from '../ui/around';
 import gent from './gent.json?url';
 import messina from './messina.json?url';
@@ -62,6 +62,8 @@ async function get<T>(url: string, right: (file: Partial<T>) => boolean): Promis
 }
 
 export class Maps {
+  /** Maps that have arrived, also those whose timetable has not. */
+  private readonly maps = new Map<RealName, CityMap>();
   private readonly here = new Map<RealName, Held>();
   private readonly seen = new Map<RealName, Around>();
 
@@ -75,8 +77,14 @@ export class Maps {
   async load(name: RealName, at: readonly [number, number] = [0, 0]): Promise<Held | NoMap> {
     let held = this.here.get(name);
     if (!held) {
-      const map = await get<CityMap>(FILES[name], (m) => m.name === name);
+      const map = this.maps.get(name) ?? (await get<CityMap>(FILES[name], (m) => m.name === name));
       if (typeof map === 'string') return map;
+      this.maps.set(name, map);
+      if (map.buses && !map.timetable) {
+        const file = await get<Timetable>(SHEETS[`./${name}_buses.json`]!, (q) => Array.isArray(q.lines) && Array.isArray(q.stops));
+        if (typeof file === 'string') return file;
+        map.timetable = file;
+      }
       const parts: Parts = new Parts(map.sheets, async (n) => {
         const sheet = await get<Sheet>(SHEETS[`./${name}_${n}.json`]!, (q) => Array.isArray(q.blocks));
         if (sheet === 'lost' || sheet === 'host') this.why = sheet;

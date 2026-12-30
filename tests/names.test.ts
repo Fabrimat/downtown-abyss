@@ -42,7 +42,7 @@ describe('the map of a real city', () => {
     vi.stubGlobal('fetch', () => Promise.resolve(answer('<!doctype html>')));
     expect(await maps.load('messina')).toBe('host');
     // The map comes, but none of its sheets.
-    const file = (url: string): string => readFileSync(`src/cities/${/messina[_\d]*/.exec(url)![0]}.json`, 'utf8');
+    const file = (url: string): string => readFileSync(`src/cities/${/messina(_\w+)?/.exec(url)![0]}.json`, 'utf8');
     vi.stubGlobal('fetch', (url: string) => (url.includes('messina_') ? Promise.reject(new TypeError('Failed to fetch')) : Promise.resolve(answer(file(url)))));
     expect(await maps.load('messina')).toBe('lost');
     expect(maps.get('messina')).toBeNull();

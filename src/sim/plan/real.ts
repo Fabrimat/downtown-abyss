@@ -18,9 +18,15 @@ import { Net, type Block, type Line, type Node } from './net';
 import { Parts, tilesOf, type Index, type Sheet, type Tile, type Way } from './parts';
 import { Plan } from './plan';
 import { HALF, laneFor, type Profile } from './profile';
-import { along, away, inside, type Pts } from './shape';
+import { along, away, inside, locate, type Pts } from './shape';
 import { forget } from './streets';
 import { YARD_HALF, entrance, layout } from './yards';
+
+/** The bus lines of a real city, each direction for itself: the number on the bus and its trips on a weekday. And the places of their stops, in metres. */
+export interface Timetable {
+  lines: { number: string; often: number }[];
+  stops: [x: number, z: number][];
+}
 
 /** What stands in a block of a real city. All sizes in metres. */
 export interface Given {
@@ -87,10 +93,12 @@ export interface CityMap extends Sheet {
   sheets?: Index;
   /** The number of the tram line. */
   tram?: string;
-  /** Bus lines, each direction for itself: the number on the bus, how often it comes, and the streets one after the other, as numbers from 1 on in the whole city, below zero if they are driven from their end. */
-  buses?: { number: string; often: number; legs: number[] }[];
-  /** Where buses stop: the street, 1 on its right and -1 on its left, and metres from its beginning. */
-  stops?: [line: number, side: number, s: number][];
+  /** The ways of the buses: which line of the timetable, and the streets one after the other, as numbers from 1 on in the whole city, below zero if they are driven from their end. */
+  buses?: [line: number, ...legs: number[]][];
+  /** The streets where they stop: which stop of the timetable, the street, and 1 on its right or -1 on its left. */
+  stops?: [stop: number, line: number, side: number][];
+  /** What the lines and stops are. It comes from a file of its own. */
+  timetable?: Timetable;
   /** Where a run can begin, besides the middle. */
   places?: Record<string, [x: number, z: number]>;
 }
@@ -213,7 +221,7 @@ export class RealPlan extends Plan {
     this.canals = map.calm ?? false;
     this.tram = map.tram ?? '';
     this.count = map.sheets?.count ?? [map.nodes.length / 2, map.lines.length, map.blocks.length];
-    this.buses = map.buses ? this.timetable(map.buses, map.stops ?? []) : null;
+    this.buses = map.timetable ? this.lines(map.timetable, map.buses ?? [], map.stops ?? []) : null;
     this.home = { i: 0, j: 0, net: new Net(FIRST), area: new Map(), room: null, bounds: map.bounds, failed: [] };
     this.fixed = tilesOf(map).map((tile) => ({ tile, face: this.make(tile) }));
     for (const { face } of this.fixed) {
@@ -228,14 +236,13 @@ export class RealPlan extends Plan {
   }
 
   /** The bus lines of the map, by the streets that they use. */
-  private timetable(all: NonNullable<CityMap['buses']>, places: NonNullable<CityMap['stops']>): Lines {
+  private lines({ lines, stops: at }: Timetable, ways: NonNullable<CityMap['buses']>, places: NonNullable<CityMap['stops']>): Lines {
     const { streets } = this;
     const first = FIRST + this.count[0];
     const on = new Map<number, { route: Route; leg: number }[]>();
-    for (const { number, often, legs } of all) {
+    for (const [which, ...legs] of ways) {
       const route: Route = {
-        number,
-        often,
+        ...lines[which]!,
         open: true,
         tint: TEAL,
         // A street is only there while somebody is close to it.
@@ -249,9 +256,14 @@ export class RealPlan extends Plan {
         else on.set(k, [{ route, leg }]);
       });
     }
-    const stops = new Map<number, { side: number; s: number }[]>();
-    for (const [k, side, s] of places) stops.set(k, [...(stops.get(k) ?? []), { side, s }]);
-    return { on: (l) => on.get(l.id - first) ?? [], stops: (l) => stops.get(l.id - first) ?? [], tint: TEAL };
+    const stops = new Map<number, { side: number; at: [x: number, z: number] }[]>();
+    for (const [stop, k, side] of places) stops.set(k, [...(stops.get(k) ?? []), { side, at: at[stop]! }]);
+    return {
+      on: (l) => on.get(l.id - first) ?? [],
+      // The place of a stop is beside the street, or not far before or behind it.
+      stops: (l) => (stops.get(l.id - first) ?? []).map(({ side, at: [x, z] }) => ({ side, s: locate(l.pts, x, z)[1] })),
+      tint: TEAL,
+    };
   }
 
   /** Makes a tile. */
