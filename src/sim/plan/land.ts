@@ -7,17 +7,18 @@ import { clamp, smoothstep } from '../../core/math';
 import { hash } from '../../core/rng';
 import { CH, STEEPEST, Terrain, WATER } from '../terrain';
 import { BASIN, REALM, beyond, frameOf, gorge, owner, type Dam } from './dam';
+import { LEVEL, bare, collect, hood, lift, type Earth } from './earth';
 import { DEEP as PARK_DEEP, HALF as PARK_HALF } from './funfair';
 import { DEEP as PAD_DEEP, HALF as PAD_HALF } from './launch';
 import { DEEP as ARENA_DEEP, HALF as ARENA_HALF } from './stadium';
 import { DEEP as ZOO_DEEP, HALF as ZOO_HALF } from './zoo';
 import { TERMINAL, type Quay } from './macro';
 import { DEEP as MALL_DEEP, HALF as MALL_HALF } from './mall';
-import { wheeled, type Line } from './net';
+import { wheeled, type Line, type Node } from './net';
 import { SIZES, type Odd } from './oddities';
 import { sizeOf, type Office } from './offices';
 import type { Plan } from './plan';
-import { along, inside, slice, type Pts } from './shape';
+import { along, inside, slice, type Pts, flank } from './shape';
 import { outside, type Site } from './site';
 import { WALK } from './streets';
 
@@ -72,6 +73,8 @@ interface Around {
   arenas: Site[];
   zoos: Site[];
   odds: Odd[];
+  /** The dams of motorways. */
+  earth: Earth;
 }
 
 /** Is this a place where ships land? */
@@ -95,22 +98,14 @@ function gap(ax: number, az: number, bx: number, bz: number, x: number, z: numbe
   return Math.sqrt(ex * ex + ez * ez);
 }
 
+/** What is left of a distance beside level ground that reaches `by` metres. All of it from VALLEY on, for no chunk knows what lies further away. */
+const beside = (d: number, by: number): number => Math.max(0, ((d - by) * VALLEY) / (VALLEY - by));
+
 /** Distance to the closest of many pieces, less half of its width. */
 function closest(p: readonly number[], x: number, z: number): number {
   let best = VALLEY;
   for (let k = 0; k < p.length; k += 5) best = Math.min(best, gap(p[k]!, p[k + 1]!, p[k + 2]!, p[k + 3]!, x, z) - p[k + 4]!);
   return best;
-}
-
-/** Rounded at the foot and at the top: 1 in the middle, 0 from t = 1 on. */
-function flank(t: number): number {
-  const top = 0.05;
-  const foot = 0.26;
-  if (t >= 1) return 0;
-  const area = 1 - (top + foot) / 2;
-  if (t < top) return 1 - (t * t) / (2 * top) / area;
-  if (t < 1 - foot) return 1 - (t - top / 2) / area;
-  return ((1 - t) * (1 - t)) / (2 * foot) / area;
 }
 
 export class Land extends Terrain {
@@ -160,7 +155,8 @@ export class Land extends Terrain {
 
   private gather(x: number, z: number): Around {
     const { plan } = this;
-    const out: Around = { rivers: [], shores: [], quays: [], wharves: [], wet: [], lakes: [], decks: [], dams: [], fairs: [], pads: [], malls: [], offices: [], arenas: [], zoos: [], odds: [] };
+    const out: Around = { rivers: [], shores: [], quays: [], wharves: [], wet: [], lakes: [], decks: [], dams: [], fairs: [], pads: [], malls: [], offices: [], arenas: [], zoos: [], odds: [], earth: bare() };
+    const nodes = new Set<Node>();
     const x0 = x - VALLEY;
     const z0 = z - VALLEY;
     const x1 = x + CH + VALLEY;
@@ -181,7 +177,12 @@ export class Land extends Terrain {
       for (const l of plan.lines(f)) {
         if (seen.has(l)) continue;
         seen.add(l);
-        if (l.kind === 'river') {
+        if (l.kind === 'fast' || l.kind === 'ramp') {
+          const p = l.pts;
+          let near = false;
+          for (let k = 2; k < p.length && !near; k += 2) near = Math.max(p[k - 2]!, p[k]!) > x0 && Math.min(p[k - 2]!, p[k]!) < x1 && Math.max(p[k - 1]!, p[k + 1]!) > z0 && Math.min(p[k - 1]!, p[k + 1]!) < z1;
+          if (near) collect(l, out.earth, nodes);
+        } else if (l.kind === 'river') {
           cut(l, out.rivers);
         } else if (l.kind === 'shore') {
           const land = plan.areaOf(l.right) === 'water' ? l.left : l.right;
@@ -362,12 +363,23 @@ export class Land extends Terrain {
 
   override height(x: number, z: number): number {
     const a = this.around(Math.floor(x / CH), Math.floor(z / CH));
-    let y = this.natural(a, x, z);
+    let y = this.raised(a, x, z);
+    const { mouths } = a.earth;
+    for (let k = 0; k < mouths.length; k += 4) {
+      const up = hood(mouths, k, x, z);
+      // As high above the road as a tunnel needs it, whatever the mountain does there.
+      if (up > -Infinity) y = Math.max(y, this.raised(this.around(Math.floor(mouths[k]! / CH), Math.floor(mouths[k + 1]! / CH)), mouths[k]!, mouths[k + 1]!) + up);
+    }
     for (const q of a.dams) {
       const [u, v] = frameOf(q, x, z);
       if (Math.abs(u) < REALM && v > 0) y = Math.min(y, gorge(q, u, v));
     }
     return y;
+  }
+
+  /** The land with the dams of motorways and their ramps. */
+  private raised(a: Around, x: number, z: number): number {
+    return this.natural(a, x, z) + (a.earth.fast.length + a.earth.ramps.length > 0 ? lift(a.earth, x, z) : 0);
   }
 
   /** The land without any gorge, but level where a dam needs it. */
@@ -391,6 +403,11 @@ export class Land extends Terrain {
     for (const q of a.arenas) level = Math.min(level, outside(q, ARENA_HALF, ARENA_DEEP, x, z));
     for (const q of a.zoos) level = Math.min(level, outside(q, ZOO_HALF, ZOO_DEEP, x, z));
     for (const q of a.odds) level = Math.min(level, outside(q, SIZES[q.kind].half, SIZES[q.kind].deep, x, z));
+    // Where a motorway passes over something the land is level, and all its bridges lie equally high.
+    const { over } = a.earth;
+    for (let k = 0; k < over.length; k += 5) level = Math.min(level, beside(gap(over[k]!, over[k + 1]!, over[k]!, over[k + 1]!, x, z), Math.max(LEVEL, over[k + 4]! + 4)));
+    const { flat } = a.earth;
+    for (let k = 0; k < flat.length; k += 5) level = Math.min(level, beside(gap(flat[k]!, flat[k + 1]!, flat[k + 2]!, flat[k + 3]!, x, z), flat[k + 4]!));
     const off = Math.min(d, level + BANK);
     let y = 0;
     if (off > BANK) {

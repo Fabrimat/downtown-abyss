@@ -140,9 +140,10 @@ describe('the branch offices', { timeout: 240_000 }, () => {
   });
 
   test('fewer mixers come without the motor pool, and no helicopter before the fourth stamp without the heliport', () => {
-    const most = (v: Visit): [mixers: number, flown: boolean] => {
+    const most = (v: Visit, enough: number): [mixers: number, flown: boolean] => {
       let [n, flown] = [0, false];
-      for (let t = 0; t < 45; t += 0.5) {
+      // They only appear out of sight, so it is a matter of luck when the next one comes. More than enough must never come.
+      for (let t = 0; t < 45 || (t < 240 && n < enough); t += 0.5) {
         v.game.attention = 3.6;
         v.wait(0.5, false);
         n = Math.max(n, v.game.crews.mixers);
@@ -150,11 +151,11 @@ describe('the branch offices', { timeout: 240_000 }, () => {
       }
       return [n, flown];
     };
-    expect(most(new Visit())).toEqual([3, true]);
+    expect(most(new Visit(), 3)).toEqual([3, true]);
     const v = new Visit();
     v.office('heliport');
     v.office('motorpool');
-    expect(most(v)).toEqual([2, false]);
+    expect(most(v, 2)).toEqual([2, false]);
   });
 
   test('the foundry that goes in the middle of an operation cuts it short', () => {

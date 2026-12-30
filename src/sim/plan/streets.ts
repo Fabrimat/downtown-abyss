@@ -4,6 +4,7 @@
  */
 import { ROADS, type Line, type Node } from './net';
 import { broad, motorLane } from './profile';
+import { above, meeting, rankOf, type Rank } from './ranks';
 import { along } from './shape';
 
 /** Width of a pavement. */
@@ -35,6 +36,8 @@ export interface Arm {
   clear: number;
   /** Which of the two groups has green here: 0 or 1. */
   group: number;
+  /** A larger road goes on here, and whoever arrives on this one lets those on it pass. */
+  gives: boolean;
 }
 
 export interface Junction {
@@ -164,7 +167,7 @@ export function junction(node: Node): Junction {
     if (!ROADS[line.kind]) continue;
     const start = line.a === node;
     const [, , dx, dz] = along(line.pts, start ? 0 : line.length);
-    arms.push({ line, start, dx: start ? dx : -dx, dz: start ? dz : -dz, half: line.half, clear: 0, group: 0 });
+    arms.push({ line, start, dx: start ? dx : -dx, dz: start ? dz : -dz, half: line.half, clear: 0, group: 0, gives: false });
   }
   arms.sort((a, b) => turn(a.dx, a.dz) - turn(b.dx, b.dz) || a.line.id - b.line.id);
   const n = arms.length;
@@ -197,9 +200,26 @@ export function junction(node: Node): Junction {
   if (rail) for (const a of arms) a.clear = Math.max(a.clear, Math.min(7.6, a.line.length * 0.42));
   let wide = 0;
   for (const a of arms) if (broad(a.line)) wide++;
-  const j: Junction = { node, arms, corners, rail, signal: !rail && ((n >= 3 && wide >= 2) || (n === 4 && node.x !== 0 && arms.every((a) => a.line.kind !== 'lane'))), through };
+  const signal = !rail && ((n >= 3 && wide >= 2) || (n === 4 && node.x !== 0 && lit(arms)));
+  if (n >= 3 && !signal && !rail) rate(arms);
+  const j: Junction = { node, arms, corners, rail, signal, through };
   cache.set(node, { lines: node.lines.slice(), j });
   return j;
+}
+
+/** Do four roads of the same kind meet here? Where the smaller ones wait nobody needs a light, nor where all of them are small. */
+function lit(arms: readonly Arm[]): boolean {
+  const ranks = arms.map((a) => rankOf(a.line));
+  if (ranks.includes('lane')) return false;
+  // Between the towns there is a light only where two state roads cross. In a town every such corner has one.
+  return !ranks.every((r) => r === 'state' || r === 'provincial') || ranks.every((r) => r === 'state');
+}
+
+/** The largest road that goes on here has the right of way. One that only ends here has not, but does not wait for a smaller one either. */
+function rate(arms: readonly Arm[]): void {
+  const ranks = arms.map((a) => rankOf(a.line)!);
+  const top = ranks.filter((r, k) => ranks.indexOf(r) !== k).reduce((p: Rank | null, q) => (!p || above(q, p) ? q : p), null);
+  if (top) arms.forEach((a, k) => (a.gives = above(top, ranks[k]!) && meeting(ranks[k]!, top) === 'yield'));
 }
 
 /** Where the open road begins at one end of a line. */

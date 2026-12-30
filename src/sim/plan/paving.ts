@@ -9,7 +9,7 @@
  */
 import { hash01 } from '../../core/rng';
 import type { Area } from './face';
-import { ASPHALT, LAYER, PAVING, REPEAT, SURFACE, type Painter } from './ground';
+import { ASPHALT, LAYER, PAVING, REPEAT, SURFACE, TRACK, verge, type Painter } from './ground';
 import type { Block, Line } from './net';
 import { broad, laneFor, motorLane } from './profile';
 import { along, lengthOf, offset, slice, type Pts } from './shape';
@@ -228,11 +228,11 @@ function cake({ node }: Junction, rim: Pts, slice: (p: Pts) => void): void {
   }
 }
 
-/** What lies under a junction, so that nothing shines through where its pieces touch. False if its roads do not meet well enough for that. */
-export function bed(g: Painter, j: Junction): boolean {
+/** What lies under a junction, so that nothing shines through where its pieces touch. `open` if all its roads have a verge there. False if they do not meet well enough for that. */
+export function bed(g: Painter, j: Junction, open: boolean): boolean {
   if (!joined(j)) return false;
   if (j.arms.length < 3) return true;
-  cake(j, outline(j, WALK), (p) => g.piece(p, LAYER.walk, SURFACE.paving, PAVING));
+  cake(j, outline(j, WALK), (p) => (open ? g.piece(p, LAYER.shoulder, SURFACE.loose, TRACK) : g.piece(p, LAYER.walk, SURFACE.paving, PAVING)));
   cake(j, outline(j, 0), (p) => g.piece(p, LAYER.road, SURFACE.asphalt, ASPHALT));
   return true;
 }
@@ -301,10 +301,22 @@ export function pave(g: Painter, l: Line, areaOf: AreaOf, plain: (from: number, 
     const at = (s: number): number => (start ? s : l.length - s);
     const w = start ? 1 : -1;
     const [x, z, dx, dz] = along(l.pts, at(full + 0.3));
-    for (const [k, by, layer, surface, colour] of [[1, WALK, LAYER.walk, SURFACE.paving, PAVING], [0, 0, LAYER.road, SURFACE.asphalt, ASPHALT]] as const) {
-      const o = (l.half + by) * w;
-      g.piece([...straight(l, at(left[k] - 0.1), -o), ...straight(l, at(right[k] - 0.1), o), x - dz * o, z + dx * o, x + dz * o, z - dx * o], layer, surface, colour);
+    const corner = (k: 0 | 1, o: number): [number, number] => straight(l, at((o * w < 0 ? left : right)[k] - 0.1), o);
+    const wide = l.half + WALK;
+    // Each side has a pavement or a verge of its own, from the middle outwards.
+    for (const side of [1, -1] as const) {
+      const o = side * wide;
+      const beside = side > 0 ? l.right : l.left;
+      const open = beside !== null && verge(l, areaOf(beside));
+      const [p, q] = [corner(1, o), corner(1, -o)];
+      const half: Pts = [(p[0] + q[0]) / 2, (p[1] + q[1]) / 2, ...p, x - dz * o, z + dx * o, x, z];
+      // The other way round on the other side, so that all of them turn alike.
+      const turned: Pts = side * w > 0 ? half : [half[0]!, half[1]!, half[6]!, half[7]!, half[4]!, half[5]!, half[2]!, half[3]!];
+      if (open) g.piece(turned, LAYER.shoulder, SURFACE.loose, TRACK);
+      else g.piece(turned, LAYER.walk, SURFACE.paving, PAVING);
     }
+    const o = l.half * w;
+    g.piece([...corner(0, -o), ...corner(0, o), x - dz * o, z + dx * o, x + dz * o, z - dx * o], LAYER.road, SURFACE.asphalt, ASPHALT);
   };
   const [ja, jb] = [joined(junction(l.a)), joined(junction(l.b))];
   if (l.length - a.full - b.full < 3) {
@@ -353,6 +365,12 @@ export function pave(g: Painter, l: Line, areaOf: AreaOf, plain: (from: number, 
     const kind = look(LOOK.walk, own);
     const near = side * l.half;
     const far = side * (l.half + WALK);
+    const beside = side > 0 ? l.right : l.left;
+    if (beside && verge(l, areaOf(beside))) {
+      // Between two places there is a strip of earth. At a junction with a pavement it goes on below that.
+      g.ribbon(mid, near, far, LAYER.shoulder, SURFACE.loose, TRACK);
+      continue;
+    }
     const walk = begin(side);
     g.ribbon(mid, near, far, LAYER.slab, SURFACE.paving, colour, { wide: WALK, look: kind, u: walk + from, from: near, side });
     const e = side > 0 ? a.right : a.left;
@@ -423,6 +441,8 @@ export function thresholds(g: Painter, { node, arms, rail }: Junction, areaOf: A
     // What lies on the right of who leaves on the first road, and on the left on the next one.
     const [p, q] = [a.start ? a.line.right : a.line.left, b.start ? b.line.left : b.line.right];
     if (walk(p) === walk(q)) continue;
+    // A verge has no edge of stones.
+    if ((p && verge(a.line, areaOf(p))) || (q && verge(b.line, areaOf(q)))) continue;
     const [near, far] = [meet(a, b, 0), meet(a, b, WALK)];
     if (!near || !far) continue;
     const place = (s: number, o: number): [number, number] => [node.x + a.dx * s - a.dz * o, node.z + a.dz * s + a.dx * o];
@@ -513,7 +533,8 @@ export function detail(g: Painter, l: Line, areaOf: AreaOf, built: (s: number, s
       }
       // Lids of cables and water on the pavement.
       const lid = a + (b - a) * (0.15 + 0.7 * die(1, side + 10));
-      if (die(0, side + 10) < 0.7 && !built(lid, side)) stamp(g, l, lid, side * (l.half + 1.5), 0.42, 0.3, LAYER.drop, SURFACE.paving, WALKS[at(areaOf, side > 0 ? l.right : l.left)]?.[0] ?? CITY_WALK[0], look(LOOK.lid), 0.42);
+      const beside = side > 0 ? l.right : l.left;
+      if (die(0, side + 10) < 0.7 && !built(lid, side) && !(beside && verge(l, areaOf(beside)))) stamp(g, l, lid, side * (l.half + 1.5), 0.42, 0.3, LAYER.drop, SURFACE.paving, WALKS[at(areaOf, side > 0 ? l.right : l.left)]?.[0] ?? CITY_WALK[0], look(LOOK.lid), 0.42);
     }
     if (make.patches > 0) {
       const n = Math.round((b - a) / make.patches);

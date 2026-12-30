@@ -11,6 +11,7 @@ import type { ArchKey } from './archetypes';
 import { ARCH } from './archetypes';
 import type { Area } from './plan/face';
 import { WALK } from './plan/streets';
+import { rankOf, type Rank } from './plan/ranks';
 import { along } from './plan/shape';
 import type { Line } from './plan/net';
 import { snowAt } from './seasons';
@@ -218,6 +219,12 @@ export interface Looks {
   tint: number;
 }
 
+/** Who takes a road between the towns more often than the streets around it, or less often. */
+const THROUGH: Readonly<Partial<Record<Rank, Mix>>> = {
+  state: { truck: 2.4, tanker: 2.2, transporter: 2.4, tipper: 1.6, mover: 1.5, coach: 1.8, tourer: 1.5, motorbike: 1.3, scooter: 0.3, tractor: 0.35, refuse: 0.5, sweeper: 0.2 },
+  provincial: { tractor: 1.3, pickup: 1.2, scooter: 0.8, transporter: 0.5 },
+};
+
 /** The next vehicle for this road. `bus`: may it be one that runs on a line? */
 export function cast(rng: Rng, world: World, line: Line, bus = true): Looks {
   // What lies on one side of the road or the other.
@@ -226,7 +233,8 @@ export function cast(rng: Rng, world: World, line: Line, bus = true): Looks {
   const area = world.cutter.areaAt(x - dz * o, z + dx * o) ?? 'shore';
   const w = world.weather;
   const climate: Climate = { snow: snowAt(w, x, world.land.ground(x, z), z), heat: w.heat, cold: w.cold, litter: w.litter };
-  const key = draw(rng, (k) => ((k === 'bus' && !bus) || (line.kind === 'lane' && ARCH[k].d > LANE) ? 0 : weight(k, area, climate))) ?? 'car';
+  const own = THROUGH[rankOf(line) ?? 'street'];
+  const key = draw(rng, (k) => ((k === 'bus' && !bus) || (line.kind === 'lane' && ARCH[k].d > LANE) ? 0 : weight(k, area, climate) * (own?.[k] ?? 1))) ?? 'car';
   // The roof goes up when it gets cold.
   return { key, tint: key === 'cabrio' && w.cold > 0.4 ? paint(rng, key, 1) : paint(rng, key) };
 }

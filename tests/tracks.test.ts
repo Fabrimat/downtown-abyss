@@ -41,7 +41,8 @@ describe.each(SEEDS)('streets of world %i', (seed) => {
         edge = l.at + l.wide / 2;
       }
       expect(edge, profile).toBeLessThanOrEqual(half);
-      expect(edge, profile).toBeGreaterThan(half - 0.3);
+      // A state road has a strip beside its lanes on which nobody drives.
+      expect(edge, profile).toBeGreaterThan(half - (profile === 'state' ? 1.05 : 0.3));
     }
     expect(motorLanes('tram')).toBe(1);
     expect(motorLanes('cycle')).toBe(2);
@@ -53,8 +54,9 @@ describe.each(SEEDS)('streets of world %i', (seed) => {
       for (let i = -R; i <= R; i++) {
         for (const south of [false, true]) {
           const p = m.profile(i, j, south);
-          kinds.set(p ?? 'none', (kinds.get(p ?? 'none') ?? 0) + 1);
-          if (p === null) continue;
+          kinds.set(p, (kinds.get(p) ?? 0) + 1);
+          // Along the coast and out in the country there is nothing but these.
+          if (p === 'state' || p === 'provincial') continue;
           const l = m.link(i, j, south);
           expect(l.coast).toBe(-1);
           if (p === 'tram') expect(Math.max(l.a.pop, l.b.pop)).toBeGreaterThan(0.7);

@@ -10,7 +10,7 @@
  * On open water the level ground is the surface of the water, and it carries nobody: see `wade`.
  */
 import { clamp, damp, smoothstep } from '../core/math';
-import { AFLOAT, FOOTED } from './archetypes';
+import { AFLOAT, FOOTED, rooted } from './archetypes';
 import { DRY, SUNK, air, draught, rights } from './buoyancy';
 import type { Gap, Gaps } from './gaps';
 import { saddled } from './saddles';
@@ -118,8 +118,9 @@ export class Bodies {
     return n;
   }
 
-  /** Hands an object over to the solver, for the hole or for another opening. Returns null when all bodies are busy. */
+  /** Hands an object over to the solver, for the hole or for another opening. Returns null when all bodies are busy, and for what belongs to the land. */
   add(o: Obj, vx = 0, vz = 0, home: Gap | null = null): Body | null {
+    if (rooted(o.arch)) return null;
     let b: Body | null = null;
     for (const c of this.list) {
       if (!c.active) {

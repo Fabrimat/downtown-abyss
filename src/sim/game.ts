@@ -2,7 +2,7 @@
 import { cos, hypot, sin } from '../core/exact';
 import { TAU, clamp, damp, smoothstep } from '../core/math';
 import { Rng, hash, hash01 } from '../core/rng';
-import { ARCH, MENU, type ArchKey, type Archetype, type Category, type Milestone } from './archetypes';
+import { ARCH, MENU, rooted, type ArchKey, type Archetype, type Category, type Milestone } from './archetypes';
 import { Consequences, SPILL, type Aftermath } from './aftermath';
 import { DISH } from './eateries';
 import { Birds } from './birds';
@@ -68,6 +68,7 @@ import { Lookout, type LookoutEvent } from './lookout';
 import { HUSH, Quiet, type QuietEvent } from './quiet';
 import { Funfair, type FairEvent } from './funfair';
 import { GoldRun, type GoldEvent } from './goldrun';
+import { Highway } from './highway';
 import { Launch, type LaunchEvent } from './launch';
 import { Shopping, type MallEvent } from './mall';
 import { Meteor, type MeteorEvent } from './meteor';
@@ -379,6 +380,8 @@ export class Game {
   readonly traffic: Traffic;
   readonly cycles: Cycles;
   readonly trains: Trains;
+  /** Motorways and expressways. */
+  readonly highway: Highway;
   readonly trams: Trams;
   readonly people: People;
   readonly deliveries: Deliveries;
@@ -561,6 +564,8 @@ export class Game {
     this.traffic = new Traffic(this.world, rng);
     this.cycles = new Cycles(this.world, this.traffic, new Rng(hash(opts.seed, 94)));
     this.trains = new Trains(this.world, rng);
+    // With luck of its own, so that the streets do not notice it.
+    this.highway = new Highway(this.world, new Rng(hash(opts.seed, 852)));
     // Luck of their own, so that a city without them stays as it was.
     this.trams = new Trams(this.world, new Rng(hash(opts.seed, 93)));
     this.people = new People(this.world, rng);
@@ -611,9 +616,9 @@ export class Game {
     };
     this.deliveries = new Deliveries(this.world, this.traffic, this.cycles, this.people);
     this.traffic.people = this.trains.people = this.traffic.saddles.people = this.people;
-    this.trains.traffic = this.traffic;
+    this.trains.traffic = this.highway.traffic = this.traffic;
     this.traffic.trams = this.trains.trams = Object.assign(this.trams, { people: this.people, traffic: this.traffic, cycles: this.cycles, trains: this.trains });
-    this.traffic.shove = this.trains.shove = this.trams.shove = shove;
+    this.traffic.shove = this.trains.shove = this.trams.shove = this.highway.fall = shove;
     this.traffic.onHonk = (x, z) => this.hooks.honk(x, z);
     this.traffic.onCrash = (x, z, v) => this.hooks.crashed(x, z, v);
     // Those who come later have luck of their own, so that the streets do not notice it.
@@ -652,6 +657,7 @@ export class Game {
     this.people.rushing = (x, z) => this.traffic.rushing(x, z) || this.trams.rushing(x, z);
     this.people.cars = this.traffic.cars;
     this.people.visits = this.traffic.visits.list;
+    this.highway.people = this.people;
     this.people.cycles = this.cycles.list;
     this.people.cycling = this.cycles.passing;
     this.people.driving = this.traffic.rolling;
@@ -881,6 +887,7 @@ export class Game {
     this.population();
     const env = this.env();
     this.traffic.prefill(env);
+    this.highway.prefill(env);
     this.cycles.prefill(env);
     this.people.prefill(env);
     this.ferries.update(0, env, true);
@@ -987,6 +994,9 @@ export class Game {
     // Roughly constant density: the living area grows with the camera.
     const area = (this.range / 62) ** 2;
     const { night } = this;
+    this.highway.rush = this.rush > 0;
+    this.highway.night = night;
+    this.highway.density = this.density;
     this.traffic.target = Math.round(clamp(20 * area, 14, 62) * this.density * (1 - 0.35 * night) * (this.rush > 0 ? 1.7 : this.match.busy > 0 ? 1.5 : 1));
     this.boats.density = this.density * (1 - 0.35 * night);
     this.trams.density = Math.min(1, this.density) * (1 - 0.5 * night);
@@ -1108,6 +1118,7 @@ export class Game {
     this.meet();
     this.traffic.update(dt, env);
     this.deliveries.update(dt, env);
+    this.highway.update(dt, env);
     this.people.screams = 0;
     this.people.update(dt, this.crowdEnv(env));
     this.animals.update(dt, this.hole, this.range, !this.organs.hushed);
@@ -1200,6 +1211,8 @@ export class Game {
     for (const m of this.ferries.boarding.movers) if (m.exit?.side === 0 && !m.ship) guests.push(m);
     for (const w of this.zoo.out) guests.push(w);
     for (const t of this.trams.list) for (const c of t.coaches) guests.push(c);
+    // Those who turn into the road from a ramp, or out of it.
+    for (const c of this.highway.list) if (c.active && c.line.kind === 'ramp') guests.push(c);
     // What has begun to fall, or flies over the roofs, is out of everybody's way.
     for (const b of this.bodies.list) if (b.active && b.caught < 0 && !b.eaten && b.obj.need >= 0.9 && b.obj.y < 1.5 && b.obj.arch.cat !== 'people') guests.push(b);
   }
@@ -1357,6 +1370,7 @@ export class Game {
       this.people.bolt(h.x + ((o.x - h.x) / d) * out, h.z + ((o.z - h.z) / d) * out);
       return true;
     });
+    this.highway.offer((o, vx, vz) => canSwallow(o.need, h.r, bite) && this.under(o, rim) && this.take(o, vx, vz));
     const { rover } = this.field;
     if (rover.active && canSwallow(rover.obj!.need, h.r, bite) && this.under(rover.obj!, rim) && this.take(rover.obj!, Math.sin(rover.yaw) * rover.v, Math.cos(rover.yaw) * rover.v)) this.field.release(true);
     const { ufo } = this;
@@ -2089,7 +2103,7 @@ export class Game {
 
   /** Something breaks where it stands. A large ship holds out, see claim. */
   private crushed(o: Obj): void {
-    if (LARGE.has(o.arch.key) && !o.whole) return;
+    if ((LARGE.has(o.arch.key) && !o.whole) || rooted(o.arch)) return;
     this.hooks.wrecked(o.x, o.z, o.reach);
     this.world.destroy(o);
   }
