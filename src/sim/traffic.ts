@@ -2624,14 +2624,16 @@ export class Traffic {
     const { node } = j;
     if (j.rail && env.railClosed(node)) return false;
     const rush = c.rushing;
-    if (!rush) {
+    if (!rush && this.sirens.length > 0) {
+      // Whoever stands in the way of one of them drives on, also when another one comes: that one may be waiting for the first.
+      const blocks = c.waited > CARE && this.sirens.some((s) => s.ahead === node && baulked(s) && s.next && this.crosses(s, c.box, NARROW));
       for (const s of this.sirens) {
         // Nobody overlooks a siren.
         if (s.ahead === node) c.blind = false;
-        if (s.ahead !== node || s.turn >= 0 || (c.waited > POLITE && !(baulked(s) && s.queued < AGES)) || (s.line === c.line && s.dir === c.dir)) continue;
+        if (s.ahead !== node || s.turn >= 0 || (c.waited > POLITE && !(baulked(s) && s.queued < AGES && c.queued < AGES * 2)) || (s.line === c.line && s.dir === c.dir)) continue;
         // One that cannot get in waits for the road behind the junction to clear. Nobody else fills it up meanwhile.
-        // But when there is room, only those keep it waiting who come across, one after the other. Whoever stands in its way there drives on.
-        const full = baulked(s) && (!s.next || (c.waited > CARE && this.crosses(s, c.box, NARROW)) || (s.queued < ENOUGH && this.full(s, s.next, this.clear(s.next, s.nextDir, false))));
+        // But when there is room, only those keep it waiting who come across, one after the other.
+        const full = baulked(s) && (!s.next || blocks || (s.queued < ENOUGH && this.full(s, s.next, this.clear(s.next, s.nextDir, false))));
         if (full ? s.next === c.next && s.nextDir === c.nextDir : s.line.length - s.s < NEARBY) return false;
       }
     }
