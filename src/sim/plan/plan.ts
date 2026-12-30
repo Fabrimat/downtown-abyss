@@ -149,6 +149,11 @@ export class Plan {
     return this.ready(x0, z0, x1, z1);
   }
 
+  /** Was the last part of the map that did not come refused by its host, and not only out of reach? */
+  get refused(): boolean {
+    return false;
+  }
+
   /** How many parts of the map have arrived. Whoever remembers the ground where one was missing has to look again. */
   get parcels(): number {
     return 0;

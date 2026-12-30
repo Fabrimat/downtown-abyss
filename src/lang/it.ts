@@ -274,6 +274,8 @@ export const it: Words = {
     border_note: "Oltre questa linea sei la buca di qualcun altro",
     waiting: 'La mappa sta arrivando',
     waiting_note: 'Per la prossima parte della città serve una volta la connessione',
+    refused: 'Questa parte della mappa non è arrivata',
+    refused_note: 'Forse c\'è una nuova versione del gioco. Parte alla prossima visita',
     messina: 'Messina, dalle colline al porto',
     messina_note: 'Dati della mappa © OpenStreetMap contributors (ODbL), openstreetmap.org/copyright. Altezze: Regione Siciliana (CC BY 4.0), modificate',
     gent: 'Gand, tra le tre torri e il castello',

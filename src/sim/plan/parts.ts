@@ -16,6 +16,8 @@ export interface Sheet {
   blocks: { area: Area; ring: number[]; houses?: number[]; trees?: number[] }[];
   /** Which ones of the whole city these are, if it has more. A line between two sheets is in both, with the same number. */
   numbers?: { nodes: number[]; lines: number[]; blocks: number[] };
+  /** Whose work it is, and under which licence. */
+  notice?: string;
   /** Heights in the square of the sheet, see `CityMap.land`. */
   heights?: number[];
 }
@@ -87,6 +89,8 @@ export class Parts {
   private readonly heights = new Map<number, readonly number[]>();
   /** The last one that was asked for did not come. */
   lost = false;
+  /** There was an answer, but it was not the sheet. Set by whoever gets them. */
+  refused = false;
   private readonly coming = new Map<number, Promise<boolean>>();
   private resting = false;
 

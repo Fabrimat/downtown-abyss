@@ -92,8 +92,8 @@ const SLIDING = 1.6;
 /** Seconds that one may look at the ruins of the headquarters before the question comes. */
 const RUINS = 4;
 
-/** `waiting`: the map of what lies ahead is still on its way. */
-export type CityEvent = 'rush' | 'party' | 'gravy' | 'border' | 'waiting';
+/** `waiting`: the map of what lies ahead is still on its way. `refused`: the host does not have it, perhaps because there is a new version. */
+export type CityEvent = 'rush' | 'party' | 'gravy' | 'border' | 'waiting' | 'refused';
 /** What ended a run, when it was not hunger or the player: the cork, the spades, or the Department was closed and that was all. */
 export type Ending = 'corked' | 'filled' | 'completed';
 
@@ -1258,7 +1258,7 @@ export class Game {
       const [alongX, alongZ] = [this.mapped(h.x, fromZ) >= before, this.mapped(fromX, h.z) >= before];
       if (!alongX) [h.x, h.vx] = [fromX, 0];
       if (!alongZ || alongX) [h.z, h.vz] = [fromZ, 0];
-      if (this.time - this.waited > 12) this.hooks.cityEvent('waiting');
+      if (this.time - this.waited > 12) this.hooks.cityEvent(this.plan.refused ? 'refused' : 'waiting');
       this.waited = this.time;
     }
     this.launch.hold(h, dt);

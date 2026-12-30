@@ -342,7 +342,7 @@ async function boot(): Promise<void> {
       sound.play('notice');
       if (e === 'gravy') sound.play('steam');
       else if (e === 'rush') sound.play('horn');
-      else if (e !== 'waiting') sound.play('cheer');
+      else if (e !== 'waiting' && e !== 'refused') sound.play('cheer');
     },
     gulp(ok) {
       if (mode === 'play') ledger?.gulp(ok);

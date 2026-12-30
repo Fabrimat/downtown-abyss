@@ -14,6 +14,13 @@ const SHEETS = import.meta.glob<string>('./*_*.json', { query: '?url', import: '
 
 /** Metres around the start that have to be there. */
 const START = 260;
+/** A signal that gives up after some time. Older browsers have none of their own. */
+function patience(ms: number): AbortSignal {
+  const stop = new AbortController();
+  setTimeout(() => stop.abort(), ms);
+  return stop.signal;
+}
+
 /** Milliseconds after which a file that hangs is given up, so that it can be asked for again. */
 const PATIENCE = 60_000;
 
@@ -30,7 +37,7 @@ export interface Held {
 async function get<T>(url: string, right: (file: Partial<T>) => boolean): Promise<T | NoMap> {
   let r: Response;
   try {
-    r = await fetch(url, { signal: AbortSignal.timeout(PATIENCE) });
+    r = await fetch(url, { signal: patience(PATIENCE) });
   } catch {
     return 'lost';
   }
@@ -71,6 +78,7 @@ export class Maps {
       const parts: Parts = new Parts(map.sheets, async (n) => {
         const sheet = await get<Sheet>(SHEETS[`./${name}_${n}.json`]!, (q) => Array.isArray(q.blocks));
         if (sheet === 'lost' || sheet === 'host') this.why = sheet;
+        parts.refused = sheet === 'host';
         return typeof sheet === 'string' ? null : sheet;
       });
       held = { map, parts };

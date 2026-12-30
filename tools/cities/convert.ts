@@ -813,6 +813,8 @@ const inSquare = ([u, v]: [number, number]): number[] => Array.from({ length: 12
 const afloat = (x: number, z: number): boolean => sorted.some(({ pts }, k) => blocks[k]!.area === 'water' && inside(pts, x, z));
 /** Metres from its edge within which a berth may still count as land, or as water. */
 const LANDING = 8;
+/** Metres from a berth within which its lane has to begin or end. */
+const MOORED = 60;
 const berths = (recipe.berths ?? []).map(({ id, at, turn, kind }) => {
   const [x, z] = local(...at);
   const [s, c] = [Math.sin((turn * Math.PI) / 180), Math.cos((turn * Math.PI) / 180)];
@@ -826,6 +828,11 @@ const lanes = (recipe.lanes ?? []).map(({ from, to, over }) => {
   if (ends.includes(undefined)) throw new Error(`${name} has no berth there`);
   const way = over.map((p) => local(...p));
   if (way.length < 2) throw new Error(`${name} needs two places at least`);
+  if (from === to) throw new Error(`${name} leads nowhere`);
+  [way[0]!, way[way.length - 1]!].forEach(([x, z], k) => {
+    const berth = berths.find((b) => b.id === [from, to][k]);
+    if (berth && Math.hypot(berth.x - x, berth.z - z) > MOORED) throw new Error(`${name} does not ${k === 0 ? 'begin' : 'end'} at its berth`);
+  });
   for (let k = 1; k < way.length; k++) {
     const [a, b] = [way[k - 1]!, way[k]!];
     const n = Math.ceil(dist(a, b) / 4) || 1;
@@ -837,8 +844,9 @@ const lanes = (recipe.lanes ?? []).map(({ from, to, over }) => {
   return { from, to, pts: way.flatMap((p) => p.map((v) => round(v))) };
 });
 
+const notice = `Contains information from OpenStreetMap (${osm.osm3s.timestamp_osm_base.slice(0, 10)}), © OpenStreetMap contributors, made available under the Open Database License (ODbL) 1.0, openstreetmap.org/copyright. Heights: ${recipe.heights}, modified. This file is made available under the ODbL 1.0.`;
 const map = {
-  notice: `Contains information from OpenStreetMap (${osm.osm3s.timestamp_osm_base.slice(0, 10)}), © OpenStreetMap contributors, made available under the Open Database License (ODbL) 1.0, openstreetmap.org/copyright. Heights: ${recipe.heights}, modified. This file is made available under the ODbL 1.0.`,
+  notice,
   name: recipe.name,
   ...(coast ? {} : { calm: true }),
   bounds: [F.w, F.n, F.e, F.s].map((v) => round(v)),
@@ -859,7 +867,7 @@ writeFileSync(outFile, JSON.stringify(map) + '\n');
 // Those of the last time go first: there may be fewer now.
 const stem = basename(outFile, '.json');
 for (const f of readdirSync(dirname(outFile))) if (f.startsWith(`${stem}_`) && /^\d+\.json$/.test(f.slice(stem.length + 1))) rmSync(join(dirname(outFile), f));
-sheets.forEach((s, k) => writeFileSync(join(dirname(outFile), `${stem}_${k}.json`), JSON.stringify({ ...part(s.blocks), heights: inSquare(s.at) }) + '\n'));
+sheets.forEach((s, k) => writeFileSync(join(dirname(outFile), `${stem}_${k}.json`), JSON.stringify({ notice, ...part(s.blocks), heights: inSquare(s.at) }) + '\n'));
 if (sheets.length > 0) console.log(`${sheets.length} sheets: ${sheets.map((s) => `${s.at.join()} with ${s.blocks.length} blocks`).join('; ')}`);
 for (const l of g.log) console.log(l);
 const pieces = blocks.reduce((n, b) => n + (b.houses?.length ?? 0) / 7, 0);

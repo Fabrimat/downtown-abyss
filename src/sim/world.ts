@@ -524,7 +524,11 @@ export class World {
   /** Works on the plan and on the blocks further out for some milliseconds, so that streaming never has to wait. */
   prepare(x: number, z: number, budget: number, now: () => number): void {
     const end = now() + budget;
-    if (this.plan.prepare(x, z, this.plan.ahead, budget, now)) while (now() < end && this.queue.length > 0 && this.cutter.warm(this.queue));
+    const { plan } = this;
+    const { ahead } = plan;
+    const box = [x - ahead, z - ahead, x + ahead, z + ahead] as const;
+    // Where a part of the map is still on its way, the blocks of the others need not wait for it.
+    if (plan.prepare(x, z, ahead, budget, now) || (plan.arrived(...box) && !plan.here(...box))) while (now() < end && this.queue.length > 0 && this.cutter.warm(this.queue));
   }
 
   chunkAt(x: number, z: number): Chunk | undefined {

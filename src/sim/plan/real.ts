@@ -83,6 +83,8 @@ const DROP = 1300;
 /** The barriers stand so far outside of the line. */
 const BEHIND = 0.7;
 const RED = 0xd9483b;
+/** Metres in one step out of a place that has become too narrow. */
+const DRIFT = 0.06;
 
 /** What the width of a street says about it. Both of the ones for cycles have a lane for them on each side. */
 const PROFILES = ['avenue', 'cycle', 'road'] as const;
@@ -179,9 +181,12 @@ export class RealPlan extends Plan {
     super(seed, christmas, new Alone(seed, map.bounds, map.calm ?? false));
     this.canals = map.calm ?? false;
     this.count = map.sheets?.count ?? [map.nodes.length / 2, map.lines.length, map.blocks.length];
-    this.home = { i: 0, j: 0, net: new Net(FIRST), area: this.area, room: null, bounds: map.bounds, failed: [] };
+    this.home = { i: 0, j: 0, net: new Net(FIRST), area: new Map(), room: null, bounds: map.bounds, failed: [] };
     this.fixed = tilesOf(map).map((tile) => ({ tile, face: this.make(tile) }));
-    for (const { face } of this.fixed) this.home.net.blocks.push(...face!.net.blocks);
+    for (const { face } of this.fixed) {
+      this.home.net.blocks.push(...face!.net.blocks);
+      for (const [id, area] of face!.area) this.home.area.set(id, area);
+    }
     this.home.net.blocks.sort((a, b) => a.id - b.id);
     this.home.net.lines.push(...[...this.streets.values()].sort((a, b) => a.id - b.id));
     this.home.net.nodes.push(...[...this.nodes.values()].sort((a, b) => a.id - b.id));
@@ -192,7 +197,8 @@ export class RealPlan extends Plan {
   /** Makes a tile. */
   private make({ i, j, sheet, bounds, blocks }: Tile): Face {
     const net = new Net(FIRST);
-    const face: Face = { i, j, net, area: this.area, room: null, bounds, failed: [] };
+    // Only of its own blocks: whoever looks at a face must not see whether its neighbours are there.
+    const face: Face = { i, j, net, area: new Map(), room: null, bounds, failed: [] };
     const { numbers } = sheet;
     const node = (k: number): Node => {
       const n = numbers?.nodes[k] ?? k;
@@ -225,6 +231,7 @@ export class RealPlan extends Plan {
       const b = net.block(q.ring.map((n) => ({ line: street(Math.abs(n) - 1), ahead: n > 0 })));
       b.id = FIRST + this.count[0] + this.count[1] + (numbers?.blocks[k] ?? k);
       this.area.set(b.id, q.area);
+      face.area.set(b.id, q.area);
       b.given = { houses: q.houses ?? [], trees: q.trees ?? [], marks: marks.filter((m) => inside(b.pts, m[1], m[2])) };
     }
     // Also those that a neighbour has made.
@@ -301,6 +308,10 @@ export class RealPlan extends Plan {
   override arrived(x0: number, z0: number, x1: number, z1: number): Face[] | null {
     const out = this.near(x0, z0, x1, z1).map((p) => p.face);
     return out.every((f) => f !== null) ? out : null;
+  }
+
+  override get refused(): boolean {
+    return this.parts.refused;
   }
 
   override get parcels(): number {
@@ -444,7 +455,16 @@ export class Fence {
     }
     // Between two pieces that come together there is no room for it any more: back to where there was, but never deeper in.
     if (hypot(h.x - this.lastX, h.z - this.lastZ) < 12 && this.room(h.x, h.z) < this.room(this.lastX, this.lastZ)) {
-      [h.x, h.z] = [this.lastX, this.lastZ];
+      // A hole that has grown in a narrow place drifts to where there is more room.
+      let [x, z, room] = [this.lastX, this.lastZ, this.room(this.lastX, this.lastZ)];
+      if (room < h.r) {
+        for (let k = 0; k < 16; k++) {
+          const [u, v] = [this.lastX + sin(k * 0.3927) * DRIFT, this.lastZ + cos(k * 0.3927) * DRIFT];
+          const by = this.room(u, v);
+          if (by > room) [x, z, room] = [u, v, by];
+        }
+      }
+      [h.x, h.z] = [this.lastX, this.lastZ] = [x, z];
       h.vx = h.vz = 0;
     } else [this.lastX, this.lastZ] = [h.x, h.z];
     return true;

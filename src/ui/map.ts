@@ -258,6 +258,7 @@ export class CityMap {
   private survey: Survey | null = null;
   private plates = new WeakMap<Sheet, Plate>();
   private surveyed = false;
+  private retry = 0;
   private parcels = 0;
   private readonly ways = new Map<string, readonly Route[]>();
   private readonly tiles = new Map<string, Tile>();
@@ -834,6 +835,13 @@ export class CityMap {
     const t0 = performance.now();
     this.surveyed = this.survey!.prepare(this.x, this.z, wide, BUDGET, clock, deep);
     if (!this.surveyed) this.dirty = true;
+    // Something did not come. It is asked for again in a while, without anybody moving the map.
+    else if (!this.retry && !this.survey!.here(this.x, this.z, wide, deep)) {
+      this.retry = window.setTimeout(() => {
+        this.retry = 0;
+        this.dirty = true;
+      }, 1000);
+    }
     if (this.parcels !== this.survey!.parcels) {
       this.parcels = this.survey!.parcels;
       this.discard();

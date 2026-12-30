@@ -95,6 +95,11 @@ export class Survey {
     return this.plan.parcels;
   }
 
+  /** Has all of the map around a place arrived? */
+  here(x: number, z: number, reach: number, deep = reach): boolean {
+    return this.plan.here(x - reach, z - deep, x + reach, z + deep);
+  }
+
   /** What there is at a place, water included. */
   at(x: number, z: number): Area {
     for (const f of this.plan.around(x, z, x, z)) for (const b of f.net.blocks) if (inside(b.pts, x, z)) return f.area.get(b.id) ?? 'fields';
@@ -117,7 +122,11 @@ export class Survey {
       if (!this.job) {
         const face = this.waiting(x, z, reach, deep);
         if (!face) {
-          if (this.plan.prepare(x, z, reach, SLICE, now, deep) && !this.waiting(x, z, reach, deep)) return true;
+          const all = this.plan.prepare(x, z, reach, SLICE, now, deep);
+          if (this.waiting(x, z, reach, deep)) continue;
+          if (all) return true;
+          // The rest of the map is not here yet, and working harder does not bring it.
+          if (this.plan.arrived(x - reach, z - deep, x + reach, z + deep) && !this.here(x, z, reach, deep)) return false;
           continue;
         }
         this.job = { face, run: this.draw(face) };

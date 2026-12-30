@@ -289,6 +289,8 @@ export const en = {
     border_note: 'Beyond this line you are somebody else\'s hole',
     waiting: 'The map is still on its way',
     waiting_note: 'The next part of the city needs a connection once',
+    refused: 'This part of the map did not arrive',
+    refused_note: 'There may be a new version of the game. It begins with the next visit',
     messina: 'Messina, from the hills to the harbour',
     messina_note: 'Map data © OpenStreetMap contributors (ODbL), openstreetmap.org/copyright. Heights: Regione Siciliana (CC BY 4.0), modified',
     gent: 'Gent, between the three towers and the castle',

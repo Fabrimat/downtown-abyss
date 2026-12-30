@@ -687,6 +687,7 @@ export class Cutter {
     for (let k = queue.length - 2; k >= Math.max(0, queue.length - 24); k -= 2) {
       const x = queue[k]! * CH;
       const z = queue[k + 1]! * CH;
+      if (!this.plan.here(x - CH, z - CH, x + CH * 2, z + CH * 2)) continue;
       for (const f of this.plan.around(x, z, x + CH, z + CH)) {
         for (const b of f.net.blocks) {
           const q = this.box(b.id, b.pts);
