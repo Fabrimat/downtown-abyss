@@ -2,8 +2,8 @@
  * Builds the same cities in the engine of Chrome (Node) and in that of Safari (Bun) and compares them square
  * by square. Eaten things are remembered by their number, so a run can only move to another phone when both are equal.
  *
- *   npm run engines                nine cities and the real ones
- *   npm run engines -- 5 gent      these cities
+ *   npm run engines                nine cities, the real ones, and four around a rare place
+ *   npm run engines -- 5 gent zoo  only these
  *
  * It fetches Bun into a folder for this one time. `BUN=/usr/bin/bun npm run engines` takes one that is there already.
  */
@@ -16,7 +16,7 @@ import { build } from 'vite';
 const VERSION = '1.4.5';
 const WINDOWS = process.platform === 'win32';
 const given = process.argv.slice(2);
-const cities = given.length > 0 ? given : ['1', '2', '3', '4', '5', '7', '11', '14', '23', 'messina', 'gent'];
+const cities = given.length > 0 ? given : ['1', '2', '3', '4', '5', '7', '11', '14', '23', 'messina', 'gent', 'zoo', 'wool', 'cuckoo', 'domino'];
 
 /** The program itself. The package called bun only fetches it, with a script that not every machine lets run. */
 function bunIn(folder) {

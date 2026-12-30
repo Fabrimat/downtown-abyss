@@ -332,7 +332,7 @@ Pictures of people: `npx playwright test --project=shots people.spec.ts folk.spe
 | When the ball rolls, and how fast | `SHY`, `FASTEST`, `LEISURE`, `PUSH`, `CRAWL`, `DRAG`, `TRACKS` in `sim/oddities.ts` | 5 m from the edge of the hole, 10 m/s at most, 7.5 in a relaxed run, and 2 even through a traffic jam. It stops 14 m before a level crossing |
 | The thread | `THREAD`, `CORE`, `ENOUGH`, `LONG` in `sim/oddities.ts` | 160 m in pieces of 3.9 m. The ball ends with 0.15 of its size, and nine of ten pieces are all of it |
 | How often the bird calls | `CALLS`, `NERVOUS`, `LATEST` in `sim/oddities.ts` | every 26 s, every 0.42 s with the edge of the hole within 12 m of its middle, up to 25 o'clock |
-| The row | `STONES`, `LOW`, `HIGH`, `APART` in `plan/oddities.ts` | 22 stones from 0.9 to 8 m |
+| The row | `STONES`, `LOW`, `GROWS`, `APART` in `plan/oddities.ts` | 22 stones from 0.9 to 8 m |
 | How they fall | `WEIGHT`, `MEET`, `LEAN` in `sim/oddities.ts` | the larger the slower |
 | Points | `marvelled` in `game.ts` | more for each level of the hole, most for the whole thread and the whole row |
 
