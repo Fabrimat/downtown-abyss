@@ -113,6 +113,8 @@ export class Walker {
   tries = 0;
   hereX = 0;
   hereZ = 0;
+  /** How many more times it waits when nothing lets it on, before it gives up the way it was led. */
+  patience = 0;
   base = 0;
   /** Is somebody on asphalt or rails? Refreshed in every step. */
   exposed = false;
@@ -222,6 +224,8 @@ const NUDGE = 1.6;
 const ASIDE = [0, 1.1, -1.1] as const;
 /** Metres that somebody may have moved since the row of all people was made. */
 const SINCE = 0.4;
+/** How many times somebody who is led out of a fence waits for the others, a second or two each. */
+const WAITS = 8;
 /** Seconds of going round something before somebody tries the other way. */
 const PATIENCE = 7;
 /** Seconds without coming closer after which somebody squeezes through a gap, for how long, and after which they want to go somewhere else. */
@@ -340,7 +344,7 @@ export class People {
     const clear = j.arms.find((a) => a.line === line && a.start === dir < 0)?.clear ?? 0;
     const to = line.length - Math.max(clear, 1);
     const n = Math.max(1, Math.ceil((to - from) / pace(bays)));
-    w.via.length = 0;
+    w.via.length = w.patience = 0;
     if (j.rail) {
       // Stop before the rails: the way over them starts there.
       const [x, z] = this.beside(line, side, dir > 0 ? to : line.length - to);
@@ -918,6 +922,7 @@ export class People {
     const [, s, side] = this.closest(line, x, z);
     this.stroll(w, line, side, this.rng.chance(0.5) ? 1 : -1, s);
     for (let k = way.length - 1; k >= 0; k--) w.via.push(...way[k]!);
+    w.patience = WAITS;
     w.mode = 'walk';
     o.act = Act.Free;
   }
@@ -1081,7 +1086,7 @@ export class People {
     w.under = null;
     w.pinned = false;
     w.led = false;
-    w.bend = w.bent = w.lost = w.vain = w.thin = w.tries = w.alit = 0;
+    w.bend = w.bent = w.lost = w.vain = w.thin = w.tries = w.patience = w.alit = 0;
     w.goalX = w.goalZ = NaN;
     w.seat = null;
     w.base = 0;
@@ -1353,11 +1358,9 @@ export class People {
       this.world.stage.moved(o);
       return;
     }
-    if (o.job === JOB.sport && w.via.length > 0 && w.tries === 0) {
+    if (w.patience > 0 && w.via.length > 0) {
       // Only the others who leave the field stand all around. There is no other way out of its fence, so they wait and go on.
-      w.tries = 1;
-      w.hereX = o.x;
-      w.hereZ = o.z;
+      w.patience--;
       w.mode = 'stare';
       w.timer = this.whim.range(1, 2);
       w.face = w.yaw;
