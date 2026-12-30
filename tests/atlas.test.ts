@@ -2,7 +2,7 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import { distance } from '../src/lang';
 import { ARCH, type ArchKey } from '../src/sim/archetypes';
-import { FARE, MARGIN, Survey, appetite, cover, arrival, heading, type Sheet } from '../src/sim/atlas';
+import { FARE, MARGIN, PLAYED, Survey, appetite, cover, arrival, heading, type Sheet } from '../src/sim/atlas';
 import { Game, TRAIL, Trail } from '../src/sim/game';
 import { Cutter, type Tile } from '../src/sim/plan/chunk';
 import { AREAS, type Area } from '../src/sim/plan/face';
@@ -11,7 +11,9 @@ import { Plan } from '../src/sim/plan/plan';
 import { PLATFORM_AT } from '../src/sim/plan/rails';
 import { PIECE } from '../src/sim/plan/yards';
 import { away, inside } from '../src/sim/plan/shape';
+import { SPORTS, sportOf } from '../src/sim/plan/stadium';
 import { CH } from '../src/sim/terrain';
+import { stadiums, things } from './arena';
 
 /** Middles of squares of chunks: the origin, both sides of zero and far away. */
 const PLACES = [
@@ -195,7 +197,7 @@ const enough = (a: Area): number => (STATIONS.has(a) ? 80 : 120);
 function lowland(): void {
   /** The most that one city may give. */
   const SHARE = 30;
-  const more = (): boolean => AREAS.some((a) => a !== 'mountain' && (chunks.get(a) ?? 0) < enough(a));
+  const more = (): boolean => AREAS.some((a) => a !== 'mountain' && a !== 'stadium' && (chunks.get(a) ?? 0) < enough(a));
   for (let seed = 1; seed <= 40 && more(); seed++) {
       const { plan, cutter } = city(seed);
       /** What the survey would say, on the plan that the chunks are cut from. */
@@ -209,7 +211,7 @@ function lowland(): void {
           const area = at((cx + 0.5) * CH, (cz + 0.5) * CH);
           // Spread out, except for the power stations: there are few of each kind.
           if ((cx + cz) % 2 !== 0 && !STATIONS.has(area)) continue;
-          if (area === 'mountain' || (here.get(area) ?? 0) >= SHARE || (chunks.get(area) ?? 0) >= enough(area)) continue;
+          if (area === 'mountain' || area === 'stadium' || (here.get(area) ?? 0) >= SHARE || (chunks.get(area) ?? 0) >= enough(area)) continue;
           here.set(area, (here.get(area) ?? 0) + 1);
           count(cutter.cut(cx, cz));
         }
@@ -221,13 +223,15 @@ describe('what an area has to offer', () => {
   beforeAll(() => {
     mountains();
     lowland();
-  }, 120_000);
+  }, 400_000);
+
+  // Moving things are placed by the traffic, the crowd, the match and the water instead.
+  const roaming = new Set(['person', 'matchball', 'javelin', 'baseball', 'puck', 'worker', 'jogger', 'car', 'taxi', 'truck', 'boat', 'barge', 'trawler', 'ferry', 'freighter']);
 
   it('is really found there', () => {
-    // Moving things are placed by the traffic, the crowd and the water instead.
-    const roaming = new Set(['person', 'worker', 'jogger', 'car', 'taxi', 'truck', 'boat', 'barge', 'trawler', 'ferry', 'freighter']);
     const rare: string[] = [];
     for (const area of AREAS) {
+      if (area === 'stadium') continue;
       const n = chunks.get(area) ?? 0;
       expect(n, `chunks of ${area}`).toBeGreaterThan(enough(area) - 20);
       for (const [key] of FARE[area]) {
@@ -236,6 +240,16 @@ describe('what an area has to offer', () => {
       }
     }
     expect(rare).toEqual([]);
+  });
+
+  it('is found in the stadium of every sport', () => {
+    const all = stadiums([11, 4, 0, 1]);
+    expect(new Set(all.map((f) => sportOf(f.seed)))).toEqual(new Set(SPORTS));
+    for (const f of all) {
+      const there = new Set(things(f).map((it) => it.arch.key));
+      const sport = sportOf(f.seed);
+      expect(PLAYED[sport].map((d) => d[0]).filter((key) => !roaming.has(key) && !there.has(key)), sport).toEqual([]);
+    }
   });
 
   it('gets easier with size, never harder', () => {

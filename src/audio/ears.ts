@@ -60,6 +60,7 @@ const AIR: Readonly<Record<Area, readonly [green: number, water: number, height:
   funfair: [0.4, 0, 0],
   launch: [0.1, 0.7, 0.5],
   mall: [0.2, 0, 0],
+  stadium: [0.3, 0, 0],
 };
 
 /** Seconds between two looks at the city. */
@@ -150,6 +151,9 @@ export class Ears {
     this.rails(game, near);
     this.harbour(game, near);
     this.street(game);
+    const { match } = game;
+    // Heard streets away, and all around from the pitch.
+    if (match.middle) near.stands = match.noise * strength(Ears.where(game, ...match.middle).far * 0.6);
     const { heli, lid } = game.crews;
     if (heli.active) near.helicopter = strength(Ears.where(game, heli.x, heli.z).far * 0.8);
     if (lid.phase === 'tug') this.to.play('strain', { rate: 1 + 0.25 * game.crews.air.strain });

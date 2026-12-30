@@ -16,5 +16,10 @@
     { "src": "./icon-512.png", "sizes": "512x512", "type": "image/png" },
     { "src": "./icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" },
     { "src": "./icon.svg", "sizes": "any", "type": "image/svg+xml" }
+  ],
+  "screenshots": [
+    { "src": "./store/en/1.jpg", "sizes": "720x1280", "type": "image/jpeg", "form_factor": "narrow", "label": "A large hole pulls down the towers of downtown" },
+    { "src": "./store/en/2.jpg", "sizes": "720x1280", "type": "image/jpeg", "form_factor": "narrow", "label": "A small hole in the streets of the old town" },
+    { "src": "./store/en/3.jpg", "sizes": "720x1280", "type": "image/jpeg", "form_factor": "narrow", "label": "The city at dusk" }
   ]
 }

@@ -4,6 +4,7 @@
  */
 import { list, metres, number, t } from '../lang';
 import type { Kept } from '../kept';
+import type { Installer } from '../offline';
 import { LOOKS } from '../looks';
 import { MODES, type ModeId } from '../modes';
 import { COUNTED, found, type Museum } from '../museum';
@@ -16,6 +17,7 @@ import { SEASONS, nextSeason } from '../sim/seasons';
 import { el, icon, type Child } from './dom';
 import { homeHint, newsSlip } from './home';
 import { ICON, SEASON_ICON } from './icons';
+import { installCard } from './install';
 import { lettering } from './lettering';
 import { bar, button, signButton, stampCards } from './parts';
 import { PERMIT_ICON } from './permit-icons';
@@ -49,7 +51,9 @@ export interface Host {
   told(which: 'spoilt' | 'backlog'): void;
   /** Where the hole should stand. */
   seat(at: Seat): void;
-  offline(): { install: 'ask' | 'apple' | 'none' };
+  readonly installer: Installer;
+  /** The steps to install the game by hand. */
+  installHow(): void;
   /** All progress as a text, and the page where it can be copied by hand. */
   copyOut(): string;
   progress(): void;
@@ -290,7 +294,7 @@ function news(h: Host): HTMLElement | null {
   }
   const old = h.backlog();
   if (old > 0) return say(t('title.stamps', { n: old }), () => h.told('backlog'));
-  if (h.offline().install === 'apple') return homeHint(save.totals.runs, () => h.copyOut(), () => h.progress(), () => h.click()) ?? pitch(h);
+  if (h.installer.way === 'apple') return homeHint(save.totals.runs, () => h.copyOut(), () => h.progress(), () => h.click()) ?? pitch(h);
   return pitch(h);
 }
 
@@ -324,7 +328,7 @@ export function titlePage(h: Host): void {
     go.dataset['focus'] = '';
     kids.push(el('div', 'go', go));
   }
-  const sheet = el('div', 'paper run', news(h), ...kids);
+  const sheet = el('div', 'paper run', installCard(h.installer, () => h.click(), () => h.installHow()), news(h), ...kids);
   const drawers = files(h);
   h.open('title', null, name, sheet, drawers);
   seat(h, name, sheet, drawers);
