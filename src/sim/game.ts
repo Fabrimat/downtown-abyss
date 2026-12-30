@@ -18,7 +18,8 @@ import type { Area } from './plan/face';
 import type { Node } from './plan/net';
 import { Plan } from './plan/plan';
 import { corner } from './plan/streets';
-import { cradle } from './cradle';
+import { born } from './birth';
+import type { Cradle } from './cradle';
 import { Larder } from './larder';
 import type { Lens } from './lens';
 import type { Gap } from './gaps';
@@ -198,9 +199,6 @@ export interface GameHooks {
   over(): void;
 }
 
-/** Where a run may begin. */
-const BUSY: ReadonlySet<Area> = new Set<Area>(['suburbs', 'oldtown', 'downtown']);
-
 /** Something that stands upright. */
 const FLATLY = { qx: 0, qz: 0 } as const;
 type Footprint = Pick<Obj, 'arch' | 'x' | 'z' | 'qx' | 'qy' | 'qz' | 'qw' | 'sx' | 'sz' | 'reach'>;
@@ -274,6 +272,10 @@ export interface GameOptions {
   stage?: Stage;
   /** The plan of the city, when somebody has begun with it already. */
   plan?: Plan | undefined;
+  /** A world with that plan and stage, and the place in it where the run begins, when somebody has looked for that already: see birth.ts. */
+  site?: { world: World; at: Cradle };
+  /** Begins right here, or a few steps beside it, instead of at the usual corner. */
+  square?: readonly [x: number, z: number] | undefined;
   hooks?: GameHooks;
   /** Start position in metres. */
   x?: number;
@@ -546,7 +548,7 @@ export class Game {
     const rng = this.rng;
     // A plan that somebody began with on another day is of no use.
     const christmas = opts.christmas ?? opts.plan?.christmas ?? false;
-    this.world = new World(opts.seed, opts.stage, opts.plan?.christmas === christmas ? opts.plan : new Plan(opts.seed, christmas));
+    this.world = opts.site?.world ?? new World(opts.seed, opts.stage, opts.plan?.christmas === christmas ? opts.plan : new Plan(opts.seed, christmas));
     this.plan = this.world.plan;
     this.feast = this.world.feast = opts.feast ?? null;
     this.larder = new Larder(this.world, (cx, cz) => this.trail.has(cx, cz));
@@ -659,7 +661,7 @@ export class Game {
     // Born beside the pavement corner of a block, next to a crossing.
     if (opts.x !== undefined && opts.z !== undefined) [this.hole.x, this.hole.z] = [opts.x, opts.z];
     else if (!from) {
-      const { x, z, without, cut } = cradle(this.world.cutter, ...this.birthplace());
+      const { x, z, without, cut } = opts.site?.at ?? born(this.world, opts.square);
       [this.hole.x, this.hole.z] = [x, z];
       this.world.miss(without);
       this.world.keep(cut);
@@ -795,29 +797,6 @@ export class Game {
     this.organs.waits = [f.waits[1], f.waits[2], f.waits[3]];
   }
 
-  /** The pavement corner of a busy junction, as close to the middle of the map as there is one. */
-  private birthplace(): [number, number] {
-    const { cutter, land } = this.world;
-    let best: [number, number] | null = null;
-    for (let ring = 0; ring < 14 && !best; ring++) {
-      const n = Math.max(1, ring * 6);
-      for (let k = 0; k < n && !best; k++) {
-        const a = (k / n) * 6.2832;
-        for (const l of cutter.lines(cos(a) * ring * CH, sin(a) * ring * CH)) {
-          if (l.kind !== 'street') continue;
-          const j = cutter.junction(l.a);
-          if (j.rail || j.arms.length < 3) continue;
-          const spot = corner(j, 0);
-          const area = cutter.areaAt(spot[0] + (spot[0] - l.a.x) * 0.8, spot[1] + (spot[1] - l.a.z) * 0.8);
-          if (!area || !BUSY.has(area) || !land.firm(spot[0], spot[1])) continue;
-          best = spot;
-          break;
-        }
-      }
-    }
-    return best ?? [10, 10];
-  }
-
   get weather(): Weather {
     return this.world.weather;
   }
@@ -872,6 +851,23 @@ export class Game {
     this.world.night = this.night;
     const radius = this.lens.open ? Math.min(this.range, this.lens.near) : this.range;
     this.world.stream(this.hole.x, this.hole.z - radius * 0.12, radius, budget);
+  }
+
+  /**
+   * Builds a little of the surroundings while nobody can see them yet, for a picture so many times as wide as it is
+   * high. True when all of them are there, and `prepare` has only the people and vehicles left to do.
+   */
+  approach(aspect: number, orbit: number): boolean {
+    const { lens, world } = this;
+    if (!lens.open) {
+      lens.cut(this.hole);
+      lens.follow(this.hole, 0, aspect, orbit);
+      this.range = lens.range;
+    }
+    this.surround(0);
+    if (world.warm()) return false;
+    this.surround(1);
+    return world.pending === 0;
   }
 
   /** Builds the surroundings in one go. Call after the range is known. */

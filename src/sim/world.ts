@@ -563,6 +563,11 @@ export class World {
     if (this.plan.prepare(x, z, AHEAD, budget, now)) while (now() < end && this.queue.length > 0 && this.cutter.warm(this.queue));
   }
 
+  /** Fills one block for the chunks that are waiting. False when there is none. */
+  warm(): boolean {
+    return this.cutter.warm(this.queue);
+  }
+
   chunkAt(x: number, z: number): Chunk | undefined {
     return this.chunks.get(chunkKey(Math.floor(x / CH), Math.floor(z / CH)));
   }
