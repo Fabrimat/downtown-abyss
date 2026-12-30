@@ -17,8 +17,8 @@ export const HINTS = [
   'rails', 'crossing', 'station', 'passenger', 'goods', 'works', 'gravy', 'steam', 'hands', 'snack', 'phones', 'party', 'summer', 'mild', 'autumn', 'winter',
   'charging', 'snow', 'food', 'dish', 'errands', 'petrol', 'market', 'beach_road', 'country', 'tram',
   'walled', 'alpine', 'christmas', 'spill', 'power', 'landfill', 'site', 'hospital', 'precinct', 'firestation', 'prison', 'school', 'sports', 'cemetery', 'crypt', 'airfield',
-  'dam', 'breach', 'fair', 'launch', 'flight', 'mall',
-  'visit', 'stamp_1', 'crawler', 'stamp_3', 'stamp_5', 'tender', 'emergency', 'worried',
+  'dam', 'breach', 'fair', 'launch', 'flight', 'mall', 'stadium', 'sport', 'visit',
+  'stamp_1', 'crawler', 'stamp_3', 'stamp_5', 'tender', 'emergency', 'worried',
 ] as const;
 export type Hint = (typeof HINTS)[number];
 
@@ -336,6 +336,7 @@ const PLACES = {
   priceboard: ['shops', 'petrol'],
   trolley: ['shops', 'errands'],
   pylon: ['shops', 'errands'],
+  parksign: ['street', 'streets'],
   flowerkiosk: ['shops', 'downtown'],
   marketstall: ['shops', 'market'],
   xmasstall: ['shops', 'christmas'],
@@ -485,6 +486,28 @@ const PLACES = {
   // Visitors from far away
   ufo: ['office', 'visit', 'rare'],
   alien: ['office', 'visit', 'rare'],
+  // The stadium
+  stand: ['public', 'stadium', 'rare'],
+  stadiumwall: ['public', 'stadium', 'rare'],
+  stadiummast: ['public', 'stadium', 'rare'],
+  matchboard: ['public', 'stadium', 'rare'],
+  stadiumgate: ['public', 'stadium', 'rare'],
+  matchball: ['public', 'sport', 'rare'],
+  javelin: ['public', 'sport', 'rare'],
+  baseball: ['public', 'sport', 'rare'],
+  puck: ['public', 'sport', 'rare'],
+  finisharch: ['public', 'sport', 'rare'],
+  cauldron: ['public', 'sport', 'rare'],
+  highbar: ['public', 'sport', 'rare'],
+  padwall: ['public', 'sport', 'rare'],
+  foulpole: ['public', 'sport', 'rare'],
+  dugout: ['public', 'sport', 'rare'],
+  rinkboard: ['public', 'sport', 'rare'],
+  hockeygoal: ['public', 'sport', 'rare'],
+  hallwall: ['public', 'sport', 'rare'],
+  hallroof: ['public', 'sport', 'rare'],
+  hallcorner: ['public', 'sport', 'rare'],
+  icemachine: ['public', 'sport', 'rare'],
 } as const satisfies Record<ArchKey, Place | null>;
 
 /** What is only another state of something else, and counts as that. A tram wire hangs, or lies there, and so may a rocket. */

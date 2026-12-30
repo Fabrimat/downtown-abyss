@@ -52,7 +52,7 @@ export const THREATS = {
 } as const;
 export type Threat = keyof typeof THREATS;
 
-export const EVENTS = { rush: 'Rush hour', party: 'Street party', gravy: 'Gravy train', dam: 'Dam gives way', wheel: 'Big wheel comes loose', launch: 'Countdown', mall: 'Shopping centre gives way', ufo: 'Visitors from far away' } as const;
+export const EVENTS = { rush: 'Rush hour', party: 'Street party', gravy: 'Gravy train', dam: 'Dam gives way', wheel: 'Big wheel comes loose', launch: 'Countdown', mall: 'Shopping centre gives way', ufo: 'Visitors from far away', match: 'Stands in panic' } as const;
 export type Event = keyof typeof EVENTS;
 
 export class Actions {
@@ -156,6 +156,7 @@ export class Actions {
     if (e === 'launch') return g.launch.press();
     if (e === 'mall') return g.shopping.collapse();
     if (e === 'ufo') return g.ufo.begin(g.hole);
+    if (e === 'match') return g.match.alarm();
     return e === 'party' ? inside(g).game.party() : inside(g).game.gravy();
   }
 

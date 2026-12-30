@@ -71,6 +71,8 @@ export interface Frozen {
   taken: string;
   /** Berths and ferries that are gone. Runs from before there were any do not have it. */
   ferries?: FerryLog;
+  /** Chunks of the stadiums in which the match is over, packed as well. Older runs have none. */
+  matches?: string;
   /** The second at which somebody from far away comes, see ufo.ts. Below zero nobody does any more. Older runs do not know it. */
   ufo?: number;
 }
@@ -179,17 +181,19 @@ export function parseFrozen(v: unknown, world: number): Frozen | null {
   // Nor this one, from when every day was Christmas.
   const christmas = f['christmas'] ?? true;
   if (typeof christmas !== 'boolean') return null;
-  const { dice, waits, counts, owned, choice, trail, taken, biggest } = f;
+  const { dice, waits, counts, owned, choice, trail, taken, matches, biggest } = f;
   if (!Array.isArray(dice) || dice.length !== 2 || !dice.every(finite)) return null;
   if (!Array.isArray(waits) || waits.length !== 4 || !waits.every((w) => finite(w) && w >= 0 && w <= 600)) return null;
   if (typeof counts !== 'object' || counts === null || !CATEGORIES.every((c) => finite((counts as Record<string, unknown>)[c]))) return null;
   if (!Array.isArray(owned) || !owned.every((o) => Array.isArray(o) && typeof o[0] === 'string' && finite(o[1]))) return null;
   if (choice !== null && !(Array.isArray(choice) && choice.every((c) => typeof c === 'string'))) return null;
+  if (matches !== undefined && typeof matches !== 'string') return null;
   if (typeof trail !== 'string' || typeof taken !== 'string' || typeof biggest !== 'string') return null;
   if (f['ferries'] !== undefined && !sunk(f['ferries'])) return null;
   if (f['ufo'] !== undefined && !(finite(f['ufo']) && Math.abs(f['ufo']) <= 1e6)) return null;
   try {
     unpackPairs(trail);
+    if (matches !== undefined) unpackPairs(matches as string);
     unpackTaken(taken);
   } catch {
     return null;

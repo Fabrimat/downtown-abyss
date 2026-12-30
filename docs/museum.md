@@ -7,6 +7,10 @@ src/museum.ts           which kinds there are, in which room, with which hint; t
 src/ui/museum.ts        the page (museum.css)
 src/render/exhibit.ts   draws one thing on its pedestal into an ordinary canvas
 src/render/sitters.ts   in which colour a thing stands there, and how people do
+src/render/facing.ts    which side of a thing one sees first
+src/sim/tints.ts        the colours that a run gives to its things
+src/render/lamps.ts     what the city draws beside a model: the lamps of signals, the bar of a crossing
+src/render/daylight.ts  the light of the city along a day; the museum has its noon
 src/lang                museum: rooms and hints; thing: names; piece: descriptions
 tests/museum.test.ts    every kind has a place, a name, a description and a hint in every language
 e2e/museum.spec.ts      the page in a browser, and pictures of it
@@ -24,7 +28,9 @@ That is the room, the hint, and `rare` for what not every city has near its cent
 
 1. A name in `thing` and a sentence in `piece`, in every language. 80 characters at most, which is two lines on a small phone. No two kinds have the same name.
 2. If the hint is new, its name in `HINTS` and its words as `hint_<name>` in `museum`. A new room goes into `ROOMS`, with `room_<name>`, one short word for its tab as `tab_<name>`, and an icon.
-3. If the city gives it a colour, one of them in `PAINT` in `src/render/sitters.ts`. Without one it is white, apart from what its model colours itself.
+3. Its colour, unless the model has all of its own. What a run puts into the city (vehicles, trains, boats, whatever the Department sends) belongs into `tints` in `src/sim/tints.ts`, which reads it from where the run does. What the plan puts there has one of its colours in `PAINT` in `src/render/sitters.ts`. Without either it is white. `tests/museum.test.ts` cuts pieces of several cities, lets some of them run, and fails if a common thing has another colour in the museum than there. People, and whoever sits in or on something, it leaves out, and what is rare it cannot check: look at that yourself.
+4. The side it is known by, in `SHOWN` in `src/render/facing.ts`: `front` for whatever has a face, a door, a counter or lettering, `side` for whatever is long. That only turns the thing on its pedestal, the model stays as the city needs it. Whatever lies flat, like a pizza, also goes into `FLAT` there, and is seen from higher up. Look at the grey shape as well, without its colours: one still has to know the thing.
+5. For a new kind of person, somebody in `PEOPLE` in `src/render/sitters.ts`: with plain hair, unless a hat or another style belongs to what they do, and unlike the others there.
 
 `null` instead of a line is for what no city has, not yet or not any more. It is not shown and not counted, because nobody could ever find it. What is only another state of something else is `null` as well and has a line in `SAME`: a tram wire that hangs from one mast or lies on the ground counts as a tram wire, a rocket that fell over is a rocket, and a big wheel stays one when it rolls away. `tests/museum.test.ts` compares that with the simulation: something that is still used must not be `null`, and something that is not used must be.
 
