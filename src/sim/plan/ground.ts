@@ -67,7 +67,7 @@ const STONE = 0xcfc9bb;
 const WALL = 0xa49c8c;
 const GIRDER = 0x8d8a86;
 const BED = 0xb9ab7c;
-const TRACK = 0xb59f7c;
+export const TRACK = 0xb59f7c;
 const RAILS = 0xd8dbe0;
 const LAWN = 0x87a765;
 /** Paths for cycles, and the lane of the buses. */

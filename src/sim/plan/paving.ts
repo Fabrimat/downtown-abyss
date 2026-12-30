@@ -309,7 +309,8 @@ export function detail(g: Painter, l: Line, areaOf: AreaOf, built: (s: number, s
       }
       // Lids of cables and water on the pavement.
       const lid = a + (b - a) * (0.15 + 0.7 * die(1, side + 10));
-      if (die(0, side + 10) < 0.7 && !built(lid, side)) stamp(g, l, lid, side * (l.half + 1.5), 0.42, 0.3, LAYER.drop, SURFACE.paving, WALKS[at(areaOf, side > 0 ? l.right : l.left)]?.[0] ?? CITY_WALK[0], look(LOOK.lid), 0.42);
+      const beside = side > 0 ? l.right : l.left;
+      if (die(0, side + 10) < 0.7 && !built(lid, side) && !(beside && verge(l, areaOf(beside)))) stamp(g, l, lid, side * (l.half + 1.5), 0.42, 0.3, LAYER.drop, SURFACE.paving, WALKS[at(areaOf, side > 0 ? l.right : l.left)]?.[0] ?? CITY_WALK[0], look(LOOK.lid), 0.42);
     }
     if (make.patches > 0) {
       const n = Math.round((b - a) / make.patches);
