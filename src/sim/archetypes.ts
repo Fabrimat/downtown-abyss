@@ -595,7 +595,7 @@ const rows = {
   // Motorways. A span lies on its pier. Rails and concrete come off in short pieces, so no hole is ever shut in.
   roadpier: ['street', 9.6, 5.3, 1.5, { need: 1.7, solid: true, worth: 1.5 }],
   roadspan: ['street', 13.2, 1.9, 20, { need: 4.2, worth: 1.6 }],
-  abutment: ['street', 35, 5.9, 12.4, { need: Infinity }],
+  abutment: ['street', 35, 5.9, 13.8, { need: Infinity }],
   crashrail: ['street', 0.3, 0.8, 8, { need: 0.9 }],
   jersey: ['street', 0.6, 0.9, 8, { need: 1.1, solid: true }],
   signbridge: ['street', 13.6, 8.3, 0.8, { need: 2.4, worth: 1.3 }],
