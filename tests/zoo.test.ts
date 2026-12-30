@@ -14,7 +14,7 @@ import { away, inside, type Pts } from '../src/sim/plan/shape';
 import { localOf, siteOf, type Site } from '../src/sim/plan/site';
 import { AROUND, ASIDE, DEEP, EDGE, FRONT, GATE_HALF, HALF, HOUSE, INSIDE, PENS, REAR, SERVICE_AT, WALL, WAY, fenceOf, wayOut, type Piece, type Spot } from '../src/sim/plan/zoo';
 import { CH } from '../src/sim/terrain';
-import type { Obj } from '../src/sim/world';
+import { State, type Obj } from '../src/sim/world';
 import type { ZooEvent } from '../src/sim/zoo';
 import { massFor } from './places';
 
@@ -450,6 +450,14 @@ describe.each(first.map((f) => [name(f), f] as const))('the zoo of %s', { timeou
     let longest = 0;
     let waited = 0;
     let thrown = 0;
+    // Whoever has got out to bring something may run away from them, and after a while others push the empty van out of their way.
+    const left = new Set<Obj>();
+    const { traffic } = v.game;
+    const { shove } = traffic;
+    traffic.shove = (o, vx, vz) => {
+      if (o.state === State.Still) left.add(o);
+      shove(o, vx, vz);
+    };
     v.wait(150, () => {
       for (const w of v.game.zoo.out) if (w.line) lines.add(w.line);
       for (const o of v.beasts) {
@@ -458,7 +466,7 @@ describe.each(first.map((f) => [name(f), f] as const))('the zoo of %s', { timeou
         else longest = Math.max(longest, v.t - p.t);
       }
       for (const c of v.game.traffic.cars) if (c.active && c.v < 0.5 && v.beasts.some((o) => Math.hypot(o.x - c.obj.x, o.z - c.obj.z) < 9)) waited += DT;
-      for (const b of v.game.bodies.list) if (b.active && b.obj.arch.cat === 'vehicles' && b.obj.need > 1 && herd.some((o) => Math.hypot(o.x - b.obj.x, o.z - b.obj.z) < 6)) thrown++;
+      for (const b of v.game.bodies.list) if (b.active && b.obj.arch.cat === 'vehicles' && b.obj.need > 1 && !left.has(b.obj) && herd.some((o) => Math.hypot(o.x - b.obj.x, o.z - b.obj.z) < 6)) thrown++;
     });
     console.info(`${PENS[k]!.beast}: ${lines.size} roads, cars waited ${waited.toFixed(0)} s, the longest rest ${longest.toFixed(1)} s, ${thrown} cars thrown`);
     expect(lines.size).toBeGreaterThan(2);

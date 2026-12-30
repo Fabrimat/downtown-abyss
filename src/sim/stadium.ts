@@ -156,7 +156,7 @@ export class Match implements Field {
     return this.q && this.phase !== 'none' ? siteOf(this.q, 0, MID) : null;
   }
 
-  update(dt: number, h: Target): void {
+  update(dt: number, h: Target, pull: number): void {
     this.busy = Math.max(0, this.busy - dt);
     const q = this.world.arena;
     if (!q) return;
@@ -176,7 +176,7 @@ export class Match implements Field {
     if (this.phase === 'play') {
       this.play(q, dt, h);
       this.round(dt);
-    } else if (this.phase === 'order' || this.phase === 'panic') this.leave(q, dt, h);
+    } else if (this.phase === 'order' || this.phase === 'panic') this.leave(q, dt, h, pull);
     if (this.phase !== 'play') this.swell = Math.max(0, this.swell - dt);
   }
 
@@ -381,7 +381,7 @@ export class Match implements Field {
   }
 
   /** The stands empty themselves. As many as the streets can take are seen on their way, the rest is only seen to be gone. */
-  private leave(q: Stadium, dt: number, h: Target): void {
+  private leave(q: Stadium, dt: number, h: Target, pull: number): void {
     const run = this.phase === 'panic';
     this.share = Math.max(0, this.share - dt / (run ? PANIC : ORDER));
     this.cheer = Math.max(this.cheer, run ? 0.75 * this.share : 0);
@@ -389,10 +389,10 @@ export class Match implements Field {
     if ((this.drip -= dt) <= 0 && this.share > 0) {
       this.drip = DRIP[run ? 1 : 0] / 2;
       const gate = this.gate++ % 2;
-      // They come out of the door at the end of a stand, if that is still there and out of reach of the hole.
+      // They come out of the door at the end of a stand, if that is still there and even a gulp does not reach it: without it everybody would see them appear.
       const door = this.ground.doors[gate]!;
       const stand = this.piece('stand', this.ground.stands[door.from]!);
-      if (stand && Math.hypot(stand.x - h.x, stand.z - h.z) > h.r + stand.reach) this.people.comeOut(...siteOf(q, ...door.at), this.route(q, gate, this.gate >> 1), run);
+      if (stand && Math.hypot(stand.x - h.x, stand.z - h.z) > pull + stand.reach) this.people.comeOut(...siteOf(q, ...door.at), this.route(q, gate, this.gate >> 1), run);
     }
     if (this.share <= 0) this.over();
   }

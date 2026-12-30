@@ -544,7 +544,7 @@ export class Cycles {
       c.lent += dt;
       return false;
     }
-    return !this.traffic.inside(node, c.path, c.box.hw + APART, c.box.hd + APART);
+    return !this.traffic.inside(node, c.path, c.box.hw + APART, c.box.hd + APART, c.box);
   }
 
   /** Would it come into the way of a tram in this junction? */

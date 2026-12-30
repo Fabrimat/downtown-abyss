@@ -1012,7 +1012,7 @@ export class Game {
     this.oddities.update(dt, this.hole);
     this.bodies.steady = this.oddities.guest?.obj ?? null;
     this.traffic.visits.alarmed =this.shopping.shut;
-    this.match.update(dt, this.hole);
+    this.match.update(dt, this.hole, this.pull(true));
     this.zoo.update(dt, this.hole, this.range);
     this.capture();
     if (this.people.screams > 0) this.hooks.scream(this.people.screams);
@@ -1133,12 +1133,18 @@ export class Game {
   /** How far from its middle the hole takes things, as of the last time it looked. */
   private rim = 0;
 
+  /** Metres from its middle within which the hole takes things, with a gulp or without. */
+  private pull(gulping: boolean): number {
+    const { r } = this.hole;
+    return r * 0.93 + (gulping ? (r * 1.3 + 3) * this.organs.breadth : 0);
+  }
+
   private capture(): void {
     const h = this.hole;
     const bite = this.reach;
     const gulping = this.gulpTime > 0;
-    const { scary, breadth } = this.organs;
-    const rim = (this.rim = h.r * 0.93 + (gulping ? (h.r * 1.3 + 3) * breadth : 0));
+    const { scary } = this.organs;
+    const rim = (this.rim = this.pull(gulping));
     const crumb = h.r * CRUMB;
     const fear = scary ? h.r * 1.5 + 4.5 : rim;
     // Those who sit, stand and talk notice it sooner or later than others, so a group does not jump up as one.
