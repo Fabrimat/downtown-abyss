@@ -857,10 +857,10 @@ function* real(l: Lot, { houses, trees, marks, cars, things, lawns = [], terrace
     if (tint < PLASTER.length || modern) parts.push({ k, x, z, yaw: (turn * Math.PI) / 180, w, d, high: floors * FLOOR + ATTIC, tint, modern });
   }
   const looks = new Map<number, Terrace>(
-    terraces(parts, (x, z) => {
+    (yield* terraces(parts, (x, z) => {
       for (const { line } of block.ring) if (paved(line) && away(line.pts, x, z) <= line.half + WALK + 1.6) return line.id;
       return null;
-    }).map((t, n) => [parts[n]!.k, t]),
+    })).map((t, n) => [parts[n]!.k, t]),
   );
   for (let k = 0; k < houses.length; k += 7) {
     const [x, z, turn, wide, deep, floors, tint] = houses.slice(k, k + 7) as [number, number, number, number, number, number, number];
@@ -980,7 +980,7 @@ export interface Filled {
 export function* fillGiven(b: Block, given: Given, area: Area, seed: number, obstacles: readonly Pts[], berths?: (l: Line) => readonly Berth[]): Generator<undefined, Filled> {
   const l = new Lot(b, area, seed, obstacles, berths);
   yield* real(l, given);
-  settleIn(l.out, area, seed, (x, z) => l.yards.every((y) => clearOf(y, x, z, 0.4)));
+  yield* settleIn(l.out, area, seed, (x, z) => l.yards.every((y) => clearOf(y, x, z, 0.4)));
   return { items: l.out, boxes: l.boxes, doorsteps: l.doorsteps, pads: l.pads, heaps: l.heaps, drives: l.drives, yards: l.yards };
 }
 
@@ -1060,7 +1060,7 @@ export function fillBlock(b: Block, area: Area, seed: number, grand: number, obs
       gardens(l);
     }
     settle(l);
-    settleIn(l.out, area, seed, (x, z) => l.yards.every((y) => clearOf(y, x, z, 0.4)));
+    finish(settleIn(l.out, area, seed, (x, z) => l.yards.every((y) => clearOf(y, x, z, 0.4))));
   }
   return { items: l.out, boxes: l.boxes, doorsteps: l.doorsteps, pads: l.pads, heaps: l.heaps, drives: l.drives, yards: l.yards };
 }
@@ -1178,7 +1178,7 @@ export function fillClimb(c: Climb, seed: number, i: number, j: number): Item[] 
   for (let k = 0; k < 4; k++) put('bench', length - 4 * (k >> 1), (k % 2 ? 1 : -1) * 8.6, 0xb98a5e);
   put('statue', length, 12.5, 0xcfc9bb);
   for (let k = 0; k < 5; k++) put('person', length - rng.range(0, 7), (k % 2 ? 1 : -1) * rng.range(7.2, 10.5), coat());
-  settleIn(items, 'mountain', seed);
+  finish(settleIn(items, 'mountain', seed));
   return items;
 }
 
@@ -1194,6 +1194,8 @@ export interface Shelter {
   s: number;
   tint: number;
   tram?: boolean;
+  /** Only a bench, under the open sky. */
+  open?: boolean;
 }
 
 /** Metres from the kerb to the middle of a row of cones, on the pavement: cars pull over to the kerb. */
@@ -1394,7 +1396,7 @@ export function fillLine(l: Line, seed: number, areaOf: (b: Block | null) => Are
       const b = bays.find((q) => q.side === side && q.island);
       // A real city has its own.
       const [stand, deck] = l.halts ? (['straittramshelter', 'straittramdeck'] as const) : (['tramshelter', 'tramdeck'] as const);
-      const shelter = h.tram ? stand : 'busstop';
+      const shelter = h.open ? 'bench' : h.tram ? stand : 'busstop';
       if (b?.deck) {
         // Beside the track, with its back to the cars. Slabs lie from behind the crossing to the other end.
         const long = ARCH[deck].w;

@@ -117,7 +117,21 @@ if (!recipeFile || !osmFile || !terrainFile || !outFile) throw new Error('conver
 const recipe = JSON.parse(readFileSync(recipeFile, 'utf8')) as Recipe;
 const osm = (JSON.parse(readFileSync(osmFile, 'utf8')) as { elements: Thing[]; osm3s: { timestamp_osm_base: string } });
 
-(recipe.own ?? []).forEach(({ why, along }, k) => osm.elements.push({ type: 'way', id: -1 - k, nodes: along.map((_, n) => -1000 * (k + 1) - n), geometry: along.map(([lat, lon]) => ({ lat, lon })), tags: { highway: 'pedestrian', name: why } }));
+(recipe.own ?? []).forEach(({ why, along }, k) => {
+  const geometry = along.map(([lat, lon]) => ({ lat, lon }));
+  // A place of the map is the same place here.
+  const nodes = geometry.map((p, n) => {
+    for (const q of osm.elements) {
+      if (q.type !== 'way' || !q.nodes || !q.tags?.highway) continue;
+      const i = q.geometry.findIndex((o) => Math.abs(o.lat - p.lat) < 1e-5 && Math.abs(o.lon - p.lon) < 1e-5);
+      if (i < 0) continue;
+      geometry[n] = q.geometry[i]!;
+      return q.nodes[i]!;
+    }
+    return -1000 * (k + 1) - n;
+  });
+  osm.elements.push({ type: 'way', id: -1 - k, nodes, geometry, tags: { highway: 'pedestrian', name: why } });
+});
 
 const { local, line, terrain, above } = frame(recipe.origin);
 const height = terrain(terrainFile);

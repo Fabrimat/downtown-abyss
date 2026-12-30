@@ -277,7 +277,9 @@ export function junction(node: Node): Junction {
   if (rail) for (const a of arms) a.clear = Math.max(a.clear, Math.min(7.6, a.line.length * 0.42));
   let wide = 0;
   for (const a of arms) if (broad(a.line)) wide++;
-  const j: Junction = { node, arms, corners, rail, signal: !rail && ((n >= 3 && wide >= 2) || ((n === 4 || (free && n > 4)) && node.x !== 0 && arms.every((a) => a.line.kind !== 'lane' && !a.line.foot))), through };
+  // Where cars cannot cross nobody needs lights.
+  const driven = arms.filter((a) => !a.line.foot).length;
+  const j: Junction = { node, arms, corners, rail, signal: !rail && driven >= 2 && ((n >= 3 && wide >= 2) || ((n === 4 || (free && n > 4)) && node.x !== 0 && arms.every((a) => a.line.kind !== 'lane' && !a.line.foot))), through };
   cache.set(node, { lines: node.lines.slice(), j });
   return j;
 }
