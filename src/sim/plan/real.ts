@@ -221,7 +221,7 @@ export class RealPlan extends Plan {
     this.canals = map.calm ?? false;
     this.tram = map.tram ?? '';
     this.count = map.sheets?.count ?? [map.nodes.length / 2, map.lines.length, map.blocks.length];
-    this.buses = map.timetable ? this.lines(map.timetable, map.buses ?? [], map.stops ?? []) : null;
+    this.buses = map.timetable ? this.services(map.timetable, map.buses ?? [], map.stops ?? []) : null;
     this.home = { i: 0, j: 0, net: new Net(FIRST), area: new Map(), room: null, bounds: map.bounds, failed: [] };
     this.fixed = tilesOf(map).map((tile) => ({ tile, face: this.make(tile) }));
     for (const { face } of this.fixed) {
@@ -236,7 +236,7 @@ export class RealPlan extends Plan {
   }
 
   /** The bus lines of the map, by the streets that they use. */
-  private lines({ lines, stops: at }: Timetable, ways: NonNullable<CityMap['buses']>, places: NonNullable<CityMap['stops']>): Lines {
+  private services({ lines, stops: at }: Timetable, ways: NonNullable<CityMap['buses']>, places: NonNullable<CityMap['stops']>): Lines {
     const { streets } = this;
     const first = FIRST + this.count[0];
     const on = new Map<number, { route: Route; leg: number }[]>();
