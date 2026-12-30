@@ -184,8 +184,10 @@ for (const s of SCENES) {
         const a = (window as never as { abyss: Hook }).abyss;
         const { game } = a;
         a.advance(1, 1 / 30, false);
-        const all = [...game.world.chunks.values()].flatMap((c) => c.objs).filter((o): o is Obj => o?.arch.key === key && (!/^(grill|service|fuel)/.test(key) || 1 - 2 * o.qy * o.qy > 0));
-        all.sort((p, q) => Math.hypot(p.x - px, p.z - pz) - Math.hypot(q.x - px, q.z - pz));
+        const all = [...game.world.chunks.values()].flatMap((c) => c.objs).filter((o): o is Obj => o?.arch.key === key);
+        // Rather a house that shows its front.
+        const far = (o: Obj): number => Math.hypot(o.x - px, o.z - pz) + (/^(grill|service|fuel)/.test(key) && 1 - 2 * o.qy * o.qy < -0.1 ? 500 : 0);
+        all.sort((p, q) => far(p) - far(q));
         if (!all[0]) throw new Error(`no ${key}`);
         return [all[0].x, all[0].z] as [number, number];
       }, { px, pz, key: s.below[0] });
