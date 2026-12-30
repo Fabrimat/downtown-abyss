@@ -8,4 +8,6 @@ Heights of Messina: Regione Siciliana, SITR, digital terrain model 2013, [CC BY 
 
 Heights of Gent: Digitaal Hoogtemodel Vlaanderen II, DTM 1 m. Bron: Digitaal Vlaanderen, [Modellicentie Gratis Hergebruik](https://data.vlaanderen.be/id/licentie/modellicentie-gratis-hergebruik/v1.0), averaged and measured from the level of the quays.
 
+The files `*_around.json` show what lies around the cities. They are made from the same sources with `tools/cities/around.ts`, in simpler shapes.
+
 What was changed: `tools/cities/convert.ts` cuts out a part, joins carriageways, leaves out streets that the game cannot use, cuts buildings into rectangles and guesses the floors where the map does not know them. The same files give the same map again.
