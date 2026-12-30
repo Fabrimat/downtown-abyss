@@ -212,3 +212,26 @@ test('the opening is small while a part of the hole can be seen, and large when 
   }
   expect.unreachable();
 });
+
+test('a ship with one end at the camera does not vanish', () => {
+  // The camera is south of the hole and a few metres above the bridge.
+  const ship = place('containership', 0, 0);
+  const lens = new Lens(land);
+  const hole = { x: 0, z: 0, r: 1, vx: 0, vz: 0 };
+  lens.cut(hole);
+  lens.follow(hole, 0, 16 / 9);
+  const eye = { x: 0, y: ARCH.containership.h + 1, z: lens.z };
+  let near = 0;
+  for (let z = -60; z <= 60; z += 6) {
+    ship.z = eye.z + z;
+    const curtain = new Curtain((o) => o.y);
+    curtain.update([crowd('containership', [ship])], land, eye, hole, 1 / 60);
+    expect(curtain.gone(ship), `${z} m along`).toBe(0);
+    // Something shorter in the same place goes as a whole.
+    const tower = place('tower', 0, ship.z);
+    const other = new Curtain((o) => o.y);
+    other.update([crowd('tower', [tower])], land, eye, hole, 1 / 60);
+    if (other.gone(tower) > 0) near++;
+  }
+  expect(near).toBeGreaterThan(0);
+});
