@@ -34,7 +34,7 @@ function folds(g: Geo, z0: number, out: number, n: number): void {
 
 /** A pair of doors on both sides, dark from top to bottom in a yellow frame. */
 function doors(g: Geo, z: number): void {
-  g.box(0, 0.3, z, 2.5, 2.16, 1.5, YELLOW).box(0, 0.32, z, 2.54, 2.06, 1.34, COAL);
+  g.box(0, 0.3, z, 2.5, 2.16, 1.5, YELLOW).box(0, 0.39, z, 2.54, 1.98, 1.32, COAL);
   for (const s of [-0.32, 0.32]) g.box(0, 0.56, z + s, 2.58, 1.7, 0.5, NIGHT, 0, LAMP);
 }
 
