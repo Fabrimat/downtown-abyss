@@ -581,6 +581,11 @@ export class World {
     }
   }
 
+  /** Fills one block for the chunks that are waiting. False when there is none. */
+  warm(): boolean {
+    return this.cutter.warm(this.queue);
+  }
+
   chunkAt(x: number, z: number): Chunk | undefined {
     return this.chunks.get(chunkKey(Math.floor(x / CH), Math.floor(z / CH)));
   }
