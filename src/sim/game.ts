@@ -1,4 +1,4 @@
-import { tuning, type Difficulty } from './difficulty';
+import { LEVELS, tuning, type Difficulty } from './difficulty';
 /** One run of the game. Knows nothing about drawing, sound or input devices. */
 import { cos, hypot, sin } from '../core/exact';
 import { TAU, clamp, damp, smoothstep } from '../core/math';
@@ -374,7 +374,13 @@ export interface Beacon {
 }
 
 export class Game {
-  difficulty: Difficulty;
+  private current: Difficulty = 'normal';
+  lowest: Difficulty = 'normal';
+  get difficulty(): Difficulty { return this.current; }
+  set difficulty(value: Difficulty) {
+    this.current = value;
+    if (LEVELS.indexOf(value) < LEVELS.indexOf(this.lowest)) this.lowest = value;
+  }
   get tuning() { return tuning[this.difficulty]; }
   readonly seed: number;
   readonly mode: ModeId;
@@ -546,7 +552,9 @@ export class Game {
 
   constructor(given: GameOptions) {
     const { from } = given;
-    this.difficulty = given.difficulty ?? "normal";
+    this.lowest = from?.lowest ?? (from ? 'normal' : given.difficulty ?? 'normal');
+    this.difficulty = from ? from.difficulty ?? 'normal' : this.lowest;
+    this.dent = from?.dent ?? 0;
     const opts = from ? { ...given, seed: from.seed, mode: from.mode, cards: from.cards, christmas: from.christmas, feast: from.feast ?? null, x: from.x, z: from.z, mass: from.mass } : given;
     this.seed = opts.seed;
     this.mode = opts.mode ?? 'hungry';
@@ -698,7 +706,7 @@ export class Game {
       v: RUN_FORMAT,
       world,
       seed: this.seed,
-      mode: this.mode,
+      mode: this.mode, difficulty: this.difficulty, lowest: this.lowest, dent: this.dent,
       cards: this.cards,
       year: this.startYear,
       christmas: this.plan.christmas,

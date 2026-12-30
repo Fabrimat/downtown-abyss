@@ -57,3 +57,32 @@ test.each(LEVELS)('minimum warnings on %s', difficulty => {
     expect(base * game.tuning.warning + 1e-9).toBeGreaterThanOrEqual(minimum);
   }
 });
+
+import { parseSave, WORLD } from '../src/save';
+import { parseFrozen } from '../src/sim/frozen';
+
+test('a change keeps the lowest level through a reload and leaves a warning alone', () => {
+  const g = new Game({ seed: 1, difficulty: 'hard' });
+  g.prepare();
+  g.crews.lid.phase = 'aim';
+  g.crews.lid.t = 2;
+  g.difficulty = 'calm';
+  g.difficulty = 'merciless';
+  expect(g.crews.lid.t).toBe(2);
+  const frozen = g.freeze(WORLD);
+  const again = new Game({ seed: 1, from: parseFrozen(frozen, WORLD)! });
+  expect(again.difficulty).toBe('merciless');
+  expect(again.lowest).toBe('calm');
+  delete frozen.lowest;
+  delete frozen.difficulty;
+  const old = new Game({ seed: 1, from: parseFrozen(frozen, WORLD)! });
+  expect(old.difficulty).toBe('normal');
+  expect(old.lowest).toBe('normal');
+});
+
+test('older scores keep five places alongside five hard scores', () => {
+  const records = Array.from({ length: 6 }, (_, i) => ({ score: i + 1 }));
+  const save = parseSave(JSON.stringify({ records: [...records, ...records.map(r => ({ lowest: 'hard', score: r.score + 10 }))] }));
+  expect(save.settings.difficulty).toBe('normal');
+  expect(save.modes.hungry.records.map(r => r.score)).toEqual([16, 15, 14, 13, 12, 6, 5, 4, 3, 2]);
+});

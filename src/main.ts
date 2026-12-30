@@ -954,7 +954,7 @@ async function boot(): Promise<void> {
     const plan = held ? new RealPlan(held.map, opts.seed, christmas(), held.parts) : plans.get(key);
     plans.delete(key);
     officeSlow = 0;
-    game = new Game({ ...opts, plan, stage: view.stage, hooks, season: shown, christmas: christmas(), feast: feastOn(...day()), cards: save.settings.cards, shuffle, density: level().density });
+    game = new Game({ difficulty: save.settings.difficulty, ...opts, plan, stage: view.stage, hooks, season: shown, christmas: christmas(), feast: feastOn(...day()), cards: save.settings.cards, shuffle, density: level().density });
     game.crowd = level().crowd;
     game.birds.still = game.animals.still = game.ufo.still = view.reducedMotion;
     game.lens.wish = distance();
@@ -1093,6 +1093,7 @@ async function boot(): Promise<void> {
     if (from) {
       city = from.city;
       newGame({ seed: from.run.seed, from: from.run }, null);
+      save.settings.difficulty = game.difficulty;
       running = { id: from.id, n: from.n, since: 0 };
     } else {
       if (!real) {
@@ -1222,7 +1223,7 @@ async function boot(): Promise<void> {
     if (lost) pause();
   };
 
-  const summary = (): RunSummary => ({ id: running.id, score: game.score, time: game.time, radius: game.widest, city, world: WORLD, day: game.day, meals: game.meals, mode: game.mode, downs: game.downs, corks: game.corks, counts: { ...game.counts }, ...(game.completed && { completed: true }) });
+  const summary = (): RunSummary => ({ id: running.id, score: game.score, time: game.time, radius: game.widest, city, world: WORLD, day: game.day, meals: game.meals, mode: game.mode, lowest: game.lowest, downs: game.downs, corks: game.corks, counts: { ...game.counts }, ...(game.completed && { completed: true }) });
 
   /** Whether there was room for the run when it was last kept. */
   let stored = true;
@@ -1266,7 +1267,7 @@ async function boot(): Promise<void> {
     ui.showHud(false);
     ui.over({
       ...run,
-      best: modeOf(game.mode).records(save)[0]?.score ?? 0,
+      best: modeOf(game.mode).records(save).find(r => (r.lowest ?? 'normal') === game.lowest)?.score ?? 0,
       people: game.counts.people,
       aboard: game.aboard,
       downs: game.downs,
@@ -1377,7 +1378,10 @@ async function boot(): Promise<void> {
       },
       settings: () => {
         if (!upToDate()) return;
-        storeSave(shelf, save);
+        if (mode === 'paused' && game.difficulty !== save.settings.difficulty) {
+          game.difficulty = save.settings.difficulty;
+          keep();
+        } else storeSave(shelf, save);
         applySettings();
       },
       look: (id) => {

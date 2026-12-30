@@ -5,6 +5,7 @@
 import { CATEGORIES, type Category } from './archetypes';
 import { FEASTS, type Feast } from './calendar';
 import { parseClosed, type Closed } from './department';
+import { difficulty, type Difficulty } from './difficulty';
 import { formerMode, isMode, type ModeId } from './modes';
 import type { FerryLog } from './ferries';
 import type { Fallen } from './oddities';
@@ -18,6 +19,9 @@ export interface Frozen {
   world: number;
   seed: number;
   mode: ModeId;
+  difficulty?: Difficulty;
+  lowest?: Difficulty;
+  dent?: number;
   cards: boolean;
   /** Position in the year at the start, see seasons.ts. */
   year: number;
@@ -218,5 +222,6 @@ export function parseFrozen(v: unknown, world: number): Frozen | null {
   } catch {
     return null;
   }
-  return { ...(f as unknown as Frozen), mode, hits, known, filled, christmas, golden, department, mass: Math.min(f['mass'] as number, HEAVIEST) };
+  return { ...(f as unknown as Frozen), mode, difficulty: difficulty(f['difficulty']), lowest: difficulty(f['lowest']),
+    dent: typeof f['dent'] === 'number' && f['dent'] >= 0 && f['dent'] <= 0.1 ? f['dent'] : 0, hits, known, filled, christmas, golden, department, mass: Math.min(f['mass'] as number, HEAVIEST) };
 }

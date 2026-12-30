@@ -1,3 +1,4 @@
+import { difficulty, type Difficulty } from './sim/difficulty';
 /** Local save data. Anything unreadable falls back to sensible defaults, field by field. */
 import { USUAL_KEYS, parseKeys, type Keys } from './keys';
 import { parseLearned, veteran, type Learned } from './guide';
@@ -45,6 +46,7 @@ export const TEXT_SIZES = [1, 1.25, 1.5, 2] as const;
 export type TextSize = (typeof TEXT_SIZES)[number];
 
 export interface Settings {
+  difficulty: Difficulty;
   sound: number;
   music: number;
   /** The city around: traffic, wind, water, birds. */
@@ -107,6 +109,8 @@ export interface Settings {
 }
 
 export interface RunRecord {
+  /** Absent in older saves and for normal runs. */
+  lowest?: Difficulty;
   score: number;
   time: number;
   radius: number;
@@ -191,7 +195,7 @@ const perMode = (results: (id: ModeId) => Results): Record<ModeId, Results> => O
 export function defaultSave(): Save {
   return {
     version: SAVE_VERSION,
-    settings: { sound: 0.8, music: 0.5, ambience: 0.6, haptics: true, shake: true, motion: 'auto', theme: 'auto', contrast: 'auto', keys: { ...USUAL_KEYS }, stays: false, reach: 1, leftHand: false, speed: 1, mono: false, signs: false, marks: true, charms: false, rich: false, ...EXTRAS, meter: false, fullscreen: false, quality: 'auto', text: 1, distance: ZOOM.usual, mode: MODE_IDS[0], cards: true, season: 'next', city: '', cities: [], lang: '', units: SYSTEMS[0] },
+    settings: { difficulty: 'normal', sound: 0.8, music: 0.5, ambience: 0.6, haptics: true, shake: true, motion: 'auto', theme: 'auto', contrast: 'auto', keys: { ...USUAL_KEYS }, stays: false, reach: 1, leftHand: false, speed: 1, mono: false, signs: false, marks: true, charms: false, rich: false, ...EXTRAS, meter: false, fullscreen: false, quality: 'auto', text: 1, distance: ZOOM.usual, mode: MODE_IDS[0], cards: true, season: 'next', city: '', cities: [], lang: '', units: SYSTEMS[0] },
     modes: perMode(() => ({ records: [], totals: noTotals() })),
     divided: true,
     totals: noTotals(),
@@ -217,14 +221,22 @@ const bool = (v: unknown, fallback: boolean): boolean => (typeof v === 'boolean'
 const oneOf = <T extends string>(v: unknown, options: readonly T[], fallback: T): T => (options.includes(v as T) ? (v as T) : fallback);
 const text = (v: unknown, max: number): string => (typeof v === 'string' ? v.slice(0, max) : '');
 
+export function bestRecords(records: RunRecord[]): RunRecord[] {
+  const count = new Map<Difficulty, number>();
+  return records.sort((a, b) => b.score - a.score).filter(r => {
+    const level = r.lowest ?? 'normal';
+    const n = (count.get(level) ?? 0) + 1;
+    count.set(level, n);
+    return n <= MAX_RECORDS;
+  });
+}
+
 function parseRecords(v: unknown): RunRecord[] {
   if (!Array.isArray(v)) return [];
-  return v
+  return bestRecords(v
     .map(obj)
-    .map((r) => ({ score: Math.round(num(r['score'], 0)), time: num(r['time'], 0), radius: num(r['radius'], 0), city: text(r['city'], 24), world: num(r['world'], 1), ...(r['completed'] === true && { completed: true as const }) }))
-    .filter((r) => r.score > 0)
-    .sort((a, b) => b.score - a.score)
-    .slice(0, MAX_RECORDS);
+    .map((r) => ({ ...(difficulty(r['lowest']) !== 'normal' && { lowest: difficulty(r['lowest']) }), score: Math.round(num(r['score'], 0)), time: num(r['time'], 0), radius: num(r['radius'], 0), city: text(r['city'], 24), world: num(r['world'], 1), ...(r['completed'] === true && { completed: true as const }) }))
+    .filter((r) => r.score > 0));
 }
 
 function parseTotals(v: unknown): Totals {
@@ -324,6 +336,7 @@ export function parseSave(raw: string | null): Save {
   }
   const s = obj(data['settings']);
   d.settings = {
+    difficulty: difficulty(s['difficulty']),
     sound: num(s['sound'], d.settings.sound, 0, 1),
     music: num(s['music'], d.settings.music, 0, 1),
     // Used to be part of the effects: whoever had silenced those does not want to hear the city now.
@@ -430,12 +443,9 @@ export function recordRun(save: Save, run: RunSummary): { rank: number; unlocked
   if (RULES[run.mode].hunger) widen(save.totals, run);
   let rank = 0;
   if (run.score > 0) {
-    const entry: RunRecord = { score: run.score, time: run.time, radius: run.radius, city: run.city, world: run.world, ...(run.completed && { completed: true }) };
-    const list = own.records;
-    list.push(entry);
-    list.sort((a, b) => b.score - a.score);
-    list.length = Math.min(list.length, MAX_RECORDS);
-    rank = list.indexOf(entry) + 1;
+    const entry: RunRecord = { ...(run.lowest && run.lowest !== 'normal' && { lowest: run.lowest }), score: run.score, time: run.time, radius: run.radius, city: run.city, world: run.world, ...(run.completed && { completed: true }) };
+    own.records = bestRecords([...own.records, entry]);
+    rank = own.records.filter(r => (r.lowest ?? 'normal') === (entry.lowest ?? 'normal')).indexOf(entry) + 1;
   }
   catchUp(save, dayAt);
   return { rank, unlocked: LOOKS.filter((l) => l.unlocked(save) && !before.has(l.id)).map((l) => l.id) };
