@@ -38,7 +38,7 @@ const STREET = 6;
 export const LEVEL = 40;
 /** A slab goes on from the end of a bridge as flat as the deck, and the road comes down behind it: over so many metres at least. */
 export const SLAB = 11;
-const AFTER = SLAB + 5;
+const AFTER = SLAB + 9;
 const GENTLE = 76;
 /** Along the dam from where it has its full height to level ground. Decks reach a little further. */
 export const FOOT = HIGH / FACE + 1;

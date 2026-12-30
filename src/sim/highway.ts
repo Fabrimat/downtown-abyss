@@ -12,7 +12,7 @@ import { Box, cover } from './boxes';
 import { aboard, paint, type Kind } from './fleet';
 import { HIGH, PLATFORM, opens } from './plan/earth';
 import { rampEnd, type Line, type Node } from './plan/net';
-import { along, away, curve, lengthOf, type Pts } from './plan/shape';
+import { along, away, curve, lengthOf, locate, type Pts } from './plan/shape';
 import { CARRIAGE, LANES, SHOULDER, half } from './plan/spans';
 import { ride } from './plan/streets';
 import { HINDERS, type Traffic, type TrafficEnv } from './traffic';
@@ -141,6 +141,8 @@ export class Highway {
   private readonly mouths = new WeakMap<Line, number>();
   /** What lies on the motorways and their ramps. */
   private readonly litter: Box[] = [];
+  /** Where on which line that is: metres along it, and to the right of its middle. */
+  private readonly lies: { line: Line; s: number; off: number }[] = [];
   private littered = 0;
   /** What `ahead` has found: metres until a driver has to stand, and the speed of whoever is in front there. */
   private far = Infinity;
@@ -211,7 +213,8 @@ export class Highway {
       for (const { line } of this.spots) {
         // Whatever lies under a bridge is in nobody's way.
         if (line.tunnel || away(line.pts, o.x, o.z) > PLATFORM + b.hd || this.below(line, o.x, o.z)) continue;
-        this.littered++;
+        const [off, s, side] = locate(line.pts, o.x, o.z);
+        this.lies[this.littered++] = { line, s, off: off * side };
         break;
       }
     }
@@ -391,14 +394,21 @@ export class Highway {
       const b = this.litter[k]!;
       const dx = b.x - box.x;
       const dz = b.z - box.z;
-      const f = dx * box.fx + dz * box.fz;
+      let f = dx * box.fx + dz * box.fz;
+      let beside = dx * -box.fz + dz * box.fx + c.off;
+      // On a bend only its place on the road says which lane it lies in.
+      const at = this.lies[k]!;
+      if (!c.bend && at.line === c.line) {
+        f = c.dir > 0 ? at.s - c.s : c.line.length - at.s - c.s;
+        beside = at.off * c.dir;
+      }
       // Whoever wants to go to another lane also looks at what lies beside them there.
       const past = off === c.off ? 0 : c.len / 2 + b.hw + b.hd + 1;
       if (f <= -past || f > 90) continue;
       // As wide and as long as it lies there.
       const cos = Math.abs(b.fx * box.fx + b.fz * box.fz);
       const sin = Math.abs(b.fx * box.fz - b.fz * box.fx);
-      if (Math.abs(dx * -box.fz + dz * box.fx - (off - c.off)) < box.hw + b.hw * cos + b.hd * sin + 0.3) this.see(f - c.len / 2 - b.hd * cos - b.hw * sin, 0);
+      if (Math.abs(beside - off) < box.hw + b.hw * cos + b.hd * sin + 0.3) this.see(f - c.len / 2 - b.hd * cos - b.hw * sin, 0);
     }
   }
 
