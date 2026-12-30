@@ -6,8 +6,11 @@
  * Nothing here is a body of the solver. A wreck knows how deep each of its two ends lies, and every piece has its
  * place between them. Bites split it again, and each part goes on from where it is.
  *
- * In shallow water the upper decks stay above the surface. At a quay that is in nobody's way, for the ship lay there
- * before. Whatever lies where ships sail goes on into the mud, until there is water enough above it.
+ * At a quay the upper decks stay above the surface. That is in nobody's way, for the ship lay there before. A ferry
+ * at its berth goes on into the mud after a while, for the next one.
+ *
+ * Out on the water nobody expects a floor a few metres down. There the broken end dives, the other one follows, and
+ * the ship goes on without a stop until there is nothing left to be seen.
  */
 import { clamp } from '../core/math';
 import { hash01 } from '../core/rng';
@@ -37,6 +40,23 @@ const LIST = 0.09;
 /** Seconds that a wreck lies in the way of ships before it goes on into the mud, and metres per second from then on. */
 const PAUSE = 25;
 const MUD = 0.16;
+/** On open water: seconds until nothing of it is to be seen, for any wreck and for each metre of its length on top. */
+const DOWN = 30;
+const LONGER = 0.12;
+/** In this part of that time the broken end goes down as far as the ship is high. */
+const DIVES = 0.22;
+/** How steep it gets, as metres of depth for each metre of length, and at most so many times the height of the ship. */
+const STEEP = 0.42;
+const STANDS = 1.15;
+/**
+ * Its last end is out of sight when it has gone down by this part of the height of the ship: it stands steeply, and
+ * the highest places are not at the very end. From there it hurries, and a little deeper it is gone.
+ */
+const HIDDEN = 0.58;
+const HURRIES = 3;
+const NOTHING = 0.8;
+/** So far around a ship there must be nothing but water, in metres. */
+const OFFING = 8;
 /** Metres of water above a wreck that nobody notices any more. */
 const CLEAR = 2;
 /** Seconds between two places where air comes up. */
@@ -65,6 +85,10 @@ export interface Wreck {
   readonly side: number;
   /** It was under way, and may lie where others sail. */
   readonly adrift: boolean;
+  /** Nothing but water around it. It goes down without a floor. */
+  readonly open: boolean;
+  /** Metres from its keel to its highest place. */
+  readonly tall: number;
   age: number;
   /** Seconds that it has been aground, and metres that it has gone into the mud. */
   still: number;
@@ -92,6 +116,7 @@ export class Founder {
   begin(whole: Whole, pieces: readonly Obj[], x: number, z: number, yaw: number, adrift: boolean): void {
     const side = hash01(Math.round(x * 4), Math.round(z * 4)) < 0.5 ? -1 : 1;
     const [first, last] = [sliceOf(pieces[0]!), sliceOf(pieces[pieces.length - 1]!)];
+    const { arch, sx, sy } = pieces[0]!;
     const w: Wreck = {
       whole,
       parts: [...pieces],
@@ -106,6 +131,8 @@ export class Founder {
       ],
       side,
       adrift,
+      open: adrift && this.offing(x, z, yaw, first.from - OFFING, last.to + OFFING, (arch.w * sx) / 2 + OFFING),
+      tall: pieces.reduce((h, o) => Math.max(h, o.arch.h * o.sy), arch.h * sy),
       age: 0,
       still: 0,
       mud: 0,
@@ -124,11 +151,25 @@ export class Founder {
         continue;
       }
       if (this.sink(w, dt)) this.place(w);
-      if (w.mud > 0 && this.gone(w)) {
+      if ((w.open || w.mud > 0) && this.gone(w)) {
         for (const o of w.parts) this.world.destroy(o);
         this.wrecks.splice(k, 1);
       }
     }
+  }
+
+  /** Is there only water in this rectangle, `wide` metres to both sides? */
+  private offing(x: number, z: number, yaw: number, from: number, to: number, wide: number): boolean {
+    const { land } = this.world;
+    const [sin, cos] = [Math.sin(yaw), Math.cos(yaw)];
+    for (let k = 0; k <= 8; k++) {
+      const by = from + ((to - from) * k) / 8;
+      for (const out of [-wide, 0, wide]) {
+        const [px, pz] = [x + sin * by + cos * out, z + cos * by - sin * out];
+        if (land.deck(px, pz) || land.ground(px, pz) > land.tide(px, pz) - KEEL) return false;
+      }
+    }
+    return true;
   }
 
   /** Is this piece of a ship still a part of a wreck? */
@@ -159,7 +200,7 @@ export class Founder {
       const [x, z] = this.along(w, by);
       const { land } = this.world;
       // Never less than nothing: at a quay the land may begin right behind it.
-      const bed = Math.max(0, land.tide(x, z) - land.ground(x, z) - KEEL);
+      const bed = w.open ? Infinity : Math.max(0, land.tide(x, z) - land.ground(x, z) - KEEL);
       const sunk = at(by);
       return { sunk, bed: Math.max(sunk, bed), broken: moved || old.broken };
     };
@@ -183,6 +224,11 @@ export class Founder {
     const [aft, fore] = w.ends;
     const aground = (e: End): boolean => e.sunk >= e.bed - 1e-3;
     w.age += dt;
+    if (w.open) {
+      this.dive(w, dt);
+      this.breathe(w, dt);
+      return true;
+    }
     if (aground(aft) && aground(fore)) {
       w.still += dt;
       if (!w.adrift || w.still < PAUSE) return false;
@@ -202,6 +248,24 @@ export class Founder {
     }
     this.breathe(w, dt);
     return true;
+  }
+
+  /** On open water: the heavy end goes down until the ship stands steeply, and from then on takes the other one along. */
+  private dive(w: Wreck, dt: number): void {
+    const [aft, fore] = w.ends;
+    const long = w.to - w.from;
+    const time = DOWN + LONGER * long;
+    // When both ends are broken, or none is, one of them is heavier all the same.
+    const nose = aft.broken === fore.broken ? w.side > 0 : fore.broken;
+    const [heavy, light] = nose ? [fore, aft] : [aft, fore];
+    const steep = Math.min(STEEP * long, STANDS * w.tall);
+    const stands = clamp((heavy.sunk - light.sunk) / steep, 0, 1);
+    const filled = clamp(w.age / FILLS, 0.1, 1);
+    const hurry = 1 + (HURRIES - 1) * clamp(light.sunk - HIDDEN * w.tall, 0, 1);
+    const slow = ((w.tall * HIDDEN) / (time * (1 - DIVES))) * clamp(stands * 1.1, 0.12, 1) * hurry;
+    const fast = w.tall / (time * DIVES);
+    light.sunk += slow * filled * dt;
+    heavy.sunk += (slow + (fast - slow) * clamp((1 - stands) * 5, 0, 1)) * filled * dt;
   }
 
   /** The water foams where it is broken, and air comes up along its sides. */
@@ -231,7 +295,7 @@ export class Founder {
     const [aft, fore] = w.ends;
     const long = w.to - w.from;
     const slope = Math.asin(clamp((fore.sunk - aft.sunk) / long, -0.5, 0.5));
-    const deep = (aft.bed + fore.bed) / 2;
+    const deep = w.open ? w.tall : (aft.bed + fore.bed) / 2;
     const roll = deep > 0 ? w.side * LIST * clamp((aft.sunk + fore.sunk) / 2 / deep, 0, 1) : 0;
     const middle = (w.from + w.to) / 2;
     // Around the way it looks, then the nose down, then over to its side.
@@ -256,6 +320,7 @@ export class Founder {
 
   /** Has it gone so deep that nothing of it is left to be seen? */
   private gone(w: Wreck): boolean {
+    if (w.open) return Math.min(w.ends[0].sunk, w.ends[1].sunk) > w.tall * NOTHING;
     return w.parts.every((o) => o.y + o.arch.h * o.sy < -CLEAR - 1);
   }
 }

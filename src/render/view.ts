@@ -1850,6 +1850,8 @@ export class View {
       this.markScore.length = 0;
       const reach = h.r * 2.6 + 6;
       const consider = (o: Obj): void => {
+        // What is left of a ship, once the water is over its decks.
+        if (o.whole && o.y + o.arch.h * o.sy * 0.7 < 0) return;
         const ratio = o.need / (h.r * game.bite);
         if (ratio < 0.5 || ratio > 1.7) return;
         const [x, z] = above(o, h.x, h.z);
