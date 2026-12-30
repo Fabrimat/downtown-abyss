@@ -23,7 +23,8 @@ const lost = (page: Page, inside: string): Promise<string[]> =>
   page.locator(inside).evaluate((all) =>
     [...all.querySelectorAll<HTMLElement>('*')].flatMap((e) => {
       const b = e.getBoundingClientRect();
-      if (b.width < 2 || e.closest('.sr-only, svg') || !e.checkVisibility()) return [];
+      // A thing seen from the side is in the middle of a square picture. Only the empty part of that may reach over the edge.
+      if (b.width < 2 || e.closest('.sr-only, svg, .aside-view') || !e.checkVisibility()) return [];
       if (b.right > innerWidth + 1 || b.left < -1) return [`${e.className} goes from ${Math.round(b.left)} to ${Math.round(b.right)}`];
       return e.children.length === 0 && e.scrollWidth > e.clientWidth + 1 && getComputedStyle(e).overflowX !== 'visible' ? [`${e.className} cuts off ${e.textContent}`] : [];
     }),
