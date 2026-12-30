@@ -31,6 +31,12 @@ function lantern(g: Geo, x: number, y: number, z: number): void {
   g.box(x, y + 0.24, z, 0.14, 0.14, 0.7, DARK).box(x, y, z + 0.28, 0.4, 0.28, 0.36, LIGHT, 0, LAMP);
 }
 
+/** Foot, leaning wall, round line and the earth behind it, ten metres long. */
+function rampartBody(g: Geo, h: number): void {
+  g.box(0, 0, 0, 10, 0.9, 6.3, WORN).box(0, 0.9, 0, 10, h - 0.9, 6.1, WALL, 0, 0, 1, 0.9).roll(0, h - 0.06, 2.72, 0.2, 10, 7, STONE, 0, true).box(0, h, -0.45, 10, 0.12, 4.3, GRASS);
+  for (const [x, y, w] of [[-3.6, 1.9, 1.6], [0.6, 1.5, 1.2], [2, 4, 1.5]] as const) g.box(x, y, 0.05, w, 0.4, 6.02, 0xc2a77e);
+}
+
 export const FALCATA = {
   // Raise the sides around a dark floor so the basin needs no hole in the terrain. A trawler stands in it to be painted.
   drydock(g: Geo) {
@@ -162,6 +168,30 @@ export const FALCATA = {
     for (const s of [-1, 1]) g.limb(s * 1.15, 2.5, 3.75, s * 1.15, 3.1, 4.35, 0.07, DARK, 0.07);
     // Boxes of the air conditioning, never in one line.
     g.box(-4, 3.6, 3.86, 0.8, 0.5, 0.4, STEEL).box(6.2, 0.7, 3.86, 0.8, 0.5, 0.4, STEEL).box(8.4, 3.65, -3.86, 0.8, 0.5, 0.4, STEEL);
+  },
+  // Ten metres of the rampart of the fortress, its outer side towards +z. The wall leans back, a round line runs along it,
+  // and behind the parapet grass grows on the earth. No gap to the next piece.
+  rampart(g: Geo) {
+    rampartBody(g, 5.2);
+    g.box(-3.3, 5.2, 2.25, 3.4, 1.5, 1.1, 0xd6be98).box(3.3, 5.2, 2.25, 3.4, 1.5, 1.1, WALL).box(0, 5.2, 2.2, 3.2, 0.5, 1, WORN);
+    g.box(-3.9, 6.7, 2.25, 1.5, 0.3, 1, WORN, 0, 0, 0.8).box(3, 6.7, 2.25, 2.1, 0.22, 1, GRASS, 0, 0, 0.8);
+    // Stones of another colour where it was mended, and what grows out of a crack.
+    g.box(-2.2, 2.4, 2.98, 1.4, 0.8, 0.3, WORN).box(3.4, 3.3, 2.9, 0.9, 0.6, 0.3, STONE).ball(1, 3.9, 2.98, 0.5, 0.4, 0.3, LEAVES).ball(-1.2, 5.5, -0.6, 0.9, 0.6, 0.8, LEAVES).ball(-0.4, 5.4, -1.1, 0.6, 0.45, 0.6, GRASS);
+  },
+  // The same ten metres after they gave way: a gap in the middle, and its stones in front of it.
+  rampartgap(g: Geo) {
+    for (const [x, w, h] of [[-4.1, 1.8, 5.2], [-2.5, 1.4, 3.6], [-0.9, 1.8, 1.7], [1, 2, 1], [2.7, 1.4, 2.6], [4.2, 1.6, 5.2]] as const) {
+      g.box(x, 0, 0, w, h, 6.1, w > 1.7 ? WALL : 0xd6be98, 0, 0, 1, 0.9).box(x + 0.1, h, -0.3, w * 0.7, 0.26, 3.6, h > 3 ? GRASS : WORN, 0, 0, 0.8);
+    }
+    for (const [x, y, z, r] of [[-0.4, 0.3, 3.1, 0.6], [1.2, 0.35, 3.3, 0.5], [2.3, 0.3, 2.95, 0.4], [0.4, 1.8, 1.3, 0.55], [-1.5, 0.25, 3.45, 0.36]] as const) g.ball(x, y, z, r * 1.2, r * 0.8, r, r > 0.45 ? WALL : WORN);
+    g.ball(1.2, 1.5, -1, 1.1, 0.9, 0.9, LEAVES).ball(2, 1.5, -0.4, 0.6, 0.6, 0.6, GRASS);
+  },
+  // Where two ramparts meet: a round corner, and the small box of the sentry with its dome.
+  rampartcorner(g: Geo) {
+    g.cyl(0, 0, 0, 4.1, 4.02, 0.9, 12, WORN).cyl(0, 0.9, 0, 3.95, 3.5, 4.3, 12, WALL, 0, 0, false).cyl(0, 5, 0, 3.68, 3.68, 0.34, 12, STONE).cyl(0, 5.34, 0, 3.3, 3.2, 0.5, 12, GRASS);
+    g.cyl(0, 4.7, 2.5, 0.7, 1.25, 0.9, 8, STONE).cyl(0, 5.6, 2.5, 1.1, 1.1, 2, 8, 0xd6be98).cyl(0, 7.6, 2.5, 1.3, 1.3, 0.2, 8, STONE).cyl(0, 7.8, 2.5, 1.15, 0.25, 0.8, 8, WORN).ball(0, 8.7, 2.5, 0.22, 0.24, 0.22, STONE);
+    g.box(0, 6.3, 3.5, 0.34, 0.8, 0.22, DARK).box(1, 6.3, 2.5, 0.22, 0.8, 0.34, DARK).box(-1, 6.3, 2.5, 0.22, 0.8, 0.34, DARK).box(0, 5.8, 1.5, 0.8, 1.5, 0.2, DARK);
+    g.ball(-1.4, 5.9, -0.8, 0.9, 0.6, 0.8, LEAVES).ball(1.5, 5.85, -1.4, 0.6, 0.4, 0.6, 0x7a9a52);
   },
   // A corner of the old fortress: what stands is high on one side and low on the other, with grass on top and stones that fell.
   bastion(g: Geo) {

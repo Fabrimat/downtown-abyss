@@ -668,6 +668,9 @@ const rows = {
   basegate: ['buildings', 8, 3.02, 0.8, S],
   basewing: ['buildings', 22, 5.9, 9, S],
   bastion: ['buildings', 14, 7.12, 5, S],
+  rampart: ['buildings', 10, 7.0, 6.4, { need: 5.6, solid: true }],
+  rampartgap: ['buildings', 10, 5.5, 7.8, { need: 5.6, solid: true }],
+  rampartcorner: ['buildings', 8.2, 9.0, 8.2, { need: 5, solid: true, worth: 1.3 }],
 } satisfies Record<string, Row>;
 
 export type ArchKey = keyof typeof rows;
