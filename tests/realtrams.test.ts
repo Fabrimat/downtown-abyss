@@ -218,6 +218,31 @@ describe('the tram of Messina', () => {
     expect(called).toBe(true);
   });
 
+  test('does not go before those who stand in its way, also when they queue there', { timeout: 60_000 }, () => {
+    const game = new Game({ seed: 7, plan: new RealPlan(messina, 7, false, all), near: [250, -600], mode: 'sated' });
+    for (let k = 0; k < 60 * 30 && !game.trams.list.some((t) => t.active); k++) {
+      game.hunger = 90;
+      game.update(1 / 30, 0, 0);
+    }
+    const t = game.trams.list.find((q) => q.active)!;
+    for (const o of game.trams.list) if (o !== t) o.active = false;
+    const { box } = t.coaches[0]!;
+    // Somebody on a bicycle, so many metres before its front and beside its middle.
+    const faced = (on: number, by: number): boolean =>
+      game.trams.faces({ ...box, x: box.x + box.fx * (box.hd + on) + box.fz * by, z: box.z + box.fz * (box.hd + on) - box.fx * by, hw: 0.3, hd: 0.9 });
+    [t.v, t.blocked] = [0, 1];
+    // The second one is the first of the queue: if it waited for the tram, nobody would ever move.
+    for (const on of [2.7, 5, 10]) expect(faced(on, 0)).toBe(true);
+    expect(faced(20, 0)).toBe(false);
+    expect(faced(5, 4)).toBe(false);
+    expect(faced(-box.hd * 2 - 5, 0)).toBe(false);
+    // It drives, or nothing is in its way: then it goes first, as everywhere.
+    t.v = 3;
+    expect(faced(5, 0)).toBe(false);
+    [t.v, t.blocked] = [0, 0];
+    expect(faced(5, 0)).toBe(false);
+  });
+
   test('begins on its way to the player, not past them', { timeout: 60_000 }, () => {
     const game = new Game({ seed: 7, plan: new RealPlan(messina, 7, false, all), near: [250, -600], mode: 'sated' });
     const seen = new Set<number>();
