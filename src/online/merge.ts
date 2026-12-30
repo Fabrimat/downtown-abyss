@@ -153,6 +153,8 @@ export function together(mine: Progress, theirs: Progress, { was, ended = [] }: 
       .filter(([, n]) => n > 0),
   );
   save.world = cityOf(x, y);
+  // Its name begins with the year and the month, so the last one is the latest. Nobody is told twice.
+  save.feast = x.feast > y.feast ? x.feast : y.feast;
   // The names begin with the time, so the last ones are the latest.
   save.filed = [...new Set([...x.filed, ...y.filed])].sort().slice(-FILED);
   save.open = null;

@@ -120,6 +120,7 @@ export class Autoplayer {
     const { level, gaze, dish } = g.organs;
     const jaw = 1 + level.jaw * 0.1;
     const consider = (o: Obj): void => {
+      if (o.keepsake) return;
       const large = o.need > h.r * 0.98;
       if (large && (o === this.spurned || o.need > h.r * (level.rot && o.arch.cat === 'buildings' ? 1.38 : jaw * 0.98))) return;
       const d = Math.hypot(o.x - h.x, o.z - h.z);

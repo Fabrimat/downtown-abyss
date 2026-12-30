@@ -4,7 +4,7 @@ import { MUTATIONS } from '../sim/mutations';
 import { SEASONS } from '../sim/seasons';
 import { leave, type Handle } from '../tools';
 import { el } from '../ui/dom';
-import { EVENTS, HOURS, THREATS, type Actions, type Event, type Hour, type Threat } from './actions';
+import { DAYS, EVENTS, HOURS, THREATS, type Actions, type Event, type Hour, type Threat } from './actions';
 import { grouped, matches, titleOf, type Group } from './groups';
 import { $tune, limits, parseValues, type Dial, type Value, type Values } from './numbers';
 import css from './panel.css?inline';
@@ -515,6 +515,11 @@ export class Panel implements Kit {
     };
     tell();
 
+    const date = el('input');
+    date.type = 'text';
+    date.placeholder = '10-31';
+    date.value = act.date;
+    date.setAttribute('aria-label', 'Month and day');
     const where = el('input');
     where.type = 'text';
     where.setAttribute('aria-label', 'Coordinates');
@@ -576,6 +581,11 @@ export class Panel implements Kit {
       this.section('Department and accidents', list(THREATS, (t: Threat) => act.threat(t))),
       this.section('Time of day', list(Object.fromEntries(Object.keys(HOURS).map((k) => [k, k])) as Record<Hour, string>, (k) => act.hour(k))),
       this.section('Season', list(Object.fromEntries(SEASONS.map((s) => [s, s])) as Record<(typeof SEASONS)[number], string>, (s) => act.season(s))),
+      this.section(
+        'Date, begins the same city again',
+        list(DAYS, (k) => act.day(k)),
+        el('div', 'entry', date, this.button('Set date', () => this.doing(() => act.day(date.value.trim())))),
+      ),
       this.section(
         'Place',
         el(

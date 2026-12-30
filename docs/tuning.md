@@ -441,6 +441,23 @@ Pictures of people: `npx playwright test --project=shots people.spec.ts folk.spe
 
 They come at most once in a run, no permit asks for them, and the museum does not count them. `tests/ufo.test.ts` counts over many runs how often they come and goes through a whole visit. In the developer tools there is the event "Visitors from far away". `?debug&ufo` in the address sends them right after the start.
 
+## The events of the year
+
+Three events come by themselves, by the date of the device, in every city and for everybody. They are free, they are back every year, and nobody has to do anything for them. One slip tells about an event when a run begins in it for the first time in a year.
+
+| What | Where | Now |
+| --- | --- | --- |
+| When they are | `FEAST_DAYS` in `sim/calendar.ts` | visits from space 1 to 30 April, launches 1 to 31 July, the Long Night 24 October to 2 November |
+| What stands in parks and gardens | `FEAST_ONLY` in `sim/calendar.ts` | a wok aerial and a signpost to the stars, a cardboard rocket and a stargazing spot, a paper moon and a broom sharing stand |
+| In how many chunks there is something | `SHARE` in `sim/feasts.ts` | 85 % in a park, 30 to 45 % in other places with trees |
+| How often somebody drops in in April | `FIRST`, `AGAIN` in `sim/ufo.ts` | after 40 s, then 75 to 130 s after the last visit |
+| What crosses the sky in April and July | `EVERY`, `TAKES` in `render/flyby.ts` | a small craft every 46 s, a light rocket every 58 s. Near a launch site it starts there |
+| What the sky of the Long Night shows | `LONG` in `sim/game.ts` | dusk at the start, dark for two thirds of the day, a violet sky and small lights |
+
+An event is something to see, and nothing else may notice it. What it brings has `keepsake`: it is worth no points, feeds nobody, is not in the chain, raises no attention, and whoever came with it reports nothing. Only the museum writes it down, where it is not counted for completeness. It comes after everything else in a chunk, so the numbers of all other things stay the same, and `WORLD` as well. The guests of April wait for every other large event and leave when one begins, and the usual visit has the same dice as in any other month. Hunger, attention, traffic and permits go by the usual clock in the Long Night: only light and sound follow `skyPhase` and `skyNight`.
+
+`tests/feasts.test.ts` compares runs with and without an event. In the developer tools, "Date" begins the same city again on another day, and `?debug&date=10-31` does so from the address. `npx playwright test --project=shots feasts.spec.ts` takes pictures.
+
 ## Mutations (`src/sim/mutations.ts`)
 
 The table in that file is the source of every number below. Each level of a mutation has one number, its dose, and the card shows exactly that number. What it does is in `organs.ts`, how it looks on the rim in `render/charms.ts`, its icon in `ui/mutations.ts` and its sound in `audio/changes.ts`. The compiler complains if one of them is missing.

@@ -414,7 +414,7 @@ export class Ears {
     return {
       size,
       danger: siege ? 1 : Math.max(clamp(game.attention / 5, 0, 1), game.hunger < 18 ? 0.65 : 0),
-      night: clamp(game.night, 0, 1),
+      night: clamp(game.skyNight, 0, 1),
       people: clamp(people / 28, 0, 1),
       green: this.green,
       water: this.water,
@@ -434,7 +434,7 @@ export class Ears {
       // Most of them sing in spring, and hardly any in winter.
       this.bird = (2.5 + this.random() * 6) * (1 - 0.4 * fresh);
       const r = this.random();
-      if (game.night > 0.5) {
+      if (game.skyNight > 0.5) {
         if (r < this.green * 0.45) this.to.play('owl', somewhere());
       } else if (r < this.water * 0.7) this.to.play('gull', somewhere());
       else if (r < this.water * 0.7 + this.green) {
