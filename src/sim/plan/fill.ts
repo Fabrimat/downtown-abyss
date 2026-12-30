@@ -1088,16 +1088,16 @@ export function fillLine(l: Line, seed: number, areaOf: (b: Block | null) => Are
   };
   /** The ground under everything placed so far, and a little around it. */
   const taken: Box[] = [];
-  const drop = (key: ArchKey, s: number, o: number, fx: number, fz: number, tint = 0xffffff, scale = 1): number => {
+  const drop = (key: ArchKey, s: number, o: number, fx: number, fz: number, tint = 0xffffff, scale = 1, long = scale): number => {
     const [x, z] = spot(s, o);
     if (l.kind !== 'shore' && planned(x, z)) return -1;
     const arch = ARCH[key];
     const f = hypot(fx, fz) || 1;
     const [ux, uz] = [fz / f, -fx / f];
-    const [hw, hd] = [arch.w * 0.5 * scale, arch.d * 0.5 * scale];
+    const [hw, hd] = [arch.w * 0.5 * long, arch.d * 0.5 * scale];
     for (const t of taken) if (touch(t, x, z, ux, uz, hw, hd)) return -1;
     taken.push({ x, z, ux, uz, hw: hw + 0.1, hd: hd + 0.1 });
-    items.push({ arch, x, z, yaw: atan2(fx, fz), sx: scale, sy: scale, sz: scale, tint });
+    items.push({ arch, x, z, yaw: atan2(fx, fz), sx: long, sy: scale, sz: scale, tint });
     return items.length - 1;
   };
   /** The brown sign, wherever there is room for it: on the right of those it is for, and pointing the way they go. */
@@ -1151,10 +1151,26 @@ export function fillLine(l: Line, seed: number, areaOf: (b: Block | null) => Are
     // Hedges and trees between the fields.
     const first = turning(l.a) ? TURN + 2.5 : 5;
     const last = l.length - (turning(l.b) ? TURN + 2.5 : 5);
+    // Other lines cross these, or leave from their ends at a narrow angle: the whole ground of a thing has to be clear.
+    const clear = (s: number, hw: number, hd: number): boolean => {
+      const [x, z, dx, dz] = spot(s, 0);
+      for (let u = -1; u <= 1; u += 0.25) for (const v of [-hd, 0, hd]) if (planned(x + dx * u * hw - dz * v, z + dz * u * hw + dx * v)) return false;
+      return true;
+    };
+    const { w, d } = ARCH.hedge;
     for (let s = first; s < last; s += 4.3) {
       const [, , dx, dz] = spot(s, 0);
-      if (rng.chance(0.62)) drop('hedge', s, 0, -dz, dx, rng.pick(LEAVES));
-      else if (rng.chance(0.25)) drop('tree', s, 0, 0, 1, rng.pick(LEAVES), rng.range(0.9, 1.3));
+      if (rng.chance(0.62)) {
+        const tint = rng.pick(LEAVES);
+        if (clear(s, w / 2, d / 2)) drop('hedge', s, 0, -dz, dx, tint);
+        // Half a piece on either side of what is in the way: the row stops close to it and goes on behind.
+        else for (const by of [-w / 4, w / 4]) if (clear(s + by, w / 4, d / 2)) drop('hedge', s + by, 0, -dz, dx, tint, 1, 0.5);
+      } else if (rng.chance(0.25)) {
+        const tint = rng.pick(LEAVES);
+        const size = rng.range(0.9, 1.3);
+        const r = (ARCH.tree.w * size) / 2;
+        if (clear(s, r, r)) drop('tree', s, 0, 0, 1, tint, size);
+      }
     }
     return out;
   }
