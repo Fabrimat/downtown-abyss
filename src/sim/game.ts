@@ -1742,6 +1742,8 @@ export class Game {
     else if (e === 'panic') n = this.reward(1500 + 300 * this.level);
     if (e === 'won' || e === 'panic') this.attention = Math.min(5, this.attention + 0.6);
     this.hooks.match(e, x, z, n);
+  }
+
   /** One of the odd things that a town is proud of reports. */
   private marvelled(e: OddEvent, x: number, z: number, n: number): void {
     let points = n;
