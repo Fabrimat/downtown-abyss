@@ -4,6 +4,7 @@
  * face. Those of the map itself are always there. Those of its sheets are made when somebody comes close, and dropped
  * when nobody is around any more. The files come from `tools/cities/convert.ts`, see docs/cities.md.
  */
+import { atan2, cos, hypot, sin } from '../../core/exact';
 import { clamp } from '../../core/math';
 import { AFLOAT, ARCH, type ArchKey } from '../archetypes';
 import type { Area, Border, Face } from './face';
@@ -89,6 +90,8 @@ const PASSAGE = 12;
 /** The barriers stand so far outside of the line. */
 const BEHIND = 0.7;
 const RED = 0xd9483b;
+/** Metres in one step out of a place that has become too narrow. */
+const DRIFT = 0.06;
 
 /** What the width of a street says about it. Both of the ones for cycles have a lane for them on each side. */
 const PROFILES = ['avenue', 'cycle', 'road'] as const;
@@ -186,9 +189,12 @@ export class RealPlan extends Plan {
     super(seed, christmas, new Alone(seed, map.bounds, map.calm ?? false, ways));
     this.canals = map.calm ?? false;
     this.count = map.sheets?.count ?? [map.nodes.length / 2, map.lines.length, map.blocks.length];
-    this.home = { i: 0, j: 0, net: new Net(FIRST), area: this.area, room: null, bounds: map.bounds, failed: [] };
+    this.home = { i: 0, j: 0, net: new Net(FIRST), area: new Map(), room: null, bounds: map.bounds, failed: [] };
     this.fixed = tilesOf(map).map((tile) => ({ tile, face: this.make(tile) }));
-    for (const { face } of this.fixed) this.home.net.blocks.push(...face!.net.blocks);
+    for (const { face } of this.fixed) {
+      this.home.net.blocks.push(...face!.net.blocks);
+      for (const [id, area] of face!.area) this.home.area.set(id, area);
+    }
     this.home.net.blocks.sort((a, b) => a.id - b.id);
     this.home.net.lines.push(...[...this.streets.values()].sort((a, b) => a.id - b.id));
     this.home.net.nodes.push(...[...this.nodes.values()].sort((a, b) => a.id - b.id));
@@ -199,7 +205,8 @@ export class RealPlan extends Plan {
   /** Makes a tile. */
   private make({ i, j, sheet, bounds, blocks }: Tile): Face {
     const net = new Net(FIRST);
-    const face: Face = { i, j, net, area: this.area, room: null, bounds, failed: [] };
+    // Only of its own blocks: whoever looks at a face must not see whether its neighbours are there.
+    const face: Face = { i, j, net, area: new Map(), room: null, bounds, failed: [] };
     const { numbers } = sheet;
     const node = (k: number): Node => {
       const n = numbers?.nodes[k] ?? k;
@@ -233,6 +240,7 @@ export class RealPlan extends Plan {
       const b = net.block(q.ring.map((n) => ({ line: street(Math.abs(n) - 1), ahead: n > 0 })));
       b.id = FIRST + this.count[0] + this.count[1] + (numbers?.blocks[k] ?? k);
       this.area.set(b.id, q.area);
+      face.area.set(b.id, q.area);
       b.given = { houses: q.houses ?? [], trees: q.trees ?? [], marks: marks.filter((m) => inside(b.pts, m[1], m[2])), berths: berths.filter((m) => inside(b.pts, m.x - m.dx * QUAY, m.z - m.dz * QUAY)) };
     }
     // Also those that a neighbour has made.
@@ -311,6 +319,10 @@ export class RealPlan extends Plan {
     return out.every((f) => f !== null) ? out : null;
   }
 
+  override get refused(): boolean {
+    return this.parts.refused;
+  }
+
   override get parcels(): number {
     return this.parts.held.size;
   }
@@ -378,11 +390,11 @@ export class Fence {
     const n = pts.length / 2;
     const corner = (k: number): [number, number] => [pts[(k % n) * 2]!, pts[(k % n) * 2 + 1]!];
     const post = (part: Pts, key: ArchKey, gap: number, by: number, tint: number): void => {
-      const length = part.reduce((s, _, k) => (k >= 2 && k % 2 === 0 ? s + Math.hypot(part[k]! - part[k - 2]!, part[k + 1]! - part[k - 1]!) : s), 0);
+      const length = part.reduce((s, _, k) => (k >= 2 && k % 2 === 0 ? s + hypot(part[k]! - part[k - 2]!, part[k + 1]! - part[k - 1]!) : s), 0);
       for (let s = gap / 2; s < length; s += gap) {
         const [x, z, dx, dz] = along(part, s);
         if (key === 'buoy' && ways.some((w) => away(w.pts, x, z) < PASSAGE)) continue;
-        posts.push({ arch: ARCH[key], x: x + dz * by, z: z - dx * by, yaw: Math.atan2(-dz, dx), sx: 1, sy: 1, sz: 1, tint });
+        posts.push({ arch: ARCH[key], x: x + dz * by, z: z - dx * by, yaw: atan2(-dz, dx), sx: 1, sy: 1, sz: 1, tint });
       }
     };
     const part = (from: number, to: number): Pts => Array.from({ length: to - from + 1 }, (_, k) => corner(from + k)).flat();
@@ -404,7 +416,7 @@ export class Fence {
   /** Is there open water here, without a ship that has its berth there? */
   clear(x: number, z: number): boolean {
     return this.ships.every(([what, sx, sz, turn]) => {
-      const [c, s] = [Math.cos((turn * Math.PI) / 180), Math.sin((turn * Math.PI) / 180)];
+      const [c, s] = [cos((turn * Math.PI) / 180), sin((turn * Math.PI) / 180)];
       const [dx, dz] = [x - sx, z - sz];
       return Math.abs(dx * c - dz * s) > ARCH[what].w / 2 + 4 || Math.abs(dx * s + dz * c) > ARCH[what].d / 2 + 4;
     });
@@ -426,7 +438,7 @@ export class Fence {
         const dx = pts[(k + 2) % n]! - ax;
         const dz = pts[(k + 3) % n]! - az;
         const t = clamp(((h.x - ax) * dx + (h.z - az) * dz) / (dx * dx + dz * dz || 1), 0, 1);
-        const d = Math.hypot(ax + dx * t - h.x, az + dz * t - h.z);
+        const d = hypot(ax + dx * t - h.x, az + dz * t - h.z);
         if (d >= best) continue;
         best = d;
         qx = ax + dx * t;
@@ -452,8 +464,17 @@ export class Fence {
       }
     }
     // Between two pieces that come together there is no room for it any more: back to where there was, but never deeper in.
-    if (Math.hypot(h.x - this.lastX, h.z - this.lastZ) < 12 && this.room(h.x, h.z) < this.room(this.lastX, this.lastZ)) {
-      [h.x, h.z] = [this.lastX, this.lastZ];
+    if (hypot(h.x - this.lastX, h.z - this.lastZ) < 12 && this.room(h.x, h.z) < this.room(this.lastX, this.lastZ)) {
+      // A hole that has grown in a narrow place drifts to where there is more room.
+      let [x, z, room] = [this.lastX, this.lastZ, this.room(this.lastX, this.lastZ)];
+      if (room < h.r) {
+        for (let k = 0; k < 16; k++) {
+          const [u, v] = [this.lastX + sin(k * 0.3927) * DRIFT, this.lastZ + cos(k * 0.3927) * DRIFT];
+          const by = this.room(u, v);
+          if (by > room) [x, z, room] = [u, v, by];
+        }
+      }
+      [h.x, h.z] = [this.lastX, this.lastZ] = [x, z];
       h.vx = h.vz = 0;
     } else [this.lastX, this.lastZ] = [h.x, h.z];
     return true;

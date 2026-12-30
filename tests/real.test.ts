@@ -41,6 +41,7 @@ describe('the map of Messina', () => {
 
   it('names its sources', () => {
     for (const word of ['OpenStreetMap contributors', 'ODbL', 'Regione Siciliana', 'CC BY 4.0']) expect(map.notice).toContain(word);
+    for (const s of sheets) expect(s.notice).toBe(map.notice);
   });
 
   it('leaves no gap between its blocks', () => {
@@ -255,6 +256,17 @@ describe('the sheets of a large city', () => {
     expect(tell(other)).toBe(before);
   });
 
+  it('do not depend on which of their neighbours are there', () => {
+    // Around bus stops at the edges of tiles, where it once did.
+    const all = city();
+    all.around(-3000, -3000, 3000, 3000);
+    const { cutter } = new Game({ seed: SEED, plan: all }).world;
+    const show = (c: Cutter, i: number, j: number): string => JSON.stringify(c.cut(i, j).items.map((q) => [q.arch.key, q.x, q.z, q.yaw, q.tint]));
+    for (const [i, j] of [[0, -13], [-5, -15], [4, 14], [7, -23], [6, 14], [-2, -15]] as const) {
+      expect(show(new Game({ seed: SEED, plan: city() }).world.cutter, i, j), `chunk ${i}, ${j}`).toBe(show(cutter, i, j));
+    }
+  });
+
   it('may go and come back while one plays', () => {
     const plan = city();
     const game = new Game({ seed: SEED, plan, mass: 60, x: 0, z: 0 });
@@ -309,6 +321,19 @@ describe('the sheets of a large city', () => {
     const { parcels } = survey;
     some.take(last, sheets[last]!);
     expect(survey.parcels).toBe(parcels + 1);
+  });
+
+  it('do not keep the map of the city busy while one is on its way', () => {
+    const last = map.sheets!.list.findIndex(({ at }) => at[0] === 0 && at[1] === 0);
+    const survey = new Survey(SEED, false, city(SEED, parts(sheets.flatMap((_, k) => (k === last ? [] : [k])))));
+    for (let k = 0; k < 400; k++) survey.prepare(240, -300, 700, 20, () => performance.now());
+    expect(survey.here(240, -300, 700)).toBe(false);
+    let asked = 0;
+    // A clock that stands still: only the work that is left can end it.
+    survey.prepare(240, -300, 700, 20, () => {
+      if (asked++ > 500) throw new Error('it goes on and on');
+      return 0;
+    });
   });
 
   it('do not fail together when only one fails', async () => {

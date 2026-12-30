@@ -3,6 +3,7 @@
  * stand together and talk, play or work. Pure like the rest of the plan. It draws its luck from the
  * places of things and not from the lot, so that nothing else in the city changes.
  */
+import { cos, hypot, sin } from '../../core/exact';
 import { hash01 } from '../../core/rng';
 import { ARCH, type ArchKey } from '../archetypes';
 import { Act, type Role } from '../folk';
@@ -35,8 +36,8 @@ const luck = (seed: number, it: Item, salt: number): number => hash01(seed, Math
 
 /** Moves somebody to a place next to a thing: metres to its left and in front of it. */
 function move(p: Item, to: Item, left: number, front: number, turn: number): void {
-  const s = Math.sin(to.yaw);
-  const c = Math.cos(to.yaw);
+  const s = sin(to.yaw);
+  const c = cos(to.yaw);
   p.x = to.x + (left * c + front * s) * to.sx;
   p.z = to.z + (-left * s + front * c) * to.sz;
   p.yaw = to.yaw + turn;
@@ -44,8 +45,8 @@ function move(p: Item, to: Item, left: number, front: number, turn: number): voi
 
 /** Has somebody sat down on this seat before? Restaurants bring their own guests. */
 function occupied(items: readonly Item[], to: Item, [left, front]: readonly [number, number, number]): boolean {
-  const s = Math.sin(to.yaw);
-  const c = Math.cos(to.yaw);
+  const s = sin(to.yaw);
+  const c = cos(to.yaw);
   const x = to.x + left * c + front * s;
   const z = to.z - left * s + front * c;
   return items.some((q) => Math.abs(q.x - x) < 0.5 && Math.abs(q.z - z) < 0.5 && q.arch.cat === 'people' && q.folk?.act === Act.Sit);
@@ -59,10 +60,10 @@ function blocks(it: Item, x: number, z: number): boolean {
   // Nearly all of them are far away, and that is told without a root.
   const far = (arch.w * it.sx + arch.d * it.sz) / 2 + 0.31;
   if (dx > far || dx < -far || dz > far || dz < -far) return false;
-  const r = Math.hypot(arch.w * it.sx, arch.d * it.sz) / 2 + 0.3;
+  const r = hypot(arch.w * it.sx, arch.d * it.sz) / 2 + 0.3;
   if (dx * dx + dz * dz > r * r) return false;
-  const s = Math.sin(it.yaw);
-  const c = Math.cos(it.yaw);
+  const s = sin(it.yaw);
+  const c = cos(it.yaw);
   return Math.abs(dx * c - dz * s) < (arch.w * it.sx) / 2 + 0.3 && Math.abs(dx * s + dz * c) < (arch.d * it.sz) / 2 + 0.3;
 }
 
@@ -85,8 +86,8 @@ export function settleIn(items: Item[], area: Area, seed: number, free: (x: numb
   }
   if (fire) {
     // Whoever is at the fire sits down on the logs, as long as there is room.
-    const near = idle.filter((p) => Math.hypot(p.x - fire.x, p.z - fire.z) < 2.4);
-    const logs = items.filter((it) => it.arch === ARCH.log && Math.hypot(it.x - fire.x, it.z - fire.z) < 3);
+    const near = idle.filter((p) => hypot(p.x - fire.x, p.z - fire.z) < 2.4);
+    const logs = items.filter((it) => it.arch === ARCH.log && hypot(it.x - fire.x, it.z - fire.z) < 3);
     for (const p of near) {
       idle.splice(idle.indexOf(p), 1);
       p.folk = { role: 'tourist', act: Act.Rest, held: luck(seed, p, 1) < 0.4 ? 'coffee' : 'none' };
@@ -153,13 +154,13 @@ export function settleIn(items: Item[], area: Area, seed: number, free: (x: numb
     const n = roll < 0.55 ? 1 : 2;
     const play = area === 'park' && luck(seed, p, 8) < 0.45;
     const group = [p];
-    const [cx, cz] = [p.x + Math.sin(p.yaw) * (n === 1 ? 0.55 : 0.75), p.z + Math.cos(p.yaw) * (n === 1 ? 0.55 : 0.75)];
+    const [cx, cz] = [p.x + sin(p.yaw) * (n === 1 ? 0.55 : 0.75), p.z + cos(p.yaw) * (n === 1 ? 0.55 : 0.75)];
     for (let k = 1; k <= n && idle.length > 0; k++) {
       const q = idle[idle.length - 1]!;
       const a = p.yaw + Math.PI + (k * Math.PI * 2) / (n + 1);
       const r = n === 1 ? 0.55 : 0.75;
-      const x = cx + Math.sin(a) * r;
-      const z = cz + Math.cos(a) * r;
+      const x = cx + sin(a) * r;
+      const z = cz + cos(a) * r;
       if (!free(x, z) || !clear(x, z, [p, q])) break;
       idle.pop();
       q.x = x;

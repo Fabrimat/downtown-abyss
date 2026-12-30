@@ -159,7 +159,8 @@ test('whoever finds every other road blocked turns back after a while', { timeou
       game.world.destroy(o.obj);
       game.traffic.release(o);
     }
-    game.traffic.target = 0;
+    // Nor does anybody else come: whoever gets stuck in the junction in front of a bus would keep it from turning. The game sets this number in every step.
+    Object.defineProperty(game.traffic, 'target', { get: () => 0, set: () => undefined });
     // A bus lies across every other road.
     const buses: { bus: Obj; x: number; z: number }[] = [];
     for (const a of cutter.junction(c.ahead).arms) {
@@ -177,10 +178,44 @@ test('whoever finds every other road blocked turns back after a while', { timeou
       step(game);
       if (c.turn >= 0) expect(c.next, 'it went in without a way out').toBe(line);
       if (c.line === line && c.dir === -dir) back = t;
+      if (TELL > 1 && Math.floor(t / 4) > Math.floor((t - DT) / 4)) {
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        const q = game.cycles as any;
+        const n = c.ahead;
+        console.log('=turn', t.toFixed(0), JSON.stringify({ v: c.v, left: c.line.length - q.clear(c.line, c.dir, true) - c.s, turn: c.turn, slot: c.slot, pass: c.pass, ready: c.ready, barred: c.barred, waited: c.waited, turns: c.turns, host: !!c.host, back: c.next === line, tram: q.derailed(c, n), stopped: q.stopped(c), blocked: q.blocked(c), inside: game.traffic.inside(n, c.path, 0.6, 1.2), stuck: c.stuck, signal: cutter.junction(n).signal, at: [c.box.x, c.box.z, n.x, n.z] }));
+      }
     }
     if (TELL) console.log('city', seed, 'back after', back, 'active', c.active, 'turns', c.turns);
     expect(back).toBeGreaterThan(20);
     return;
   }
   throw new Error('no cyclist in front of a junction');
+});
+
+test('a bicycle that lies on the road is never pulled into a car', () => {
+  const game = start(1);
+  const { traffic } = game;
+  const [c, other] = traffic.cars.filter((k) => k.active && k.turn < 0);
+  if (!c || !other) throw new Error('no cars');
+  const { yaw } = c;
+  const [x, z] = [-Math.cos(yaw), Math.sin(yaw)];
+  const by = c.wide / 2 + 0.7;
+  const bike = game.world.spawn(ARCH.cycle, c.obj.x + x * by, c.obj.z + z * by, yaw, 1, 1, 1, 0xffffff, State.Still);
+  game.world.strays.push(bike);
+  step(game);
+  const { box } = (traffic as unknown as { things: { obj: Obj; box: Box }[] }).things.find((k) => k.obj === bike)!;
+  const pulls: number[] = [];
+  traffic.shove = (o, vx, vz) => void (o === bike && pulls.push(vx * x + vz * z));
+  // One car close to the left of it, and all others far away.
+  const put = (o: Box, at: number): void => void Object.assign(o, { x: box.x + x * at, z: box.z + z * at, fx: box.fx, fz: box.fz });
+  for (const k of traffic.cars) if (k.active) put(k.box, 50);
+  put(c.box, -by);
+  expect(traffic.clearAway(box, yaw, -1)).toBe(true);
+  expect(pulls).toHaveLength(1);
+  expect(pulls[0], 'away from the car').toBeGreaterThan(1);
+  // Between two cars it stays where it is.
+  put(other.box, other.wide / 2 + 0.7);
+  expect(traffic.clearAway(box, yaw, -1)).toBe(false);
+  expect(traffic.clearAway(box, yaw, 1)).toBe(false);
+  expect(pulls).toHaveLength(1);
 });

@@ -58,7 +58,7 @@ export const THREATS = {
 } as const;
 export type Threat = keyof typeof THREATS;
 
-export const EVENTS = { rush: 'Rush hour', party: 'Street party', gravy: 'Gravy train', dam: 'Dam gives way', wheel: 'Big wheel comes loose', launch: 'Countdown', mall: 'Shopping centre gives way', meteor: 'Something falls from the sky', gold: 'The golden train', storm: 'Thunderstorm', office: 'The Department loses a building', ufo: 'Visitors from far away', match: 'Stands in panic' } as const;
+export const EVENTS = { rush: 'Rush hour', party: 'Street party', gravy: 'Gravy train', dam: 'Dam gives way', wheel: 'Big wheel comes loose', launch: 'Countdown', mall: 'Shopping centre gives way', meteor: 'Something falls from the sky', gold: 'The golden train', storm: 'Thunderstorm', office: 'The Department loses a building', ufo: 'Visitors from far away', match: 'Stands in panic', zoo: 'A gap in a fence of the zoo', wool: 'Ball of wool rolls away', domino: 'Dominoes fall' } as const;
 export type Event = keyof typeof EVENTS;
 
 export class Actions {
@@ -171,6 +171,9 @@ export class Actions {
     if (e === 'meteor' || e === 'gold' || e === 'storm') return g.occasions.start(e, g.hole);
     if (e === 'ufo') return g.ufo.begin(g.hole);
     if (e === 'match') return g.match.alarm();
+    if (e === 'zoo') return g.zoo.release(g.hole);
+    if (e === 'wool') return g.oddities.wool.push(g.hole);
+    if (e === 'domino') return g.oddities.dominoes.push();
     return e === 'party' ? inside(g).game.party() : inside(g).game.gravy();
   }
 

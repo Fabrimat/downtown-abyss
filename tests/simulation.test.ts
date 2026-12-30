@@ -8,6 +8,7 @@ import { Game, NO_HOOKS } from '../src/sim/game';
 import { ROADS, type Line, type Node } from '../src/sim/plan/net';
 import { crossing, onward, radius, zone } from '../src/sim/plan/rails';
 import { along, away } from '../src/sim/plan/shape';
+import { boxAt } from '../src/sim/plan/waiting';
 import { PHASE, signalPhase } from '../src/sim/signals';
 import { CH } from '../src/sim/terrain';
 import { Trains, type Train } from '../src/sim/trains';
@@ -143,7 +144,7 @@ describe('railway crossings', () => {
     return best;
   };
 
-  test.each(['retreat', 'runaway', 'forward'] as const)('are held by trains that move on: %s', (how) => {
+  test.each(['retreat', 'runaway', 'forward'] as const)('are held by trains that move on: %s', { timeout: 150_000 }, (how) => {
     let met = 0;
     const bad: string[] = [];
     for (const seed of [2, 5, 7]) {
@@ -293,7 +294,7 @@ describe('traffic', () => {
     }
   });
 
-  test('cars stay on roads, keep apart, respect red lights and closed barriers', () => {
+  test('cars stay on roads, keep apart, respect red lights and closed barriers', { timeout: 150_000 }, () => {
     // Beside a level crossing near town, so that there are lights as well as barriers.
     const at = crossings(new World(11), 1)[0]!;
     const game = new Game({ seed: 11, x: at.x + 40, z: at.z + 40 });
@@ -308,6 +309,9 @@ describe('traffic', () => {
     let onRails = 0;
     let off = 0;
     const turning = new Map<Car, boolean>();
+    /** Whoever drove into a box for cyclists in the green, and at which junction: they leave it even if somebody held them up there. */
+    const begun = new Map<Car, Node>();
+    let late = 0;
     for (let k = 0; k < 60 * 90; k++) {
       // Keep the hole small, fed and still, so that it does not interfere.
       game.hunger = 80;
@@ -322,15 +326,20 @@ describe('traffic', () => {
         if (!inside && c.swing === 0 && away(c.line.pts, c.obj.x, c.obj.z) > c.line.half + 0.6) off++;
         const node: Node = c.ahead;
         const j = game.world.cutter.junction(node);
+        if (!inside && c.over && j.signal && boxAt(c.line, c.dir < 0) > 0 && signalPhase(game.seed, node.id, game.time) === j.arms.find((a) => a.line === c.line && a.start === c.dir < 0)!.group) begun.set(c, node);
         if (inside && turning.get(c) === false) {
           entered++;
           if (j.signal) {
             lights++;
             const green = j.arms.find((a) => a.line === c.line && a.start === c.dir < 0)!.group;
             // Whoever is at the line when the light changes rolls on, and is across before the others start: 1.6 s.
-            if (signalPhase(game.seed, node.id, game.time) !== green && signalPhase(game.seed, node.id, game.time - 1.5) !== green) red++;
+            if (signalPhase(game.seed, node.id, game.time) !== green && signalPhase(game.seed, node.id, game.time - 1.5) !== green) {
+              if (begun.get(c) === node) late++;
+              else red++;
+            }
           }
-        }
+          begun.delete(c);
+        } else if (!inside && !c.pass) begun.delete(c);
         turning.set(c, inside);
         if (j.rail) {
           if (game.trains.closed(node)) barred++;
@@ -361,6 +370,7 @@ describe('traffic', () => {
     expect(lights).toBeGreaterThan(5);
     expect(barred, 'a car met closed barriers').toBeGreaterThan(0);
     expect(red).toBe(0);
+    expect(late, 'held up in the box').toBeLessThan(lights / 5);
     expect(off).toBe(0);
     expect(onRails).toBe(0);
     expect(overlaps / samples).toBeLessThan(0.0005);

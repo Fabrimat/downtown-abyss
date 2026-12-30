@@ -45,6 +45,8 @@ const DISMISS = 2.8;
 /** Circles that cover a ship, so many metres apart, for the boats that have to keep clear. */
 const APART = 12;
 const ROUND = 9;
+/** Metres in front of a berth that stay free for its ship: a boat that is caught in a slip cannot get out of its way. */
+const FREE = SHIP.d + AHEAD;
 
 export interface FerryEnv {
   x: number;
@@ -61,6 +63,8 @@ export interface Buoyed {
   r: number;
   /** Boats that were asked to leave may cross it on their way out. */
   soft: boolean;
+  /** Water in front of a berth, whether a ship is coming or not. Only those bound to a fairway cross it. */
+  kept: boolean;
 }
 
 export class Ship {
@@ -136,6 +140,7 @@ export class CarFerries {
       b.asked = b.leave;
       b.leave = NaN;
     }
+    for (const b of this.berths.values()) if (!b.sea && !this.shut(b.id) && Math.hypot(b.x - env.x, b.z - env.z) < env.range * DISMISS + FREE) this.keep(b, wide);
     for (const s of this.ships) {
       const held = s.obj !== null && (this.blocked(s, env, dt) || this.boarding.waits(s));
       if (s.waited > PATIENCE && this.timetable.turn(s.crossing)) {
@@ -326,19 +331,23 @@ export class CarFerries {
     }
   }
 
+  private circle(wide: Buoyed[], x: number, z: number, soft: boolean, kept: boolean): void {
+    const c = (this.circles[wide.length] ??= { x: 0, z: 0, r: ROUND, soft: false, kept: false });
+    wide.push(Object.assign(c, { x, z, soft, kept }));
+  }
+
+  /** Nobody else goes where the ship of this berth will lie. Whoever is there all the same may leave. */
+  private keep(b: Berth, wide: Buoyed[]): void {
+    for (let u = ROUND; u < FREE; u += APART) this.circle(wide, b.x + b.dx * u, b.z + b.dz * u, true, true);
+  }
+
   /** Tells the boats where it is and where it is going, and pushes aside what floats there. */
   private clear(s: Ship, wide: Buoyed[]): void {
     const o = s.obj!;
     const sin = Math.sin(s.yaw) * s.way;
     const cos = Math.cos(s.yaw) * s.way;
     const to = HALF + (s.v !== 0 || s.left < SOON ? AHEAD : 0);
-    for (let a = -HALF + ROUND / 2; a < to; a += APART) {
-      const c = (this.circles[wide.length] ??= { x: 0, z: 0, r: ROUND, soft: false });
-      c.soft = a > HALF + ROUND;
-      c.x = o.x + sin * a;
-      c.z = o.z + cos * a;
-      wide.push(c);
-    }
+    for (let a = -HALF + ROUND / 2; a < to; a += APART) this.circle(wide, o.x + sin * a, o.z + cos * a, a > HALF + ROUND, false);
     if (s.v === 0) return;
     // Whoever swims right in front of it is carried aside by the wave at its bow.
     for (const { active, mode, obj: q } of this.people.list) {

@@ -16,11 +16,14 @@ import { SEATS } from './plan/stadiumyard';
 import { localOf, siteOf } from './plan/site';
 import { GATES, GRASS, GROUNDS, MID, sportOf, type Ground, type Sport, type Spot, type Stadium } from './plan/stadium';
 import { Diamond } from './sports/baseball';
+import { Basketball } from './sports/basketball';
 import { FOOTBALL } from './sports/football';
 import { Goals } from './sports/goals';
+import { Gridiron } from './sports/gridiron';
 import { HOCKEY } from './sports/hockey';
 import type { Field, Play, Player } from './sports/play';
 import { Meeting } from './sports/athletics';
+import { Tennis } from './sports/tennis';
 import { CH } from './terrain';
 import { State, type Obj, type World } from './world';
 
@@ -62,6 +65,9 @@ const GAMES: Readonly<Record<Sport, (m: Field, q: Stadium) => Play>> = {
   athletics: (m, q) => new Meeting(m, q),
   baseball: (m, q) => new Diamond(m, q),
   hockey: (m, q) => new Goals(m, q, HOCKEY),
+  gridiron: (m, q) => new Gridiron(m, q),
+  basketball: (m, q) => new Basketball(m, q),
+  tennis: (m, q) => new Tennis(m, q),
 };
 
 type Target = { x: number; z: number; r: number };
@@ -156,7 +162,7 @@ export class Match implements Field {
     return this.q && this.phase !== 'none' ? siteOf(this.q, 0, MID) : null;
   }
 
-  update(dt: number, h: Target): void {
+  update(dt: number, h: Target, pull: number): void {
     this.busy = Math.max(0, this.busy - dt);
     const q = this.world.arena;
     if (!q) return;
@@ -176,7 +182,7 @@ export class Match implements Field {
     if (this.phase === 'play') {
       this.play(q, dt, h);
       this.round(dt);
-    } else if (this.phase === 'order' || this.phase === 'panic') this.leave(q, dt, h);
+    } else if (this.phase === 'order' || this.phase === 'panic') this.leave(q, dt, h, pull);
     if (this.phase !== 'play') this.swell = Math.max(0, this.swell - dt);
   }
 
@@ -381,7 +387,7 @@ export class Match implements Field {
   }
 
   /** The stands empty themselves. As many as the streets can take are seen on their way, the rest is only seen to be gone. */
-  private leave(q: Stadium, dt: number, h: Target): void {
+  private leave(q: Stadium, dt: number, h: Target, pull: number): void {
     const run = this.phase === 'panic';
     this.share = Math.max(0, this.share - dt / (run ? PANIC : ORDER));
     this.cheer = Math.max(this.cheer, run ? 0.75 * this.share : 0);
@@ -389,10 +395,10 @@ export class Match implements Field {
     if ((this.drip -= dt) <= 0 && this.share > 0) {
       this.drip = DRIP[run ? 1 : 0] / 2;
       const gate = this.gate++ % 2;
-      // They come out of the door at the end of a stand, if that is still there and out of reach of the hole.
+      // They come out of the door at the end of a stand, if that is still there and even a gulp does not reach it: without it everybody would see them appear.
       const door = this.ground.doors[gate]!;
       const stand = this.piece('stand', this.ground.stands[door.from]!);
-      if (stand && Math.hypot(stand.x - h.x, stand.z - h.z) > h.r + stand.reach) this.people.comeOut(...siteOf(q, ...door.at), this.route(q, gate, this.gate >> 1), run);
+      if (stand && Math.hypot(stand.x - h.x, stand.z - h.z) > pull + stand.reach) this.people.comeOut(...siteOf(q, ...door.at), this.route(q, gate, this.gate >> 1), run);
     }
     if (this.share <= 0) this.over();
   }

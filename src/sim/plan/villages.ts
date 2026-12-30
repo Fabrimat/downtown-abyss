@@ -3,6 +3,7 @@
  * that keeps Christmas, as long as it lasts. A whole village is of one kind, also where four faces
  * meet in it. Pure: always the same for the same plan.
  */
+import { cos, sin } from '../../core/exact';
 import { hash01 } from '../../core/rng';
 import { ARCH, type ArchKey } from '../archetypes';
 import { Act } from '../folk';
@@ -346,7 +347,7 @@ const GREENS = [0x9ccb6a, 0x7fb35a, 0xa98bb8] as const;
 /** Behind every house of the old village is a garden: vegetables, vines, or a lawn with a tree and the washing. */
 function plots(l: Lot): void {
   for (const it of l.out.filter((o) => HOMES.has(o.arch.key))) {
-    const [s, c] = [Math.sin(it.yaw), Math.cos(it.yaw)];
+    const [s, c] = [sin(it.yaw), cos(it.yaw)];
     const half = (it.arch.w * it.sx) / 2;
     for (const deep of [11, 8.6, 6.2]) {
       const off = (it.arch.d * it.sz) / 2 + 0.7 + deep / 2;
@@ -420,7 +421,7 @@ function green(l: Lot): void {
   p.put('trough', -wide / 2 + 3, 8, 0, 1);
   for (const a of [-6, 5]) p.put('bench', a, 4.6, 0, 1);
   for (const a of [-9, 9]) p.put('flowers', a, 2.4, 0, -1, rng.pick(PETALS));
-  for (let k = 0; k < 5; k++) p.someone(wide / 2 - 5 + 2.6 * Math.cos(k * 1.257), deep - 8 + 2.6 * Math.sin(k * 1.257), -Math.sin(k * 1.257), Math.cos(k * 1.257), rng.pick(CLOTHES), { act: Act.Dance, held: 'none', day: true });
+  for (let k = 0; k < 5; k++) p.someone(wide / 2 - 5 + 2.6 * cos(k * 1.257), deep - 8 + 2.6 * sin(k * 1.257), -sin(k * 1.257), cos(k * 1.257), rng.pick(CLOTHES), { act: Act.Dance, held: 'none', day: true });
   p.someone(wide / 2 - 6, 8.6, 1, 0, rng.pick(CLOTHES), { act: Act.Use, day: true });
   p.close();
 }

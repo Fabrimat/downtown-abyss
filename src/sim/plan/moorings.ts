@@ -4,6 +4,7 @@
  *
  * All of it happens in the frame of a berth, as in boarding.ts: `u` metres from its edge out to sea, and `w` to the side.
  */
+import { atan2, cos, hypot, sin } from '../../core/exact';
 import { hash, Rng } from '../../core/rng';
 import { ARCH, type ArchKey } from '../archetypes';
 import { parked } from '../fleet';
@@ -36,7 +37,7 @@ const OFFING = 1000000;
 
 export const landing = ({ id, x, z, turn }: Mooring): Berth => {
   const a = (turn * Math.PI) / 180;
-  return { id, x, z, dx: Math.sin(a), dz: Math.cos(a), landing: true };
+  return { id, x, z, dx: sin(a), dz: cos(a), landing: true };
 };
 
 /** The ways of the ferries. One that leads out to sea ends at a berth that is not there: the ship stays as long, and comes back. */
@@ -49,7 +50,7 @@ export function sailings({ berths = [], lanes = [] }: Pick<CityMap, 'berths' | '
     if (to === null) {
       const [x, z] = [pts[n - 2]!, pts[n - 1]!];
       const [dx, dz] = [pts[n - 4]! - x, pts[n - 3]! - z];
-      const d = Math.hypot(dx, dz);
+      const d = hypot(dx, dz);
       end = { id: OFFING + k, x, z, dx: dx / d, dz: dz / d, landing: false, sea: true };
     } else end = berth(to);
     const over = Array.from({ length: n / 2 }, (_, i): [number, number] => [pts[i * 2]!, pts[i * 2 + 1]!]);
@@ -70,12 +71,12 @@ export function moor(l: Lot, b: Berth): void {
     const [x, z] = at(u, w);
     const r = Math.min(wide, deep) / 2;
     if (![[r, 0], [-r, 0], [0, r], [0, -r]].every(([p, q]) => inside(l.block.pts, x + p!, z + q!))) return false;
-    l.put(key, x, z, Math.atan2(b.dx * fu - b.dz * fw, b.dz * fu + b.dx * fw), tint);
+    l.put(key, x, z, atan2(b.dx * fu - b.dz * fw, b.dz * fu + b.dx * fw), tint);
     return true;
   };
 
   const [sx, sz] = at(-ARCH.linkspan.d / 2 - 0.8, 0);
-  l.put('linkspan', sx, sz, Math.atan2(b.dx, b.dz), 0xffffff);
+  l.put('linkspan', sx, sz, atan2(b.dx, b.dz), 0xffffff);
   for (const w of LANES) {
     // `u` is the bumper of the next one, whatever its length. Some are later than others.
     for (let u = FIRST - rng.int(2) * 7; u > LAST; u -= 2) {

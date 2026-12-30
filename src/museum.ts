@@ -7,8 +7,24 @@ import type { Shelf } from './shelf';
 import { ARCHETYPES, type ArchKey } from './sim/archetypes';
 import { CHRISTMAS_ONLY } from './sim/calendar';
 
-export const ROOMS = ['people', 'animals', 'wild', 'farm', 'street', 'food', 'shops', 'vehicles', 'lorries', 'rail', 'port', 'beach', 'camp', 'homes', 'villages', 'city', 'public', 'fair', 'launch', 'office'] as const;
+export const ROOMS = ['people', 'animals', 'wild', 'farm', 'street', 'food', 'shops', 'vehicles', 'lorries', 'rail', 'port', 'beach', 'camp', 'homes', 'villages', 'city', 'public', 'fair', 'launch', 'odd', 'office'] as const;
 export type Room = (typeof ROOMS)[number];
+
+/** The kinds of people. */
+export const KIN = ['person', 'jogger', 'gazer', 'worker', 'reveller', 'farmer'] as const;
+export const kinOf = (key: ArchKey): (typeof KIN)[number] | undefined => KIN.find((k) => k === key);
+
+export type Hall = 'living' | 'town' | 'wheels' | 'water' | 'houses' | 'special';
+
+/** The way in: six large halls, each with a few rooms one below the other, and three things that stand at its door. */
+export const HALLS: Readonly<Record<Hall, { rooms: readonly Room[]; door: readonly ArchKey[] }>> = {
+  living: { rooms: ['people', 'animals', 'wild', 'farm'], door: ['worker', 'cow', 'tree'] },
+  town: { rooms: ['street', 'food', 'shops', 'odd'], door: ['signal', 'pizzeria', 'hydrant'] },
+  wheels: { rooms: ['vehicles', 'lorries'], door: ['taxi', 'bus', 'tractor'] },
+  water: { rooms: ['rail', 'port', 'beach'], door: ['sailboat', 'steamer', 'lighthouse'] },
+  houses: { rooms: ['homes', 'villages', 'city', 'camp'], door: ['tent', 'house', 'church'] },
+  special: { rooms: ['public', 'fair', 'launch', 'office'], door: ['rocket', 'ferriswheel', 'chopper'] },
+};
 
 /** Where to look for something that is still missing. The words are in the museum section of src/lang. */
 export const HINTS = [
@@ -18,7 +34,8 @@ export const HINTS = [
   'charging', 'snow', 'food', 'dish', 'errands', 'petrol', 'market', 'beach_road', 'country', 'tram',
   'walled', 'alpine', 'christmas', 'spill', 'power', 'landfill', 'site', 'hospital', 'precinct', 'firestation', 'prison', 'school', 'sports', 'cemetery', 'crypt', 'airfield',
   'branch', 'headquarters', 'sights', 'gold', 'meteor',
-  'dam', 'breach', 'fair', 'launch', 'flight', 'mall', 'stadium', 'sport', 'visit',
+  'dam', 'breach', 'fair', 'launch', 'flight', 'mall', 'stadium', 'sport', 'zoo', 'visit',
+  'odd_wool', 'odd_thread', 'odd_cuckoo', 'odd_domino', 'odd_board',
   'stamp_1', 'crawler', 'stamp_3', 'stamp_4', 'stamp_5', 'tender', 'emergency', 'worried',
 ] as const;
 export type Hint = (typeof HINTS)[number];
@@ -232,6 +249,8 @@ const PLACES = {
   wirehang: null,
   wireflat: null,
   tramsign: ['rail', 'tram'],
+  tramshelter: ['rail', 'tram'],
+  tramdeck: ['rail', 'tram'],
   tramlight: null,
   stairs: ['rail', 'station'],
   station: ['rail', 'station'],
@@ -523,6 +542,22 @@ const PLACES = {
   stadiummast: ['public', 'stadium', 'rare'],
   matchboard: ['public', 'stadium', 'rare'],
   stadiumgate: ['public', 'stadium', 'rare'],
+  // The zoo
+  elephant: ['animals', 'zoo', 'rare'],
+  giraffe: ['animals', 'zoo', 'rare'],
+  lion: ['animals', 'zoo', 'rare'],
+  zebra: ['animals', 'zoo', 'rare'],
+  kangaroo: ['animals', 'zoo', 'rare'],
+  penguin: ['animals', 'zoo', 'rare'],
+  flamingo: ['animals', 'zoo', 'rare'],
+  parrot: ['animals', 'zoo', 'rare'],
+  zoofence: ['public', 'zoo', 'rare'],
+  zoosign: ['public', 'zoo', 'rare'],
+  zoowall: ['public', 'zoo', 'rare'],
+  zoomural: ['public', 'zoo', 'rare'],
+  zooservice: ['public', 'zoo', 'rare'],
+  zoogate: ['public', 'zoo', 'rare'],
+  birdhouse: ['public', 'zoo', 'rare'],
   matchball: ['public', 'sport', 'rare'],
   javelin: ['public', 'sport', 'rare'],
   baseball: ['public', 'sport', 'rare'],
@@ -599,6 +634,21 @@ const PLACES = {
   openhall: null,
   fishgate: null,
   bridgelantern: null,
+  gridball: ['public', 'sport', 'rare'],
+  courtball: ['public', 'sport', 'rare'],
+  tennisball: ['public', 'sport', 'rare'],
+  goalfork: ['public', 'sport', 'rare'],
+  courthoop: ['public', 'sport', 'rare'],
+  tennisnet: ['public', 'sport', 'rare'],
+  umpirechair: ['public', 'sport', 'rare'],
+  // What a small town is proud of. The bird never leaves its clock.
+  woolball: ['odd', 'odd_wool', 'rare'],
+  woolroof: ['odd', 'odd_wool', 'rare'],
+  yarn: ['odd', 'odd_thread', 'rare'],
+  cuckoohouse: ['odd', 'odd_cuckoo', 'rare'],
+  cuckoobird: null,
+  domino: ['odd', 'odd_domino', 'rare'],
+  prideboard: ['odd', 'odd_board', 'rare'],
 } as const satisfies Record<ArchKey, Place | null>;
 
 /** What is only another state of something else, and counts as that. A tram wire hangs, or lies there, and so may a rocket. */
@@ -609,6 +659,7 @@ export const SAME: Partial<Record<ArchKey, PieceKey>> = {
   wheelwreck: 'ferriswheel',
   fallenrocket: 'rocket',
   stagedrop: 'rocketstage',
+  cuckoobird: 'cuckoohouse',
   meteor: 'meteorite',
 };
 

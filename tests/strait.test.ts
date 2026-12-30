@@ -119,6 +119,19 @@ describe('the quays', () => {
     expect(bad).toEqual([]);
   });
 
+  it('they are the same whether their neighbours are there or not', () => {
+    const whole = city();
+    whole.around(-3000, -3000, 3000, 3000);
+    const { cutter } = new Game({ seed: SEED, plan: whole }).world;
+    for (const { from: b } of routes) {
+      for (const u of [4, 30, 64]) {
+        const [i, j] = [Math.floor((b.x - b.dx * u) / CH), Math.floor((b.z - b.dz * u) / CH)];
+        const show = (c: typeof cutter): string => JSON.stringify([c.cut(i, j).items.map((q) => [q.arch.key, q.x, q.z, q.yaw, q.tint]), c.lines(b.x - b.dx * u, b.z - b.dz * u).flatMap((l) => c.drives(l)).map((d) => [d.line.id, d.side, d.s])]);
+        expect(show(new Game({ seed: SEED, plan: city() }).world.cutter), `berth ${b.id}, ${u} m inland`).toBe(show(cutter));
+      }
+    }
+  });
+
   it('the way in from the road lies right behind the long quay', () => {
     const b = routes[0]!.from;
     const block = plan.around(b.x, b.z, b.x, b.z).flatMap((f) => f.net.blocks).find((q) => inside(q.pts, b.x - b.dx * 20, b.z - b.dz * 20))!;
@@ -194,13 +207,38 @@ describe('a ferry', () => {
     expect(most).toBe(0);
     expect(timetable.closed(b.id), 'nobody has eaten its berth').toBe(false);
     for (const n of missing) some.take(n, sheets[n]!);
-    game.world.cutter.renew();
     game.prepare();
     // The next time.
     while (timetable.call(s.crossing, game.time + 40, 0)!.berth !== b.id) game.time++;
     lay = 0;
     visit(200);
     expect(most).toBeGreaterThan(3);
+  });
+
+  it.each(routes.map((r) => [r.from.id, r] as const))('lands at berth %i without waiting long, as no boat is caught between it and the quay', { timeout: 180_000 }, (_, { id, from: b, to, pts }) => {
+    const clock = new Ferries(SEED);
+    const lies = (t: number): boolean => clock.call({ id, from: b.id, to: to.id, pts }, t, 0)!.berth === b.id;
+    let t = 100;
+    for (let n = 0; n < 4; n++) {
+      while (lies(t)) t++;
+      while (!lies(t)) t++;
+      // The whole city moves this time. The hole is on the quay, beside the way of the cars.
+      const game = new Game({ seed: SEED, plan: city(), x: b.x - b.dx * 7 + b.dz * 17, z: b.z - b.dz * 7 - b.dx * 17, mass: massFor(3), mode: 'sated', hooks: NO_HOOKS });
+      const { hole, mass } = game;
+      const { x, z } = hole;
+      game.time = t - 40;
+      game.lens.follow(hole, 0, 1.5);
+      game.range = game.lens.range;
+      game.prepare();
+      const ship = game.ferries.ships.find((s) => s.route.id === id)!;
+      while (ship.berth !== b.id && game.time < t + 100) {
+        Object.assign(hole, { x, z });
+        game.mass = mass;
+        if (game.choice) game.decline();
+        game.update(STEP, 0, 0);
+      }
+      expect(game.time - t, `the landing at ${t}`).toBeLessThan(30);
+    }
   });
 
   it('stays out at sea for a while, without letting down its ramp, and comes back', () => {

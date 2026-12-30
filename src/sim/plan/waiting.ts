@@ -1,6 +1,7 @@
 /**
  * Advanced boxes: at a light the vehicles with an engine stop further back, and in front of them there is a
  * box in which cyclists wait side by side, where everybody sees them, and from which they ride off first.
+ * A cycle path or a marked lane leads into each of them. On all other streets everybody waits at the same line.
  */
 import type { Line } from './net';
 import { laneFor } from './profile';
@@ -14,7 +15,7 @@ const ROAD = 45;
 /** Metres that the vehicles stop further back at one end of a line. 0 where there is no box. */
 export function boxAt(l: Line, atStart: boolean): number {
   if ((l.kind !== 'link' && l.kind !== 'street') || l.bare) return 0;
-  if (!junction(atStart ? l.a : l.b).signal) return 0;
+  if (!laneFor(l, 'cycle') || !junction(atStart ? l.a : l.b).signal) return 0;
   return l.length - clearance(l, true) - clearance(l, false) > ROAD ? BOX : 0;
 }
 

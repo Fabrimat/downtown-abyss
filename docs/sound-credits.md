@@ -155,6 +155,6 @@ collection. The pages listed here are the original pages of the clips; the links
 
 ## Not recorded
 
-Made by computer alone: fall. Played by the instruments above, with no other recording: chain, heart, level, meal, siren-high, siren-low, train-horn, win.
+Made by computer alone: cuckoo, fall. Played by the instruments above, with no other recording: chain, heart, level, meal, siren-high, siren-low, train-horn, win.
 
 The finished sounds in `src/audio/packs` are, like the rest of this repository, under the [MIT licence](../LICENSE). The recordings themselves stay in the public domain.

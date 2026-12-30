@@ -200,9 +200,10 @@ export class Boarding {
     if (!this.world.plan.here(b.x - REACH, b.z - REACH, b.x + REACH, b.z + REACH)) return;
     const cars = s.berth !== null && s.left <= OPEN;
     let folk = this.movers.filter((m) => m.walks && m.berth === b).length;
+    // Nor while nobody is close enough for the quay to be there.
+    const edge = place(b, GATE, 0);
+    if (!this.world.chunkAt(edge.x, edge.z)) return;
     const { x: fx, z: fz } = place(b, YARD / 2, 0);
-    // Nor while nobody is close enough for the yard to be there.
-    if (!this.world.chunkAt(fx, fz)) return;
     const near = Math.ceil(-YARD / CH);
     const found: [Obj, number, number][] = [];
     for (let i = -near; i <= near; i++) {
@@ -250,7 +251,7 @@ export class Boarding {
     const luck = hash(world.seed ^ 0xfe22, b.id, this.landed++);
     const end = place(b, ROAD, 0);
     const ends = traffic.entry(end.x, end.z, ARCH.van.d);
-    const entry = ends ?? traffic.beside(b.x + b.dz * KEEP, b.z - b.dx * KEEP, -b.dx, -b.dz, ARCH.van.d);
+    const entry = ends ?? traffic.goingPast(b.x + b.dz * KEEP, b.z - b.dx * KEEP, -b.dx, -b.dz, ARCH.van.d);
     if (!entry) return;
     const crowd = (side: number): boolean => found.some(([o, , w]) => o.arch.cat === 'people' && o.act !== Act.Sit && w * side > LINE) || this.movers.some((m) => m.berth === b && m.walks && (m.obj.z - b.z) * b.dx * side > (m.obj.x - b.x) * b.dz * side);
     const first = luck & 1 ? 1 : -1;
