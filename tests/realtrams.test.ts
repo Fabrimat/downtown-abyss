@@ -1,11 +1,17 @@
 /** Rails that the map of a real city lays into its streets. */
 import { describe, expect, test } from 'vitest';
 import { hypot } from '../src/core/exact';
+import { ARCH } from '../src/sim/archetypes';
+import { Game } from '../src/sim/game';
+import { Cutter } from '../src/sim/plan/chunk';
+import { Land } from '../src/sim/plan/land';
 import { Parts, type Sheet } from '../src/sim/plan/parts';
 import { mixed } from '../src/sim/plan/profile';
 import { RealPlan } from '../src/sim/plan/real';
-import { railed, tramStops } from '../src/sim/plan/tracks';
-import { everything, messina, sheets } from './cities';
+import { along, away, inside } from '../src/sim/plan/shape';
+import { bends, railed, tramStops } from '../src/sim/plan/tracks';
+import { CH } from '../src/sim/terrain';
+import { everything, messina, parts as whole, sheets } from './cities';
 
 /** A long street without corners in this sheet, by its place in it. */
 function straight(sheet: Sheet): number {
@@ -19,7 +25,7 @@ describe('rails in the map of a real city', () => {
   const city = (own: Sheet): RealPlan => {
     const parts = new Parts(messina.sheets);
     parts.take(which, own);
-    return new RealPlan(messina, 7, false, parts);
+    return new RealPlan({ ...messina, rails: [], halts: [] }, 7, false, parts);
   };
 
   test('lie in the streets that it names, and nowhere else', () => {
@@ -47,5 +53,113 @@ describe('rails in the map of a real city', () => {
 
   test('are not made up where it has none', () => {
     expect(everything(city({ ...sheet, rails: [], halts: [] })).net.lines.some(railed)).toBe(false);
+  });
+});
+
+describe('the tram of Messina', () => {
+  const all = whole();
+  const plan = new RealPlan(messina, 7, false, all);
+  const lines = everything(plan).net.lines.filter(railed);
+  const nodes = [...new Set(lines.flatMap((l) => [l.a, l.b]))];
+
+  test('has one line without a gap, which leaves the part that one plays in at both ends', () => {
+    const arms = nodes.map((n) => lines.filter((l) => l.a === n || l.b === n).length);
+    expect(Math.max(...arms)).toBe(2);
+    const ends = nodes.filter((_, k) => arms[k] === 1);
+    expect(ends).toHaveLength(2);
+    for (const n of ends) {
+      expect(inside(messina.fence, n.x, n.z)).toBe(false);
+      // A tram that turns back there cannot be seen from inside.
+      expect(away([...messina.fence, messina.fence[0]!, messina.fence[1]!], n.x, n.z)).toBeGreaterThan(100);
+    }
+    // All of it is one piece.
+    const seen = new Set([ends[0]!]);
+    for (const n of seen) for (const l of lines) if (l.a === n || l.b === n) seen.add(l.a === n ? l.b : l.a);
+    expect(seen.size).toBe(nodes.length);
+    expect(plan.tram).toBe('28');
+  });
+
+  test('stops at the same places in both directions', () => {
+    const names = [1, -1].map(() => [] as string[]);
+    // From one end to the other, so that the sides of all lines mean the same.
+    let at = nodes.find((n) => lines.filter((l) => l.a === n || l.b === n).length === 1)!;
+    const left = new Set(lines);
+    while (left.size > 0) {
+      const l = [...left].find((q) => q.a === at || q.b === at)!;
+      left.delete(l);
+      const dir = l.a === at ? 1 : -1;
+      for (const h of l.halts!) names[h.side === dir ? 0 : 1]!.push(h.name);
+      for (const h of l.halts!) expect(Math.min(h.s, l.length - h.s), h.name).toBeGreaterThan(20);
+      at = dir > 0 ? l.b : l.a;
+    }
+    expect(names[0]!.length).toBeGreaterThan(8);
+    expect([...names[1]!].sort()).toEqual([...names[0]!].sort());
+    expect(names[0]).toContain('Via La Farina');
+  });
+
+  test('turns in wide bends', () => {
+    // Radius in the middle of each bend, from three places on it. The one at Piazza Cairoli waits for the way across the square.
+    const tight: string[] = [];
+    const cutter = new Cutter(plan, new Land(plan));
+    for (const n of nodes) cutter.junction(n);
+    for (const n of nodes) {
+      if (hypot(n.x - 181, n.z - 647) < 5) continue;
+      for (const p of bends(n)) {
+        for (let k = 4; k < p.length - 4; k += 2) {
+          const [ax, az, bx, bz] = [p[k]! - p[k - 4]!, p[k + 1]! - p[k - 3]!, p[k + 4]! - p[k]!, p[k + 5]! - p[k + 1]!];
+          const [a, b] = [hypot(ax, az), hypot(bx, bz)];
+          const turn = Math.acos(Math.min(1, (ax * bx + az * bz) / a / b));
+          if ((a + b) / 2 / turn < 9) tight.push(`${p[k]!.toFixed()},${p[k + 1]!.toFixed()}: ${((a + b) / 2 / turn).toFixed(1)} m`);
+        }
+      }
+    }
+    expect(tight).toEqual([]);
+  });
+
+  test('has hedges along its own ground, but none at a stop, and dark masts', () => {
+    const cutter = new Cutter(plan, new Land(plan));
+    const own = lines.filter((l) => l.profile === 'strip');
+    const l = own.find((q) => q.halts!.length > 0 && q.length > 90)!;
+    const chunks = new Set<string>();
+    for (let s = 0; s < l.length; s += 8) {
+      const [x, z] = along(l.pts, s);
+      chunks.add(`${Math.floor(x / CH)},${Math.floor(z / CH)}`);
+    }
+    const items = [...chunks].flatMap((c) => cutter.cut(...(c.split(',').map(Number) as [number, number])).items);
+    const beside = items.filter((it) => away(l.pts, it.x, it.z) < 5);
+    const hedges = beside.filter((it) => it.arch === ARCH.hedge);
+    expect(hedges.length).toBeGreaterThan(5);
+    for (const { x, z } of hedges) {
+      expect(away(l.pts, x, z)).toBeCloseTo(3.45, 1);
+      for (const h of l.halts!) {
+        const [hx, hz] = along(l.pts, h.s);
+        expect(hypot(x - hx, z - hz)).toBeGreaterThan(16);
+      }
+    }
+    const masts = beside.filter((it) => it.arch === ARCH.trammast);
+    expect(masts.length).toBeGreaterThan(2);
+    for (const m of masts) expect(m.tint & 0xff).toBeLessThan(0x60);
+  });
+
+  test('drives with its number, slowly among people, and opens its doors', { timeout: 120_000 }, () => {
+    const l = lines.find((q) => q.halts!.some((h) => h.name === 'Via La Farina'))!;
+    const [x, z] = along(l.pts, l.halts![0]!.s);
+    const game = new Game({ seed: 7, plan: new RealPlan(messina, 7, false, all), near: [x + 45, z + 45], mode: 'sated' });
+    let [open, trams] = [false, 0];
+    for (let k = 0; k < 150 * 30 && !open; k++) {
+      game.hunger = 90;
+      game.update(1 / 30, 0, 0);
+      for (const t of game.trams.list) {
+        if (!t.active) continue;
+        trams++;
+        expect(t.coaches.map((c) => c.obj.arch.key)).toEqual(['straittramcab', 'straittramlink', 'straittrammid', 'straittramlink', 'straittramcab']);
+        for (const c of t.coaches) expect(c.obj.line).toBe('28');
+        const under = t.path.find((p) => t.at >= p.from && t.at < p.from + p.length);
+        if (under?.line.foot && !under.node && t.at > under.from + 1) expect(t.v).toBeLessThan(2.5);
+        open ||= t.dwell > 0;
+      }
+    }
+    expect(trams).toBeGreaterThan(0);
+    expect(open).toBe(true);
   });
 });
