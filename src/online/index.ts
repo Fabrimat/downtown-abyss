@@ -4,7 +4,7 @@
  */
 import './online.css';
 import { date } from '../lang';
-import type { RunSummary } from '../save';
+import { loadSave, type RunSummary, type Save } from '../save';
 import type { Shelf } from '../shelf';
 import { el, icon, type Child } from '../ui/dom';
 import { svg } from '../ui/icons';
@@ -30,13 +30,15 @@ export interface Host {
 }
 
 /** What the game does for a run that counts. */
-export interface Game extends Omit<Player, 'elsewhere'> {
+export interface Game extends Pick<Player, 'idle'> {
   /** Begins a run with hunger in this city, and gives its name. Empty when it cannot begin now. */
   begin(city: Pick<Ticket, 'seed' | 'season' | 'on'>): string;
   /** The name of the run that can be gone on with, also in another window, or empty. */
   left(): string;
   /** A run that could not be gone on with when the page was opened. */
   cut: RunSummary | null;
+  /** The shelf has this save now, with a run and a museum. `other` when it is the progress of somebody else. */
+  take(now: Save, other: boolean): void;
   /** A run is in progress in this window. */
   playing(): boolean;
 }
@@ -298,7 +300,7 @@ export function connect(base: string, shelf: Shelf, game: Game): Online {
     const { held: all = [] } = (await locks?.query()) ?? {};
     return all.some(({ name = '' }) => name.startsWith(PLAYING) && name !== here);
   };
-  const saves = new Saves(shelf, client, ranked, { idle: () => game.idle(), take: (other) => game.take(other), elsewhere });
+  const saves = new Saves(shelf, client, ranked, { idle: () => game.idle(), take: (other) => game.take(loadSave(shelf), other), elsewhere });
   let note = el('small');
   const keeper = new Keeper(saves, client, () => {
     note.textContent = state();

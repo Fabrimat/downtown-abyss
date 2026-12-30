@@ -1517,9 +1517,9 @@ async function boot(): Promise<void> {
         // On the title or the page of the account, and nobody is writing or choosing something there.
         idle: () => mode === 'title' && !leaving && !overtaken(shelf, save) && !!app.querySelector('.screen.title, .account-page .progress') && !document.querySelector('.picker') && !(document.activeElement instanceof HTMLInputElement),
         playing: () => mode === 'play' || mode === 'map' || mode === 'paused',
-        take(other) {
+        take(now, other) {
           // Everybody keeps the same object. It is written below, and from then on this window knows what is on the shelf.
-          Object.assign(save, loadSave(shelf));
+          Object.assign(save, now);
           Object.assign(museum, loadMuseum(shelf, save));
           ({ left } = takeUp({ save, kept: readKept(shelf) }));
           if (!left) shelf.remove(RUN_KEY);
