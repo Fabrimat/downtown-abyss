@@ -331,7 +331,10 @@ export class RealPlan extends Plan {
     const [x, z] = own?.door ?? entrance(l);
     const line = street(at);
     const [px, pz] = along(line.pts, s);
-    l.layout.gate = { pts: [x, z, px, pz], line, s };
+    const { streets } = this;
+    const n = line.id - FIRST - this.count[0];
+    // The street may belong to another tile, which is dropped and made again on its own.
+    l.layout.gate = { pts: [x, z, px, pz], get line(): Line { return streets.get(n) ?? line; }, s };
   }
 
   /** Forgets a tile. It comes back the same. */

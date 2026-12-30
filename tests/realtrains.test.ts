@@ -3,9 +3,12 @@ import { expect, test } from 'vitest';
 import { hypot } from '../src/core/exact';
 import { Game } from '../src/sim/game';
 import { ARCH } from '../src/sim/archetypes';
-import { aside, courses, furnish, gate, semaphores } from '../src/sim/plan/yards';
+import { RAMP, aside, courses, furnish, gate, semaphores } from '../src/sim/plan/yards';
 import { MAKES, type Train } from '../src/sim/trains';
 import { OWN, QUAY, STATION, railtown, withOwn } from './railtown';
+
+/** Metres from the middle of one vehicle to the next. */
+const PITCH = 12.7;
 
 const station = (plan = railtown()) => plan.face().net.lines.find((l) => l.layout)!;
 
@@ -52,6 +55,7 @@ function drive(near: [number, number], seconds: number, see: (game: Game, all: r
 test('regional trains end at the station and go back, the others go on', { timeout: 60_000 }, () => {
   const turned = new Set<string>();
   const served = new Set<string>();
+  let [left, alone] = [0, 0];
   drive([60, 60], 240, (game, all) => {
     const l = station(game.plan as ReturnType<typeof railtown>);
     for (const t of all) {
@@ -59,11 +63,28 @@ test('regional trains end at the station and go back, the others go on', { timeo
       if (t.dwell > 0 && on?.line.layout) served.add(`${t.make.engine} ${on.dir}`);
       if (!on?.line.layout || !on.lane || Math.sign(on.lane.off) === on.dir) continue;
       turned.add(t.make.engine);
-      // Nobody else comes in over the switches on which it leaves.
-      if (t.holds.has(gate(l, 'out', -1))) for (const o of all) expect(o !== t && o.holds.has(gate(l, 'out', -1))).toBe(false);
+      // It leaves over the switches of those who come in, so it has to have both for itself, and its signal waits for both.
+      const nose = t.at + PITCH / 2;
+      const signal = semaphores(l).find((m) => m.lane === on.lane && m.dir === on.dir)!;
+      const both = t.holds.has(gate(l, 'out', -1)) && t.holds.has(gate(l, 'in', 1));
+      if (nose > on.from + l.length - RAMP) {
+        left++;
+        expect(both).toBe(true);
+      } else {
+        expect(game.trains.clear(signal)).toBe(both);
+        // One of the two is not enough.
+        if (both) for (const z of [gate(l, 'out', -1), gate(l, 'in', 1)]) {
+          t.holds.delete(z);
+          expect(game.trains.clear(signal)).toBe(false);
+          t.holds.add(z);
+          alone++;
+        }
+      }
     }
-    return turned.size > 0 && served.has('loco 1') && served.has('railcar 1');
+    return left > 30 && served.has('loco 1') && served.has('railcar 1');
   });
+  expect(left).toBeGreaterThan(30);
+  expect(alone).toBeGreaterThan(0);
   expect([...turned]).toEqual([MAKES.local.engine]);
   expect([...served]).toEqual(expect.arrayContaining(['railcar 1', 'loco 1']));
 });
