@@ -49,6 +49,8 @@ export interface Layout {
   readonly goods: boolean;
   /** The line goes on, but trains that come from its beginning may end here: a switch leads them back from their platform. */
   readonly turns?: boolean;
+  /** The building is one of the map, so many metres from the middle of the line. Up to there the ground is paved, like the first platform. */
+  readonly wall?: number;
   /** The way from the door to the next road. The plan finds it when the streets are there. */
   gate?: Gate;
 }
@@ -255,7 +257,7 @@ export function furnish(line: Line, seed: number): Item[] {
       put(ARCH.buffers, y.end > 0 ? s1 + 0.6 : s0 - 0.6, l.off, -y.end, 0xd9483b);
     }
   } else {
-    put(ARCH.station, line.length / 2, y.house * 18.6, y.house * 2, hall);
+    if (y.wall === undefined) put(ARCH.station, line.length / 2, y.house * 18.6, y.house * 2, hall);
     for (const d of y.decks) {
       if (!d.waits) continue;
       const [x, z, dx, dz] = along(line.pts, d.s);

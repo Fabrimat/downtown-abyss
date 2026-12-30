@@ -711,7 +711,7 @@ function paintYard(g: Painter, l: Line): void {
   // Paved on the side of the building, ballast everywhere else.
   const edge = goods ? EDGE : 13.4;
   const wide = goods ? l.half : 21.6;
-  g.ribbon(l.pts, house * edge, house * l.half, LAYER.yard, goods ? SURFACE.concrete : SURFACE.paving, goods ? STONE : PAVING);
+  g.ribbon(l.pts, house * edge, house * (y.wall ?? l.half), LAYER.yard, goods ? SURFACE.concrete : SURFACE.paving, goods ? STONE : PAVING);
   g.ribbon(l.pts, house * edge, -house * wide, LAYER.ballast, SURFACE.ballast, 0x8d8378, { wide, look: LOOK.ballast });
   if (end !== 0 && !goods) {
     // The hall stands across the end, on paving.
