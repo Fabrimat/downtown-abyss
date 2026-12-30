@@ -3030,6 +3030,8 @@ export class Traffic {
       }
       // The two would stand nose to nose in there, and neither has room to back up.
       if (!rush && (c.tight || o.tight) && this.against(c, o, next)) return false;
+      // Several nodes that are one junction share its ground: whoever is on the way through at another one of them is in there as well.
+      if (j.outer && o.ahead !== node && o.next && (o.turn >= 0 || o.over) && o.line.free && this.world.cutter.junction(o.ahead).clock === j.clock && this.meets(c, o)) return false;
       if (o.ahead !== node || !o.next) continue;
       // It has hardly begun and its tail would swing into the very one who asks, who can still drive out from beside it.
       if (o.foe === c && o.turn >= 0 && o.turn < 1.5 && o.stuck > 2) continue;
