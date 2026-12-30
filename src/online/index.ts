@@ -13,6 +13,7 @@ import { BUILD_LABEL } from '../update';
 import { picture } from './avatars';
 import { boardsPage } from './boards';
 import { Client, SESSION_KEY, returned, type Outcome, type Result, type Ticket, type Verdict } from './client';
+import { Windows } from './playing';
 import { profilePage } from './profile';
 import { Keeper, progressLines } from './progress';
 import { Ranked } from './ranked';
@@ -61,8 +62,6 @@ const ENDED: Record<Outcome, Word> = { in: 'signed_in', cancelled: 'cancelled', 
 /** Exactly the address that the service knows: nothing behind it, and the page itself is not named. */
 const home = (): string => location.origin + location.pathname.replace(/index\.html$/, '');
 
-/** Every window in which somebody plays holds a lock with this name and one of its own. */
-const PLAYING = 'downtown-abyss playing ';
 /** Milliseconds that signing out waits for the last progress. */
 const LAST = 3000;
 
@@ -282,25 +281,8 @@ export function connect(base: string, shelf: Shelf, game: Game): Online {
   let back = returned(location.hash);
   // The code works once, and only together with what this browser has kept. It has no business in the address all the same.
   if (back) history.replaceState(history.state, '', location.pathname + location.search);
-  const { locks } = navigator as { locks?: LockManager };
-  const here = PLAYING + crypto.randomUUID();
-  let held = false;
-  const playing = (): void => {
-    if (held || !game.playing()) return;
-    held = true;
-    const done = locks?.request(here, async () => {
-      while (game.playing()) await new Promise((go) => setTimeout(go, 2000));
-    });
-    void Promise.resolve(done).finally(() => {
-      held = false;
-      playing();
-    });
-  };
-  const elsewhere = async (): Promise<boolean> => {
-    const { held: all = [] } = (await locks?.query()) ?? {};
-    return all.some(({ name = '' }) => name.startsWith(PLAYING) && name !== here);
-  };
-  const saves = new Saves(shelf, client, ranked, { idle: () => game.idle(), take: (other) => game.take(loadSave(shelf), other), elsewhere });
+  const windows = new Windows((navigator as { locks?: LockManager }).locks, () => game.playing());
+  const saves = new Saves(shelf, client, ranked, { idle: () => game.idle(), take: (other) => game.take(loadSave(shelf), other), elsewhere: () => windows.elsewhere() });
   let note = el('small');
   const keeper = new Keeper(saves, client, () => {
     note.textContent = state();
@@ -339,7 +321,7 @@ export function connect(base: string, shelf: Shelf, game: Game): Online {
   saves.recover();
   settle();
   if (game.cut) saves.ended(game.cut);
-  playing();
+  windows.hold();
 
   /** The run that ended last, and what is known about its result. */
   let sent: { run: string; answer?: Promise<Verdict | 'other' | null> } | null = null;
@@ -380,7 +362,7 @@ export function connect(base: string, shelf: Shelf, game: Game): Online {
       void keeper.sync();
     },
     sync: () => void keeper.sync(),
-    playing,
+    playing: () => windows.hold(),
     warn(screen, all) {
       if (!saves.shared) return;
       const line = el('p', all ? '' : 'aside', say(all ? 'progress_all' : 'progress_where'));

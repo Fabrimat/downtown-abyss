@@ -5,6 +5,7 @@ import { RUN_KEY, readKept, writeKept, type Kept } from '../src/kept';
 import { MUSEUM_KEY, loadMuseum, storeMuseum, swallow } from '../src/museum';
 import { Client, SESSION_KEY } from '../src/online/client';
 import { ADDED, FORMAT, OF_DEVICE, read, tell } from '../src/online/merge';
+import { Windows } from '../src/online/playing';
 import { RANKED_KEY, Ranked } from '../src/online/ranked';
 import { ASIDE_KEY, PLAN_KEY, SYNC_KEY, Saves, type Answer } from '../src/online/saves';
 import { SAVE_KEY, WORLD, defaultSave, loadSave, recordRun, storeSave, type RunSummary, type Save } from '../src/save';
@@ -315,6 +316,86 @@ describe('two devices', () => {
   });
 });
 
+test('deleting is said to be for all devices whenever it is', async () => {
+  const [phone, tablet] = [new Device('p1'), new Device()];
+  phone.play(1000);
+  await phone.settle();
+  tablet.play(2000);
+  expect(tablet.saves.shared).toBe(false);
+  tablet.signIn('p1');
+  // Nobody has said yet that it belongs to the account.
+  expect(await tablet.settle()).toBe('both');
+  expect(tablet.saves.shared).toBe(false);
+  // Now somebody has, but nothing has arrived.
+  service.next = ['ok', 'lost'];
+  expect(await tablet.settle('together')).toBe('away');
+  expect(tablet.saves.shared).toBe(true);
+  tablet.change(wipe);
+  tablet.saves.replaced();
+  expect(await tablet.settle()).toBe('same');
+  expect(account().save.totals.runs).toBe(0);
+  tablet.kept.delete(SESSION_KEY);
+  expect(tablet.saves.shared).toBe(false);
+});
+
+describe('a window with a run in it', () => {
+  afterEach(() => void vi.useRealTimers());
+  const LATER = 5000;
+
+  test('says so to the other ones, from one run to the next, until the last one is over', async () => {
+    vi.useFakeTimers();
+    const held = new Set<string>();
+    const locks = {
+      request: async (name: string, work: () => Promise<void>) => {
+        held.add(name);
+        await work();
+        // The browser takes a moment.
+        await new Promise((go) => setTimeout(go, 100));
+        held.delete(name);
+      },
+      query: () => Promise.resolve({ held: [...held].map((name) => ({ name })) }),
+    } as unknown as LockManager;
+    let playing = true;
+    const [one, two] = [new Windows(locks, () => playing), new Windows(locks, () => false)];
+    one.hold();
+    one.hold();
+    two.hold();
+    expect(held.size).toBe(1);
+    expect([await one.elsewhere(), await two.elsewhere()]).toEqual([false, true]);
+    await vi.advanceTimersByTimeAsync(LATER);
+    expect(await two.elsewhere()).toBe(true);
+    // It is over, and the next one begins while the lock is on its way back.
+    playing = false;
+    await vi.advanceTimersByTimeAsync(1050);
+    playing = true;
+    one.hold();
+    await vi.advanceTimersByTimeAsync(100);
+    expect(await two.elsewhere()).toBe(true);
+    playing = false;
+    await vi.advanceTimersByTimeAsync(LATER);
+    expect(await two.elsewhere()).toBe(false);
+  });
+
+  test('asks once for each run where the browser refuses, and does without where it cannot', async () => {
+    let asked = 0;
+    const refuse = (): Promise<never> => {
+      // Or a mistake would never come to an end here.
+      if (++asked > 10) return new Promise(() => undefined);
+      return Promise.reject(new Error('refused'));
+    };
+    const w = new Windows({ request: refuse } as unknown as LockManager, () => true);
+    w.hold();
+    await new Promise((go) => setTimeout(go, 20));
+    expect(asked).toBe(1);
+    w.hold();
+    await new Promise((go) => setTimeout(go, 20));
+    expect(asked).toBe(2);
+    const none = new Windows(undefined, () => true);
+    none.hold();
+    expect(await none.elsewhere()).toBe(false);
+  });
+});
+
 describe('a run in progress', () => {
   test('goes on on the other device, with its ticket, and counts once', async () => {
     const [phone, tablet] = [new Device('p1'), new Device('p1')];
@@ -581,7 +662,7 @@ describe('somebody who is signed out', () => {
     expect(account().save.modes.hungry.records.map((r) => r.score)).toEqual([1000, 5]);
   });
 
-  test('gets the progress of the device back as soon as nobody plays', async () => {
+  test.each(['here', 'in another window'])('gets the progress of the device back as soon as nobody plays %s', async (where) => {
     const [phone, d] = [new Device('p1'), new Device()];
     phone.play(1000);
     await phone.settle();
@@ -589,10 +670,11 @@ describe('somebody who is signed out', () => {
     d.signIn('p1');
     await d.settle('theirs');
     d.kept.delete(SESSION_KEY);
-    d.idle = false;
+    const plays = (yes: boolean): void => void (where === 'here' ? (d.idle = !yes) : (d.crowded = yes));
+    plays(true);
     await d.saves.forget('p1');
     expect(d.save.modes.hungry.records.map((r) => r.score)).toEqual([1000]);
-    d.idle = true;
+    plays(false);
     await d.saves.left();
     expect(d.save.modes.hungry.records.map((r) => r.score)).toEqual([2000]);
     expect([SYNC_KEY, ASIDE_KEY].some((k) => d.kept.has(k))).toBe(false);
@@ -698,8 +780,10 @@ describe('a run in progress that the account knows', () => {
     const [phone, tablet] = [new Device('p1'), new Device('p1')];
     phone.play(10);
     phone.leave('r1', 500);
+    phone.ranked.began('r1', { who: 'p1', ticket: 't1', seed: 7, season: 'spring', on: [1, 1], until: clock + 1e8 });
     await phone.settle();
     await tablet.settle();
+    expect(tablet.ranked.has('r1')).toBe(true);
     phone.change(wipe);
     phone.shelf.remove(RUN_KEY);
     phone.shelf.remove(MUSEUM_KEY);
@@ -711,6 +795,8 @@ describe('a run in progress that the account knows', () => {
       expect(readKept(d.shelf)).toBeNull();
       expect(d.save).toMatchObject({ open: null, totals: { runs: 0 } });
     }
+    // Nor does this device send what it had reached.
+    expect(tablet.ranked.has('r1')).toBe(false);
   });
 
   test('is sent when it ends although other ones have been played since it began', async () => {
@@ -884,7 +970,7 @@ describe('what the account is told', () => {
       save: 'divided feats filed learned look modes museum permits season settings taught totals version world',
       settings: 'cards charms cities city contrast haptics keys lang leftHand marks mode mono motion season shake signs speed stays theme',
       known: {
-        areas: 'water suburbs oldtown park downtown harbour industrial village fields forest meadow shore mountain fishing beach food camping power landfill site hospital precinct firestation prison school sports cemetery airfield walled alpine yule dam funfair launch mall',
+        areas: 'water suburbs oldtown park downtown harbour industrial village fields forest meadow shore mountain fishing beach food camping power landfill site hospital precinct firestation prison school sports cemetery airfield walled alpine yule dam funfair launch mall stadium',
         categories: 'street people animals nature vehicles rail buildings civic',
         feats: 'radius level day score chain file mutant maxed crops lamps night skated boats dodged saved returned cut plugs campers fires snowmen cranes towels catch dams wheels launches malls matches seasons kitchens train bus ship ferry summit sea camp far twice nogulp hungry lid clean meatless fast convoy buffers trio witness lighthouse pure caught toppled thrust bargain sector',
         looks: 'clay basement boiler cake nightbus archive vintage blueprint redtape cabinet manhole wax marble',

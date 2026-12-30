@@ -196,7 +196,7 @@ export class Saves {
   replaced(): void {
     const m = this.memory;
     if (!m) return;
-    if (this.client.player && this.ours) this.remember({ ...m, instead: m.n });
+    if (this.shared) this.remember({ ...m, instead: m.n });
     // Nobody is signed in, so the account is not meant. It keeps what it has.
     else if (this.apart) this.remember({ ...m, gone: true });
     else this.shelf.remove(SYNC_KEY);
@@ -261,9 +261,10 @@ export class Saves {
     await this.left();
   }
 
-  /** Does the account have this progress? Then whatever happens to it here happens there as well. */
+  /** Does the progress here belong to the account? Then whatever takes its place here does so there as well, see `replaced`. */
   get shared(): boolean {
-    return !!this.client.player && this.ours && !!this.memory?.was;
+    const m = this.memory;
+    return !!this.client.player && !!m && !m.gone && m.owner === this.client.id;
   }
 
   /** Is there something that comes back after signing out? */

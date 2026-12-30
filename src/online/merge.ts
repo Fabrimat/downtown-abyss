@@ -22,7 +22,7 @@ export interface Progress {
 }
 
 /** Feats that add up. Of the others the best one counts, or which ones there were. */
-export const ADDED: ReadonlySet<Feat> = new Set<Feat>(['boats', 'dodged', 'saved', 'returned', 'cut', 'plugs', 'campers', 'fires', 'snowmen', 'cranes', 'towels', 'catch', 'dams', 'wheels', 'launches', 'malls']);
+export const ADDED: ReadonlySet<Feat> = new Set<Feat>(['boats', 'dodged', 'saved', 'returned', 'cut', 'plugs', 'campers', 'fires', 'snowmen', 'cranes', 'towels', 'catch', 'dams', 'wheels', 'launches', 'malls', 'matches']);
 const BITS: ReadonlySet<Feat> = new Set<Feat>(['seasons', 'kitchens']);
 
 /** Settings that belong to the screen, the speaker or the hand on this device, and not to the player. They go nowhere. */

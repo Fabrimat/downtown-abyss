@@ -21,6 +21,7 @@ With an address the title has one more file, the account. There one can sign in,
 | `src/online/ranked.ts` | keeps and sends the runs that count for them |
 | `src/online/saves.ts` | brings the progress here and that of the account to the same state |
 | `src/online/merge.ts` | makes one progress of two |
+| `src/online/playing.ts` | in which windows somebody plays |
 | `src/online/progress.ts` | when that is done, and what the page says about it |
 | `src/online/words.ts` | its texts, in every language. They are not in `src/lang`, or every build would have them |
 | `src/online/online.css` | its few styles |
