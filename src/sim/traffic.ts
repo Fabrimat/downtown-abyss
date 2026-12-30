@@ -57,10 +57,12 @@ export const BUS_DOORS = [3.4, -0.6] as const;
 /** Points on the path through a junction, and the room that has to be left between two vehicles on their paths. */
 const POINTS = 10;
 const APART = 0.35;
-/** From so many metres on a way through a junction is long, and nobody drives it faster than this. */
-const LONG = 25;
+/** Somebody on a bicycle in front of a junction: where they are, where they come from and where they go. */
+type Rider = { box: Box; line: Line; dir: number; next: Line | null; nextDir: number };
 /** So many may be inside of a junction of several nodes. */
 const INSIDERS = 5;
+/** From so many metres on a way through a junction is long, and nobody drives it faster than this, in metres per second. */
+const LONG = 25;
 const BRISK = 10;
 /** The same for past somebody who stands. */
 const NARROW = 0.1;
@@ -1387,8 +1389,9 @@ export class Traffic {
     return false;
   }
 
-  /** Is a car in this junction, or can it no longer stop in front of it, on this way? A cyclist who asks stands at `me`. */
-  inside(node: Node, path: Float64Array, hw: number, hd: number, me?: Box): boolean {
+  /** Is a car in this junction, or can it no longer stop in front of it, on this way? For a cyclist who asks, `soon` says how many seconds they need at least for so many metres. */
+  inside(node: Node, path: Float64Array, hw: number, hd: number, rider?: Rider, soon?: (d: number) => number): boolean {
+    const me = rider?.box;
     const reach = hd + hw;
     const b = this.other;
     const on = (): boolean => {
@@ -1397,22 +1400,34 @@ export class Traffic {
         const dz = path[i + 1]! - b.z;
         const along = Math.abs(dx * b.fx + dz * b.fz);
         const beside = Math.abs(dx * b.fz - dz * b.fx);
-        if (along < b.hd + reach && beside < b.hw + reach) return true;
+        if (along < b.hd + reach && beside < b.hw + reach) {
+          at = i;
+          return true;
+        }
       }
       return false;
     };
+    // The same as between two cars: on a long way it is enough that the car is gone when they get there.
+    let at = 0;
+    const span = (i: number): number => (me ? Math.sqrt((path[i]! - me.x) * (path[i]! - me.x) + (path[i + 1]! - me.z) * (path[i + 1]! - me.z)) - reach : 0);
+    const distant = !!soon && span(path.length - 2) > LONG;
     for (const o of this.cars) {
       if (!o.active || o.ahead !== node || !o.next || (o.turn < 0 && !o.over)) continue;
       // It has hardly begun and cannot go on, maybe because of the very one who asks: its tail would swing into them.
       if (o.turn < 1.5 && o.stuck > 2) continue;
       // Or it stands right behind them and cannot go before they do. Each would follow the other by a hand, and never be stuck for long.
       if (me && o.turn < 1.5 && o.v < 0.5 && ahead(o.box, me)) continue;
+      const far = distant && o.line.free;
+      // Nor is it in the way when it drives ahead of them from the same road into the same road, as it would on the street.
+      if (far && rider && o.v > 3 && !o.crash && o.line === rider.line && o.dir === rider.dir && o.next === rider.next && o.nextDir === rider.nextDir) continue;
       const done = o.turn < 0 || o.turnLen === 0 ? 0 : clamp(Math.floor((o.turn / o.turnLen) * (POINTS - 1)), 0, POINTS - 1);
       b.hw = o.wide / 2;
       b.hd = o.len / 2;
       for (let k = done; k < POINTS; k++) {
         this.along(o, k, b);
-        if (on()) return true;
+        if (!on()) continue;
+        if (!far || !soon || o.turn < 0 || o.v < 3 || o.crash) return true;
+        if ((((k + 1) / (POINTS - 1)) * o.turnLen - o.turn + o.tail) / (o.v * 0.8) + 1 > soon(Math.max(0, span(at)))) return true;
       }
       for (let k = done; o.tow && k < POSES; k++) {
         o.tow.at(k, 0, b);
