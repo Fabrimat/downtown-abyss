@@ -10,7 +10,7 @@ import type { Geo } from '../geometry';
 type Key = Extract<
   ArchKey,
   | 'duomofront' | 'duomonave' | 'duomoaisle' | 'duomotransept' | 'duomoapse' | 'duomoarch' | 'duomotower' | 'orion' | 'pierstatue' | 'senatefountain'
-  | 'catalani' | 'palazzo' | 'palazzata' | 'zanca' | 'zancafront' | 'harbourtower'
+  | 'catalani' | 'palazzo' | 'palazzata' | 'zanca' | 'zancafront' | 'zancawing' | 'zancaend' | 'zancaporch' | 'harbourtower' | 'quaybay' | 'quaydoor'
   | 'lettera' | 'fortwall' | 'cristore' | 'matagrifone' | 'montaltofront' | 'montaltobody' | 'nettuno'
   | 'sanraineri' | 'teatrofront' | 'travertine' | 'galleriafront' | 'masotto'
 >;
@@ -29,6 +29,11 @@ const ASHLAR = 0xd3c6ac;
 const COPING = 0xe3cd9e;
 const WORN = 0x9c8b72;
 const DARK = 0x3a3638;
+/** The town hall: its grey foot, smooth bands and the darker fields above the windows. */
+const PLINTH = 0xcfc9bf;
+const SAND = 0xe3c7a2;
+const CREAM = 0xecd8b8;
+const CLAY = 0xb98d6c;
 const LEAD = 0x5b6470;
 const BRONZE = 0x4c6b5c;
 const GOLD = 0xe8ab35;
@@ -79,6 +84,40 @@ function beast(g: Geo, a: number, r: number, y: number, hex: number): void {
 /** Somebody who stands, `h` metres high. */
 export function figure(g: Geo, x: number, y: number, z: number, h: number, hex: number): void {
   g.box(x, y, z, h * 0.26, h * 0.8, h * 0.2, hex, 0, 0, 0.75).ball(x, y + h * 0.9, z, h * 0.1, h * 0.11, h * 0.1, hex);
+}
+
+/** Two floors of the town hall with foot, bands, cornice and parapet. The cornice turns round the corners by `round` metres. */
+function hallBody(g: Geo, w: number, d: number, round: number): void {
+  g.box(0, 0, 0, w + round / 4, 1.9, d + 0.2, PLINTH).box(0, 1.9, 0, w, 14.1, d, WHITE, T);
+  g.box(0, 7.5, 0, w + round / 4, 0.35, d + 0.24, SAND).box(0, 14.4, 0, w + round / 4, 0.25, d + 0.24, SAND).box(0, 16, 0, w + round, 0.45, d + 0.8, SAND);
+  for (const s of [-1, 1]) g.box(0, 16.45, s * (d / 2 - 0.25), w, 0.95, 0.5, WHITE, T);
+  if (round > 0) for (const s of [-1, 1]) g.box(s * (w / 2 - 0.25), 16.45, 0, 0.5, 0.95, d - 1, WHITE, T);
+  g.box(0, 16.45, 0, w - round, 0.4, d - 1, 0xb9b0a0);
+}
+
+/** Its windows on one side, `out` metres from the middle: plain ones below, tall ones with a field above them on the main floor. */
+function hallWindows(g: Geo, side: 'front' | 'back' | 'right' | 'left', out: number, at: readonly number[]): void {
+  const s = side === 'front' || side === 'right' ? 1 : -1;
+  const wide = side === 'front' || side === 'back';
+  const put = (u: number, y: number, w: number, h: number, deep: number, hex: number, glow = 0): void => {
+    if (wide) g.box(u, y, s * out, w, h, deep, hex, 0, glow);
+    else g.box(s * out, y, u, deep, h, w, hex, 0, glow);
+  };
+  for (const u of at) {
+    put(u, 3.4, 1.9, 3, 0.1, CREAM);
+    put(u, 3.6, 1.5, 2.6, 0.18, DARK, LAMP);
+    put(u, 8.5, 2, 4.5, 0.1, CREAM);
+    put(u, 8.8, 1.5, 3.9, 0.18, GLASS, LAMP);
+    put(u, 13.3, 1.7, 0.75, 0.12, CLAY);
+  }
+}
+
+/** A stretch of the harbour front, `w` metres long, without its openings: foot, shops, the coloured wall, gallery and flat roof. */
+function quayBody(g: Geo, w: number): void {
+  g.box(0, 0, 0, w, 5.3, 16.7, PALE).box(0, 0, 0, w, 0.9, 16.9, SMOKE).box(0, 5.3, 0, w, 0.4, 17.1, MARBLE).box(0, 5.7, 0, w, 10, 16.6, WHITE, T);
+  g.box(0, 15.7, 0, w, 0.5, 17.1, MARBLE).box(0, 16.2, 0, w, 3, 16.7, PALE).box(0, 19.2, 0, w, 0.5, 17.3, MARBLE).box(0, 19.7, 0, w, 0.3, 15.6, 0xb9b0a0);
+  // What shows at the ends of a block.
+  for (const z of [-5, 0, 5]) for (const y of [6.4, 9.8, 13.2]) for (const s of [-1, 1]) g.box(s * (w / 2 - 0.05), y, z, 0.12, 1.8, 1.3, GLASS, 0, LAMP);
 }
 
 export const MESSINA: Record<Key, (g: Geo) => void> = {
@@ -435,26 +474,92 @@ export const MESSINA: Record<Key, (g: Geo) => void> = {
       for (const z of [-2.4, 2.4]) for (const y of [2.6, 10]) g.box(s * 5.99, y, z, 0.1, 3.6, 1.5, DARK, 0, LAMP);
     }
   },
-  // The middle of the same house: it stands out, is higher, and has a plain gable. Three doors below, windows above.
+  // The town hall, in parts: the middle with six square pillars under a gable, up a flight of steps.
   zancafront: (g) => {
-    const o = 0xe8c690;
-    g.box(0, 0, 0, 25.4, 17.2, 11.2, o).box(0, 0, 0, 26, 1, 11.8, SMOKE).box(0, 8.4, 0, 25.6, 0.4, 11.6, MARBLE).box(0, 17.2, 0, 26, 0.5, 12.3, MARBLE);
-    prism(g, [[-12.6, 17.7], [12.6, 17.7], [0, 24.4]], -5.6, 5.4, o);
-    // Raised edges of the gable.
-    prism(g, [[-13, 17.7], [-11.6, 17.7], [0, 24.1], [0, 25]], -6, 6, MARBLE);
-    prism(g, [[13, 17.7], [0, 25], [0, 24.1], [11.6, 17.7]], -6, 6, MARBLE);
-    for (const x of [-6, 0, 6]) g.box(x, 1, 5.66, 2.6, 5, 0.14, DARK, 0, LAMP);
-    for (const x of [-10, -6, -2, 2, 6, 10]) g.box(x, 10.4, 5.66, 1.5, 3.8, 0.12, GLASS, 0, LAMP);
-    for (const x of [-10, 10]) g.box(x, 2.4, 5.66, 1.5, 3.4, 0.12, GLASS, 0, LAMP);
-    for (const s of [-1, 1]) for (const z of [-2.4, 2.4]) for (const y of [2.4, 10.4]) g.box(s * 12.76, y, z, 0.12, 3.6, 1.5, GLASS, 0, LAMP);
+    for (let k = 0; k < 8; k++) g.box(0, 0, 5.4 + (3.5 - k * 0.42) / 2, 17.4 - k * 0.1, (k + 1) * 0.235, 3.5 - k * 0.42, k % 2 ? 0xa9a39a : 0xb5afa6);
+    g.box(0, 0, -1.6, 20.9, 1.9, 14.2, PLINTH).box(0, 1.9, -2, 20.7, 14.1, 13.3, WHITE, T);
+    for (let k = 0; k < 6; k++) {
+      const x = -8.9 + k * 3.56;
+      g.box(x, 1.9, 5, 1.6, 1.9, 1.05, PLINTH).box(x, 3.8, 5, 1.2, 9.6, 0.9, WHITE, T).box(x, 13.4, 5, 1.45, 0.6, 1.02, SAND);
+    }
+    for (let k = 0; k < 5; k++) {
+      const x = -7.12 + k * 3.56;
+      g.box(x, 1.9, 4.7, 2.2, 4.9, 0.12, DARK, 0, LAMP).box(x, 7.5, 4.85, 2.3, 1, 0.5, SAND);
+      g.box(x, 8.8, 4.7, 1.8, 3.7, 0.12, GLASS, 0, LAMP).box(x, 13, 4.7, 1.8, 0.6, 0.1, CLAY);
+    }
+    // A smooth beam without letters, a cornice, and the gable with a plain round shield.
+    g.box(0, 14, 4.7, 20.8, 2.1, 1.7, WHITE, T).box(0, 16, -1.35, 21.6, 0.5, 14.8, SAND);
+    prism(g, [[-10.4, 16.5], [10.4, 16.5], [0, 20.6]], 2, 5.4, SAND);
+    prism(g, [[-10.8, 16.5], [-9.2, 16.5], [0, 20.1], [0, 20.95]], 1.9, 5.9, CREAM);
+    prism(g, [[10.8, 16.5], [0, 20.95], [0, 20.1], [9.2, 16.5]], 1.9, 5.9, CREAM);
+    g.roll(0, 18.1, 5.45, 1.05, 0.16, 14, CREAM).roll(0, 18.1, 5.52, 0.75, 0.16, 14, CLAY);
+    g.box(0, 20.4, 4, 1.3, 1.6, 1.3, CREAM).box(0, 22, 4, 0.9, 0.8, 0.9, CREAM, 0, 0, 0.6);
+    for (const s of [-1, 1]) g.box(s * 10.1, 16.5, 4.2, 0.9, 2.3, 0.9, CREAM);
+    g.roofz(0, 16.5, -3.3, 19.6, 3.3, 10.6, TILE);
+    hallWindows(g, 'back', 8.65, [-7.5, -2.5, 2.5, 7.5]);
   },
-  // The square tower at the corner of the piazza in front of the town hall.
+  // What lies between: two rows of windows on both sides. No gap to the next piece.
+  zancawing: (g) => {
+    hallBody(g, 16.6, 11.6, 0);
+    for (const side of ['front', 'back'] as const) hallWindows(g, side, 5.8, [-6.2, -2.07, 2.07, 6.2]);
+    g.roof(0, 16.9, 0, 16.6, 1.9, 10.4, TILE);
+  },
+  // Its corners stand out a little, with a wide pillar on each edge.
+  zancaend: (g) => {
+    hallBody(g, 12.2, 13.8, 0.8);
+    for (const u of [-1, 1]) for (const v of [-1, 1]) g.box(u * 5.35, 1.9, v * 6.15, 1.66, 14, 1.66, WHITE, T).box(u * 5.35, 13.3, v * 6.15, 1.8, 0.6, 1.8, SAND);
+    for (const side of ['front', 'back'] as const) hallWindows(g, side, 6.9, [-2.9, 0, 2.9]);
+    for (const side of ['right', 'left'] as const) hallWindows(g, side, 6.1, [-3.4, 0, 3.4]);
+    g.roof(0, 16.9, 0, 11, 2, 12.6, TILE, 0, TILE, 0, 4.6);
+  },
+  // The round porch at its side: five square pillars carry a flat roof.
+  zancaporch: (g) => {
+    g.cyl(0, 0, 0, 5.2, 5.2, 0.4, 20, 0xa9a39a).cyl(0, 0.4, 0, 4.9, 4.9, 0.4, 20, 0xb5afa6).cyl(0, 0.8, 0, 4.6, 4.6, 0.4, 20, PLINTH);
+    g.cyl(0, 1.2, 0, 2.9, 2.9, 5.1, 16, SAND, 0, 0, false).box(0, 1.2, 2.86, 1.7, 3.7, 0.14, DARK, 0, LAMP);
+    for (let k = 0; k < 8; k++) {
+      const a = ((k + 0.5) * Math.PI) / 4;
+      g.cyl(Math.cos(a) * 3.95, 1.2, Math.sin(a) * 3.95, 0.72, 0.72, 1.9, 4, PLINTH).cyl(Math.cos(a) * 3.95, 3.1, Math.sin(a) * 3.95, 0.6, 0.6, 3.2, 4, WHITE, T);
+    }
+    g.cyl(0, 6.3, 0, 4.6, 4.6, 1.1, 20, WHITE, T).cyl(0, 7.4, 0, 5, 5, 0.35, 20, SAND).cyl(0, 7.75, 0, 4.4, 4.4, 0.55, 20, WHITE, T).cyl(0, 8.3, 0, 4.2, 4.2, 0.1, 20, 0xb9b0a0);
+  },
+  // The square tower at the end of one block of the harbour front: plain walls, three slits, and a crown one can see through.
   harbourtower: (g) => {
-    g.box(0, 0, 0, 15.6, 29, 11.6, PALE).box(0, 0, 0, 15.8, 0.8, 11.8, SMOKE).box(0, 29, 0, 16, 0.6, 12, MARBLE).box(0, 29.6, 0, 14.8, 0.4, 10.8, 0xb9b0a0);
+    g.box(0, 0, 0, 15.6, 25.6, 11.6, WHITE, T).box(0, 0, 0, 15.8, 1, 11.8, SMOKE).box(0, 25.6, 0, 15.8, 0.35, 11.8, PALE).box(0, 25.95, 0, 14.4, 0.1, 10.4, 0xb9b0a0);
+    // The joints between its slabs of stone.
+    for (let k = 0; k < 6; k++) g.box(0, 6.2 + k * 3.1, 0, 15.66, 0.12, 11.66, VEIN);
     for (const s of [-1, 1]) {
-      for (const x of [-3, 0, 3]) g.box(x, 22, s * 5.82, 1.7, 4.6, 0.14, DARK).box(x, 24.2, s * 5.86, 1.6, 0.2, 0.14, PALE);
-      for (const z of [-2.4, 2.4]) g.box(s * 7.82, 22, z, 0.14, 4.6, 1.7, DARK);
-      g.box(0, 0.8, s * 5.82, 4, 6.4, 0.16, DARK, 0, LAMP).box(0, 7.2, s * 5.86, 5, 0.5, 0.3, MARBLE);
+      for (let k = 0; k < 6; k++) g.box(-7.4 + k * 2.96, 25.95, s * 5.4, 0.8, 3.1, 0.8, PALE);
+      for (const z of [-2.6, 0, 2.6]) g.box(s * 7.4, 25.95, z, 0.8, 3.1, 0.8, PALE);
+      g.box(0, 29.05, s * 5.4, 15.8, 0.7, 1, PALE).box(s * 7.4, 29.05, 0, 1, 0.7, 9.8, PALE);
+      for (const x of [-1.8, 0, 1.8]) g.box(x, 19.4, s * 5.82, 0.8, 4.4, 0.14, DARK, 0, LAMP);
+    }
+    // A wide window behind a balcony, above the way in.
+    g.box(0, 1, 5.82, 6, 3.4, 0.16, DARK, 0, LAMP).box(0, 4.7, 5.8, 8, 0.4, 0.4, PALE).box(0, 7.4, 5.82, 6.4, 3.6, 0.16, GLASS, 0, LAMP);
+  },
+  // The harbour front stands in blocks with gaps between them. Shops below, three rows of windows between flat pillars,
+  // and a gallery of square openings on top. The colour of the block lies between the pillars. No gap to the next piece.
+  quaybay: (g) => {
+    quayBody(g, 13.25);
+    for (const s of [-1, 1]) {
+      for (let k = 0; k < 4; k++) {
+        const x = -4.97 + k * 3.313;
+        g.box(x, 1, s * 8.36, 2.2, 3.7, 0.14, DARK, 0, SHOP);
+        for (const [y, h] of [[6.4, 2.3], [9.8, 2.3], [13.2, 1.8]] as const) g.box(x, y, s * 8.36, 1.3, h, 0.14, GLASS, 0, LAMP).box(x, y - 0.25, s * 8.4, 1.6, 0.2, 0.2, PALE);
+        g.box(x, 16.8, s * 8.36, 2.1, 1.9, 0.14, 0x5a5048);
+      }
+      for (const x of [-3.313, 0, 3.313]) g.box(x, 5.7, s * 8.36, 0.7, 10, 0.3, PALE);
+      for (const x of [-6.45, 6.45]) g.box(x, 5.7, s * 8.36, 0.35, 10, 0.3, PALE);
+    }
+  },
+  // The way in and the stairs of such a block, half as wide.
+  quaydoor: (g) => {
+    quayBody(g, 6.625);
+    for (const s of [-1, 1]) {
+      g.box(0, 0, s * 8.36, 5, 7.2, 0.3, PALE).box(0, 0.4, s * 8.48, 3.2, 5.8, 0.14, DARK, 0, LAMP).box(0, 4, s * 8.52, 3.2, 0.25, 0.14, PALE);
+      g.box(0, 8.2, s * 8.36, 3, 6.8, 0.2, PALE).box(0, 8.5, s * 8.4, 2.4, 6.2, 0.2, GLASS, 0, LAMP);
+      for (const y of [10.4, 12.5]) g.box(0, y, s * 8.46, 2.4, 0.22, 0.14, PALE);
+      for (const x of [-1.5, 1.5]) g.box(x, 16.8, s * 8.36, 1.9, 1.9, 0.14, 0x5a5048);
+      for (const x of [-3.14, 3.14]) g.box(x, 5.7, s * 8.36, 0.35, 10, 0.3, PALE);
     }
   },
   // The Madonna who blesses whoever sails in: gilded, on half a globe, on a column with eight sides.
