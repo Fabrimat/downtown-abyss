@@ -1,39 +1,65 @@
-/** Signs on the map that never leave the picture: one whose place cannot be seen stands at the edge and points there. */
+/**
+ * Signs on the map that can always be found. One whose place can be seen stands exactly on it, whatever else is there:
+ * only what is written beside it makes room. One whose place cannot be seen stands at the very edge of the sheet, and
+ * points there.
+ */
 
 /** Left, top, right and bottom in pixels. */
 export type Rect = readonly [x0: number, y0: number, x1: number, y1: number];
 
-/** What a sign takes to the sides of its middle, above it and below it. */
-export interface Extent {
-  side: number;
-  up: number;
-  down: number;
+/** What the text of a sign takes. */
+export interface Size {
+  wide: number;
+  high: number;
 }
 
 export interface Place {
   x: number;
   y: number;
-  /** What the sign takes on its place, and at the edge, where it says other things. */
-  home: Extent;
-  edge: Extent;
+  /** The text on its place, and at the edge, where it says other things. */
+  home: Size;
+  edge: Size;
 }
 
 export interface Pinned {
+  /** The middle of the sign. */
   x: number;
   y: number;
   /** The direction to the place in radians, or null if the sign stands on it. */
   to: number | null;
+  /** Where its text goes. */
+  text: Rect;
 }
 
+/** Pixels from the middle of a sign to its sides, with its rim, and to the tip of its arrow. */
+export const SIGN = 15;
+export const TIP = 28;
+/** Half of the width of the arrow. */
+const WING = 11;
+/** Between a sign and its text. */
+const GAP = 3;
 const STEP = 6;
 
-const size = ([x0, y0, x1, y1]: Rect): number => Math.max(0, x1 - x0) * Math.max(0, y1 - y0);
-
-/** The largest part of the sheet that no slip lies on. */
-export const largest = (all: readonly Rect[]): Rect => all.reduce((a, b) => (size(b) > size(a) ? b : a));
-
-export const boxOf = (x: number, y: number, e: Extent): Rect => [x - e.side, y - e.up, x + e.side, y + e.down];
+export const around = (x: number, y: number, r: number): Rect => [x - r, y - r, x + r, y + r];
 export const meet = (a: Rect, b: Rect): boolean => a[0] < b[2] && a[2] > b[0] && a[1] < b[3] && a[3] > b[1];
+const inside = (a: Rect, b: Rect): boolean => a[0] > b[0] - 0.01 && a[1] > b[1] - 0.01 && a[2] < b[2] + 0.01 && a[3] < b[3] + 0.01;
+
+/** Is this place on the sheet, and not under a slip? */
+const seen = (x: number, y: number, sheet: Rect, slips: readonly Rect[]): boolean => {
+  const on = (r: Rect): boolean => x >= r[0] && y >= r[1] && x <= r[2] && y <= r[3];
+  return on(sheet) && !slips.some(on);
+};
+
+/** The square of a sign, and the arrow beside it. */
+export const footprint = ({ x, y, to }: Pick<Pinned, 'x' | 'y' | 'to'>): Rect[] => {
+  const square = around(x, y, SIGN);
+  if (to === null) return [square];
+  const [c, d] = [Math.cos(to), Math.sin(to)];
+  // Its tip, and the two corners at the sign.
+  const xs = [TIP * c, SIGN * c - WING * d, SIGN * c + WING * d];
+  const ys = [TIP * d, SIGN * d + WING * c, SIGN * d - WING * c];
+  return [square, [x + Math.min(...xs), y + Math.min(...ys), x + Math.max(...xs), y + Math.max(...ys)]];
+};
 
 /** Around the edge of a rectangle, in steps. */
 function* round([x0, y0, x1, y1]: Rect): Generator<[number, number]> {
@@ -41,32 +67,64 @@ function* round([x0, y0, x1, y1]: Rect): Generator<[number, number]> {
   for (let y = y0; y <= y1; y += STEP) yield* [[x0, y], [x1, y]] as [number, number][];
 }
 
+/** Where the way from the middle to a place leaves a rectangle around that middle. */
+function leaves([mx, my]: readonly [number, number], x: number, y: number, [x0, y0, x1, y1]: Rect): [number, number] {
+  const [dx, dy] = [x - mx, y - my];
+  const k = Math.min(dx > 0 ? (x1 - mx) / dx : dx < 0 ? (x0 - mx) / dx : Infinity, dy > 0 ? (y1 - my) / dy : dy < 0 ? (y0 - my) / dy : Infinity);
+  return k === Infinity ? [mx, y0] : [mx + dx * k, my + dy * k];
+}
+
+/** Where a text can go: below its sign, above it or beside it, and at the sides of the sheet a little further in. */
+function* spots(x: number, y: number, { wide, high }: Size, sheet: Rect): Generator<Rect> {
+  const left = Math.min(sheet[2] - wide - 2, Math.max(sheet[0] + 2, x - wide / 2));
+  const top = Math.min(sheet[3] - high - 2, Math.max(sheet[1] + 2, y - high / 2));
+  const off = SIGN + GAP;
+  yield [left, y + off, left + wide, y + off + high];
+  yield [left, y - off - high, left + wide, y - off];
+  yield [x + off, top, x + off + wide, top + high];
+  yield [x - off - wide, top, x - off, top + high];
+}
+
 /**
- * Where all signs go. `sheet` is what can be seen, `slips` lie on it, and `free` is the part without them at whose edge
- * the others stand. There they keep clear of each other, and of `hole` as long as there is room.
+ * Where all signs go. `sheet` is what can be seen, `slips` lie on it, and `middle` is the place that the map looks at.
+ * Signs at the edge keep clear of the slips, of each other, and of `hole` as long as there is room.
  */
-export function pinned(places: readonly Place[], sheet: Rect, slips: readonly Rect[], free: Rect, hole: Rect): Pinned[] {
+export function pinned(places: readonly Place[], sheet: Rect, slips: readonly Rect[], middle: readonly [number, number], hole: Rect): Pinned[] {
   const out: Pinned[] = [];
   const taken: Rect[] = [];
+  const free = (r: Rect, more: readonly Rect[] = []): boolean => inside(r, sheet) && ![...slips, ...taken, ...more].some((t) => meet(r, t));
+  const text = (p: Pick<Pinned, 'x' | 'y' | 'to'>, size: Size, more: readonly Rect[]): Rect | undefined => {
+    for (const r of spots(p.x, p.y, size, sheet)) if (free(r, more)) return r;
+    return undefined;
+  };
+  const here = places.map(({ x, y }) => seen(x, y, sheet, slips));
+  places.forEach(({ x, y }, k) => here[k] && taken.push(around(x, y, SIGN)));
   places.forEach(({ x, y, home }, k) => {
-    const b = boxOf(x, y, home);
-    if (b[0] < sheet[0] || b[1] < sheet[1] || b[2] > sheet[2] || b[3] > sheet[3] || slips.some((s) => meet(b, s))) return;
-    out[k] = { x, y, to: null };
-    taken.push(b);
+    if (!here[k]) return;
+    const r = text({ x, y, to: null }, home, [hole]) ?? text({ x, y, to: null }, home, []) ?? [...spots(x, y, home, sheet)][0]!;
+    out[k] = { x, y, to: null, text: r };
+    taken.push(r);
   });
-  places.forEach(({ x: px, y: py, edge: e }, k) => {
-    if (out[k]) return;
-    // A very narrow part has the sign in its middle.
-    const hold = (v: number, lo: number, hi: number): number => (lo > hi ? (lo + hi) / 2 : Math.min(hi, Math.max(lo, v)));
-    const inner: Rect = [free[0] + e.side, free[1] + e.up, free[2] - e.side, free[3] - e.down];
-    const nx = hold(px, inner[0], inner[2]);
-    const ny = hold(py, inner[1], inner[3]);
-    // The closest spot to that, along the whole edge if need be. Rather on the hole than on another sign.
-    const spots = [[nx, ny] as [number, number], ...round(inner)].sort((a, b) => Math.hypot(a[0] - nx, a[1] - ny) - Math.hypot(b[0] - nx, b[1] - ny));
-    const alone = ([x, y]: [number, number]): boolean => !taken.some((t) => meet(boxOf(x, y, e), t));
-    const [x, y] = spots.find((s) => alone(s) && !meet(boxOf(...s, e), hole)) ?? spots.find(alone) ?? spots[0]!;
-    out[k] = { x, y, to: Math.atan2(py - y, px - x) };
-    taken.push(boxOf(x, y, e));
+  const rim: Rect = [sheet[0] + TIP, sheet[1] + TIP, sheet[2] - TIP, sheet[3] - TIP];
+  const edge = [...round(rim)];
+  places.forEach(({ x, y, edge: size }, k) => {
+    if (here[k]) return;
+    const [ex, ey] = leaves(middle, x, y, rim);
+    const far = ([a, b]: readonly [number, number]): number => Math.hypot(a - ex, b - ey);
+    const all = [[ex, ey] as [number, number], ...edge].sort((a, b) => far(a) - far(b));
+    const stand = (more: readonly Rect[]): Pinned | undefined => {
+      for (const [a, b] of all) {
+        const p = { x: a, y: b, to: Math.atan2(y - b, x - a) };
+        const own = footprint(p);
+        if (!own.every((r) => free(r, more))) continue;
+        const r = text(p, size, [...more, ...own]);
+        if (r) return { ...p, text: r };
+      }
+      return undefined;
+    };
+    const p = stand([hole]) ?? stand([]) ?? { x: ex, y: ey, to: Math.atan2(y - ey, x - ex), text: [...spots(ex, ey, size, sheet)][0]! };
+    out[k] = p;
+    taken.push(...footprint(p), p.text);
   });
   return out;
 }

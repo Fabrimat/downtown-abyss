@@ -19,7 +19,7 @@ import { el, icon, marked, onPress } from './dom';
 import { DISTRICT_PATH, ICON, MAP_PATH, UNKNOWN_PATH, svg } from './icons';
 import { lettering } from './lettering';
 import { sportOf } from '../sim/plan/stadium';
-import { largest, pinned, type Extent, type Pinned, type Rect } from './margin';
+import { around, footprint, meet, pinned, type Pinned, type Rect, type Size } from './margin';
 import { brief, full, postAt, postsOf, wayTo, type Post } from './posts';
 import { areaName, signText } from './texts';
 
@@ -225,12 +225,11 @@ function plateOf(s: Sheet): Plate {
   return plate;
 }
 
-/** The sign of an office as it is drawn: what it says, line by line, and what it takes. */
+/** The sign of an office as it is drawn, and what it says, line by line. */
 interface Plaque {
   post: Post;
   at: Pinned;
   lines: { text: string; hole: boolean }[];
-  extent: Extent;
 }
 
 const clock = (): number => performance.now();
@@ -263,8 +262,10 @@ export class CityMap {
   /** The signs of the offices as they were drawn last, and how many of them were known. */
   private plaques: Plaque[] = [];
   private posted = 0;
-  /** The slips on the sheet, and the largest part without them, until something changes their size. */
-  private free: { slips: Rect[]; room: Rect } | null = null;
+  /** The slips on the sheet, until something changes their size. */
+  private slips: Rect[] | null = null;
+  /** How long the bar of the scale is. */
+  private scaleWide = '';
 
   /** Middle of the view in metres, and the scale in pixels per chunk. */
   private x = 0;
@@ -630,9 +631,11 @@ export class CityMap {
       this.toggleLegend(false);
       return;
     }
-    // The sign of an office stands for the office, also at the edge.
-    const sign = this.plaques.find(({ at }) => Math.abs(at.x - px) <= POST + 9 && Math.abs(at.y - py) <= POST + 9);
-    if (sign) return this.head(sign.post);
+    // The sign of an office stands for the office, also at the edge, and so does what is written there.
+    const far = ({ at }: Plaque): number => Math.hypot(at.x - px, at.y - py);
+    const near = this.plaques.filter(({ at }) => Math.abs(at.x - px) <= POST + 9 && Math.abs(at.y - py) <= POST + 9).sort((a, b) => far(a) - far(b))[0];
+    const office = near ?? this.plaques.find(({ at }) => meet(at.text, around(px, py, 1)));
+    if (office) return this.head(office.post);
     const x = this.x + ((px - this.w / 2) / this.scale) * CH;
     const z = this.z + ((py - this.mid) / this.scale) * CH;
     this.steer(x, z, this.shown(this.survey!.at(x, z)));
@@ -713,7 +716,7 @@ export class CityMap {
       this.goal ? el('div', 'map-act', go, clear) : el('p', 'map-hint', t('map.hint')),
     );
     // Later, because text that arrives together with its container is not announced.
-    this.free = null;
+    this.slips = null;
     const news = t('map.news', { place, way, grade: post ? full(post) : t(rumour ? 'map.rumour_note' : `map.${a.grade}`) });
     setTimeout(() => (this.live.textContent = news), 150);
   }
@@ -816,7 +819,7 @@ export class CityMap {
     this.ratio = Math.min(devicePixelRatio || 1, 2);
     this.canvas.width = Math.round(this.w * this.ratio);
     this.canvas.height = Math.round(this.h * this.ratio);
-    this.free = null;
+    this.slips = null;
     this.widths.clear();
     this.family = getComputedStyle(this.root).fontFamily;
     const page = getComputedStyle(document.documentElement);
@@ -825,7 +828,7 @@ export class CityMap {
   }
 
   private draw(): void {
-    const { ctx, w, mid, scale } = this;
+    const { ctx, w, mid } = this;
     const g = this.game!;
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.fillStyle = this.inks.paper;
@@ -863,6 +866,8 @@ export class CityMap {
       const p = this.locate(this.goal.x, this.goal.z);
       this.block(p.x, p.y - 14, 13, 18);
     }
+    // Before the signs of the offices, which keep clear of this paper.
+    this.caption(g);
     // Badges are drawn last, but names make room for them.
     this.plaques = this.place(g);
     this.crews(g, false);
@@ -885,15 +890,25 @@ export class CityMap {
       ctx.lineTo(w / 2, mid + 13);
       ctx.stroke();
     }
+  }
 
+  /** The scale and the number of the sheet, on the paper with the title. */
+  private caption(g: Game): void {
+    const { scale } = this;
     const bars = BARS[measuredIn()];
     const bar = bars.find((m) => (m / CH) * scale > 52) ?? bars.at(-1)!;
-    this.scaleBar.style.width = `${((bar / CH) * scale).toFixed(1)}px`;
-    this.scaleText.textContent = distance(bar);
+    const wide = `${((bar / CH) * scale).toFixed(1)}px`;
     const sx = Math.round(this.x / 1000);
     const sz = Math.round(this.z / 1000);
     const at = { x: t(sx < 0 ? 'map.west' : 'map.east', { n: Math.abs(sx) }), z: t(sz < 0 ? 'map.north' : 'map.south', { n: Math.abs(sz) }) };
-    this.sheetNo.textContent = t(g.rush > 0 ? 'map.sheet_rush' : 'map.sheet', at);
+    const far = distance(bar);
+    const sheet = t(g.rush > 0 ? 'map.sheet_rush' : 'map.sheet', at);
+    if (this.scaleWide === wide && this.scaleText.textContent === far && this.sheetNo.textContent === sheet) return;
+    this.scaleBar.style.width = this.scaleWide = wide;
+    this.scaleText.textContent = far;
+    this.sheetNo.textContent = sheet;
+    // The paper may have another size now.
+    this.slips = null;
   }
 
   /** Puts the painted tiles on the paper and paints missing ones while there is time. */
@@ -1305,23 +1320,15 @@ export class CityMap {
     ctx.stroke();
   }
 
-  /** Where a sign can be read: beside the slips, or between them, whichever is larger. */
-  private room(): { slips: Rect[]; room: Rect } {
-    if (this.free) return this.free;
-    const { w, h } = this;
-    const box = (cls: string): DOMRect => this.root.querySelector(cls)!.getBoundingClientRect();
-    const [title, shut, card, tools] = [box('.map-title'), box('.map-close'), box('.map-card'), box('.map-tools')];
-    const gap = 6;
-    const top = Math.max(title.bottom, shut.bottom) + gap;
-    const room = largest([
-      [gap, top, w - gap, Math.min(card.top, tools.top) - gap],
-      [gap, top, tools.left - gap, card.top - gap],
-      [Math.max(card.right, title.right) + gap, gap, Math.min(tools.left, shut.left) - gap, h - gap],
-    ]);
-    return (this.free = { room, slips: [title, shut, card, tools].map((r): Rect => [r.left, r.top, r.right, r.bottom]) });
+  /** What lies on the sheet. Nobody can see what is below. */
+  private papers(): Rect[] {
+    return (this.slips ??= ['.map-title', '.map-close', '.map-card', '.map-tools'].map((cls): Rect => {
+      const r = this.root.querySelector(cls)!.getBoundingClientRect();
+      return [r.left, r.top, r.right, r.bottom];
+    }));
   }
 
-  /** Where the signs of the offices go in this frame. Those outside of the picture stand at its edge. */
+  /** Where the signs of the offices go in this frame: on their places, or at the edge of the sheet if those cannot be seen. */
   private place(g: Game): Plaque[] {
     const { ctx } = this;
     const posts = postsOf(g);
@@ -1332,27 +1339,21 @@ export class CityMap {
     if (posts.length === 0) return [];
     const px = this.letter * 0.86;
     ctx.font = `800 ${px}px ${this.family}`;
-    const { slips, room } = this.room();
-    const extent = (lines: Plaque['lines'], arrow: number): Extent => ({
-      side: Math.max(POST + arrow, ...lines.map((l) => ctx.measureText(l.text).width / 2 + 4 + (l.hole ? px * 0.5 : 0))),
-      up: POST + arrow,
-      down: POST + 9 + lines.length * px * 1.15,
-    });
+    const size = (lines: Plaque['lines']): Size => ({ wide: 2 * Math.max(...lines.map((l) => ctx.measureText(l.text).width / 2 + 4 + (l.hole ? px * 0.5 : 0))), high: lines.length * px * 1.15 + 4 });
     const made = posts.map((post) => {
       const line = { text: brief(post), hole: post.left > 0 };
       const far = distance(Math.hypot(post.x - g.hole.x, post.z - g.hole.z));
       const home = [...(this.scale >= NAMES ? [{ text: post.name, hole: false }] : []), line];
       const edge = [{ text: far, hole: false }, line];
-      return { post, home, edge, place: { ...this.locate(post.x, post.z), home: extent(home, 3), edge: extent(edge, 13) } };
+      return { post, home, edge, place: { ...this.locate(post.x, post.z), home: size(home), edge: size(edge) } };
     });
     const me = this.locate(g.hole.x, g.hole.z);
-    const at = pinned(made.map((m) => m.place), [0, 0, this.w, this.h], slips, room, [me.x - 22, me.y - 22, me.x + 22, me.y + 22]);
-    return made.map(({ post, home, edge, place }, k) => {
+    const at = pinned(made.map((m) => m.place), [0, 0, this.w, this.h], this.papers(), [this.w / 2, this.mid], around(me.x, me.y, 22));
+    return made.map(({ post, home, edge }, k) => {
       const q = at[k]!;
-      const there = q.to === null;
-      const e = there ? place.home : place.edge;
-      this.block(q.x, q.y + (e.down - e.up) / 2, e.side, (e.up + e.down) / 2);
-      return { post, at: q, lines: there ? home : edge, extent: e };
+      // Names of districts and the like make room for all of it.
+      for (const r of [...footprint(q), q.text]) this.boxes.push(...r);
+      return { post, at: q, lines: q.to === null ? home : edge };
     });
   }
 
@@ -1394,8 +1395,8 @@ export class CityMap {
     ctx.textAlign = 'center';
     ctx.lineJoin = 'round';
     lines.forEach(({ text, hole }, k) => {
-      const ty = y + POST + 5 + (k + 0.5) * px * 1.15;
-      const tx = x + (hole ? px * 0.5 : 0);
+      const ty = at.text[1] + 2 + (k + 0.5) * px * 1.15;
+      const tx = (at.text[0] + at.text[2]) / 2 + (hole ? px * 0.5 : 0);
       ctx.strokeStyle = this.inks.chalk;
       ctx.lineWidth = 4.5;
       ctx.strokeText(text, tx, ty);

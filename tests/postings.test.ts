@@ -5,7 +5,7 @@ import { Game } from '../src/sim/game';
 import { FINDS, isFind, isListed } from '../src/sim/plan/finds';
 import { BRANCHES } from '../src/sim/plan/offices';
 import { Plan } from '../src/sim/plan/plan';
-import { boxOf, largest, meet, pinned, type Extent, type Pinned, type Rect } from '../src/ui/margin';
+import { SIGN, TIP, around, footprint, meet, pinned, type Pinned, type Rect } from '../src/ui/margin';
 import { brief, full, postAt, postsOf } from '../src/ui/posts';
 
 const now = (): number => performance.now();
@@ -81,53 +81,77 @@ describe('what their signs say', () => {
   });
 });
 
-describe('signs at the edge', () => {
-  const E: Extent = { side: 30, up: 22, down: 50 };
-  const sheet: Rect = [0, 0, 360, 740];
-  const slips: Rect[] = [[14, 14, 180, 84], [14, 490, 346, 726]];
-  const free: Rect = [6, 90, 354, 480];
-  const hole: Rect = [158, 248, 202, 292];
-  const within = (p: Pinned, r = free): boolean => p.x >= r[0] + E.side && p.x <= r[2] - E.side && p.y >= r[1] + E.up && p.y <= r[3] - E.down;
-  const apart = (a: Pinned, b: Pinned): boolean => !meet(boxOf(a.x, a.y, E), boxOf(b.x, b.y, E));
-  const pin = (at: readonly { x: number; y: number }[], room = free): Pinned[] => pinned(at.map((p) => ({ ...p, home: E, edge: E })), sheet, slips, room, hole);
+describe('signs of offices on the map', () => {
+  const text = { wide: 60, high: 40 };
+  /** Screens with the slips where they are there: the title, the button that closes, the card and the buttons. */
+  const SCREENS: Record<string, { sheet: Rect; slips: Rect[] }> = {
+    phone: { sheet: [0, 0, 360, 740], slips: [[14, 14, 200, 104], [292, 14, 346, 68], [14, 560, 346, 726], [292, 314, 346, 548]] },
+    small: { sheet: [0, 0, 320, 568], slips: [[14, 12, 216, 117], [250, 12, 306, 66], [14, 382, 306, 554], [56, 312, 306, 368]] },
+    side: { sheet: [0, 0, 740, 360], slips: [[14, 12, 200, 100], [672, 12, 726, 66], [14, 190, 302, 346], [672, 112, 726, 346]] },
+    pc: { sheet: [0, 0, 1280, 800], slips: [[20, 20, 220, 116], [1206, 20, 1260, 74], [20, 610, 404, 780], [1206, 360, 1260, 598]] },
+  };
+  const middle = ([, , w, h]: Rect): [number, number] => [w / 2, h * (h > w ? 0.37 : 0.5)];
+  const pin = ({ sheet, slips }: { sheet: Rect; slips: Rect[] }, at: readonly { x: number; y: number }[]): Pinned[] => pinned(at.map((p) => ({ ...p, home: text, edge: text })), sheet, slips, middle(sheet), around(...middle(sheet), 22));
+  const boxes = (p: Pinned): Rect[] => [...footprint(p), p.text];
+  const rim = (p: Pinned, [x0, y0, x1, y1]: Rect): number => Math.min(p.x - x0, p.y - y0, x1 - p.x, y1 - p.y);
 
-  test('one that can be seen stays on its place, also beside a slip', () => {
-    expect(pin([{ x: 180, y: 270 }, { x: 250, y: 30 }])).toEqual([{ x: 180, y: 270, to: null }, { x: 250, y: 30, to: null }]);
-  });
-
-  test('one under a slip points to its place from beside it', () => {
-    const [p] = pin([{ x: 180, y: 600 }]) as [Pinned];
-    expect([p.x, p.y]).toEqual([180, 430]);
-    expect(p.to).toBeCloseTo(Math.PI / 2);
-  });
-
-  test('on a small phone four find room around the edge, and none on the hole', () => {
-    const small: Rect = [6, 124, 314, 306];
-    const out = pinned([{ x: 700, y: 60 }, { x: 760, y: 420 }, { x: 740, y: 500 }, { x: -300, y: 180 }].map((p) => ({ ...p, home: E, edge: E })), [0, 0, 320, 568], [], small, [138, 188, 182, 232]);
-    for (const p of out) {
-      expect(within(p, small), JSON.stringify(out)).toBe(true);
-      expect(meet(boxOf(p.x, p.y, E), [138, 188, 182, 232]), JSON.stringify(out)).toBe(false);
-    }
-    out.forEach((p, k) => out.slice(k + 1).forEach((q) => expect(apart(p, q), JSON.stringify(out)).toBe(true)));
-  });
-
-  test('one outside points to its place from the edge', () => {
-    const [east, north] = pin([{ x: 2000, y: 270 }, { x: 180, y: -900 }]) as [Pinned, Pinned];
-    expect([east.x, east.y, east.to]).toEqual([324, 270, 0]);
-    expect([north.x, north.y]).toEqual([180, 112]);
-    expect(north.to).toBeCloseTo(-Math.PI / 2);
-  });
-
-  test('four in the same direction can all be read', () => {
-    for (const at of [{ x: 2000, y: 270 }, { x: -900, y: 260 }, { x: 180, y: -900 }, { x: 170, y: 3000 }, { x: 2000, y: -2000 }]) {
-      const out = pin([at, { x: at.x + 10, y: at.y }, { x: at.x, y: at.y + 10 }, { x: at.x + 5, y: at.y + 5 }]);
-      for (const p of out) expect(within(p), JSON.stringify(out)).toBe(true);
-      out.forEach((p, k) => out.slice(k + 1).forEach((q) => expect(apart(p, q), JSON.stringify(out)).toBe(true)));
-      for (const p of out) expect(Math.cos(p.to! - Math.atan2(at.y - p.y, at.x - p.x))).toBeGreaterThan(0.99);
+  test.each(Object.entries(SCREENS))('one that can be seen stands exactly on its place, and any other one at the very edge, %s', (_, screen) => {
+    const { sheet, slips } = screen;
+    const [, , w, h] = sheet;
+    for (let x = -w; x <= 2 * w; x += w / 9.7) {
+      for (let y = -h; y <= 2 * h; y += h / 9.7) {
+        const [p] = pin(screen, [{ x, y }]) as [Pinned];
+        const at = JSON.stringify([x, y, p]);
+        const under = slips.some((r) => x >= r[0] && x <= r[2] && y >= r[1] && y <= r[3]);
+        if (x >= 0 && x <= w && y >= 0 && y <= h && !under) {
+          expect([p.x, p.y, p.to], at).toEqual([x, y, null]);
+          continue;
+        }
+        expect(rim(p, sheet), at).toBeCloseTo(TIP);
+        expect(p.to, at).toBeCloseTo(Math.atan2(y - p.y, x - p.x));
+        for (const r of boxes(p)) for (const q of slips) expect(meet(r, q), at).toBe(false);
+      }
     }
   });
 
-  test('the largest free part is taken', () => {
-    expect(largest([[0, 0, 10, 10], [0, 0, 30, 5], [50, 0, 10, 90]])).toEqual([0, 0, 30, 5]);
+  test('one just below a large screen stands at its lower edge, and not in the middle', () => {
+    const [p] = pin(SCREENS['pc']!, [{ x: 700, y: 830 }]) as [Pinned];
+    expect(p.y).toBe(800 - TIP);
+    expect(Math.abs(p.x - 700)).toBeLessThan(10);
+    // The arrow points down, so the text is not there.
+    expect(p.text[3]).toBeLessThanOrEqual(p.y - SIGN);
+  });
+
+  test('nothing jumps when a place leaves the sheet', () => {
+    const { pc } = SCREENS as { pc: { sheet: Rect; slips: Rect[] } };
+    const [here] = pin(pc, [{ x: 1280, y: 300 }]) as [Pinned];
+    const [gone] = pin(pc, [{ x: 1281, y: 300 }]) as [Pinned];
+    expect(here.to).toBeNull();
+    expect(Math.hypot(here.x - gone.x, here.y - gone.y)).toBeLessThan(TIP + 6);
+  });
+
+  test.each(Object.entries(SCREENS))('four in the same direction can all be read, %s', (_, screen) => {
+    const [, , w, h] = screen.sheet;
+    for (const [x, y] of [[w * 3, h / 2], [-w * 3, h / 3], [w / 2, -h * 3], [w / 2, h * 4], [w * 3, -h * 3]] as const) {
+      const out = pin(screen, [{ x, y }, { x: x + 10, y }, { x, y: y + 10 }, { x: x + 5, y: y + 5 }]);
+      out.forEach((p, k) => {
+        const at = JSON.stringify([x, y, out]);
+        expect(rim(p, screen.sheet), at).toBeCloseTo(TIP);
+        for (const r of boxes(p)) {
+          for (const q of [...screen.slips, ...out.slice(k + 1).flatMap(boxes)]) expect(meet(r, q), at).toBe(false);
+        }
+      });
+    }
+  });
+
+  test('the text of one gives way, and never the sign', () => {
+    const [a, b] = pin(SCREENS['pc']!, [{ x: 600, y: 200 }, { x: 610, y: 235 }]) as [Pinned, Pinned];
+    expect([a.x, a.y, b.x, b.y]).toEqual([600, 200, 610, 235]);
+    expect(meet(a.text, around(610, 235, SIGN))).toBe(false);
+    expect(meet(a.text, b.text)).toBe(false);
+    // Right beside a slip as well.
+    const [c] = pin(SCREENS['pc']!, [{ x: 200, y: 600 }]) as [Pinned];
+    expect([c.x, c.y]).toEqual([200, 600]);
+    expect(meet(c.text, [20, 610, 404, 780])).toBe(false);
   });
 });
