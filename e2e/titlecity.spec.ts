@@ -110,6 +110,9 @@ test('a real city is there with its sources, once its map has come', async ({ pa
   await page.locator('#city-name').press('Enter');
   await expect.poll(() => seed(page), SLOW).toBe(seedOfCity('messina'));
   await expect(page.locator('.source')).toContainText('OpenStreetMap');
+  // No paper lies under that line.
+  const [papers, line] = await Promise.all(['.title', '.source'].map((q) => page.locator(q).boundingBox()));
+  expect(papers!.y + papers!.height).toBeLessThanOrEqual(line!.y);
   await expect(page.locator('.city-before')).toHaveCount(0);
   // It begins in front of the cathedral, where everybody knows which city it is.
   const [, x, z] = await place(page);
