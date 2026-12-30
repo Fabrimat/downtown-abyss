@@ -113,14 +113,14 @@ uniform vec2 uNodes;
 uniform vec4 uSill;
 float node(ivec2 n){ return texelFetch(uRelief, n & ${RELIEF - 1}, 0).r; }
 float land(vec2 p){
-  if (distance(p, uSill.xy) < uSill.w) return uSill.z;
   vec2 q = p / ${NODE.toFixed(1)};
   vec2 i = floor(q), f = q - i;
   ivec2 n = ivec2(i) + ivec2(uNodes);
   float a = node(n), d = node(n + 1);
   bool east = f.x > f.y;
   float c = node(n + (east ? ivec2(1, 0) : ivec2(0, 1)));
-  return a + (east ? (c - a) * f.x + (d - c) * f.y : (d - c) * f.x + (c - a) * f.y);
+  float y = a + (east ? (c - a) * f.x + (d - c) * f.y : (d - c) * f.x + (c - a) * f.y);
+  return distance(p, uSill.xy) < uSill.w ? uSill.z : y;
 }
 `;
 

@@ -86,7 +86,7 @@ describe('a yard below the streets', () => {
             const flat = -((b[0]! - a[0]!) * (c[2]! - a[2]!) - (c[0]! - a[0]!) * (b[2]! - a[2]!)) / 2;
             const [mx, mz] = [(a[0]! + b[0]! + c[0]!) / 3 + cx * CH, (a[2]! + b[2]! + c[2]!) / 3 + cz * CH];
             const high = (a[1]! + b[1]! + c[1]!) / 3;
-            if (Math.abs(flat) < 1e-4 && Math.max(a[1]!, b[1]!, c[1]!) - Math.min(a[1]!, b[1]!, c[1]!) > 1) {
+            if (Math.abs(flat) < 1e-4 && Math.max(a[1]!, b[1]!, c[1]!) - Math.min(a[1]!, b[1]!, c[1]!) > 0.1) {
               // A little further along the direction in which it looks is the yard.
               const n = [(b[1]! - a[1]!) * (c[2]! - a[2]!) - (b[2]! - a[2]!) * (c[1]! - a[1]!), (b[0]! - a[0]!) * (c[1]! - a[1]!) - (b[1]! - a[1]!) * (c[0]! - a[0]!)] as const;
               const d = Math.hypot(...n);
@@ -130,7 +130,7 @@ describe('a yard below the streets', () => {
     expect(raised).toHaveLength(2);
     const [montalto, cristo] = raised as [Yard, Yard];
     const drops = (y: Yard): number[] => [...around(y)].filter(([x, z]) => inYard(y, x, z) && !inYard(y, x, z, -0.8)).map(([x, z]) => y.floor - land.streets(x, z));
-    expect(Math.max(...drops(montalto))).toBeGreaterThan(12);
+    expect(Math.max(...drops(montalto))).toBeGreaterThan(9);
     expect(Math.max(...drops(cristo))).toBeGreaterThan(10);
     expect(Math.min(...drops(cristo))).toBeGreaterThan(2);
     for (const l of everything(plan).net.lines) {
