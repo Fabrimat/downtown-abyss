@@ -23,6 +23,8 @@ interface Recipe {
   around: [number, number][];
   /** Outlines in which the streets stay exactly as they are: dead ends, both carriageways, the blocks between them. */
   exact?: [number, number][][];
+  /** Ways that carry the trams of the game where the real ones have a way of their own. */
+  trams?: number[];
   /** Paths and service roads of the map that are streets there. */
   also?: number[];
   /** Ways that are not in the game there, and why. */
@@ -518,6 +520,12 @@ const foot = new Set(waysOf.flatMap((ways, k) => (ways.length > 0 && ways.every(
 // How wide a street can be between its houses.
 const MAJOR = 3;
 const halfOf = new Map<Edge, number>();
+const rails = osm.elements.filter((q) => q.type === 'way' && q.tags?.railway === 'tram').map((q) => line(q.geometry));
+/** Does the tram run along a street? */
+const tracks = (e: Edge): boolean => waysOf[g.edges.indexOf(e)]!.some((q) => recipe.trams?.includes(q.id)) || e.pts.slice(1).every((b, k) => {
+  const [x, z] = [(b[0] + e.pts[k]![0]) / 2, (b[1] + e.pts[k]![1]) / 2];
+  return rails.some((p) => away(p, x, z) < 11);
+});
 /** Streets with a lane for cycles on the asphalt. */
 const lane = (s: Thing): boolean => ['cycleway', 'cycleway:both', 'cycleway:left', 'cycleway:right'].some((k) => /^(lane|opposite_lane|track|opposite_track)$/.test(s.tags![k] ?? ''));
 const cycled = streets.filter(lane).map((s) => line(s.geometry));
@@ -564,7 +572,10 @@ for (const e of g.edges) {
   const fits = (half: number): boolean => room > half + WALK - 0.8;
   // The widths say what a street has, see `PROFILES` in real.ts: 8.9 and 5.5 have lanes for cycles.
   const broad = !wide ? 0 : forCycles(e) ? (fits(8.9) ? 8.9 : fits(5.5) ? 5.5 : 0) : fits(7) ? 7 : fits(5) ? 5 : 0;
-  halfOf.set(e, broad || (room > 3.6 + WALK - 0.5 ? 3.6 : 3));
+  const half = broad || (room > 3.6 + WALK - 0.5 ? 3.6 : 3);
+  // Two tracks need more than the narrowest street has.
+  if (half < 3.6 && tracks(e)) console.log(`street with trams made wider: ${g.edges.indexOf(e)} at ${e.pts[0]!.map(Math.round).join(',')}, walls ${room.toFixed(1)} m from its middle`);
+  halfOf.set(e, tracks(e) ? Math.max(half, 3.6) : half);
 }
 
 /** The middle of each car park at the surface. */
@@ -814,7 +825,7 @@ function thingsIn(ring: Ring, pts: XZ[]): number[] {
         const [ix, iz] = [x - uz * OPEN, z + ux * OPEN];
         if (!inside(pts, x, z) || !inside(pts, ix, iz) || wall(x, z) < OPEN || wall(ix, iz) < 4) continue;
         if (ring.some((q) => q.e !== e && q.e.kind === 'street' && away(q.e.pts, x, z) < keep(q.e) + 4)) continue;
-        if (views.some((v) => away(v.line, x, z) < v.half) || seen.some((q) => dist(q, [x, z]) < 6) || planted.some((q) => dist(q, [x, z]) < 1.6) || taken(x, z)) continue;
+        if (views.some((v) => away(v.line, x, z) < v.half) || seen.some((q) => dist(q, [x, z]) < 6) || planted.some((q) => dist(q, [x, z]) < 1.6) || taken(x, z) || rails.some((p) => away(p, x, z) < 5)) continue;
         put(0, x, z, (Math.atan2(-uz, ux) * 180) / Math.PI);
       }
       s -= d + ROW;
