@@ -1,5 +1,6 @@
 {
  "name": "messina",
+ "terraces": true,
  "origin": [
   38.19226,
   15.55452

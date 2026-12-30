@@ -42,6 +42,8 @@ interface Recipe {
   /** Buildings of the map that landmarks stand for. */
   without: number[];
   /** Buildings with a style of their own, and how many floors they have. A long front has windows on its long sides only. */
+  /** Do houses stand wall to wall? See terraces.ts in src/sim/plan. */
+  terraces?: boolean;
   /** Are the houses narrow, with their gables to the street? */
   gables?: boolean;
   styles?: { what: (typeof STYLES)[number]; floors: number; ways: number[] }[];
@@ -88,7 +90,7 @@ const HILL = 14;
 /** Of plaster, in `real` of src/sim/plan/fill.ts. */
 const COLOURS = 6;
 /** Styles of their own, in the order of `STYLED` in fill.ts, each in three colours. */
-const STYLES = ['palazzata', 'zanca', 'stepgable', 'bellgable', 'longhouse', 'longbell', 'cityhall', 'postwing', 'tilehouse', 'fortwall', 'travertine'] as const;
+const STYLES = ['palazzata', 'zanca', 'stepgable', 'bellgable', 'longhouse', 'longbell', 'cityhall', 'postwing', 'tilehouse', 'fortwall', 'travertine', 'condominio'] as const;
 /** Houses up to this width have a gable towards the street, if the recipe wants them. */
 const GABLE = 12.5;
 /** Pieces that are only looked at may be larger. */
@@ -849,6 +851,7 @@ const map = {
   notice,
   name: recipe.name,
   ...(coast ? {} : { calm: true }),
+  ...(recipe.terraces ? { terraces: true } : {}),
   bounds: [F.w, F.n, F.e, F.s].map((v) => round(v)),
   ...(recipe.sheets ? part(always) : { nodes: nodes.flatMap((n) => [round(n.x), round(n.z)]), lines: lines.map((l) => [l.kind, l.a, l.b, l.half, ...l.pts.slice(2, -2)]), blocks }),
   landmarks: landmarks.flatMap(({ what, xz: [x, z], turn, tint = 'ffffff', parts = [] }) => {

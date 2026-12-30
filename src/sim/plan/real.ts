@@ -27,6 +27,8 @@ export interface Given {
   trees: readonly number[];
   /** What was put there by hand. */
   marks: readonly Mark[];
+  /** Its houses stand wall to wall, see terraces.ts. */
+  terraces?: boolean;
 }
 
 /** What it is, x, z, direction in degrees, and how much wider and higher than usual. Then the colour. */
@@ -55,6 +57,8 @@ export interface CityMap extends Sheet {
   name: string;
   /** Its water is that of rivers between quays, not the sea. */
   calm?: boolean;
+  /** Houses without a style of their own stand wall to wall, see terraces.ts. */
+  terraces?: boolean;
   /** West, north, east, south. */
   bounds: [number, number, number, number];
   landmarks: Mark[];
@@ -232,7 +236,7 @@ export class RealPlan extends Plan {
       b.id = FIRST + this.count[0] + this.count[1] + (numbers?.blocks[k] ?? k);
       this.area.set(b.id, q.area);
       face.area.set(b.id, q.area);
-      b.given = { houses: q.houses ?? [], trees: q.trees ?? [], marks: marks.filter((m) => inside(b.pts, m[1], m[2])) };
+      b.given = { houses: q.houses ?? [], trees: q.trees ?? [], marks: marks.filter((m) => inside(b.pts, m[1], m[2])), terraces: this.map.terraces ?? false };
     }
     // Also those that a neighbour has made.
     const own = new Set(net.blocks.flatMap((b) => b.ring.map((s) => s.line)));

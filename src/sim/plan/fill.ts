@@ -45,6 +45,7 @@ import { SLOPE, docks } from './land';
 import type { junction } from './streets';
 import { SHOPFRONTS, TRADES, chance, choose, type Front } from '../trades';
 import { TURN, WALK, clearance, turning } from './streets';
+import { terraces, type Part, type Terrace } from './terraces';
 import type { Given } from './real';
 import { gardens, home, square, type Heart } from './villages';
 
@@ -814,10 +815,11 @@ const STYLED: readonly (readonly [ArchKey, number])[] = [
   ['tilehouse', 0xe4d6b8], ['tilehouse', 0xb96f55], ['tilehouse', 0xd9bb8c],
   ['fortwall', 0xd8c49c], ['fortwall', 0xd8c49c], ['fortwall', 0xd8c49c],
   ['travertine', 0xf0e6d2], ['travertine', 0xf0e6d2], ['travertine', 0xf0e6d2],
+  ['condominio', 0xf0ece0], ['condominio', 0xe6dcc0], ['condominio', 0xd9d4c0],
 ];
 
 /** A block of a real city: what stands there is given, and only what people leave about is not. */
-function real(l: Lot, { houses, trees, marks }: Given): void {
+function real(l: Lot, { houses, trees, marks, terraces: joined }: Given): void {
   const { rng, block } = l;
   l.crowd = new Nearby(l.boxes);
   for (const [key, x, z, turn, wide, high, tint] of marks) {
@@ -828,13 +830,27 @@ function real(l: Lot, { houses, trees, marks }: Given): void {
     if (need > 7 && !AFLOAT.has(key)) l.hold(x + sin(yaw) * (d / 2 + 5), z + cos(yaw) * (d / 2 + 5), cos(yaw), -sin(yaw), w * 0.45, 5);
   }
   let built = 0;
-  for (let k = 0; k < houses.length; k += 7) {
+  const parts: (Part & { k: number })[] = [];
+  for (let k = 0; joined && k < houses.length; k += 7) {
     const [x, z, turn, w, d, floors, tint] = houses.slice(k, k + 7) as [number, number, number, number, number, number, number];
-    const high = floors * FLOOR + ATTIC;
+    const modern = STYLED[tint - PLASTER.length]?.[0] === 'condominio';
+    if (tint < PLASTER.length || modern) parts.push({ k, x, z, yaw: (turn * Math.PI) / 180, w, d, high: floors * FLOOR + ATTIC, tint, modern });
+  }
+  const looks = new Map<number, Terrace>(
+    terraces(parts, (x, z) => {
+      for (const { line } of block.ring) if (paved(line) && away(line.pts, x, z) <= line.half + WALK + 1.6) return line.id;
+      return null;
+    }).map((t, n) => [parts[n]!.k, t]),
+  );
+  for (let k = 0; k < houses.length; k += 7) {
+    const [x, z, turn, wide, deep, floors, tint] = houses.slice(k, k + 7) as [number, number, number, number, number, number, number];
+    const look = looks.get(k);
+    const [w, d] = look ? [look.w, look.d] : [wide, deep];
+    const high = look?.high ?? floors * FLOOR + ATTIC;
     // Flat roofs and shops below for the large ones.
-    const [key, colour] = tint < PLASTER.length ? ([floors > 3 ? 'palazzo' : 'rowhouse', PLASTER[tint]!] as const) : STYLED[tint - PLASTER.length]!;
+    const [key, colour] = look ? ([look.key, look.colour] as const) : tint < PLASTER.length ? ([floors > 3 ? 'palazzo' : 'rowhouse', PLASTER[tint]!] as const) : STYLED[tint - PLASTER.length]!;
     const a = ARCH[key];
-    const yaw = (turn * Math.PI) / 180;
+    const yaw = look?.yaw ?? (turn * Math.PI) / 180;
     l.put(key, x, z, yaw, colour, w / a.w, high / a.h, d / a.d);
     built += w * d;
     // The street that its front stands at.

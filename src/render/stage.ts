@@ -274,7 +274,8 @@ export class Pool {
     colour.setHex(o.tint);
     colour.toArray(this.mesh.instanceColor!.array as Float32Array, o.slot * 3);
     // The last bits of its colour, which nobody can see, say what it carries. The shader wants to know that exactly.
-    if ((this.geometry.userData as Parts).kits) this.mesh.instanceColor!.array[o.slot * 3]! += 2 * (o.tint & 7);
+    const { kits, sliced } = this.geometry.userData as Parts;
+    if (kits || sliced) this.mesh.instanceColor!.array[o.slot * 3]! += 2 * (o.tint & (sliced ? 15 : 7));
     this.tintDirty = true;
     this.write(o);
   }
