@@ -47,6 +47,9 @@ const LINE = 8;
 /** The place where cars wait, and how far somebody walks to be there in time. */
 const YARD = -92;
 const WALK = 75;
+/** Metres to the side within which somebody waits for the ship, and how far they walk until they are on the bridge. */
+const WAIT = 20;
+const toBridge = (u: number, w: number): number => Math.abs(Math.abs(w) - LINE) + SPAN - 0.6 - u;
 const FOLK = 10;
 /** Metres per second. */
 const DRIVE = 5;
@@ -234,11 +237,11 @@ export class Boarding {
         // Too late for this one.
         if (length(path) / DRIVE + SPARE > s.left - SHUT) continue;
         this.movers.push(new Mover(o, this.borrow(o), b, side < 0 ? 0 : 1, path, length(path, 2) + o.arch.d / 2 + 1.5, o.arch.d + 1.8));
-      } else if (o.arch.cat === 'people' && o.act !== Act.Sit && folk < FOLK && Math.abs(w) > LINE + 0.5 && Math.abs(w) < 20) {
+      } else if (o.arch.cat === 'people' && o.act !== Act.Sit && folk < FOLK && Math.abs(w) > LINE + 0.5 && Math.abs(w) < WAIT) {
         // Whoever is only here by day has something to do on the pier.
         if (o.chunk!.data.items[o.index]!.folk?.day) continue;
         const path = [u, w, u, side * LINE, SPAN - 0.6, side * LINE, SPAN - 0.6, side * EDGE, INSIDE + 0.5, side * EDGE];
-        if (length(path) - length(path, 4) > WALK || this.barred(found, o, u, w, side)) continue;
+        if (toBridge(u, w) > WALK || this.barred(found, o, u, w, side)) continue;
         folk++;
         this.movers.push(new Mover(o, this.borrow(o), b, 2, path, length(path, 4), 0.9));
       }
@@ -253,7 +256,8 @@ export class Boarding {
     const ends = traffic.entry(end.x, end.z, ARCH.van.d);
     const entry = ends ?? traffic.goingPast(b.x + b.dz * KEEP, b.z - b.dx * KEEP, -b.dx, -b.dz, ARCH.van.d);
     if (!entry) return;
-    const crowd = (side: number): boolean => found.some(([o, , w]) => o.arch.cat === 'people' && o.act !== Act.Sit && w * side > LINE) || this.movers.some((m) => m.berth === b && m.walks && (m.obj.z - b.z) * b.dx * side > (m.obj.x - b.x) * b.dz * side);
+    // Whoever stands too far away to go aboard is in nobody's way.
+    const crowd = (side: number): boolean => found.some(([o, u, w]) => o.arch.cat === 'people' && o.act !== Act.Sit && w * side > LINE && w * side < WAIT && toBridge(u, w) <= WALK) || this.movers.some((m) => m.berth === b && m.walks && (m.obj.z - b.z) * b.dx * side > (m.obj.x - b.x) * b.dz * side);
     const first = luck & 1 ? 1 : -1;
     const at = (x: number, z: number): [number, number] => [(x - b.x) * b.dx + (z - b.z) * b.dz, (z - b.z) * b.dx - (x - b.x) * b.dz];
     let [cars, folk] = [false, false];
