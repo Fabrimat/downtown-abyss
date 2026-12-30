@@ -22,10 +22,14 @@ import { along, away, inside, locate, type Pts } from './shape';
 import { forget } from './streets';
 import { YARD_HALF, entrance, layout } from './yards';
 
-/** The bus lines of a real city, each direction for itself: the number on the bus and its trips on a weekday. And the places of their stops, in metres. */
+/** The bus lines of a real city. The streets of the map are only named by their numbers. */
 export interface Timetable {
+  /** Each direction for itself: the number on the bus and its trips on a weekday. */
   lines: { number: string; often: number }[];
-  stops: [x: number, z: number][];
+  /** Which line, and its streets one after the other, as numbers from 1 on in the whole city, below zero if they are driven from their end. */
+  ways: [line: number, ...legs: number[]][];
+  /** Where they stop, in metres, the street, and 1 on its right or -1 on its left. */
+  stops: [x: number, z: number, line: number, side: number][];
 }
 
 /** What stands in a block of a real city. All sizes in metres. */
@@ -93,11 +97,7 @@ export interface CityMap extends Sheet {
   sheets?: Index;
   /** The number of the tram line. */
   tram?: string;
-  /** The ways of the buses: which line of the timetable, and the streets one after the other, as numbers from 1 on in the whole city, below zero if they are driven from their end. */
-  buses?: [line: number, ...legs: number[]][];
-  /** The streets where they stop: which stop of the timetable, the street, and 1 on its right or -1 on its left. */
-  stops?: [stop: number, line: number, side: number][];
-  /** What the lines and stops are. It comes from a file of its own. */
+  /** The bus lines. They come from a file of their own. */
   timetable?: Timetable;
   /** Where a run can begin, besides the middle. */
   places?: Record<string, [x: number, z: number]>;
@@ -221,7 +221,7 @@ export class RealPlan extends Plan {
     this.canals = map.calm ?? false;
     this.tram = map.tram ?? '';
     this.count = map.sheets?.count ?? [map.nodes.length / 2, map.lines.length, map.blocks.length];
-    this.buses = map.timetable ? this.services(map.timetable, map.buses ?? [], map.stops ?? []) : null;
+    this.buses = map.timetable ? this.services(map.timetable) : null;
     this.home = { i: 0, j: 0, net: new Net(FIRST), area: new Map(), room: null, bounds: map.bounds, failed: [] };
     this.fixed = tilesOf(map).map((tile) => ({ tile, face: this.make(tile) }));
     for (const { face } of this.fixed) {
@@ -236,7 +236,7 @@ export class RealPlan extends Plan {
   }
 
   /** The bus lines of the map, by the streets that they use. */
-  private services({ lines, stops: at }: Timetable, ways: NonNullable<CityMap['buses']>, places: NonNullable<CityMap['stops']>): Lines {
+  private services({ lines, ways, stops: places }: Timetable): Lines {
     const { streets } = this;
     const first = FIRST + this.count[0];
     const on = new Map<number, { route: Route; leg: number }[]>();
@@ -257,7 +257,7 @@ export class RealPlan extends Plan {
       });
     }
     const stops = new Map<number, { side: number; at: [x: number, z: number] }[]>();
-    for (const [stop, k, side] of places) stops.set(k, [...(stops.get(k) ?? []), { side, at: at[stop]! }]);
+    for (const [x, z, k, side] of places) stops.set(k, [...(stops.get(k) ?? []), { side, at: [x, z] }]);
     return {
       on: (l) => on.get(l.id - first) ?? [],
       // The place of a stop is beside the street, or not far before or behind it.

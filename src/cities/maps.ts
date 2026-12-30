@@ -80,8 +80,9 @@ export class Maps {
       const map = this.maps.get(name) ?? (await get<CityMap>(FILES[name], (m) => m.name === name));
       if (typeof map === 'string') return map;
       this.maps.set(name, map);
-      if (map.buses && !map.timetable) {
-        const file = await get<Timetable>(SHEETS[`./${name}_buses.json`]!, (q) => Array.isArray(q.lines) && Array.isArray(q.stops));
+      const buses = SHEETS[`./${name}_buses.json`];
+      if (buses && !map.timetable) {
+        const file = await get<Timetable>(buses, (q) => Array.isArray(q.lines) && Array.isArray(q.ways) && Array.isArray(q.stops));
         if (typeof file === 'string') return file;
         map.timetable = file;
       }

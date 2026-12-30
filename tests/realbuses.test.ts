@@ -6,7 +6,7 @@ import type { Line, Node } from '../src/sim/plan/net';
 import { RealPlan } from '../src/sim/plan/real';
 import { inside } from '../src/sim/plan/shape';
 import { railed } from '../src/sim/plan/tracks';
-import { everything, messina, parts } from './cities';
+import { everything, messina, parts, read, sheets } from './cities';
 
 const all = parts();
 const plan = new RealPlan(messina, 7, false, all);
@@ -32,6 +32,15 @@ test('its bus lines lead through the streets without a gap, and never among peop
   }
   // Nobody makes up another one.
   expect(routeOf(plan, plan.face())).toBeNull();
+});
+
+test('the map has nothing of the timetable, and the timetable no shapes of the map', () => {
+  for (const map of [read<object>('messina'), ...sheets]) expect(Object.keys(map).filter((k) => ['buses', 'stops', 'ways', 'timetable'].includes(k))).toEqual([]);
+  const { lines, ways, stops, ...more } = messina.timetable!;
+  expect(more).toEqual({});
+  for (const l of lines) expect(Object.keys(l)).toEqual(['number', 'often']);
+  for (const way of ways) expect(way.every(Number.isInteger)).toBe(true);
+  for (const stop of stops) expect(stop).toHaveLength(4);
 });
 
 test('they stop where the map says, on the side where they drive, but not where the tram does', () => {

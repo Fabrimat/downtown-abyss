@@ -105,7 +105,7 @@ The strip is paved with setts between low kerbs, with clipped hedges along it an
 node tools/cities/buses.ts tools/cities/messina.json <timetable> src/cities/messina.json tools/cities/messina_buses.json src/cities/messina_buses.json
 ```
 
-lays bus lines into the streets of a city. It runs after `transit.ts`, every time, and writes two files. That of the city gets what belongs to the map: `buses`, the way of every line and direction as a chain of streets, and `stops`, the streets with a stop and the side. The numbers of the lines, how often they run and the places of the stops come from the timetable and go into `src/cities/messina_buses.json`, with nothing of the map in it. The game brings both together when it loads the city (`Timetable` in `real.ts`).
+finds the streets of a city that its bus lines use. It runs after `transit.ts`, every time, because it refers to the streets by their numbers. All that comes from the timetable is in `src/cities/messina_buses.json`: `lines` with their number and how often they run, `ways`, the streets of every line and direction one after the other, and `stops` with their place, street and side. The map has nothing of it, and this file has no shapes of the map. The game brings both together when it loads the city (`Timetable` in `real.ts`).
 
 - `<timetable>` is a folder with a timetable in the GTFS form. It stays outside of the repository.
 - `tools/cities/messina_buses.json` names the lines that the game has.

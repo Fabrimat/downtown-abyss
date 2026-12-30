@@ -1,14 +1,13 @@
 /**
- * Lays the bus lines of a timetable into the streets of a real city. Runs after `transit.ts`, on the files that it has written.
+ * Finds the streets of a real city that the bus lines of a timetable use. Runs after `transit.ts`, on the files that it has written.
  *
  *   node tools/cities/buses.ts <recipe.json> <folder of the timetable> <city.json> <lines.json> <timetable.json>
  *
  * The timetable is a folder in the GTFS form. `lines.json` names the lines that the game has, the most important one first.
  * Of each line and direction the most frequent way on a weekday is taken. It is followed along the streets that are close to
  * it and lead the same way. Where it runs through a street for people on foot, or where the map has no street, it goes
- * round by the next ones, or else it is interrupted. Both are reported. The city gets the streets of each line and the
- * streets with a stop. What comes from the timetable itself goes into a file of its own: the numbers of the lines, how
- * often they run, and the places of the stops.
+ * round by the next ones, or else it is interrupted. Both are reported. All of it goes into a file
+ * of its own, `Timetable` in real.ts. The map stays as it is, and the file only has the numbers of its streets.
  * Nothing depends on chance.
  */
 import { readFileSync, writeFileSync } from 'node:fs';
@@ -41,8 +40,6 @@ interface Sheet {
   foot?: number[];
   halts?: [line: number, side: number, s: number, name: string][];
   sheets?: { list: unknown[] };
-  buses?: [line: number, ...legs: number[]][];
-  stops?: [stop: number, line: number, side: number][];
 }
 interface Street {
   n: number;
@@ -234,7 +231,8 @@ for (const q of table('stop_times')) {
   all.push({ n: Number(q['stop_sequence']), stop: q['stop_id']! });
 }
 
-const buses: NonNullable<Sheet['buses']> = [];
+/** Which line, and the numbers of its streets from 1 on, below zero where they are driven from their end. */
+const ways: [line: number, ...legs: number[]][] = [];
 const stops = new Map<string, { at: XZ; line: number; side: number }>();
 /** What comes from the timetable. */
 const lines: { number: string; often: number }[] = [];
@@ -273,7 +271,7 @@ for (const number of wanted) {
     // Interrupted in the city, not at the edge of the map.
     for (const { from, legs } of pieces.slice(1)) if (known(from)) console.log(`  interrupted at ${say(from)}${kept.some((q) => q.legs === legs) ? '' : ', and what comes after it is left out'}`);
     if (kept.length > 0) lines.push({ number, often: all });
-    for (const { legs } of kept) buses.push([lines.length - 1, ...legs]);
+    for (const { legs } of kept) ways.push([lines.length - 1, ...legs]);
     for (const { stop } of calls.get(best[1][0]!['trip_id']!)!.sort((a, b) => a.n - b.n)) {
       const { name, at } = places.get(stop)!;
       const fits = kept.flatMap(({ legs }) => legs).flatMap((leg) => {
@@ -291,9 +289,6 @@ for (const number of wanted) {
     }
   }
 }
-city.buses = buses;
 const called = [...stops.values()].sort((a, b) => a.line - b.line || a.side - b.side);
-city.stops = called.map(({ line, side }, k) => [k, line, side]);
-writeFileSync(cityFile, JSON.stringify(city) + '\n');
-writeFileSync(outFile, JSON.stringify({ lines, stops: called.map(({ at }) => at.map((v) => Math.round(v * 10) / 10)) }) + '\n');
-console.log(`${buses.length} ways of ${new Set(lines.map((l) => l.number)).size} lines and ${stops.size} stops`);
+writeFileSync(outFile, JSON.stringify({ lines, ways, stops: called.map(({ at, line, side }) => [...at.map((v) => Math.round(v * 10) / 10), line, side]) }) + '\n');
+console.log(`${ways.length} ways of ${new Set(lines.map((l) => l.number)).size} lines and ${stops.size} stops`);
