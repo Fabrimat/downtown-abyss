@@ -219,7 +219,7 @@ export class Highway {
 
   /** Is this place under one of the bridges of a line? */
   private below(line: Line, x: number, z: number): boolean {
-    for (const dir of [1, -1]) for (const c of this.crossings(line, dir)) if ((c.x - x) * (c.x - x) + (c.z - z) * (c.z - z) < ((c.to - c.from) / 2) * ((c.to - c.from) / 2)) return true;
+    for (const dir of [1, -1]) for (const c of this.crossings(line, dir)) if (!c.firm && (c.x - x) * (c.x - x) + (c.z - z) * (c.z - z) < ((c.to - c.from) / 2) * ((c.to - c.from) / 2)) return true;
     return false;
   }
 

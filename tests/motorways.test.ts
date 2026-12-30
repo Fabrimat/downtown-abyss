@@ -284,6 +284,28 @@ test('the road goes from the dam onto a bridge without a step, over its whole wi
   expect(n).toBeGreaterThan(2);
 });
 
+test('what lies on the end of a dam stays there, and those who drive there see it', () => {
+  const g = around(closest(4, (q) => valley(q) > 0), 30);
+  const [l, at] = ending(g)[0]!;
+  // On the slab, in the lane of the lorries.
+  const [x, z] = at(-5, 6.9);
+  expect(g.world.solids.hit(x, z, 0.5)).toBeNull();
+  const o = g.world.spawn(ARCH.car, x, z, 0, 1, 1, 1, 0xffffff, State.Still);
+  g.world.abandon(o);
+  expect(Math.hypot(o.x - x, o.z - z)).toBeLessThan(0.5);
+  const past = new Set<Obj>();
+  for (let t = 0; t < 60; t += DT) {
+    g.update(DT, 0, 0);
+    for (const c of g.highway.list) {
+      if (!c.active || c.line !== l) continue;
+      const d = Math.hypot(c.obj.x - o.x, c.obj.z - o.z);
+      expect(d).toBeGreaterThan(1.2);
+      if (d < 12) past.add(c.obj);
+    }
+  }
+  expect(past.size).toBeGreaterThan(0);
+});
+
 describe('a viaduct', () => {
   test('stands on a row of piers, and the ground stays low all the way below it', () => {
     const n = closest(4, (k) => valley(k) > 0);
