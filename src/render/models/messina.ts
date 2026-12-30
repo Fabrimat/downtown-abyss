@@ -625,10 +625,8 @@ export const MESSINA: Record<Key, (g: Geo) => void> = {
     g.cyl(0, 10, 0, 2.5, 2, 31, 8, PALE, 0, 0, false);
     for (const y of [11, 25, 39.6]) g.cyl(0, y, 0, 2.75 - (y - 11) * 0.015, 2.75 - (y - 11) * 0.015, 0.5, 8, MARBLE);
     g.cyl(0, 41, 0, 2.2, 2.9, 1, 8, MARBLE).cyl(0, 42, 0, 2.9, 2.9, 0.4, 8, PALE).ball(0, 42.4, 0, 1.9, 1.7, 1.9, BRONZE);
-    // Her cloak, the hand that blesses and the one with the letter.
-    g.cyl(0, 43.9, 0, 1.15, 0.72, 3.9, 10, GOLD).box(0, 47.4, 0, 1.75, 1.5, 0.95, GOLD, 0, 0, 0.7).ball(0, 49.6, 0, 0.48, 0.58, 0.5, GOLD);
-    g.limb(0.75, 48.5, 0, 1.35, 48.2, 0.9, 0.24, GOLD, 0.18).limb(1.35, 48.2, 0.9, 1.25, 49.5, 1.3, 0.18, GOLD, 0.13).limb(-0.75, 48.5, 0, -1, 47.4, 0.9, 0.24, GOLD, 0.18).box(-0.95, 47.1, 1.05, 0.5, 0.75, 0.12, MARBLE);
-    g.roll(0, 50, 0, 0.85, 0.08, 14, GOLD);
+    // A plain gold silhouette over the round fort.
+    figure(g, 0, 43.9, 0, 7, GOLD);
   },
   // A wall that leans back, with a rounded edge. No windows, only holes to shoot from.
   fortwall: (g) => {
@@ -721,7 +719,7 @@ export const MESSINA: Record<Key, (g: Geo) => void> = {
       for (const u of [-1, 1]) g.box(s * 4.3, 31.6, u * 4.3, 0.3, 1.1, 0.3, LEAD);
       g.box(0, 32.5, s * 4.3, 8.8, 0.16, 0.16, LEAD).box(s * 4.3, 32.5, 0, 0.16, 0.16, 8.8, LEAD);
     }
-    arch(g, 0, 0, 8.3, 2.6, 3.2, DARK, false, 0.5);
+    arch(g, 0, 0, 8.24, 2.6, 3.2, DARK, false, 0.5);
     g.cyl(0, 31.6, 0, 1.9, 1.7, 4.2, 12, WHITE, 0, 0, false).cyl(0, 35.8, 0, 2.3, 2.3, 0.3, 12, LEAD).cyl(0, 36.1, 0, 1.4, 1.4, 1.9, 12, GLASS, 0, LAMP, false).cyl(0, 38, 0, 1.8, 0.2, 1.3, 12, LEAD).box(0, 39.3, 0, 0.1, 1.4, 0.1, LEAD);
   },
   // Three arches to drive through, and Time who uncovers Messina above the clock.
