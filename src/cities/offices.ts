@@ -14,6 +14,6 @@ export const OFFICES: Readonly<Record<string, readonly Posting[]>> = {
     // Empty ground between the tracks and Via San Raineri.
     { branch: 'foundry', x: 763.5, z: 858.1, turn: 134 },
     // Car park above Viale Principe Umberto. The way in to the clinic beside it stays free.
-    { branch: 'heliport', x: -499, z: -394, turn: 109 },
+    { branch: 'heliport', x: -499.6, z: -394.2, turn: 109 },
   ],
 };

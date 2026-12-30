@@ -13,8 +13,12 @@ import { localOf, outside, siteOf } from './site';
 
 /** Metres around an office that the houses of the city keep free, and to both sides of the way to it. */
 const FREE = 1.5;
-/** Metres around it in which the ground goes back to what it is elsewhere. */
-export const EASE = 18;
+/** So many metres around it are level as well: heights are only known at the corners of large squares, and none of those under an office may have one on the slope. */
+const FLAT = 8;
+/** So far from it the ground is again what it is elsewhere. */
+export const EASE = 24;
+/** Trees keep their crowns out of the way as well. */
+const CROWN = 2.8;
 /** The ground is measured at so many places along each side. */
 const PROBES = [0, 0.25, 0.5, 0.75, 1] as const;
 
@@ -55,11 +59,11 @@ export function without(given: Given, q: Office): Given {
     const hit = [-0.5, 0, 0.5].some((u) => [-0.5, 0, 0.5].some((v) => wanted(q, x + c * u * wide + s * v * deep, z - s * u * wide + c * v * deep)));
     if (!hit) houses.push(...given.houses.slice(k, k + 7));
   }
-  const keep = (list: readonly number[], step: number, at: number): number[] => list.filter((_, k) => {
+  const keep = (list: readonly number[], step: number, at: number, by?: number): number[] => list.filter((_, k) => {
     const first = k - (k % step) + at;
-    return !wanted(q, list[first]!, list[first + 1]!);
+    return !wanted(q, list[first]!, list[first + 1]!, by);
   });
-  return { ...given, houses, trees: keep(given.trees, 2, 0), ...(given.things ? { things: keep(given.things, 4, 1) } : {}) };
+  return { ...given, houses, trees: keep(given.trees, 2, 0, CROWN), ...(given.things ? { things: keep(given.things, 4, 1) } : {}) };
 }
 
 /** Makes the ground of the offices level. */
@@ -77,7 +81,7 @@ export class Levels {
       const d = outside(q, half, deep, x, z);
       if (d >= EASE) continue;
       const level = this.level(q, bare);
-      return d === 0 ? level : level + (bare(x, z) - level) * smoothstep(0, EASE, d);
+      return d <= FLAT ? level : level + (bare(x, z) - level) * smoothstep(FLAT, EASE, d);
     }
     return bare(x, z);
   }
