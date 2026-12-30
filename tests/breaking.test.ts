@@ -405,6 +405,9 @@ describe('in the hole', () => {
   });
 
   test('what is too wide for a hole that has shrunk does not shake', () => {
+    // The turns come by chance, but by the same one each time.
+    const dice = new Rng(5);
+    const chance = vi.spyOn(Math, 'random').mockImplementation(() => dice.next());
     const table = new Table(6, 2);
     const { breaking, game } = table;
     table.put('scaffold', 1);
@@ -422,6 +425,7 @@ describe('in the hole', () => {
         Object.assign(p, { x: s.px, z: s.pz, dx, dz });
       }
     });
+    chance.mockRestore();
     expect(Math.max(...[...was.values()].map((p) => p.back))).toBeLessThan(4);
   });
 

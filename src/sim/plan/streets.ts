@@ -215,12 +215,11 @@ function lit(arms: readonly Arm[]): boolean {
   return !ranks.every((r) => r === 'state' || r === 'provincial') || ranks.every((r) => r === 'state');
 }
 
-/** The largest road that goes on here has the right of way. One that only ends here has not. */
+/** The largest road that goes on here has the right of way. One that only ends here has not, but does not wait for a smaller one either. */
 function rate(arms: readonly Arm[]): void {
   const ranks = arms.map((a) => rankOf(a.line)!);
-  const top = ranks.reduce((p: Rank, q) => (above(q, p) ? q : p));
-  if (ranks.filter((r) => r === top).length < 2) return;
-  arms.forEach((a, k) => (a.gives = ranks[k] !== top && meeting(ranks[k]!, top) === 'yield'));
+  const top = ranks.filter((r, k) => ranks.indexOf(r) !== k).reduce((p: Rank | null, q) => (!p || above(q, p) ? q : p), null);
+  if (top) arms.forEach((a, k) => (a.gives = above(top, ranks[k]!) && meeting(ranks[k]!, top) === 'yield'));
 }
 
 /** Where the open road begins at one end of a line. */

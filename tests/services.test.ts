@@ -130,17 +130,37 @@ function* trip(seed: number, seconds: number): Generator<{ game: Game; t: number
   }
 }
 
+/** Is a siren right beside a car on the same road, or nose to nose with it? */
+function passed(game: Game, c: Car): boolean {
+  return game.traffic.cars.some((s) => {
+    if (!s.active || !s.rushing || s.line !== c.line) return false;
+    if (s === c.foe && s.dir !== c.dir) return true;
+    const d = s.dir === c.dir ? c.s - s.s : c.line.length - c.s - s.s;
+    const half = (c.len + s.len) / 2 + 2;
+    return d > -half - 1 && d < half + 6;
+  });
+}
+
 test('they get through, never come out of nothing, and nobody stands aside for long', { timeout: 240_000 }, () => {
   const ends = { calls: 0, there: 0, lost: 0, late: 0 };
   let longest = 0;
   for (const seed of [3, 7, 8, 11, 14, 21, 42, 77]) {
     const calls = new Map<object, { car: Car; there: boolean; still: number }>();
     const aside = new Map<Car, number>();
+    const alone = new Map<Car, number>();
     for (const { game, before } of trip(seed, 110)) {
       for (const c of game.traffic.cars) {
         if (c.active && c.aside && c.v < 0.05) aside.set(c, (aside.get(c) ?? 0) + DT);
         else aside.delete(c);
-        expect(aside.get(c) ?? 0).toBeLessThan(12);
+        const long = aside.get(c) ?? 0;
+        // After nine seconds only until the siren that is coming past has gone, for whoever drives off then gets in its way.
+        if (long > 9.5 && !passed(game, c)) {
+          const gone = (alone.get(c) ?? 0) + DT;
+          alone.set(c, gone);
+          // It takes them a moment to see that it has gone.
+          expect(gone, `city ${seed}: a ${c.obj.arch.key} stands aside for ${long.toFixed(1)} s, and nobody comes past`).toBeLessThan(0.2);
+        } else alone.delete(c);
+        expect(long).toBeLessThan(20);
         if (!c.active || !c.duty) continue;
         if (!before.has(c)) expect(game.world.hidden(c.obj.x, c.obj.z, 0, 1)).toBe(true);
         const call = calls.get(c.duty) ?? { car: c, there: false, still: 0 };

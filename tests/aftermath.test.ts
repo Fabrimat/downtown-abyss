@@ -80,17 +80,22 @@ describe('the power', () => {
     const { game, run } = city(seed, 0.85);
     const still = new Map<object, number>();
     let worst = 0;
+    let where = '';
     run(110, () => {
       game.attention = 0;
       // For much longer than it ever takes.
       Object.assign(game.world.dark, { x: game.hole.x, z: game.hole.z, r: 330, t: 5 });
       for (const c of game.traffic.cars) {
-        if (!c.active || c.v > 0.05 || c.hunter) still.delete(c);
+        // Whoever is parked may stay as long as they like, but not when they want to leave and find no way out.
+        if (!c.active || c.v > 0.05 || c.hunter || (c.visit?.phase === 'stay' && !c.visit.refused)) still.delete(c);
         else still.set(c, (still.get(c) ?? 0) + DT);
-        worst = Math.max(worst, still.get(c) ?? 0);
+        const now = still.get(c) ?? 0;
+        if (now <= worst) continue;
+        worst = now;
+        where = `${c.obj.arch.key} at ${c.obj.x.toFixed(0)},${c.obj.z.toFixed(0)}`;
       }
     });
-    expect(worst).toBeLessThan(85);
+    expect(worst, where).toBeLessThan(85);
   });
 });
 

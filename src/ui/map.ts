@@ -357,7 +357,7 @@ export class CityMap {
 
   open(game: Game, goal: Goal | null, calm: boolean, keyboard: boolean): void {
     this.game = game;
-    this.survey = new Survey(game.seed, game.plan.christmas);
+    this.survey = new Survey(game.seed, game.plan.christmas, game.plan.again());
     this.surveyed = false;
     this.goal = goal;
     const dark = document.documentElement.classList.contains('dark');
