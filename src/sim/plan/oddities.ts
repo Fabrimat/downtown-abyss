@@ -93,7 +93,7 @@ export const GNOMES: readonly (readonly [number, number])[] = ([
 export const HOUSE = [7, 16.2] as const;
 export const HOUSE_SIZE = { w: 8, h: 8.6 } as const;
 
-/** The museum, and the way of whoever comes out of its door: across the lawn, over the car park and onto the pavement. */
+/** The museum, and how far in front of its middle people come out of it. */
 export const TINY = [8.4, 17.4] as const;
 export const DOOR = 1.7;
 

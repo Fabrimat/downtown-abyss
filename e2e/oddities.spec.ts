@@ -1,13 +1,15 @@
 /**
- * What a small town is proud of: the ball of wool, the cuckoo clock and the dominoes, before and during their moment.
+ * What a small town is proud of: the ball of wool, the cuckoo clock, the dominoes, the pan, the gnomes, the house on its
+ * roof and the smallest museum, before and during their moment.
  * Output goes to shots/odd-*.png. SCENE=wool,row picks some of them, SEED=11 another city.
  */
 import { expect, test } from '@playwright/test';
+import { WORLD } from '../src/save';
 
 const SEED = Number(process.env['SEED'] ?? 1);
 const only = process.env['SCENE']?.split(',');
 
-type Kind = 'wool' | 'cuckoo' | 'domino';
+type Kind = 'wool' | 'cuckoo' | 'domino' | 'pan' | 'gnome' | 'topsy' | 'tiny';
 
 interface Scene {
   name: string;
@@ -39,6 +41,19 @@ const SCENES: Scene[] = [
   { name: 'row', kind: 'domino', mass: 60, clock: 30, season: 'summer', size: WIDE, by: [-8, 3], far: 60 },
   { name: 'row-falls', kind: 'domino', mass: 60, clock: 30, season: 'summer', size: WIDE, by: [-8, 3], far: 60, then: [2.2, 4.4], at: [1.5, 4, 6, 8, 12] },
   { name: 'row-night', kind: 'domino', mass: 60, clock: 135, season: 'autumn', size: WIDE, by: [-8, 3], far: 60 },
+  { name: 'pan', kind: 'pan', mass: 60, clock: 30, season: 'summer', size: WIDE, by: [0, 3], far: 52 },
+  { name: 'pan-flips', kind: 'pan', mass: 60, clock: 30, season: 'summer', size: WIDE, by: [0, 3], then: [9.9, 12.6], at: [0.4, 1.1, 1.8, 3.2] },
+  { name: 'pan-night', kind: 'pan', mass: 60, clock: 135, season: 'autumn', size: WIDE, by: [0, 3], far: 52 },
+  { name: 'gnome', kind: 'gnome', mass: 60, clock: 30, season: 'summer', size: WIDE, by: [0, 3], far: 46 },
+  { name: 'gnome-stares', kind: 'gnome', mass: 60, clock: 30, season: 'summer', size: PHONE, by: [0, 3], then: [-3, 15], at: [1, 5] },
+  { name: 'gnome-falls', kind: 'gnome', mass: 9000, clock: 30, season: 'summer', size: WIDE, by: [0, -14], then: [7.6, 17], at: [0.5, 1, 2] },
+  { name: 'gnome-night', kind: 'gnome', mass: 60, clock: 135, season: 'winter', size: WIDE, by: [0, 3], far: 46 },
+  { name: 'topsy', kind: 'topsy', mass: 60, clock: 30, season: 'summer', size: WIDE, by: [0, 3], far: 54 },
+  { name: 'topsy-turns', kind: 'topsy', mass: 60, clock: 30, season: 'summer', size: WIDE, by: [0, 3], far: 54, then: [2.2, 14], at: [0.8, 1.5, 2, 4] },
+  { name: 'topsy-night', kind: 'topsy', mass: 60, clock: 135, season: 'autumn', size: WIDE, by: [0, 3], far: 54 },
+  { name: 'tiny', kind: 'tiny', mass: 60, clock: 30, season: 'summer', size: WIDE, by: [-2, 2], far: 46 },
+  { name: 'tiny-rings', kind: 'tiny', mass: 60, clock: 30, season: 'summer', size: WIDE, by: [-2, 2], then: [2.6, 15.6], at: [1.5, 4, 7] },
+  { name: 'tiny-night', kind: 'tiny', mass: 60, clock: 135, season: 'winter', size: WIDE, by: [-2, 2], far: 46 },
 ];
 
 interface Hook {
@@ -48,7 +63,7 @@ interface Hook {
     hunger: number;
     lens: { wish: number; dist: number; jump(): void; follow(h: object, dt: number, aspect: number): void };
     hole: { x: number; z: number; vx: number; vz: number };
-    oddities: { wool: { phase: string; ball: { x: number; z: number; sx: number } | null }; cuckoo: { phase: string }; dominoes: { phase: string } };
+    oddities: { wool: { phase: string; ball: { x: number; z: number; sx: number } | null }; cuckoo: { phase: string }; dominoes: { phase: string }; pan: { phase: string }; gnomes: { phase: string }; topsy: { phase: string }; museum: { phase: string; out: number } };
     world: {
       odds: Partial<Record<Kind, { x: number; z: number; dx: number; dz: number }>>;
       cutter: { plan: { face(i: number, j: number): { net: { blocks: { odd?: { kind: Kind; x: number; z: number } }[] } } } };
@@ -64,6 +79,8 @@ for (const s of SCENES) {
     test.setTimeout(400_000);
     const context = await browser.newContext({ viewport: s.size, deviceScaleFactor: s.size === WIDE ? 1 : 2 });
     const page = await context.newPage();
+    // For somebody new the hole eats nothing until it is steered.
+    await page.addInitScript((world) => (localStorage['downtown-abyss'] ??= JSON.stringify({ version: 1, world, taught: true })), WORLD);
     const errors: string[] = [];
     page.on('pageerror', (e) => errors.push(e.message));
     page.on('console', (m) => {
@@ -109,8 +126,8 @@ for (const s of SCENES) {
             game.lens.follow(game.hole, 1 / 30, innerWidth / innerHeight);
           }
           abyss.advance(0.04);
-          const { wool, cuckoo, dominoes } = game.oddities;
-          return `${kind}: wool ${wool.phase} ${wool.ball?.sx.toFixed(2) ?? ''} cuckoo ${cuckoo.phase} dominoes ${dominoes.phase} calls ${abyss.stats()['calls']} triangles ${abyss.stats()['triangles']}`;
+          const { wool, cuckoo, dominoes, pan, gnomes, topsy, museum } = game.oddities;
+          return `${kind}: wool ${wool.phase} ${wool.ball?.sx.toFixed(2) ?? ''} cuckoo ${cuckoo.phase} dominoes ${dominoes.phase} pan ${pan.phase} gnomes ${gnomes.phase} topsy ${topsy.phase} museum ${museum.phase} ${museum.out} calls ${abyss.stats()['calls']} triangles ${abyss.stats()['triangles']}`;
         },
         [seconds, s.clock, s.kind, by] as const,
       );
