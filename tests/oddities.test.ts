@@ -4,17 +4,18 @@ import { WORLD } from '../src/save';
 import { ARCH, type ArchKey } from '../src/sim/archetypes';
 import type { Frozen } from '../src/sim/frozen';
 import { Game, NO_HOOKS } from '../src/sim/game';
+import { AIR, GUESTS, ROLL } from '../src/sim/curios';
 import { LEISURE, SHORT, THREAD, type OddEvent } from '../src/sim/oddities';
 import { Cutter, type Item } from '../src/sim/plan/chunk';
 import { room } from '../src/sim/plan/drives';
 import { Land } from '../src/sim/plan/land';
 import { ROADS } from '../src/sim/plan/net';
-import { BALL, CLOCK, NEST, ODDS, ROUND, SECOND, SIZES, STONES, STONE_ROW, type Odd, type OddKey } from '../src/sim/plan/oddities';
+import { BALL, CLOCK, DISH, GNOME, GNOMES, HOUSE, HOUSE_SIZE, NEST, ODDS, PAN, PANCAKE, ROUND, SECOND, SIZES, STONES, STONE_ROW, TINY, type Odd, type OddKey } from '../src/sim/plan/oddities';
 import { Plan } from '../src/sim/plan/plan';
 import { along, inside, lengthOf, type Pts } from '../src/sim/plan/shape';
 import { localOf, siteOf } from '../src/sim/plan/site';
 import { CH } from '../src/sim/terrain';
-import type { Obj } from '../src/sim/world';
+import { State, type Obj } from '../src/sim/world';
 import { GLYPHS } from '../src/ui/lettering';
 import { massFor } from './places';
 
@@ -70,12 +71,13 @@ function things({ q, cutter }: Found): Placed[] {
 }
 
 describe('the plan', () => {
-  test('has two or three of them where a run begins, and one of each kind at most', () => {
+  test('has two or three of them where a run begins, never more, and one of each kind at most', () => {
     const near = SEEDS.map((seed) => all.filter((f) => f.seed === seed && f.tile === '0,0'));
     console.info(`around the beginning: ${near.map((l, k) => `city ${SEEDS[k]} ${l.map((f) => `${f.q.kind} at ${Math.hypot(f.q.x, f.q.z).toFixed(0)} m`).join(', ') || 'nothing'}`).join(' | ')}`);
     console.info(`in ${SEEDS.length * 4} tiles: ${ODDS.map((k) => `${all.filter((f) => f.q.kind === k).length} ${k}`).join(', ')}`);
-    for (const kind of ODDS) expect(all.filter((f) => f.q.kind === kind).length, kind).toBeGreaterThan(SEEDS.length);
+    for (const kind of ODDS) expect(all.filter((f) => f.q.kind === kind).length, kind).toBeGreaterThan(SEEDS.length / 2);
     near.forEach((l, k) => expect(l.length, `city ${SEEDS[k]}`).toBeGreaterThanOrEqual(2));
+    for (const f of all) expect(all.filter((g) => g.seed === f.seed && g.tile === f.tile).length, name(f)).toBeLessThanOrEqual(3);
     const seen = new Set<string>();
     for (const f of all) {
       const key = `${f.seed} ${f.tile} ${f.q.kind}`;
@@ -121,6 +123,10 @@ describe('the plan', () => {
       wool: { woolball: 1, woolroof: 1, prideboard: 1, marketstall: 1, yarn: 0 },
       cuckoo: { cuckoohouse: 1, prideboard: 1, marketstall: 1, cuckoobird: 0 },
       domino: { domino: STONES, prideboard: 1, marketstall: 1 },
+      pan: { frypan: 1, pancake: 1, prideboard: 1, marketstall: 1 },
+      gnome: { tallgnome: 1, gnome: GNOMES.length, prideboard: 1 },
+      topsy: { topsyhouse: 1, feethouse: 0, prideboard: 1, marketstall: 1 },
+      tiny: { tinymuseum: 1, railing: 4, prideboard: 1 },
     };
     for (const f of all) {
       const list = things(f);
@@ -134,6 +140,18 @@ describe('the plan', () => {
       }
     }
   });
+});
+
+test('nothing stands where the house turns over, and every gnome has room to hop', () => {
+  for (const f of all) {
+    if (f.q.kind !== 'topsy' && f.q.kind !== 'gnome') continue;
+    for (const it of things(f)) {
+      if (it.arch.cat === 'people' || it.arch.key === 'topsyhouse' || it.arch.key === 'gnome') continue;
+      const r = Math.hypot(it.arch.w, it.arch.d) / 2;
+      if (f.q.kind === 'topsy') expect(Math.hypot(it.a - HOUSE[0], it.b - HOUSE[1]) - r, `${name(f)}: ${it.arch.key}`).toBeGreaterThan(Math.hypot(HOUSE_SIZE.w, HOUSE_SIZE.h) / 2 - 0.5);
+      else for (const [a, b] of GNOMES) expect(Math.hypot(it.a - a, it.b - b) - r, `${name(f)}: ${it.arch.key}`).toBeGreaterThan(0.3);
+    }
+  }
 });
 
 test('every stone reaches the next one', () => {
@@ -526,4 +544,272 @@ describe.each(some('domino'))('the %s', { timeout: 240_000 }, (_name, f) => {
 test('the ball fits between the posts of its roof, and below it', () => {
   expect(ROUND * 2).toBeLessThan(4.1 * 2 - 0.36);
   expect(ROUND * 2).toBeLessThan(5.7);
+});
+
+/** How far something looks past the hole. */
+const past = (v: Visit, o: Obj): number => {
+  const by = Math.atan2(v.game.hole.x - o.x, v.game.hole.z - o.z) - 2 * Math.atan2(o.qy, o.qw);
+  return Math.abs(Math.atan2(Math.sin(by), Math.cos(by)));
+};
+/** The height of the top of something above its foot, 1 when it stands and -1 when it is on its head. */
+const upOf = (o: Obj): number => 1 - 2 * (o.qx * o.qx + o.qz * o.qz);
+
+describe.each(some('pan'))('the %s', { timeout: 240_000 }, (_name, f) => {
+  const beside = [PAN[0] + DISH, PAN[1] - 6] as const;
+
+  test('keeps its pancake until somebody comes too close, and the town tells about it once', () => {
+    const v = new Visit(f, 0.6, 0, 6);
+    v.wait(10);
+    expect(v.said.map((s) => s.e)).toEqual([boast(f.q)]);
+    const pan = v.find('frypan', ...PAN)!;
+    expect(pan.top?.arch.key).toBe('pancake');
+    expect(pan.top!.y).toBeGreaterThan(0.8);
+  });
+
+  test('throws it, and it turns over in the air and lies flat somewhere else', () => {
+    const v = new Visit(f, 2, ...beside);
+    expect(v.until('flip', 3)).toBe(true);
+    const from = v.t;
+    const cake = v.game.oddities.pan.cake!;
+    const [x, z] = [cake.x, cake.z];
+    let [high, least, fast] = [0, 1, 0];
+    for (let [t, px, pz] = [0, x, z]; t < 5 && !v.heard('flop'); t += DT) {
+      v.step();
+      high = Math.max(high, cake.y);
+      least = Math.min(least, upOf(cake));
+      fast = Math.max(fast, Math.hypot(cake.x - px, cake.z - pz) / DT);
+      [px, pz] = [cake.x, cake.z];
+    }
+    expect(v.count('flop')).toBe(1);
+    expect(v.t - from).toBeCloseTo(AIR, 0);
+    expect(high).toBeGreaterThan(6);
+    expect(least, 'it turns over').toBeLessThan(-0.9);
+    expect(fast, 'it does not jump').toBeLessThan(15);
+    expect([cake.y, upOf(cake)]).toEqual([0, 1]);
+    expect(Math.hypot(cake.x - x, cake.z - z)).toBeGreaterThan(PANCAKE);
+    const [a, b] = localOf(f.q, cake.x, cake.z);
+    expect(Math.abs(a)).toBeLessThan(SIZES.pan.half);
+    expect(b).toBeGreaterThan(0);
+    // What was below it is flat, and nobody stands in it.
+    const under = [...v.game.world.chunks.values()].flatMap((c) => c.objs).filter((o) => o?.state === State.Still && Math.hypot(o.x - cake.x, o.z - cake.z) < PANCAKE - 0.5);
+    expect(under.map((o) => o!.arch.key)).toEqual([]);
+    // The pan lies level again.
+    const pan = v.find('frypan', ...PAN)!;
+    expect([pan.y, upOf(pan)]).toEqual([0, 1]);
+  });
+
+  test('pays whoever catches it', () => {
+    const v = new Visit(f, 4, ...beside);
+    expect(v.until('flip', 3)).toBe(true);
+    const { pan } = v.game.oddities;
+    for (let t = 0; t < 6 && pan.cake; t += DT) {
+      v.go(pan.cake);
+      v.step();
+    }
+    expect(v.count('treat')).toBe(1);
+    expect(v.said.find((s) => s.e === 'treat')!.n).toBeGreaterThan(0);
+    expect(v.heard('flop')).toBe(false);
+    expect(pan.phase).toBe('done');
+  });
+
+  test('throws it once only, also when a run goes on', () => {
+    const v = new Visit(f, 2, ...beside);
+    expect(v.until('flop', 6)).toBe(true);
+    const w = v.again();
+    w.wait(4);
+    expect(w.said.filter((s) => s.e !== boast(f.q))).toEqual([]);
+    expect(w.find('frypan', ...PAN)?.top).toBeNull();
+  });
+});
+
+describe.each(some('gnome'))('the %s', { timeout: 240_000 }, (_name, f) => {
+  const band = (v: Visit): Obj[] => GNOMES.flatMap(([a, b]) => v.find('gnome', a, b) ?? []);
+
+  test('does not move as long as nobody is near', () => {
+    const v = new Visit(f, 0.5, 0, -45);
+    const pose = (): number[][] => [v.find('tallgnome', ...GNOME)!, ...band(v)].map((o) => [o.x, o.y, o.z, o.qx, o.qy, o.qz, o.qw]);
+    const before = pose();
+    expect(before.length).toBe(GNOMES.length + 1);
+    for (let k = 0; k < 24; k++) {
+      v.wait(0.25);
+      expect(pose()).toEqual(before);
+    }
+    expect(v.said).toEqual([]);
+  });
+
+  test('and all the others look at the hole wherever it goes', () => {
+    const v = new Visit(f, 0.4, -12, 3);
+    expect(v.until('stare', 12)).toBe(true);
+    for (const [a, b] of [[6, -6], [-10, 16], [13, 21]] as const) {
+      [v.a, v.b] = [a, b];
+      v.wait(8);
+      const tall = v.find('tallgnome', ...GNOME)!;
+      const list = band(v);
+      expect(list.length).toBeGreaterThan(10);
+      for (const o of [tall, ...list]) {
+        expect(past(v, o)).toBeLessThan(0.5);
+        // Each of them stays where it is.
+        expect([o.y, upOf(o)]).toEqual([0, 1]);
+      }
+    }
+    expect(v.count('stare')).toBe(1);
+    const n = v.count('hop');
+    v.wait(4);
+    expect(v.count('hop'), 'they are quiet once they have turned').toBe(n);
+  });
+
+  test('is missed when he is gone', () => {
+    const v = new Visit(f, 3.4, GNOME[0], GNOME[1] + 2.6);
+    expect(v.until('mourn', 8)).toBe(true);
+    expect(v.said.find((s) => s.e === 'mourn')!.n).toBeGreaterThan(0);
+    v.wait(5);
+    expect(v.count('mourn')).toBe(1);
+    expect(v.game.oddities.gnomes.phase).toBe('done');
+  });
+});
+
+describe.each(some('topsy'))('the %s', { timeout: 240_000 }, (_name, f) => {
+  const close = [HOUSE[0], HOUSE[1] - HOUSE_SIZE.w / 2 - 1] as const;
+  const upright = (v: Visit): Obj | undefined => [...v.game.world.chunks.values()].flatMap((c) => c.objs).find((o) => o?.arch.key === 'feethouse') ?? undefined;
+
+  test('stays on its roof until somebody comes too close', () => {
+    const v = new Visit(f, 0.6, 0, 4);
+    v.wait(8);
+    expect(v.said.map((s) => s.e)).toEqual([boast(f.q)]);
+    expect(v.find('topsyhouse', ...HOUSE)).toBeDefined();
+  });
+
+  test('turns over, always with a corner on the ground, and stands where it was', () => {
+    const v = new Visit(f, 0.8, ...close);
+    expect(v.until('tilt', 3)).toBe(true);
+    const from = v.t;
+    const o = v.game.oddities.topsy.house!;
+    const { w, h } = HOUSE_SIZE;
+    for (let t = 0; t < 5 && !v.heard('upright'); t += DT) {
+      v.step();
+      if (o.arch.key !== 'topsyhouse' || o.state !== State.Still) break;
+      // The lowest of the four corners of its front.
+      const up = upOf(o);
+      const out = Math.sqrt(Math.max(0, 1 - up * up));
+      const low = o.y + Math.min(0, up * h) - (out * w) / 2;
+      expect(Math.abs(low)).toBeLessThan(0.05);
+    }
+    expect(v.count('upright')).toBe(1);
+    expect(v.t - from).toBeCloseTo(ROLL, 0);
+    const now = upright(v)!;
+    const [a, b] = localOf(f.q, now.x, now.z);
+    expect(a).toBeCloseTo(HOUSE[0], 3);
+    expect(b).toBeCloseTo(HOUSE[1], 3);
+    expect([now.y, upOf(now)]).toEqual([0, 1]);
+    v.wait(6);
+    expect(v.count('tilt') + v.count('upright')).toBe(2);
+  });
+
+  test('does not turn back when a run goes on, or when the hole has been away', () => {
+    const v = new Visit(f, 0.8, ...close);
+    expect(v.until('upright', 6)).toBe(true);
+    const w = v.again();
+    w.wait(3);
+    expect(w.said.filter((s) => s.e !== boast(f.q))).toEqual([]);
+    expect(upright(w)).toBeDefined();
+    v.game.range = 40;
+    v.b = -225;
+    for (let t = 0; t < 20 && upright(v); t += DT) v.step();
+    expect(upright(v), 'its part of the city is gone').toBeUndefined();
+    v.game.range = 150;
+    [v.a, v.b] = close;
+    v.wait(6);
+    expect(upright(v)).toBeDefined();
+    expect(v.count('tilt')).toBe(1);
+  });
+
+  test('pays for the push once, also when the run was put away while it turned', () => {
+    const v = new Visit(f, 0.8, ...close);
+    expect(v.until('tilt', 3)).toBe(true);
+    v.wait(ROLL / 2);
+    expect(v.heard('upright')).toBe(false);
+    const w = v.again();
+    w.wait(5);
+    expect(w.said.filter((s) => s.e !== boast(f.q))).toEqual([]);
+    expect(upright(w)).toBeDefined();
+  });
+
+  test('stands on its feet when the hole left while it turned', () => {
+    const v = new Visit(f, 0.8, ...close);
+    expect(v.until('tilt', 3)).toBe(true);
+    v.wait(ROLL / 2);
+    v.game.range = 40;
+    v.b = -225;
+    v.wait(20);
+    v.game.range = 150;
+    [v.a, v.b] = close;
+    v.wait(6);
+    expect(upright(v)).toBeDefined();
+    expect(v.find('topsyhouse', ...HOUSE)).toBeUndefined();
+    expect(v.count('tilt')).toBe(1);
+  });
+
+  test('can be eaten on its head, on its feet and in between', () => {
+    const gone = (v: Visit): void => {
+      const { buildings } = v.game.counts;
+      Object.assign(v, { r: 8, a: HOUSE[0], b: HOUSE[1] });
+      v.wait(8);
+      expect(v.find('topsyhouse', ...HOUSE)).toBeUndefined();
+      expect(upright(v)).toBeUndefined();
+      expect(v.game.counts.buildings).toBeGreaterThan(buildings);
+    };
+    const head = new Visit(f, 0.6, 0, 4);
+    head.wait(1);
+    expect(head.find('topsyhouse', ...HOUSE)).toBeDefined();
+    gone(head);
+    const between = new Visit(f, 0.8, ...close);
+    expect(between.until('tilt', 3)).toBe(true);
+    between.wait(ROLL / 2);
+    gone(between);
+    const feet = new Visit(f, 0.8, ...close);
+    expect(feet.until('upright', 6)).toBe(true);
+    expect(upright(feet)).toBeDefined();
+    gone(feet);
+  });
+});
+
+describe.each(some('tiny'))('the %s', { timeout: 240_000 }, (_name, f) => {
+  test('is quiet until somebody comes too close', () => {
+    const v = new Visit(f, 0.6, 0, 3);
+    v.wait(8);
+    expect(v.said.map((s) => s.e)).toEqual([boast(f.q)]);
+  });
+
+  test('lets out more people than there is room for, one after the other', () => {
+    const v = new Visit(f, 0.6, TINY[0] + 5, TINY[1] + 3);
+    expect(v.until('alarm', 3)).toBe(true);
+    expect(v.until('crowd', 20)).toBe(true);
+    const n = v.said.filter((s) => s.e === 'guest').map((s) => s.n);
+    expect(n).toEqual(n.map((_, k) => k + 1));
+    expect(n.length).toBeGreaterThan(10);
+    expect(n.length).toBeLessThanOrEqual(GUESTS);
+    for (const k of n) for (const c of String(k)) expect(GLYPHS[c], c).toBeDefined();
+    // They leave, and do not walk through the museum again.
+    v.wait(14);
+    const [x, z] = siteOf(f.q, ...TINY);
+    expect(v.game.people.list.filter((w) => w.active && Math.hypot(w.obj.x - x, w.obj.z - z) < 1).length).toBe(0);
+    expect(v.count('crowd')).toBe(1);
+  });
+
+  test('does so once, also when a run goes on', () => {
+    const v = new Visit(f, 0.6, TINY[0] + 5, TINY[1] + 3);
+    expect(v.until('crowd', 20)).toBe(true);
+    const w = v.again();
+    w.wait(5);
+    expect(w.said.filter((s) => s.e !== boast(f.q))).toEqual([]);
+  });
+
+  test('says nothing more once it is gone', () => {
+    const v = new Visit(f, 4, ...TINY);
+    v.wait(8);
+    expect(v.find('tinymuseum', ...TINY)).toBeUndefined();
+    const n = v.said.length;
+    v.wait(4);
+    expect(v.said.length).toBe(n);
+  });
 });

@@ -645,7 +645,7 @@ export class Game {
     // Slowly at first: the water does the rest.
     const slid = (o: Obj, dx: number, dz: number): boolean => this.bodies.count < MAX_BODIES / 3 && this.claim(o, dx * 2, dz * 2, null, SLIDING);
     this.shopping = new Shopping(this.world, this.people, { mall: (e, x, z) => this.shopped(e, x, z), crushed: (o) => this.crushed(o), slid }, calm);
-    this.oddities = new Oddities(this.world, this.people, { odd: (e, x, z, n) => this.marvelled(e, x, z, n), crushed: (o) => this.crushed(o), thrown: (o, vx, vz) => void this.claim(o, vx, vz) }, calm);
+    this.oddities = new Oddities(this.world, this.people, { odd: (e, x, z, n) => this.marvelled(e, x, z, n), crushed: (o) => this.crushed(o), thrown: (o, vx, vz, vy = 0) => void this.claim(o, vx, vz, null, 0, vy) }, calm);
     this.department = new Department(this.world, { department: (e, x, z, b) => this.reduced(e, x, z, b) }, calm);
     // Numbers of their own, so that everything else stays as it is.
     const chance = new Rng(hash(opts.seed, 93, opts.shuffle ?? 0));
@@ -2083,11 +2083,11 @@ export class Game {
   /** One of the odd things that a town is proud of reports. */
   private marvelled(e: OddEvent, x: number, z: number, n: number): void {
     let points = n;
-    if (e === 'roll' || e === 'push') points = this.reward(300 + 100 * this.level);
-    else if (e === 'slam') points = this.reward(800 + 200 * this.level);
-    else if (e === 'caught' || e === 'swansong') points = this.reward(1500 + 300 * this.level);
-    else if (e === 'thread' || e === 'row') points = this.reward(2500 + 500 * this.level);
-    if (e === 'roll' || e === 'row' || e === 'slam') this.attention = Math.min(5, this.attention + 0.4);
+    if (e === 'roll' || e === 'push' || e === 'flip' || e === 'tilt') points = this.reward(300 + 100 * this.level);
+    else if (e === 'slam' || e === 'flop') points = this.reward(800 + 200 * this.level);
+    else if (e === 'caught' || e === 'swansong' || e === 'mourn' || e === 'upright' || e === 'crowd') points = this.reward(1500 + 300 * this.level);
+    else if (e === 'thread' || e === 'row' || e === 'treat') points = this.reward(2500 + 500 * this.level);
+    if (e === 'roll' || e === 'row' || e === 'slam' || e === 'flop' || e === 'upright') this.attention = Math.min(5, this.attention + 0.4);
     this.hooks.odd(e, x, z, points);
   }
 

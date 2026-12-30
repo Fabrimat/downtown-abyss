@@ -100,6 +100,10 @@ const LARGE = {
   wool: ['Ball of wool', odd('wool')],
   cuckoo: ['Cuckoo clock', odd('cuckoo')],
   domino: ['Row of dominoes', odd('domino')],
+  pan: ['Frying pan', odd('pan')],
+  gnome: ['Garden gnomes', odd('gnome')],
+  topsy: ['House on its roof', odd('topsy')],
+  tiny: ['Smallest museum', odd('tiny')],
   water: ['Open water', area('water')],
 } satisfies Record<string, [string, Finder]>;
 

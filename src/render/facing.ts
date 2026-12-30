@@ -45,7 +45,7 @@ export const SHOWN: Record<Side, readonly PieceKey[]> = {
     puck finisharch cauldron highbar padwall foulpole dugout rinkboard hockeygoal hallroof hallcorner
     courtball courthoop tennisball goalfork tennisnet umpirechair
     penguin parrot zoofence zoosign zoowall zoomural zooservice zoogate birdhouse
-    woolball woolroof cuckoohouse domino prideboard
+    woolball woolroof cuckoohouse domino prideboard pancake tallgnome gnome topsyhouse tinymuseum
     fashionshop toyshop soundshop gardenshop stockroom mallgate mallend glassroof glasspost mallfountain saleboard podium palmpot clothesrack
     motorhall helihangar corkworks bigcork guardhut flagpole bigstamp hqwing hqarchive hqtower sightsign meteorite
     official riser trestle zonepost balloon
@@ -65,7 +65,7 @@ export const SHOWN: Record<Side, readonly PieceKey[]> = {
     boat barge jetty rowboat pedalo sailboat tug trawler ferry freighter gantry containership quaycrane yardcrane carferry cradle pontoon yacht canoe
     church onionchurch sleigh tent
     towercrane coastercar swingship fuelhose
-    javelin baseball icemachine gridball yarn
+    javelin baseball icemachine gridball yarn frypan
     elephant giraffe lion zebra kangaroo flamingo
     mixer chopper carrier crawler tender
     goldwagon

@@ -91,6 +91,8 @@ export const PAINT: Partial<Record<ArchKey, number>> = {
   yarn: 0xd9484f,
   cuckoohouse: 0x9a5b3c,
   prideboard: YELLOW,
+  gnome: 0xd9574a,
+  topsyhouse: 0xf0b63c,
   // Homes
   trampoline: BLUE,
   swing: 0xe4574c,

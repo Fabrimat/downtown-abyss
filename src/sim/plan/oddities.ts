@@ -1,10 +1,11 @@
 /**
  * The odd things that a small town is proud of: the largest ball of wool in the world, a cuckoo clock as large as a
- * house, the longest row of dominoes. Where the plan puts them. What stands there is in oddyard.ts, what happens in
- * `sim/oddities.ts`. The frame is that of site.ts.
+ * house, the longest row of dominoes, a pan, a gnome, a house on its roof, and a museum that nobody fits into. Where the
+ * plan puts them. What stands there is in oddyard.ts, what happens in `sim/oddities.ts` and `sim/curios.ts`. The frame
+ * is that of site.ts.
  *
  * Regions are counted in tiles of four by four, and the first tile lies around the place where a run begins. A tile
- * has each of them once at most, in a region that is known without looking at any other.
+ * has only a few of them, each once at most, in a region that is known without looking at any other.
  */
 import { cos, hypot, sin } from '../../core/exact';
 import { hash01 } from '../../core/rng';
@@ -14,7 +15,7 @@ import type { Block } from './net';
 import { centroid } from './shape';
 import { seek, type Site, type Wish } from './site';
 
-export const ODDS = ['wool', 'cuckoo', 'domino'] as const;
+export const ODDS = ['wool', 'cuckoo', 'domino', 'pan', 'gnome', 'topsy', 'tiny'] as const;
 export type OddKey = (typeof ODDS)[number];
 
 export interface Odd extends Site {
@@ -29,6 +30,11 @@ export const SIZES: Readonly<Record<OddKey, { half: number; deep: number; way: n
   // The tail of a sedan swings out beside the last space of its car park.
   cuckoo: { half: 15.4, deep: 24, way: 6 },
   domino: { half: 17, deep: 28, way: 3 },
+  // These have the same car park as the clock, and stand beside it.
+  pan: { half: 15.4, deep: 24, way: 6 },
+  gnome: { half: 15.4, deep: 24, way: 6 },
+  topsy: { half: 15.4, deep: 24, way: 6 },
+  tiny: { half: 15.4, deep: 24, way: 6 },
 };
 
 /** Where the ball lies, and half of its width. The second largest is a little smaller. */
@@ -71,6 +77,29 @@ export const STONE_ROW: readonly Stone[] = (() => {
   return out;
 })();
 
+/** The middle of the pan with its handle, which points to the left, how far from there the middle of the pancake is, and half of its width. */
+export const PAN = [7.4, 17.6] as const;
+export const DISH = 2.5;
+export const PANCAKE = 3.1;
+
+/** The tall gnome, and all the others in two rows in front of him. Nobody has ever seen one of them move. */
+export const GNOME = [7.6, 17] as const;
+export const GNOMES: readonly (readonly [number, number])[] = ([
+  [5, 7, 0.1, 0.5],
+  [7, 6, 0.3, 0.42],
+] as const).flatMap(([r, n, from, step]) => Array.from({ length: n }, (_, k) => [GNOME[0] + cos(from + k * step) * r, GNOME[1] - sin(from + k * step) * r] as const));
+
+/** The house on its roof, and how high and how wide it is. It needs room to turn over. */
+export const HOUSE = [7, 16.2] as const;
+export const HOUSE_SIZE = { w: 8, h: 8.6 } as const;
+
+/** The museum, and how far in front of its middle people come out of it. */
+export const TINY = [8.4, 17.4] as const;
+export const DOOR = 1.7;
+
+/** So many of them a tile has at most. */
+const MOST = 3;
+
 /** So many regions along the side of a tile, and how many of the first tile lie before the beginning. */
 const TILE = 4;
 const BEGIN = 2;
@@ -86,8 +115,20 @@ const GROUND: Readonly<Record<OddKey, ReadonlySet<Area>>> = {
   wool: new Set<Area>(['meadow', 'fields']),
   cuckoo: new Set<Area>(['village', 'suburbs', 'meadow', 'fields']),
   domino: new Set<Area>(['village', 'oldtown']),
+  pan: new Set<Area>(['village', 'suburbs', 'meadow', 'fields']),
+  gnome: new Set<Area>(['village', 'suburbs', 'meadow']),
+  topsy: new Set<Area>(['village', 'suburbs', 'meadow', 'fields']),
+  tiny: new Set<Area>(['village', 'suburbs', 'oldtown', 'meadow']),
 };
-const DENSE: Readonly<Record<OddKey, readonly [number, number]>> = { wool: [0, 0.6], cuckoo: [0.05, 0.75], domino: [0, 0.9] };
+const DENSE: Readonly<Record<OddKey, readonly [number, number]>> = {
+  wool: [0, 0.6],
+  cuckoo: [0.05, 0.75],
+  domino: [0, 0.9],
+  pan: [0.05, 0.75],
+  gnome: [0.05, 0.75],
+  topsy: [0.05, 0.75],
+  tiny: [0.05, 0.85],
+};
 
 /**
  * A ball of wool needs a town that ends somewhere: people at one corner of the region at least, hardly any at another
@@ -129,6 +170,18 @@ function region(macro: Macro, ti: number, tj: number, n: number): readonly [numb
   return best;
 }
 
+/** Which of them a tile has, and where. By chance, so that no two cities are proud of the same things. */
+function pride(macro: Macro, ti: number, tj: number): Map<OddKey, readonly [number, number]> {
+  const out = new Map<OddKey, readonly [number, number]>();
+  const ranked = ODDS.map((kind, n) => ({ kind, n, rank: hash01(macro.seed, ti, tj, 790 + n) })).sort((a, b) => a.rank - b.rank);
+  for (const { kind, n } of ranked) {
+    const at = region(macro, ti, tj, n);
+    if (at) out.set(kind, at);
+    if (out.size === MOST) break;
+  }
+  return out;
+}
+
 function wishOf(kind: OddKey, homes: readonly (readonly [number, number])[]): Wish {
   const near = (x: number, z: number): number => homes.reduce((d, [a, b]) => Math.min(d, hypot(a - x, b - z)), Infinity);
   return {
@@ -153,8 +206,9 @@ function wishOf(kind: OddKey, homes: readonly (readonly [number, number])[]): Wi
 export function* odds(macro: Macro, i: number, j: number, blocks: readonly Block[], area: Map<number, Area>, taken: ReadonlySet<Block>): Generator<undefined, Block[]> {
   const out: Block[] = [];
   const [ti, tj] = [tileOf(i), tileOf(j)];
-  for (const [n, kind] of ODDS.entries()) {
-    const at = region(macro, ti, tj, n);
+  const here = pride(macro, ti, tj);
+  for (const kind of ODDS) {
+    const at = here.get(kind);
     if (at?.[0] !== i || at[1] !== j) continue;
     const homes = blocks.filter((b) => HOMES.has(area.get(b.id)!)).map((b) => centroid(b.pts));
     const found = yield* seek(macro, blocks, area, new Set([...taken, ...out]), wishOf(kind, homes));

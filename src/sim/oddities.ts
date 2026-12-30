@@ -5,114 +5,23 @@
  * - the bird of the cuckoo clock calls the hours much too fast, and goes on with it on its way down,
  * - the row of dominoes falls, one after the other, up to the one that is as tall as a house.
  *
- * Nothing has to be kept but which stones have fallen: all else follows from what is missing in the city.
+ * What the pan, the gnomes, the house on its roof and the smallest museum do is in curios.ts. Nothing has to be kept
+ * but which stones have fallen, and which house and museum have had their moment: all else follows from what is missing
+ * in the city.
  */
 import { TAU, clamp } from '../core/math';
-import { ARCH, type ArchKey } from './archetypes';
+import { ARCH } from './archetypes';
+import { Gnomes, Museum, Pan, Topsy } from './curios';
+import { FRAIL, NEAR, Place, spotOf, type Fallen, type Ledger, type OddHooks, type Target } from './oddplace';
 import type { People } from './people';
-import { BALL, CLOCK, NEST, ROUND, SECOND, STONE, STONE_ROW, type Odd, type OddKey } from './plan/oddities';
+import { BALL, CLOCK, NEST, ROUND, SECOND, STONE, STONE_ROW, type Odd } from './plan/oddities';
 import { ROADS, type Line, type Node } from './plan/net';
 import { along, lengthOf, type Pts } from './plan/shape';
 import { siteOf, yawAt } from './plan/site';
-import { CH } from './terrain';
 import type { Guest } from './traffic';
 import { State, type Obj, type World } from './world';
 
-/**
- * `wool`, `cuckoo`, `domino`: here is the largest one in the world, and with a 2 the second largest.
- * `roll`: the ball is on its way. `rest`: nothing is left on it. `caught`: the hole has got it. `thread`: and all of the thread.
- * `chime`: the clock has lost count. `call`: the bird says so. `swansong`: the clock is in the hole.
- * `push`: the first stone falls. `stone`: one more. `slam`: the last one. `row`: and nobody has left out any.
- */
-export type OddEvent = OddKey | `${OddKey}2` | 'roll' | 'rest' | 'caught' | 'thread' | 'chime' | 'call' | 'swansong' | 'push' | 'stone' | 'slam' | 'row';
-
-export interface OddHooks {
-  odd(e: OddEvent, x: number, z: number, n: number): void;
-  /** Something is crushed. */
-  crushed(o: Obj): void;
-  /** Something is pushed out of the way. */
-  thrown(o: Obj, vx: number, vz: number): void;
-}
-
-type Target = { x: number; z: number; r: number };
-
-/** So close to a place things are looked at, and so close its sign can be read. */
-const NEAR = 260;
-const READ = 34;
-const LOOK = 0.25;
-
-/** One of the three places: which one is nearby, and what is left of it. */
-abstract class Place {
-  protected q: Odd | null = null;
-  protected look = 0;
-  private read = false;
-
-  constructor(
-    private readonly kind: OddKey,
-    protected readonly world: World,
-    protected readonly people: People,
-    protected readonly hooks: OddHooks,
-  ) {}
-
-  /** Another one of its kind is closer now. */
-  protected abstract reset(q: Odd): void;
-  /** What everybody comes to see, as the plan has put it there. */
-  protected abstract sight(): Obj | null | undefined;
-
-  /** The place, if the hole is anywhere near it. */
-  protected here(dt: number, h: Target): Odd | null {
-    const q = this.world.odds[this.kind];
-    if (!q) return null;
-    if (q.id !== this.q?.id) {
-      this.reset(q);
-      this.q = q;
-      this.read = false;
-      this.look = 0;
-    }
-    // A large hole sees further.
-    if (Math.hypot(q.x - h.x, q.z - h.z) > NEAR + h.r * 6) return null;
-    this.look -= dt;
-    return q;
-  }
-
-  /** Every quarter of a second is enough. */
-  protected due(): boolean {
-    if (this.look > 0) return false;
-    this.look = LOOK;
-    return true;
-  }
-
-  /** Tells once what the board says. */
-  protected boast(q: Odd, h: Target): void {
-    if (this.read || Math.hypot(q.x - h.x, q.z - h.z) > READ + h.r * 3 || !this.sight()) return;
-    this.read = true;
-    this.hooks.odd(q.first ? q.kind : `${q.kind}2`, q.x, q.z, 0);
-  }
-
-  /** What the plan has put at this place: null if it is gone, and undefined if that part of the city is not there. */
-  protected piece(key: ArchKey, a: number, b: number): Obj | null | undefined {
-    const [x, z] = siteOf(this.q!, a, b);
-    const c = this.world.chunkAt(x, z);
-    if (!c) return undefined;
-    const { items } = c.data;
-    for (let i = 0; i < items.length; i++) {
-      const it = items[i]!;
-      if (it.arch.key === key && Math.abs(it.x - x) < 0.1 && Math.abs(it.z - z) < 0.1) return c.objs[i] ?? null;
-    }
-    return null;
-  }
-
-  /** What stands still within `r` metres of a place, in the city or without a place of its own. */
-  protected around(x: number, z: number, r: number): Obj[] {
-    const out: Obj[] = [];
-    const look = (o: Obj | null): void => {
-      if (o && o.state === State.Still && Math.hypot(o.x - x, o.z - z) < r) out.push(o);
-    };
-    for (let i = Math.floor((x - r) / CH); i <= (x + r) / CH; i++) for (let j = Math.floor((z - r) / CH); j <= (z + r) / CH; j++) this.world.chunkAt((i + 0.5) * CH, (j + 0.5) * CH)?.objs.forEach(look);
-    this.world.strays.forEach(look);
-    return out;
-  }
-}
+export type { Fallen, OddEvent } from './oddplace';
 
 /** Metres of thread on a ball, and the least that a road has to be good for. */
 export const THREAD = 160;
@@ -591,13 +500,6 @@ const LEAN = 1.3;
 const MEET = 0.42;
 /** Radians per second squared for one metre of height. */
 const WEIGHT = 13;
-/** What the last one falls onto breaks if it is no larger than this. */
-const FRAIL = 2.4;
-
-/** Where a row is, and a bit for each stone of it that has fallen. */
-export type Fallen = [x: number, z: number, bits: number];
-
-const spotOf = (q: Odd): string => `${Math.round(q.x)},${Math.round(q.z)}`;
 /** How far a stone leans in the end. */
 const endOf = (k: number): number => (k === STONE_ROW.length - 1 ? Math.PI / 2 : LEAN);
 
@@ -609,10 +511,14 @@ class Dominoes extends Place {
   /** The first one that fell. */
   private from = -1;
   private seen = false;
-  /** Every row of which something has fallen: where it is, and a bit for each stone that did. */
-  private readonly fallen = new Map<string, number>();
 
-  constructor(world: World, people: People, hooks: OddHooks) {
+  constructor(
+    world: World,
+    people: People,
+    hooks: OddHooks,
+    /** Every row of which something has fallen: where it is, and a bit for each stone that did. Other places are in it as well. */
+    private readonly fallen: Ledger,
+  ) {
     super('domino', world, people, hooks);
   }
 
@@ -801,17 +707,30 @@ export class Oddities {
   readonly wool: Wool;
   readonly cuckoo: Cuckoo;
   readonly dominoes: Dominoes;
+  readonly pan: Pan;
+  readonly gnomes: Gnomes;
+  readonly topsy: Topsy;
+  readonly museum: Museum;
 
   constructor(world: World, people: People, hooks: OddHooks, relaxed: boolean) {
     this.wool = new Wool(world, people, hooks, relaxed);
     this.cuckoo = new Cuckoo(world, people, hooks);
-    this.dominoes = new Dominoes(world, people, hooks);
+    const ledger: Ledger = new Map();
+    this.dominoes = new Dominoes(world, people, hooks, ledger);
+    this.pan = new Pan(world, people, hooks);
+    this.gnomes = new Gnomes(world, people, hooks);
+    this.topsy = new Topsy(world, people, hooks, ledger);
+    this.museum = new Museum(world, people, hooks, ledger);
   }
 
   update(dt: number, h: Target): void {
     this.wool.update(dt, h);
     this.cuckoo.update(dt, h);
     this.dominoes.update(dt, h);
+    this.pan.update(dt, h);
+    this.gnomes.update(dt, h);
+    this.topsy.update(dt, h);
+    this.museum.update(dt, h);
   }
 
   /** The ball while it rolls, for everybody who drives. */
@@ -836,5 +755,6 @@ export class Oddities {
   /** The hole has swallowed something. */
   swallowed(o: Obj): void {
     this.wool.swallowed(o);
+    this.pan.swallowed(o);
   }
 }

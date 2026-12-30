@@ -5,7 +5,7 @@ import { Act } from '../folk';
 import { ranks } from './crowds';
 import type { Item, Lot } from './fill';
 import { SURFACE } from './ground';
-import { BALL, CLOCK, SECOND, SIZES, STONE_ROW, type Odd } from './oddities';
+import { BALL, CLOCK, DISH, GNOME, GNOMES, HOUSE, PAN, SECOND, SIZES, STONE_ROW, TINY, type Odd } from './oddities';
 import { Plot } from './plot';
 import { siteOf, yawAt } from './site';
 
@@ -138,7 +138,80 @@ function dominoes(p: Plot, q: Odd, put: Put): void {
   tourists(p, STONE_ROW[0]!.a, STONE_ROW[0]!.b, [[2.6, 1.9], [4.4, 1.6], [6.4, 1.9], [0.2, 2], [9.4, 3.6], [12.4, 11.4]]);
 }
 
-const LAY = { wool, cuckoo, domino: dominoes } as const;
+/** What these have in common: the car park, ground to walk on around the thing itself, its board, and trees behind it. */
+function beside(p: Plot, q: Odd, put: Put, [a, b]: readonly [number, number], r: number): void {
+  const { rng } = p.lot;
+  parking(p, SIZES[q.kind].way, 3);
+  p.round(a, b, r, SURFACE.loose, GRAVEL);
+  p.pad(FIRST, a + 1, ROW - BAY / 2, ROW + 0.6, SURFACE.loose, GRAVEL);
+  if (b - r * 0.9 > ROW + 0.6) p.pad(a - 1, a + 1, ROW + 0.6, b - r * 0.9, SURFACE.loose, GRAVEL);
+  put('prideboard', 12.6, 4.4, -0.4, -1, q.first ? GOLD : SILVER);
+  for (const [u, v] of [[-13.6, 22], [-8.4, 22.4], [14, 23]] as const) p.put('tree', u, v, 0, 1, rng.pick(GREENS), rng.range(0.8, 0.95));
+  p.put('lamp', -2.6, 14.8, 0, -1);
+  p.put('lamp', 14.6, 8.6, -1, 0);
+}
+
+/** Once a year the whole town is asked to breakfast. */
+function pan(p: Plot, q: Odd, put: Put): void {
+  const { rng } = p.lot;
+  const [a, b] = PAN;
+  beside(p, q, put, [a + DISH, b], 5.2);
+  p.need(put('frypan', a, b, -1, 0));
+  put('pancake', a + DISH, b, 0, -1);
+  // It lies in the pan, and goes where that goes.
+  Object.assign(p.lot.out[p.lot.out.length - 1]!, { y: 1.05, on: true });
+  p.lot.boxes.pop();
+  p.put('table', -4.6, 18.6, 0, 1, CLOTH[0]);
+  p.put('table', -8, 18.8, 0, 1, CLOTH[2]);
+  p.put('marketstall', -11.8, 17.8, 1, -0.6, GOLD);
+  p.someone(-12.8, 18.6, 1, -0.6, rng.pick(CLOTHES), { act: Act.Rest });
+  for (const u of [9.4, 11.6]) p.put('flowers', u, 6.4, 0, -1, rng.pick(PETALS));
+  tourists(p, a + DISH, b, [[8, 11.4], [10.4, 11], [5.4, 11.2], [12.8, 11.8], [-1.6, 18.4], [1.6, 21.6]]);
+}
+
+/** The tallest garden gnome, and everybody who looks up to him. */
+function gnomes(p: Plot, q: Odd, put: Put): void {
+  const { rng } = p.lot;
+  const [a, b] = GNOME;
+  beside(p, q, put, [a, b], 3.4);
+  p.need(put('tallgnome', a, b, 0, -1));
+  for (const [u, v] of GNOMES) put('gnome', u, v, 0, -1, rng.pick(CLOTH));
+  for (const [u, v] of [[-4.6, 17.4], [-8, 17.4]] as const) p.put('bench', u, v, 1, -0.2);
+  for (const u of [-11.4, -8.8]) p.put('flowers', u, 19.8, 0, -1, rng.pick(PETALS));
+  p.put('bin', -1.4, 18.4, 0, -1);
+  tourists(p, a, b, [[5.6, 7.6], [8, 7.2], [10.6, 7.8], [0.6, 11.6], [-1.4, 13]]);
+}
+
+/** Whoever built it held the drawing the wrong way round. */
+function topsy(p: Plot, q: Odd, put: Put): void {
+  const { rng } = p.lot;
+  const [a, b] = HOUSE;
+  beside(p, q, put, [a, b], 6.4);
+  p.need(put('topsyhouse', a, b, 0, -1, rng.pick(CLOTH)));
+  p.put('marketstall', -8.4, 18.4, 0, -1, CLOTH[1]);
+  p.someone(-8.4, 19.7, 0, -1, rng.pick(CLOTHES), { act: Act.Rest });
+  p.someone(-7.8, 16.5, 0, 1, rng.pick(CLOTHES), { act: Act.Use, held: 'bag', day: true });
+  p.put('bench', -2.6, 18, 1, -0.2);
+  tourists(p, a, b, [[4.4, 9.6], [6.6, 9.1], [9, 9.4], [11.4, 10], [-0.6, 12.4]]);
+}
+
+/** One room, one exhibit, and a queue. */
+function tiny(p: Plot, q: Odd, put: Put): void {
+  const { rng } = p.lot;
+  const [a, b] = TINY;
+  beside(p, q, put, [a, b], 3);
+  p.need(put('tinymuseum', a, b, 0, -1));
+  p.pad(a - 0.7, a + 0.7, 8.6, b - 1.4, SURFACE.paving, 0xb8434a, 2);
+  for (const v of [10.1, 13.75]) for (const s of [-1, 1]) put('railing', a + s * 1.3, v, s, 0);
+  for (const s of [-1, 1]) p.put('planter', a + s * 2.6, b - 0.4, 0, -1, rng.pick(GREENS));
+  p.put('kiosk', -8.4, 18.6, 0, -1, CLOTH[0]);
+  p.put('bench', -2.6, 18.4, 1, -0.2);
+  // Whoever is next, one behind the other.
+  for (let k = 0; k < 6; k++) p.linger(a, 14.4 - k * 1.1, 0, 1, rng.pick(CLOTHES), { role: 'tourist', act: Act.Free, day: k > 2 });
+  tourists(p, a, b, [[3.8, 12.6], [12.6, 12.8], [4.4, 14.8]]);
+}
+
+const LAY = { wool, cuckoo, domino: dominoes, pan, gnome: gnomes, topsy, tiny } as const;
 
 export function layOdd(l: Lot, q: Odd): void {
   const ahead = q.side > 0;
