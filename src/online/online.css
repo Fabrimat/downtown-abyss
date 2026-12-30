@@ -108,6 +108,26 @@
   height: 1.6rem;
 }
 
+/* Each picture has a frame of its own, shared with its neighbours: where the last row ends there is nothing. */
+.account-page .choice {
+  gap: 0;
+  padding: 0 var(--line) var(--line) 0;
+  border: 0;
+  border-radius: 0;
+  background: none;
+}
+
+.account-page .choice label {
+  box-sizing: content-box;
+  margin: 0 calc(-1 * var(--line)) calc(-1 * var(--line)) 0;
+  border: var(--line) solid var(--ink);
+}
+
+/* The next picture would lie on the ring. */
+.account-page .choice label:has(:focus-visible) {
+  z-index: 1;
+}
+
 .ideas,
 .answers {
   display: flex;

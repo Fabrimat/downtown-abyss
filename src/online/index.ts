@@ -271,6 +271,8 @@ export interface Online {
   playing(): void;
   /** Says on a page about all progress that it is not only that of this device. `all` when it is about to be replaced everywhere. */
   warn(screen: HTMLElement, all: boolean): void;
+  /** What lets the player into a shared city under the name of the profile, see `Client.pass`. */
+  pass(code: string): Promise<{ ticket: string; name: string } | null>;
   /** Adds what became of the last run to the report about it. Called every time that has been drawn. */
   report(screen: HTMLElement, run: string): void;
 }
@@ -365,6 +367,7 @@ export function connect(base: string, shelf: Shelf, game: Game): Online {
     },
     sync: () => void keeper.sync(),
     playing: () => windows.hold(),
+    pass: (code) => client.pass(code),
     warn(screen, all) {
       if (all) told = saves.shared ? client.id : '';
       if (!saves.shared) return;
