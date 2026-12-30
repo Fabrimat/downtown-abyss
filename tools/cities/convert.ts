@@ -529,6 +529,7 @@ if (recipe.railway) {
   if (!frameLine) throw new Error('the railway does not begin at the frame');
   let at: Knot = { x, z: Math.abs(z - z1) < 1 ? z1 : z, fixed: 3 };
   g.split(frameLine, 1, at);
+  const railwayStart = at;
   all.forEach((l, k) => {
     const end = l.along[l.along.length - 1]!;
     const to: Knot = { x: end[0], z: end[1], fixed: 3 };
@@ -551,6 +552,22 @@ if (recipe.railway) {
     railway.set(g.add(at, to, bent(p, radius), 'rail', 9), l);
     at = to;
   });
+  // A line without a street crosses the railway where one of its lines ends, so that none is cut.
+  const joints = [...railway.keys()].slice(1).map((e) => e.a);
+  const hits = (p: XZ, q: XZ): boolean => [...railway.keys()].some((e) => e.pts.slice(1).some((b, k) => {
+    const c = e.pts[k]!;
+    const by = (u: XZ, v: XZ, w: XZ): number => Math.sign((v[0] - u[0]) * (w[1] - u[1]) - (v[1] - u[1]) * (w[0] - u[0]));
+    return by(p, q, b) !== by(p, q, c) && by(b, c, p) !== by(b, c, q);
+  }));
+  for (const e of g.edges.filter((q) => q.kind === 'edge' && q.pts.length === 2 && q.a !== railwayStart && q.b !== railwayStart && hits(q.pts[0]!, q.pts[1]!))) {
+    const [x, z] = [(e.a.x + e.b.x) / 2, (e.a.z + e.b.z) / 2];
+    const by = joints.sort((p, q) => away(e.pts, p.x, p.z) - away(e.pts, q.x, q.z))[0];
+    if (!by) throw new Error(`no node of the railway for the line at ${[x, z].map(Math.round).join()}`);
+    const end = e.b;
+    e.b = by;
+    e.pts = [e.pts[0]!, [by.x, by.z]];
+    g.add(by, end, [[0, 0], [0, 0]], 'edge', 9);
+  }
   const many = g.edges.length;
   if (g.cross() || g.edges.length !== many) throw new Error(`something crosses the railway: ${g.edges.slice(many).map((e) => `${e.kind} at ${e.pts[0]!.map(Math.round).join()}`).join('; ')}`);
 }
