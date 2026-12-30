@@ -31,7 +31,7 @@ import { Governor, LEVELS } from './render/quality';
 import { View } from './render/view';
 import { RUN_KEY, fileOpen, foreignRun, readKept, takeUp, writeKept, type Kept } from './kept';
 import { modeOf } from './modes';
-import { WORLD, loadSave, overtaken, recordRun, reloadSave, runId, storeSave, type RunSummary } from './save';
+import { WORLD, loadSave, overtaken, recordRun, runId, storeSave, type RunSummary } from './save';
 import type { Result, Ticket } from './online/client';
 import { shelf } from './shelf';
 import { arrival } from './sim/atlas';
@@ -1518,7 +1518,8 @@ async function boot(): Promise<void> {
         idle: () => mode === 'title' && !leaving && !overtaken(shelf, save) && !!app.querySelector('.screen.title, .account-page .progress') && !document.querySelector('.picker') && !(document.activeElement instanceof HTMLInputElement),
         playing: () => mode === 'play' || mode === 'map' || mode === 'paused',
         take(other) {
-          reloadSave(shelf, save);
+          // Everybody keeps the same object. It is written below, and from then on this window knows what is on the shelf.
+          Object.assign(save, loadSave(shelf));
           Object.assign(museum, loadMuseum(shelf, save));
           ({ left } = takeUp({ save, kept: readKept(shelf) }));
           if (!left) shelf.remove(RUN_KEY);

@@ -444,15 +444,6 @@ export function loadSave(shelf: Shelf): Save {
   return save;
 }
 
-/** Takes over what is on the shelf now. Everybody keeps the same object. */
-export function reloadSave(shelf: Shelf, save: Save): void {
-  const raw = shelf.read(SAVE_KEY);
-  Object.assign(save, parseSave(raw));
-  known.set(save, raw);
-  save.device ||= newId();
-  written.set(save, choices(save));
-}
-
 export function storeSave(shelf: Shelf, save: Save, now = Date.now()): boolean {
   const as = choices(save);
   if (written.get(save) !== as) {
