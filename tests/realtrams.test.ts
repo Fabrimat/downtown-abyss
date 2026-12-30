@@ -201,6 +201,37 @@ describe('the tram of Messina', () => {
     expect(fastest).toBeLessThan(2.5);
   });
 
+  // At the first one two lights stand so close together that a tram needs both at once, at the second one the line has a bend.
+  test.each([['Alighieri', -1], ['Cairoli', -1]] as const)('comes to the stop %s on side %i, whatever lights and bends are on its way', { timeout: 120_000 }, (name, side) => {
+    const l = lines.find((q) => q.halts!.some((h) => h.name === name && h.side === side))!;
+    const [x, z, dx, dz] = along(l.pts, l.halts!.find((h) => h.side === side)!.s);
+    // On the pavement or in the house behind it, on the side of the stop.
+    const [hx, hz] = [x + dz * 34 * side, z - dx * 34 * side];
+    const game = new Game({ seed: 7, plan: new RealPlan(messina, 7, false, all), near: [hx, hz], mode: 'sated' });
+    let called = false;
+    for (let k = 0; k < 420 * 30 && !called; k++) {
+      Object.assign(game.hole, { x: hx, z: hz });
+      game.hunger = 90;
+      game.update(1 / 30, 0, 0);
+      called = game.trams.list.some((t) => t.active && t.dwell > 0 && t.halt?.line.id === l.id && t.halt.side === side);
+    }
+    expect(called).toBe(true);
+  });
+
+  test('begins on its way to the player, not past them', { timeout: 60_000 }, () => {
+    const game = new Game({ seed: 7, plan: new RealPlan(messina, 7, false, all), near: [250, -600], mode: 'sated' });
+    const seen = new Set<number>();
+    for (let k = 0; k < 100 * 30; k++) {
+      Object.assign(game.hole, { x: 250, z: -600 });
+      game.hunger = 90;
+      game.update(1 / 30, 0, 0);
+      for (const t of game.trams.list) if (t.active) seen.add(t.serial);
+    }
+    // Those that began past the player left at once, and others came in their place.
+    expect(seen.size).toBeGreaterThan(1);
+    expect(seen.size).toBeLessThan(6);
+  });
+
   test('drives with its number and opens its doors', { timeout: 120_000 }, () => {
     const l = lines.find((q) => q.halts!.some((h) => h.name === 'Via La Farina'))!;
     const [x, z] = along(l.pts, l.halts![0]!.s);
