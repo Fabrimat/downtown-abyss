@@ -196,8 +196,7 @@ vec3 sliceAt(vec3 at, int move){
     vec2 up = storeysOf(full.y, move);
     int floors = 1 + int(up.x + .5), least = need / 32;
     int sides = need & ${SIDE.left | SIDE.right | SIDE.back | SIDE.tiles};
-    if ((sides & has) != sides || ((need & ${SIDE.flat}) != 0 && (has & ${OPEN.tiles}) != 0) || floors < least) return vec3(0.);
-    if (move == ${SLICE.some} && ownNumber() > .35) return vec3(0.);
+    bool gone = (sides & has) != sides || ((need & ${SIDE.flat}) != 0 && (has & ${OPEN.tiles}) != 0) || floors < least || (move == ${SLICE.some} && ownNumber() > .35);
     vec2 q = position.xz, half_ = full.xz * .5;
     vec2 m = mix(q, sign(q) * (half_ + abs(q) - ${(TERRACE.size / 2).toFixed(1)}), step(${(TERRACE.size / 4).toFixed(2)}, abs(q)));
     float y = move == ${SLICE.left} || move == ${SLICE.right} || move == ${SLICE.storey} || move == ${SLICE.level} ? ${TERRACE.street.toFixed(1)} + up.y * float(least - 2) + position.y
@@ -212,6 +211,7 @@ vec3 sliceAt(vec3 at, int move){
     // The foundation of a house on a slope stays as deep as it is.
     at.xz = m / s.xz;
     at.y += y / s.y - position.y;
+    if (gone) at = vec3(0.);
   #endif
   return at;
 }

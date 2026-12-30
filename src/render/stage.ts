@@ -738,7 +738,7 @@ export class CityStage implements Stage {
       margin = 0.4;
       x += (sin / n) * 8;
       z += (cos / n) * 8;
-    } else if (a.key === 'campfire' || a.key === 'garland') {
+    } else if (a.key === 'campfire' || a.key === 'garland' || (a.key === 'globelamp' && Math.abs(o.qx) + Math.abs(o.qz) < 0.05)) {
       // A fire, or strings of little lights: a warm patch on the ground after dark.
       kind = DECAL.lamp;
       hw = hd = a.key === 'campfire' ? 5 : 4.2;

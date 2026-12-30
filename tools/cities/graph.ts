@@ -24,6 +24,8 @@ export interface Edge {
   rank: number;
   /** It stands for two carriageways. */
   double?: boolean;
+  /** Drawn by hand: the blocks beside it may be as narrow as they like. */
+  own?: boolean;
 }
 
 /** One block: its lines in order, with the block on the right hand side. */
@@ -120,13 +122,15 @@ const BANK = 9.5;
 const CRUMB = 40;
 /** Cosine of the smallest angle between two streets. */
 const SHARP = 0.93;
-/** The same three where streets stay as they are: how close junctions may be, how narrow a strip between two carriageways, and how sharp a corner. */
+/** Where streets stay as they are: how close junctions may be, how narrow a strip between two carriageways, and metres that a dead end needs. */
 const NEAR = 9.5;
 const NARROW = 5;
-const POINTED = 0.985;
-/** Roads at one junction there, and metres that a dead end needs. */
-const ARMS = 6;
+/** The same beside a street that was drawn by hand. */
+const TIGHT = 7;
 const STUB = 16;
+/** In a city with such places, everywhere: how sharp a corner, and how many roads at one junction. */
+const POINTED = 0.985;
+const ARMS = 6;
 
 export class Graph {
   edges: Edge[] = [];
@@ -138,11 +142,14 @@ export class Graph {
   private readonly rivers: boolean;
   /** Do the streets stay as they are at this place? */
   private readonly exact: (x: number, z: number) => boolean;
+  /** May junctions have many roads and sharp corners everywhere? */
+  private readonly free: boolean;
 
-  constructor(built: (p: readonly XZ[]) => boolean, rivers = false, exact: (x: number, z: number) => boolean = () => false) {
+  constructor(built: (p: readonly XZ[]) => boolean, rivers = false, exact: (x: number, z: number) => boolean = () => false, free = false) {
     this.built = built;
     this.rivers = rivers;
     this.exact = exact;
+    this.free = free;
   }
 
   /** The same for a whole line: both of its ends. */
@@ -265,6 +272,7 @@ export class Graph {
     e.pts = head;
     const t = this.add(n, b, tail, e.kind, e.rank);
     if (e.double) t.double = true;
+    if (e.own) t.own = true;
   }
 
   /** Everything that ended at `from` ends at `to`. */
@@ -321,6 +329,7 @@ export class Graph {
       this.drop(f);
       const m = this.add(a, b, [...head, ...tail.slice(1)], e.kind, long.rank);
       if (long.double) m.double = true;
+      if (long.own) m.own = true;
       return true;
     }
     return false;
@@ -338,9 +347,10 @@ export class Graph {
   private gather(): boolean {
     let best: Edge | null = null;
     let least = CLOSE;
+    const own = new Set(this.edges.flatMap((e) => (e.own ? [e.a, e.b] : [])));
     for (const e of this.edges) {
       const n = lengthOf(e.pts);
-      if (n >= NEAR && this.kept(e)) continue;
+      if (n >= (own.has(e.a) || own.has(e.b) ? TIGHT : NEAR) && this.kept(e)) continue;
       const free = e.kind === 'street' || e.kind === 'edge';
       if (this.rivers && (e.a.fixed > 1 || e.b.fixed > 1) && n >= BANK) continue;
       if (!free || n >= least || (e.a.fixed > 1 && e.b.fixed > 1) || e.a === e.b) continue;
@@ -362,6 +372,7 @@ export class Graph {
       if (this.rivers && ring.some(({ e }) => e.kind === 'shore')) continue;
       if (streets.length === 0 || wide > STRIP || (wide > THIN && this.built(p))) continue;
       if (wide > NARROW && ring.every(({ e }) => this.kept(e))) continue;
+      if (ring.some(({ e }) => e.own)) continue;
       if (ring.length > 2) {
         const short = streets.filter((e) => e.a !== e.b && (e.a.fixed < 2 || e.b.fixed < 2)).sort((a, b) => lengthOf(a.pts) - lengthOf(b.pts))[0];
         if (short && lengthOf(short.pts) < 24) {
@@ -409,8 +420,7 @@ export class Graph {
     for (const [n, l] of this.at()) {
       const roads = l.filter((e) => e.kind === 'street');
       const worst = (some: Edge[]): Edge => some.sort((a, b) => a.rank - b.rank || lengthOf(a.pts) - lengthOf(b.pts))[0]!;
-      const exact = this.exact(n.x, n.z);
-      if (roads.length > (exact ? ARMS : 4)) {
+      if (roads.length > (this.free ? ARMS : 4)) {
         this.drop(worst(roads), 'too many streets');
         return true;
       }
@@ -423,7 +433,7 @@ export class Graph {
         for (let j = i + 1; j < ways.length; j++) {
           const [e, ax, az] = ways[i]!;
           const [f, bx, bz] = ways[j]!;
-          if (ax * bx + az * bz < (exact ? POINTED : SHARP)) continue;
+          if (ax * bx + az * bz < (this.free ? POINTED : SHARP)) continue;
           const some = [e, f].filter((q) => q.kind === 'street');
           if (some.length === 0 || (this.rivers && (e.kind === 'shore' || f.kind === 'shore'))) continue;
           this.drop(worst(some), 'sharp corner');

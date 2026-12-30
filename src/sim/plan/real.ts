@@ -34,8 +34,12 @@ export interface Given {
   terraces?: boolean;
   /** What stands there: which of `THINGS`, x, z and direction in degrees. Without it, it is strewn about. */
   things?: readonly number[];
+  /** What is painted on the ground: which of `FLOORS`, then x and z of the corners in turn. */
+  floors?: readonly (readonly number[])[];
 }
 
+/** What may be painted on the ground of a block, in the order of the converter: a lawn with its kerb, light stone, and the edge of a step. */
+export const FLOORS = ['lawn', 'stone', 'step'] as const;
 /** What a map may put on a square, in the order of the converter. */
 export const THINGS = ['bench', 'bin', 'lamp', 'kiosk', 'postbox'] as const satisfies readonly ArchKey[];
 
@@ -79,6 +83,8 @@ export interface CityMap extends Sheet {
   wet: [number, number];
   /** Tenths of a metre above the quays, row after row. With sheets each of them has its own, and `x` and `z` are multiples of `step`. */
   land: { x: number; z: number; step: number; wide: number; high?: number; heights: number[] };
+  /** Ground on a level of its own: the west, north, east and south end, and how high it is in the west and in the east, in metres above the quays. */
+  levels?: number[][];
   /** The rest of a large city. */
   sheets?: Index;
   /** Where a run can begin, besides the middle. */
@@ -249,7 +255,7 @@ export class RealPlan extends Plan {
       b.id = FIRST + this.count[0] + this.count[1] + (numbers?.blocks[k] ?? k);
       this.area.set(b.id, q.area);
       face.area.set(b.id, q.area);
-      b.given = { houses: q.houses ?? [], trees: q.trees ?? [], marks: marks.filter((m) => inside(b.pts, m[1], m[2])), terraces: this.map.terraces ?? false, ...(q.cars === undefined ? {} : { cars: q.cars }), ...(q.things ? { things: q.things } : {}) };
+      b.given = { houses: q.houses ?? [], trees: q.trees ?? [], marks: marks.filter((m) => inside(b.pts, m[1], m[2])), terraces: this.map.terraces ?? false, ...(q.cars === undefined ? {} : { cars: q.cars }), ...(q.things ? { things: q.things } : {}), ...(q.floors ? { floors: q.floors } : {}) };
     }
     // Also those that a neighbour has made.
     const own = new Set(net.blocks.flatMap((b) => b.ring.map((s) => s.line)));
@@ -520,6 +526,7 @@ class RealLand extends Land {
 
   /** Between four measured places. Beyond the last ones it goes on as high as they are. */
   private measured(x: number, z: number): number {
+    for (const [west, north, east, south, a, b] of this.city.map.levels ?? []) if (x >= west! && x <= east! && z >= north! && z <= south!) return a! + ((b! - a!) * (x - west!)) / (east! - west!);
     const { x: x0, z: z0, step, wide, heights, high = heights.length / wide } = this.city.map.land;
     const u = clamp((x - x0) / step, 0, wide - 1.001);
     const v = clamp((z - z0) / step, 0, high - 1.001);
