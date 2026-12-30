@@ -65,7 +65,7 @@ const GIRDER = 0x8d8a86;
 const BED = 0xb9ab7c;
 const TRACK = 0xb59f7c;
 const RAILS = 0xd8dbe0;
-const LAWN = 0x87a765;
+export const LAWN = 0x87a765;
 /** The setts between the tracks of a real city, and the low kerb beside them. */
 const STONES = 0x8e8981;
 const CURB = 0xcdc8bd;
@@ -1260,7 +1260,7 @@ function elbow(g: Painter, { node, arms }: Junction, by: number, layer: number, 
     const t = ((bx - ax) * b.dz - (bz - az) * b.dx) / den;
     const u = ((bx - ax) * a.dz - (bz - az) * a.dx) / den;
     // Up to the corner in which their edges meet, if it is not too far behind the node.
-    const tip = t <= 0 && u <= 0 && t > -p && u > -p ? [node.x + ax + a.dx * t, node.z + az + a.dz * t] : [];
+    const tip = t <= 0 && u <= 0 && t > -p && u > -q ? [node.x + ax + a.dx * t, node.z + az + a.dz * t] : [];
     g.piece([node.x, node.z, node.x + ax, node.z + az, ...tip, node.x + bx, node.z + bz], layer, surface, colour);
   });
 }

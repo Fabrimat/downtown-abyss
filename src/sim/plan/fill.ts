@@ -38,8 +38,8 @@ import { pitches } from './pitches';
 import { OVER_SHIPS, REACH_OUT, STRIP, wharf, type Port } from './port';
 import { ROADS, type Block, type Line } from './net';
 import { laneFor } from './profile';
-import { along, away, centroid, inside, lengthOf, locate, reversed, type Pts } from './shape';
-import { paved } from './ground';
+import { along, away, centroid, inside, lengthOf, locate, reversed, triangles, type Pts } from './shape';
+import { LAWN, SURFACE, paved } from './ground';
 import { reach } from './routes';
 import { POLE, type Poles } from './tramway';
 import { kerbed, verge } from './tracks';
@@ -825,13 +825,13 @@ const STYLED: readonly (readonly [ArchKey, number])[] = [
 ];
 
 /** Colours of what the map puts on a square. */
-const FITTED: Readonly<Record<(typeof THINGS)[number], number>> = { bench: 0xffffff, bin: 0x46597a, lamp: 0xffffff, kiosk: 0x3f8f86, statue: 0xffffff, postbox: 0xd9483b };
+const FITTED: Readonly<Record<(typeof THINGS)[number], number>> = { bench: 0xffffff, bin: 0x46597a, lamp: 0xffffff, kiosk: 0x3f8f86, postbox: 0xd9483b };
 
 /**
  * A block of a real city: what stands there is given, and only what people leave about is not. Some have hundreds of
  * houses, so it stops after every few things. Whoever has time goes on.
  */
-function* real(l: Lot, { houses, trees, marks, cars, things, terraces: joined }: Given): Generator<undefined, void> {
+function* real(l: Lot, { houses, trees, marks, cars, things, lawns = [], terraces: joined }: Given): Generator<undefined, void> {
   const { rng, block } = l;
   l.crowd = new Nearby(l.boxes);
   for (const [key, x, z, turn, wide, high, tint] of marks) {
@@ -840,6 +840,11 @@ function* real(l: Lot, { houses, trees, marks, cars, things, terraces: joined }:
     // Nothing stands in front of the doors of the large ones.
     const { w, d, need } = ARCH[key];
     if (need > 7 && !AFLOAT.has(key)) l.hold(x + sin(yaw) * (d / 2 + 5), z + cos(yaw) * (d / 2 + 5), cos(yaw), -sin(yaw), w * 0.45, 5);
+  }
+  for (const lawn of lawns) {
+    const p = [...lawn];
+    const t = triangles(p);
+    for (let k = 0; k < t.length; k += 3) l.pads.push({ layer: 1, pts: [0, 1, 2].flatMap((n) => [p[t[k + n]! * 2]!, p[t[k + n]! * 2 + 1]!]), surface: SURFACE.grass, colour: LAWN });
   }
   let built = 0;
   const parts: (Part & { k: number })[] = [];
@@ -888,7 +893,9 @@ function* real(l: Lot, { houses, trees, marks, cars, things, terraces: joined }:
   // Those on squares and in parks are old.
   for (let k = 0; k < trees.length; k += 2) {
     if (k % 16 === 0) yield;
-    if (l.free(trees[k]!, trees[k + 1]!, 0.6)) l.put(houses.length === 0 && rng.next() < 0.6 ? 'bigtree' : 'tree', trees[k]!, trees[k + 1]!, rng.range(0, 6.283), rng.pick(LEAVES), rng.range(0.85, 1.15));
+    // On a pavement the map has made sure that they are in nobody's way.
+    const [x, z] = [trees[k]!, trees[k + 1]!];
+    if (l.free(x, z, 0.6) || block.ring.some(({ line }) => paved(line) && away(line.pts, x, z) < line.half + WALK + 0.7)) l.put(houses.length === 0 && rng.next() < 0.6 ? 'bigtree' : 'tree', trees[k]!, trees[k + 1]!, rng.range(0, 6.283), rng.pick(LEAVES), rng.range(0.85, 1.15));
   }
   if (country) return;
   yield;

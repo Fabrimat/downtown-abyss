@@ -58,10 +58,17 @@ In the recipe:
 - `styles` are buildings with a model of their own, and how many floors they have.
 - `terraces` makes the other houses stand wall to wall, see above.
 - `rows` are lines of trees, one every so many metres.
+- `also` and `absent` belong to `exact`: paths of the map that are streets there, and ways that are not, each with a reason. The script stops when a street of the map is missing there without one. What it found is in `messina_streets.json`, and `messina_ways.json` has the ways of the map behind each line, by its number.
+- `corrections` are places that are not any more, or not yet, as the map has them: why, since when it is known, and in `foot` the ways that are for people alone. They win over the map, also over a newer one, and the script stops when it does not find such a way any more.
+- A street that a tram of the map runs along is wide enough for two tracks. `trams` are ways that carry it in the game where the real one has a way of its own.
+- `views` are lines of sight that nothing is put into.
+- `tarred` means asphalt also in the old town.
+
+Pedestrian streets of the map are in the list `foot` of a sheet: paved from wall to wall, with people but without traffic, parked cars or ways into a yard. Only those who are called drive in there. Where the streets are exact, a square has what the map has: car parks, benches, bins, lamps, kiosks, trees and lawns, and besides that only benches along its open edges. Fountains and statues of the map are put up everywhere. What the map draws as a building and is none, like a monument or a tank, does not become a house, and the script lists it. A tree in the way of a street stands at the edge of its pavement.
 - `paved` are ways that are not streets here, because they cross a square that should stay whole.
 - `rivers` are outlines of water inside the city. Then there is no coast: the banks are quays, streets that cross the water become bridges at the level of the quays, and houses may stand right beside the water. In the map this is `calm`.
 - `gables` makes narrow houses that look at their street with a gable, in steps or in curves.
-- `exact` is an outline in which the streets stay as they are: dead ends, both carriageways of an avenue with the strip between them, junctions of up to six roads and at sharp angles. Outside of it they are made simpler. An avenue has to lie in it with its whole length.
+- `exact` are outlines in which the streets stay as they are: dead ends, both carriageways of an avenue with the strip between them, junctions close to each other. Outside of them they are made simpler. An avenue has to lie in one with its whole length. A city with such outlines may have junctions of up to six roads and with sharp angles everywhere.
 - `measured` says whose heights of houses these are.
 - `sheets` divides the map into several files. The ground becomes a little softer there, because no slope may be too steep for a hole, and long quays are divided into several blocks.
 - `across` are places from where a line goes from the closest junction to the water, so that a quay is not one long block. `mouth` are two points between which the border crosses the water.
