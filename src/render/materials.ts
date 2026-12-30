@@ -12,6 +12,7 @@ import { NODE, WATER, type Pool } from '../sim/terrain';
 import { MOST } from './curtain';
 import { TIER } from './drape';
 import { GAPS, GAP_CITY, GAP_GROUND, GAP_WATER, gapUniforms } from './openings';
+import { FIRST_LIGHT } from './models/lineboard';
 import { MOVES } from './models/parts';
 import { FLOOD, RIDE_HEAD, rideUniforms } from './rides';
 import { FALL, LEAF_HEAD, NOISE, SHAPE_BODY, SHAPE_HEAD, SNOW_AT, TINT, climate, glsl } from './season';
@@ -382,7 +383,13 @@ vSeed = 0.;
     float s = fract(dot(tint, vec3(17.3, 9.1, 23.7)));
     vec3 skin = mix(vec3(.13, .055, .03), vec3(.78, .48, .33), s);
     float own = ownNumber();
-    if (part == 2) base = skin;
+    if (part >= ${FIRST_LIGHT}) {
+      int cell = part - ${FIRST_LIGHT};
+      int mask = int(tint[cell / 15] * 32768.);
+      if ((mask & (1 << (14 - cell % 15))) == 0) {
+        base = vec3(.007, .022, .034);
+      }
+    } else if (part == 2) base = skin;
     else base *= seasonTint(part, tint, own);
     tint = vec3(1.);
   }
