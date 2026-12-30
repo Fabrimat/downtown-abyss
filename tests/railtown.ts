@@ -44,4 +44,6 @@ const map: CityMap = {
 };
 
 export const railtown = (seed = 7): RealPlan => new RealPlan(map, seed);
+/** With a tree on each side of where that wall is. */
+export const planted = (own: boolean): RealPlan => new RealPlan({ ...map, stations: [[12, 1, 9, 40, 'Railtown', own ? OWN : undefined]], blocks: map.blocks.map((b, k) => (k === 0 ? { ...b, trees: [36, 30, 62, 30] } : b)) }, 7);
 export const withOwn = (seed = 7): RealPlan => new RealPlan({ ...map, stations: [[12, 1, 9, 40, 'Railtown', OWN]] }, seed);
