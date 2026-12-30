@@ -121,7 +121,7 @@ const NOUNS: Record<string, Record<string, string>> = {
   permit: {
     ms: 'level hours vehicles catch trio civic areas sea towels menu skate snowmen chain variety starving fires file lid helicopter cork stakes mutant nightonly vegetarian lights peckish convoy witness buffers caught toppled thrust malls meteors bolts',
     mp: 'bus ferry cranes century sector',
-    fs: 'matches size days score first people buildings animals trees train boats ship summit farm far seasons meal clean maxed collector campers goldtrain fortune',
+    fs: 'matches size days score first people buildings animals trees inspector train boats ship summit farm far seasons meal clean maxed collector campers goldtrain fortune',
     fp: 'camp',
     '-': 'lighthouse nogulp hungry return dodge plug pure dam wheels launches bargain bullseye giant offices closed',
   },

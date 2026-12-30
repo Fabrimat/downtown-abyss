@@ -1143,6 +1143,38 @@ const MODELS: Record<ArchKey, (g: Geo) => void> = {
     g.roll(0, 1.45, -1.1, 0.5, 1.5, 8, STEEL, 0, true).box(-0.85, 1.05, -1.1, 0.14, 0.9, 0.8, DARK).box(0.85, 1.05, -1.1, 0.14, 0.9, 0.8, DARK);
     g.cyl(0, 1.05, -2.5, 0.22, 0.16, 3.16, 6, 0xf2703a).box(0, 4.2, -2.5, 0.7, 0.24, 0.3, DARK);
   },
+  official: (g) => {
+    // Long, black and spotless, with two pennants on the bonnet and a small lamp on the roof.
+    g.box(0, 0.32, 0, 1.95, 0.56, 5.0, WHITE, T, 0, 0.97).box(0, 0.87, -0.3, 1.68, 0.55, 2.7, GLASS, 0, 0, 0.84, 0.74).box(0, 1.4, -0.3, 1.42, 0.07, 1.96, WHITE, T).box(0, 0.6, 0, 1.96, 0.06, 4.5, 0xd8dade);
+    wheels(g, 1.95, 1.6, 0.35);
+    g.box(-0.64, 0.52, 2.5, 0.36, 0.15, 0.04, LIGHT, 0, GLOW.lamp).box(0.64, 0.52, 2.5, 0.36, 0.15, 0.04, LIGHT, 0, GLOW.lamp).box(0, 0.64, -2.5, 1.5, 0.1, 0.04, 0xe23b30, 0, GLOW.lamp).box(0, 0.44, 2.5, 0.8, 0.26, 0.05, 0xd8dade);
+    for (const s of [-1, 1]) g.box(s * 0.86, 0.88, 2.1, 0.03, 0.5, 0.03, STEEL).box(s * 0.86, 1.2, 1.94, 0.02, 0.18, 0.3, 0xffd23f);
+    g.box(-0.4, 1.47, 0.3, 0.2, 0.13, 0.2, 0x4aa3ff, 0, GLOW.always);
+  },
+  riser: (g) => {
+    // Comes out of the ground: concrete, with slanting stripes on both sides and lamps on top.
+    g.box(0, 0, 0, 2.2, 0.92, 0.5, WHITE, T);
+    for (let k = -2; k <= 2; k++) g.box(k * 0.44, 0.34, 0, 0.2, 0.34, 0.55, 0xd9432f);
+    for (const s of [-1, 1]) g.box(s * 0.94, 0.92, 0, 0.14, 0.08, 0.14, 0xffb347, 0, GLOW.always);
+  },
+  trestle: (g) => {
+    // The old one: two legs of wood, one plank, and a lamp that hangs askew.
+    for (const s of [-1, 1]) g.box(s * 0.76, 0, 0.18, 0.08, 0.84, 0.08, WOOD).box(s * 0.76, 0, -0.18, 0.08, 0.84, 0.08, WOOD);
+    g.box(0, 0.62, 0, 1.86, 0.24, 0.1, WHITE, T);
+    for (const x of [-0.6, 0, 0.6]) g.box(x, 0.595, 0, 0.2, 0.29, 0.15, 0xf4efe2);
+    g.box(0.5, 0.86, 0, 0.2, 0.26, 0.2, 0xffd23f, 0, GLOW.always);
+  },
+  zonepost: (g) => {
+    // A tall pole that holds one end of the tape, with a no entry sign on both sides and a lamp on top.
+    g.box(0, 0, 0, 0.4, 0.16, 0.4, DARK).cyl(0, 0.16, 0, 0.06, 0.06, 4.8, 6, STEEL).box(0, 4.96, 0, 0.18, 0.2, 0.18, 0xffd23f, 0, GLOW.always);
+    g.box(0, 2.0, 0, 0.66, 0.66, 0.16, 0xd9432f).box(0, 2.24, 0, 0.46, 0.16, 0.22, 0xf4efe2);
+  },
+  balloon: (g) => {
+    // A basket with somebody in it who leans over with a spyglass, four ropes, and the envelope with a pale belt.
+    g.box(0, 0, 0, 0.95, 0.6, 0.95, 0x8a6244).box(0, 0.56, 0, 1.05, 0.09, 1.05, WOOD).box(0, 0.62, 0, 0.36, 0.4, 0.3, DARK).ball(0, 1.16, 0, 0.17, 0.18, 0.17, 0xe0b08c).box(0, 1.27, 0, 0.36, 0.08, 0.36, 0x2b2540).box(0.1, 1.1, 0.3, 0.09, 0.09, 0.42, STEEL);
+    for (const x of [-1, 1]) for (const z of [-1, 1]) g.limb(x * 0.46, 0.6, z * 0.46, x * 0.8, 2.3, z * 0.8, 0.03, 0x6b5a45, 0.03);
+    g.ball(0, 3.5, 0, 1.68, 1.68, 1.68, WHITE, T).cyl(0, 3.3, 0, 1.7, 1.7, 0.42, 12, 0xf4efe2);
+  },
   ambulance: (g) => {
     g.box(0, 0.4, -0.75, 2.05, 2.0, 3.9, 0xf6f2e6).box(0, 0.4, 1.95, 2.0, 0.85, 1.5, 0xf6f2e6).box(0, 1.25, 1.75, 1.9, 0.85, 1.1, GLASS, 0, 0, 0.92, 0.4).box(0, 1.0, -0.75, 2.1, 0.34, 3.95, WHITE, T).box(0, 0.8, 2.0, 2.05, 0.26, 1.46, WHITE, T);
     // A green cross on every side.

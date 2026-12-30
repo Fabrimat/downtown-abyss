@@ -18,7 +18,7 @@ export const FEATS = [
   // The best so far
   'radius', 'level', 'day', 'score', 'chain', 'file', 'mutant', 'maxed', 'crops', 'lamps', 'night', 'skated',
   // Added up
-  'boats', 'dodged', 'saved', 'returned', 'cut', 'plugs', 'campers', 'fires', 'snowmen', 'cranes', 'towels', 'catch', 'dams', 'wheels', 'launches', 'malls', 'meteors', 'bolts', 'offices', 'closings', 'matches',
+  'boats', 'dodged', 'saved', 'returned', 'cut', 'plugs', 'campers', 'inspectors', 'fires', 'snowmen', 'cranes', 'towels', 'catch', 'dams', 'wheels', 'launches', 'malls', 'meteors', 'bolts', 'offices', 'closings', 'matches',
   // Which ones, one bit for each
   'seasons', 'kitchens',
   // Done once is done
@@ -154,6 +154,7 @@ const LIST = {
     cork: [[1, 5, 20], (t) => t.corks],
     stakes: [[1, 10, 50], 'cut'],
     plug: [[1, 10, 40], 'plugs'],
+    inspector: [[1, 10, 40], 'inspectors'],
     clean: [ONE, 'clean'],
     offices: [[1, 10], 'offices'],
     closed: [[1, 5], 'closings'],

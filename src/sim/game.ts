@@ -60,6 +60,9 @@ import { Reservoir, type DamEvent } from './dam';
 import { Department, type DepartmentEvent } from './department';
 import type { Branch } from './plan/offices';
 import { Field, type FieldEvent } from './field';
+import { Inspection, type InspectionEvent } from './inspection';
+import { Lookout, type LookoutEvent } from './lookout';
+import { HUSH, Quiet, type QuietEvent } from './quiet';
 import { Funfair, type FairEvent } from './funfair';
 import { GoldRun, type GoldEvent } from './goldrun';
 import { Launch, type LaunchEvent } from './launch';
@@ -130,6 +133,12 @@ export interface GameHooks {
   field(e: FieldEvent, x: number, z: number, points: number): void;
   shot(x: number, z: number, tx: number, tz: number, time: number): void;
   staked(x: number, z: number): void;
+  /** The inspector of the ministry and the streets that are closed. */
+  inspection(e: InspectionEvent, x: number, z: number, points: number): void;
+  /** A crossing that is closed off for a while. */
+  quiet(e: QuietEvent, x: number, z: number): void;
+  /** The balloon of the survey crawler. */
+  lookout(e: LookoutEvent, x: number, z: number, points: number): void;
   /** The harbour tender and its plug. */
   plug(e: PlugEvent, x: number, z: number, points: number): void;
   /** A dam gives way, step by step. */
@@ -204,6 +213,9 @@ export const NO_HOOKS: GameHooks = {
   field: noop,
   shot: noop,
   staked: noop,
+  inspection: noop,
+  quiet: noop,
+  lookout: noop,
   plug: noop,
   dam: noop,
   fair: noop,
@@ -328,6 +340,9 @@ export class Game {
   readonly aftermath: Consequences;
   readonly field: Field;
   readonly tender: Tender;
+  readonly inspection: Inspection;
+  readonly quiet: Quiet;
+  readonly lookout: Lookout;
   /** People who would report the next bite. */
   readonly witnesses = new Witnesses();
   /** Did anybody have the hole in sight at the last look around? */
@@ -538,6 +553,9 @@ export class Game {
     const luck = new Rng(hash(opts.seed, 96));
     this.field = new Field(this.world, luck, { field: (e, x, z) => this.surveyed(e, x, z), shot: (...a) => this.hooks.shot(...a), staked: (x, z) => this.hooks.staked(x, z) }, shove, this.traffic);
     this.tender = new Tender(this.world, this.boats, luck, { plug: (e, x, z) => this.plugged(e, x, z), sink: (o) => this.sink(o) });
+    this.inspection = new Inspection(this.world, new Rng(hash(opts.seed, 98)), { inspection: (e, x, z) => this.inspected(e, x, z) }, this.traffic);
+    this.lookout = new Lookout(this.world, this.field, { lookout: (e, x, z) => this.lookedOut(e, x, z), sink: (o) => this.sink(o) });
+    this.quiet = new Quiet(this.world, new Rng(hash(opts.seed, 100)), { quiet: (e, x, z) => this.hooks.quiet(e, x, z) }, this.traffic, this.people);
     // Without hunger there is no hurry: these give more time.
     const calm = !this.rules.hunger;
     this.funfair = new Funfair(this.world, this.people, { fair: (e, x, z) => this.amused(e, x, z), thrown: (o, vx, vy, vz) => void this.claim(o, vx, vz, null, 0, vy), crushed: (o) => this.crushed(o) }, calm);
@@ -994,7 +1012,7 @@ export class Game {
     this.birds.update(dt, env);
     // One thing at a time. The helicopter waits for the others, they wait for its lid, and during the big operation they stay away.
     const { heli, lid } = this.crews;
-    if (this.field.ring.phase !== 'none' || (this.tender.plug.phase !== 'idle' && this.tender.plug.phase !== 'reel')) heli.cooldown = Math.max(heli.cooldown, 2.5);
+    if (this.struck || this.inspection.warning) heli.cooldown = Math.max(heli.cooldown, 2.5);
     // However long it lasts, only the beginning of a gulp catches a lid or a plug.
     this.gulpAge += dt;
     const snap = this.gulpTime > 0 && this.gulpAge < GULP;
@@ -1005,15 +1023,18 @@ export class Game {
     const quiet = pause || this.department.closed;
     this.aftermath.update(dt);
     this.services.update(dt, env, this.attention, quiet);
-    this.field.update(dt, this.hole, this.attention, quiet, busy, this.range);
-    this.tender.update(dt, this.hole, this.attention, quiet, busy, snap, env);
+    this.field.update(dt, this.hole, this.attention, quiet, busy || this.inspection.warning, this.range);
+    this.lookout.update(dt, this.hole, this.attention, quiet, snap);
+    this.tender.update(dt, this.hole, this.attention, quiet, busy || this.inspection.warning, snap, env);
+    this.inspection.update(dt, this.hole, this.attention, quiet, busy || this.struck, env);
+    this.quiet.update(dt, this.hole, this.attention, this.crews.air.truce > 0, this.range);
     if (this.witnesses.update(dt, this)) this.noticed = watchers(this).length > 0;
     this.known += dt * (this.noticed ? CLOCK.seen : CLOCK.unseen);
     this.reservoir.update(dt, this.hole);
     this.funfair.update(dt, this.hole);
     this.launch.update(dt, this.hole);
     this.shopping.update(dt, this.hole);
-    this.traffic.visits.alarmed =this.shopping.shut;
+    this.traffic.visits.alarmed = this.shopping.shut;
     this.match.update(dt, this.hole);
     this.department.update(dt);
     // Nothing large begins while the Department is at work, falls, or something else is coming down, and not for somebody who is about to close.
@@ -1047,6 +1068,12 @@ export class Game {
         if (Math.hypot(o.x - this.hole.x, o.z - this.hole.z) > this.range * 1.3 + 30 && this.world.hidden(o.x, o.z, o.reach, o.arch.h * o.sy)) this.world.destroy(o);
       }
     }
+  }
+
+  /** Is the crawler or the tender at work on the hole right now? */
+  private get struck(): boolean {
+    const { plug } = this.tender;
+    return this.field.ring.phase !== 'none' || (plug.phase !== 'idle' && plug.phase !== 'reel');
   }
 
   /** Tells the traffic what else is on the move: the crawler, and large things that slide about. */
@@ -1095,6 +1122,7 @@ export class Game {
     h.vz += (iz * k * top - h.vz) * a;
     this.organs.move(dt, ix, iz);
     if (this.field.taped) [h.vx, h.vz] = this.field.hold(h, dt, h.vx, h.vz);
+    if (this.inspection.closed) [h.vx, h.vz] = this.inspection.hold(h, dt, h.vx, h.vz);
     h.x += h.vx * dt;
     h.z += h.vz * dt;
     this.launch.hold(h, dt);
@@ -1184,7 +1212,15 @@ export class Game {
       this.cycles.unmanned(on);
     }
     for (const c of this.cycles.list) if (c.active && canSwallow(c.obj.need, h.r, bite) && this.under(c.obj, rim) && this.take(c.obj, c.vx, c.vz)) this.cycles.release(c);
-    this.traffic.offer((o, vx, vz) => canSwallow(o.need, h.r, bite) && this.under(o, rim) && this.take(o, vx, vz));
+    this.traffic.offer((o, vx, vz) => {
+      if (!canSwallow(o.need, h.r, bite) || !this.under(o, rim) || !this.take(o, vx, vz)) return false;
+      if (o.arch !== ARCH.official) return true;
+      // The door on the far side opens just in time.
+      const d = Math.hypot(o.x - h.x, o.z - h.z) || 1;
+      const out = Math.max(d, h.r) + 2;
+      this.people.bolt(h.x + ((o.x - h.x) / d) * out, h.z + ((o.z - h.z) / d) * out);
+      return true;
+    });
     const { rover } = this.field;
     if (rover.active && canSwallow(rover.obj!.need, h.r, bite) && this.under(rover.obj!, rim) && this.take(rover.obj!, Math.sin(rover.yaw) * rover.v, Math.cos(rover.yaw) * rover.v)) this.field.release(true);
     for (const o of this.animals.near) {
@@ -1335,10 +1371,13 @@ export class Game {
       this.biggest = a.key;
     }
     const unseen = !loud(a, o.need) && !this.reported(o);
-    this.attention = Math.min(5, this.attention + attentionGain(a.cat, o.need, h.r) * this.traits.notice * (unseen ? UNSEEN : 1));
+    // A street that is closed for inspection and nobody there who would tell are the same half, not a quarter.
+    const part = Math.min(unseen ? UNSEEN : 1, this.quiet.holds(o.x, o.z) ? HUSH : 1);
+    this.attention = Math.min(5, this.attention + attentionGain(a.cat, o.need, h.r) * this.traits.notice * part);
     if (a === ARCH.lid) this.crews.air.eaten(o);
     if (a === ARCH.stake) this.field.eaten(o);
     if (a === ARCH.goldwagon) this.occasions.gold.wagon(o);
+    if (a === ARCH.official) this.inspection.caught(o);
     if (a.cat === 'buildings') this.services.collapse(o);
     this.miss(o);
     const dish = DISH[a.key] ?? SPILL[a.key];
@@ -1465,9 +1504,10 @@ export class Game {
       this.ponder(dt);
     } else if (air.final) this.attention = 5;
     else {
-      // While a patrol is looking, the file stays open on the desk.
+      // While a patrol is looking, the file stays open on the desk. With somebody up in a balloon it is not closed at all.
       const eased = attentionDecay(this.attention, this.known, this.night, dt);
-      this.attention += (eased - this.attention) * (eased < this.attention && this.services.watched ? 0.35 : 1);
+      const slow = this.lookout.sees ? 0 : this.services.watched ? 0.35 : 1;
+      this.attention += (eased - this.attention) * (eased < this.attention ? slow : 1);
       this.attention = Math.max(this.attention, this.department.fury);
       // Whoever eats the headquarters is not new here any more.
       if (air.truce > 0 || (this.gentle && this.department.fury === 0)) this.attention = Math.min(this.attention, UNNOTICED);
@@ -1603,6 +1643,28 @@ export class Game {
       if (e === 'empty') this.attention = Math.max(0, this.attention - 0.4);
     }
     this.hooks.field(e, x, z, points);
+  }
+
+  /** The balloon reports. */
+  private lookedOut(e: LookoutEvent, x: number, z: number): void {
+    let points = 0;
+    if (e === 'down') {
+      points = this.reward(400 * this.level);
+      this.attention = Math.max(0, this.attention - 0.6);
+    }
+    this.hooks.lookout(e, x, z, points);
+  }
+
+  /** The inspection reports. */
+  private inspected(e: InspectionEvent, x: number, z: number): void {
+    let points = 0;
+    if (e === 'open') points = this.reward(100 * this.level);
+    if (e === 'caught') {
+      points = this.reward(600 * this.level);
+      // The file went down with the car, or a good part of it.
+      this.attention = Math.max(0, this.attention - 0.8);
+    }
+    this.hooks.inspection(e, x, z, points);
   }
 
   /** The harbour tender reports. */

@@ -20,7 +20,7 @@ export const HINTS = [
   'dam', 'breach', 'fair', 'launch', 'flight', 'mall',
   'branch', 'headquarters', 'sights', 'gold', 'meteor',
   'dam', 'breach', 'fair', 'launch', 'flight', 'mall', 'stadium', 'sport',
-  'stamp_1', 'crawler', 'stamp_3', 'stamp_5', 'tender', 'emergency', 'worried',
+  'stamp_1', 'crawler', 'stamp_3', 'stamp_4', 'stamp_5', 'tender', 'emergency', 'worried',
 ] as const;
 export type Hint = (typeof HINTS)[number];
 
@@ -349,6 +349,11 @@ const PLACES = {
   carrier: ['office', 'stamp_5', 'rare'],
   crawler: ['office', 'crawler'],
   stake: ['office', 'crawler'],
+  official: ['office', 'stamp_4'],
+  riser: ['office', 'stamp_4'],
+  trestle: ['office', 'stamp_4'],
+  zonepost: ['office', 'stamp_4'],
+  balloon: ['office', 'stamp_4', 'rare'],
   tender: ['office', 'tender', 'rare'],
   ambulance: ['vehicles', 'emergency'],
   police: ['vehicles', 'worried'],

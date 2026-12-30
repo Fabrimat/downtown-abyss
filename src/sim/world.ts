@@ -427,6 +427,12 @@ export class World {
     return !this.lens.sees(x, z, reach, height, this.lens.margin);
   }
 
+  /** The same for something in the air, which may also be above the camera. */
+  aloft(o: Obj): boolean {
+    const y = this.land.surface(o.x, o.z) + o.y;
+    return !this.lens.seesBox(o.x, o.z, o.x, o.z, y, y + o.arch.h * o.sy, o.reach + this.lens.margin);
+  }
+
   /** Is this place in the picture, and not only just? */
   shown(x: number, z: number): boolean {
     return this.lens.sees(x, z, -1, 0);

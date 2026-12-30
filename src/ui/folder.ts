@@ -91,7 +91,6 @@ function details(g: Game, n: Step): string {
   // Without hunger the operation can end the run.
   if (n === 5 && g.crews.air.plugging) return t('casefile.step_5_plug');
   if (n === 2 && department.without('motorpool')) return t('casefile.step_2_few');
-  if (n === 4 && department.without('motorpool')) return t('casefile.step_4_few');
   if (n === 3 && department.without('heliport')) return t('casefile.step_3_late');
   return t(`casefile.step_${n}_note`);
 }

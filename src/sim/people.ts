@@ -188,6 +188,8 @@ const REACH = AHEAD[1] + BODY + 0.05;
 /** They look at the walls around them again after so many metres or seconds. */
 const STRIDE = 0.5;
 const GLANCE = 0.3;
+/** Seconds that a chat goes on after the street has been closed. */
+const GOODBYE = 1.5;
 /** Half a side of what somebody in a fright can climb over. A shopping trolley just about. */
 const LOW = 0.56;
 /** Seconds in which whoever strolls along trusts that the way is still free. */
@@ -252,6 +254,8 @@ export class People {
   private readonly crawler = new Box();
   /** Is something fast coming towards this place? */
   rushing: (x: number, z: number) => boolean = () => false;
+  /** Is this street closed off? Nobody sets out there, and nobody turns into it. */
+  closed: (line: Line) => boolean = () => false;
   /** Whims have their own luck, so that they do not change what the rest of the city does. */
   private readonly whim: Rng;
   private readonly tosses: Toss[] = [];
@@ -346,7 +350,7 @@ export class People {
     if (paths.length === 0) return false;
     const line = rng.pick(paths);
     // Few people walk through the fields.
-    if (line.kind === 'lane' && rng.chance(0.5)) return false;
+    if (this.closed(line) || (line.kind === 'lane' && rng.chance(0.5))) return false;
     const side = rng.chance(0.5) ? 1 : -1;
     const s = rng.range(0.15, 0.85) * line.length;
     const [x, z] = this.beside(line, side, s);
@@ -739,6 +743,22 @@ export class People {
     return best ?? across;
   }
 
+  /** The streets around a crossing have been closed: whoever walks there turns to the way out, without any hurry. */
+  disperse(node: Node): void {
+    for (const w of this.list) {
+      const { line } = w;
+      // Those who stopped for something come to an end with it. Whoever stands beside their own car stays.
+      const paused = w.mode === 'busy' && w.timer < Infinity;
+      if (!w.active || (w.mode !== 'walk' && !paused) || !line || w.halt || w.over || w.dash || w.base > 0 || !this.closed(line)) continue;
+      if (paused) w.timer = Math.min(w.timer, GOODBYE);
+      const dir = line.a === node ? 1 : -1;
+      if (w.dir === dir) continue;
+      const { act } = w.obj;
+      // Two who walk side by side go on doing so.
+      this.stroll(w, line, w.side, dir, this.closest(line, w.obj.x, w.obj.z)[1], act === Act.Talk ? -0.36 : act === Act.Chat ? 0.42 : undefined);
+    }
+  }
+
   /** People climb out of a wreck and run. */
   evacuate(o: Obj, most: number): void {
     // In a convertible both can be seen in their seats, so both stay there.
@@ -997,6 +1017,17 @@ export class People {
     return w;
   }
 
+  /** Somebody important jumps out of a car just in time and runs, briefcase first. */
+  bolt(x: number, z: number): void {
+    const w = this.slot();
+    if (!w || this.wet(x, z)) return;
+    this.create(w, 'person', x, z);
+    cast(w.obj, 'downtown', 0, 'smart', true);
+    w.obj.held = HOLD.briefcase;
+    w.speed = 1.7;
+    this.scare(w);
+  }
+
   /** Something happened there. Those who are close stop and look. */
   gape(x: number, z: number): void {
     for (const w of this.list) {
@@ -1104,6 +1135,8 @@ export class People {
     const o = w.obj;
     w.mind = whim.range(7, 24);
     if ((w.led && w.via.length > 0) || w.exposed || w.halt || w.over || w.dash || w.base > 0 || !w.line || o.act !== Act.Free || d < fear + 6 || o.job === JOB.sport || w.line.kind === 'lane' || this.narrow(w)) return;
+    // Nobody hangs about where the street is closed.
+    if (this.closed(w.line)) return;
     const s = Math.sin(w.yaw);
     const c = Math.cos(w.yaw);
     // From the road to the houses.
@@ -1119,7 +1152,7 @@ export class People {
     if (o.job === JOB.cleaner && o.held > 0) return stop(Act.Sweep, whim.range(9, 18), wall + whim.range(-0.6, 0.6));
     if (o.held === HOLD.parcel) return stop(Act.Use, 3, wall);
     for (const q of this.list) {
-      if (q === w || !q.active || q.mode !== 'walk' || (q.led && q.via.length > 0) || q.exposed || q.halt || q.over || q.dash || q.base > 0 || q.obj.act !== Act.Free || q.obj.job === JOB.sport || this.world.cutter.ridden(q.obj.x, q.obj.z, 0.2)) continue;
+      if (q === w || !q.active || q.mode !== 'walk' || (q.led && q.via.length > 0) || q.exposed || q.halt || q.over || q.dash || q.base > 0 || q.obj.act !== Act.Free || q.obj.job === JOB.sport || this.world.cutter.ridden(q.obj.x, q.obj.z, 0.2) || (q.line && this.closed(q.line))) continue;
       const dx = q.obj.x - o.x;
       const dz = q.obj.z - o.z;
       const near = Math.hypot(dx, dz);
@@ -1468,7 +1501,7 @@ export class People {
     if (w.tries < TRIES) {
       // Back where they came from. Whoever has left the pavement looks for it again.
       const beside = line && !w.over && !w.dash && !w.exposed && !w.under;
-      if (beside && w.tries === 1) this.stroll(w, line, w.side, -w.dir, this.closest(line, o.x, o.z)[1]);
+      if (beside && w.tries === 1) this.stroll(w, line, w.side, this.outward(line, -w.dir), this.closest(line, o.x, o.z)[1]);
       else this.goHome(w);
       return false;
     }
@@ -2160,7 +2193,12 @@ export class People {
     // Right of arm `k`, left of the one after it.
     const k = w.arm % n;
     // The lights are too quick for some. They stay on their side.
-    const roll = n < 3 || slow(w.obj) ? rng.next() * 0.55 : rng.next();
+    let roll = n < 3 || slow(w.obj) ? rng.next() * 0.55 : rng.next();
+    // Not into a street that is closed off, if the other one is open.
+    if (n > 1 && roll < 0.55) {
+      const [right, left] = [this.closed(arms[k]!.line), this.closed(arms[(k + 1) % n]!.line)];
+      if (right !== left) roll = right ? 0.4 : 0.1;
+    }
     if (roll < 0.28 || n === 1) return this.take(w, arms[k]!, 1);
     if (roll < 0.55) return this.take(w, arms[(k + 1) % n]!, -1);
     const back = roll < 0.78;
@@ -2204,7 +2242,15 @@ export class People {
     const [gap, s, side] = this.closest(line, o.x, o.z);
     // From the island of a stop there is only one way back.
     const b = this.world.cutter.bays(line).find((q) => q.island && q.side === side && Math.abs(s - q.s) < ISLE + SWING / 2 && gap < pathAt(line, side, s, [q])) ?? null;
-    this.off(w, line, side, this.rng.chance(0.5) ? 1 : -1, s, b);
+    this.off(w, line, side, this.outward(line, this.rng.chance(0.5) ? 1 : -1), s, b);
+  }
+
+  /** The way out of a street that is closed, away from the crossing where the others are closed as well. Anywhere else the way they want to go. */
+  private outward(line: Line, dir: number): number {
+    if (!this.closed(line)) return dir;
+    let shut = 0;
+    for (const l of line.a.lines) if (this.closed(l)) shut++;
+    return shut > 1 ? 1 : -1;
   }
 }
 

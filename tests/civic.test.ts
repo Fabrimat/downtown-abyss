@@ -145,7 +145,7 @@ describe('public buildings', () => {
 test('only what the Department drives, throws and works in belongs to it', () => {
   // The permit for its property and the attention it pays go by this.
   expect(ARCHETYPES.filter((a) => a.cat === 'civic').map((a) => a.key).sort()).toEqual([
-    'bigcork', 'bigstamp', 'carrier', 'chopper', 'corkworks', 'crawler', 'guardhut', 'helihangar', 'hqarchive', 'hqtower', 'hqwing', 'lid', 'mixer', 'motorhall', 'stake', 'tender',
+    'balloon', 'bigcork', 'bigstamp', 'carrier', 'chopper', 'corkworks', 'crawler', 'guardhut', 'helihangar', 'hqarchive', 'hqtower', 'hqwing', 'lid', 'mixer', 'motorhall', 'official', 'riser', 'stake', 'tender', 'trestle', 'zonepost',
   ]);
 });
 

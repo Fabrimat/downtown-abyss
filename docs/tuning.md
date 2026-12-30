@@ -92,10 +92,11 @@ A bite extends the chain for 2.7 seconds. The multiplier is the number of differ
 
 Attention goes from 0 to 5. Every bite adds to it, vehicles, buildings and Department property most of all. It decays with time, faster at night, and settles at `seconds / 150` (at most 2.2). These are the seconds of a clock that depends on who sees the hole, see below. From 4.9 it counts as 5.
 
-- From 1: cement mixers, up to one per point. Reload time is `4.6 - 0.35 * attention` seconds.
+- From 1: cement mixers, up to one per point, but no more than three (`ESCORT`) until Operation Cork is close at 4.8. Reload time is `4.6 - 0.35 * attention` seconds.
 - From 3: a helicopter drops lids, with 1.9 seconds of warning (`src/sim/airlift.ts`).
 - From 2: a patrol comes to look, two from 3.5. While it watches, attention falls at 35% of its usual speed. One that cannot get near looks on from where it stands, in a junction for 8 seconds at most (`PASS`).
 - From 2, in the country: the survey crawler. From 2, on the water: the harbour tender.
+- From 4, where there are streets: the inspection. It stays until attention falls below 2.5, so it survives the loss of one helicopter.
 - At 5: Operation Cork.
 
 ### Bites that nobody sees
@@ -129,6 +130,42 @@ In the first twelve cities the points with hunger were clearly lower (3.20 inste
 | Until the next helicopter | `REPLACEMENT` | 50 s |
 
 A gulp just before the lid lands catches it, and one in the last 0.6 seconds before cement lands sends it back (`RETURN_TIME`). Everything scales with the radius, so this works at any size.
+
+### The inspection
+
+| What | Constant in `inspection.ts` | Now |
+| --- | --- | --- |
+| Warning before the barriers, and their way up | `NOTICE_TIME`, `RISE` | 2 s, 0.5 s |
+| A street stays closed, and gives way when pulled | `SHUT`, `TEAR` | 14 s, 2.4 s |
+| Streets closed at the same time, and per visit | `BLOCKS`, `ORDERS` | 2, 4 |
+| Between two of them | `PAUSE` | 8 s |
+| The car tries to get there, and the longest visit once it is there | `TRYING`, `STAY` | 45 s, 55 s |
+| A hole that is smaller is nothing for a ministry | `SMALL` | 1.3 m |
+| Until the next visit, when the file got too thin, and after the car was eaten | `REST`, `THIN`, `SHOCK` | 50 s, 15 s, 110 s |
+
+### Closed for inspection
+
+From 4, also during Operation Cork: one crossing near the hole and the streets that meet there.
+
+| What | Constant in `quiet.ts` | Now |
+| --- | --- | --- |
+| It stays, and the break until the next one | `LAST`, `REST` | 40 s, 60 s |
+| What the file notices of a meal in there | `HUSH` | half, and no less when nobody saw it either |
+| Metres beside the street that belong to it | `BESIDE` | 16 |
+| Streets that are closed at most, and how long they may be | `GATES`, `SHORT`, `LONG` | 5, 22 to 130 m |
+
+### The balloon
+
+From 4, in the country, on the cable of a crawler that is there.
+
+| What | Constant in `lookout.ts` | Now |
+| --- | --- | --- |
+| It rises, and falls after a gulp | `RISE`, `FALL` | 3 s, 0.7 s |
+| In the circle until it has the hole, and out of it until it has lost it | `NOTICE`, `FORGET` | 1.8 s, 1.4 s |
+| Radius of the circle | `wide()` | 4 m and 1.6 times the radius of the hole |
+| Trees that hide the hole, their height, and metres from its edge | `TREES`, `TALL`, `SHADE` | 2, 4 m, 2.5 m |
+| While it sees the hole | `field.ts`: `HELP`, `told`; `live()` in `game.ts` | the crawler is ready 1.5 times as fast and aims further ahead, the file does not get thinner, the eye on the folder is open, and a bite counts in full, except in a street that is closed for inspection |
+| Until the next one | `REST` | 60 s |
 
 ### Away from the roads
 

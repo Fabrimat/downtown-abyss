@@ -7,6 +7,7 @@ import type { ArchKey } from './sim/archetypes';
 import { KITCHENS } from './sim/eateries';
 import type { FieldEvent } from './sim/field';
 import type { Game } from './sim/game';
+import type { InspectionEvent } from './sim/inspection';
 import type { Service } from './sim/services';
 import type { DamEvent } from './sim/dam';
 import type { DepartmentEvent } from './sim/department';
@@ -164,6 +165,10 @@ export class Ledger {
 
   plug(e: PlugEvent): void {
     if (e === 'sunk') this.add('plugs');
+  }
+
+  inspection(e: InspectionEvent): void {
+    if (e === 'caught') this.add('inspectors');
   }
 
   dam(e: DamEvent): void {

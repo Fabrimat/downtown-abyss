@@ -32,7 +32,7 @@ export const POUR_TIME = 1.1;
 /** Seconds before the cement lands in which a gulp can send it back. */
 export const RETURN_TIME = 0.6;
 const PATCH_LIFE = 15;
-/** Most mixers at the same time as the cork. */
+/** Most mixers at the same time as the cork, or as the inspection. */
 const ESCORT = 3;
 
 export class Crews {
@@ -93,7 +93,9 @@ export class Crews {
   }
 
   update(dt: number, h: Target, attention: number, gulping: boolean, env: TrafficEnv): void {
-    const all = attention < 1 || this.air.truce > 0 ? 0 : Math.min(this.air.siege.phase === 'none' ? 5 : ESCORT, Math.floor(attention + 0.2));
+    // At 4 the ministry comes itself, see inspection.ts. The fourth and the fifth only drive out for the large operation.
+    const most = this.air.siege.phase === 'none' && attention >= 4.8 ? 5 : ESCORT;
+    const all = attention < 1 || this.air.truce > 0 ? 0 : Math.min(most, Math.floor(attention + 0.2));
     const wanted = this.few ? Math.ceil(all / 2) : all;
     this.spawnTimer -= dt;
     if (this.spawnTimer <= 0 && this.mixers < wanted) {

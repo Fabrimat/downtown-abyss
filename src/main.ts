@@ -480,6 +480,44 @@ async function boot(): Promise<void> {
       view.puff(x, 0.2, z, 0.5, 0xd9c4a0, 0, 1.2, 0, 0.6, 0, 2);
       if (mode === 'play') sound.play('stake', from(x, z));
     },
+    inspection(e, x, z, points) {
+      if (e === 'open') view.pulse(x, z, game.hole.r * 3, 0xffe07a, 0.5);
+      if (e === 'caught') {
+        view.shake(0.8);
+        view.confetti(x, z, game.hole.r);
+      }
+      if (mode !== 'play') return;
+      ledger?.inspection(e);
+      // Everybody can see it stand there.
+      if (e === 'shut') return sound.play('stake', from(x, z));
+      const [title, note] = news(`inspection_${e}`);
+      if (e === 'caught') {
+        sound.play('crash');
+        ui.hush();
+        ui.shout(title, t('hud.earned', { note, points }));
+        buzz([30, 30, 60]);
+        return;
+      }
+      if (e === 'mark') sound.play('fall', from(x, z));
+      else sound.play(e === 'open' || e === 'forced' ? 'snap' : 'notice');
+      ui.notice(title, points > 0 ? t('hud.earned', { note, points }) : note, e === 'come' || e === 'mark' ? 'pink' : 'yellow', e === 'mark' || e === 'open');
+    },
+    quiet(e, x, z) {
+      if (mode !== 'play') return;
+      // The loudspeaker, from where it stands.
+      sound.play(e === 'open' ? 'snap' : 'notice', from(x, z));
+      if (e === 'call') return;
+      const [title, note] = news(`quiet_${e}`);
+      ui.notice(title, note, 'yellow');
+    },
+    lookout(e, x, z, points) {
+      if (e === 'down') view.pulse(x, z, game.hole.r * 3, 0xffe07a, 0.5);
+      if (mode !== 'play') return;
+      const [title, note] = news(`lookout_${e}`);
+      if (e === 'seen') buzz([40, 30, 40]);
+      sound.play(e === 'down' || e === 'free' ? 'snap' : 'notice', from(x, z));
+      ui.notice(title, points > 0 ? t('hud.earned', { note, points }) : note, e === 'up' || e === 'seen' ? 'pink' : 'yellow', e === 'seen' || e === 'down');
+    },
     plug(e, x, z, points) {
       if (e === 'hit') view.shake(0.8);
       if (e === 'hit' || e === 'caught') view.splash(x, z, game.hole.r * 1.2);

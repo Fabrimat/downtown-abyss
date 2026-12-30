@@ -31,9 +31,11 @@ import {
 } from 'three';
 import { TAU, clamp, damp, lerp, smoothstep } from '../core/math';
 import { CABLE_BIG, LID_AIM, LID_REST, REEL, craftScale, type Lid } from '../sim/airlift';
-import type { ArchKey } from '../sim/archetypes';
+import { ARCH, type ArchKey } from '../sim/archetypes';
 import { FLIGHT, MARK_TIME, STAKES } from '../sim/field';
 import type { Game } from '../sim/game';
+import { Lookout } from '../sim/lookout';
+import { GATES } from '../sim/quiet';
 import { porthole, type Port } from '../sim/lens';
 import { CH, WATER } from '../sim/terrain';
 import type { MutationId } from '../sim/mutations';
@@ -138,7 +140,7 @@ const FLUES: Readonly<Partial<Record<ArchKey, readonly [number, number, number, 
 /** Boxes for open doors, hazard lights and blue lights. */
 const DOORS = 60;
 /** Where the blue lights are: height, and metres from the middle to the front. */
-const BLUES: Partial<Record<ArchKey, readonly [number, number]>> = { ambulance: [2.65, 0.9], police: [1.66, -0.15], engine: [2.84, 2.9] };
+const BLUES: Partial<Record<ArchKey, readonly [number, number]>> = { ambulance: [2.65, 0.9], police: [1.66, -0.15], engine: [2.84, 2.9], official: [1.54, 0.3] };
 const AHEAD = new Vector3(0, 0, 1);
 /** Flames of one fire. */
 const FLAMES = 9;
@@ -219,6 +221,8 @@ export class View {
   private readonly lidMesh: Mesh;
   private readonly corkMesh: Mesh;
   private readonly cable: Mesh;
+  /** The one of the balloon. */
+  private readonly tetherMesh: Mesh;
   /** The plug of the harbour tender, and its chain. */
   private readonly plugMesh: Mesh;
   private readonly chainMesh: Mesh;
@@ -356,6 +360,9 @@ export class View {
     this.cable = new Mesh(new CylinderGeometry(0.5, 0.5, 1, 5, 1, true), new MeshLambertMaterial({ color: 0x2b2540 }));
     this.cable.visible = false;
     this.scene.add(this.cable);
+    this.tetherMesh = new Mesh(this.cable.geometry, this.cable.material);
+    this.tetherMesh.visible = false;
+    this.scene.add(this.tetherMesh);
 
     const plate = new Geo().cyl(0, 0, 0, 1, 1, 0.16, 24, DEPARTMENT.lid);
     for (let k = -2; k <= 2; k++) plate.box(k * 0.3, 0.16, 0, 0.09, 0.02, 1.5 - Math.abs(k) * 0.25, 0x3b4252);
@@ -382,7 +389,7 @@ export class View {
     this.chainMesh = new Mesh(new CylinderGeometry(0.5, 0.5, 1, 5, 1, true), new MeshLambertMaterial({ color: 0x8a8292 }));
     const tape = new Geo();
     for (let k = 0; k < 10; k++) tape.box(0.05 + k * 0.1, -0.5, 0, 0.1, 1, 1, k % 2 ? 0xe4574c : 0xfdf6e3);
-    this.tapeMesh = new InstancedMesh(tape.build(), new MeshLambertMaterial({ vertexColors: true }), STAKES);
+    this.tapeMesh = new InstancedMesh(tape.build(), new MeshLambertMaterial({ vertexColors: true }), STAKES + GATES);
     this.dartMesh = new InstancedMesh(new BoxGeometry(0.16, 0.16, 1.6), new MeshLambertMaterial({ color: 0xf2703a }), STAKES);
     this.flameMesh = new InstancedMesh(new ConeGeometry(0.5, 1, 5).translate(0, 0.5, 0), new MeshBasicMaterial(), FLAMES * 3);
     this.flameMesh.instanceColor = new InstancedBufferAttribute(new Float32Array(FLAMES * 9), 3);
@@ -1271,6 +1278,7 @@ export class View {
     this.aircraft(g, dt);
     this.survey(g, dt);
     this.tender(g);
+    this.tether(g);
     this.dam(g, dt);
     const { funfair } = g;
     rideUniforms.uRide.value.set(funfair.wheel, funfair.table, funfair.swing, funfair.lift);
@@ -1370,36 +1378,47 @@ export class View {
     this.vehicleMesh.instanceColor!.needsUpdate = true;
   }
 
-  /** Tape from stake to stake, and those stakes that are still in the air. */
+  /** Tape number `n` from a to b, `up` metres over the ground, with hardly any thickness. */
+  private strand(mat: Float32Array, n: number, a: { x: number; z: number }, b: { x: number; z: number }, up: number, wide: number): void {
+    const i = n * 16;
+    const y0 = this.ground(a.x, a.z) + up;
+    const y1 = this.ground(b.x, b.z) + up;
+    const dx = b.x - a.x;
+    const dz = b.z - a.z;
+    const len = Math.hypot(dx, dz) || 1;
+    mat[i] = dx;
+    mat[i + 1] = y1 - y0;
+    mat[i + 2] = dz;
+    mat[i + 5] = wide;
+    mat[i + 8] = (-dz / len) * 0.04;
+    mat[i + 10] = (dx / len) * 0.04;
+    mat[i + 12] = a.x - origin.x;
+    mat[i + 13] = y0;
+    mat[i + 14] = a.z - origin.z;
+    mat[i + 15] = 1;
+  }
+
+  /** Tape from stake to stake and over closed streets, and those stakes that are still in the air. */
   private survey(g: Game, dt: number): void {
     const { ring } = g.field;
     const tape = this.tapeMesh;
-    tape.visible = ring.phase === 'taped';
+    const { gates } = g.quiet;
+    tape.visible = ring.phase === 'taped' || gates.length > 0;
     if (tape.visible) {
       const mat = tape.instanceMatrix.array as Float32Array;
       mat.fill(0);
-      const high = ring.stakes[0]!.obj?.sy ?? 1;
-      ring.stakes.forEach((a, k) => {
-        const b = ring.stakes[(k + 1) % STAKES]!;
-        const i = k * 16;
-        const shake = this.reducedMotion ? 0 : Math.sin(this.clock * 30 + k) * Math.min(1, ring.tear) * 0.06;
-        const y0 = this.ground(a.x, a.z) + 1.15 * high + shake;
-        const y1 = this.ground(b.x, b.z) + 1.15 * high + shake;
-        const dx = b.x - a.x;
-        const dz = b.z - a.z;
-        const len = Math.hypot(dx, dz) || 1;
-        // Along x from stake to stake, a hand high, and hardly any thickness.
-        mat[i] = dx;
-        mat[i + 1] = y1 - y0;
-        mat[i + 2] = dz;
-        mat[i + 5] = 0.24 * high;
-        mat[i + 8] = (-dz / len) * 0.04;
-        mat[i + 10] = (dx / len) * 0.04;
-        mat[i + 12] = a.x - origin.x;
-        mat[i + 13] = y0;
-        mat[i + 14] = a.z - origin.z;
-        mat[i + 15] = 1;
-      });
+      if (ring.phase === 'taped') {
+        const high = ring.stakes[0]!.obj?.sy ?? 1;
+        for (let k = 0; k < STAKES; k++) {
+          const shake = this.reducedMotion ? 0 : Math.sin(this.clock * 30 + k) * Math.min(1, ring.tear) * 0.06;
+          this.strand(mat, k, ring.stakes[k]!, ring.stakes[(k + 1) % STAKES]!, 1.15 * high + shake, 0.24 * high);
+        }
+      }
+      // Over the street from mast to mast, as long as both of them stand.
+      for (let k = 0; k < gates.length; k++) {
+        const [a, b] = gates[k]!.masts;
+        if (a && b && g.quiet.stands(a) && g.quiet.stands(b)) this.strand(mat, STAKES + k, a, b, ARCH.zonepost.h * a.sy - 0.2, 0.34);
+      }
       tape.instanceMatrix.needsUpdate = true;
     }
     for (let k = this.darts.length - 1; k >= 0; k--) {
@@ -1430,6 +1449,21 @@ export class View {
   private readonly turn = new Quaternion();
   private readonly big = new Vector3();
   private readonly matrix = new Matrix4();
+
+  /** The cable from the crawler up to its balloon. Without the crawler the rest of it hangs from the basket. */
+  private tether(g: Game): void {
+    const { anchor, balloon } = g.lookout;
+    const o = balloon.obj;
+    this.tetherMesh.visible = o !== null && balloon.phase !== 'fall';
+    if (!o || !this.tetherMesh.visible) return;
+    const top = this.w.set(o.x - origin.x, this.ground(o.x, o.z) + o.y, o.z - origin.z);
+    const end = anchor ? this.v.set(anchor.x - origin.x, this.ground(anchor.x, anchor.z) + 1.4 * anchor.sy, anchor.z - origin.z) : this.v.copy(top).setY(top.y - 5);
+    this.tetherMesh.position.addVectors(end, top).multiplyScalar(0.5);
+    top.sub(end);
+    const width = 0.07 + g.hole.r * 0.01;
+    this.tetherMesh.scale.set(width, Math.max(0.01, top.length()), width);
+    this.tetherMesh.quaternion.setFromUnitVectors(UP, top.normalize());
+  }
 
   /** Seconds until the next drop of spray. */
   private spray = 0;
@@ -1729,6 +1763,18 @@ export class View {
     if (ring.phase === 'mark' || ring.phase === 'shoot') {
       const i = wide.add(null);
       if (i >= 0) wide.set(i, ring.x, ring.z, ring.r, ring.r, 0, 1, DECAL.target, 0, 1, 0.45, 0.16, ring.phase === 'mark' ? clamp(ring.t / MARK_TIME, 0, 1) : 0);
+    }
+    const { balloon, sees } = game.lookout;
+    if (balloon.phase === 'watch') {
+      // What can be seen from up there. It fills while somebody looks, and stays full once they have the hole.
+      const i = wide.add(null);
+      const r = Lookout.wide(game.hole.r);
+      if (i >= 0) wide.set(i, balloon.x, balloon.z, r, r, 0, 1, DECAL.target, 0, 1, sees ? 0.45 : 0.82, sees ? 0.16 : 0.25, 1 - balloon.eye);
+    }
+    for (const b of game.inspection.blocks) {
+      if (b.phase !== 'mark' && b.phase !== 'rise') continue;
+      const i = wide.add(null);
+      if (i >= 0) wide.set(i, b.x, b.z, b.half, 0.9, b.ux, b.uz, DECAL.closing, 0, 1, 0.45, 0.16, b.phase === 'mark' ? clamp(b.t / b.notice, 0, 1) : 0);
     }
     const { plug, boat } = game.tender;
     if (boat && (plug.phase === 'aim' || plug.phase === 'swing')) {

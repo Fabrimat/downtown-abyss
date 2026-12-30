@@ -6,7 +6,7 @@ const GROUPS: readonly (readonly [title: string, files: RegExp])[] = [
   ['Camera', /^sim\/lens$/],
   ['Graphics', /^render\/(quality|view|stage)$/],
   ['Mutations', /^sim\/(mutations|organs)$/],
-  ['Department', /^sim\/(crews|airlift|field|tender|department|plan\/office(s|yard))$/],
+  ['Department', /^sim\/(crews|airlift|field|tender|inspection|quiet|lookout|department|plan\/office(s|yard))$/],
   ['Sirens and fires', /^sim\/services$/],
   ['The dam', /^(sim\/dam|sim\/plan\/dam|render\/torrent)$/],
   ['The amusement park', /^(sim\/funfair|sim\/plan\/funfair|render\/rides)$/],
