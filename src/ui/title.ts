@@ -3,7 +3,7 @@
  * else. The city behind it is the picture, so the hole stands in whatever the papers leave free.
  */
 import type { NoMap } from '../cities/maps';
-import { realCityOf, type RealName } from '../cities/names';
+import { realCityOf, type PlaceName, type RealName } from '../cities/names';
 import { list, metres, number, t } from '../lang';
 import type { Kept } from '../kept';
 import type { Installer } from '../offline';
@@ -183,6 +183,12 @@ function citySlip(h: Host, back: () => void): void {
   tell();
   input.setAttribute('aria-describedby', note.id);
   slip(h, 'cities', t('settings.city'), back, cards, el('div', 'typed', label, input, press(h, button(t('title.city_done'), done, { kind: 'main' }))), note);
+}
+
+/** Where to begin in a large real city. */
+export function placeSlip(name: RealName, places: readonly PlaceName[], back: HTMLElement, choose: (at: PlaceName) => void): HTMLElement {
+  const cards = stampCards(t('title.where'), places.map((k) => ({ value: k, name: t(`title.at_${k}`) })), null, choose);
+  return el('div', 'paper ask cities', el('div', 'ask-head', el('h2', '', lettering(t(`title.real_${name}`))), back), el('p', '', t('title.where')), cards);
 }
 
 /** While the map of a real city is on its way, or when it did not come. */
