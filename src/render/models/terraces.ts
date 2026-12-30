@@ -86,7 +86,9 @@ function ledge(g: Geo, e: Edge, y0: number, y1: number, inn: number, out: number
   // Its ends, where the next side is not open.
   for (const end of [false, true]) {
     if (end ? e.to : e.from) continue;
-    const p = [at(end, out, y0), at(end, out, y1), at(end, -inn, y1), at(end, -inn, y0)] as const;
+    // Below the top of the walls there is one behind it already, in the same plane.
+    const back = y0 < WALL ? 0 : -inn;
+    const p = [at(end, out, y0), at(end, out, y1), at(end, back, y1), at(end, back, y0)] as const;
     if (end) g.quad(p[0], p[3], p[2], p[1], hex, tint);
     else g.quad(p[0], p[1], p[2], p[3], hex, tint);
   }

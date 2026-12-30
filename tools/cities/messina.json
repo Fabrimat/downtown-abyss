@@ -135,6 +135,12 @@
  ],
  "gardens": [
   {
+   "why": "violet trees at the Fontana Senatoria, as on photos and the aerial photo of 2013",
+   "instead": [],
+   "beds": [],
+   "trees": [[38.193481, 15.555612, "jacaranda", 7.5], [38.193458, 15.555783, "jacaranda", 8]]
+  },
+  {
    "why": "garden of Piazza Unione Europea: crowns as measured from the air, beds and paths after the aerial photo of 2013 and photos of 2023",
    "instead": [152978784, 581063615, 581063617],
    "beds": [
@@ -235,6 +241,24 @@
   }
  ],
  "landmarks": [
+  {"at": [38.193383, 15.555532], "turn": 342, "tint": "5f8f4a", "parts": [["hedge", 0, 0, 0, 1.47, 0.6]]},
+  {"at": [38.193395, 15.555573], "turn": 71, "tint": "5f8f4a", "parts": [["hedge", 0, 0, 0, 1.16, 0.6]]},
+  {"at": [38.193441, 15.55561], "turn": 42, "tint": "5f8f4a", "parts": [["hedge", 0, 0, 0, 0.93, 0.6]]},
+  {"at": [38.193453, 15.555589], "turn": 195, "tint": "5f8f4a", "parts": [["hedge", 0, 0, 0, 1.33, 0.6]]},
+  {"at": [38.193415, 15.555526], "turn": 235, "tint": "5f8f4a", "parts": [["hedge", 0, 0, 0, 1.83, 0.6]]},
+  {"at": [38.193423, 15.555553], "turn": 0, "tint": "f0a030", "parts": [["flowers", 0, 0, 0, 1, 1]]},
+  {"at": [38.193408, 15.555553], "turn": 67, "tint": "e8663c", "parts": [["flowers", 0, 0, 0, 1, 1]]},
+  {"at": [38.193392, 15.555553], "turn": 134, "tint": "f4c04a", "parts": [["flowers", 0, 0, 0, 1, 1]]},
+  {"at": [38.193438, 15.555575], "turn": 201, "tint": "f0a030", "parts": [["flowers", 0, 0, 0, 1, 1]]},
+  {"at": [38.193323, 15.55576], "turn": 160, "tint": "5f8f4a", "parts": [["hedge", 0, 0, 0, 1.47, 0.6]]},
+  {"at": [38.193352, 15.555737], "turn": 71, "tint": "5f8f4a", "parts": [["hedge", 0, 0, 0, 1.16, 0.6]]},
+  {"at": [38.193406, 15.555744], "turn": 100, "tint": "5f8f4a", "parts": [["hedge", 0, 0, 0, 0.93, 0.6]]},
+  {"at": [38.193406, 15.555771], "turn": 307, "tint": "5f8f4a", "parts": [["hedge", 0, 0, 0, 1.32, 0.6]]},
+  {"at": [38.193345, 15.555791], "turn": 267, "tint": "5f8f4a", "parts": [["hedge", 0, 0, 0, 1.83, 0.6]]},
+  {"at": [38.193359, 15.55576], "turn": 0, "tint": "f0a030", "parts": [["flowers", 0, 0, 0, 1, 1]]},
+  {"at": [38.193343, 15.55576], "turn": 67, "tint": "e8663c", "parts": [["flowers", 0, 0, 0, 1, 1]]},
+  {"at": [38.193503, 15.555566], "turn": 90, "parts": [["globelamp", 0, 0, 0, 1, 1]]},
+  {"at": [38.193485, 15.555812], "turn": 90, "parts": [["globelamp", 0, 0, 0, 1, 1]]},
   {"what": "squarewall", "at": [38.19431, 15.55608], "turn": 90, "room": [6, 9]},
   {"what": "squarewall", "at": [38.194256, 15.55608], "turn": 90, "room": [6, 9]},
   {"what": "squarewall", "at": [38.194202, 15.55608], "turn": 90, "room": [6, 9]},

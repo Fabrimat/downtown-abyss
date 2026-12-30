@@ -1343,8 +1343,12 @@ export function fillLine(l: Line, seed: number, areaOf: (b: Block | null) => Are
     return out;
   }
   for (const side of [1, -1]) {
-    const area = areaOf(side > 0 ? l.right : l.left);
+    const beside = side > 0 ? l.right : l.left;
+    const area = areaOf(beside);
     if (area === 'water') continue;
+    // The map says what stands there: no seat, table or post box is made up in front of it, and no planter beside a square.
+    const known = beside?.given?.things !== undefined;
+    const square = known && beside?.given?.houses.length === 0;
     const lively = area === 'downtown' || area === 'oldtown';
     const kerb = side * (l.half + 0.55);
     const wall = side * (l.half + WALK - 0.45);
@@ -1447,11 +1451,11 @@ export function fillLine(l: Line, seed: number, areaOf: (b: Block | null) => Are
     }
     if (rng.chance(0.75)) drop('hydrant', any(), kerb, 0, 1, 0xd9483b);
     for (let n = lively ? 2 : 1; n > 0; n--) drop('bin', any(), basket, 0, 1, rng.pick([0x3f7d6e, 0x46597a, 0x8a5a44]));
-    if (rng.chance(0.4)) {
+    if (!known && rng.chance(0.4)) {
       const s = any();
       drop('postbox', s, wall, ...face(s, true), 0xe0a52e);
     }
-    if (rng.chance(lively ? 0.8 : 0.35)) {
+    if (!known && rng.chance(lively ? 0.8 : 0.35)) {
       const s = any();
       drop('bench', s, wall, ...face(s, true));
     }
@@ -1464,11 +1468,11 @@ export function fillLine(l: Line, seed: number, areaOf: (b: Block | null) => Are
       const [, , dx, dz] = spot(s, 0);
       for (let k = 0; k < 2 + rng.int(3) && s + k * 0.8 < b; k++) drop('bike', s + k * 0.8, side * (l.half + 0.9), dx, dz, rng.pick(CLOTHES));
     }
-    if (area === 'oldtown' && rng.chance(0.8)) {
+    if (!known && area === 'oldtown' && rng.chance(0.8)) {
       const s = any();
       for (let k = 0; k < 3 && s + k * 3 < b; k++) drop('table', s + k * 3, side * (l.half + WALK - 0.75), 0, 1, rng.pick([0xd9574a, 0xf4d9a0, 0x3f8f86]));
     }
-    if (area === 'downtown') for (let s = a + 9; s < b - 4; s += 14) drop('planter', s, side * (l.half + WALK - 0.65), ...face(s, true), rng.pick(LEAVES));
+    if (area === 'downtown' && !square) for (let s = a + 9; s < b - 4; s += 14) drop('planter', s, side * (l.half + WALK - 0.65), ...face(s, true), rng.pick(LEAVES));
     if ((area === 'suburbs' || area === 'park' || area === 'village' || area === 'yule') && rng.chance(0.8)) for (let s = a + 6; s < b - 3; s += 12 + rng.range(0, 5)) drop('tree', s, side * (l.half + WALK - 0.25), 0, 1, rng.pick(LEAVES), rng.range(0.75, 1));
     if (rng.chance(0.12) && !laneFor(l, 'cycle') && !l.foot) {
       const s = any();
