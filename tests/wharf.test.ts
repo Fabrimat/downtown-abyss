@@ -45,7 +45,7 @@ test.for([1, 2, 5])('the terminal of city %i is full, and its strip and its wate
 
   const count = new Map<string, number>();
   const wrong: string[] = [];
-  const sections: [number, number][] = [];
+  const ships: [number, number][] = [];
   const cranes: number[] = [];
   const heights = new Set<string>();
   const machines: [number, number][] = [];
@@ -63,7 +63,7 @@ test.for([1, 2, 5])('the terminal of city %i is full, and its strip and its wate
         if (!wharf(q, o.x, o.z) && !(w >= 0 && u > 0 && u < TERMINAL.quay)) continue;
         count.set(key, (count.get(key) ?? 0) + 1);
         if (u > 60 && u < 380 && w > -STRIP && w < 0 && !['gantry', 'quaycrane', 'bollard'].includes(key) && !(key === 'straddle' && w < -30)) wrong.push(`${key} at ${u.toFixed(0)},${w.toFixed(0)}`);
-        if (key.startsWith('ship')) sections.push([u, w]);
+        if (key === 'containership') ships.push([u, w]);
         if (key === 'quaycrane') {
           cranes.push(u);
           heights.add(o.sy.toFixed(4));
@@ -87,17 +87,14 @@ test.for([1, 2, 5])('the terminal of city %i is full, and its strip and its wate
   expect(count.get('truck') ?? 0).toBeGreaterThan(2);
   expect(count.get('stacker') ?? 0).toBeGreaterThan(1);
 
-  // Ships are whole: one stern, three pieces and one bow in a line, without a gap.
-  const ships = count.get('shipstern') ?? 0;
-  expect(ships).toBeGreaterThan(0);
-  expect([count.get('shipmid'), count.get('shipbow')]).toEqual([ships * 3, ships]);
-  sections.sort((a, b) => a[0] - b[0]);
-  for (let k = 0; k < sections.length; k++) {
-    if (k % 5) expect(sections[k]![0] - sections[k - 1]![0]).toBeCloseTo(ARCH.shipmid.d, 3);
-    // The side of the ship is clear of the quay, and the arms of the cranes reach over most of it.
-    expect(sections[k]![1] - ARCH.shipmid.w / 2).toBeGreaterThan(1);
-    expect(sections[k]![1]).toBeLessThan(OVER_SHIPS - 4);
-  }
+  // Each ship is one thing. They lie clear of each other and of the quay, and the arms of the cranes reach over most of them.
+  expect(ships.length).toBeGreaterThan(0);
+  ships.sort((a, b) => a[0] - b[0]);
+  ships.forEach(([u, w], k) => {
+    if (k > 0) expect(u - ships[k - 1]![0]).toBeGreaterThan(ARCH.containership.d + 10);
+    expect(w - ARCH.containership.w / 2).toBeGreaterThan(1);
+    expect(w).toBeLessThan(OVER_SHIPS - 4);
+  });
 
   // Cranes stand clear of each other, each works at its own time, and machines never meet.
   expect(cranes).toHaveLength(6);

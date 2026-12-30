@@ -430,7 +430,7 @@ describe('where people end up', () => {
 });
 
 describe('stations and freight', () => {
-  const COACHES: Record<TrainKind, number> = { passenger: 4, freight: 8, gravy: 5 };
+  const COACHES: Record<TrainKind, number> = { passenger: 4, freight: 8, gravy: 5, golden: 5 };
   /** A train some way before a station, on its way there. `middle` is where the station is on its path. */
   const rails = (kind: TrainKind): { game: Game; halt: Halt; t: Train; middle: number } => {
     const { game, halt } = findHalt('rail', (h) => h.line.length < 80);
@@ -629,6 +629,8 @@ describe('a run without hunger', () => {
   test('never starves, offers nothing about hunger and still has the rest of the game', () => {
     const calls: string[] = [];
     const game = new Game({ seed: 1, mode: 'sated', hooks: { ...NO_HOOKS, closing: () => void calls.push('closing'), over: () => void calls.push('over') } });
+    // Whoever only goes round in circles is plugged sooner or later, as the rules have it. That is not what this is about.
+    game.crews.air.plugging = false;
     game.prepare();
     game.gulp();
     expect(game.gulpWait).toBeGreaterThan(0);

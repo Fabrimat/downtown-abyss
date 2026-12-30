@@ -36,6 +36,18 @@
   --fade: var(--gap-3);
 }
 
+/* Two answers that say what they mean: the note goes below the words, as wide as the button. */
+.verdict .go .btn {
+  flex: 1 1 100%;
+  flex-direction: column;
+  gap: 0.2em;
+}
+
+.verdict .go small {
+  font-size: var(--text-s);
+  font-weight: var(--regular);
+}
+
 /* With more height there is more room above the buttons. */
 @media (min-height: 701px) {
   .slip .go {

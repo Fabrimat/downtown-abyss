@@ -115,6 +115,13 @@ for (const [name, width, height, contrast] of [['phone', 390, 844, 'usual'], ['p
         await page.locator('.placard .leaves button').last().click();
         await expect(page.locator('.hall')).toHaveCount(6);
       }
+      if (where === 'records') {
+        await page.locator('.records-page .line > .link').click();
+        await expect(page.locator('.finds-page')).toBeVisible();
+        await see('finds');
+        await page.keyboard.press('Escape');
+        await expect(page.locator('.records-page')).toBeVisible();
+      }
       if (where === 'settings') {
         // Not scrollIntoViewIfNeeded: that waits for pictures, and large ones take long without a graphics card.
         await page.getByRole('radiogroup', { name: lang === 'it' ? (italian.settings.theme as string) : t('settings.theme') }).evaluate((e) => e.scrollIntoView({ block: 'center' }));

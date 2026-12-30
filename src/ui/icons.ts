@@ -23,7 +23,9 @@ export const DISTRICT_PATH: Record<Area, string> = {
   shore: 'M3 18c2-2 4-2 6 0s4 2 6 0 4-2 6 0M12 14V6M12 6c-4 0-6 2-7 5h14c-1-3-3-5-7-5',
   food: 'M6 3v6a2 2 0 0 0 4 0V3M8 3v18M17 21v-7M17 14c-3 0-3-11 0-11z',
   camping: 'M12 5L3 20h18zM12 12l-4 8h8zM12 5l1.500-2.500M12 5l-1.500-2.500',
-  power: 'M13 2L5 13h6l-1 9 9-12h-7z',
+  power: 'M3 21c3-4 3-7 2-11h9c-1 4-1 7 2 11zM7 7c-1-2 2-2 1-4M11 7c-1-2 2-2 1-4M16 21h5v-6a4 4 0 0 0-6-3',
+  wind: 'M12 10v11M9 21h6M12 10V2M12 10l7 4M12 10l-7 4',
+  solar: 'M6 10h12l3 8H3zM4.500 14h15M12 10v8M12 18v3M12 2v4M6 4l2 2.500M18 4l-2 2.500',
   landfill: 'M5 7h14M9 7V4h6v3M7 7l1 13h8l1-13M10.500 10.500v6M13.500 10.500v6',
   site: 'M7 21V4M3 7h18M7 4l10 3M18 7v5M16 12h4v3h-4zM4 21h7',
   hospital: 'M4 21V5h16v16zM12 8v7M8.500 11.500h7M10 21v-3h4v3',
@@ -41,9 +43,14 @@ export const DISTRICT_PATH: Record<Area, string> = {
   funfair: 'M12 3a7 7 0 0 1 0 14a7 7 0 0 1 0-14M12 3v14M5 10h14M7 5l10 10M17 5L7 15M12 10l-5 11M12 10l5 11M5 21h14',
   launch: 'M12 2c3 3 4 6 4 10v4H8v-4c0-4 1-7 4-10M8 12l-3 4v3l3-2M16 12l3 4v3l-3-2M10 19v3M14 19v3M12 7v2',
   mall: 'M4 8h16l-1.500 13h-13zM8 11V7a4 4 0 0 1 8 0v4M9 18l6-4M9.500 14.200v.1M14.500 17.800v.1',
+  bureau: 'M9 21V4h6v17M9 10H3v11h18V10h-6M12 4V1.500M12 7.500v.1M12 11v.1M12 14.500v.1M6 13.500v.1M6 17v.1M18 13.500v.1M18 17v.1',
+  branch: 'M10 3h4a1.500 1.500 0 0 1 1.500 1.500c0 2-1.500 3-1.500 5.500h-4c0-2.500-1.500-3.500-1.500-5.500A1.500 1.500 0 0 1 10 3zM5 10h14v5H5zM4 19h16M7 15v4M17 15v4',
   stadium: 'M12 6c5 0 9 2 9 5s-4 5-9 5-9-2-9-5 4-5 9-5M3 11v5c0 3 4 5 9 5s9-2 9-5v-5M12 9.500a4 1.600 0 0 1 0 3.200a4 1.600 0 0 1 0-3.200M5 7V2M19 7V2M3.500 2h3M17.500 2h3',
   water: 'M3 9c2-2 4-2 6 0s4 2 6 0 4-2 6 0M3 15c2-2 4-2 6 0s4 2 6 0 4-2 6 0',
 };
+
+/** Something that nobody has seen yet. */
+export const UNKNOWN_PATH = 'M8 8.500a4 4 0 1 1 5.800 3.600c-1.200.6-1.800 1.400-1.800 2.900M12 19.500h.01';
 
 export const MAP_PATH = {
   station: 'M7 4h10l1 3v8l-2 2H8l-2-2V7zM6 11h12M9 21l1.500-4M15 21l-1.500-4',
@@ -52,6 +59,11 @@ export const MAP_PATH = {
   mixer: 'M3 16V9h4v7M3 16h18M9 13l2-6 9 2v5zM7 19.500a1.500 1.500 0 0 1 0-3a1.500 1.500 0 0 1 0 3M17 19.500a1.500 1.500 0 0 1 0-3a1.500 1.500 0 0 1 0 3',
   crawler: 'M4 15h16v2a2.500 2.500 0 0 1-2.500 2.500h-11A2.500 2.500 0 0 1 4 17zM6 15V9h6v6M12 12h6v3M14 12V5M17 12V6',
   tender: 'M3 14h18l-3 5H6zM7 14V9h5v5M16 14V4M16 5l3 5M19 10v1',
+  // A briefcase
+  inspector: 'M3 8h18v11H3zM9 8V5h6v3M3 13h18M12 12v2.500',
+  lookout: 'M12 3a6 6 0 0 1 6 6c0 3-3 5-4 7h-4c-1-2-4-4-4-7a6 6 0 0 1 6-6M10 18h4v3h-4z',
+  // No entry
+  quiet: 'M12 3a9 9 0 0 1 0 18a9 9 0 0 1 0-18M7 12h10',
   ferry: 'M2 14h20l-3 5H5zM5 14V9h13v5M9 9V5h4v4M9 11.500h1M13 11.500h1',
   fire: 'M12 3c1 4 5.500 6 5.500 11a5.500 5.500 0 0 1-11 0c0-2.500 1.500-4 2.500-5 .500 1.500 1 2 2 2.500C11 8.500 10.500 6 12 3',
   heli: 'M5 5h14M12 5v4M8 9h6a5 5 0 0 1 5 5v1h-9a4 4 0 0 1-4-4L3 9.500M9 19h10M12 15v4M16 15v4',
@@ -112,10 +124,12 @@ export const ICON = {
   eat: svg('<path d="M8 3v18M5 3v4a3 3 0 0 0 6 0V3M18 21V3c-3 1-4 5-4 10h4"/>'),
   /** A cup between two meals. */
   cup: svg('<path d="M4 9h12v6a4 4 0 0 1-4 4H8a4 4 0 0 1-4-4zM16 10.500h2a2.300 2.300 0 0 1 0 4.600h-2M8 3v2.500M12 3v2.500"/>'),
-  /** What the hand does in the tutorial: drag, tap, move the mouse, or only look. */
+  /** What to do in the tutorial: drag, tap, move the mouse, or only look. */
   drag: svg('<circle cx="12" cy="12" r="3.500"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4M10 4l2-2 2 2M10 20l2 2 2-2M4 10l-2 2 2 2M20 10l2 2-2 2"/>'),
-  tap: svg('<path d="M10 21l-4.500-6c-1-1.500 1-2.800 2-1.500L9 15V7.500a1.500 1.500 0 0 1 3 0V13l5 1c1.500.300 2 1.200 1.700 2.700L18 21zM6.500 8a4 4 0 0 1 8 0"/>'),
+  tap: svg('<circle cx="12" cy="12" r="3"/><circle cx="12" cy="12" r="8.500"/>'),
   mouse: svg('<path d="M12 3a6 6 0 0 1 6 6v6a6 6 0 0 1-12 0V9a6 6 0 0 1 6-6zM12 3v7M6 10h12"/>'),
+  /** Past all that is left of it, as on a player for films. */
+  skip: svg('<path d="M4 5l7 7-7 7zM12 5l7 7-7 7zM21 5v14"/>'),
   look: svg('<path d="M2 12c3-5 6-7 10-7s7 2 10 7c-3 5-6 7-10 7s-7-2-10-7z"/><circle cx="12" cy="12" r="3"/>'),
   /** The same eye, closed: a lid with its lashes. */
   unseen: svg('<path d="M2.500 10c3 4 6 5.500 9.500 5.500s6.500-1.500 9.500-5.500M12 15.500V19M6.800 14.200L5 17.200M17.200 14.200l1.800 3"/>'),

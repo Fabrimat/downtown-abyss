@@ -147,6 +147,13 @@ for (const bigText of [false, true]) {
         await page.keyboard.press('Escape');
         await expect(page.locator('.hall')).toHaveCount(6);
       }
+      if (where === 'records') {
+        await page.getByRole('button', { name: t('page.finds') }).click();
+        await expect(page.getByRole('heading', { name: t('page.finds') })).toBeVisible();
+        await look('finds');
+        await page.keyboard.press('Escape');
+        await expect(page.getByRole('heading', { name: t('page.records') })).toBeVisible();
+      }
       if (where === 'settings') {
         await page.getByRole('button', { name: t('page.keys') }).click();
         await look('keys');
