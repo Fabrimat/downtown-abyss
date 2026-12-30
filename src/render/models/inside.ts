@@ -109,14 +109,14 @@ export const INTERIOR: Record<Key, (g: Geo) => void> = {
     for (const x of [-1.32, 1.32]) g.box(x, 0, 0, 0.09, 0.8, 0.56, OAK).box(x, 0.8, 0.12, 0.09, 0.24, 0.3, OAK);
   },
   candlestand: (g) => {
-    g.cyl(0, 0, 0, 0.24, 0.16, 0.09, 8, BRASS).cyl(0, 0.09, 0, 0.045, 0.045, 1.05, 6, BRASS).ball(0, 0.62, 0, 0.09, 0.09, 0.09, BRASS).cyl(0, 1.14, 0, 0.1, 0.15, 0.06, 8, BRASS);
+    g.cyl(0, 0, 0, 0.24, 0.16, 0.14, 8, BRASS).cyl(0, 0.14, 0, 0.045, 0.045, 1, 6, BRASS).ball(0, 0.62, 0, 0.09, 0.09, 0.09, BRASS).cyl(0, 1.14, 0, 0.1, 0.15, 0.06, 8, BRASS);
     candle(g, 0, 1.2, 0, 0.42);
   },
   font: (g) => {
     g.cyl(0, 0, 0, 0.46, 0.4, 0.14, 8, STONE).cyl(0, 0.14, 0, 0.2, 0.2, 0.5, 8, STONE).cyl(0, 0.64, 0, 0.26, 0.52, 0.34, 8, STONE).cyl(0, 0.98, 0, 0.42, 0.42, 0.02, 8, 0x8fc6d8);
   },
   lectern: (g) => {
-    g.cyl(0, 0, 0, 0.26, 0.2, 0.1, 8, OAK).box(0, 0.1, 0, 0.12, 0.95, 0.12, OAK).box(0, 1.05, 0, 0.62, 0.07, 0.46, WOOD);
+    g.cyl(0, 0, 0, 0.26, 0.2, 0.14, 8, OAK).box(0, 0.14, 0, 0.12, 0.91, 0.12, OAK).box(0, 1.05, 0, 0.62, 0.07, 0.46, WOOD);
     for (const s of [-1, 1]) g.box(s * 0.14, 1.12, 0, 0.26, 0.05, 0.36, CREAM);
   },
   // Keys and a bench in front, and the pipes above, the longest in the middle.
