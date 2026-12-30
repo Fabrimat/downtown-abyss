@@ -219,6 +219,7 @@
 
 .map-office {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: var(--gap-3);
   width: 100%;
@@ -230,6 +231,13 @@
   color: inherit;
   font: inherit;
   text-align: left;
+}
+
+/* Beside its sign, or below it where large letters leave no room for that. */
+.map-office > :last-child {
+  flex: 1 1 9em;
+  min-width: 0;
+  overflow-wrap: break-word;
 }
 
 .map-office b,
