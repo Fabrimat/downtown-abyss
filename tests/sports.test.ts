@@ -6,7 +6,7 @@ import { fillBlock } from '../src/sim/plan/fill';
 import { Plan } from '../src/sim/plan/plan';
 import type { Pts } from '../src/sim/plan/shape';
 import { localOf, siteOf } from '../src/sim/plan/site';
-import { FENCE, GATES, GROUNDS, HALF, HOME_BASE, MID, SPORTS, sportOf, type Ground, type Sport, type Spot } from '../src/sim/plan/stadium';
+import { FENCE, GATES, GROUNDS, HALF, HOME_BASE, LAWN, MID, SPORTS, sportOf, type Ground, type Sport, type Spot } from '../src/sim/plan/stadium';
 import { BALLS, ORDER, PANIC, PATIENCE, type MatchEvent } from '../src/sim/stadium';
 import type { Obj } from '../src/sim/world';
 import { DT, Visit, name, stadiums, things, type Found, type Placed } from './arena';
@@ -293,6 +293,43 @@ describe.each(cases)('%s', { timeout: 240_000 }, (sport: Sport, f: Found) => {
     console.info(`${kicks} kicks, ${waits} tries, ${long} of them after a long wait`);
     expect(kicks).toBeGreaterThan(0);
     expect(long).toBeLessThan(waits * 0.25);
+  });
+
+  test.skipIf(sport !== 'tennis')('the next ball does not come out where the hole waits, and nobody is pushed through the net', () => {
+    const waits = new Visit(f, 1.1, 0.6, MID - LAWN[1] - 2.2);
+    waits.wait(0.5);
+    // The first one may be gone before.
+    if (waits.game.match.ball) swallow(waits, waits.game.match.ball);
+    const lost = waits.game.match.score[2];
+    waits.wait(4.4);
+    expect(waits.game.match.score[2]).toBe(lost);
+    expect(waits.game.match.ball).not.toBeNull();
+    for (const side of [1, -1]) {
+      const v = new Visit(f, 3, 4, MID + 2.7 * side);
+      v.wait(60, () => {
+        for (const p of v.game.match.phase === 'play' ? v.game.match.players : []) if (p.team >= 0) expect(p.team ? p.a : -p.a, `team ${p.team}`).toBeGreaterThan(0.55);
+      });
+    }
+  });
+
+  test.skipIf(sport !== 'basketball')('nobody runs through the foot of a basket, also away from the hole', () => {
+    const v = new Visit(f, 2, 11.4, MID);
+    v.wait(60, () => {
+      const { match } = v.game;
+      for (const p of match.phase === 'play' ? match.players : []) expect(Math.abs(p.a) > 14.4 && Math.abs(p.b) < 0.8, `somebody at ${p.a.toFixed(1)},${p.b.toFixed(1)}`).toBe(false);
+    });
+  });
+
+  test.skipIf(sport !== 'gridiron')('the next try never begins in the hole', () => {
+    const v = new Visit(f, 3, 5, MID + 5);
+    v.wait(0.2);
+    const r = (v.game.match as unknown as { rules: { from: [number, number]; spot(a: number, b: number): void } }).rules;
+    for (const a of [-20, 2, 5, 8, 20]) {
+      for (const b of [-12.8, 0, 5, 12.8]) {
+        r.spot(a, b);
+        expect(Math.hypot(r.from[0] - 5, r.from[1] - 5), `from ${a},${b}`).toBeGreaterThan(5);
+      }
+    }
   });
 
   test.skipIf(!ground.gear.some((s) => s.vital))('what the match needs is there from the start, and without it nobody plays on', () => {

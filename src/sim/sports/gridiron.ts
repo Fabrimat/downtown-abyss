@@ -137,12 +137,13 @@ export class Gridiron extends Play {
   private spot(a: number, b: number): void {
     const { ha, hb, hr } = this.m;
     const end = GOAL_LINE - 1.5;
+    const side = clamp(b, -5, 5);
     let at = clamp(a, -end, end);
-    if (Math.hypot(at - ha, b - hb) < hr + 2.5) {
+    if (Math.hypot(at - ha, side - hb) < hr + 2.5) {
       at = ha - this.way * (hr + 4);
       if (Math.abs(at) > end) at = ha + this.way * (hr + 4);
     }
-    this.from = [clamp(at, -end, end), clamp(b, -5, 5)];
+    this.from = [clamp(at, -end, end), side];
   }
 
   /** This try is over. The clock goes on in `step`. */

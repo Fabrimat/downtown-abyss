@@ -24,6 +24,8 @@ const JUMP = 0.74;
 const REACH = 1.7;
 /** How far into its half a serve may go. */
 const BOX = 6.4;
+/** Nobody comes closer to the net than this. */
+const CLOSE = 0.6;
 
 export class Tennis extends Play {
   readonly least = 2;
@@ -94,8 +96,9 @@ export class Tennis extends Play {
     this.clock += dt;
     if (!this.ball) {
       if ((this.next -= dt) <= 0) {
-        // The umpire has more of them.
-        this.serve(0.6, -LAWN[1] - 2.2, 1.2);
+        // The umpire has more of them. With the hole there, one comes from the other side.
+        const [a, b] = [0.6, -LAWN[1] - 2.2];
+        this.serve(a, Math.hypot(a - m.ha, b - m.hb) < m.hr + 3 ? -b : b, 1.2);
         [this.state, this.clock] = ['ready', 0];
       }
     } else {
@@ -112,6 +115,14 @@ export class Tennis extends Play {
       p.wait = Math.max(0, p.wait - dt);
       this.run(p, this.aim(p), dt, RUN);
     }
+  }
+
+  /** Nobody gets through the net. */
+  protected override bar(p: Player): void {
+    const s = p.team === 0 ? -1 : 1;
+    if (p.team < 0 || s * p.a >= CLOSE) return;
+    p.a = s * CLOSE;
+    p.va = 0;
   }
 
   private line(p: Player): [number, number] {

@@ -239,8 +239,9 @@ export const STADIUM: Record<Key, (g: Geo) => void> = {
   // A ball with two ends, and white laces on top. The bands are round like the ball, so no corner stands out.
   gridball: (g) => {
     g.ball(0, 0.18, 0, 0.18, 0.18, 0.31, 0x8a4a2c, 0, 4);
-    g.box(0, 0.345, 0, 0.05, 0.03, 0.2, WHITE, 0, 4);
-    for (const z of [-0.17, 0.17]) g.ball(0, 0.18, z, 0.165, 0.165, 0.035, WHITE, 0, 4);
+    // The ball has flat sides, and falls away to both ends.
+    for (const z of [-0.07, 0, 0.07]) g.box(0, 0.327 - Math.abs(z) * 0.22, z, 0.09, 0.016, 0.03, WHITE, 0, 4);
+    for (const z of [-0.17, 0.17]) g.ball(0, 0.18, z, 0.165, 0.15, 0.035, WHITE, 0, 4);
   },
   basketball: (g) => {
     g.ball(0, 0.23, 0, 0.22, 0.22, 0.22, 0xe5762f, 0, 4);

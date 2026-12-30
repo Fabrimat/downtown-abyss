@@ -17,6 +17,15 @@ const SURE = [0.72, 0.36] as const;
 const STEAL = 0.12;
 /** Seconds in which those who have just scored leave the ball to the others. */
 const POLITE = 2.4;
+/** The foot of a basket: where it begins, half its width, and how high it is. */
+const FOOT = { from: COURT[0] + 0.35, half: 0.85, high: 1.9 } as const;
+
+/** The closest place beside the foot of a basket, for somebody or something in it. */
+function beside(a: number, b: number): [number, number] | null {
+  const [deep, wide] = [Math.abs(a) - FOOT.from, FOOT.half - Math.abs(b)];
+  if (deep <= 0 || wide <= 0) return null;
+  return deep < wide ? [Math.sign(a) * FOOT.from, b] : [a, (Math.sign(b) || 1) * FOOT.half];
+}
 
 /** Where they stand when their team has the ball, seen by those who play towards +a: metres from the ring, and to the side. */
 const PLACES: readonly (readonly [away: number, side: number])[] = [[8.4, 0], [6.2, 5.2], [6.2, -5.2], [2.2, 3.4], [2.6, -3]];
@@ -37,6 +46,11 @@ export class Basketball extends Play {
 
   constructor(m: Field, q: Stadium) {
     super(m, q, 'basketball', [COURT[0] + 1.6, COURT[1] + 1.2]);
+  }
+
+  protected override bar(p: Player): void {
+    const free = beside(p.a, p.b);
+    if (free) [p.a, p.b] = free;
   }
 
   begin(): void {
@@ -264,6 +278,13 @@ export class Basketball extends Play {
   }
 
   private edges(): void {
+    // Nor does the ball lie in there, where nobody could pick it up.
+    const free = this.h < FOOT.high ? beside(this.a, this.b) : null;
+    if (free) {
+      if (free[0] !== this.a) this.va = -Math.sign(this.a) * Math.max(1, Math.abs(this.va) * 0.5);
+      else this.vb = Math.sign(free[1]) * Math.max(1, Math.abs(this.vb) * 0.5);
+      [this.a, this.b] = free;
+    }
     const [la, lb] = [COURT[0] + 2, COURT[1] + 2];
     if (Math.abs(this.a) > la) [this.a, this.va] = [Math.sign(this.a) * la, -Math.sign(this.a) * Math.max(1.5, Math.abs(this.va) * 0.5)];
     if (Math.abs(this.b) > lb) [this.b, this.vb] = [Math.sign(this.b) * lb, -Math.sign(this.b) * Math.max(1.5, Math.abs(this.vb) * 0.5)];

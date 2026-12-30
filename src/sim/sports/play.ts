@@ -163,9 +163,15 @@ export abstract class Play {
     p.vb += (wb - p.vb) * soft;
     p.a = clamp(p.a + p.va * dt, -this.limit[0], this.limit[0]);
     p.b = clamp(p.b + p.vb * dt, -this.limit[1], this.limit[1]);
+    this.bar(p);
     const [fa, fb] = Math.hypot(p.va, p.vb) > 0.6 ? [p.va, p.vb] : [this.a - p.a, this.b - p.b];
     p.yaw += turnTo(p.yaw, yawAt(this.q, fa, fb)) * damp(8, dt);
     this.put(p);
+  }
+
+  /** Something that nobody runs through, not even away from the hole: whoever is in it is put back beside it. */
+  protected bar(p: Player): void {
+    void p;
   }
 
   protected put(p: Player): void {
