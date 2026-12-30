@@ -304,8 +304,9 @@ describe.each(cases)('%s', { timeout: 240_000 }, (sport: Sport, f: Found) => {
     waits.wait(4.4);
     expect(waits.game.match.score[2]).toBe(lost);
     expect(waits.game.match.ball).not.toBeNull();
+    // Once behind each of the two teams.
     for (const side of [1, -1]) {
-      const v = new Visit(f, 3, 4, MID + 2.7 * side);
+      const v = new Visit(f, 3, 4 * side, MID + 2.7 * side);
       v.wait(60, () => {
         for (const p of v.game.match.phase === 'play' ? v.game.match.players : []) if (p.team >= 0) expect(p.team ? p.a : -p.a, `team ${p.team}`).toBeGreaterThan(0.55);
       });

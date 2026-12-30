@@ -96,9 +96,9 @@ export class Tennis extends Play {
     this.clock += dt;
     if (!this.ball) {
       if ((this.next -= dt) <= 0) {
-        // The umpire has more of them. With the hole there, one comes from the other side.
+        // The umpire has more of them. With the hole there, one comes from the other side, if that is further away.
         const [a, b] = [0.6, -LAWN[1] - 2.2];
-        this.serve(a, Math.hypot(a - m.ha, b - m.hb) < m.hr + 3 ? -b : b, 1.2);
+        this.serve(a, m.hb < 0 && Math.hypot(a - m.ha, b - m.hb) < m.hr + 3 ? -b : b, 1.2);
         [this.state, this.clock] = ['ready', 0];
       }
     } else {
