@@ -39,6 +39,8 @@ export class Keeper {
 
   /** While somebody plays, or when the page goes away. */
   async note(now: boolean): Promise<void> {
+    // It has nothing to say until the game is updated.
+    if (this.how === 'old') return;
     const how = await this.saves.note(now);
     if (how) this.tell(how);
   }
@@ -55,8 +57,9 @@ const NOTES: Record<Exclude<Settled, 'both' | 'runs' | 'over' | 'no'>, Word> = {
   later: 'progress_later',
   old: 'progress_old',
   room: 'progress_room',
+  refused: 'progress_refused',
   away: 'progress_away',
-  busy: 'progress_away',
+  busy: 'busy',
 };
 
 export interface Lines {
@@ -68,7 +71,9 @@ export interface Lines {
 export function progressLines({ host: h, client, saves, keeper }: Part): Lines {
   const box = el('div', 'form progress');
   box.tabIndex = -1;
-  box.setAttribute('aria-live', 'polite');
+  /** Only what is said, not the buttons: they would be read out each time. */
+  const said = el('div');
+  said.setAttribute('role', 'status');
   let working = false;
 
   const reply = (text: string, answer: Answer): HTMLElement =>
@@ -81,14 +86,14 @@ export function progressLines({ host: h, client, saves, keeper }: Part): Lines {
         draw();
       });
     }));
-  const line = (title: Word, note: Word, ...more: Child[]): HTMLElement => el('div', 'line', el('div', '', el('b', '', say(title)), el('small', '', say(note))), ...more);
+  const line = (title: Word, note: Word): HTMLElement => el('div', 'line', el('div', '', el('b', '', say(title)), el('small', '', say(note))));
   const run = (key: 'progress_run_here' | 'progress_run_there', r: RunSummary): string => say(key).replace('{score}', number(Math.round(r.score))).replace('{time}', clockText(r.time));
 
   const lines = (): Child[] => {
     const { how } = keeper;
     if (!client.player || how === 'no' || how === 'over') return [];
     if (working || how === null) return [line('progress', 'progress_asking')];
-    if (how === 'both') return [line('progress_both', 'progress_both_note'), el('div', 'answers', reply(say('progress_together'), 'together'), reply(say('progress_theirs'), 'theirs'))];
+    if (how === 'both') return [saves.foreign ? line('progress_foreign', 'progress_foreign_note') : line('progress_both', 'progress_both_note'), el('div', 'answers', reply(say('progress_together'), 'together'), reply(say('progress_theirs'), 'theirs'))];
     const { runs } = saves;
     if (how === 'runs') return runs ? [line('progress_runs', 'progress_runs_note'), el('div', 'answers', reply(run('progress_run_here', runs.here), 'here'), reply(run('progress_run_there', runs.there), 'there'))] : [];
     return [line('progress', NOTES[how])];
@@ -96,7 +101,9 @@ export function progressLines({ host: h, client, saves, keeper }: Part): Lines {
   const draw = (): void => {
     // Whoever uses a keyboard stays in this part of the page.
     const inside = box.contains(document.activeElement);
-    box.replaceChildren(...lines().filter((k) => k !== null));
+    const [first, ...buttons] = lines().filter((k) => k !== null);
+    said.replaceChildren(...(first ? [first] : []));
+    box.replaceChildren(said, ...buttons);
     if (inside) (box.querySelector('button') ?? box).focus({ preventScroll: true });
   };
   draw();

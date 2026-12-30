@@ -86,13 +86,24 @@ export class Ranked {
   /** A run that began on another device goes on here. */
   adopt(id: string, who: string, from: unknown): void {
     const { ticket, until, last } = (from ?? {}) as Partial<Run>;
-    if (typeof ticket !== 'string' || typeof until !== 'number' || this.has(id)) return;
-    this.runs = [...this.runs, { id, who, ticket, until, last: last ?? null, over: false }];
+    if (typeof ticket !== 'string' || typeof until !== 'number') return;
+    const all = this.runs;
+    const known = all.find((r) => r.id === id);
+    if (known?.over) return;
+    // It may have come further there.
+    if (known) known.last = last ?? known.last;
+    else all.push({ id, who, ticket, until, last: last ?? null, over: false });
+    this.runs = all;
   }
 
   /** It has ended on another device, which sends the result. */
   drop(id: string): void {
-    this.runs = this.runs.filter((r) => r.id !== id);
+    this.runs = this.runs.filter((r) => r.id !== id || r.over);
+  }
+
+  /** Nobody goes on with it. It counts with what it had reached. */
+  finish(id: string): void {
+    this.runs = this.runs.flatMap((r) => (r.id !== id ? [r] : r.last ? [{ ...r, over: true }] : []));
   }
 
   /** The game keeps this run, or it has ended. */
@@ -105,12 +116,12 @@ export class Ranked {
   }
 
   /**
-   * Runs that nobody can go on with are over, as they were kept last. `left` is the one that still
+   * Runs that nobody can go on with are over, as they were kept last. `left` are those that still
    * can. Those without a point are left alone: another window may have just begun one.
    */
-  settle(left: string): void {
+  settle(...left: string[]): void {
     const all = this.runs;
-    const ended = all.filter((r) => !r.over && r.last && r.id !== left);
+    const ended = all.filter((r) => !r.over && r.last && !left.includes(r.id));
     if (ended.length === 0) return;
     for (const r of ended) r.over = true;
     this.runs = all;

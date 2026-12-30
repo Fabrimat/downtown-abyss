@@ -8,7 +8,14 @@ import { ADDED, FORMAT, OF_DEVICE, read, tell } from '../src/online/merge';
 import { RANKED_KEY, Ranked } from '../src/online/ranked';
 import { ASIDE_KEY, PLAN_KEY, SYNC_KEY, Saves, type Answer } from '../src/online/saves';
 import { SAVE_KEY, WORLD, defaultSave, loadSave, recordRun, storeSave, type RunSummary, type Save } from '../src/save';
+import { LOOKS } from '../src/looks';
+import { FEATS, PERMITS } from '../src/permits';
 import type { Shelf } from '../src/shelf';
+import { CATEGORIES } from '../src/sim/archetypes';
+import { MODE_IDS } from '../src/sim/modes';
+import { MUTATIONS } from '../src/sim/mutations';
+import { AREAS } from '../src/sim/plan/face';
+import { SEASONS } from '../src/sim/seasons';
 import { Game } from '../src/sim/game';
 import { wipe } from '../src/transfer';
 
@@ -90,6 +97,8 @@ class Device {
   left = Infinity;
   room = Infinity;
   idle = true;
+  /** Somebody plays in another window. */
+  crowded = false;
   taken = 0;
   saves!: Saves;
   ranked!: Ranked;
@@ -119,7 +128,7 @@ class Device {
     this.left = Infinity;
     this.client = new Client(BASE, this.shelf, () => clock);
     this.ranked = new Ranked(this.shelf, this.client, 'test', () => clock);
-    this.saves = new Saves(this.shelf, this.client, this.ranked, { idle: () => this.idle, take: () => void this.taken++ }, () => clock);
+    this.saves = new Saves(this.shelf, this.client, this.ranked, { idle: () => this.idle, take: () => void this.taken++, elsewhere: () => Promise.resolve(this.crowded) }, () => clock);
     this.saves.recover();
   }
 
@@ -487,7 +496,10 @@ describe('somebody who has played before', () => {
     await shared.settle();
     shared.play(1500);
     shared.signIn('p2');
-    expect(await shared.settle()).toBe('same');
+    // Perhaps the other account is gone, and this is the same player. So nothing is put aside without a word.
+    expect(await shared.settle()).toBe('both');
+    expect(shared.saves.foreign).toBe(true);
+    expect(await shared.settle('theirs')).toBe('same');
     expect(shared.save.totals.runs).toBe(0);
     shared.play(50);
     await shared.settle();
@@ -508,6 +520,243 @@ describe('somebody who has played before', () => {
     expect(d.save.totals.runs).toBe(1);
     expect([SYNC_KEY, ASIDE_KEY].some((k) => d.kept.has(k))).toBe(false);
   });
+});
+
+test('whoever leaves while something is on its way takes nothing of the account along', async () => {
+  for (const how of ['signs out', 'deletes', 'somebody else'] as const) {
+    service = new Service();
+    const other = new Device('p1');
+    other.play(1000);
+    await other.settle();
+    const d = new Device();
+    d.play(2000);
+    d.signIn('p1');
+    expect(await d.settle('theirs')).toBe('same');
+    d.play(3000);
+    // The answer comes after that.
+    const { fetch } = service;
+    service.fetch = async (url, init) => {
+      const r = await fetch.call(service, url, init);
+      if (init.method === 'PUT') {
+        d.kept.delete(SESSION_KEY);
+        if (how === 'signs out') d.saves.left();
+        else if (how === 'deletes') d.saves.forget('p1');
+        else d.signIn('p2');
+      }
+      return r;
+    };
+    expect(await d.settle(), how).toBe('over');
+    service.fetch = fetch;
+    if (how === 'somebody else') {
+      expect(await d.settle('theirs')).toBe('same');
+      expect(d.save.totals.runs).toBe(0);
+    } else {
+      expect(d.save.modes.hungry.records.map((r) => r.score), how).toEqual([2000]);
+      expect(d.kept.has(SYNC_KEY), how).toBe(false);
+    }
+    if (how === 'deletes') continue;
+    // It had arrived, and counts once.
+    d.signIn('p1');
+    expect(await d.settle(), how).toBe('same');
+    expect(d.save.modes.hungry.records.map((r) => r.score), how).toEqual([3000, 1000]);
+    expect(account().save.totals.runs, how).toBe(2);
+  }
+});
+
+describe('somebody who is signed out', () => {
+  test('deletes only what is on the device', async () => {
+    const [phone, shared] = [new Device('p1'), new Device('p1')];
+    phone.play(1000);
+    await phone.settle();
+    await shared.settle();
+    shared.kept.delete(SESSION_KEY);
+    shared.saves.left();
+    shared.change(wipe);
+    shared.shelf.remove(MUSEUM_KEY);
+    shared.saves.replaced();
+    shared.play(5);
+    shared.signIn('p1');
+    expect(await shared.settle()).toBe('both');
+    expect(await shared.settle('together')).toBe('same');
+    expect(account().save.modes.hungry.records.map((r) => r.score)).toEqual([1000, 5]);
+  });
+
+  test('gets the progress of the device back as soon as nobody plays', async () => {
+    const [phone, d] = [new Device('p1'), new Device()];
+    phone.play(1000);
+    await phone.settle();
+    d.play(2000);
+    d.signIn('p1');
+    await d.settle('theirs');
+    d.kept.delete(SESSION_KEY);
+    d.idle = false;
+    d.saves.forget('p1');
+    expect(d.save.modes.hungry.records.map((r) => r.score)).toEqual([1000]);
+    d.idle = true;
+    d.saves.left();
+    expect(d.save.modes.hungry.records.map((r) => r.score)).toEqual([2000]);
+    expect([SYNC_KEY, ASIDE_KEY].some((k) => d.kept.has(k))).toBe(false);
+  });
+});
+
+test('after an account is gone the progress here goes into the next one, if the player wants', async () => {
+  const d = new Device('p1');
+  d.play(1000);
+  await d.settle();
+  // The answer to the deletion was lost, and the next sign-in makes a new account.
+  d.signIn('p9');
+  expect(await d.settle()).toBe('both');
+  expect(d.save.totals.runs).toBe(1);
+  expect(await d.settle('together')).toBe('same');
+  expect(account('p9').save.totals.runs).toBe(1);
+});
+
+describe('a run that counts for the boards', () => {
+  const RESULT = (score: number) => ({ score, time: 60, mass: 1, level: 1, meals: 1, downs: 0, corks: 0, counts: {}, world: WORLD }) as never;
+  const ticket = (n: string) => ({ who: 'p1', ticket: n, seed: 7, season: 'spring', on: [1, 1], until: clock + 1e8 }) as never;
+  const waits = (d: Device): [string, boolean, number][] => (JSON.parse(d.kept.get(RANKED_KEY) ?? '[]') as { id: string; over: boolean; last: { score: number } }[]).map((r) => [r.id, r.over, r.last.score]);
+  const begin = (d: Device, id: string, score: number): void => {
+    d.leave(id, score);
+    d.ranked.began(id, ticket(`t-${id}`));
+    d.ranked.note(id, RESULT(score));
+  };
+
+  test('is not over while its progress is put aside', async () => {
+    const [phone, d] = [new Device('p1'), new Device()];
+    phone.play(1000);
+    await phone.settle();
+    d.play(2000);
+    d.signIn('p1');
+    await d.settle('theirs');
+    begin(d, 'r1', 500);
+    d.kept.delete(SESSION_KEY);
+    d.saves.left();
+    expect(readKept(d.shelf)).toBeNull();
+    d.ranked.settle('', ...d.saves.waiting());
+    expect(waits(d)).toEqual([['r1', false, 500]]);
+    d.signIn('p1');
+    await d.settle();
+    expect(readKept(d.shelf)!.id).toBe('r1');
+  });
+
+  test('counts for them as well when the other one is chosen, on one device only', async () => {
+    for (const answer of ['here', 'there'] as const)
+      for (const lost of [false, true]) {
+        service = new Service();
+        const [phone, tablet] = [new Device('p1'), new Device('p1')];
+        phone.play(10);
+        await phone.settle();
+        await tablet.settle();
+        begin(phone, 'r1', 500);
+        begin(tablet, 'r2', 700);
+        await phone.settle();
+        expect(await tablet.settle()).toBe('runs');
+        if (lost) service.next = ['ok', 'answer lost'];
+        expect(await tablet.settle(answer)).toBe(lost ? 'away' : 'same');
+        if (lost) expect(await tablet.settle()).toBe('same');
+        await phone.settle();
+        const [on, off, score] = answer === 'here' ? ['r2', 'r1', 500] : ['r1', 'r2', 700];
+        expect(waits(tablet).filter(([, over]) => over), `${answer} ${lost}`).toEqual([[off, true, score]]);
+        expect(tablet.saves.closed).toBe(true);
+        expect(waits(phone).filter(([, over]) => over)).toEqual([]);
+        for (const d of [phone, tablet]) expect(waits(d).some(([id, over]) => id === on && !over)).toBe(true);
+      }
+  });
+
+  test('has the latest result where it is taken up again', async () => {
+    const [phone, tablet] = [new Device('p1'), new Device('p1')];
+    begin(phone, 'r1', 500);
+    await phone.settle();
+    await tablet.settle();
+    phone.leave('r1', 900);
+    phone.ranked.note('r1', RESULT(900));
+    await phone.settle();
+    await tablet.settle();
+    expect(waits(tablet)).toEqual([['r1', false, 900]]);
+  });
+});
+
+describe('a run in progress that the account knows', () => {
+  test('is not gone back to, however wrong a clock is', async () => {
+    const [phone, tablet] = [new Device('p1'), new Device('p1')];
+    clock += 600_000;
+    tablet.leave('r1', 500);
+    await tablet.settle();
+    clock -= 600_000;
+    await phone.settle();
+    phone.leave('r1', 5000);
+    // Its counter goes on from the copy of the other device.
+    await phone.settle();
+    await tablet.settle();
+    await phone.settle();
+    for (const d of [phone, tablet]) expect(readKept(d.shelf)!.run.score).toBe(5000);
+  });
+
+  test('does not come back after everything was deleted', async () => {
+    const [phone, tablet] = [new Device('p1'), new Device('p1')];
+    phone.play(10);
+    phone.leave('r1', 500);
+    await phone.settle();
+    await tablet.settle();
+    phone.change(wipe);
+    phone.shelf.remove(RUN_KEY);
+    phone.shelf.remove(MUSEUM_KEY);
+    phone.saves.replaced();
+    await phone.settle();
+    await tablet.settle();
+    await phone.settle();
+    for (const d of [phone, tablet]) {
+      expect(readKept(d.shelf)).toBeNull();
+      expect(d.save).toMatchObject({ open: null, totals: { runs: 0 } });
+    }
+  });
+
+  test('is sent when it ends although other ones have been played since it began', async () => {
+    const [phone, tablet] = [new Device('p1'), new Device('p1')];
+    phone.leave('0-first', 500);
+    await phone.settle();
+    await tablet.settle();
+    tablet.shelf.remove(RUN_KEY);
+    tablet.change((s) => void (s.open = null));
+    tablet.play(300);
+    await tablet.settle();
+    await phone.settle();
+    phone.leave('0-second', 600);
+    await phone.settle();
+    phone.play(700);
+    await phone.settle();
+    // On the report nobody is idle.
+    phone.idle = false;
+    phone.play(900, { id: '0-second' });
+    expect(await phone.settle()).toBe('same');
+    expect(service.row('p1').save!.run).toBeNull();
+  });
+});
+
+test('nothing is taken over while somebody plays in another window', async () => {
+  const [phone, tablet] = [new Device('p1'), new Device('p1')];
+  phone.play(1000);
+  await phone.settle();
+  tablet.crowded = true;
+  expect(await tablet.settle()).toBe('later');
+  expect(tablet.save.totals.runs).toBe(0);
+  tablet.crowded = false;
+  expect(await tablet.settle()).toBe('same');
+  expect(tablet.save.totals.runs).toBe(1);
+});
+
+test('a run that is too large stays here, and the rest goes', async () => {
+  const phone = new Device('p1');
+  phone.play(1000);
+  const kept = phone.leave('r1', 500);
+  phone.kept.set(RUN_KEY, JSON.stringify({ ...kept, stamped: Array.from({ length: 9000 }, (_, n) => ['boats', n, 100000]) }));
+  expect(await phone.settle()).toBe('same');
+  expect(service.row('p1').save!.run).toBeNull();
+  expect(account().save.totals.runs).toBe(1);
+  service.asked = [];
+  expect(await phone.settle()).toBe('same');
+  expect(service.asked).toEqual(['GET']);
+  expect(readKept(phone.shelf)!.id).toBe('r1');
 });
 
 test('two accounts that became one: both add up, also what was not sent yet', async () => {
@@ -574,6 +823,18 @@ test('nothing is sent without an account', async () => {
   expect(service.asked).toEqual([]);
 });
 
+/** An older version leaves out of a save what is not in its own lists. */
+const LISTS = {
+  feats: FEATS,
+  permits: PERMITS.map((p) => `${p.id}:${p.steps.length}`),
+  areas: AREAS,
+  mutations: MUTATIONS.map((m) => m.id),
+  looks: LOOKS.map((l) => l.id),
+  modes: MODE_IDS,
+  seasons: SEASONS,
+  categories: CATEGORIES,
+};
+
 describe('what the account is told', () => {
   test('says nothing about the device', () => {
     const save = { ...defaultSave(), device: 'secret-device' };
@@ -586,11 +847,20 @@ describe('what the account is told', () => {
     const save = defaultSave();
     const told = tell({ save, museum: loadMuseum(new Device().shelf, save) });
     // An older version loses what it does not know. Whoever changes this list raises FORMAT in merge.ts.
-    expect({ format: FORMAT, save: Object.keys(told).sort().join(' '), settings: Object.keys(told['settings'] as object).sort().join(' '), feats: Object.keys(save.feats.n).length, mode: Object.keys(save.modes.hungry).sort().join(' ') }).toEqual({
+    expect({ format: FORMAT, save: Object.keys(told).sort().join(' '), settings: Object.keys(told['settings'] as object).sort().join(' '), known: Object.fromEntries(Object.entries(LISTS).map(([k, ids]) => [k, ids.join(' ')])), mode: Object.keys(save.modes.hungry).sort().join(' ') }).toEqual({
       format: 1,
       save: 'divided feats filed learned look modes museum permits season settings taught totals version world',
       settings: 'cards charms cities city contrast haptics keys lang leftHand marks mode mono motion season shake signs speed stays theme',
-      feats: 55,
+      known: {
+        areas: 'water suburbs oldtown park downtown harbour industrial village fields forest meadow shore mountain fishing beach food camping power landfill site hospital precinct firestation prison school sports cemetery airfield walled alpine yule dam funfair launch mall',
+        categories: 'street people animals nature vehicles rail buildings civic',
+        feats: 'radius level day score chain file mutant maxed crops lamps night skated boats dodged saved returned cut plugs campers fires snowmen cranes towels catch dams wheels launches malls seasons kitchens train bus ship ferry summit sea camp far twice nogulp hungry lid clean meatless fast convoy buffers trio witness lighthouse pure caught toppled thrust bargain',
+        looks: 'clay basement boiler cake nightbus archive vintage blueprint redtape cabinet manhole wax marble',
+        modes: 'hungry sated',
+        mutations: 'legs ice runup glide jaw grin pup seam rim digestion lungs cone echo trap helping crowd fare green octane rot crumbs seafood acid rubber breath tongue paperwork haven memory dish finale metabolism gluttony poster lean owl sight slide tremor decoy hiccups eye litter croc joyride horizon minefield headliner fault owngoal licence critic kraken',
+        permits: 'size:4 level:4 days:4 hours:4 score:4 first:1 people:4 vehicles:4 buildings:4 animals:3 trees:3 train:1 bus:1 boats:3 ship:1 ferry:1 cranes:3 catch:3 menu:3 trio:1 civic:3 areas:3 summit:1 sea:1 dam:2 wheels:2 caught:1 launches:2 toppled:1 thrust:1 malls:2 bargain:1 lighthouse:1 towels:3 farm:1 camp:1 campers:3 far:1 seasons:2 skate:2 snowmen:3 meal:3 chain:3 variety:1 nogulp:1 starving:2 hungry:1 return:3 fires:3 dodge:3 file:3 lid:1 helicopter:3 cork:3 stakes:3 plug:3 clean:1 mutant:3 maxed:1 pure:1 collector:3 nightonly:1 vegetarian:1 lights:1 peckish:1 convoy:1 witness:1 buffers:1',
+        seasons: 'spring summer autumn winter',
+      },
       mode: 'records totals',
     });
   });

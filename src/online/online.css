@@ -65,7 +65,7 @@
   outline: none;
 }
 
-.account-page .progress:empty,
+.account-page .progress:has(> [role='status']:only-child:empty),
 .account-page .ways:empty {
   display: none;
 }

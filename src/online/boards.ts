@@ -28,13 +28,13 @@ function question(o: Part, title: string, lines: readonly string[], yes: string,
 }
 
 export function boardsPage(o: Part, back: () => void, news: Word | Promise<Word> | null = null): void {
-  const { host: h, client, ranked, game } = o;
+  const { host: h, client, ranked, game, saves } = o;
   const again = (told: Word | Promise<Word> | null = null): void => boardsPage(o, back, told);
   const status = el('p', 'aside', news ? say(typeof news === 'string' ? news : 'asking') : '');
   status.setAttribute('role', 'status');
   if (news instanceof Promise) void news.then((word) => (status.textContent = say(word)));
   // Runs that ended while nobody answered go first, so that they are on the boards.
-  ranked.settle(game.left());
+  ranked.settle(game.left(), ...saves.waiting());
   const sent = client.player ? ranked.send() : null;
   let busy = false;
 

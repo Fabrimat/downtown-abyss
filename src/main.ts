@@ -815,6 +815,7 @@ async function boot(): Promise<void> {
     storeSave(shelf, save);
     lockUp();
     mode = 'play';
+    if (__ONLINE__) ui.online?.playing();
     auto = autoplay ? new Autoplayer(game) : null;
     wardrobe = new Set(LOOKS.filter((l) => l.unlocked(save)).map((l) => l.id));
     stamped = (from?.stamped ?? []).flatMap(([id, step, stamps]) => {
@@ -1514,13 +1515,24 @@ async function boot(): Promise<void> {
         left: () => (overtaken(shelf, save) ? readKept(shelf) : left)?.id ?? '',
         cut: left ? null : open,
         // On the title or the page of the account, and nobody is writing or choosing something there.
-        idle: () => mode === 'title' && !leaving && !overtaken(shelf, save) && !!app.querySelector('.screen.title, .account-page') && !document.querySelector('.picker') && !(document.activeElement instanceof HTMLInputElement),
-        take() {
+        idle: () => mode === 'title' && !leaving && !overtaken(shelf, save) && !!app.querySelector('.screen.title, .account-page .progress') && !document.querySelector('.picker') && !(document.activeElement instanceof HTMLInputElement),
+        playing: () => mode === 'play' || mode === 'map' || mode === 'paused',
+        take(other) {
           reloadSave(shelf, save);
           Object.assign(museum, loadMuseum(shelf, save));
           ({ left } = takeUp({ save, kept: readKept(shelf) }));
           if (!left) shelf.remove(RUN_KEY);
-          changed();
+          if (other) changed();
+          else {
+            // What there was to tell stays, and what both have earned together may be worth a stamp.
+            backlog.push(...settle(save));
+            storeSave(shelf, save);
+            storeMuseum(shelf, museum);
+            void speak(wanted(save.settings.lang));
+            view.setLook(lookById(save.look));
+            ui.applySettings();
+            applySettings();
+          }
           if (app.querySelector('.screen.title')) ui.words();
         },
       });

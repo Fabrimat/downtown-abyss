@@ -1142,6 +1142,7 @@ export class Ui {
         this.actions.bringIn(by);
         this.permits(() => this.title());
       });
+      if (__ONLINE__) this.online?.warn(this.screen, true);
     };
     const pick = el('input', 'sr-only');
     pick.type = 'file';
@@ -1170,8 +1171,10 @@ export class Ui {
           this.actions.wipe();
           this.title();
         });
+        if (__ONLINE__) this.online?.warn(this.screen, true);
       })),
     );
+    if (__ONLINE__) this.online?.warn(this.screen, false);
   }
 
   /** A question before something that cannot be undone. The safe answer comes first. */

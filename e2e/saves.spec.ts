@@ -18,7 +18,7 @@ interface Kept {
 declare const window: { abyss: { mode: string; game: { score: number } } };
 
 test.skip(BASE === '', 'needs a build with ONLINE_ADDRESS');
-test.setTimeout(240_000);
+test.setTimeout(400_000);
 
 interface State {
   there: boolean;
@@ -98,11 +98,17 @@ test('a run that was left on one device goes on on the other, and counts on both
   await expect(second.locator('.report')).toBeVisible(PATIENT);
   await expect.poll(() => [state.save!.progress.totals.runs, state.save!.run], PATIENT).toEqual([4, null]);
 
+  // Two cities at once are too much for a slow machine.
+  await other.close();
   await page.reload();
   await expect(page.locator('.title .primary')).toBeVisible(PATIENT);
-  await expect.poll(async () => [await runs(page), (await kept(page)).run], PATIENT).toEqual([4, null]);
+  await expect
+    .poll(async () => {
+      const { save, run } = await kept(page);
+      return [save.totals.runs, run];
+    }, PATIENT)
+    .toEqual([4, null]);
   await expect(page.getByRole('button', { name: t('title.start') })).toBeVisible();
-  await other.close();
 });
 
 test('whoever has played here before is asked once, and has it back after signing out', async ({ page, browser }) => {

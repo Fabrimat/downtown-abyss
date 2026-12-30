@@ -33,7 +33,7 @@ export type Told = Record<string, unknown>;
 /** What the account is told. The run in progress goes beside it. */
 export function tell({ save, museum }: Progress): Told {
   const except = (o: object, keys: readonly string[]): Told => Object.fromEntries(Object.entries(o).filter(([k]) => !keys.includes(k)));
-  return { ...except(save, ['device', 'settingsMark', 'open']), settings: except(save.settings, OF_DEVICE), museum: dump(museum) };
+  return { ...except(save, ['device', 'settingsMark', 'open']), filed: [...save.filed].sort(), settings: except(save.settings, OF_DEVICE), museum: dump(museum) };
 }
 
 /** Reads it as carefully as the storage of the browser. */
@@ -45,11 +45,9 @@ export function read(told: Told): Progress {
 const sorted = (v: unknown): unknown =>
   Array.isArray(v) ? v.map(sorted) : typeof v === 'object' && v !== null ? Object.fromEntries(Object.entries(v).sort(([a], [b]) => (a < b ? -1 : 1)).map(([k, inner]) => [k, sorted(inner)])) : v;
 
-/** Do both say the same, in whatever order? */
-export const alike = (a: Progress, b: Progress): boolean => {
-  const [x, y] = [a, b].map((p) => JSON.stringify(sorted(tell(read(tell(p))))));
-  return x === y;
-};
+/** Do both hold the same, in whatever order? */
+export const equal = (a: unknown, b: unknown): boolean => JSON.stringify(sorted(a)) === JSON.stringify(sorted(b));
+export const alike = (a: Progress, b: Progress): boolean => equal(tell(read(tell(a))), tell(read(tell(b))));
 
 /** Is there anything in it that somebody could miss? */
 export const played = ({ save, museum }: Progress): boolean => save.totals.runs > 0 || save.open !== null || Object.keys(museum.kinds).length > 0;
@@ -70,7 +68,7 @@ const grown: Rule = (mine, theirs, was) => (theirs === was ? Math.max(mine, was)
 /** What has not become better here since then has been counted, or somebody has deleted it on another device. */
 const better: Rule = (mine, theirs, was) => (mine > was ? Math.max(mine, theirs) : theirs);
 /** The same for what can be taken back here, to be explained again. */
-const known: Rule = (mine, theirs, was) => (mine < was ? 0 : better(mine, theirs, was));
+const known: Rule = (mine, theirs, was) => (mine < was ? mine : better(mine, theirs, was));
 const bits: Rule = (mine, theirs, was) => theirs | (mine & ~was);
 
 const same = (a: unknown, b: unknown): boolean => JSON.stringify(a) === JSON.stringify(b);

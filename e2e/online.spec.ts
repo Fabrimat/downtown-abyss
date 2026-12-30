@@ -61,7 +61,7 @@ async function service(page: Page) {
   return state;
 }
 
-const status = (page: Page) => page.locator('.account-page [role=status]');
+const status = (page: Page) => page.locator('.account-page [role=status]').first();
 const press = (page: Page, name: string): Promise<void> => page.locator('.screen').getByRole('button', { name, exact: true }).click();
 
 test('a build without an address has no account and asks nobody else', async ({ page }) => {

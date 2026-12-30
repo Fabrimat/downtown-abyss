@@ -30,13 +30,15 @@ export interface Host {
 }
 
 /** What the game does for a run that counts. */
-export interface Game extends Player {
+export interface Game extends Omit<Player, 'elsewhere'> {
   /** Begins a run with hunger in this city, and gives its name. Empty when it cannot begin now. */
   begin(city: Pick<Ticket, 'seed' | 'season' | 'on'>): string;
   /** The name of the run that can be gone on with, also in another window, or empty. */
   left(): string;
   /** A run that could not be gone on with when the page was opened. */
   cut: RunSummary | null;
+  /** A run is in progress in this window. */
+  playing(): boolean;
 }
 
 /** What every page needs. */
@@ -57,6 +59,8 @@ const ENDED: Record<Outcome, Word> = { in: 'signed_in', cancelled: 'cancelled', 
 /** Exactly the address that the service knows: nothing behind it, and the page itself is not named. */
 const home = (): string => location.origin + location.pathname.replace(/index\.html$/, '');
 
+/** Every window in which somebody plays holds a lock with this name and one of its own. */
+const PLAYING = 'downtown-abyss playing ';
 /** Milliseconds that signing out waits for the last progress. */
 const LAST = 3000;
 
@@ -66,7 +70,7 @@ interface Job {
 }
 
 /** Looks again at the page that was opened last, after another window or an earlier visit has come in between. */
-let lookAgain = (): void => undefined;
+let lookAgain: (news?: Word) => void = () => undefined;
 /** Says anew how it stands with the progress. */
 let redraw = (): void => undefined;
 
@@ -222,9 +226,9 @@ function page(o: Part, news: Word | null = null, job?: Job): void {
     return player ? signedIn(player.test, sure) : signedOut();
   };
 
-  lookAgain = () => {
+  lookAgain = (news) => {
     if (!box.isConnected || running) return;
-    told = null;
+    told = news ?? null;
     void look();
   };
   h.open(() => page(o, told, running), say('title'), null, mark, status, box, progress.box, ways);
@@ -262,6 +266,10 @@ export interface Online {
   replaced(): void;
   /** There is something new for the other devices. */
   sync(): void;
+  /** A run begins or goes on in this window. */
+  playing(): void;
+  /** Says on a page about all progress that it is not only that of this device. `all` when it is about to be replaced everywhere. */
+  warn(screen: HTMLElement, all: boolean): void;
   /** Adds what became of the last run to the report about it. Called every time that has been drawn. */
   report(screen: HTMLElement, run: string): void;
 }
@@ -272,12 +280,33 @@ export function connect(base: string, shelf: Shelf, game: Game): Online {
   let back = returned(location.hash);
   // The code works once, and only together with what this browser has kept. It has no business in the address all the same.
   if (back) history.replaceState(history.state, '', location.pathname + location.search);
-  const saves = new Saves(shelf, client, ranked, game);
+  const { locks } = navigator as { locks?: LockManager };
+  const here = PLAYING + crypto.randomUUID();
+  let held = false;
+  const playing = (): void => {
+    if (held || !game.playing()) return;
+    held = true;
+    const done = locks?.request(here, async () => {
+      while (game.playing()) await new Promise((go) => setTimeout(go, 2000));
+    });
+    void Promise.resolve(done).finally(() => (held = false));
+  };
+  const elsewhere = async (): Promise<boolean> => {
+    const { held: all = [] } = (await locks?.query()) ?? {};
+    return all.some(({ name = '' }) => name.startsWith(PLAYING) && name !== here);
+  };
+  const saves = new Saves(shelf, client, ranked, { idle: () => game.idle(), take: (other) => game.take(other), elsewhere });
   let note = el('small');
   const keeper = new Keeper(saves, client, () => {
     note.textContent = state();
     redraw();
-    if (keeper.how === 'over') lookAgain();
+    if (saves.closed) {
+      saves.closed = false;
+      void ranked.send();
+    }
+    if (keeper.how !== 'over') return;
+    saves.left();
+    lookAgain('over');
   });
   const state = (): string => say(!client.player ? 'out' : keeper.how === 'both' || keeper.how === 'runs' ? 'progress_question' : 'in');
   const changed = (): void => {
@@ -299,12 +328,13 @@ export function connect(base: string, shelf: Shelf, game: Game): Online {
   });
   /** Sends what is over and still here. Without any, nobody is asked. */
   const settle = (): void => {
-    ranked.settle(game.left());
+    ranked.settle(game.left(), ...saves.waiting());
     if (client.player) void ranked.send();
   };
   settle();
   saves.recover();
   if (game.cut) saves.ended(game.cut);
+  playing();
 
   /** The run that ended last, and what is known about its result. */
   let sent: { run: string; answer?: Promise<Verdict | 'other' | null> } | null = null;
@@ -318,13 +348,14 @@ export function connect(base: string, shelf: Shelf, game: Game): Online {
       screen.querySelector('.files .settings')?.before(b);
       if (!back) {
         if (client.player) keeper.soon();
+        // Not before the title stands.
+        else setTimeout(() => saves.left());
         return;
       }
       const done = client.finish(back).then((r) => {
-        // What waited for this player.
         if (r === 'in') {
-          settle();
-          void keeper.sync();
+          // First what waited for this player, or a run that can still be gone on with would be over.
+          void keeper.sync().then(settle);
         }
         return ENDED[r];
       });
@@ -344,6 +375,13 @@ export function connect(base: string, shelf: Shelf, game: Game): Online {
       void keeper.sync();
     },
     sync: () => void keeper.sync(),
+    playing,
+    warn(screen, all) {
+      if (!client.player) return;
+      const line = el('p', all ? '' : 'aside', say(all ? 'progress_all' : 'progress_where'));
+      if (all) screen.querySelector('.question .go')?.before(line);
+      else screen.querySelector('.aside')?.after(line);
+    },
     report(screen, run) {
       const mine = sent;
       if (mine?.run !== run) return;

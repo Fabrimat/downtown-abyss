@@ -57,7 +57,7 @@ What is sent is the save with the museum in it, without the name of the device a
 
 - At the start, on the title, when somebody comes back to the window, after signing in and at the end of a run. The same is not asked twice within 15 seconds.
 - During a run at most once a minute, on pause, and when the page goes into the background.
-- Something new from there is only taken over on the title or on the page of the account, never under the hands of somebody who plays. All its parts are written as one: if the page closes in between, the next start does the rest (`downtown-abyss sync-plan`).
+- Something new from there is only taken over on the title or on the page of the account, never under the hands of somebody who plays, here or in another window: a window with a run in it holds a lock (`navigator.locks`). All its parts are written as one: if the page closes in between, the next start does the rest (`downtown-abyss sync-plan`).
 
 ### How two states become one
 
@@ -70,20 +70,27 @@ What is sent is the save with the museum in it, without the name of the device a
 | Records, areas, mutations, seasons | put together |
 | Settings, look, language | what was changed here since then, or else what is there |
 | The same run on both sides | the newer copy goes on. If it has ended in two places it counts once, with the result that came first |
-| Two different runs | the player chooses; the other one counts with the score it had |
+| The run in progress, if this device has not touched it since the account got it | what the account has now, also when that is none |
+| Two different runs | the player chooses; the other one counts with the score it had, and for the boards if it has a ticket |
 | All progress deleted, or a copy brought in | takes the place of what is there. What another device has not sent yet is added again |
 
 A counter for each device goes along in the state (`seen`). When an answer gets lost, or the page closes before it comes, that counter says whether the message had arrived, and nothing counts twice.
 
 ### Somebody who has played before
 
-When there is progress here and in an account that this device has never met, the page asks whether it belongs together. Until then nothing changes. If it does, both are added, unless they have a run in common: then one is a copy of the other, and the larger numbers count. If not, the progress here is put aside under `downtown-abyss aside` and comes back after signing out. The same happens when another account signs in on the device.
+When there is progress here and in an account that this device has never met, the page asks whether it belongs together. Until then nothing changes. If it does, both are added, unless they have a run in common: then one is a copy of the other, and the larger numbers count. If not, the progress here is put aside under `downtown-abyss aside` and comes back after signing out, as soon as nobody plays.
 
-After signing out the progress stays, unless there was one that was put aside.
+When the progress here was saved with another account, the page asks as well, and says so. The other account may be gone, and then nothing else could bring it back. If it is put aside, it comes back when the other account signs in here.
+
+After signing out the progress stays, unless there was one that was put aside. Whoever deletes it then, or brings in a copy, only changes this device: the account keeps what it has. While somebody is signed in, both questions say that they are about all devices.
+
+If two accounts are joined and this device had put the progress of one of them aside, what was not sent of it before stays aside.
 
 ### Versions
 
-`FORMAT` in `merge.ts` goes up when an older version would lose something of what is sent. An older game then sends nothing, says that it wants an update, and adds its part after that. `tests/saves.test.ts` notices a new part of the save. A run from another version of the city stays in the account for whoever can go on with it, until another run takes its place; then its score counts.
+`FORMAT` in `merge.ts` goes up when an older version would lose something of what is sent. An older game then sends nothing, says that it wants an update, and adds its part after that. `tests/saves.test.ts` notices a new part of the save, and a new permit, mutation, look or area: an older version drops what is not in its lists, and other devices would take it for deleted. A run from another version of the city stays in the account for whoever can go on with it, until another run takes its place; then its score counts.
+
+The service takes 64 kB of progress and 128 kB of a run. A longer run stays on its device, and the rest is sent without it.
 
 ## Tests
 
