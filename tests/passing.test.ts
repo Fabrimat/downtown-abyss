@@ -220,6 +220,8 @@ test('whoever stops at the kerb lets the cyclist beside it ride on first', () =>
       if (!one.active || one.born !== born) wrong.push(`${what}: thrown off`);
       else if (one.line === line && one.s < 34 + 18) wrong.push(`${what}: did not get past`);
       if (Math.abs(c.s - c.stop) > 0.5) wrong.push(`${what}: stands ${(c.s - c.stop).toFixed(1)} m from its place`);
+      // Whoever has waited for them has a hand less of the way left to the side. The others hear of it, see `Deliveries.stand`.
+      if (Math.abs(c.pull - c.berth) > 0.25) wrong.push(`${what}: stands ${(c.berth - c.pull).toFixed(2)} m from the kerb`);
       if (traffic.crashes > 0) wrong.push(`${what}: a crash`);
     }
   }

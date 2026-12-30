@@ -102,7 +102,7 @@ const RIM = 0.4;
 /** Most looks ahead, and how many of them have to be free before somebody steers to the side. */
 const WAY = 40;
 const BESIDE = 3;
-/** Metres per second from which on somebody on two wheels, or on foot, is one who comes past. */
+/** Metres per second from which on a cyclist, or whatever else moves there, is one who comes past. */
 const ROLLS = 1.5;
 /** Seconds after a crash until a car that still cannot move is given up and becomes a wreck. */
 const WRITTEN_OFF = 7;
@@ -1452,7 +1452,8 @@ export class Traffic {
       const { box, from, vx, vz } = this.things[k]!;
       if (c.tow && from === c.tow) continue;
       const v = k < this.littered ? 0 : Math.hypot(vx, vz);
-      if (v < ROLLS) {
+      // What slides sideways is where it is: only those who go where they look are longer by their way.
+      if (v < ROLLS || Math.abs(vx * box.fx + vz * box.fz) < v * 0.94) {
         const now = depth(c.box, box);
         this.reach(1, b);
         const d = depth(b, box);
