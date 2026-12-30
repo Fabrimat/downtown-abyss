@@ -935,6 +935,9 @@ export class Game {
     // Roughly constant density: the living area grows with the camera.
     const area = (this.range / 62) ** 2;
     const { night } = this;
+    this.highway.rush = this.rush > 0;
+    this.highway.night = night;
+    this.highway.density = this.density;
     this.traffic.target = Math.round(clamp(20 * area, 14, 62) * this.density * (1 - 0.35 * night) * (this.rush > 0 ? 1.7 : this.match.busy > 0 ? 1.5 : 1));
     this.boats.density = this.density * (1 - 0.35 * night);
     this.trams.density = Math.min(1, this.density) * (1 - 0.5 * night);

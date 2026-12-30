@@ -315,6 +315,22 @@ describe('a tunnel', () => {
     for (const o of fronts) expect(Math.abs(land.ground(o.x, o.z) + o.y - road)).toBeLessThan(0.1);
   });
 
+  test('lies in a hill, with rocks and trees on both sides', () => {
+    const g = around(mouth, 40);
+    const { land } = g.world;
+    const l = mouth.lines.find((q) => q.tunnel)!;
+    const road = land.ground(mouth.x, mouth.z);
+    const [mx, mz, ax, az] = along(l.pts, l.a === mouth ? 0 : l.length);
+    const [ix, iz] = l.a === mouth ? [ax, az] : [-ax, -az];
+    for (const side of [-1, 1]) {
+      // The land is higher there than the road, but the lanes stay free.
+      expect(land.ground(mx + ix * 12 - iz * side * 33, mz + iz * 12 + ix * side * 33) - road).toBeGreaterThan(4);
+      const wild = [...g.world.chunks.values()].flatMap((c) => c.objs).filter((o): o is Obj => !!o && ['crag', 'rock', 'pine'].includes(o.arch.key) && Math.hypot(o.x - mx, o.z - mz) < 45 && side * ((o.z - mz) * ix - (o.x - mx) * iz) > 10);
+      expect(wild.length, `side ${side}`).toBeGreaterThan(5);
+    }
+    for (let s = -20; s < 9; s += 2) for (const o of [-9, -5, 5, 9]) expect(Math.abs(land.ground(mx + ix * s - iz * o, mz + iz * s + ix * o) - road)).toBeLessThan(1.8);
+  });
+
   test('takes in who drives there and lets others out, far below the hole', { timeout: 60_000 }, () => {
     const g = around(mouth, 40);
     let [ins, outs] = [0, 0];
@@ -538,6 +554,29 @@ test('there is traffic as well where a wide screen shows all that is close', { t
   }
   expect(g.range).toBeLessThan(90);
   expect(late.size).toBeGreaterThan(3);
+});
+
+test('at rush hour they drive close together and slowly, and still not into each other', { timeout: 120_000 }, () => {
+  const { g } = beside(4, 24, 30);
+  g.range = 110;
+  const mean = (rush: number): [number, number] => {
+    let [n, v, steps] = [0, 0, 0];
+    for (let t = 0; t < 40; t += DT) {
+      g.rush = rush;
+      g.update(DT, 0, 0);
+      if (t < 20) continue;
+      const on = g.highway.list.filter((c) => c.active);
+      for (const c of on) for (const o of on) if (o !== c && o.high === c.high) expect(depth(c.box, o.box)).toBeLessThan(0.4);
+      steps++;
+      n += on.length;
+      v += on.reduce((a, c) => a + c.v, 0) / Math.max(1, on.length);
+    }
+    return [n / steps, v / steps];
+  };
+  const [few, fast] = mean(0);
+  const [many, slow] = mean(24);
+  expect(many).toBeGreaterThan(few * 1.4);
+  expect(slow).toBeLessThan(fast);
 });
 
 test('over the ramps vehicles leave for the road, and come from it', { timeout: 120_000 }, () => {

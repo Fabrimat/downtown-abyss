@@ -29,7 +29,10 @@ const TOTAL = FLEET.reduce((n, [, share]) => n + share, 0);
 
 /** The most of them at once, and metres of carriageway for each. */
 const MOST = 44;
-const ROOMY = 38;
+const ROOMY = { rush: 10, day: 21, night: 36 } as const;
+/** Metres per second at rush hour, when all of them drive close together, and metres that somebody who arrives needs then and as a rule. */
+const CRAWL = 11;
+const ROOM = { rush: 8, day: 16 } as const;
 /** Metres between two of them that stand, and seconds between two that drive. */
 const GAP = 3;
 const TIME = 1.1;
@@ -56,7 +59,7 @@ const BRINK = 5;
 /** Seconds between two looks at the bridges, and between two arrivals out of sight. */
 const LOOK = 0.4;
 const ARRIVAL = 0.35;
-const TRIES = 4;
+const TRIES = 8;
 /** Metres from one place where somebody may arrive to the next. */
 const STEP = 20;
 /** So many metres further than in a street they are still there: on a wide screen all that is closer may be in sight, and nobody could arrive. */
@@ -169,8 +172,15 @@ export class Highway {
     for (let k = 0; k < MOST * 3 && this.count < this.target; k++) this.spawn(env, 0.1);
   }
 
+  /** Is it rush hour, and how much of a night is it, from 0 to 1? */
+  rush = false;
+  night = 0;
+  /** As much of everything as the player has chosen, 1 as a rule. */
+  density = 1;
+
   private get target(): number {
-    return Math.min(MOST, Math.round((this.metres * 2) / ROOMY));
+    const quiet = ROOMY.day + (ROOMY.night - ROOMY.day) * this.night;
+    return Math.min(MOST, Math.round(((this.metres * 2) / (this.rush ? ROOMY.rush : quiet)) * Math.min(1, this.density)));
   }
 
   update(dt: number, env: TrafficEnv): void {
@@ -247,10 +257,10 @@ export class Highway {
     if (d > env.range + FURTHER || d < env.range * from * 0.7 || d < env.r + 12) return;
     const arch = ARCH[key];
     if (from > 0.5 && !(line.tunnel && Math.min(s, line.length - s) > 30) && !world.hidden(x, z, arch.d, arch.h + HIGH)) return;
-    if (this.list.some((o) => o.active && o.box.fx * dx + o.box.fz * dz > 0 && Math.hypot(o.box.x - x, o.box.z - z) < (arch.d + o.len) / 2 + (Math.abs(o.off - LANES[lane]!) < 2.4 ? 16 : 1))) return;
+    if (this.list.some((o) => o.active && o.box.fx * dx + o.box.fz * dz > 0 && Math.hypot(o.box.x - x, o.box.z - z) < (arch.d + o.len) / 2 + (Math.abs(o.off - LANES[lane]!) < 2.4 ? (this.rush ? ROOM.rush : ROOM.day) : 1))) return;
     if (!this.carries(line, s, dir)) return;
     this.start(c, line, dir, s, LANES[lane]!, world.spawn(arch, x, z, Math.atan2(dx, dz), 1, 1, 1, paint(rng, key, 0), State.Driven), top * rng.range(0.92, 1.08));
-    c.v = c.top * 0.9;
+    c.v = (this.rush ? Math.min(c.top, CRAWL) : c.top) * 0.9;
     c.obj.riders = aboard(rng, key);
     this.pose(c, x, z, dx, dz);
   }
@@ -439,7 +449,7 @@ export class Highway {
         return this.fall(o, c.vx * 0.7, c.vz * 0.7);
       }
     }
-    let cap = c.line.kind === 'fast' ? c.top : RAMP;
+    let cap = c.line.kind === 'fast' ? (this.rush ? Math.min(c.top, CRAWL) : c.top) : RAMP;
     if (c.rest !== 'no') cap = this.stops(c, dt);
     // Slowly round the corner to and from the road, and at the pace of the ramp between it and the motorway.
     if (c.bend) cap = c.then === 'road' || (c.then === 'ramp' && c.s <= FOOT) ? WALKING : RAMP;

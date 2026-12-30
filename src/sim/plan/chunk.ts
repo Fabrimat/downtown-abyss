@@ -322,6 +322,7 @@ export class Cutter {
   private span(s: Stand): Item {
     const it: Item = { arch: ARCH[s.key], x: s.x, z: s.z, yaw: Math.atan2(s.dx, s.dz), sx: 1, sy: 1, sz: s.long, tint: s.tint ?? 0xffffff };
     const ground = this.land.ground(s.x, s.z);
+    if (s.size) it.sx = it.sy = s.size;
     if (s.key === 'roadpier') it.sy = (HIGH - DECK - ground) / ARCH.roadpier.h;
     if (s.foot) it.y = this.land.ground(...s.foot) - ground;
     if (s.y !== undefined) {

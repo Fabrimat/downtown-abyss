@@ -566,7 +566,7 @@ const rows = {
   roadspan: ['street', 11.6, 1.9, 20, { need: 4.2, worth: 1.6 }],
   crashrail: ['street', 0.3, 0.8, 8, { need: 0.9 }],
   jersey: ['street', 0.6, 0.9, 8, { need: 1.1, solid: true }],
-  gallery: ['street', 13.4, 7.7, 26, { need: 7.4, worth: 1.6 }],
+  gallery: ['street', 13.4, 15.6, 26, { need: 7.4, worth: 1.6 }],
   signbridge: ['street', 13.6, 8.3, 0.8, { need: 2.4, worth: 1.3 }],
   tollgate: ['street', 9.4, 6.4, 7, { need: 4.2, worth: 1.5 }],
   servicehouse: ['buildings', 18.0, 6.2, 9.0, S],

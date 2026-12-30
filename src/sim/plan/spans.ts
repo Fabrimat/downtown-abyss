@@ -73,9 +73,23 @@ export function bridged(l: Line, s: number): boolean {
   return b !== null && s > l.length - b.end;
 }
 
+const ROCKS = [0xb7b0a2, 0xa8a194, 0xc2bbae] as const;
+const NEEDLES = [0x3e7a5a, 0x4a8a5c, 0x356b52] as const;
+/** What grows around the mouth of a tunnel: metres into the mountain and to the side, size and colour. */
+const WILD: readonly (readonly ['crag' | 'rock' | 'pine', number, number, number, number])[] = [
+  ['crag', 2, 17.4, 0.75, ROCKS[0]], ['crag', 9, 17.8, 1.05, ROCKS[1]], ['crag', 17, 17.6, 1.2, ROCKS[2]],
+  ['crag', 3, -17.4, 0.85, ROCKS[2]], ['crag', 11, -18, 1.15, ROCKS[0]], ['crag', 19, -17.4, 1.05, ROCKS[1]],
+  ['rock', -4, 17.2, 1.1, ROCKS[1]], ['rock', -5, -18, 0.9, ROCKS[0]], ['crag', 27.5, 5, 0.9, ROCKS[1]], ['crag', 28.5, -8, 1.1, ROCKS[0]],
+  ['pine', 5, 24, 0.95, NEEDLES[0]], ['pine', 14, 25, 1.15, NEEDLES[1]], ['pine', 22, 22, 0.9, NEEDLES[2]], ['pine', 9, 31, 1.05, NEEDLES[2]],
+  ['pine', 4, -25, 1.1, NEEDLES[1]], ['pine', 13, -24, 0.9, NEEDLES[2]], ['pine', 21, -26, 1.15, NEEDLES[0]], ['pine', 10, -32, 1, NEEDLES[0]],
+  ['pine', 31, -1.5, 1, NEEDLES[0]], ['pine', 33, 11, 1.15, NEEDLES[1]], ['pine', 35, -13, 0.95, NEEDLES[2]], ['pine', 40, 4, 1.1, NEEDLES[2]],
+];
+
 export interface Stand {
-  key: 'roadpier' | 'roadspan' | 'crashrail' | 'jersey' | 'gallery' | 'signbridge' | 'tollgate' | 'servicehouse' | 'fuelroof' | 'pump' | 'priceboard' | 'truck' | 'tanker' | 'car' | 'estate' | 'van' | 'lamp';
+  key: 'roadpier' | 'roadspan' | 'crashrail' | 'jersey' | 'gallery' | 'signbridge' | 'tollgate' | 'servicehouse' | 'fuelroof' | 'pump' | 'priceboard' | 'truck' | 'tanker' | 'car' | 'estate' | 'van' | 'lamp' | 'crag' | 'rock' | 'pine';
   tint?: number;
+  /** How large it is, if not as usual. */
+  size?: number;
   x: number;
   z: number;
   /** Direction of travel there. */
@@ -113,6 +127,11 @@ export function spans(l: Line): Stand[] {
         const f = n === l.a ? -1 : 1;
         const [, , dx, dz] = along(l.pts, n === l.a ? GALLERY : l.length - GALLERY);
         Object.assign(it, { dx: dx * f, dz: dz * f, foot: [x, z] });
+      }
+      for (const [key, into, o, size, tint] of WILD) {
+        const [u, v, dx, dz] = along(l.pts, n === l.a ? 0 : l.length);
+        const f = n === l.a ? 1 : -1;
+        out.push({ key, x: u + dx * f * into - dz * o, z: v + dz * f * into + dx * o, dx: ((into * 7) % 5) - 2, dz: ((o * 3) % 5) + 0.5, long: size, size, tint });
       }
     }
     return out;
