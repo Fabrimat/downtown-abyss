@@ -95,7 +95,7 @@ export class Coach {
 
   /** Counts what is around, by whether it falls in by itself or needs a gulp. */
   private weigh(o: Obj): void {
-    if (o.state !== State.Still) return;
+    if (o.state !== State.Still || o.keepsake) return;
     const { hole, bite } = this.game;
     const d = Math.hypot(o.x - hole.x, o.z - hole.z) - o.reach;
     if (d > hole.r * 2.6 + 6) return;

@@ -158,7 +158,7 @@ export class Meteor implements Occasion {
       else if (o.arch.solid || o.need > r) continue;
       else if (d < r * BREAKS) this.hooks.crushed(o);
       else if (o.need < r * 0.6 && thrown < MOST) {
-        thrown++;
+        if (!o.keepsake) thrown++;
         const v = 4 + 7 * (1 - d / far);
         this.hooks.thrown(o, ((o.x - x) / d) * v, v * 0.8, ((o.z - z) / d) * v);
       }
