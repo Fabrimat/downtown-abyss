@@ -73,6 +73,32 @@ describe('names', () => {
   });
 });
 
+describe('the way into a shared city', () => {
+  const sealed = (content: object): string => `${Buffer.from(JSON.stringify(content)).toString('base64url')}.c2VhbA`;
+
+  test('has the name of the profile on it', async () => {
+    const ticket = sealed({ v: 1, typ: 'coop', name: 'Zoë ÿÿÿ 7' });
+    const { client, asked } = setUp(() => json({ ticket, expiresAt: '2027-01-15T08:05:00.000Z' }));
+    expect(await client.pass('ABC234')).toEqual({ ticket, name: 'Zoë ÿÿÿ 7' });
+    expect(await client.pass()).toEqual({ ticket, name: 'Zoë ÿÿÿ 7' });
+    expect(asked.map((a) => [a.method, a.url, a.who, a.body])).toEqual(['city-ABC234', 'city-open'].map((sid) => ['POST', `${BASE}/v1/coop/tickets`, 'Bearer secret-token', { sid }]));
+  });
+
+  test('is never closed by it', async () => {
+    const { client, asked, service } = setUp(() => json({}));
+    for (const answer of [away, () => json({}), () => json({ ticket: '%.x' }), () => json({ ticket: 'bm8.x' }), () => json({ ticket: sealed({ name: 7 }) }), () => json({}, 429), () => new Response('<html>')]) {
+      service.answer = answer;
+      expect(await client.pass()).toBeNull();
+    }
+    service.answer = () => json({}, 401);
+    expect(await client.pass()).toBeNull();
+    expect(client.player).toBeNull();
+    const before = asked.length;
+    expect(await client.pass()).toBeNull();
+    expect(asked).toHaveLength(before);
+  });
+});
+
 describe('a board', () => {
   const PLACE = { rank: 1, profile: { id: 'p2', name: 'Ben', avatar: 'avatar-new' }, score: 1200, time: 61.5, world: 41 };
 

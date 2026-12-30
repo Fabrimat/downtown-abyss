@@ -1305,7 +1305,7 @@ async function boot(): Promise<void> {
         newGame({ seed: given.seed, mode: 'hungry' }, null);
       } else newGame({ seed: seedFor(), mode: save.settings.mode, ...debugStart(), ...tools?.opening() }, real, at);
       // To see it at once, without waiting for a run in which it comes.
-      if (debug && params.has('ufo')) game.ufo.due = 1;
+      if (debug && !(__ONLINE__ && given) && params.has('ufo')) game.ufo.due = 1;
       running = { id: runId(), n: 0, since: 0 };
     }
     if (!visiting) save.season = game.season;

@@ -19,6 +19,9 @@ const LONG_PATIENCE = 20_000;
 const LAST_WORDS = 60_000;
 const DAY = 86_400_000;
 const SAVE = '/v1/me/save';
+const PASS = '/v1/coop/tickets';
+/** Milliseconds that the way into a shared city waits for a name. */
+const SHORT_PATIENCE = 2000;
 
 /**
  * `away`: no answer, or none that makes sense. `busy`: asked too often. `over`: the session has ended.
@@ -193,7 +196,7 @@ export class Client {
         redirect: 'error',
         // Signing out and the result of a run arrive also when the page is closed right after them.
         keepalive: method === 'POST' || (method === 'PUT' && new Blob([text ?? '']).size < LAST_WORDS),
-        signal: AbortSignal.timeout(path.startsWith(SAVE) ? LONG_PATIENCE : PATIENCE),
+        signal: AbortSignal.timeout(path.startsWith(SAVE) ? LONG_PATIENCE : path === PASS ? SHORT_PATIENCE : PATIENCE),
       });
       if (r.status === 204) return { ok: true, body: null };
       if (r.ok) return { ok: true, body: (await r.json()) as unknown };
@@ -365,6 +368,22 @@ export class Client {
     if (!a.ok) return a.code === 'save_changed' ? 'changed' : a.code === 'newer_save' ? 'old' : a.why;
     const { revision } = isObject(a.body) ? a.body : {};
     return typeof revision === 'number' ? { revision } : 'away';
+  }
+
+  /**
+   * What lets the player into a shared city under the name of the profile: the city with this code, or a
+   * new one. Null without an account or an answer. Then a name from the list of the game will do.
+   */
+  async pass(code = ''): Promise<{ ticket: string; name: string } | null> {
+    const a = await this.askAsPlayer('POST', PASS, { sid: `city-${code || 'open'}` });
+    const ticket = a.ok && isObject(a.body) ? words(a.body['ticket']) : '';
+    try {
+      const said = atob(ticket.split('.')[0]!.replace(/-/g, '+').replace(/_/g, '/'));
+      const name = words(parse(new TextDecoder().decode(Uint8Array.from(said, (c) => c.charCodeAt(0))))['name']);
+      return name ? { ticket, name } : null;
+    } catch {
+      return null;
+    }
   }
 
   /** Tells whoever runs the service that the name of somebody is not right. */
