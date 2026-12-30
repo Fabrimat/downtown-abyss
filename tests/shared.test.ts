@@ -186,6 +186,17 @@ describe('a street that trams share', () => {
     const c = Object.assign(driver(g, 'car', line, -1, line.length / 2), { next: line, nextDir: 1, nextLane: 0 });
     expect(full(c, out)).toBe(false);
     const before = g.traffic.riders;
+    // It counts those who wait, but nobody who rides on or stands at a door beside the lane.
+    const rider = g.cycles.list[0]!;
+    const was = { active: rider.active, line: rider.line, dir: rider.dir, turn: rider.turn, s: rider.s, v: rider.v, stop: rider.stop };
+    Object.assign(rider, { active: true, line, dir: 1, turn: -1, s: out + 3, v: 0, stop: Infinity });
+    expect(before(line, 1)).toBeLessThanOrEqual(out + 3);
+    expect(full(c, out)).toBe(true);
+    rider.v = 4;
+    expect(before(line, 1)).toBe(Infinity);
+    Object.assign(rider, { v: 0, stop: out + 3 });
+    expect(before(line, 1)).toBe(Infinity);
+    Object.assign(rider, was);
     g.traffic.riders = () => out + c.span + 1;
     expect(full(c, out)).toBe(true);
     g.traffic.riders = () => out + c.span + 2;
