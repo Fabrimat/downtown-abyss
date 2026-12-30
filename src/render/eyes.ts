@@ -89,8 +89,13 @@ export class Eyes extends Mesh<SphereGeometry, ShaderMaterial> {
     super(eyeGeometry(), eyeMaterial());
   }
 
-  setLook(look: LookColours): void {
+  /** `own` has the layers of our hole, which the walls share. A friend has another cover. */
+  setLook(look: LookColours, own = true): void {
     const u = this.material.uniforms;
+    if (!own) {
+      u['uStrata'] = { value: look.strata.map((c) => new Color(c)) };
+      u['uGlow'] = { value: new Color(look.glow) };
+    }
     (u['uWhite']!.value as Color).set(look.eyes);
   }
 
@@ -103,6 +108,48 @@ export class Eyes extends Mesh<SphereGeometry, ShaderMaterial> {
     u['uSlant']!.value = this.slant;
     u['uPupil']!.value = 0.475 * (1 + mood.gape * 0.35);
     (u['uLook']!.value as Vector2).set(mood.x * 0.42, -mood.z * 0.38);
+  }
+}
+
+/** A hole with a face: where it is on its way to, and how large it is. */
+export interface Faced {
+  vx: number;
+  vz: number;
+  r: number;
+}
+
+/** What is known about it besides that. */
+export type Feels = Partial<Pick<Mood, 'hungry' | 'hurt' | 'busy'>>;
+
+/** The eyes of one hole, in the place that they have in every hole. They look where it goes. */
+export class Face {
+  readonly eyes = new Eyes();
+  /** 1 right after a gulp. */
+  gape = 0;
+  private x = 0;
+  private z = 0;
+  /** Filled anew in every frame. */
+  private readonly mood: Mood = { hungry: false, hurt: false, busy: false, gape: 0, x: 0, z: 0 };
+
+  /** `glance` is a direction that is more interesting, and `tilt` that of the camera. The place is seen from the middle of the hole. */
+  update(dt: number, clock: number, h: Faced, tilt: number, feels: Feels = {}, glance: { x: number; z: number } | null = null): void {
+    this.gape = Math.max(0, this.gape - dt * 1.4);
+    const speed = Math.hypot(h.vx, h.vz);
+    const lx = glance ? glance.x : speed > 0.5 ? h.vx / (speed + 2) : Math.sin(clock * 0.6) * 0.5;
+    const lz = glance ? glance.z : speed > 0.5 ? h.vz / (speed + 2) : Math.sin(clock * 0.43) * 0.4;
+    this.x += (lx - this.x) * damp(7, dt);
+    this.z += (lz - this.z) * damp(7, dt);
+    const { eyes, mood } = this;
+    eyes.scale.setScalar(h.r * (0.9 + this.gape * 0.22));
+    eyes.position.set(this.x * h.r * 0.12, -h.r * 0.95, -h.r * 0.42 + this.z * h.r * 0.1);
+    eyes.rotation.x = tilt * 0.92;
+    mood.hungry = feels.hungry ?? false;
+    mood.hurt = feels.hurt ?? false;
+    mood.busy = feels.busy ?? false;
+    mood.gape = this.gape;
+    mood.x = this.x;
+    mood.z = this.z;
+    eyes.update(dt, mood);
   }
 }
 

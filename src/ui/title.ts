@@ -2,6 +2,7 @@
  * The title screen: the name of the game, the form for the next run, and the files with everything
  * else. The city behind it is the picture, so the hole stands in whatever the papers leave free.
  */
+import { alone, door, ways } from '../coop/door';
 import type { NoMap } from '../cities/maps';
 import { realCityOf, type RealName } from '../cities/names';
 import { holeSize, list, number, t } from '../lang';
@@ -230,6 +231,9 @@ function press<T extends HTMLElement>(h: Host, b: T): T {
   return b;
 }
 
+/** The other way to play, beside the button for playing alone. Only where there is a server for it. */
+const friend = (h: Host): HTMLElement | null => (__SESSION__ ? press(h, door(() => ways((name, back, ...kids) => slip(h, 'friends', name, back, ...kids), () => h.title(), () => h.click()))) : null);
+
 /** The run that was left. Its mode is fixed, so there is nothing to choose. */
 function leftRun(h: Host, { run, city }: Kept): HTMLElement[] {
   const facts = [t('title.left_points', { n: run.score }), holeSize(radiusForMass(run.mass)), t('over.reached_day', { n: dayAt(run.time) })];
@@ -242,7 +246,7 @@ function leftRun(h: Host, { run, city }: Kept): HTMLElement[] {
   go.dataset['focus'] = '';
   const anew = press(h, button(t('title.anew'), () => newRun(h, run.score)));
   anew.classList.add('anew');
-  return [about, el('div', 'go', go, anew)];
+  return [about, el('div', 'go', go, anew, friend(h))];
 }
 
 /** The form again, for whoever leaves a run behind. */
@@ -344,10 +348,10 @@ export function titlePage(h: Host): void {
   const name = logo();
   const kids = left ? leftRun(h, left) : form(h, () => h.title());
   if (!left) {
-    const go = press(h, button(t('title.start'), () => h.start(), { kind: 'main' }));
+    const go = press(h, button(t('title.start'), () => h.start(), { kind: 'main', ...(__SESSION__ ? { note: alone() } : {}) }));
     go.classList.add('primary');
     go.dataset['focus'] = '';
-    kids.push(el('div', 'go', go));
+    kids.push(el('div', 'go', go, friend(h)));
   }
   const sheet = el('div', 'paper run', installCard(h.installer, () => h.click(), () => h.installHow()), news(h), ...kids);
   const drawers = files(h);

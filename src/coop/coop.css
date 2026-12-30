@@ -1,0 +1,234 @@
+/*
+  Playing with a friend: the points of the team below the pause button, and the mark of a friend.
+  The pages use title.css and slips.css. See index.ts.
+*/
+.team {
+  position: absolute;
+  z-index: 3;
+  top: calc(var(--top) + var(--touch) + var(--gap-2));
+  right: var(--right);
+  display: grid;
+  justify-items: end;
+  gap: var(--gap-1);
+  max-width: 12rem;
+  color: var(--ink);
+  font-size: var(--text-s);
+}
+
+/* Nothing but the cards matters while choosing. */
+body:has(.screen.mutate) .team,
+.team[hidden],
+.friend-mark[hidden] {
+  display: none;
+}
+
+.team dl {
+  margin: 0;
+  padding: var(--gap-1) var(--gap-2);
+  border-radius: var(--corner);
+  background: var(--ledger);
+  pointer-events: none;
+}
+
+.team dl div,
+.team-result div {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--gap-2);
+}
+
+.team dd,
+.team-result dd {
+  margin: 0;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.team-signs {
+  display: grid;
+  justify-items: end;
+}
+
+.team-signs summary,
+.team-signs .btn {
+  display: grid;
+  place-items: center;
+  min-width: var(--touch);
+  min-height: var(--touch);
+  padding: 0 var(--gap-2);
+  border-radius: var(--corner);
+  background: var(--ledger);
+  color: var(--ink);
+  font-weight: 700;
+  list-style: none;
+  cursor: pointer;
+}
+
+.team-signs .btn {
+  margin-top: var(--gap-1);
+  margin-left: auto;
+}
+
+.team-signs summary::-webkit-details-marker {
+  display: none;
+}
+
+.team-cards .btn {
+  min-height: var(--touch);
+}
+
+.team-cards:empty {
+  display: none;
+}
+
+.team-state {
+  margin: 0;
+  padding: var(--gap-1) var(--gap-2);
+  border-radius: var(--corner);
+  background: var(--yellow);
+  color: var(--day-ink);
+  font-weight: 700;
+  pointer-events: none;
+}
+
+.team-state:empty {
+  display: none;
+}
+
+/* On a phone held sideways the news stands beside the receipt, and would run below the points of the team. */
+@media (orientation: landscape) and (max-height: 560px) {
+  body:has(.team:not([hidden])) .side {
+    max-width: calc(100% - 9.5rem);
+  }
+}
+
+.friend-mark {
+  position: absolute;
+  z-index: 2;
+  top: 0;
+  left: 0;
+  color: var(--chalk);
+  pointer-events: none;
+}
+
+.friend-mark .icon {
+  position: absolute;
+  top: -1rem;
+  left: -1rem;
+  width: 2rem;
+  height: 2rem;
+}
+
+.friend-mark .icon[hidden] {
+  display: none;
+}
+
+.friend-mark .icon svg {
+  width: 100%;
+  height: 100%;
+  fill: var(--ledger);
+  stroke: var(--day-ink);
+  stroke-width: 1.5;
+}
+
+/* Always upright and of the same size, however large the hole is. */
+.friend-label {
+  position: absolute;
+  bottom: 0.35rem;
+  left: var(--aside, 0);
+  display: grid;
+  justify-items: center;
+  transform: translateX(-50%);
+  transition: opacity 0.6s;
+}
+
+.friend-mark:has(.icon:not([hidden])) .friend-label {
+  bottom: 1.2rem;
+}
+
+.friend-mark.faint .friend-label {
+  opacity: 0.6;
+}
+
+.friend-mark b {
+  padding: 0.1rem var(--gap-2);
+  border-radius: var(--corner);
+  background: var(--ledger);
+  color: var(--ink);
+  font-size: var(--text-s);
+  line-height: 1.25;
+  white-space: nowrap;
+}
+
+.friend-mark .friend-says {
+  display: none;
+  padding: var(--gap-1) var(--gap-2);
+  background: var(--yellow);
+  color: var(--day-ink);
+  font-size: var(--text-m);
+}
+
+.friend-mark.says .friend-says {
+  display: block;
+}
+
+/* The page where one waits: the picture for a second device, and the link. */
+.invite {
+  display: grid;
+  justify-items: center;
+  gap: var(--gap-3);
+}
+
+.qr {
+  width: min(11rem, 60vw);
+  border: var(--line) solid var(--ink);
+  border-radius: var(--corner);
+  background: #fff;
+  fill: #000;
+  shape-rendering: crispEdges;
+}
+
+.links {
+  display: grid;
+  gap: var(--gap-2);
+  width: 100%;
+}
+
+.links .main {
+  min-height: calc(var(--touch) * 1.2);
+}
+
+.links p {
+  margin: 0;
+  text-align: center;
+}
+
+.links p:empty {
+  display: none;
+}
+
+.links .code b {
+  font-size: var(--text-l);
+  letter-spacing: 0.15em;
+  user-select: all;
+}
+
+/* On a phone held sideways they stand beside each other. */
+@media (orientation: landscape) and (max-height: 560px) {
+  .slip:has(.invite) {
+    width: min(100%, 34rem);
+  }
+
+  .invite {
+    grid-template-columns: auto minmax(0, 1fr);
+    align-items: center;
+  }
+
+  .qr {
+    width: min(8.5rem, 40vh);
+  }
+}
+
+.team-result {
+  margin: 0;
+}

@@ -10,6 +10,7 @@
  */
 import { clamp } from '../core/math';
 import { hash } from '../core/rng';
+import { nearest } from './around';
 import { ARCH, type ArchKey } from './archetypes';
 import { Box, cover, depth } from './boxes';
 import type { Ship } from './carferries';
@@ -138,6 +139,9 @@ export interface Around {
   x: number;
   z: number;
   r: number;
+  range: number;
+  /** Every hole in the city, when there are several. */
+  readonly all?: readonly Around[] | undefined;
 }
 
 export class Boarding {
@@ -183,7 +187,7 @@ export class Boarding {
 
   /** Something has been eaten: its place in the city stays empty. */
   lose(m: Mover): void {
-    if (m.fall < 0 && m.loan) this.world.forfeit(m.loan);
+    if (m.fall < 0 && m.loan) this.world.keepOut(m.loan);
     this.movers.splice(this.movers.indexOf(m), 1);
   }
 
@@ -335,14 +339,15 @@ export class Boarding {
   }
 
   /** One step. False when it is no longer on its way. */
-  private move(m: Mover, k: number, ships: readonly Ship[], shut: (id: number) => boolean, dt: number, env: Around): boolean {
+  private move(m: Mover, k: number, ships: readonly Ship[], shut: (id: number) => boolean, dt: number, around: Around): boolean {
     const o = m.obj;
+    const env = nearest(around, o.x, o.z);
     if (m.fall >= 0) return this.drop(m, dt);
     const closed = shut(m.berth.id);
     const top = m.walks ? STEP : DRIVE;
     // On the ramp there is only one way, and that is aboard or ashore.
     if (m.walks && o.y < 0.05 && Math.hypot(o.x - env.x, o.z - env.z) < env.r + 5 && this.people.startle(o)) {
-      if (m.loan) this.world.forfeit(m.loan);
+      if (m.loan) this.world.keepOut(m.loan);
       return false;
     }
     if (m.exit && m.rest < m.gate) m.ship = null;
@@ -356,7 +361,7 @@ export class Boarding {
     }
     if (m.ship && (closed || m.ship.lost || (m.ship.obj && m.ship.berth !== m.berth.id))) {
       // The ship or the bridge to it is gone, and whoever was on it falls.
-      if (m.loan) this.world.forfeit(m.loan);
+      if (m.loan) this.world.keepOut(m.loan);
       m.fall = 0;
       return this.drop(m, dt);
     }

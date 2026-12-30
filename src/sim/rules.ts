@@ -13,6 +13,15 @@ export function radiusForMass(mass: number): number {
   return r <= SOFT_CAP ? r : SOFT_CAP + 9 * (1 - Math.exp(-(r - SOFT_CAP) / 22));
 }
 
+/** Growth slows down past the soft cap, and never gets further than this. */
+export const LARGEST = SOFT_CAP + 9;
+
+/** The mass that makes a hole this large. */
+export function massForRadius(radius: number): number {
+  const r = radius <= SOFT_CAP ? radius : SOFT_CAP - 22 * Math.log(1 - (Math.min(radius, LARGEST - 0.01) - SOFT_CAP) / 9);
+  return GROWTH_BASE * Math.max(0, Math.pow(r / START_RADIUS, 1 / GROWTH_POWER) - 1);
+}
+
 /** Mass gained for an object that needs a hole of this radius. */
 export function massOf(need: number, worth = 1): number {
   return 3 * Math.pow(need, 1.7) * worth;

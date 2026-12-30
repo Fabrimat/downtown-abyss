@@ -85,6 +85,8 @@ export class Pad {
       if (fresh(NORTH)) key(keys.map);
       if (fresh(WEST)) key(keys.case);
       if (fresh(START)) key(keys.pause);
+      // The cards that wait in a shared city.
+      if (fresh(SHOULDER_LEFT)) key('Enter');
       return;
     }
     if (fresh(EAST) || fresh(START)) key('Escape');

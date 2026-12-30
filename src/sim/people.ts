@@ -4,6 +4,7 @@
  */
 import { TAU, clamp, damp, turnTo } from '../core/math';
 import { Rng, hash, hash01 } from '../core/rng';
+import { emptiest, forAll, nearest } from './around';
 import { Box, cover, sunk } from './boxes';
 import { ARCH, type ArchKey, type Archetype } from './archetypes';
 import { AID, Act, FALL, FREE, HOLD, JOB, RISE, TRIP, ageOf, cast, dropOf, helps, slow, AIDS, ROLES } from './folk';
@@ -194,6 +195,8 @@ export interface PeopleEnv {
   /** Number of this step. */
   tick: number;
   railClosed(node: Node): boolean;
+  /** Every hole in the city, when there are several. */
+  readonly all?: readonly PeopleEnv[] | undefined;
 }
 
 /** Pace of people on a pedestrian crossing. */
@@ -282,6 +285,8 @@ function backwards(t: Box, o: Obj): number {
 
 export class People {
   readonly list: Walker[] = [];
+  /** Those who walk through a shared city. They are only shown here. */
+  readonly visitors: { readonly n: number; readonly active: boolean; readonly obj: Obj }[] = [];
   target = 40;
   /** Set when somebody starts running, for the sound of it. */
   screams = 0;
@@ -305,6 +310,8 @@ export class People {
   private readonly crawler = new Box();
   /** Is something fast coming towards this place? */
   rushing: (x: number, z: number) => boolean = () => false;
+  /** In a shared city those who sit or stand somewhere are the business of the session. */
+  shared = false;
   /** Is this street closed off? Nobody sets out there, and nobody turns into it. */
   closed: (line: Line) => boolean = () => false;
   /** Whims have their own luck, so that they do not change what the rest of the city does. */
@@ -1080,7 +1087,7 @@ export class People {
   /** Everybody within `r` metres leaves for at least `time` seconds, whoever works there too. Returns how many were asked to. */
   clear(x: number, z: number, r: number, time: number): number {
     const near = (o: Obj): boolean => Math.hypot(o.x - x, o.z - z) < r;
-    for (const c of this.world.chunks.values()) {
+    for (const c of this.shared ? [] : this.world.chunks.values()) {
       for (const o of c.objs) if (o && o.arch.cat === 'people' && !o.base && near(o)) this.startle(o);
     }
     let n = 0;
@@ -1097,7 +1104,7 @@ export class People {
     const gone = this.list.filter((w) => w.active && w.obj.job === JOB.prisoner && w.mode === 'flee' && Math.hypot(w.obj.x - x, w.obj.z - z) < CHASE);
     if (gone.length === 0) return 0;
     const guards = this.list.filter((w) => w.active && w.obj.job === JOB.police && w.base === 0 && (w.mode === 'flee' || w.mode === 'walk') && Math.hypot(w.obj.x - x, w.obj.z - z) < CHASE);
-    for (const c of this.world.chunks.values()) {
+    for (const c of this.shared ? [] : this.world.chunks.values()) {
       for (const o of c.objs) {
         if (guards.length >= GUARDS) break;
         // Up on a tower they can only watch.
@@ -1359,7 +1366,7 @@ export class People {
     // Whoever has nowhere else to go is in the picture already, so there is room for one more.
     if (!w && must) this.list.push((w = new Walker()));
     if (!w) return null;
-    this.world.detach(o);
+    this.world.detach(o, true);
     o.state = State.Driven;
     this.start(w, o);
     w.seat = this.world.solids.hit(o.x, o.z, BODY);
@@ -1452,7 +1459,7 @@ export class People {
   }
 
   prefill(env: PeopleEnv): void {
-    for (let k = 0; k < this.target * 5 && this.count < this.target; k++) this.spawn(env, 0.08);
+    for (let k = 0; k < this.target * 5 && this.count < this.target; k++) this.spawn(emptiest(env, this.list), 0.08);
   }
 
   update(dt: number, env: PeopleEnv): void {
@@ -1465,20 +1472,22 @@ export class People {
     for (const w of this.list) {
       // Whoever is in a shop is still one of the city.
       if (w.indoors) {
-        if (this.within(w, dt, env)) alive++;
+        if (this.within(w, dt, nearest(env, w.obj.x, w.obj.z))) alive++;
         continue;
       }
       if (!w.active) continue;
       const o = w.obj;
-      const dx = o.x - env.x;
-      const dz = o.z - env.z;
+      const by = nearest(env, o.x, o.z);
+      const dx = o.x - by.x;
+      const dz = o.z - by.z;
       const d = Math.hypot(dx, dz);
-      if (d > env.range * 1.15 + 8 && !(w.car && (w.mode === 'busy' || w.outing)) && this.world.hidden(o.x, o.z, 0.5, 2)) {
+      if (forAll(env, (e) => Math.hypot(o.x - e.x, o.z - e.z) > e.range * 1.15 + 8) && !(w.car && (w.mode === 'busy' || w.outing)) && this.world.hidden(o.x, o.z, 0.5, 2)) {
         this.release(w);
         this.world.destroy(o);
         continue;
       }
-      this.step(w, dt, env, dx, dz, d);
+      this.r = by.r;
+      this.step(w, dt, by, dx, dz, d);
       // Also whoever has just gone into one.
       if (w.indoors) alive++;
       if (!w.active) continue;
@@ -1489,7 +1498,8 @@ export class People {
       else if (w.mode === 'walk' && w.base === 0 && !w.over && !w.dash) this.part(w, dt);
     }
     this.jostle(dt);
-    for (let tries = 0; tries < 5 && alive < this.target; tries++) if (this.spawn(env, 0.7)) alive++;
+    const at = alive < this.target ? emptiest(env, this.list) : env;
+    for (let tries = 0; tries < 5 && alive < this.target; tries++) if (this.spawn(at, 0.7)) alive++;
     this.alive = alive;
   }
 

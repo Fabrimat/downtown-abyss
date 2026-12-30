@@ -242,6 +242,28 @@ describe.each(first.map((f) => [name(f), f] as const))('the stadium of %s', { ti
     expect(v.news.filter((x) => x !== 'ball')).toEqual(['off']);
   });
 
+  test('in a shared city each page has its own match, and gets its own balls', () => {
+    const v = new Visit(f, 1.1, 0, MID, false, true);
+    v.wait(150, () => {
+      const { ball, phase } = v.game.match;
+      if (phase === 'play' && ball) [v.a, v.b] = [v.local(ball)[0], v.local(ball)[1] + MID];
+    });
+    expect(v.news.slice(0, BALLS)).toEqual([...Array<MatchEvent>(BALLS - 1).fill('ball'), 'won']);
+  });
+
+  test('a stand that a friend brings down is no merit of this hole', () => {
+    for (const shared of [false, true]) {
+      const v = new Visit(f, 1, 0, -60, false, shared);
+      v.wait(1);
+      v.take('stand', STANDS[0]!);
+      const { attention } = v.game;
+      v.wait(2);
+      const panic = v.said.find((s) => s.e === 'panic')!;
+      expect(panic.n > 0).toBe(!shared);
+      if (shared) expect(v.game.attention).toBeLessThan(attention + 0.3);
+    }
+  });
+
   test('a new match begins with new patience', () => {
     const v = new Visit(f, 9, 0, MID);
     const stay = (s: number): void => v.wait(s, () => (v.game.match.score[2] = 0));

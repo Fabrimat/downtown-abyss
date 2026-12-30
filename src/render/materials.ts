@@ -1167,7 +1167,11 @@ export function shaftMaterial(gap = false): ShaderMaterial {
 attribute vec4 aGap; // x, z, radius, depth
 attribute vec4 aAxis; // half of its line, what it is, number
 attribute float aLift;
+attribute vec3 aStrata0, aStrata1, aStrata2, aStrata3, aStrata4;
+attribute vec4 aGlow;
 flat varying vec4 vAxis;
+flat varying vec3 vStrata[5];
+flat varying vec4 vGlow;
 #endif
 varying vec3 vL;
 varying vec3 vW;
@@ -1178,6 +1182,12 @@ void main(){
   vL = position;
   #ifdef GAP
     vAxis = aAxis;
+    vStrata[0] = aStrata0;
+    vStrata[1] = aStrata1;
+    vStrata[2] = aStrata2;
+    vStrata[3] = aStrata3;
+    vStrata[4] = aStrata4;
+    vGlow = aGlow;
     float lift = aLift;
     vec2 p = aGap.xy + position.xz * aGap.z + aAxis.xy * (dot(position.xz, aAxis.xy) < 0. ? -1. : 1.);
     vec4 w = vec4(p.x, lift + position.y * aGap.w, p.y, 1.);
@@ -1195,11 +1205,19 @@ ${NOISE}
 ${GAPS}
 #ifdef GAP
 flat varying vec4 vAxis;
-#endif
-uniform vec4 uHole;
+// Each opening has the cover of the one it belongs to.
+flat varying vec3 vStrata[5];
+flat varying vec4 vGlow;
+#define uStrata vStrata
+#define uGlow vGlow.rgb
+#define uEffect vGlow.a
+#else
 uniform vec3 uStrata[5];
 uniform vec3 uGlow;
-uniform float uEffect, uPulse, uTime, uNight;
+uniform float uEffect;
+#endif
+uniform vec4 uHole;
+uniform float uPulse, uTime, uNight;
 varying vec3 vL;
 varying vec3 vW;
 void main(){

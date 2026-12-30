@@ -84,6 +84,8 @@ export const REPLACEMENT = 50;
 /** Operation Cork: seconds of warning, seconds the budget lasts, and the quiet afterwards. */
 export const WARNING = 6;
 export const BUDGET = 75;
+/** More bites for the cork of an operation that gets reinforcements. */
+export const REINFORCED = 2;
 export const TRUCE_WON = 80;
 export const TRUCE_HELD = 35;
 /** Corks that plug the hole for good, in the first operation of a run, the second and so on. The last one stays. */
@@ -115,6 +117,8 @@ export class Airlift {
   strain = 0;
   /** Seconds in which the Department leaves the hole alone. */
   truce = 0;
+  /** How fast one load follows the other: less than 1 when the Department has to divide itself. */
+  pace = 1;
   /** Seconds until another helicopter is available. */
   grounded = 0;
   private obj: Obj | null = null;
@@ -122,6 +126,10 @@ export class Airlift {
   private gulping = false;
   /** Attention has been at 5, and the operation starts as soon as the lid is out of the way. */
   private pending = false;
+  /** `call` has been heard already, for this operation. */
+  private called = false;
+  /** Seconds that they still lose because somebody is in their way. */
+  private held = 0;
   /** Hits of an operation that was on when the run was put away. */
   private carried = 0;
   private readonly from = { x: 0, y: 0, z: 0 };
@@ -161,7 +169,55 @@ export class Airlift {
     this.siege.wave = s.wave;
     this.pending = s.siege;
     this.carried = s.hits;
+    // One that comes back has had its reinforcements.
+    this.called = s.siege;
     this.grounded = WELCOME;
+  }
+
+  /** The hole has closed. The helicopter flies home, and there is some peace for whoever opens again. */
+  quit(): void {
+    const { lid, siege } = this;
+    siege.phase = 'none';
+    this.pending = false;
+    this.carried = this.strain = this.held = 0;
+    this.truce = Math.max(this.truce, TRUCE_HELD);
+    this.obj = null;
+    if (lid.phase !== 'idle') this.rewind(REPLACEMENT, false);
+  }
+
+  /**
+   * The big operation comes at once, whatever the file says: it is about somebody else as well.
+   * One that is on already gets reinforcements, once: all of its time again, and a larger cork.
+   */
+  call(): void {
+    const { siege } = this;
+    if (this.called || this.truce > 0) return;
+    this.called = true;
+    if (siege.phase === 'none') this.pending = true;
+    else {
+      siege.need += REINFORCED;
+      if (siege.phase === 'on') siege.t = this.scarce ? SCARCE_BUDGET : BUDGET;
+    }
+  }
+
+  /** Somebody else gets in their way: the next cork takes longer. */
+  hinder(seconds: number): void {
+    const { siege } = this;
+    if (siege.phase === 'warn') siege.t += seconds;
+    else if (siege.phase === 'on') this.held += seconds;
+  }
+
+  /** They have nothing left to go on with. What is on its way already still comes down. */
+  abandon(): void {
+    const { siege } = this;
+    // Nobody can call them back.
+    this.called = true;
+    if (siege.phase === 'on') siege.t = 0;
+    else if (siege.phase === 'warn') {
+      siege.phase = 'none';
+      this.truce = TRUCE_HELD;
+      this.hooks.siege('held');
+    }
   }
 
   /** The foundry is gone, perhaps in the middle of an operation. What has been bitten off counts, and one more bite is always needed. */
@@ -217,7 +273,10 @@ export class Airlift {
       return;
     }
     if (siege.phase === 'none') {
-      if (this.truce > 0) return;
+      if (this.truce > 0) {
+        this.called = false;
+        return;
+      }
       this.pending ||= attention >= FULL_ATTENTION;
       if (!this.pending || this.wait || lid.phase !== 'idle') return;
       this.pending = false;
@@ -229,6 +288,7 @@ export class Airlift {
       siege.hits = Math.min(this.carried, Math.max(0, siege.limit - 1));
       this.carried = 0;
       siege.wave++;
+      this.held = 0;
       this.hooks.siege('warn');
     } else if (siege.phase === 'warn') {
       siege.t -= dt;
@@ -349,7 +409,9 @@ export class Airlift {
       lid.ready = Math.min(1, lid.ready + dt * 0.7);
       lid.r = this.size(h);
       this.hang();
-      heli.cooldown -= dt;
+      // What they lose they lose in full, whatever they were doing when it happened.
+      if (this.held > 0 && lid.big && lid.ready >= 1 && !leaving) return void (this.held -= dt);
+      heli.cooldown -= dt * this.pace;
       if (heli.cooldown > 0 || leaving || lid.ready < 1) return;
       lid.phase = 'aim';
       lid.t = heli.big ? Math.max(1.5, 2.1 - 0.2 * siege.wave) : LID_AIM;

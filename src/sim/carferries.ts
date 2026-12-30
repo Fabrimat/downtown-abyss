@@ -6,6 +6,7 @@
  * or a berth has been eaten.
  */
 import { clamp } from '../core/math';
+import { forAll, nearest } from './around';
 import { ARCH, FLAT } from './archetypes';
 import { Boarding, SILL, tilt } from './boarding';
 import type { Boats } from './boats';
@@ -49,6 +50,8 @@ export interface FerryEnv {
   r: number;
   time: number;
   range: number;
+  /** Every hole in the city, when there are several. */
+  readonly all?: readonly FerryEnv[] | undefined;
 }
 
 /** A circle on the water that boats keep out of. */
@@ -104,8 +107,8 @@ export class CarFerries {
   private readonly circles: Buoyed[] = [];
   private readonly berths = new Map<number, Berth>();
   private look = 0;
-  private atX = Infinity;
-  private atZ = Infinity;
+  /** Where the holes were when the routes were looked up. */
+  private at: { x: number; z: number }[] = [];
 
   constructor(
     private readonly world: World,
@@ -121,7 +124,8 @@ export class CarFerries {
 
   /** `first` before the run begins: then a ship may lie there already. */
   update(dt: number, env: FerryEnv, first = false): void {
-    if (Math.hypot(env.x - this.atX, env.z - this.atZ) > STRIDE) this.chart(env);
+    const all = env.all ?? [env];
+    if (all.length !== this.at.length || all.some((e, k) => Math.hypot(e.x - this.at[k]!.x, e.z - this.at[k]!.z) > STRIDE)) this.chart(all);
     this.look -= dt;
     if (this.look <= 0) {
       this.look = LOOK;
@@ -134,7 +138,7 @@ export class CarFerries {
       b.leave = NaN;
     }
     for (const s of this.ships) {
-      const held = s.obj !== null && (this.blocked(s, env, dt) || this.boarding.waits(s));
+      const held = s.obj !== null && (this.blocked(s, nearest(env, s.obj.x, s.obj.z), dt) || this.boarding.waits(s));
       if (s.waited > PATIENCE && this.timetable.turn(s.crossing)) {
         // Back again. Now the other end sails ahead, and the way there may be free.
         s.way = -s.way;
@@ -148,11 +152,12 @@ export class CarFerries {
         this.sailed = s;
       }
       this.follow(s, c);
-      const far = Math.hypot(c.x - env.x, c.z - env.z);
+      const by = nearest(env, c.x, c.z);
+      const far = Math.hypot(c.x - by.x, c.z - by.z);
       if (!s.obj) {
-        if (far > env.range * 1.2 + HALF + 10 || far < env.r + HALF || (!first && !this.world.hidden(c.x, c.z, HALF + 2, SHIP.h))) continue;
+        if (forAll(env, (e) => Math.hypot(c.x - e.x, c.z - e.z) > e.range * 1.2 + HALF + 10) || far < by.r + HALF || (!first && !this.world.hidden(c.x, c.z, HALF + 2, SHIP.h))) continue;
         this.launch(s, c);
-      } else if (far > env.range * 1.3 + HALF * 2 && this.world.hidden(c.x, c.z, HALF + 2, SHIP.h)) {
+      } else if (forAll(env, (e) => Math.hypot(c.x - e.x, c.z - e.z) > e.range * 1.3 + HALF * 2) && this.world.hidden(c.x, c.z, HALF + 2, SHIP.h)) {
         this.dismiss(s);
         continue;
       }
@@ -184,11 +189,10 @@ export class CarFerries {
   }
 
   /** Which routes pass here? A ship that is still in the picture stays. */
-  private chart(env: FerryEnv): void {
-    this.atX = env.x;
-    this.atZ = env.z;
+  private chart(all: readonly FerryEnv[]): void {
+    this.at = all.map(({ x, z }) => ({ x, z }));
     const { macro } = this.world.plan;
-    const routes = macro.routes(env.x, env.z);
+    const routes = all.flatMap(({ x, z }) => macro.routes(x, z));
     for (let k = this.ships.length - 1; k >= 0; k--) if (!this.ships[k]!.obj && !routes.some((r) => r.id === this.ships[k]!.route.id)) this.ships.splice(k, 1);
     for (const r of routes) if (!this.ships.some((s) => s.route.id === r.id)) this.ships.push(new Ship(r));
     this.berths.clear();

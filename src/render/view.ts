@@ -32,6 +32,7 @@ import {
 import { TAU, clamp, damp, lerp, smoothstep } from '../core/math';
 import { CABLE_BIG, LID_AIM, LID_REST, REEL, craftScale, type Lid } from '../sim/airlift';
 import { ARCH, type ArchKey } from '../sim/archetypes';
+import { CORDON_TIME } from '../sim/cordon';
 import { FLIGHT, MARK_TIME, STAKES } from '../sim/field';
 import { LARGE } from '../sim/founder';
 import type { Game } from '../sim/game';
@@ -57,8 +58,9 @@ import { Bolt, glowOf } from './bolt';
 import { Beams } from './beams';
 import { Diggers } from './diggers';
 import { Drift } from './drift';
-import { Eyes, type Mood } from './eyes';
+import { Face } from './eyes';
 import { Flyby } from './flyby';
+import { Friends } from './friends';
 import { carrier, CARRIER_ROTORS, craft, Geo } from './geometry';
 import { Curtain } from './curtain';
 import { applyLook, cityMaterial, DECAL, decalMaterial, depthStep, markMaterial, placePool, ringMaterial, shaftMaterial, shared, type LookColours, wallUniforms } from './materials';
@@ -210,9 +212,9 @@ export class View {
   private readonly flyby = new Flyby();
   private readonly shaft: Mesh;
   private readonly ring: Mesh;
-  private readonly eyes = new Eyes();
-  /** Filled anew in every frame. */
-  private readonly mood: Mood = { hungry: false, hurt: false, busy: false, gape: 0, x: 0, z: 0 };
+  private readonly face = new Face();
+  /** The faces of the others in a shared city. */
+  private readonly friends = new Friends();
   private readonly fx = new Decals(160, decalMaterial(), 6);
   /** Rings and targets that can be many times wider than the hole. */
   private readonly wide = new Decals(30, decalMaterial(), 24);
@@ -267,9 +269,6 @@ export class View {
   private armState = new Map<number, number>();
   private trauma = 0;
   private punch = 0;
-  private gape = 0;
-  private lookX = 0;
-  private lookZ = 0;
   /** Shape of the picture that the city was last built for. */
   private fitted = 0;
   private width = 1;
@@ -317,8 +316,8 @@ export class View {
     this.ring.geometry.setAttribute('aDeck', new Float32BufferAttribute(new Float32Array(this.ring.geometry.getAttribute('position').count), 1));
     this.hole.add(this.ring);
 
-    this.hole.add(this.eyes);
-    this.scene.add(this.hole, this.fx.mesh, this.wide.mesh, this.water.mesh, this.torrent.mesh, this.drift.mesh, this.openings.mesh, this.charms.group, this.bolt.mesh, this.beams.mesh, this.flyby.group);
+    this.hole.add(this.face.eyes);
+    this.scene.add(this.hole, this.friends.group, this.fx.mesh, this.wide.mesh, this.water.mesh, this.torrent.mesh, this.drift.mesh, this.openings.mesh, this.charms.group, this.bolt.mesh, this.beams.mesh, this.flyby.group);
 
     this.puffMesh = new InstancedMesh(new IcosahedronGeometry(0.5, 0), new MeshLambertMaterial(), MAX_PUFFS);
     this.puffMesh.instanceMatrix.setUsage(DynamicDrawUsage);
@@ -458,7 +457,8 @@ export class View {
 
   setLook(look: LookColours): void {
     applyLook(look);
-    this.eyes.setLook(look);
+    this.face.eyes.setLook(look);
+    this.openings.look = look;
   }
 
   applyQuality(q: QualityLevel): void {
@@ -901,7 +901,7 @@ export class View {
   }
 
   gulp(): void {
-    this.gape = 1;
+    this.face.gape = 1;
   }
 
   /** A mutation went off at this place, within r. */
@@ -1235,38 +1235,22 @@ export class View {
     this.charms.update(game, dt, this.reducedMotion, this.charmsOn);
     wallUniforms.uStore.value = game.organs.pantry / 100;
     wallUniforms.uHunger.value += (game.hunger / 100 - wallUniforms.uHunger.value) * damp(8, dt);
-    wallUniforms.uPulse.value = Math.max(this.gape, 0.4 + 0.4 * Math.sin(this.clock * 2.2));
+    wallUniforms.uPulse.value = Math.max(this.face.gape, 0.4 + 0.4 * Math.sin(this.clock * 2.2));
 
     // Eyes follow the direction of travel, blink, and widen on a gulp.
-    this.gape = Math.max(0, this.gape - dt * 1.4);
-    const speed = Math.hypot(h.vx, h.vz);
-    let lx = speed > 0.5 ? h.vx / (speed + 2) : Math.sin(this.clock * 0.6) * 0.5;
-    let lz = speed > 0.5 ? h.vz / (speed + 2) : Math.sin(this.clock * 0.43) * 0.4;
-    // Now and then a glance at what it fancies.
     const { gaze } = game.organs;
+    let glance = null;
+    // Now and then a glance at what it fancies.
     if (gaze && this.clock % 5 < 1.3) {
       const d = Math.hypot(gaze.x - h.x, gaze.z - h.z) || 1;
-      lx = (gaze.x - h.x) / d;
-      lz = (gaze.z - h.z) / d;
+      glance = { x: (gaze.x - h.x) / d, z: (gaze.z - h.z) / d };
     }
-    this.lookX += (lx - this.lookX) * damp(7, dt);
-    this.lookZ += (lz - this.lookZ) * damp(7, dt);
-    const e = this.eyes;
-    const size = h.r * (0.9 + this.gape * 0.22);
-    e.scale.set(size, size, size);
-    e.position.set(this.lookX * h.r * 0.12, -h.r * 0.95, -h.r * 0.42 + this.lookZ * h.r * 0.1);
-    e.rotation.x = -this.camera.rotation.x * -0.92;
-    const { mood } = this;
     const lid = game.crews.lid.phase;
     const plug = game.tender.plug.phase;
-    mood.hungry = game.hunger < 25;
-    mood.hurt = game.stun > 0;
-    mood.busy = game.hunger <= 0 || lid === 'aim' || lid === 'fall' || plug === 'aim' || plug === 'swing';
-    mood.gape = this.gape;
-    mood.x = this.lookX;
-    mood.z = this.lookZ;
-    e.blink.calm = this.reducedMotion;
-    e.update(dt, mood);
+    const tilt = this.camera.rotation.x;
+    this.face.eyes.blink.calm = this.reducedMotion;
+    this.face.update(dt, this.clock, h, tilt, { hungry: game.hunger < 25, hurt: game.stun > 0, busy: game.hunger <= 0 || lid === 'aim' || lid === 'fall' || plug === 'aim' || plug === 'swing' }, glance);
+    this.friends.update(dt, this.clock, game.organs.gaps.list, this.stage.land, tilt, h.x - hx, h.z - hz, this.reducedMotion);
   }
 
   private animate(game: Game, dt: number): void {
@@ -1864,6 +1848,13 @@ export class View {
     if (ring.phase === 'mark' || ring.phase === 'shoot') {
       const i = wide.add(null);
       if (i >= 0) wide.set(i, ring.x, ring.z, ring.r, ring.r, 0, 1, DECAL.target, 0, 1, 0.45, 0.16, ring.phase === 'mark' ? clamp(ring.t / MARK_TIME, 0, 1) : 0);
+    }
+    const { cordon } = game;
+    if (cordon?.phase === 'mark') {
+      for (const [x, z] of cordon.places()) {
+        const i = wide.add(null);
+        if (i >= 0) wide.set(i, x, z, cordon.half, cordon.half, 0, 1, DECAL.target, 0, 1, 0.45, 0.16, clamp(cordon.t / CORDON_TIME, 0, 1));
+      }
     }
     const { balloon, sees } = game.lookout;
     if (balloon.phase === 'watch') {

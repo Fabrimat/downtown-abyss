@@ -28,6 +28,7 @@ const situation = (over: Partial<Situation> = {}, near = 40): Situation => ({
   water: 0.5,
   steep: 0.5,
   adrift: 9,
+  shared: false,
   ...over,
 });
 

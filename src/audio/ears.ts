@@ -5,7 +5,6 @@ import type { Body } from '../sim/bodies';
 import { GROWLS } from '../sim/fleet';
 import type { Game } from '../sim/game';
 import { AID, Act, HOLD } from '../sim/folk';
-import type { Walker } from '../sim/people';
 import type { Area } from '../sim/plan/face';
 import { CH } from '../sim/terrain';
 import type { Car } from '../sim/traffic';
@@ -101,7 +100,7 @@ export class Ears {
   private bell = 0;
   private bodies = new WeakMap<Body,{ age: number; done: boolean }>();
   private ships = new WeakMap<Boat, Obj>();
-  private folk = new WeakMap<Walker, { n: number; act: number; held: number }>();
+  private folk = new WeakMap<object, { n: number; act: number; held: number }>();
   private beat = 0;
   private growl = 0;
   private bird = 3;
@@ -239,7 +238,8 @@ export class Ears {
 
   /** What people do that can be heard: gasp, fall, drop things, take pictures. Their dogs have an opinion too. */
   private street(game: Game): void {
-    for (const w of game.people.list) {
+    const { list, visitors } = game.people;
+    for (const w of visitors.length > 0 ? [...list, ...visitors] : list) {
       if (!w.active) continue;
       const { act, held, aid } = w.obj;
       const before = this.folk.get(w);
@@ -424,6 +424,7 @@ export class Ears {
     this.height += (height - this.height) * k;
     let people = 0;
     for (const w of game.people.list) if (w.active && Ears.where(game, w.obj.x, w.obj.z).far < 0.8) people++;
+    for (const { obj } of game.people.visitors) if (Ears.where(game, obj.x, obj.z).far < 0.8) people++;
     const size = clamp(Math.log2(hole.r / 1.2) / 4, 0, 1);
     const siege = game.crews.air.siege.phase !== 'none';
     return {

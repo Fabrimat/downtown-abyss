@@ -4,9 +4,11 @@
  * few lines of code to find out how far they are from the closest rim. Seen from above they are
  * circles on any slope, so all of this works in x and z.
  */
-import { CylinderGeometry, DynamicDrawUsage, InstancedBufferAttribute, InstancedBufferGeometry, Mesh, Vector3, Vector4, type Material } from 'three';
+import { Color, CylinderGeometry, DynamicDrawUsage, InstancedBufferAttribute, InstancedBufferGeometry, Mesh, Vector3, Vector4, type Material } from 'three';
 import { MAX_GAPS, type Gaps } from '../sim/gaps';
+import { LOOKS } from '../looks';
 import type { Terrain } from '../sim/terrain';
+import type { LookColours } from './materials';
 
 const list = (): Vector4[] => Array.from({ length: MAX_GAPS }, () => new Vector4());
 
@@ -109,7 +111,8 @@ if (gapCut) discard;
 
 /** Shaft depth in radii. What falls in is taken away just above the bottom. */
 const DEPTH = 2.5;
-const LOOK = { slot: 0, pup: 1, seam: 2, trap: 3 } as const;
+/** Only a pup has eyes on its wall. Those of a friend are the same as ours, see friends.ts. */
+const LOOK = { slot: 0, pup: 1, seam: 2, trap: 3, friend: 4 } as const;
 
 /** Draws the inside of all openings in one call, and keeps the uniforms up to date. */
 export class Openings {
@@ -119,6 +122,13 @@ export class Openings {
   private readonly axis = new InstancedBufferAttribute(new Float32Array(MAX_GAPS * 4), 4);
   private readonly lift = new InstancedBufferAttribute(new Float32Array(MAX_GAPS), 1);
 
+  /** The five layers of each, and its glow with the effect. */
+  private readonly strata = Array.from({ length: 5 }, () => new InstancedBufferAttribute(new Float32Array(MAX_GAPS * 3), 3));
+  private readonly glow = new InstancedBufferAttribute(new Float32Array(MAX_GAPS * 4), 4);
+  /** What our own hole wears, and with it everything that belongs to it. */
+  look: LookColours = LOOKS[0]!;
+  private readonly colour = new Color();
+
   constructor(material: Material) {
     // Seen from the inside, so the lid of the cylinder is never drawn and its bottom always is.
     const tube = new CylinderGeometry(1.08, 0.9, 1, 28, 4).translate(0, -0.5, 0);
@@ -127,6 +137,8 @@ export class Openings {
     this.geo.setAttribute('aGap', this.place.setUsage(DynamicDrawUsage));
     this.geo.setAttribute('aAxis', this.axis.setUsage(DynamicDrawUsage));
     this.geo.setAttribute('aLift', this.lift.setUsage(DynamicDrawUsage));
+    this.strata.forEach((a, k) => this.geo.setAttribute(`aStrata${k}`, a.setUsage(DynamicDrawUsage)));
+    this.geo.setAttribute('aGlow', this.glow.setUsage(DynamicDrawUsage));
     this.geo.instanceCount = 0;
     this.mesh = new Mesh(this.geo, material);
     this.mesh.frustumCulled = false;
@@ -147,6 +159,10 @@ export class Openings {
       p.toArray(this.place.array, n * 4);
       a.toArray(this.axis.array, n * 4);
       a.z = this.lift.array[n] = y;
+      const look = g.kind === 'friend' ? (LOOKS[g.look] ?? LOOKS[0]!) : this.look;
+      this.strata.forEach((s, k) => this.colour.set(look.strata[k]!).toArray(s.array, n * 3));
+      this.colour.set(look.glow).toArray(this.glow.array, n * 4);
+      this.glow.array[n * 4 + 3] = look.effect;
       n++;
     }
     gapUniforms.uGaps.value = this.geo.instanceCount = n;
@@ -163,6 +179,7 @@ export class Openings {
     for (let k = 0; k < n; k++) all.z = Math.max(all.z, Math.hypot(at[k]!.x - all.x, at[k]!.y - all.y) + Math.hypot(along[k]!.x, along[k]!.y) + at[k]!.z * 1.6 + 1);
     // From the camera, one that lies higher or lower hides behind something else.
     all.z += apart * 1.5;
-    this.place.needsUpdate = this.axis.needsUpdate = this.lift.needsUpdate = true;
+    this.place.needsUpdate = this.axis.needsUpdate = this.lift.needsUpdate = this.glow.needsUpdate = true;
+    for (const s of this.strata) s.needsUpdate = true;
   }
 }

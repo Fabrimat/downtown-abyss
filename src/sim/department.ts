@@ -17,6 +17,9 @@ export const DEPARTMENT = {
   lid: 0xf0b63c,
   crawler: 0xf2a03a,
   stake: 0xf2703a,
+  /** In a shared city: the trucks of a site, the vans that keep friends away, and their fences. */
+  site: 0xf2a03a,
+  guard: 0xf2703a,
 } as const;
 
 /** `branch`: an office is gone. `stand`: the headquarters are hit for the first time, or again after a while. `part`: one of its buildings is gone. `closed`: the last one is. */
@@ -54,12 +57,18 @@ export class Department {
   /** Seconds left of the last stand. */
   stand = 0;
   asked = false;
+  /** Was the place that is told about gone before this page had seen it? */
+  found = false;
   private look = 0;
+  /** What this page has seen standing. */
+  private readonly seen = new Set<string>();
 
   constructor(
     private readonly world: World,
     private readonly hooks: DepartmentHooks,
     private readonly relaxed: boolean,
+    /** In a shared city a friend may have been there long ago. That is no reason for a last stand here. */
+    private readonly shared = false,
   ) {
     world.arrived = (c) => this.raze(c);
   }
@@ -127,7 +136,7 @@ export class Department {
 
   private visit(q: Office, b: Branch): void {
     const [x, z] = siteOf(q, ...PARTS.branch);
-    if (this.lost.has(b) || this.standing(KEYS[b], x, z) !== null) return;
+    if (this.lost.has(b) || !this.gone(KEYS[b], x, z)) return;
     this.lost.add(b);
     this.hooks.department('branch', x, z, b);
   }
@@ -136,17 +145,27 @@ export class Department {
     for (let k = 0; k < BUILDINGS; k++) {
       const [key, a, b] = PARTS.bureau[k]!;
       const [x, z] = siteOf(q, a, b);
-      if (this.parts & (1 << k) || this.standing(key, x, z) !== null) continue;
+      if (this.parts & (1 << k) || !this.gone(key, x, z)) continue;
       this.parts |= 1 << k;
       if (this.closed) {
         this.stand = 0;
         return this.hooks.department('closed', x, z, null);
       }
+      if (this.found) continue;
       const began = this.stand <= 0;
       this.stand = this.relaxed ? MILD : STAND;
       this.hooks.department('part', x, z, null);
       if (began) this.hooks.department('stand', x, z, null);
     }
+  }
+
+  /** Is this building gone? Remembers whether it was ever seen here. */
+  private gone(key: string, x: number, z: number): boolean {
+    const o = this.standing(key, x, z);
+    const id = `${key} ${x.toFixed()} ${z.toFixed()}`;
+    if (o) this.seen.add(id);
+    this.found = this.shared && !this.seen.has(id);
+    return o === null;
   }
 
   /** The building at this place: null if it is gone, and undefined if that part of the city is not there. */

@@ -25,6 +25,9 @@ export class Plan {
   /** The face that is being built bit by bit. */
   private job: { key: number; i: number; j: number; run: Generator<undefined, Face> } | null = null;
 
+  /** Everybody who is in the city, when there are several: what is around them is not forgotten either. */
+  others: readonly { readonly x: number; readonly z: number }[] = [];
+
   /** Grows whenever faces are forgotten. Whoever remembers lines or nodes has to start over then. */
   version = 0;
 
@@ -216,10 +219,11 @@ export class Plan {
 
   /** Forgets faces that are far away. They come back the same. */
   private sweep(x: number, z: number, far: number): void {
-    if (this.faces.size <= KEEP) return;
+    if (this.faces.size <= KEEP * Math.max(1, this.others.length)) return;
     for (const [k, f] of this.faces) {
       const q = f.bounds;
-      if (Math.max(q[0] - x, 0, x - q[2]) < far && Math.max(q[1] - z, 0, z - q[3]) < far) continue;
+      const near = (x: number, z: number): boolean => Math.max(q[0] - x, 0, x - q[2]) < far && Math.max(q[1] - z, 0, z - q[3]) < far;
+      if (near(x, z) || this.others.some((o) => near(o.x, o.z))) continue;
       this.drop(f);
       this.faces.delete(k);
     }

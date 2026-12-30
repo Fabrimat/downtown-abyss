@@ -34,6 +34,7 @@ class Visit {
     readonly mode: ModeId = 'hungry',
     at: Branch | null = null,
     from?: Frozen,
+    shared = false,
   ) {
     this.go(at);
     this.game = new Game({
@@ -43,6 +44,7 @@ class Visit {
       mass: massFor(2),
       mode,
       from,
+      ...(shared ? { joined: { taken: [], time: 0, season: 'summer' as const, christmas: false } } : {}),
       hooks: { ...NO_HOOKS, department: (e, _x, _z, points, branch) => void this.said.push({ e, points, branch }), verdict: () => void this.asked++, over: () => void this.over++ },
     });
     this.game.range = 120;
@@ -356,6 +358,43 @@ describe('the headquarters', { timeout: 240_000 }, () => {
     expect(v.asked).toBe(1);
     expect(v.game.crews.air.siege.phase).toBe('none');
   });
+});
+
+test('in a shared city it is closed for all, the points go to whoever was there, and nobody is asked', { timeout: 240_000 }, () => {
+  const v = new Visit('hungry', null, undefined, true);
+  v.wait(1);
+  // A friend takes the first ones, from the other side of the yard.
+  const q = places.get(null)!;
+  const [last] = PARTS.bureau.slice(-1);
+  [v.x, v.z] = siteOf(q, last![1], last![2] - 80);
+  for (let k = 0; k < BUILDINGS - 1; k++) v.building(k);
+  v.wait(1);
+  expect(v.said.filter((s) => s.e === 'part').map((s) => s.points)).toEqual(Array<number>(BUILDINGS - 1).fill(0));
+  expect(v.game.department.fury).toBe(FURY.cork);
+  [v.x, v.z] = siteOf(q, last![1], last![2] - 10);
+  v.building(BUILDINGS - 1);
+  v.wait(1);
+  expect(v.said.at(-1)!.e).toBe('closed');
+  expect(v.said.at(-1)!.points).toBeGreaterThan(0);
+  v.wait(30, false);
+  expect(v.asked).toBe(0);
+  expect(v.over).toBe(0);
+  expect(v.game.attention).toBe(0);
+  expect(v.game.crews.wanted(v.game.attention)).toBe(0);
+});
+
+test('in a shared city nobody pays for what a friend has eaten before they came', { timeout: 240_000 }, () => {
+  const v = new Visit('hungry', null, undefined, true);
+  // Before the first look at it.
+  for (let k = 0; k < 2; k++) v.building(k);
+  v.wait(1);
+  expect(v.game.department.buildings).toBe(2);
+  expect(v.said).toEqual([]);
+  expect(v.game.department.stand).toBe(0);
+  // Now it falls before everybody's eyes.
+  v.building(2);
+  v.wait(1);
+  expect(v.said.map((s) => s.e)).toEqual(['part', 'stand']);
 });
 
 test('runs from before have all four, and nonsense is not read', () => {

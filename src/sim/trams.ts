@@ -16,6 +16,7 @@
  */
 import { clamp } from '../core/math';
 import { hash01, type Rng } from '../core/rng';
+import { forAll, nearest } from './around';
 import { ARCH, type ArchKey } from './archetypes';
 import { Box, cover, depth } from './boxes';
 import type { Cycles } from './cycles';
@@ -190,6 +191,8 @@ const WARNING = 4;
 
 export class Trams {
   readonly list: Tram[] = [];
+  /** Whose turn it is to get the next one, when there are several holes. */
+  private turn = 0;
   people: People | null = null;
   traffic: Traffic | null = null;
   cycles: Cycles | null = null;
@@ -456,7 +459,8 @@ export class Trams {
   }
 
   /** Lets a tram come, out of sight if somebody could be looking. */
-  private spawn(env: TrafficEnv, unseen: boolean): Tram | null {
+  private spawn(around: TrafficEnv, unseen: boolean): Tram | null {
+    const env = around.all?.[this.turn++ % around.all.length] ?? around;
     const { rng, world } = this;
     const a = rng.range(0, 6.283);
     const d = unseen ? env.range + rng.range(4, 44) : env.range * rng.range(0.15, 1.1);
@@ -563,7 +567,9 @@ export class Trams {
     for (const t of this.list) if (t.active) this.run(t, dt, env);
   }
 
-  private run(t: Tram, dt: number, env: TrafficEnv): void {
+  private run(t: Tram, dt: number, all: TrafficEnv): void {
+    const { x, z } = t.coaches[0]!.box;
+    const env = nearest(all, x, z);
     this.extend(t);
     this.look(t);
     const things = this.obstacle(t, dt, env);
@@ -584,7 +590,7 @@ export class Trams {
       if (t.v > 2.5) this.hit(t);
     } else for (const c of t.coaches) c.vx = c.vz = 0;
     this.release(t);
-    if (!this.gone(t, env)) return;
+    if (!forAll(all, (e) => this.gone(t, e))) return;
     for (const c of t.coaches) this.world.destroy(c.obj);
     this.retire(t);
   }

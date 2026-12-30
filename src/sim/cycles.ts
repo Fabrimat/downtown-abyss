@@ -8,6 +8,7 @@
  */
 import { clamp } from '../core/math';
 import type { Rng } from '../core/rng';
+import { emptiest, forAll, nearest } from './around';
 import { ARCH, type ArchKey } from './archetypes';
 import { Box, cover, depth } from './boxes';
 import { LANESIDE, RAISED, SLIM, SWING, ZEBRA, crossAt, longOf, pathAt, reachOf, type Bay } from './plan/bays';
@@ -342,17 +343,18 @@ export class Cycles {
     let alive = 0;
     for (const c of this.list) {
       if (!c.active) continue;
-      this.drive(c, dt, env);
+      this.drive(c, dt, nearest(env, c.obj.x, c.obj.z));
       if (!c.active) continue;
       const { obj: o } = c;
-      if (Math.hypot(o.x - env.x, o.z - env.z) > env.range * 1.15 + 10 && this.world.hidden(o.x, o.z, 2, 2)) this.vanish(c);
+      if (forAll(env, (e) => Math.hypot(o.x - e.x, o.z - e.z) > e.range * 1.15 + 10) && this.world.hidden(o.x, o.z, 2, 2)) this.vanish(c);
       else alive++;
     }
-    for (let tries = 0; tries < 4 && alive < this.target; tries++) alive += this.spawn(env, 0.7);
+    const at = alive < this.target ? emptiest(env, this.list) : env;
+    for (let tries = 0; tries < 4 && alive < this.target; tries++) alive += this.spawn(at, 0.7);
   }
 
   prefill(env: TrafficEnv): void {
-    for (let k = 0; k < this.target * 4 && this.count < this.target; k++) this.spawn(env, 0.12);
+    for (let k = 0; k < this.target * 4 && this.count < this.target; k++) this.spawn(emptiest(env, this.list), 0.12);
   }
 
   /** It is no longer ridden. Whoever sat on it comes off with this speed. */

@@ -17,6 +17,7 @@
  */
 import { clamp } from '../core/math';
 import { hash01, type Rng } from '../core/rng';
+import { forAll } from './around';
 import { ARCH, type ArchKey } from './archetypes';
 import type { Halt } from './halts';
 import { ROOM, type People } from './people';
@@ -193,17 +194,23 @@ export interface RailEnv {
   range: number;
   /** Number of this step. */
   tick: number;
+  /** Every hole in the city, when there are several. */
+  readonly all?: readonly RailEnv[] | undefined;
 }
 
 export class Trains {
   readonly makes: Readonly<Record<string, Make>> = MAKES;
   readonly list: Train[] = [];
+  /** In a shared city: the junctions with closed barriers. The trains that are only shown here do not know. */
+  told: ReadonlySet<number> | null = null;
   people: People | null = null;
   traffic: Traffic | null = null;
   trams: Trams | null = null;
   /** Hands an object over to gravity. */
   shove: (o: Obj, vx: number, vz: number) => void = (o) => this.world.abandon(o);
   private timer = 1;
+  /** Whose turn it is to get the next one, when there are several holes. */
+  private turn = 0;
   /** Trains sent so far. */
   private sent = 0;
   /** Free track in front of the train, as found by the last call of `ahead`. */
@@ -220,6 +227,7 @@ export class Trains {
 
   /** Are the barriers down at this level crossing, or are they going to be in less than `by` seconds? */
   closed(node: Node, by = 3): boolean {
+    if (this.told) return this.told.has(node.id);
     for (const t of this.list) {
       if (!t.active || (t.runaway && t.v < 0.1)) continue;
       const back = t.retreat;
@@ -382,7 +390,8 @@ export class Trains {
   update(dt: number, env: RailEnv): void {
     this.timer -= dt;
     if (this.timer <= 0) {
-      if (this.spawn(env, this.rng.chance(0.36) ? 'freight' : 'passenger')) this.timer = this.rng.range(6, 14);
+      const at = env.all?.[this.turn++ % env.all.length] ?? env;
+      if (this.spawn(at, this.rng.chance(0.36) ? 'freight' : 'passenger')) this.timer = this.rng.range(6, 14);
       else this.timer = 0.4;
     }
     for (const t of this.list) if (t.active) this.run(t, dt, env);
@@ -690,7 +699,7 @@ export class Trains {
     this.place(t);
     this.let(t);
     if (Math.abs(t.v) > 2.5) this.hit(t);
-    if (this.gone(t, env)) {
+    if (forAll(env, (e) => this.gone(t, e))) {
       this.retire(t);
       for (const o of t.cars) this.world.destroy(o);
       for (const o of t.loads) this.world.destroy(o);

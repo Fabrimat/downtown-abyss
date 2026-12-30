@@ -129,6 +129,12 @@ export class Field {
     if (this.ring.phase === 'mark') this.ring.phase = 'none';
   }
 
+  /** The hole has closed. */
+  quit(): void {
+    this.ring.phase = 'none';
+    this.rover.leaving = true;
+  }
+
   /** Something was swallowed. If it held the tape, the tape is off. */
   eaten(o: Obj): boolean {
     const { ring, rover } = this;

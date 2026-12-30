@@ -36,10 +36,15 @@ import { View } from './render/view';
 import { RUN_KEY, fileOpen, foreignRun, readKept, takeUp, writeKept, type Kept } from './kept';
 import { modeOf } from './modes';
 import { WORLD, loadSave, overtaken, recordRun, runId, storeSave, type RunSummary } from './save';
-import { shelf } from './shelf';
+import type { Together } from './coop';
+import type { Company } from './net/company';
+import { scratch } from './net/scratch';
+import { shelf as own } from './shelf';
+import type { ArchKey } from './sim/archetypes';
 import { arrival } from './sim/atlas';
 import { Autoplayer, CALM_TITLE } from './sim/autoplayer';
 import { BUILDINGS } from './sim/department';
+import type { Frozen } from './sim/frozen';
 import { Game, type GameHooks, type GameOptions } from './sim/game';
 import { ZOOM } from './sim/lens';
 import type { MutationId } from './sim/mutations';
@@ -81,6 +86,9 @@ type Mode = 'title' | 'play' | 'map' | 'paused' | 'over';
 
 const params = new URLSearchParams(location.search);
 const debug = params.has('debug');
+/** A page of a city that is shared with a friend, see docs/coop.md. Only in a build with the address of a session server. */
+const shared = __SESSION__ !== '' && location.hash.startsWith('#play');
+const shelf = shared ? scratch(own) : own;
 const app = document.getElementById('app')!;
 const canvas = document.getElementById('scene') as HTMLCanvasElement;
 const save = loadSave(shelf);
@@ -107,8 +115,8 @@ function greet(): Promise<unknown> {
   return asked === 'xx' ? pretend() : speak(wanted(asked ?? save.settings.lang));
 }
 
-/** The real city that the address asks for with `place`, see docs/cities.md. */
-const place = realCityOf(params.get('place') ?? '');
+/** The real city that the address asks for with `place`, see docs/cities.md. A shared one is never real. */
+const place = shared ? null : realCityOf(params.get('place') ?? '');
 const maps = new Maps();
 
 /** What the page says about itself. */
@@ -223,6 +231,11 @@ async function boot(): Promise<void> {
   const demo = new Demo();
   /** Destination picked on the map. */
   let goal: Goal | null = null;
+  /** The others in a shared city. */
+  let company: Company | null = null;
+  let together: Together | null = null;
+  /** What was eaten in a shared city and is not in the museum yet. */
+  let finds: ArchKey[] = [];
 
   const buzz = (pattern: number | number[]): void => {
     if (save.settings.haptics && mode === 'play' && 'vibrate' in navigator) navigator.vibrate(pattern);
@@ -233,6 +246,16 @@ async function boot(): Promise<void> {
   const change = (id: MutationId, where: { side?: number; far?: number } = {}): void => {
     for (const [cue, rate, gain = 0] of CHANGE[id]) sound.play(cue, { ...where, rate, gain });
   };
+  /** There are cards on the table. In a shared city they wait until somebody has time for them. */
+  const dealt = (): void => {
+    if (!game.choice || auto) return;
+    sound.play('cards');
+    if (!company) {
+      input.release();
+      ask();
+    }
+    keep();
+  };
   const hooks: GameHooks = {
     swallowed(o, points, mult, ratio, people, unseen) {
       if (mode === 'play' && ledger) {
@@ -241,6 +264,7 @@ async function boot(): Promise<void> {
         if (o.pair) swallow(museum, o.pair, city);
         ledger.swallowed(o, people);
       }
+      if (shared && mode === 'play') finds.push(o.arch.key, ...(o.pair ? [o.pair] : []));
       const { hole } = game;
       const big = ratio > 0.55;
       // It may have gone down one of the small openings.
@@ -310,22 +334,12 @@ async function boot(): Promise<void> {
       if (mode !== 'play') return;
       sound.play('level');
       buzz(30);
-      if (game.choice && !auto) {
-        sound.play('cards');
-        input.release();
-        ui.choose(game);
-        keep();
-      }
+      dealt();
     },
     gift() {
       if (mode !== 'play') return;
       sound.play('notice');
-      if (game.choice && !auto) {
-        sound.play('cards');
-        input.release();
-        ui.choose(game);
-        keep();
-      }
+      dealt();
     },
     menu(key) {
       if (mode !== 'play') return;
@@ -495,6 +509,11 @@ async function boot(): Promise<void> {
       ui.notice(...news(`lost_${what}`), what === 'jailbreak' || what === 'reactor' ? 'pink' : 'yellow');
       sound.play('notice', from(x, z));
       if (what === 'reactor') sound.play('siren', from(x, z));
+    },
+    cordon(e, x, z) {
+      if (mode !== 'play') return;
+      sound.play(e === 'mark' ? 'fall' : 'notice', from(x, z));
+      if (e === 'mark') together?.fenced();
     },
     field(e, x, z, points) {
       if (e === 'cut') view.pulse(x, z, game.hole.r * 3, 0xffe07a, 0.5);
@@ -898,6 +917,8 @@ async function boot(): Promise<void> {
       sound.play('dawn');
     },
     over() {
+      if (game.picking) later();
+      if (together) return together.closed();
       if (mode !== 'play') return;
       finish();
     },
@@ -935,7 +956,7 @@ async function boot(): Promise<void> {
   const cite = (): void => void (source.textContent = visiting ? t(`hud.source_${visiting}`) : '');
   app.append(source);
 
-  const newGame = (asked: Pick<GameOptions, 'seed' | 'mode' | 'x' | 'z' | 'mass' | 'from'>, real: RealName | null): void => {
+  const newGame = (asked: Pick<GameOptions, 'seed' | 'mode' | 'x' | 'z' | 'mass' | 'from' | 'joined'>, real: RealName | null): void => {
     const map = real && maps.get(real);
     visiting = map ? real : null;
     // Nothing that is eaten there goes into the books under this name: it may be one that was made up before.
@@ -944,7 +965,7 @@ async function boot(): Promise<void> {
     cite();
     const opts = visiting ? { ...asked, seed: seedOfCity(visiting) } : asked;
     view.stage.clear();
-    shown = planned();
+    shown = opts.joined?.season ?? planned();
     const shuffle = debug ? 0 : (Math.random() * 0x7fffffff) | 0;
     const key = planOf(opts.seed, opts.from?.christmas ?? christmas());
     const plan = map ? new RealPlan(map, opts.seed, christmas()) : plans.get(key);
@@ -1016,7 +1037,7 @@ async function boot(): Promise<void> {
     input.enable(false);
     ui.showHud(false);
     sound.run(false);
-    if (!again) ui.title();
+    if (!again && !shared) ui.title();
     // Once the title itself is there and somebody is reading it.
     if (!warmed) setTimeout(() => {
       if (mode !== 'title' || document.hidden) return;
@@ -1043,6 +1064,9 @@ async function boot(): Promise<void> {
     return false;
   };
 
+  /** What was kept of the run in a shared city, for whoever comes back to it. */
+  let visited: Frozen | null = null;
+
   /** Brings the map of a real city and begins there, unless somebody has gone back to the title in the meantime. */
   const fetchMap = async (name: RealName, failed: NoMap | null = null): Promise<void> => {
     let gone = false;
@@ -1066,12 +1090,15 @@ async function boot(): Promise<void> {
   /** Begins a run, or goes on with the one that was left. A new one counts the old one as it is. */
   const start = (from: Kept | null = null): void => {
     if (lost || !upToDate()) return;
+    // The city goes on without this run, or is over.
+    if (shared && (!company || company.busy)) return together?.again();
     if (updater.ready) return void updater.apply();
     // First of all, while the browser still remembers the tap.
     if (save.settings.fullscreen) full.set(true);
     sound.unlock();
     // A run that was left goes on in its own city, also when that has the name of a real one.
-    const real = from ? null : called();
+    // A shared city is always one that is made up: everybody builds it from its seed.
+    const real = from || shared ? null : called();
     if (real && !maps.get(real)) return void fetchMap(real);
     // Nothing of a visit to a real city is kept.
     if (!real) save.world = WORLD;
@@ -1086,7 +1113,11 @@ async function boot(): Promise<void> {
         shelf.remove(RUN_KEY);
         settle(save);
       }
-      newGame({ seed: seedFor(), mode: save.settings.mode, ...debugStart(), ...tools?.opening() }, real);
+      if (company) {
+        city = '';
+        newGame(company.opening(visited), null);
+        company.attach(game);
+      } else newGame({ seed: seedFor(), mode: save.settings.mode, ...debugStart(), ...tools?.opening() }, real);
       // To see it at once, without waiting for a run in which it comes.
       if (debug && params.has('ufo')) game.ufo.due = 1;
       running = { id: runId(), n: 0, since: 0 };
@@ -1114,7 +1145,7 @@ async function boot(): Promise<void> {
       },
       from?.books,
     );
-    if (tools?.marked || visiting) ledger = null;
+    if (tools?.marked || visiting || shared) ledger = null;
     view.orbit = 0;
     view.seat = null;
     view.marksOn = save.settings.marks;
@@ -1124,7 +1155,7 @@ async function boot(): Promise<void> {
     canvas.focus();
     sound.run(true, true);
     input.by = ui.usesKeyboard ? 'keys' : phone ? 'touch' : 'mouse';
-    coach = auto ? null : new Coach(game, save.learned, save.settings.marks);
+    coach = auto || company ? null : new Coach(game, save.learned, save.settings.marks);
     if (coach?.guide.finished) coach = null;
     if (save.taught) ui.notice(...seasonNews(game.season));
     // Once, when an event is met for the first time in a year. Not when a run of another month goes on.
@@ -1145,9 +1176,23 @@ async function boot(): Promise<void> {
   };
 
   /** Does the run wait for an answer: for one of the cards, or for what comes after the Department? */
-  const asking = (): boolean => game.choice !== null || game.verdict;
+  const asking = (): boolean => (company ? game.picking : game.choice !== null) || game.verdict;
+  /** In a shared city: back to the run, and the cards stay where they are. */
+  const later = (): void => {
+    game.picking = false;
+    ui.close();
+    canvas.focus();
+  };
+  /** In a shared city: somebody wants to look at the cards that wait. */
+  const pick = (): void => {
+    if (!company || mode !== 'play' || !game.choice || game.over || game.picking || auto || together?.still) return;
+    game.picking = true;
+    sound.play('cards');
+    input.release();
+    ask();
+  };
   const ask = (): void => {
-    if (game.choice) ui.choose(game);
+    if (game.choice) ui.choose(game, company && together ? { ...together.aside, run: later } : undefined);
     else ui.verdict(game);
   };
 
@@ -1283,6 +1328,7 @@ async function boot(): Promise<void> {
   const answered = (): void => {
     // The arrows that went through the cards have not steered.
     if (input.stays) input.release();
+    if (!game.choice) game.picking = false;
     // The run may have been paused behind the cards, for example by a phone call.
     if (mode === 'paused') resume();
     else if (asking()) ask();
@@ -1306,6 +1352,7 @@ async function boot(): Promise<void> {
       pause,
       resume,
       quit: () => {
+        if (together) return together.leave();
         if (!upToDate()) return;
         if (mode === 'paused' && game.score > 0) {
           mode = 'play';
@@ -1349,7 +1396,7 @@ async function boot(): Promise<void> {
         if (!game.reroll()) return;
         keep();
         sound.play('cards');
-        ui.choose(game);
+        ask();
       },
       settle: (done) => {
         sound.play('stamp');
@@ -1554,11 +1601,16 @@ async function boot(): Promise<void> {
     else if (act === 'map') openMap();
     else if (act === 'case') openCase();
     else if (e.code === 'KeyF' && !(e.target instanceof HTMLInputElement && e.target.type === 'text') && !(e.target instanceof HTMLTextAreaElement)) full.set(!full.on);
+    else if (e.code === 'Enter' && !(e.target instanceof Element && e.target.matches('button, summary, input, textarea'))) {
+      // Or the same key picks a card.
+      if (company) e.preventDefault();
+      pick();
+    }
     else if (act === 'pause' && isOwn(e.code) && mode === 'paused' && !asking() && !(e.target instanceof HTMLInputElement)) resume();
   });
   // Nobody plays in a window that is not in front.
   window.addEventListener('blur', () => {
-    if (!asking()) pause();
+    if (!asking() && !company) pause();
   });
 
   window.addEventListener('pointerdown', () => sound.wake(), { once: true, capture: true });
@@ -1570,7 +1622,7 @@ async function boot(): Promise<void> {
   // Never play on in a hidden tab.
   document.addEventListener('visibilitychange', () => {
     if (document.hidden) {
-      pause();
+      if (!company) pause();
       keep();
       updater.settle();
       sound.suspend();
@@ -1638,8 +1690,12 @@ async function boot(): Promise<void> {
   let frames = 0;
 
   const step = (dt: number): void => {
-    if (mode === 'play' || mode === 'title') {
-      if (auto) {
+    // The others do not wait.
+    const waits = company !== null && (mode === 'map' || mode === 'paused');
+    if (together?.still) return;
+    if (mode === 'play' || mode === 'title' || waits) {
+      if (waits) want.x = want.z = 0;
+      else if (auto) {
         auto.update(dt);
         want.x = auto.ix;
         want.z = auto.iz;
@@ -1657,6 +1713,10 @@ async function boot(): Promise<void> {
       }
       game.fasting = demo.shows;
       game.update(dt, want.x, want.z);
+      if (company && mode !== 'title') {
+        company.aspect = view.camera.aspect;
+        company.update(dt);
+      }
       if (mode === 'play') {
         ledger?.update(dt);
         // The camera takes a few steps back when something large goes on. Slow devices see a little less of it.
@@ -1723,6 +1783,10 @@ async function boot(): Promise<void> {
     pad.poll(clamp((now - polled) / 1000, 0, 0.1), mode === 'map' ? 'map' : mode === 'play' && !asking() ? 'play' : 'page', mode === 'map' ? chart.root : ui.layer);
     polled = now;
     if (mode === 'map') chart.frame(now);
+    if (company && mode === 'map' && !lost) {
+      step(clamp((now - last) / 1000, 0.001, 0.05));
+      last = now;
+    }
     if (lost || mode === 'map' || !pace.due(now, extras.pictures)) return;
     const real = last === 0 ? 1 / 60 : (now - last) / 1000;
     last = now;
@@ -1762,6 +1826,7 @@ async function boot(): Promise<void> {
       }
       ui.heading(goal, game.hole, ground, game.seed);
     }
+    together?.update(dt);
     const spent = performance.now() - t0;
     if (metered) meter?.tick(real, spent, mode === 'play');
     cpu += (spent - cpu) * 0.05;
@@ -1801,7 +1866,53 @@ async function boot(): Promise<void> {
   attract();
   if (place && typeof missing === 'string') void fetchMap(place, missing);
   applySettings();
-  if (autoplay) start();
+  if (__SESSION__ && shared)
+    void import('./coop').then(({ Together, goHome, lineTo }) => {
+      // In here nothing is kept that has been changed with the tools.
+      if (tools) return goHome();
+      const file = (): void => {
+        const mine = loadMuseum(own, save);
+        for (const key of finds) swallow(mine, key, '');
+        if (finds.length > 0) storeMuseum(own, mine);
+        finds = [];
+      };
+      window.addEventListener('pagehide', file);
+      together = new Together(lineTo(__SESSION__), {
+        world: WORLD,
+        root: app,
+        city: () => ({ seed: seedFor() >>> 0, season: planned(), christmas: christmas(), look: Math.max(0, LOOKS.findIndex((l) => l.id === save.look)) }),
+        game: () => game,
+        show: (again, title, ...kids) => ui.sheet(again, title, ...kids),
+        begin(c, run) {
+          if (mode === 'map') closeMap();
+          company = c;
+          visited = run;
+          start();
+        },
+        moved() {
+          view.reset(game);
+        },
+        pick,
+        finish(...kids) {
+          file();
+          game.picking = false;
+          if (mode === 'map') closeMap();
+          finish();
+          // It is compared with nothing, and is in no list.
+          app.querySelector('.slip.report .rank')?.remove();
+          app.querySelector('.slip.report .result')?.after(...kids.filter((k) => k !== null));
+        },
+        notice: (title, note) => {
+          if (mode !== 'play') return;
+          ui.notice(title, note);
+          sound.play('notice');
+        },
+        click: () => sound.play('click'),
+        project: ground,
+      });
+      chart.friends = () => together?.places ?? [];
+    }, () => undefined);
+  if (autoplay && !shared) start();
   requestAnimationFrame(frame);
   // The first picture comes first.
   setTimeout(() => void sound.load(), 1500);
@@ -1820,6 +1931,9 @@ async function boot(): Promise<void> {
         ui,
         sound,
         chart,
+        get company() {
+          return company;
+        },
         get goal() {
           return goal;
         },

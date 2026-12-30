@@ -4,6 +4,7 @@ import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join, relative, resolve, sep } from 'node:path';
 import type { Plugin, ResolvedConfig } from 'vite';
 import { defineConfig } from 'vitest/config';
+import { session } from './scripts/session.ts';
 import { tuning } from './scripts/tuning.ts';
 import { ByTime } from './scripts/units.ts';
 import { EARLY, LANGS, pick } from './src/lang/early.ts';
@@ -20,6 +21,16 @@ function label(): string {
 }
 
 const LABEL = label();
+
+/** The session server for playing with a friend, see docs/coop.md. Without one the build has no part for it. */
+function sessions(): string {
+  if (process.env['SESSION'] === '1' && !process.env['VITEST'] && !process.argv.includes('build')) return '/';
+  const address = process.env['SESSION_ADDRESS'] ?? '';
+  if (!address) return '';
+  const { protocol, hostname, origin } = new URL(address);
+  if (origin !== address || (protocol !== 'https:' && hostname !== 'localhost')) throw new Error('SESSION_ADDRESS has to be like https://example.com, without anything behind it');
+  return address;
+}
 
 /** Every file below a folder, with forward slashes. */
 function filesIn(folder: string): string[] {
@@ -140,8 +151,8 @@ function firstWords(): Plugin {
 export default defineConfig({
   // Relative paths: the build runs from any folder of any static host.
   base: './',
-  define: { __BUILD_LABEL__: JSON.stringify(LABEL) },
-  plugins: [tuning(), shortShaders(), firstWords(), offline()],
+  define: { __BUILD_LABEL__: JSON.stringify(LABEL), __SESSION__: JSON.stringify(sessions()) },
+  plugins: [tuning(), shortShaders(), firstWords(), offline(), session()],
   build: {
     target: 'es2022',
     chunkSizeWarningLimit: 900,

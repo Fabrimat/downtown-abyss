@@ -65,6 +65,7 @@ const DYED = 0.64;
 const YELLOW = '#ffe07a';
 const HAZARD = '#f2703a';
 const PINK = '#f9c6d2';
+const MINT = '#bcd9bf';
 /** Like the road signs that lead to something worth a visit. */
 const BROWN = '#7a4a2b';
 const WATER = '#4fa3c0';
@@ -1225,6 +1226,9 @@ export class CityMap {
     }
   }
 
+  /** The other holes of a shared city. */
+  friends: () => readonly { x: number; z: number }[] = () => [];
+
   private crews(g: Game, draw: boolean): void {
     const spot = (x: number, z: number, path: string, fill: string, r: number): void => {
       const p = this.locate(x, z);
@@ -1243,6 +1247,7 @@ export class CityMap {
     if (zone.phase !== 'none') spot(zone.x, zone.z, MAP_PATH.quiet, HAZARD, 9);
     for (const f of g.services.fires) if (f.active && f.lit) spot(f.x, f.z, MAP_PATH.fire, YELLOW, 10);
     if (g.crews.heli.active) spot(g.crews.heli.x, g.crews.heli.z, MAP_PATH.heli, HAZARD, 11);
+    for (const f of this.friends()) spot(f.x, f.z, MAP_PATH.friend, MINT, 13);
     if (g.larder.town) spot(g.larder.town.x, g.larder.town.z, MAP_PATH.meal, PINK, 13);
     if (g.beacon.active) spot(g.beacon.x, g.beacon.z, MAP_PATH.event, YELLOW, 13);
   }
