@@ -66,7 +66,7 @@ const HELP = 1.5;
 export class Field {
   settings: Source = defaults;
   readonly rover = { active: false, obj: null as Obj | null, yaw: 0, v: 0, stock: 0, leaving: false };
-  readonly ring = { phase: 'none' as 'none' | 'mark' | 'shoot' | 'taped', x: 0, z: 0, r: 1, t: 0, stakes: [] as Stake[], tear: 0 };
+  readonly ring = { phase: 'none' as 'none' | 'mark' | 'shoot' | 'taped', x: 0, z: 0, r: 1, t: 0, notice: MARK_TIME, stakes: [] as Stake[], tear: 0 };
   /** Set while somebody up in the balloon tells it where the hole is, see `lookout.ts`. */
   told = false;
   private outside = 0;
@@ -368,7 +368,7 @@ export class Field {
     this.reload -= dt * this.settings.tuning.pace * (this.told ? HELP : 1);
     if (wait || !shown || this.reload > 0 || d > far + 4 || d < h.r + 4 || rover.stock <= 0 || this.outside < 2) return;
     ring.phase = 'mark';
-    ring.t = MARK_TIME * this.settings.tuning.warning;
+    ring.t = ring.notice = MARK_TIME * this.settings.tuning.warning;
     // Where the hole is going to be, if nobody warns it.
     const lead = this.told ? 1.1 : 0.7;
     ring.x = h.x + h.vx * lead;

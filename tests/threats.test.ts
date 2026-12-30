@@ -270,6 +270,7 @@ test('the shortest stake and harbour warnings allow a half-second reaction', { t
   expect(land.until(() => ring.phase === 'mark', 90)).toBe(true);
   // The field advances the site in the same step that posted the warning.
   expect(ring.t + DT).toBeCloseTo(1.62);
+  expect(ring.notice).toBeCloseTo(1.62);
   land.game.difficulty = 'calm';
   land.until(() => false, 0.5);
   land.game.difficulty = 'merciless';
@@ -281,6 +282,7 @@ test('the shortest stake and harbour warnings allow a half-second reaction', { t
   const { tender } = sea.game;
   expect(sea.until(() => tender.plug.phase === 'aim', 120)).toBe(true);
   expect(tender.plug.t).toBeCloseTo(1.71);
+  expect(tender.plug.notice).toBeCloseTo(1.71);
   const boat = tender.boat!.obj;
   sea.until(() => false, 0.5);
   expect(sea.until(() => sea.plug.some(e => e.e === 'miss'), 8, () => sea.towards(boat.x, boat.z, -1))).toBe(true);
