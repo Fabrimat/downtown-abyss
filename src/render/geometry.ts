@@ -21,6 +21,7 @@ import { OFFICES } from './models/offices';
 import { FEAST_THINGS } from './models/feasts';
 import { VISITORS } from './models/visitors';
 import { MESSINA } from './models/messina';
+import { MESSINA_TRANSIT } from './models/messinatransit';
 import { ODDITIES } from './models/oddities';
 import { BOXED, MOVES } from './models/parts';
 import { PORT } from './models/port';
@@ -365,8 +366,8 @@ export class Geo {
   }
 
   /** Four corners that are seen from one side, for hulls. Whoever uses it has to close the shape. */
-  quad(a: readonly number[], b: readonly number[], c: readonly number[], d: readonly number[], hex: number, tint = 0): this {
-    this.face(a, b, c, d, hex, tint, 0);
+  quad(a: readonly number[], b: readonly number[], c: readonly number[], d: readonly number[], hex: number, tint = 0, glow = 0): this {
+    this.face(a, b, c, d, hex, tint, glow);
     return this;
   }
 
@@ -526,6 +527,7 @@ function parapet(g: Geo, y: number, w: number, d: number, hex: number, tint: num
 
 const MODELS: Record<ArchKey, (g: Geo) => void> = {
   ...MESSINA,
+  ...MESSINA_TRANSIT,
   ...GENT,
   ...PORT,
   ...SHORE,
