@@ -269,6 +269,7 @@ export class View {
     this.scene.fog = this.fog;
     this.scene.background = this.fog.color;
     this.scene.add(this.hemi, this.fill, this.sun, this.sun.target, this.stage.group);
+    this.stage.breaking.crack = (x, y, z, size) => this.crack(x, y, z, size);
 
     // The shaft: an open cylinder closed at the bottom, seen from the inside. Its lip lies
     // outside the widest wobble of the opening (1.048), so the edge never shows a gap.
@@ -756,6 +757,17 @@ export class View {
     }
   }
 
+  /** A joint gives way: a little cloud, and splinters. */
+  private crack(x: number, y: number, z: number, size: number): void {
+    const n = Math.round(4 * this.quality.effects);
+    for (let k = 0; k < n; k++) {
+      const a = Math.random() * TAU;
+      const v = 1 + Math.random() * (1 + size);
+      const cloud = k % 2 === 0;
+      this.puff(x, y, z, clamp(size * (cloud ? 0.2 : 0.08), 0.08, 0.9), cloud ? 0xe6e0d3 : 0x6f6a72, Math.cos(a) * v, 1.5 + Math.random() * 2, Math.sin(a) * v, cloud ? 0.45 : 0.6, cloud ? 0 : 14, cloud ? 2.2 : 1);
+    }
+  }
+
   pour(x0: number, z0: number, x1: number, z1: number, time: number, r: number): void {
     const b = this.blobs.find((k) => !k.mesh.visible) ?? this.blobs[0]!;
     b.x0 = x0;
@@ -1038,11 +1050,14 @@ export class View {
     this.abyss(game, dt, hx, hz);
     this.animate(game, dt);
     this.effects(game, dt);
-    this.stage.flush(h.r, this.renderer.shadowMap.enabled, game.lens.climb);
-    this.stage.folk.calm = this.reducedMotion;
-    // They live in the time of the city, which stands still while cards are on the table.
+    // People and parts live in the time of the city, which stands still while cards are on the table.
     const lived = Math.max(0, game.time - this.lived);
     this.lived = game.time;
+    const { breaking } = this.stage;
+    [breaking.most, breaking.each] = this.quality.parts;
+    breaking.calm = this.stage.folk.calm = this.reducedMotion;
+    breaking.update(lived, game.bodies.list, h);
+    this.stage.flush(h.r, this.renderer.shadowMap.enabled, game.lens.climb);
     this.moment.seed = game.seed;
     this.moment.time = game.time;
     this.moment.phase = game.dayPhase;
