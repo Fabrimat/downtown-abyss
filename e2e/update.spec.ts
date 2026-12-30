@@ -444,7 +444,7 @@ test('an update that was cut off leaves the old version to play offline', async 
 });
 
 /** The map of a real city. That of a large one comes in several files. */
-const MAP = /assets\/(messina|gent)(_\d+)?-[^/]*\.json$/;
+const MAP = /assets\/(messina|gent)(_\d+|_around)?-[^/]*\.json$/;
 const FILES = 7;
 
 /** Writes the name of a city into the form of the title. */
