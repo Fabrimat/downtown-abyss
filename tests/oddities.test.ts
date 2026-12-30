@@ -210,6 +210,19 @@ class Visit {
     return this.said.filter((s) => s.e === e).length;
   }
 
+  /** Goes so far away that this part of the city is forgotten, and comes back. */
+  away(): void {
+    const { a, b } = this;
+    this.game.range = 40;
+    this.b = -225;
+    this.wait(12);
+    expect(this.game.world.chunkAt(this.q.x, this.q.z), 'its part of the city is gone').toBeFalsy();
+    this.game.range = 150;
+    this.b = b;
+    this.a = a;
+    this.wait(6);
+  }
+
   find(key: ArchKey, a: number, b: number): Obj | undefined {
     const [x, z] = siteOf(this.q, a, b);
     return this.game.world.chunkAt(x, z)?.objs.find((o) => o?.arch.key === key && Math.hypot(o.x - x, o.z - z) < 0.1) ?? undefined;
@@ -620,6 +633,19 @@ describe.each(some('pan'))('the %s', { timeout: 240_000 }, (_name, f) => {
     expect(w.said.filter((s) => s.e !== boast(f.q))).toEqual([]);
     expect(w.find('frypan', ...PAN)?.top).toBeNull();
   });
+
+  test('does not leave it in the air when the hole goes away', () => {
+    const v = new Visit(f, 2, ...beside);
+    expect(v.until('flip', 3)).toBe(true);
+    v.wait(AIR / 2);
+    expect(v.game.oddities.pan.phase).toBe('air');
+    v.away();
+    expect(v.game.oddities.pan.phase).not.toBe('air');
+    expect(v.strays('pancake').filter((o) => o.y > 0)).toEqual([]);
+    const pan = v.find('frypan', ...PAN)!;
+    expect([pan.y, upOf(pan), pan.top]).toEqual([0, 1, null]);
+    expect(v.count('flip')).toBe(1);
+  });
 });
 
 describe.each(some('gnome'))('the %s', { timeout: 240_000 }, (_name, f) => {
@@ -656,6 +682,18 @@ describe.each(some('gnome'))('the %s', { timeout: 240_000 }, (_name, f) => {
     const n = v.count('hop');
     v.wait(4);
     expect(v.count('hop'), 'they are quiet once they have turned').toBe(n);
+  });
+
+  test('and all the others are on the ground again when the hole left in the middle of a hop', () => {
+    const v = new Visit(f, 0.4, -12, 3);
+    const up = (): Obj[] => [v.find('tallgnome', ...GNOME)!, ...band(v)].filter((o) => o.y > 0.1);
+    for (let t = 0; t < 6 && up().length === 0; t += DT) v.step();
+    expect(up().length).toBeGreaterThan(0);
+    v.away();
+    v.wait(6);
+    expect(up()).toEqual([]);
+    expect(band(v).length).toBe(GNOMES.length);
+    for (const o of band(v)) expect(past(v, o)).toBeLessThan(0.5);
   });
 
   test('is missed when he is gone', () => {
@@ -802,6 +840,17 @@ describe.each(some('tiny'))('the %s', { timeout: 240_000 }, (_name, f) => {
     const w = v.again();
     w.wait(5);
     expect(w.said.filter((s) => s.e !== boast(f.q))).toEqual([]);
+  });
+
+  test('stays quiet when the hole left while they came out', () => {
+    const v = new Visit(f, 0.6, TINY[0] + 5, TINY[1] + 3);
+    expect(v.until('guest', 5)).toBe(true);
+    v.away();
+    expect(v.count('alarm')).toBe(1);
+    expect(v.game.oddities.museum.phase).toBe('done');
+    const n = v.count('guest');
+    v.wait(4);
+    expect(v.count('guest')).toBe(n);
   });
 
   test('says nothing more once it is gone', () => {
