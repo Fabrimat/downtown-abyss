@@ -394,7 +394,7 @@ test('the last stop of a tram has a platform on the shortest streets as well', {
   // Between the junctions these four have hardly more room than a tram, its switch and a platform need.
   for (const [x, z] of [[4387, -2440], [6928, 5280], [-1021, -3829], [-1310, 791]] as const) {
     const ends = [...linesAround({ cutter }, x, z, 1)].filter((l) => cutter.tramStops(l).some((h) => h.last));
-    expect(ends.length, `near ${x},${z}`).toBeGreaterThan(0);
+    expect(ends.some((l) => l.length < 80), `a short one near ${x},${z}`).toBe(true);
     for (const l of ends) expect(cutter.bays(l).map((b) => b.deck), `${l.length.toFixed(1)} m near ${x},${z}`).toEqual([true]);
   }
 });
