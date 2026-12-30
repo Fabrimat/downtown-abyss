@@ -284,6 +284,32 @@ test('the road goes from the dam onto a bridge without a step, over its whole wi
   expect(n).toBeGreaterThan(2);
 });
 
+test.each(SEEDS)('behind every bridge of world %i the road is as level as the slab that lies on it', (seed) => {
+  const plan = new Plan(seed);
+  const land = plan.land();
+  const bad: string[] = [];
+  let n = 0;
+  for (let j = -4; j < 4; j++) {
+    for (let i = -4; i < 4; i++) {
+      if (plan.macro.highways.passes(i, j).length === 0) continue;
+      for (const l of plan.face(i, j).net.lines) {
+        for (const start of l.kind === 'fast' && !l.tunnel ? [true, false] : []) {
+          const h = half(l, start);
+          if (!h || h.end === h.deck) continue;
+          n++;
+          for (const o of [-12, 0, 12]) {
+            const [x, z, dx, dz] = along(l.pts, start ? h.end : l.length - h.end);
+            const step = land.surface(x - dz * o, z + dx * o) - HIGH;
+            if (Math.abs(step) > 0.3) bad.push(`${l.fast} ${x.toFixed(0)},${z.toFixed(0)}, ${o} m aside: ${step.toFixed(2)}`);
+          }
+        }
+      }
+    }
+  }
+  expect(n).toBeGreaterThan(8);
+  expect(bad).toEqual([]);
+});
+
 test('what lies on the end of a dam stays there, and those who drive there see it', () => {
   const g = around(closest(4, (q) => valley(q) > 0), 30);
   const [l, at] = ending(g)[0]!;

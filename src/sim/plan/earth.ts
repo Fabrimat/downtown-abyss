@@ -36,8 +36,10 @@ const CLIMB = 0.05;
 const STREET = 6;
 /** Around whatever a motorway crosses the land is level, so far, and below a viaduct. */
 export const LEVEL = 40;
-/** Nothing further away than this matters to a place. */
-export const NEAR = TOP + FALL;
+/** A slab goes on from the end of a bridge as flat as the deck, and the road comes down behind it: over so many metres at least. */
+export const SLAB = 11;
+const AFTER = SLAB + 5;
+const GENTLE = 76;
 /** Along the dam from where it has its full height to level ground. Decks reach a little further. */
 export const FOOT = HIGH / FACE + 1;
 /** Length of a bridge from one pier to the next, and the most of them on either side of what a viaduct crosses. */
@@ -55,7 +57,7 @@ export interface Earth {
   fast: number[];
   /** ax, az, bx, bz, and where it leaves the road: pieces of ramps. */
   ramps: number[];
-  /** x, z, 1 where an expressway goes through below, metres from there to the ends of a viaduct or 0: places where something crosses. */
+  /** x, z, 1 where an expressway goes through below, metres from there to the ends of a viaduct or 0, and to where the road has to be level at least: places where something crosses. */
   over: number[];
   /** ax, az, bx, bz, half of the width: what crosses there. */
   below: number[];
@@ -134,6 +136,18 @@ export function valley(n: Node): number {
   return n1 > 0 ? first + n1 * SPAN : 0;
 }
 
+/**
+ * Metres along a line from what crosses it to the end of an ordinary bridge. Whatever crosses at an angle takes more of
+ * the way, and most of it at one of the edges.
+ */
+export function clears(l: Line, start: boolean, c: Line): readonly [end: number, sin: number] {
+  const n = start ? l.a : l.b;
+  const [, , ux, uz] = along(l.pts, start ? 0 : l.length);
+  const [, , vx, vz] = along(c.pts, c.a === n ? 0 : c.length);
+  const sin = Math.max(0.5, Math.abs(ux * vz - uz * vx));
+  return [(gapOf(c) + FOOT + PLATFORM * Math.abs(ux * vx + uz * vz)) / sin, sin];
+}
+
 /** Adds what a line does to the ground around it. */
 export function collect(l: Line, to: Earth, seen: Set<Node>): void {
   const p = l.pts;
@@ -167,7 +181,9 @@ export function collect(l: Line, to: Earth, seen: Set<Node>): void {
         to.flat.push(ax, az, bx, bz, LEVEL);
       }
     }
-    to.over.push(n.x, n.z, c.kind === 'fast' ? 1 : 0, far);
+    let end = far;
+    for (const q of n.lines) if (q.kind === 'fast' && !q.tunnel && (!motorway || q.fast === 'motorway')) end = Math.max(end, clears(q, q.a === n, c)[0]);
+    to.over.push(n.x, n.z, c.kind === 'fast' ? 1 : 0, far, Math.max(TOP, end + AFTER));
     for (const q of n.lines) {
       if (q.kind !== c.kind) continue;
       // Not all of it, only as far as the dam reaches.
@@ -211,12 +227,12 @@ export function lift(e: Earth, x: number, z: number): number {
     let high = 0;
     let under = UNDER + BACK;
     let open = Infinity;
-    for (let k = 0; k < e.over.length; k += 4) {
+    for (let k = 0; k < e.over.length; k += 5) {
       const d = off(e.over[k]!, e.over[k + 1]!, e.over[k]!, e.over[k + 1]!, x, z);
       const far = e.over[k + 3]!;
-      // Behind a viaduct it comes down in what is left of the way.
-      const from = Math.max(TOP, far + 4);
-      high = Math.max(high, Math.min(1, 1 - (d - from) / (NEAR - from)));
+      // As level as the slab that lies there, and then down in what is left of the way.
+      const from = e.over[k + 4]!;
+      high = Math.max(high, Math.min(1, 1 - (d - from) / Math.max(TOP + FALL - from, GENTLE)));
       if (far > 0) open = Math.min(open, Math.max(0, d - far + FOOT) * FACE);
       if (e.over[k + 2]) under = Math.min(under, d);
     }

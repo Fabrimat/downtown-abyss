@@ -5,7 +5,7 @@
  * so it comes down when the pier goes, and the next one stays. Hills keep away from crossings (see land.ts), so every
  * deck lies `HIGH` metres above level ground.
  */
-import { FOOT, HIGH, PLATFORM, SPAN, crosser, gapOf, opens, valley } from './earth';
+import { HIGH, PLATFORM, SLAB, SPAN, clears, crosser, opens, valley } from './earth';
 import type { Line, Node } from './net';
 import { along, type Pts } from './shape';
 import { WALK } from './streets';
@@ -44,8 +44,7 @@ export interface Half {
  * The dam ends in an abutment. The land is only measured every few metres, so it has its full height a little further
  * back than the dam, and a slab carries the road as far as that. The dam cannot be eaten, and neither can its end.
  */
-const SLAB = 11;
-/** The same in the model. */
+/** Length of the slab in the model. */
 const BUILT = 9;
 /** Not worth it where two bridges almost touch. */
 const LEAST = 4;
@@ -63,12 +62,8 @@ export function half(l: Line, start: boolean): Half | null {
   if (motorway && l.fast === 'expressway') return null;
   const c = crosser(n, motorway ? 'motorway' : 'expressway');
   if (!c) return null;
-  const [, , ux, uz] = along(l.pts, start ? 0 : l.length);
-  const [, , vx, vz] = along(c.pts, c.a === n ? 0 : c.length);
-  // Whatever crosses at an angle takes more of the way, and most of it at one of the edges.
-  const sin = Math.max(0.5, Math.abs(ux * vz - uz * vx));
   const most = l.length / 2;
-  const end = (gapOf(c) + FOOT + PLATFORM * Math.abs(ux * vx + uz * vz)) / sin;
+  const [end, sin] = clears(l, start, c);
   const pier = Math.max((c.half + (c.kind === 'link' || c.kind === 'street' ? WALK : 0.6) + 0.9) / sin, end / 2);
   const first = Math.min(Math.max(end, pier * 2), most);
   const parts: Part[] = [{ pier: Math.min(pier, most), from: 0, to: first }];
