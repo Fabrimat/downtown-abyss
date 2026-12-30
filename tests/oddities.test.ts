@@ -627,9 +627,14 @@ describe.each(some('gnome'))('the %s', { timeout: 240_000 }, (_name, f) => {
 
   test('does not move as long as nobody is near', () => {
     const v = new Visit(f, 0.5, 0, -45);
-    v.wait(6);
+    const pose = (): number[][] => [v.find('tallgnome', ...GNOME)!, ...band(v)].map((o) => [o.x, o.y, o.z, o.qx, o.qy, o.qz, o.qw]);
+    const before = pose();
+    expect(before.length).toBe(GNOMES.length + 1);
+    for (let k = 0; k < 24; k++) {
+      v.wait(0.25);
+      expect(pose()).toEqual(before);
+    }
     expect(v.said).toEqual([]);
-    expect(band(v).length).toBe(GNOMES.length);
   });
 
   test('and all the others look at the hole wherever it goes', () => {
@@ -718,16 +723,53 @@ describe.each(some('topsy'))('the %s', { timeout: 240_000 }, (_name, f) => {
     expect(v.count('tilt')).toBe(1);
   });
 
-  test('can be eaten on its head and on its feet', () => {
-    const v = new Visit(f, 8, HOUSE[0], HOUSE[1]);
-    v.wait(8);
+  test('pays for the push once, also when the run was put away while it turned', () => {
+    const v = new Visit(f, 0.8, ...close);
+    expect(v.until('tilt', 3)).toBe(true);
+    v.wait(ROLL / 2);
+    expect(v.heard('upright')).toBe(false);
+    const w = v.again();
+    w.wait(5);
+    expect(w.said.filter((s) => s.e !== boast(f.q))).toEqual([]);
+    expect(upright(w)).toBeDefined();
+  });
+
+  test('stands on its feet when the hole left while it turned', () => {
+    const v = new Visit(f, 0.8, ...close);
+    expect(v.until('tilt', 3)).toBe(true);
+    v.wait(ROLL / 2);
+    v.game.range = 40;
+    v.b = -225;
+    v.wait(20);
+    v.game.range = 150;
+    [v.a, v.b] = close;
+    v.wait(6);
+    expect(upright(v)).toBeDefined();
     expect(v.find('topsyhouse', ...HOUSE)).toBeUndefined();
-    expect(upright(v)).toBeUndefined();
-    const w = new Visit(f, 0.8, ...close);
-    expect(w.until('upright', 6)).toBe(true);
-    const u = new Visit(f, 8, HOUSE[0], HOUSE[1], false, JSON.parse(JSON.stringify(w.game.freeze(WORLD))) as Frozen);
-    u.wait(8);
-    expect(upright(u)).toBeUndefined();
+    expect(v.count('tilt')).toBe(1);
+  });
+
+  test('can be eaten on its head, on its feet and in between', () => {
+    const gone = (v: Visit): void => {
+      const { buildings } = v.game.counts;
+      Object.assign(v, { r: 8, a: HOUSE[0], b: HOUSE[1] });
+      v.wait(8);
+      expect(v.find('topsyhouse', ...HOUSE)).toBeUndefined();
+      expect(upright(v)).toBeUndefined();
+      expect(v.game.counts.buildings).toBeGreaterThan(buildings);
+    };
+    const head = new Visit(f, 0.6, 0, 4);
+    head.wait(1);
+    expect(head.find('topsyhouse', ...HOUSE)).toBeDefined();
+    gone(head);
+    const between = new Visit(f, 0.8, ...close);
+    expect(between.until('tilt', 3)).toBe(true);
+    between.wait(ROLL / 2);
+    gone(between);
+    const feet = new Visit(f, 0.8, ...close);
+    expect(feet.until('upright', 6)).toBe(true);
+    expect(upright(feet)).toBeDefined();
+    gone(feet);
   });
 });
 

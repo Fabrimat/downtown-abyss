@@ -45,8 +45,6 @@ export class Pan extends Place {
   }
 
   protected reset(): void {
-    // One that is still in the air comes down at once.
-    if (this.phase === 'air') this.land();
     this.phase = 'ready';
     this.pan = this.cake = null;
   }
@@ -342,6 +340,12 @@ export class Gnomes extends Place {
       const o = this.there(k);
       if (!o) continue;
       const d = Math.hypot(o.x - tall.x, o.z - tall.z) || 1;
+      // There may be no room for all of them among what falls, and nobody stays in the air.
+      if (this.hops[k]!.t >= 0) {
+        o.y = 0;
+        this.world.solids.add(o);
+        this.world.stage.moved(o);
+      }
       this.hooks.thrown(o, ((o.x - tall.x) / d) * 1.6, ((o.z - tall.z) / d) * 1.6, 4 + (k % 3) * 0.7);
       n++;
     }
@@ -367,7 +371,7 @@ export class Topsy extends Place {
     world: World,
     people: People,
     hooks: OddHooks,
-    /** Those that stand the right way up. */
+    /** Those that stand the right way up, or are about to. */
     private readonly ledger: Ledger,
   ) {
     super('topsy', world, people, hooks);
@@ -410,6 +414,8 @@ export class Topsy extends Place {
     const o = this.house!;
     this.phase = 'turn';
     this.t = 0;
+    // From now on, or a run that is put away while it turns would pay for it again.
+    this.ledger.set(spotOf(q), 1);
     // Its roof goes to the side where the hole is not.
     this.side = localOf(q, h.x, h.z)[0] > HOUSE[0] ? -1 : 1;
     for (const w of this.around(o.x, o.z, 8)) if (w.arch.cat === 'people') this.people.startle(w);
@@ -419,8 +425,8 @@ export class Topsy extends Place {
   private turning(q: Odd, dt: number): void {
     const o = this.house;
     if (!o || !this.stands(o, 'topsyhouse')) {
-      // Its part of the city has gone, or the hole was faster.
-      this.phase = this.sight() === null ? 'done' : 'ready';
+      // Its part of the city has gone, or the hole was faster. If it comes back it stands on its feet.
+      this.phase = 'done';
       this.house = null;
       return;
     }
@@ -429,7 +435,6 @@ export class Topsy extends Place {
     const { w, h } = HOUSE_SIZE;
     const [x, z] = siteOf(q, ...HOUSE);
     if (s >= 1) {
-      this.ledger.set(spotOf(q), 1);
       this.phase = 'done';
       this.house = this.right(o);
       const { house } = this;

@@ -29,7 +29,7 @@ The city is only its seed. Kept is what is different:
 - `trail`: the chunks the hole has been in
 - `ferries`: the numbers of the ferry berths and of the ferries that are gone, and how many seconds others are late; a run without it has lost none
 - `matches`: the chunks of the stadiums in which the match is over; runs from before there were stadiums do not have it
-- `stones`: for each row of dominoes that has begun to fall where it is, and one bit for every stone that did; also where a house on its roof has turned over, and where the smallest museum is empty; a run without it has none
+- `stones`: for each row of dominoes that has begun to fall where it is, and one bit for every stone that did; also where a house on its roof has begun to turn over, and where the smallest museum is empty; a run without it has none
 - the hole itself: place, mass, level, hunger, score, mutations, cards on the table, what has been eaten
 - the Department: attention, truce and the number of operations; one that was on begins again, with the hits it had
 - `filled`: how much of the hole is shovelled full in the mode without hunger; runs from before have none, which is 0
