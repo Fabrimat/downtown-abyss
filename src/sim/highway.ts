@@ -40,6 +40,8 @@ const HARD = 11;
 const SIDEWAYS = 1.7;
 const RAMP = 12;
 const WALKING = 5;
+/** Metres inside a tunnel from where on nobody sees anything. */
+const DARK = 30;
 /** Metres along a ramp to where those who come from the road have turned into it. */
 const FOOT = 12;
 /** Metres from the end of a ramp to where its drivers are on the hard shoulder. */
@@ -108,6 +110,12 @@ interface Crossing {
   to: number;
 }
 
+/** Where a tunnel opens, and its last piece there. */
+interface Mouth {
+  line: Line;
+  n: Node;
+}
+
 const meets = (n: Node, kind: Line['kind']): boolean => n.lines.some((q) => q.kind === kind);
 /** The other road that goes on at a node. */
 const onward = (n: Node, l: Line): Line | null => n.lines.find((q) => q !== l && q.kind === 'fast' && q.fast === l.fast) ?? null;
@@ -128,6 +136,7 @@ export class Highway {
   /** The parts of bridges for those who drive along a line, and for those who come the other way. In the order in which they come. */
   private readonly bridges = new WeakMap<Line, readonly [Crossing[], Crossing[]]>();
   private readonly mouths = new WeakMap<Line, number>();
+  private readonly tubes = new WeakMap<Line, readonly [Mouth, Mouth]>();
   /** What lies on the motorways and their ramps. */
   private readonly litter: Box[] = [];
   private littered = 0;
@@ -278,9 +287,11 @@ export class Highway {
   /** Metres along a line to where the first bridge that is gone begins, or Infinity if all of them stand. */
   private broken(line: Line, dir: number, s: number): number {
     if (line.tunnel) {
-      const [first, last] = dir > 0 ? [line.a, line.b] : [line.b, line.a];
-      if (s <= 0 && this.shut(line, first)) return 0;
-      return this.shut(line, last) ? line.length - s : Infinity;
+      // Nobody drives in if it is closed at either end. Whoever is inside already waits where it is dark.
+      const [near, far] = this.ways(line, dir);
+      const shut = this.shut(far.line, far.n);
+      if (s <= 0) return shut || (near.line === line && this.shut(line, near.n)) ? 0 : Infinity;
+      return shut ? Math.max(0, line.length - s - (far.line === line ? DARK + 6 : 0)) : Infinity;
     }
     for (const c of this.crossings(line, dir)) if (c.to > s && !this.stands(c)) return Math.max(0, c.from - s);
     return Infinity;
@@ -295,6 +306,24 @@ export class Highway {
   /** Not on the ground that everybody else sees: on a bridge or in a tunnel. */
   private high(line: Line, s: number, dir: number): boolean {
     return line.tunnel === true || this.crossing(line, s, dir) !== null;
+  }
+
+  /** Both ends of the tunnel that a line is part of: the one that lies behind a driver, and the one ahead. */
+  private ways(line: Line, dir: number): readonly [Mouth, Mouth] {
+    let both = this.tubes.get(line);
+    if (!both) {
+      const walk = (n: Node, l: Line): Mouth => {
+        while (!opens(n)) {
+          const on = onward(n, l);
+          if (!on?.tunnel) break;
+          l = on;
+          n = on.a === n ? on.b : on.a;
+        }
+        return { line: l, n };
+      };
+      this.tubes.set(line, (both = [walk(line.a, line), walk(line.b, line)]));
+    }
+    return dir > 0 ? both : [both[1], both[0]];
   }
 
   /** Is there a tunnel behind this end of a line, and has the hole taken one of its galleries? */
@@ -316,7 +345,7 @@ export class Highway {
     const d = dir > 0 ? s : line.length - s;
     const n = d < line.length / 2 ? line.a : line.b;
     const { land } = this.world;
-    const near = Math.min(d, line.length - d) < 30 && opens(n);
+    const near = Math.min(d, line.length - d) < DARK && opens(n);
     return near ? Math.min(0, land.ground(n.x, n.z) - land.surface(x, z)) : -14;
   }
 
@@ -336,6 +365,11 @@ export class Highway {
       if (it.arch === ARCH.roadspan && Math.abs(it.x - c.x) < 2 && Math.abs(it.z - c.z) < 2) return chunk.objs[k] !== null;
     }
     return true;
+  }
+
+  /** Does a tunnel begin at the end of this piece? */
+  private dives(c: Driver): boolean {
+    return opens(c.dir > 0 ? c.line.b : c.line.a);
   }
 
   private see(d: number, pace: number): void {
@@ -365,7 +399,7 @@ export class Highway {
     const hz = env.z - box.z;
     const f = hx * box.fx + hz * box.fz;
     const side = Math.abs(hx * -box.fz + hz * box.fx - (off - c.off));
-    if (!c.high && f > 0 && f < 110 && side < env.r + box.hw + 0.4 && !this.high(c.line, Math.max(0, Math.min(c.line.length, c.s + f)), c.dir)) this.see(f - env.r - c.len / 2 - 1.5, 0);
+    if (!c.high && f > 0 && f < 110 && side < env.r + box.hw + 0.4 && !(c.s + f > c.line.length && this.dives(c)) && !this.high(c.line, Math.max(0, Math.min(c.line.length, c.s + f)), c.dir)) this.see(f - env.r - c.len / 2 - 1.5, 0);
     // Whatever has come to lie on the road.
     for (let k = 0; k < this.littered; k++) {
       const b = this.litter[k]!;
@@ -432,7 +466,7 @@ export class Highway {
     c.v = goal > c.v ? Math.min(goal, c.v + PULL * dt) : Math.max(goal, c.v - (far < 14 ? HARD : EASY * 1.4) * dt);
     if (c.v < 0.05) c.v = 0;
     c.waits = c.v < 0.4 ? c.waits + dt : 0;
-    if (c.waits > GIVEN_UP && (c.line.tunnel ? c.s > 15 : c.line.kind === 'ramp' && world.hidden(o.x, o.z, o.reach, o.arch.h))) {
+    if (c.waits > GIVEN_UP && (c.line.tunnel ? Math.min(c.s, c.line.length - c.s) > DARK : c.line.kind === 'ramp' && world.hidden(o.x, o.z, o.reach, o.arch.h))) {
       world.destroy(o);
       return this.release(c);
     }

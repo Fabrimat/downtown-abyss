@@ -249,6 +249,10 @@ describe('a bridge of a motorway', () => {
   });
 });
 
+test('the land around a crossing, a viaduct and a tunnel has no step where two chunks meet', () => {
+  for (const n of [overpass(4), closest(4, (k) => valley(k) > 0), closest(4, opens)]) expect(steps(n)).toBeLessThan(0.05);
+});
+
 describe('a viaduct', () => {
   test('stands on a row of piers, and the ground stays low all the way below it', () => {
     const n = closest(4, (k) => valley(k) > 0);

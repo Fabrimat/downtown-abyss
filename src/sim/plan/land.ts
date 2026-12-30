@@ -7,7 +7,7 @@ import { clamp, smoothstep } from '../../core/math';
 import { hash } from '../../core/rng';
 import { CH, STEEPEST, Terrain, WATER } from '../terrain';
 import { BASIN, REALM, beyond, frameOf, gorge, owner, type Dam } from './dam';
-import { bare, collect, hood, lift, type Earth } from './earth';
+import { LEVEL, bare, collect, hood, lift, type Earth } from './earth';
 import { DEEP as PARK_DEEP, HALF as PARK_HALF } from './funfair';
 import { DEEP as PAD_DEEP, HALF as PAD_HALF } from './launch';
 import { DEEP as ARENA_DEEP, HALF as ARENA_HALF } from './stadium';
@@ -36,8 +36,6 @@ const DEEPEST = -9;
 /** The city around the birthplace is level up to here, and hilly from there. */
 const CALM = 900;
 const ROLLING = 1700;
-/** So far around a crossing of a motorway the land is level. */
-const LEVEL = 40;
 /** Metres from one terrace of a mountain to the next. */
 const TERRACE = 15;
 /** Chunks to remember. */
@@ -390,7 +388,9 @@ export class Land extends Terrain {
     for (const q of a.arenas) level = Math.min(level, outside(q, ARENA_HALF, ARENA_DEEP, x, z));
     // Where a motorway passes over something the land is level, and all its bridges lie equally high.
     const { over } = a.earth;
-    for (let k = 0; k < over.length; k += 4) level = Math.min(level, Math.max(0, gap(over[k]!, over[k + 1]!, over[k]!, over[k + 1]!, x, z) - Math.max(LEVEL, over[k + 3]! + 10)));
+    for (let k = 0; k < over.length; k += 4) level = Math.min(level, beside(gap(over[k]!, over[k + 1]!, over[k]!, over[k + 1]!, x, z), LEVEL));
+    const { flat } = a.earth;
+    for (let k = 0; k < flat.length; k += 5) level = Math.min(level, beside(gap(flat[k]!, flat[k + 1]!, flat[k + 2]!, flat[k + 3]!, x, z), flat[k + 4]!));
     const off = Math.min(d, level + BANK);
     let y = 0;
     if (off > BANK) {

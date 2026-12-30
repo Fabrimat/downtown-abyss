@@ -242,6 +242,6 @@ export class Highways {
     const m = rank === 'expressway' ? this.pass('motorway', i, j) : null;
     if (m && (m[0] !== 3 || m[1] !== 1)) return Infinity;
     const town = rank === 'motorway' ? d * d * 9 : (d < 0.35 ? 0.35 - d : d - 0.35) * 3;
-    return 1 + town + (land.lofty(i, j) ? 5 : 0) + FAR * Math.min(Math.abs(rank === 'motorway' ? j : i), ROWS) + 0.4 * hash01(land.seed, i, j, rank === 'motorway' ? 850 : 851);
+    return 1 + town + (land.lofty(i, j) ? (m ? 40 : 5) : 0) + FAR * Math.min(Math.abs(rank === 'motorway' ? j : i), ROWS) + 0.4 * hash01(land.seed, i, j, rank === 'motorway' ? 850 : 851);
   }
 }
