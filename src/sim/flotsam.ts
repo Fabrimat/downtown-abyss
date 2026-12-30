@@ -81,7 +81,7 @@ export class Flotsam {
         continue;
       }
       // Left on the water by somebody. It takes its turn when the solver has room.
-      if (o === held || o.state !== State.Still || o.arch.cat === 'people' || this.bodies.count >= SPARE) continue;
+      if (o.stands || o === held || o.state !== State.Still || o.arch.cat === 'people' || this.bodies.count >= SPARE) continue;
       if (world.land.ground(o.x, o.z) < world.land.tide(o.x, o.z) && world.open(o.x, o.z)) this.bodies.add(o);
     }
     // Eaten, or out of sight and gone. The object may be something else by now.

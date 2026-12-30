@@ -305,12 +305,32 @@ button {
   background: var(--ink);
 }
 
+/* It stays for some seconds, so with large text it takes the whole width, and the letters of the slips. Or it would cover the hole and end behind the buttons. */
+:root.huge-text .banner {
+  width: min(100vw - 1rem, 34rem);
+}
+
+:root.huge-text .banner svg {
+  width: min(62vw, 12rem);
+}
+
+:root.huge-text .banner span {
+  padding-inline: 0.3rem;
+  font-size: var(--text-s);
+  line-height: 1.15;
+}
+
 .banner span:empty {
   display: none;
 }
 
 .banner.go {
-  animation: shout 1.7s both;
+  animation: shout 0.34s both;
+}
+
+/* As long as LEAVE in reading.ts. */
+.banner.going {
+  animation: shouted 0.37s both;
 }
 
 .pop {
@@ -1043,12 +1063,18 @@ textarea::placeholder {
     opacity: 0;
     transform: translateX(-50%) scale(1.5);
   }
-  12% {
+  60% {
     opacity: 1;
     transform: translateX(-50%) scale(0.96);
   }
-  20%,
-  78% {
+  100% {
+    opacity: 1;
+    transform: translateX(-50%);
+  }
+}
+
+@keyframes shouted {
+  0% {
     opacity: 1;
     transform: translateX(-50%);
   }

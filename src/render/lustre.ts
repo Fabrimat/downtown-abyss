@@ -38,7 +38,6 @@ import {
   type WebGLRenderer,
 } from 'three';
 import { clamp, lerp } from '../core/math';
-import { ARCHETYPES } from '../sim/archetypes';
 import { Budget } from './budget';
 import { SPLENDOUR, type Extras } from './extras';
 import { golden } from './hours';
@@ -480,7 +479,7 @@ export class Lustre {
       this.failed = true;
       return;
     }
-    this.s.stage.pools.forEach((p, i) => furnish(p.mesh.geometry, ARCHETYPES[i]!.cat));
+    for (const p of this.s.stage.pools) furnish(p.mesh.geometry, p.arch.cat);
     this.s.scene.traverse((o) => {
       if (o instanceof Mesh && (o.geometry as BufferGeometry).getAttribute('aFx')) furnish(o.geometry as BufferGeometry, 'civic');
     });

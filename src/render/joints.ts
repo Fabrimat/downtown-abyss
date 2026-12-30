@@ -42,8 +42,8 @@ export const JOINTS: Readonly<Partial<Record<ArchKey, readonly Joint[]>>> = {
   sign: [over(1.65)],
   stopsign: [over(2.1), over(1, CUT)],
   busstop: [over(2.35), { x: [-1.84, 1.84], y: [0.25, 2.2], z: [-MAX, -0.45] }, { x: [-1.4, 1.4], y: [0.3, 0.6] }, { x: [1.6, 1.8] }, right(0)],
-  // The wire of lights tears in the middle.
-  garland: [{ x: [-0.2, 3.8] }, { x: [-3.8, 3.8] }, right(0)],
+  // Both posts, and the wire of lights between them tears beside the bulb in the middle.
+  garland: [right(3.8), { x: [-MAX, -3.8] }, right(-0.2)],
   // Along the rails. The tram mast loses its arms one by one.
   trammast: [{ x: [0, MAX], y: [4.8, 6] }, { x: [-MAX, 0], y: [4.8, 6] }, over(3.2, CUT)],
   tramsign: [over(2.25), over(1.1, CUT)],
@@ -56,25 +56,26 @@ export const JOINTS: Readonly<Partial<Record<ArchKey, readonly Joint[]>>> = {
   priceboard: board(1.99),
   scoreboard: board(2.45),
   launchboard: board(1.95),
-  pylon: [over(3.5, CUT), right(0, CUT)],
+  pylon: wide(3.5, right(0, CUT)),
   // Masts and towers. Not the maypole: its wreaths are wider than the hole that it fits into, and would show beside it.
   floodlight: [over(11.2, CUT), over(5.6, CUT)],
-  powerpylon: [over(9.4, CUT), over(4.7, CUT)],
+  powerpylon: wide(9.4, over(4.7, CUT)),
   sirenmast: [over(5.25, CUT), over(2.6, CUT)],
   windsock: [{ x: [0.03, MAX], y: [4, MAX] }, over(2.4, CUT)],
   beacon: [over(3.8, CUT), over(1.95, CUT)],
   coasterpost: [over(3.2, CUT), over(1.4, CUT)],
   glasspost: [over(5.9, CUT), over(2.9, CUT)],
   chimney: [over(15), over(7.5, CUT)],
-  // Cranes that work stay whole, those of the port and the one that turns. This one stands still.
-  towercrane: [{ y: [12, MAX], z: [1.3, MAX], cut: true }, over(17.1, CUT), over(9, CUT)],
+  // Cranes that work stay whole, those of the port and the one that turns. This one stands still. The end of its arm comes off with the load, then the rest of the top.
+  towercrane: [{ y: [12, MAX], z: [4.9, MAX], cut: true }, over(17.1, CUT), over(9, CUT)],
   // Fences, roofs on posts and other frames
   fence: [right(0, CUT)],
   railing: [right(0, CUT)],
-  scaffold: wide(3.77, right(0, CUT)),
+  // One field after the other
+  scaffold: [right(1.7, CUT), { x: [-MAX, -1.7], cut: true }, over(3.77, CUT)],
   fuelroof: wide(4.29, right(0)),
-  // Both halves of the beam, and a tower on each side
-  fairgate: [over(3.95, { x: [0, 3.9], cut: true }), over(3.95, { x: [-3.9, 0], cut: true }), right(0)],
+  // A tower on each side, and the beam. In two parts the other tower keeps the beam, so nothing hangs in the air.
+  fairgate: [right(3.9, CUT), { x: [-MAX, -3.9], cut: true }],
   // Trees that are tall and thin
   poplar: [over(1.35, CUT)],
   pine: [over(4.65, FLOOR), over(3.2, FLOOR)],

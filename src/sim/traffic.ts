@@ -478,7 +478,7 @@ export class Traffic {
     let alive = 0;
     this.filled = 0;
     for (const o of this.world.strays) {
-      if ((o.need < HINDERS && o.arch !== ARCH.trestle && !saddled(o.arch.key)) || o.arch.cat === 'people') continue;
+      if (o.stands || (o.need < HINDERS && o.arch !== ARCH.trestle && !saddled(o.arch.key)) || o.arch.cat === 'people') continue;
       // A fallen lamp has its foot on the pavement and its head on the road.
       const lies = this.world.solids.of(o);
       if (lies ? this.world.cutter.ridden(lies.x, lies.z, Math.max(lies.hw, lies.hd)) : this.world.cutter.ridden(o.x, o.z, o.reach)) this.note(o);

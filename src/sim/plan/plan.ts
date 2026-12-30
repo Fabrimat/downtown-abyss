@@ -2,9 +2,11 @@
 import { faults } from './check';
 import { ATTEMPTS, FaceBuilder, type Area, type Border, type Face } from './face';
 import { sightOf } from './finds';
+import { Land } from './land';
 import { Macro } from './macro';
 import type { Block, Line, LineKind, Node } from './net';
 import { HALF, motorLanes } from './profile';
+import type { Fence } from './real';
 import { inside, lengthOf, slice } from './shape';
 import { forget } from './streets';
 
@@ -17,7 +19,6 @@ function key(i: number, j: number): number {
 }
 
 export class Plan {
-  readonly macro: Macro;
   private readonly faces = new Map<number, Face>();
   private readonly borders = new Map<number, Border>();
   private readonly corners = new Map<number, Node>();
@@ -31,8 +32,22 @@ export class Plan {
     readonly seed: number,
     /** Is it Christmas? Then there are villages that live from it. In the rest of the year they are ordinary ones, and everything around them is the same. */
     readonly christmas = false,
-  ) {
-    this.macro = new Macro(seed);
+    readonly macro = new Macro(seed),
+  ) {}
+
+  /** Where the city ends. Null if it never does. */
+  readonly fence: Fence | null = null;
+  /** Do roads run close to its quays, and over the water between them? */
+  readonly canals: boolean = false;
+
+  /** The ground under it. */
+  land(): Land {
+    return new Land(this);
+  }
+
+  /** The same city once more, for whoever wants to look around in it without disturbing the run. */
+  again(): Plan {
+    return new Plan(this.seed, this.christmas);
   }
 
   private corner(i: number, j: number): Node {

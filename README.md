@@ -102,6 +102,7 @@ The browser tests need a build first, and `npx playwright install chromium` once
 - [docs/tools.md](docs/tools.md): changing them while playing, with `?dev`
 - [docs/accessibility.md](docs/accessibility.md): aids for seeing, hearing and moving, and what does not work yet
 - [docs/languages.md](docs/languages.md): texts, and how to add a language
+- [docs/cities.md](docs/cities.md): real cities, and how a map becomes one
 - [docs/roadmap.md](docs/roadmap.md): what comes next
 - [CONTRIBUTING.md](CONTRIBUTING.md): how to help
 

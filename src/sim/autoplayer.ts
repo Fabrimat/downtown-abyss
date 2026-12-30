@@ -113,6 +113,9 @@ export class Autoplayer {
     this.wander += 0.02;
     this.tx = h.x + Math.cos(this.heading + Math.sin(this.wander)) * 40;
     this.tz = h.z + Math.sin(this.heading + Math.sin(this.wander)) * 40;
+    const { fence } = g.plan;
+    // At the end of a city it turns back.
+    if (fence && !fence.within(this.tx, this.tz, h.r)) [this.tx, this.tz] = fence.middle;
     this.goal = null;
     const { level, gaze, dish } = g.organs;
     const jaw = 1 + level.jaw * 0.1;
@@ -121,7 +124,7 @@ export class Autoplayer {
       if (large && (o === this.spurned || o.need > h.r * (level.rot && o.arch.cat === 'buildings' ? 1.38 : jaw * 0.98))) return;
       const d = Math.hypot(o.x - h.x, o.z - h.z);
       const v = (o.need ** 1.6 / (d + h.r * 1.5 + 2)) * (large ? 0.4 : 1) * (o === gaze ? 4 : 1) * (o.arch.cat === dish ? 2 : 1);
-      if (v > best) {
+      if (v > best && (!fence || fence.within(o.x, o.z, h.r * 0.6))) {
         best = v;
         this.goal = o;
         this.tx = o.x;

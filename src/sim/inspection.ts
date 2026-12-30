@@ -294,7 +294,8 @@ export class Inspection {
     }
     if (!line || best > 8) return false;
     const [x, z, ux, uz] = ride(line, 1, at, 0);
-    // Not on a bridge, not at a stop, not over the rails, and only where it can be seen.
+    // Not on a bridge, not at a stop, not over the rails, only where it can be seen, and not where the city has ended.
+    if (world.plan.fence?.within(x, z, h.r) === false) return false;
     if (world.land.ground(x, z) < WATER + 0.3 || !world.shown(x, z)) return false;
     for (const c of world.chunks.values()) for (const k of c.halts) if (Math.hypot(k.x - x, k.z - z) < STOP + line.half) return false;
     for (const n of [line.a, line.b]) if (world.cutter.junction(n).rail && Math.hypot(n.x - x, n.z - z) < 24) return false;

@@ -607,6 +607,8 @@ export class Ufo {
       const d = h.r * 1.5 + r + NEAR + (n / PLACES) * (h.r * 2 + 27);
       const [x, z] = [h.x + Math.sin(a) * d, h.z + Math.cos(a) * d];
       if (!this.world.chunkAt(x, z) || solids.hit(x, z, r * 0.9)) continue;
+      // The hole has to get there.
+      if (this.world.plan.fence?.within(x, z, r) === false) continue;
       const y = land.ground(x, z);
       let level = true;
       for (let k = 0; k < 5 && level; k++) {

@@ -15,6 +15,7 @@ import { CRUMB, Game } from '../src/sim/game';
 import { Lens, ZOOM } from '../src/sim/lens';
 import { CH } from '../src/sim/terrain';
 import type { Chunk, Obj, Stage } from '../src/sim/world';
+import { WIRE } from '../src/sim/wires';
 import { herds, hillTown, kickOff, massFor, mountain, shore, waters } from './places';
 
 const SECONDS = Number(process.env['SECONDS'] ?? 45);
@@ -129,7 +130,7 @@ describe.each(PLACES)('city %i at %s',(seed, _place, atX, atZ) => {
   for (const [size, r, screen, aspect, zoom, dress] of [...cases, ...dressed]) {
     test(`${size}, ${screen}`, { timeout: 300_000 }, () => {
       const added = new Set<Obj>();
-      const removed: { o: Obj; kind: string; cat: string; need: number; x: number; y: number; z: number; reach: number; h: number }[] = [];
+      const removed: { o: Obj; kind: string; cat: string; need: number; x: number; y: number; z: number; reach: number; h: number; whole: unknown; share: number }[] = [];
       const last = new Map<Obj, { x: number; z: number; tick: number }>();
       const moved = new Set<Obj>();
       let step = 0;
@@ -146,7 +147,7 @@ describe.each(PLACES)('city %i at %s',(seed, _place, atX, atZ) => {
         removed: (o) => {
           // Never seen by anybody: added and removed in the same step.
           if (added.delete(o)) return;
-          removed.push({ o, kind: o.arch.key, cat: o.arch.cat, need: o.need, x: o.x, y: o.y, z: o.z, reach: o.reach, h: o.arch.h * o.sy });
+          removed.push({ o, kind: o.arch.key, cat: o.arch.cat, need: o.need, x: o.x, y: o.y, z: o.z, reach: o.reach, h: o.arch.h * o.sy, whole: o.whole, share: o.share });
         },
       };
       const game = new Game({ seed, stage, x: atX, z: atZ, mass: massFor(r), mode: 'sated' });
@@ -202,7 +203,7 @@ describe.each(PLACES)('city %i at %s',(seed, _place, atX, atZ) => {
           for (const c of game.world.chunks.values()) for (const h of c.halts) if (h.openAt >= game.tick - 1) for (let k = 0; k < h.doors; k++) doors.push([h.doorX[k]!, h.doorZ[k]!]);
           // Large stations have stairs, or a hall, that people come from and go to.
           for (const c of game.world.chunks.values()) for (const h of c.halts) if (h.way !== 0) doors.push([h.x + h.ux * (h.way - Math.sign(h.way) * 1.2), h.z + h.uz * (h.way - Math.sign(h.way) * 1.2)]);
-          for (const o of game.world.strays) if (o.arch.cat === 'rail') doors.push([o.x, o.z]);
+          for (const o of game.world.strays) if (o.arch.cat === 'rail' && !o.stands) doors.push([o.x, o.z]);
           for (const q of game.trains.list) if (q.active) for (const o of q.cars) if (q.v < 0.5) doors.push([o.x, o.z]);
           for (const q of game.trams.list) if (q.v < 0.5) for (const { obj: o } of q.coaches) doors.push([o.x, o.z]);
         };
@@ -230,10 +231,23 @@ describe.each(PLACES)('city %i at %s',(seed, _place, atX, atZ) => {
           // Whoever stood still until now has not moved yet, so only the list of those who walk knows them.
           for (const q of [...last.keys(), ...game.people.list.filter((w) => w.active).map((w) => w.obj)]) if (q.arch.cat === 'people' && q.look === o.look && q.held === 0 && !added.has(q) && Math.hypot(q.x - o.x, q.z - o.z) < 1.5) added.delete(o);
         }
+        // Something long comes apart: all of its pieces are there at once, within the place where it was, and together they are all of it.
+        const pieces = new Map<unknown, Obj[]>();
+        for (const o of added) if (o.whole) pieces.set(o.whole, [...(pieces.get(o.whole) ?? []), o]);
+        for (const list of pieces.values()) {
+          if (Math.abs(list.reduce((n, o) => n + o.share, 0) - 1) > 0.01) continue;
+          const k = removed.findIndex((q) => list.every((o) => q.kind === o.arch.key && Math.hypot(q.x - o.x, q.y - o.y, q.z - o.z) + Math.max(o.arch.w * o.sx, o.arch.d * o.sz) / 2 < q.reach + 0.5));
+          if (k < 0) continue;
+          for (const o of list) added.delete(o);
+          removed.splice(k, 1);
+        }
         // A wire that has come down lies there from now on: another shape of the same thing, but only once it is down.
         for (const o of added) {
           if (!WIRES.has(o.arch.key)) continue;
-          const k = removed.findIndex((q) => WIRES.has(q.kind) && Math.hypot(q.x - o.x, q.z - o.z) < o.reach && (o.arch.key === 'wirehang' || q.y < -4));
+          // The end of a torn one is the same piece of the same wire. It is short, and has swung down around its mast.
+          const down = removed.map((q) => WIRES.has(q.kind) && (o.arch.key === 'wirehang' || q.y < -4));
+          const same = o.whole ? removed.findIndex((q, n) => down[n] && q.whole === o.whole && q.share === o.share && Math.hypot(q.x - o.x, q.z - o.z) < o.reach + WIRE) : -1;
+          const k = same >= 0 ? same : removed.findIndex((q, n) => down[n] && Math.hypot(q.x - o.x, q.z - o.z) < o.reach);
           if (k < 0) continue;
           added.delete(o);
           removed.splice(k, 1);

@@ -405,8 +405,8 @@ test('after one visit everything works without a connection', async ({ page, con
     return (await (await caches.open(name!)).keys()).map((r) => new URL(r.url).pathname);
   });
   const built = readdirSync(folder('alpha'), { recursive: true, withFileTypes: true }).filter((f) => f.isFile()).map((f) => join(f.parentPath, f.name).slice(folder('alpha').length + 1).replaceAll('\\', '/'));
-  // The developer tools are only fetched by those who open them, and the pictures of the install window by the browser that shows it.
-  const wanted = built.filter((f) => f !== 'sw.js' && f !== 'version.json' && !f.startsWith('assets/dev-') && !f.startsWith('store/')).map((f) => BASE + (f === 'index.html' ? '' : f));
+  // The developer tools are only fetched by those who open them, the pictures of the install window by the browser that shows it, and the maps of real cities by those who go there.
+  const wanted = built.filter((f) => f !== 'sw.js' && f !== 'version.json' && !f.startsWith('assets/dev-') && !f.startsWith('store/') && !MAP.test(f)).map((f) => BASE + (f === 'index.html' ? '' : f));
   expect(have.sort()).toEqual(wanted.sort());
   await page.close();
   await withoutConnection(context, 'alpha');
@@ -441,6 +441,74 @@ test('an update that was cut off leaves the old version to play offline', async 
   await becomes(after, 'beta');
   expect(await saved(after)).toMatchObject(HISTORY);
   expect(await caches_(after)).toBe(1);
+});
+
+/** The map of a real city. */
+const MAP = /assets\/(messina|gent)-[^/]*\.json$/;
+
+/** Writes the name of a city into the form of the title. */
+async function name(page: Page, city: string): Promise<void> {
+  await page.locator('.title .city').tap();
+  await page.locator('#city-name').fill(city);
+  await page.locator('#city-name').press('Enter');
+  await expect(page.locator('.title .city small')).toHaveText(city.trim());
+}
+
+test('the map of a real city comes when it is opened, and is there without a connection from then on', async ({ page, context }) => {
+  test.setTimeout(400_000);
+  const from = asked.length;
+  const maps = (): string[] => asked.slice(from).filter((p) => MAP.test(p));
+  await history(page);
+  await install(page, 'alpha');
+  await page.getByRole('button', { name: t('page.settings') }).tap();
+  await expect(offlineLine(page)).toContainText(t('offline.ready'), { timeout: 40_000 });
+  // A city that only sounds like one.
+  await page.goto(`${home}?debug&fixed=low`);
+  await name(page, 'Messina 2');
+  await page.getByRole('button', { name: t('title.start') }).tap();
+  await expect.poll(() => read(page, (a) => a.mode)).toBe('play');
+  await expect(page.locator('.source')).toBeHidden();
+  expect(maps()).toEqual([]);
+
+  // Without a connection and never opened before: it says so, and the menu goes on.
+  await page.goto(`${home}?debug&fixed=low`);
+  down = true;
+  await context.setOffline(true);
+  await name(page, ' MESSINA ');
+  await expect(page.locator('.title .city')).toContainText(t('title.city_real'));
+  await page.getByRole('button', { name: t('title.start') }).tap();
+  await expect(page.getByText(t('title.map_lost'))).toBeVisible();
+  await page.getByRole('button', { name: t('page.back') }).tap();
+  await expect(page.locator('.title .city small')).toHaveText('MESSINA');
+  await page.getByRole('button', { name: t('title.start') }).tap();
+  await expect(page.getByText(t('title.map_lost'))).toBeVisible();
+  down = false;
+  await context.setOffline(false);
+  await page.getByRole('button', { name: t('offline.retry') }).tap();
+  await expect(page.locator('.source')).toContainText('OpenStreetMap');
+  await expect.poll(() => read(page, (a) => a.mode)).toBe('play');
+  expect(maps().every((p) => p.includes('messina'))).toBe(true);
+  const kept = (): Promise<string[]> => page.evaluate(async () => {
+    const all = await Promise.all((await caches.keys()).map(async (k) => (await (await caches.open(k)).keys()).map((r) => r.url)));
+    return all.flat().filter((u) => u.endsWith('.json'));
+  });
+  await expect.poll(async () => (await kept()).length).toBe(1);
+
+  // An update takes it along, and it opens without the host.
+  serve('beta');
+  await page.goto(`${home}?fixed=low`);
+  await becomes(page, 'beta');
+  expect((await kept()).length).toBe(1);
+  down = true;
+  await context.setOffline(true);
+  await page.goto(`${home}?debug&fixed=low&place=messina`);
+  await expect(page.locator('.source')).toContainText('OpenStreetMap');
+  await page.goto(`${home}?debug&fixed=low&place=gent`);
+  await expect(page.getByText(t('title.map_lost'))).toBeVisible();
+  await page.getByRole('button', { name: t('page.back') }).tap();
+  await expect(page.locator('.title .city')).toBeVisible();
+  down = false;
+  await context.setOffline(false);
 });
 
 test('an update only fetches what is new', async ({ page }) => {

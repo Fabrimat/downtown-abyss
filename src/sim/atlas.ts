@@ -8,7 +8,7 @@ import { Cutter } from './plan/chunk';
 import { routeOf } from './plan/buses';
 import type { Area, Face } from './plan/face';
 import { isFind } from './plan/finds';
-import { Land } from './plan/land';
+import type { Land } from './plan/land';
 import type { LineKind } from './plan/net';
 import { Plan } from './plan/plan';
 import type { Sport } from './plan/stadium';
@@ -80,15 +80,13 @@ export function cover(x: number, z: number, w: number, h: number, mid: number, s
 
 /** Draws sheets of one city. Has a plan of its own, so that looking around does not disturb the run. */
 export class Survey {
-  private readonly plan: Plan;
   private readonly land: Land;
   private readonly cutter: Cutter;
   private readonly done = new Map<Face, Sheet>();
   private job: { face: Face; run: Generator<undefined, Sheet> } | null = null;
 
-  constructor(readonly seed: number, christmas = false) {
-    this.plan = new Plan(seed, christmas);
-    this.land = new Land(this.plan);
+  constructor(readonly seed: number, christmas = false, private readonly plan = new Plan(seed, christmas)) {
+    this.land = this.plan.land();
     this.cutter = new Cutter(this.plan, this.land);
   }
 
