@@ -88,8 +88,8 @@ export function figure(g: Geo, x: number, y: number, z: number, h: number, hex: 
 
 /** Two floors of the town hall with foot, bands, cornice and parapet. The cornice turns round the corners by `round` metres. */
 function hallBody(g: Geo, w: number, d: number, round: number): void {
-  g.box(0, 0, 0, w + round / 4, 1.9, d + 0.2, PLINTH).box(0, 1.9, 0, w, 14.1, d, WHITE, T);
-  g.box(0, 7.5, 0, w + round / 4, 0.35, d + 0.24, SAND).box(0, 14.4, 0, w + round / 4, 0.25, d + 0.24, SAND).box(0, 16, 0, w + round, 0.45, d + 0.8, SAND);
+  g.box(0, 0, 0, w + round / 4 - 0.05, 1.9, d + 0.2, PLINTH).box(0, 1.9, 0, w, 14.1, d, WHITE, T);
+  g.box(0, 7.5, 0, w + round / 4 - 0.05, 0.35, d + 0.24, SAND).box(0, 14.4, 0, w + round / 4 - 0.05, 0.25, d + 0.24, SAND).box(0, 16, 0, w + round, 0.45, d + 0.8, SAND);
   for (const s of [-1, 1]) g.box(0, 16.45, s * (d / 2 - 0.25), w, 0.95, 0.5, WHITE, T);
   if (round > 0) for (const s of [-1, 1]) g.box(s * (w / 2 - 0.25), 16.45, 0, 0.5, 0.95, d - 1, WHITE, T);
   g.box(0, 16.45, 0, w - round, 0.4, d - 1, 0xb9b0a0);
@@ -114,7 +114,7 @@ function hallWindows(g: Geo, side: 'front' | 'back' | 'right' | 'left', out: num
 
 /** A stretch of the harbour front, `w` metres long, without its openings: foot, shops, the coloured wall, gallery and flat roof. */
 function quayBody(g: Geo, w: number): void {
-  g.box(0, 0, 0, w, 5.3, 16.7, PALE).box(0, 0, 0, w, 0.9, 16.9, SMOKE).box(0, 5.3, 0, w, 0.4, 17.1, MARBLE).box(0, 5.7, 0, w, 10, 16.6, WHITE, T);
+  g.box(0, 0, 0, w, 5.3, 16.7, PALE).box(0, 0, 0, w - 0.05, 0.9, 16.9, SMOKE).box(0, 5.3, 0, w, 0.4, 17.1, MARBLE).box(0, 5.7, 0, w, 10, 16.6, WHITE, T);
   g.box(0, 15.7, 0, w, 0.5, 17.1, MARBLE).box(0, 16.2, 0, w, 3, 16.7, PALE).box(0, 19.2, 0, w, 0.5, 17.3, MARBLE).box(0, 19.7, 0, w, 0.3, 15.6, 0xb9b0a0);
   // What shows at the ends of a block.
   for (const z of [-5, 0, 5]) for (const y of [6.4, 9.8, 13.2]) for (const s of [-1, 1]) g.box(s * (w / 2 - 0.05), y, z, 0.12, 1.8, 1.3, GLASS, 0, LAMP);
@@ -502,6 +502,7 @@ export const MESSINA: Record<Key, (g: Geo) => void> = {
   zancawing: (g) => {
     hallBody(g, 16.6, 11.6, 0);
     for (const side of ['front', 'back'] as const) hallWindows(g, side, 5.8, [-6.2, -2.07, 2.07, 6.2]);
+    for (const side of ['right', 'left'] as const) hallWindows(g, side, 8.27, [-2.9, 2.9]);
     g.roof(0, 16.9, 0, 16.6, 1.9, 10.4, TILE);
   },
   // Its corners stand out a little, with a wide pillar on each edge.

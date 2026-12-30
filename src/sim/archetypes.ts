@@ -612,7 +612,7 @@ const rows = {
   palazzata: ['buildings', 12.0, 19.9, 10.0, S],
   zanca: ['buildings', 12.0, 18.2, 10.0, S],
   zancafront: ['buildings', 22.0, 22.9, 18.0, { need: 8.4, solid: true, worth: 2 }],
-  zancawing: ['buildings', 16.6, 18.9, 12.4, { solid: true, worth: 1.4 }],
+  zancawing: ['buildings', 16.8, 18.9, 12.4, { solid: true, worth: 1.4 }],
   zancaend: ['buildings', 13.0, 19.0, 14.6, { solid: true, worth: 1.4 }],
   zancaporch: ['buildings', 10.4, 8.5, 10.4, { need: 5.4, solid: true, worth: 1.6 }],
   quaybay: ['buildings', 13.4, 20.0, 17.3, { solid: true, worth: 1.4 }],
