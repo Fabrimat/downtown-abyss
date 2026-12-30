@@ -45,7 +45,7 @@ import { Game, type GameHooks, type GameOptions } from './sim/game';
 import { ZOOM } from './sim/lens';
 import type { MutationId } from './sim/mutations';
 import { Plan } from './sim/plan/plan';
-import { christmasOn, monthAndDay } from './sim/calendar';
+import { christmasOn, feastName, feastOn, monthAndDay } from './sim/calendar';
 import { SEASONS, nextSeason, yearOf, type Season } from './sim/seasons';
 import { Sights, type Sight } from './sim/sights';
 import { el } from './ui/dom';
@@ -289,6 +289,17 @@ async function boot(): Promise<void> {
       if (mode !== 'play') return;
       sound.swallow({ key: o.arch.key, cat: o.arch.cat, need: o.need * o.share, ratio: ratio * o.share, chain: game.chain.count, people: 0 }, from(o.x, o.z));
       if (ratio > 0.2 && points > 0 && view.project(x, r * 0.4, z, spot)) ui.pop(spot.x + (Math.random() - 0.5) * 70, spot.y - 20, `+${number(points)}`, false);
+    },
+    kept(o, ratio) {
+      const { hole } = game;
+      view.crumble(hole.x, hole.z, o.arch.need * o.sx, o.tint === 0xffffff ? 0xb98556 : o.tint, hole.r);
+      view.bump(0.12);
+      if (mode !== 'play') return;
+      // People are in the museum for those of the city.
+      if (ledger && o.arch.cat !== 'people') swallow(museum, o.arch.key, city);
+      sound.swallow({ key: o.arch.key, cat: o.arch.cat, need: o.need, ratio, chain: game.chain.count, people: 0 }, from(o.x, o.z));
+      // Instead of points.
+      if (ratio > 0.2 && o.arch.cat !== 'people' && view.project(hole.x, hole.r * 0.4, hole.z, spot)) ui.pop(spot.x, spot.y - 20, t('hud.kept'), false);
     },
     snap(x, y, z, size) {
       if (!view.reducedMotion) view.stage.breaking.crack(x, y, z, size);
@@ -806,6 +817,8 @@ async function boot(): Promise<void> {
       if (mode !== 'play') return;
       const at = from(x, z);
       if (e === 'beam') return sound.play('grow', at);
+      // They come often in April. One slip at the beginning has told about it.
+      if (game.ufo.guest && e !== 'eaten') return sound.play(e === 'land' ? 'air' : 'steam', at);
       const [title, note] = news(`ufo_${e}`);
       sound.play(e === 'land' ? 'air' : e === 'eaten' ? 'crunch' : 'steam', at);
       ui.notice(title, note, 'yellow');
@@ -937,11 +950,12 @@ async function boot(): Promise<void> {
     return asked ?? (season === 'next' ? nextSeason(save.season) : season);
   };
 
-  /** Is it Christmas for a run that begins now? By the date of the device, or by the one asked for with `date`. */
-  const christmas = (): boolean => {
+  /** The date for a run that begins now: that of the device, or the one asked for with `date` or in the developer tools. */
+  const day = (): readonly [month: number, day: number] => {
     const now = new Date();
-    return christmasOn(...((debug && monthAndDay(params.get('date') ?? '')) || ([now.getMonth() + 1, now.getDate()] as const)));
+    return monthAndDay(tools?.date ?? '') ?? (debug ? monthAndDay(params.get('date') ?? '') : null) ?? [now.getMonth() + 1, now.getDate()];
   };
+  const christmas = (): boolean => christmasOn(...day());
 
   /** The season that the city began with. */
   let shown: Season = 'spring';
@@ -972,7 +986,7 @@ async function boot(): Promise<void> {
     const key = planOf(opts.seed, opts.from?.christmas ?? christmas());
     const plan = map ? new RealPlan(map, opts.seed, christmas()) : plans.get(key);
     plans.delete(key);
-    game = new Game({ ...opts, plan, stage: view.stage, hooks, season: shown, christmas: christmas(), cards: save.settings.cards, shuffle, density: level().density });
+    game = new Game({ ...opts, plan, stage: view.stage, hooks, season: shown, christmas: christmas(), feast: feastOn(...day()), cards: save.settings.cards, shuffle, density: level().density });
     game.crowd = level().crowd;
     game.birds.still = game.animals.still = game.ufo.still = view.reducedMotion;
     game.lens.wish = distance();
@@ -1152,6 +1166,13 @@ async function boot(): Promise<void> {
     coach = auto ? null : new Coach(game, save.learned, save.settings.marks);
     if (coach?.guide.finished) coach = null;
     if (save.taught) ui.notice(...seasonNews(game.season));
+    // Once, when an event is met for the first time in a year. Not when a run of another month goes on.
+    const event = game.feast && feastOn(...day()) === game.feast && feastName(new Date().getFullYear(), game.feast);
+    if (save.taught && game.feast && event && event !== save.feast) {
+      ui.notice(...news(`feast_${game.feast}`), 'yellow');
+      save.feast = event;
+      storeSave(shelf, save);
+    }
     if (save.taught) ui.notice(...(game.rules.hunger ? areaNews(game.district, game.seed) : news('endless')));
     // The last one stays the longest.
     if (visiting) ui.notice(...news(visiting));
@@ -1805,7 +1826,7 @@ async function boot(): Promise<void> {
       if (metered) meter?.end();
       if (view.tour?.over) endTour();
     }
-    ui.dim(game.night);
+    ui.dim(game.skyNight);
     if (frames === 60) log.worked();
     if (seen && log.trial) {
       proven = view.lit ? proven + 1 : 0;

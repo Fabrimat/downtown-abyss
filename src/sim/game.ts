@@ -53,6 +53,7 @@ import {
   DIG_TIME,
   filledRadius,
 } from './rules';
+import type { Feast } from './calendar';
 import { chill } from './folk';
 import { SEASON_LENGTH, crowdOf, seasonAt, weatherAt, yearOf, type Season, type Weather } from './seasons';
 import { Cycles } from './cycles';
@@ -82,7 +83,7 @@ import { Trains, type Train } from './trains';
 import { UNSEEN, Witnesses, loud, watchers } from './watch';
 import { Trams } from './trams';
 import { Founder, LARGE } from './founder';
-import { Ufo, type UfoEvent } from './ufo';
+import { FIRST, Ufo, type UfoEvent } from './ufo';
 import { COARSE, Whole, slicesOf } from './slices';
 import { WIRE } from './wires';
 import { DAWN_OFFSET, State, World, type Obj, type Stage } from './world';
@@ -102,6 +103,8 @@ export interface GameHooks {
   swallowed(o: Obj, points: number, multiplier: number, ratio: number, people: number, unseen: boolean): void;
   /** Another piece of something that has been counted already. */
   morsel(o: Obj, points: number, ratio: number): void;
+  /** Something of an event of the year went down. It is worth nothing, but the museum wants to know. */
+  kept(o: Obj, ratio: number): void;
   /** Something long breaks here, that many metres above the ground. */
   snap(x: number, y: number, z: number, size: number): void;
   squareMeal(bonus: number): void;
@@ -206,6 +209,7 @@ const noop = (): void => undefined;
 export const NO_HOOKS: GameHooks = {
   swallowed: noop,
   morsel: noop,
+  kept: noop,
   snap: noop,
   squareMeal: noop,
   levelUp: noop,
@@ -287,6 +291,8 @@ export interface GameOptions {
   season?: Season;
   /** Is it Christmas, see calendar.ts? It stays like that for the whole run. */
   christmas?: boolean;
+  /** Which event of the year is it, see calendar.ts? That stays as well. */
+  feast?: Feast | null;
   /** A run that was put away. It decides about everything above, apart from the density. */
   from?: Frozen;
 }
@@ -296,6 +302,8 @@ export const DAY_LENGTH = 180;
 export const CRUMB = 0.0155;
 /** Points on each level for everything in the box of somebody who was bringing it to a door. */
 const LOADED = 15;
+/** So many metres around the first place of a run have nothing of an event. */
+const OPENING = 5;
 /** Slope on which a passing hole sets stones rolling. */
 const ROLLING = 0.14;
 /** While a run is gentle, waiting makes nobody hungrier than this in its first seconds. */
@@ -309,6 +317,16 @@ const UNNOTICED = 0.9;
 export const TRAIL = 4000;
 /** Number of the day after so many seconds. */
 export const dayAt = (time: number): number => Math.floor(time / DAY_LENGTH + DAWN_OFFSET) + 1;
+
+const darkAt = (p: number): number => smoothstep(0.56, 0.68, p) * (1 - smoothstep(0.93, 1, p));
+
+/** What the sky of the Long Night shows at each time of the usual day: a run begins at dusk, and it is dark for two thirds of the day. */
+const LONG = [[0, 0], [0.06, 0.4], [0.12, 0.53], [0.22, 0.62], [0.32, 0.69], [0.88, 0.92], [1, 1]] as const;
+export function longNight(p: number): number {
+  const k = Math.max(1, LONG.findIndex(([at]) => p < at));
+  const [[a, u], [b, v]] = [LONG[k - 1]!, LONG[k]!];
+  return u + ((v - u) * (p - a)) / (b - a);
+}
 
 /** Chunks a hole has been under. The oldest are forgotten first, so an endless run stays small. */
 export class Trail {
@@ -505,6 +523,8 @@ export class Game {
   private eventWait = 38;
   private lastEvent = -1;
   private sweep = 0;
+  /** The event of the year that it began in. */
+  readonly feast: Feast | null;
   /** Where the run began. */
   startX: number;
   startZ: number;
@@ -516,7 +536,7 @@ export class Game {
 
   constructor(given: GameOptions) {
     const { from } = given;
-    const opts = from ? { ...given, seed: from.seed, mode: from.mode, cards: from.cards, christmas: from.christmas, x: from.x, z: from.z, mass: from.mass } : given;
+    const opts = from ? { ...given, seed: from.seed, mode: from.mode, cards: from.cards, christmas: from.christmas, feast: from.feast ?? null, x: from.x, z: from.z, mass: from.mass } : given;
     this.seed = opts.seed;
     this.mode = opts.mode ?? 'hungry';
     this.rules = RULES[this.mode];
@@ -530,6 +550,7 @@ export class Game {
     const christmas = opts.christmas ?? opts.plan?.christmas ?? false;
     this.world = new World(opts.seed, opts.stage, opts.plan?.christmas === christmas ? opts.plan : new Plan(opts.seed, christmas));
     this.plan = this.world.plan;
+    this.feast = this.world.feast = opts.feast ?? null;
     this.larder = new Larder(this.world, (cx, cz) => this.trail.has(cx, cz));
     this.season = opts.season ?? 'summer';
     this.startYear = yearOf(this.season);
@@ -627,6 +648,7 @@ export class Game {
     const chance = new Rng(hash(opts.seed, 93, opts.shuffle ?? 0));
     this.occasions = new Occasions(chance, new Meteor(this.world, this.people, chance, { meteor: (e, x, z) => this.fallen(e, x, z), thrown: (o, vx, vy, vz) => void this.claim(o, vx, vz, null, 0, vy), crushed: (o) => this.crushed(o) }, calm), new GoldRun({ gold: (e, x, z, n) => this.golden(e, x, z, n), send: () => this.special('golden'), point: (o, time) => this.setBeacon(o.x, o.z, o, time) }, calm), new Storm(this.world, this.people, chance, { storm: (e, x, z) => this.thunder(e, x, z), thrown: (o, vx, vy, vz) => void this.claim(o, vx, vz, null, 0, vy), shorted: (o) => this.shorted(o) }, calm));
     this.ufo = new Ufo(this.world, this.people, hash(opts.seed, 92, opts.shuffle ?? 0), { ufo: (e, x, z) => this.visited(e, x, z), dropped: (o) => this.dropped(o) }, calm);
+    if (this.feast === 'visits') this.ufo.again = (from?.time ?? 0) + FIRST;
     this.animals = new Animals(this.world);
     this.people.rover = this.field.rover;
     this.people.rushing = (x, z) => this.traffic.rushing(x, z) || this.trams.rushing(x, z);
@@ -643,6 +665,7 @@ export class Game {
       [this.hole.x, this.hole.z] = [x, z];
       this.world.miss(without);
       this.world.keep(cut);
+      this.world.vacate(x, z, OPENING);
     }
     this.startX = this.hole.x;
     this.startZ = this.hole.z;
@@ -665,6 +688,7 @@ export class Game {
       cards: this.cards,
       year: this.startYear,
       christmas: this.plan.christmas,
+      ...(this.feast && { feast: this.feast }),
       dice: [this.dealer.state, organs.rng.state],
       waits: [this.gulpWait, ...organs.waits],
       time: this.time,
@@ -932,8 +956,17 @@ export class Game {
 
   /** 0 at noon, 1 at midnight. */
   get night(): number {
-    const p = this.dayPhase;
-    return smoothstep(0.56, 0.68, p) * (1 - smoothstep(0.93, 1, p));
+    return darkAt(this.dayPhase);
+  }
+
+  /** What the sky shows. In the Long Night the evening comes early and morning late, but everything else goes by the usual clock. */
+  get skyPhase(): number {
+    return this.feast === 'night' ? longNight(this.dayPhase) : this.dayPhase;
+  }
+
+  /** How dark it looks. */
+  get skyNight(): number {
+    return this.feast === 'night' ? darkAt(this.skyPhase) : this.night;
   }
 
   /** 0 is dawn, 0.25 noon, 0.55 dusk, 0.8 midnight. */
@@ -1111,7 +1144,7 @@ export class Game {
     this.field.update(dt, this.hole, this.attention, quiet, busy || this.inspection.warning, this.range);
     this.lookout.update(dt, this.hole, this.attention, quiet, snap);
     this.tender.update(dt, this.hole, this.attention, quiet, busy || this.inspection.warning, snap, env);
-    this.inspection.update(dt, this.hole, this.attention, quiet, busy || this.struck || this.occasions.now !== null || this.ufo.on, env);
+    this.inspection.update(dt, this.hole, this.attention, quiet, busy || this.struck || this.occasions.now !== null || this.ufo.engaged, env);
     this.quiet.update(dt, this.hole, this.attention, this.crews.air.truce > 0, this.range);
     if (this.witnesses.update(dt, this)) this.noticed = watchers(this).length > 0;
     if (!this.fasting) this.known += dt * (this.noticed ? CLOCK.seen : CLOCK.unseen);
@@ -1128,7 +1161,7 @@ export class Game {
     // Nothing large begins while the Department is at work or has closed a street, falls, or something else is coming down, and not for somebody who is about to close.
     const falling = this.department.stand > 0 || (this.department.closed && !this.department.asked);
     const shut = this.inspection.warning || this.inspection.closed;
-    this.occasions.update(dt, this.hole, pause || falling || busy || shut || this.underway || this.ufo.on || this.hunger <= 0 || this.field.ring.phase !== 'none' || this.tender.plug.phase !== 'idle' || this.choice !== null);
+    this.occasions.update(dt, this.hole, pause || falling || busy || shut || this.underway || this.ufo.engaged || this.hunger <= 0 || this.field.ring.phase !== 'none' || this.tender.plug.phase !== 'idle' || this.choice !== null);
     // Nor do the visitors come in the middle of any of that.
     this.ufo.update(dt, this.hole, this.time, pause || falling || busy || shut || this.underway || this.occasions.now !== null || this.hunger <= 0 || this.field.ring.phase !== 'none' || this.tender.plug.phase !== 'idle');
     if (!this.fasting) this.capture();
@@ -1534,12 +1567,19 @@ export class Game {
     this.checkLevel();
   }
 
+  /** Something that an event has brought. It neither feeds nor counts, and nobody reports it. */
+  private treasure(o: Obj): void {
+    if (o.arch === ARCH.ufo) this.visited('eaten', this.hole.x, this.hole.z);
+    this.hooks.kept(o, o.need / this.hole.r);
+  }
+
   /** Does anybody see this go down who would report it? What goes down itself does not. */
   private reported(o: Obj): boolean {
     return this.witnesses.sees(o) || watchers(this).some((w) => w.who !== 'driver' && w.who !== 'passer' && Math.hypot(w.x - o.x, w.z - o.z) > 0.01);
   }
 
   private swallow(o: Obj): void {
+    if (o.keepsake) return this.treasure(o);
     if (o.whole?.bitten) return this.morsel(o, o.whole);
     const a = o.arch;
     const h = this.hole;
@@ -1757,7 +1797,7 @@ export class Game {
     }
     this.eventWait -= dt;
     // The small ones wait for a large one, and until the visitors are gone.
-    if (this.eventWait > 0 || this.occasions.now || this.ufo.on) return;
+    if (this.eventWait > 0 || this.occasions.now || this.ufo.engaged) return;
     this.eventWait = this.rng.range(34, 52);
     let pick = this.rng.int(3);
     if (pick === this.lastEvent) pick = (pick + 1) % 3;
@@ -1925,7 +1965,8 @@ export class Game {
   /** The visitors report. */
   private visited(e: UfoEvent, x: number, z: number): void {
     const { beacon } = this;
-    if (e === 'sign') this.setBeacon(x, z, null, 40);
+    // An arrow only for a visit that is worth something.
+    if (e === 'sign' && !this.ufo.guest) this.setBeacon(x, z, null, 40);
     else if (e === 'leave' && beacon.x === this.ufo.x && beacon.z === this.ufo.z) beacon.time = 0;
     this.hooks.ufo(e, x, z);
   }

@@ -34,6 +34,8 @@ export interface Tools {
   attach(h: Handle): void;
   /** Lets time pass, in steps of its own. Returns how much of it. */
   run(dt: number, step: (dt: number) => void): number;
+  /** The day it is for the next run, like 10-31. Empty for that of the device. */
+  readonly date: string;
   /** Where the next run begins, if the tools have a say in it. */
   opening(): Partial<Pick<GameOptions, 'seed' | 'x' | 'z' | 'mass'>>;
   /** Back at the title screen. */

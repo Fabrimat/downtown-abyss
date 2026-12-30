@@ -206,6 +206,50 @@ test('nobody meets a bus nose to nose in a road that is too short for the two', 
   expect(turned).toBeGreaterThan(0);
 });
 
+test('nobody follows into a junction when those in front fill the road behind it', { timeout: 60_000 }, () => {
+  const { d } = ARCH.car;
+  let tried = 0;
+  for (const seed of [7, 42, 3]) {
+    const game = empty({ seed });
+    const { cutter } = game.world;
+    const { traffic } = game;
+    for (const from of [...linesAround(game.world, game.hole.x, game.hole.z, 4)]) {
+      if (from.kind !== 'street' || from.length < 50 || tried >= 8) continue;
+      const j = cutter.junction(from.b);
+      const own = j.arms.find((a) => a.line === from && !a.start);
+      const to = j.arms.find((a) => a.line !== from && a.line.kind === 'street' && a.line.length > 55 && own && a.dx * own.dx + a.dz * own.dz < -0.9);
+      if (!own || !to || j.through || j.signal || j.rail) continue;
+      // Whoever is far from the hole is taken away at once.
+      game.hole.x = from.b.x;
+      game.hole.z = from.b.z;
+      const dir = to.start ? 1 : -1;
+      const rule = traffic as unknown as { full(c: Car, next: Line, out: number): boolean };
+      const room = d + 1.5;
+      // One stands there and one still rolls up to it. Behind those two there is room for one more, who is in the junction already.
+      const stands = driver(game, 'car', to.line, dir, to.clear + 3 * room + d / 2);
+      stands.v = 0;
+      const rolls = driver(game, 'car', to.line, dir, to.clear + room + d / 2 + 1.5);
+      const [first, second] = [6, 6 + d + 3].map((left) => {
+        const c = driver(game, 'car', from, 1, from.length - own.clear - d / 2 - left);
+        Object.assign(c, { next: to.line, nextDir: dir, nextLane: 0, way: 0, pass: false, over: false });
+        return c;
+      }) as [Car, Car];
+      rolls.v = first.v = 5;
+      first.turn = 1;
+      tried++;
+      const at = `city ${seed}, ${from.b.x.toFixed(0)},${from.b.z.toFixed(0)}`;
+      expect([stands, rolls, first, second].every((c) => c.active), at).toBe(true);
+      expect(rule.full(second, to.line, to.clear + 1), at).toBe(true);
+      // With one less in front of it there is a place for it as well.
+      rolls.active = false;
+      expect(rule.full(second, to.line, to.clear + 1), at).toBe(false);
+      rolls.active = true;
+      emptied(game);
+    }
+  }
+  expect(tried).toBeGreaterThan(3);
+});
+
 /** A straight street with a lot of room, away from the hole. */
 function straight(game: Game): Line {
   for (const l of linesAround(game.world)) {

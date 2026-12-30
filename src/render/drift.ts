@@ -1,5 +1,5 @@
 /**
- * What drifts through the air: petals, leaves, snowflakes, and on summer nights small lights.
+ * What drifts through the air: petals, leaves, snowflakes, and on summer nights and in the Long Night small lights.
  * One draw call. The particles fill a box over the ground that is a little larger than the
  * picture and wrap around at its sides, so they stay where they are while the camera travels,
  * and all their motion is worked out by the graphics card.
@@ -116,8 +116,8 @@ void main(){
     this.mesh.renderOrder = 4;
   }
 
-  /** `ox`, `oz`: where scene space starts in the world. `effects`: share of particles. */
-  update(w: Weather, dt: number, lens: Lens, aspect: number, ox: number, oz: number, effects: number, calm: boolean): void {
+  /** `lights`: so many of the small lights at least. `ox`, `oz`: where scene space starts in the world. `effects`: share of particles. */
+  update(w: Weather, lights: number, dt: number, lens: Lens, aspect: number, ox: number, oz: number, effects: number, calm: boolean): void {
     const u = this.uniforms;
     const { x, z, dist } = lens;
     // The ground in the picture, from its near to its far edge, with some room around it.
@@ -127,7 +127,8 @@ void main(){
     const far = above / Math.tan(top);
     const near = above / Math.tan(lens.pitch + half);
     const wide = (above / Math.sin(top)) * Math.tan(half) * aspect;
-    const [petals, leaves, flakes, motes] = w.air;
+    const [petals, leaves, flakes] = w.air;
+    const motes = Math.max(w.air[3], lights);
     // Snow and leaves come in waves.
     const gust = 0.75 + 0.25 * Math.sin(u.uTime.value * 0.13);
     const share = calm ? CALM : 1;
