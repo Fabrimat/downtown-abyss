@@ -73,7 +73,7 @@ export class Tender {
   update(dt: number, h: Target, attention: number, quiet: boolean, busy: boolean, gulping: boolean, env: WaterEnv): void {
     const wet = this.world.land.ground(h.x, h.z) < this.world.land.tide(h.x, h.z) - 0.4 && !this.world.frozen(h.x, h.z);
     this.afloat = clamp(this.afloat + (wet ? dt : -2 * dt), 0, NOTICE + 4);
-    this.rest = Math.max(0, this.rest - dt);
+    this.rest = Math.max(0, this.rest - dt * this.settings.tuning.pace);
     const { boat } = this;
     if (!boat) {
       if (!quiet && attention >= FROM && this.afloat > NOTICE && this.rest <= 0 && h.r >= 1.3) {

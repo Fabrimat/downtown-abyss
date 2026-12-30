@@ -690,7 +690,7 @@ export class Game {
     this.startZ = this.hole.z;
     for (const part of [this.occasions.storm, this.occasions.meteor, this.reservoir, this.funfair,
       this.launch, this.shopping, this.crews.air, this.crews, this.inspection, this.field, this.tender,
-      this.people, this.traffic, this.services]) part.settings = this;
+      this.people, this.traffic, this.services, this.lookout]) part.settings = this;
     this.mass = opts.mass ?? 0;
     this.hole.r = radiusForMass(this.mass);
     while (this.mass >= massForLevel(this.level + 1)) this.level++;

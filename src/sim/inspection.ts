@@ -135,7 +135,7 @@ export class Inspection {
 
   /** `quiet` while nobody works on the case, `busy` while somebody else gives a warning. */
   update(dt: number, h: Target, attention: number, quiet: boolean, busy: boolean, env: TrafficEnv): void {
-    this.rest = Math.max(0, this.rest - dt);
+    this.rest = Math.max(0, this.rest - dt * this.settings.tuning.pace);
     // A truce or the big operation: every street is open again.
     if (quiet) for (const b of this.blocks) this.lower(b);
     if (this.visit.car) this.watch(dt, h, attention, quiet, busy);

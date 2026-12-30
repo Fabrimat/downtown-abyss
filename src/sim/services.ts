@@ -257,7 +257,7 @@ export class Services {
         this.calls.splice(k, 1);
         continue;
       }
-      if (this.jobs.length >= MOST) continue;
+      if (this.jobs.length >= MOST + this.settings.tuning.crews) continue;
       const duty: Duty = { x: c.x, z: c.z, near: c.near, there: false };
       const car = this.traffic.spawn(env, 0.7, false, 1, { ...LOOKS[c.what], duty, choosy: c.t < CHOOSY });
       if (!car) continue;

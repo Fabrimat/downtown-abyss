@@ -112,7 +112,7 @@ export class Field {
     const area = this.world.cutter.areaAt(h.x, h.z);
     const wild = area !== null && WILD.has(area) && this.world.land.ground(h.x, h.z) > this.world.land.tide(h.x, h.z);
     this.outside = clamp(this.outside + (wild ? dt : -2 * dt), 0, NOTICE + 6);
-    this.rest = Math.max(0, this.rest - dt);
+    this.rest = Math.max(0, this.rest - dt * this.settings.tuning.pace);
     const { rover } = this;
     if (!rover.active) {
       if (!quiet && attention >= FROM && this.outside > NOTICE && this.rest <= 0 && h.r >= 1.3) this.arrive(h, range);

@@ -175,6 +175,6 @@ export class Crews {
     p.x = h.x + h.vx * lead + this.rng.range(-1, 1) * h.r * 0.6;
     p.z = h.z + h.vz * lead + this.rng.range(-1, 1) * h.r * 0.6;
     p.full = p.r = 1.2 + h.r * 0.55;
-    this.hooks.pour(c.obj.x, c.obj.z, p.x, p.z, POUR_TIME, p.r);
+    this.hooks.pour(c.obj.x, c.obj.z, p.x, p.z, p.t, p.r);
   }
 }

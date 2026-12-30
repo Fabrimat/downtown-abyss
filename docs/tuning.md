@@ -636,3 +636,41 @@ Look at the result from above before judging it. `OVERVIEW=1 npx vitest run test
 - `START`, `END`, `AHEAD`, `HOLD`, `OPENS` and `CLOSES` in `curtain.ts` say when a building opens in front of the hole and how fast. There, `NEED` says how much the opening grows with the covered share, and `LOOM` how close a tower comes to the camera before it is left out as a whole. `PORT` in `sim/lens.ts` is the shape of the opening: `ground` and `fade` are metres around the hole, `clear` and `whole` the room around the camera as parts of the way to the hole, `past` and `beyond` the same in things that are open, `screen` and `brink` belong to narrow things such as trees. The shader and the test both read it. `TABLE=1 npx vitest run tests/view.test.ts` prints how much is hidden, how much of the picture is cut open and how often that happens for nothing, next to the two rules of earlier versions, with `LONG=1` for more cities and every screen. `TAG=after npx playwright test --project=shots e2e/view.spec.ts` takes pictures of the worst places.
 - `quality.ts`: `LEVELS`.
 - `looks.ts`: colours of the abyss and the goal that unlocks them.
+
+## Difficulty
+
+The columns of each row in `src/sim/difficulty.ts` are Calm, Normal, Hard
+and Merciless. A game reads its column on demand. A countdown starts with
+the warning multiplier at that moment and keeps ticking in real seconds.
+Reloading, the duration of a closure or tape, the budget of an operation,
+stun and recovery use the current rate on every step. The empty stomach
+clock is saved in normal seconds so a change preserves the fraction left.
+The harder levels let an inspector order a closure while another crew
+attacks and let a helicopter aim while the stakes or harbour plug are out.
+
+### Shortest warnings in seconds
+
+These are the Merciless minima, before flight, swing or rise. The extra time
+in Between Meals is added before scaling. The last cork still stops tracking
+at least 1.3 seconds before impact. A gulp can catch a lid or harbour plug,
+or return wet cement. Pull against tape or swallow a stake to break it. Leave a marked street before the
+barriers rise or break them. Moving off a marked spot avoids a falling lid,
+stakes or lightning. The opening siren at the dam requires a piece of wall
+still standing, as before.
+
+| Attack or event | Seconds |
+| --- | ---: |
+| Cement | 0.99 |
+| Lid | 1.71 |
+| Operation Cork | 5.40 |
+| Carrier drop | 1.35 |
+| Road closure | 1.80 |
+| Stakes | 1.62 |
+| Harbour plug | 1.71 |
+| Storm gathering | 12.60 |
+| Lightning mark | 1.80 |
+| Meteor | 10.80 |
+| Dam | 5.40 |
+| Wheel | 4.50 |
+| Launch | 13.50 |
+| Shopping centre | 3.60 |
