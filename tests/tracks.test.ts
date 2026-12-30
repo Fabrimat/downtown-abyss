@@ -3,7 +3,7 @@ import { describe, expect, test } from 'vitest';
 import { Macro } from '../src/sim/plan/macro';
 import type { Line, Node } from '../src/sim/plan/net';
 import { Plan } from '../src/sim/plan/plan';
-import { HALF, lanesOf, laneFor, motorLanes } from '../src/sim/plan/profile';
+import { HALF, lanesOf, laneFor, mixed, motorLanes } from '../src/sim/plan/profile';
 import { along, dist, lengthOf } from '../src/sim/plan/shape';
 import { junction, ride } from '../src/sim/plan/streets';
 import { bend, bends, crossover, easing, masts, railed, terminus, TRAM, trackAt, tracks, tramArms, tramStops } from '../src/sim/plan/tracks';
@@ -11,6 +11,9 @@ import { bend, bends, crossover, easing, masts, railed, terminus, TRAM, trackAt,
 const SEEDS = (process.env.SEEDS ?? '1,7,31,1234').split(',').map(Number);
 /** Sites around the first town that are looked at. */
 const R = 5;
+
+/** Every kind of street that trams run through. */
+const RAILS: ReadonlySet<string> = new Set(['tram', 'shared', 'setts']);
 
 /** The tram town closest to the first one, or null. */
 function town(m: Macro): [number, number] | null {
@@ -34,9 +37,12 @@ describe.each(SEEDS)('streets of world %i', (seed) => {
     const again = new Macro(seed);
     for (let j = R; j >= -R; j--) for (let i = R; i >= -R; i--) for (const south of [true, false]) expect(again.profile(i, j, south)).toBe(m.profile(i, j, south));
     for (const [profile, half] of Object.entries(HALF)) {
-      const lanes = lanesOf({ profile, half } as Line);
+      const line = { profile, half } as Line;
       let edge = 0;
-      for (const l of lanes) {
+      // Where the tram shares the lane of the cars its rails lie in the middle of that.
+      if (mixed(line)) expect(laneFor(line, 'tram')!.at, profile).toBe(laneFor(line, 'car')!.at);
+      for (const l of lanesOf(line)) {
+        if (l.use === 'tram' && mixed(line)) continue;
         expect(l.at - l.wide / 2, `${profile} ${l.use}`).toBeGreaterThanOrEqual(edge - 0.101);
         edge = l.at + l.wide / 2;
       }
@@ -44,6 +50,8 @@ describe.each(SEEDS)('streets of world %i', (seed) => {
       expect(edge, profile).toBeGreaterThan(half - 0.3);
     }
     expect(motorLanes('tram')).toBe(1);
+    expect(motorLanes('shared')).toBe(1);
+    expect(motorLanes('setts')).toBe(1);
     expect(motorLanes('cycle')).toBe(2);
   });
 
@@ -57,11 +65,11 @@ describe.each(SEEDS)('streets of world %i', (seed) => {
           if (p === null) continue;
           const l = m.link(i, j, south);
           expect(l.coast).toBe(-1);
-          if (p === 'tram') expect(Math.max(l.a.pop, l.b.pop)).toBeGreaterThan(0.7);
+          if (RAILS.has(p)) expect(Math.max(l.a.pop, l.b.pop)).toBeGreaterThan(0.7);
           if (p !== 'cycle' && p !== 'road') continue;
           const [a, b] = [[i, j], south ? [i, j + 1] : [i + 1, j]] as const;
           let more = 0;
-          for (const [x, y] of [a, b]) for (const q of [m.profile(x!, y!, false), m.profile(x!, y!, true), m.profile(x! - 1, y!, false), m.profile(x!, y! - 1, true)]) if (q === 'cycle' || q === 'road' || q === 'tram') more++;
+          for (const [x, y] of [a, b]) for (const q of [m.profile(x!, y!, false), m.profile(x!, y!, true), m.profile(x! - 1, y!, false), m.profile(x!, y! - 1, true)]) if (q === 'cycle' || q === 'road' || RAILS.has(q!)) more++;
           // It counts itself at both ends.
           expect(more, `${i},${j}`).toBeGreaterThan(2);
         }
@@ -200,6 +208,6 @@ describe.each(SEEDS)('tram town of world %i', (seed) => {
   });
 
   test('has cycle paths beside the tracks', () => {
-    for (const l of lines) expect(laneFor(l, 'cycle')).not.toBeNull();
+    for (const l of lines) if (l.profile !== 'setts') expect(laneFor(l, 'cycle')).not.toBeNull();
   });
 });

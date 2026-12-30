@@ -62,7 +62,7 @@ export function clear(game: Game): void {
   }
 }
 
-export type Moving = 'people' | 'traffic' | 'trains';
+export type Moving = 'people' | 'traffic' | 'trains' | 'trams';
 
 /** Steps only the moving city, without the hole. Nothing new arrives. */
 export function live(game: Game, seconds: number, each: (t: number) => unknown = () => undefined, move: readonly Moving[] = ['trains', 'traffic', 'people']): void {
@@ -74,6 +74,10 @@ export function live(game: Game, seconds: number, each: (t: number) => unknown =
     env.tick++;
     env.time += DT;
     if (move.includes('trains')) for (const q of game.trains.list) if (q.active) trains.run(q, DT, env);
+    if (move.includes('trams')) {
+      game.trams.update(DT, env);
+      (game as unknown as { meet(): void }).meet();
+    }
     if (move.includes('traffic')) game.traffic.update(DT, env);
     if (move.includes('people')) game.people.update(DT, env);
     game.bodies.step(DT, { x: 1e6, z: 1e6, r: 0.1, vx: 0, vz: 0 }, 1);

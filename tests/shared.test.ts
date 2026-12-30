@@ -1,0 +1,248 @@
+/** Streets in which the rails lie in the lane of the cars or the bicycles, and streets that belong to the bicycles. */
+import { beforeAll, describe, expect, test } from 'vitest';
+import { ARCH } from '../src/sim/archetypes';
+import { depth } from '../src/sim/boxes';
+import { Game, NO_HOOKS } from '../src/sim/game';
+import type { Line } from '../src/sim/plan/net';
+import { Plan } from '../src/sim/plan/plan';
+import { cyclable, laneFor, mixed } from '../src/sim/plan/profile';
+import { along, locate } from '../src/sim/plan/shape';
+import { clearance } from '../src/sim/plan/streets';
+import { easing, railed, terminus, trackAt, tramStops } from '../src/sim/plan/tracks';
+import { POLE } from '../src/sim/plan/tramway';
+import { boxAt } from '../src/sim/plan/waiting';
+import { GUEST, type Car } from '../src/sim/traffic';
+import { DT, clear, driver, linesAround, live, massFor } from './places';
+
+interface Place {
+  readonly seed: number;
+  readonly x: number;
+  readonly z: number;
+}
+
+/** The middle of the first link of this kind. */
+function link(kind: 'shared' | 'setts', seeds: readonly number[] = [2, 8]): Place {
+  for (const seed of seeds) {
+    const { macro } = new Plan(seed);
+    for (let i = -5; i <= 5; i++) {
+      for (let j = -5; j <= 5; j++) {
+        for (const south of [false, true]) {
+          if (macro.profile(i, j, south) !== kind) continue;
+          const l = macro.link(i, j, south);
+          const [x, z] = along(l.pts, l.length / 2);
+          return { seed, x, z };
+        }
+      }
+    }
+  }
+  throw new Error(`no ${kind}`);
+}
+
+/** A game at a street of this kind, with nobody in it, and the hole behind the houses. */
+function visit(kind: 'shared' | 'setts', fits: (l: Line, g: Game) => boolean): { g: Game; line: Line } {
+  const { seed, x, z } = link(kind);
+  const probe = new Game({ seed, x, z });
+  for (const l of linesAround(probe.world, x, z, 8)) {
+    if (l.profile !== kind) continue;
+    for (const n of [l.a, l.b]) probe.world.cutter.junction(n);
+    if (!fits(l, probe)) continue;
+    const [mx, mz, dx, dz] = along(l.pts, l.length / 2);
+    const g = new Game({ seed, x: mx - dz * 24, z: mz + dx * 24, mass: massFor(0.4), mode: 'sated', cards: false, hooks: NO_HOOKS });
+    g.range = 120;
+    g.prepare();
+    clear(g);
+    for (const t of g.trams.list) {
+      for (const c of t.coaches) g.world.destroy(c.obj);
+      t.coaches = [];
+      t.active = false;
+    }
+    Object.assign(g.trams, { timer: 1e6 });
+    for (const q of linesAround(g.world, mx, mz, 3)) if (q.id === l.id) return { g, line: q };
+  }
+  throw new Error('no such street');
+}
+
+/** Only the traffic and the trams. Nobody else comes. */
+const go = (g: Game, seconds: number, each: (t: number) => unknown): void => {
+  g.traffic.target = 0;
+  live(g, seconds, each, ['trams', 'traffic']);
+};
+
+describe.each(['shared', 'setts'] as const)('a street of the kind %s', (kind) => {
+  let place: { g: Game; line: Line };
+  beforeAll(() => {
+    place = visit(kind, (l) => l.length > 74);
+  });
+
+  test('has its rails in the lane of the cars, and no line ends there', () => {
+    const { line } = place;
+    expect(railed(line) && mixed(line)).toBe(true);
+    expect(trackAt(line)).toBe(laneFor(line, 'car')!.at);
+    for (const start of [true, false]) expect(terminus(line, start)).toBeNull();
+    // A box in front of the light only where a path leads into it.
+    if (kind === 'setts') for (const start of [true, false]) expect(boxAt(line, start)).toBe(0);
+  });
+
+  test('has its masts on the pavement, clear of the stops and of the ways into the yards', () => {
+    const { g } = place;
+    let n = 0;
+    for (const l of linesAround(g.world, g.hole.x, g.hole.z, 3)) {
+      if (l.profile !== kind) continue;
+      const poles = g.world.cutter.poles(l)!;
+      const stops = tramStops(g.world.plan, l);
+      for (const side of [1, -1]) {
+        const all = poles[side > 0 ? 0 : 1];
+        for (const s of all.slice(1, -1)) {
+          n++;
+          for (const h of stops) if (h.side === side) expect(Math.abs(h.s - s)).toBeGreaterThan(6);
+          for (const d of g.world.cutter.drives(l)) if (d.side === side) expect(Math.abs(d.s - s)).toBeGreaterThan(d.wide / 2);
+        }
+        all.forEach((s, k) => expect(k === 0 ? 9 : s - all[k - 1]!).toBeGreaterThan(1.5));
+      }
+      expect(POLE).toBeGreaterThan(l.half + ARCH.wirepole.w / 2);
+    }
+    expect(n).toBeGreaterThan(0);
+  });
+
+  test('cars stay behind a tram that stops, and a tram behind a car that stands, and nobody is pushed away', { timeout: 60_000 }, () => {
+    const { g, line } = visit(kind, (l) => l.length > 74);
+    const from = easing(line, true) + 22;
+    const tram = g.trams.launch(line, 1, from)!;
+    const first = driver(g, 'car', line, 1, from + 9);
+    const last = driver(g, 'car', line, 1, Math.max(clearance(line, true) + 3, from - 21 - 8));
+    first.v = last.v = 0;
+    const at = first.s;
+    let near = Infinity;
+    // Somebody holds the first one there for longer than a red light takes.
+    go(g, 40, () => {
+      first.s = at;
+      first.v = 0;
+      for (const c of [first, last]) for (const o of tram.coaches) expect(depth(c.box, o.box)).toBeLessThan(0.05);
+      near = Math.min(near, first.s - first.len / 2 - from);
+    });
+    expect(tram.v).toBeLessThan(0.05);
+    expect(first.active && last.active).toBe(true);
+    expect(last.v).toBeLessThan(0.05);
+    expect(last.line).toBe(line);
+    // Then it drives on, and both of them follow.
+    let gone = false;
+    go(g, 60, () => {
+      for (const c of [first, last]) if (c.active) for (const o of tram.coaches) expect(depth(c.box, o.box)).toBeLessThan(0.05);
+      gone ||= tram.path.every((p) => p.line !== line || p.node !== null);
+    });
+    expect(gone).toBe(true);
+  });
+
+  test('a tram does not stay in the way of the cars when the wire is down', { timeout: 60_000 }, () => {
+    const { g, line } = visit(kind, (l) => l.length > 74);
+    const tram = g.trams.launch(line, 1, easing(line, true) + 22)!;
+    for (const c of g.world.chunks.values()) for (const o of [...c.objs]) if (o?.arch === ARCH.wirepole) g.world.destroy(o);
+    let most = 0;
+    let gone = false;
+    go(g, 60, () => {
+      if (tram.path.some((p) => p.line === line && !p.node && tram.at < p.from + p.length)) most = Math.max(most, tram.v);
+      gone ||= tram.path.every((p) => p.line !== line || p.node !== null);
+    });
+    expect(gone).toBe(true);
+    // It has a battery, but no strong one.
+    expect(most).toBeGreaterThan(3);
+    expect(most).toBeLessThan(5);
+  });
+
+  test('a tram does not wait in a junction when the street behind it is full', { timeout: 60_000 }, () => {
+    const { g, line } = visit(kind, (l, probe) => l.length > 74 && probe.world.cutter.junction(l.b).arms.length > 2);
+    const tram = g.trams.launch(line, 1, easing(line, true) + 22)!;
+    const k = tram.path.findIndex((p) => p.node !== null);
+    const next = tram.path[k + 1]!;
+    if (!mixed(next.line)) return;
+    // One who stands there leaves no room for all of it.
+    const car: Car = driver(g, 'car', next.line, next.dir, next.lead + 12);
+    const at = car.s;
+    go(g, 45, () => {
+      car.s = at;
+      car.v = 0;
+      // Its line is where the curve begins, a little into this piece.
+      expect(tram.path.some((p) => p.bound)).toBe(false);
+    });
+    expect(tram.v).toBe(0);
+  });
+});
+
+test('at a stop of such a street the tram stands beside the raised path, and people get on and off', { timeout: 60_000 }, () => {
+  const { g, line } = visit('shared', (l, probe) => tramStops(probe.world.plan, l).length > 0);
+  const [bay] = g.world.cutter.bays(line);
+  expect(bay).toBeDefined();
+  expect(bay!.deck ?? false).toBe(false);
+  expect(bay!.island).toBe(false);
+  const halt = [...g.world.chunks.values()].flatMap((c) => c.halts).find((h) => h.kind === 'tram' && h.line === line && h.side === 1)!;
+  // They wait on the pavement.
+  expect(locate(line.pts, halt.x, halt.z)[0]).toBeGreaterThan(line.half);
+  const tram = g.trams.launch(line, 1, halt.s - 2)!;
+  let open = 0;
+  let out = 0;
+  live(g, 25, () => {
+    if (tram.dwell >= 0) open++;
+    if (tram.dwell > 0) out = Math.max(out, g.people.list.filter((w) => w.active && Math.hypot(w.obj.x - halt.x, w.obj.z - halt.z) < 14).length);
+  }, ['trams', 'traffic', 'people']);
+  expect(open * DT).toBeGreaterThan(3);
+  expect(out).toBeGreaterThan(0);
+});
+
+describe('streets of the bicycles', () => {
+  test('lead from one cycle path to another without a gap, through quiet districts', () => {
+    let n = 0;
+    for (const seed of [1, 2, 7]) {
+      const plan = new Plan(seed);
+      for (let i = -3; i < 3; i++) {
+        for (let j = -3; j < 3; j++) {
+          const f = plan.face(i, j);
+          const red = f.net.lines.filter((l) => l.guests);
+          if (red.length === 0) continue;
+          n++;
+          let ends = 0;
+          for (const l of red) {
+            expect(l.kind).toBe('street');
+            for (const b of [l.right, l.left]) expect(['downtown', 'harbour', 'industrial']).not.toContain(f.area.get(b!.id));
+            for (const node of [l.a, l.b]) {
+              const on = red.filter((q) => q.a === node || q.b === node).length;
+              expect(on).toBeLessThan(3);
+              if (on > 1) continue;
+              ends++;
+              expect(node.lines.some((q) => q !== l && (q.kind === 'route' || cyclable(q)))).toBe(true);
+            }
+          }
+          expect(ends).toBe(2);
+        }
+      }
+    }
+    expect(n).toBeGreaterThan(3);
+  });
+
+  test('cars drive slowly there and stay behind whoever rides, and a sign says so at both ends', { timeout: 60_000 }, () => {
+    const plan = new Plan(2);
+    let found: Line | null = null;
+    for (let i = -2; i < 2 && !found; i++) for (let j = -2; j < 2 && !found; j++) found = plan.face(i, j).net.lines.find((l) => l.guests && l.length > 45) ?? null;
+    const [x, z] = along(found!.pts, found!.length / 2);
+    const g = new Game({ seed: 2, x, z, mass: massFor(0.3), mode: 'sated', cards: false, hooks: NO_HOOKS });
+    g.range = 200;
+    g.prepare();
+    const signs = [...g.world.chunks.values()].flatMap((c) => c.data.items).filter((it) => it.arch === ARCH.cyclesign);
+    expect(signs.length).toBeGreaterThan(0);
+    g.range = 120;
+    let there = 0;
+    let bikes = 0;
+    for (let t = 0; t < 40; t += DT) {
+      g.hunger = 90;
+      g.update(DT, 0, 0);
+      for (const c of g.traffic.cars) {
+        if (!c.active || !c.line.guests || c.turn >= 0 || c.rushing) continue;
+        there++;
+        // Whoever comes from a faster street brakes at the beginning.
+        if (c.s > clearance(c.line, c.dir > 0) + 14) expect(c.v).toBeLessThan(GUEST + 0.1);
+      }
+      for (const c of g.cycles.list) if (c.active && c.line.guests) bikes++;
+    }
+    expect(there).toBeGreaterThan(0);
+    expect(bikes).toBeGreaterThan(0);
+  });
+});
