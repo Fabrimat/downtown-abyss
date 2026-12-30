@@ -207,9 +207,12 @@ describe.each(PLACES)('city %i at %s',(seed, _place, atX, atZ) => {
           for (const q of game.trains.list) if (q.active) for (const o of q.cars) if (q.v < 0.5) doors.push([o.x, o.z]);
           for (const q of game.trams.list) if (q.v < 0.5) for (const { obj: o } of q.coaches) doors.push([o.x, o.z]);
         };
+        // Whoever has just come out of a stand of a stadium has, even if the hole takes that stand in the same step.
+        const stands: Box[] = [];
         // Down the stairs of a station, or into its hall. And whoever sits in the car of the ministry gets out before it is gone.
         const exits = (): void => {
           for (const c of game.world.chunks.values()) for (const o of c.objs) if (o && (o.arch.key === 'stairs' || o.arch.key === 'terminus')) doors.push([o.x, o.z, o.arch.key === 'terminus' ? o.reach : 9]);
+          for (const c of game.world.chunks.values()) for (const o of c.objs) if (o?.arch.key === 'stand') stands.push(cover(o, new Box()));
           for (const c of game.traffic.cars) if (c.active && c.obj.arch.key === 'official') doors.push([c.obj.x, c.obj.z]);
         };
         if (typeof (game as { aboard?: number }).aboard === 'number') collect();
@@ -265,6 +268,7 @@ describe.each(PLACES)('city %i at %s',(seed, _place, atX, atZ) => {
         }
         // Behind the door of a station, on its stairs, or below the seats of a stadium.
         const indoors = (x: number, z: number): boolean => {
+          if (stands.some((b) => sunk(b, x, z, 0) > 0)) return true;
           for (const c of game.world.chunks.values()) for (const o of c.objs) if (o && (o.arch.key === 'terminus' || o.arch.key === 'stairs' || o.arch.key === 'stand') && sunk(cover(o, new Box()), x, z, o.arch.key === 'stairs' ? 1.5 : 0) > 0) return true;
           return false;
         };
