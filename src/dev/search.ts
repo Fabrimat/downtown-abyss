@@ -3,6 +3,7 @@ import type { ArchKey } from '../sim/archetypes';
 import { ride } from '../sim/plan/streets';
 import type { Area } from '../sim/plan/face';
 import type { Line } from '../sim/plan/net';
+import type { OddKey } from '../sim/plan/oddities';
 import { CH } from '../sim/terrain';
 import type { World } from '../sim/world';
 
@@ -35,6 +36,9 @@ function faces(w: World, x: number, z: number, reach: number) {
 }
 const lines = (w: World, x: number, z: number, reach: number): Line[] => [...new Set(faces(w, x, z, reach).flatMap((f) => f.net.lines))];
 
+/** At the road in front of something that a town is proud of. */
+const odd = (kind: OddKey) => (w: World, x: number, z: number, reach: number): At[] => faces(w, x, z, reach).flatMap((f) => f.net.blocks.flatMap((b): At[] => (b.odd?.kind === kind ? [[b.odd.x, b.odd.z]] : [])));
+
 /** Beside the middle of a line, so that the hole does not begin with it. */
 const beside = (l: Line, s = l.length / 2, off = l.half + 6): At => {
   const [x, z] = ride(l, 1, s, off);
@@ -50,7 +54,7 @@ const mid = (test: (w: World, l: Line) => boolean) => (w: World, x: number, z: n
 const node = (test: (kinds: Record<Line['kind'], number>, n: Line['a'], w: World) => boolean) => (w: World, x: number, z: number, reach: number): At[] =>
   [...new Set(lines(w, x, z, reach).flatMap((l) => [l.a, l.b]))]
     .filter((n) => {
-      const kinds = { link: 0, street: 0, lane: 0, edge: 0, rail: 0, river: 0, shore: 0, open: 0 };
+      const kinds = { link: 0, street: 0, lane: 0, route: 0, edge: 0, rail: 0, river: 0, shore: 0, open: 0 };
       for (const l of n.lines) kinds[l.kind]++;
       return test(kinds, n, w);
     })
@@ -85,7 +89,13 @@ const LARGE = {
   funfair: ['Amusement park', area('funfair')],
   launch: ['Launch site', area('launch')],
   mall: ['Large shopping centre', area('mall')],
+  bureau: ['Headquarters of the Department', area('bureau')],
+  branch: ['Branch office of the Department', area('branch')],
   stadium: ['Stadium', area('stadium')],
+  zoo: ['Zoo', area('zoo')],
+  wool: ['Ball of wool', odd('wool')],
+  cuckoo: ['Cuckoo clock', odd('cuckoo')],
+  domino: ['Row of dominoes', odd('domino')],
   water: ['Open water', area('water')],
 } satisfies Record<string, [string, Finder]>;
 
@@ -100,6 +110,7 @@ const SMALL = {
   port: ['Port with cranes', 'gantry'],
   marina: ['Marina', 'yacht'],
   busstop: ['Bus stop', 'busstop'],
+  tramstop: ['Tram stop', 'tramshelter'],
   lights: ['Traffic lights', 'signal'],
   skyscraper: ['Skyscraper', 'spire'],
 } satisfies Record<string, [string, ArchKey]>;

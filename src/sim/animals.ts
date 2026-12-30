@@ -18,6 +18,14 @@ const PACE: Partial<Record<ArchKey, readonly [walk: number, run: number]>> = {
   pig: [0.8, 4.8],
   hen: [0.9, 4.2],
   horse: [1.3, 9],
+  elephant: [0.7, 3.4],
+  giraffe: [0.9, 5],
+  lion: [0.8, 6],
+  zebra: [1, 7],
+  kangaroo: [1.2, 6],
+  penguin: [0.35, 1.4],
+  flamingo: [0.4, 2.4],
+  parrot: [0.5, 2],
   tractor: [2.6, 6],
   harvester: [1.6, 3.6],
 };
@@ -68,8 +76,12 @@ export class Animals {
     this.rng = new Rng(world.seed ^ 0x51ab);
   }
 
+  /** Seconds since the city was opened. All who walk around the same point go by it, whichever chunk they belong to. */
+  private clock = 0;
+
   /** `shy` is off when the hole frightens nobody. */
   update(dt: number, hole: { x: number; z: number; r: number }, range: number, shy = true): void {
+    this.clock += dt;
     this.near.length = 0;
     this.backing.length = 0;
     this.scared = 0;
@@ -89,6 +101,11 @@ export class Animals {
         const o = chunk.objs[herd[k]!];
         if (!o || o.state !== State.Still) continue;
         const home = chunk.data.items[herd[k]!]!;
+        if (home.ring) {
+          // People. Whoever is startled leaves the chunk, and with it the ring.
+          this.walk(o, home.ring,home.x, home.z, home.roam!);
+          continue;
+        }
         const m = minds[k]!;
         const d = Math.hypot(o.x - hole.x, o.z - hole.z);
         if (home.round) this.round(o, m, home.x, home.z, home.yaw, home.round, d < hole.r + 16, dt);
@@ -97,6 +114,15 @@ export class Animals {
         if (d - o.reach < reach) this.near.push(o);
       }
     }
+  }
+
+  /** Round and round, all at the same pace, so nobody catches up with anybody. */
+  private walk(o: Obj, [x, z, pace]: readonly [number, number, number], hx: number, hz: number, roam: number): void {
+    const a = Math.atan2(hz - z, hx - x) + (this.clock * pace) / roam;
+    o.x = x + Math.cos(a) * roam;
+    o.z = z + Math.sin(a) * roam;
+    o.setYaw(-a);
+    this.world.stage.moved(o);
   }
 
   private graze(o: Obj, m: Mind, hx: number, hz: number, roam: number, hole: { x: number; z: number; r: number }, d: number, dt: number, herd: readonly (Obj | null)[]): void {

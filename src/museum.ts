@@ -7,8 +7,24 @@ import type { Shelf } from './shelf';
 import { ARCHETYPES, type ArchKey } from './sim/archetypes';
 import { CHRISTMAS_ONLY } from './sim/calendar';
 
-export const ROOMS = ['people', 'animals', 'wild', 'farm', 'street', 'food', 'shops', 'vehicles', 'lorries', 'rail', 'port', 'beach', 'camp', 'homes', 'villages', 'city', 'public', 'fair', 'launch', 'office'] as const;
+export const ROOMS = ['people', 'animals', 'wild', 'farm', 'street', 'food', 'shops', 'vehicles', 'lorries', 'rail', 'port', 'beach', 'camp', 'homes', 'villages', 'city', 'public', 'fair', 'launch', 'odd', 'office'] as const;
 export type Room = (typeof ROOMS)[number];
+
+/** The kinds of people. */
+export const KIN = ['person', 'jogger', 'gazer', 'worker', 'reveller', 'farmer'] as const;
+export const kinOf = (key: ArchKey): (typeof KIN)[number] | undefined => KIN.find((k) => k === key);
+
+export type Hall = 'living' | 'town' | 'wheels' | 'water' | 'houses' | 'special';
+
+/** The way in: six large halls, each with a few rooms one below the other, and three things that stand at its door. */
+export const HALLS: Readonly<Record<Hall, { rooms: readonly Room[]; door: readonly ArchKey[] }>> = {
+  living: { rooms: ['people', 'animals', 'wild', 'farm'], door: ['worker', 'cow', 'tree'] },
+  town: { rooms: ['street', 'food', 'shops', 'odd'], door: ['signal', 'pizzeria', 'hydrant'] },
+  wheels: { rooms: ['vehicles', 'lorries'], door: ['taxi', 'bus', 'tractor'] },
+  water: { rooms: ['rail', 'port', 'beach'], door: ['sailboat', 'steamer', 'lighthouse'] },
+  houses: { rooms: ['homes', 'villages', 'city', 'camp'], door: ['tent', 'house', 'church'] },
+  special: { rooms: ['public', 'fair', 'launch', 'office'], door: ['rocket', 'ferriswheel', 'chopper'] },
+};
 
 /** Where to look for something that is still missing. The words are in the museum section of src/lang. */
 export const HINTS = [
@@ -17,8 +33,10 @@ export const HINTS = [
   'rails', 'crossing', 'station', 'passenger', 'goods', 'works', 'gravy', 'steam', 'hands', 'snack', 'phones', 'party', 'summer', 'mild', 'autumn', 'winter',
   'charging', 'snow', 'food', 'dish', 'errands', 'petrol', 'market', 'beach_road', 'country', 'tram',
   'walled', 'alpine', 'christmas', 'spill', 'power', 'landfill', 'site', 'hospital', 'precinct', 'firestation', 'prison', 'school', 'sports', 'cemetery', 'crypt', 'airfield',
-  'dam', 'breach', 'fair', 'launch', 'flight', 'mall', 'stadium', 'sport',
-  'stamp_1', 'crawler', 'stamp_3', 'stamp_5', 'tender', 'emergency', 'worried',
+  'branch', 'headquarters', 'sights', 'gold', 'meteor',
+  'dam', 'breach', 'fair', 'launch', 'flight', 'mall', 'stadium', 'sport', 'zoo', 'visit',
+  'odd_wool', 'odd_thread', 'odd_cuckoo', 'odd_domino', 'odd_board',
+  'stamp_1', 'crawler', 'stamp_3', 'stamp_4', 'stamp_5', 'tender', 'emergency', 'worried',
 ] as const;
 export type Hint = (typeof HINTS)[number];
 
@@ -161,9 +179,7 @@ const PLACES = {
   freighter: ['port', 'sea', 'rare'],
   // The port
   gantry: ['port', 'port', 'rare'],
-  shipbow: ['port', 'port', 'rare'],
-  shipmid: ['port', 'port', 'rare'],
-  shipstern: ['port', 'port', 'rare'],
+  containership: ['port', 'port', 'rare'],
   boxbay: ['port', 'port', 'rare'],
   quaycrane: ['port', 'port', 'rare'],
   yardcrane: ['port', 'port', 'rare'],
@@ -233,6 +249,8 @@ const PLACES = {
   wirehang: null,
   wireflat: null,
   tramsign: ['rail', 'tram'],
+  tramshelter: ['rail', 'tram'],
+  tramdeck: ['rail', 'tram'],
   tramlight: null,
   stairs: ['rail', 'station'],
   station: ['rail', 'station'],
@@ -347,6 +365,11 @@ const PLACES = {
   carrier: ['office', 'stamp_5', 'rare'],
   crawler: ['office', 'crawler'],
   stake: ['office', 'crawler'],
+  official: ['office', 'stamp_4'],
+  riser: ['office', 'stamp_4'],
+  trestle: ['office', 'stamp_4'],
+  zonepost: ['office', 'stamp_4'],
+  balloon: ['office', 'stamp_4', 'rare'],
   tender: ['office', 'tender', 'rare'],
   ambulance: ['vehicles', 'emergency'],
   police: ['vehicles', 'worried'],
@@ -370,6 +393,11 @@ const PLACES = {
   townwall: ['villages', 'walled'],
   walltower: ['villages', 'walled', 'rare'],
   towngate: ['villages', 'walled', 'rare'],
+  keep: ['villages', 'walled', 'rare'],
+  roundtower: ['villages', 'walled', 'rare'],
+  chapel: ['villages', 'walled', 'rare'],
+  stonehouse: ['villages', 'walled'],
+  banner: ['villages', 'walled'],
   belfry: ['villages', 'walled', 'rare'],
   well: ['villages', 'walled'],
   chalet: ['villages', 'alpine'],
@@ -391,10 +419,13 @@ const PLACES = {
   nutcracker: ['villages', 'christmas'],
   // What the public pays for
   turbinehall: ['public', 'power', 'rare'],
+  reactor: ['public', 'power', 'rare'],
   coolingtower: ['public', 'power', 'rare'],
   powerpylon: ['public', 'power'],
   transformer: ['public', 'power'],
   solarpanel: ['public', 'power'],
+  solarrow: ['public', 'power'],
+  inverter: ['public', 'power'],
   windturbine: ['public', 'power'],
   trashheap: ['public', 'landfill'],
   compactor: ['public', 'landfill', 'rare'],
@@ -413,10 +444,14 @@ const PLACES = {
   prisongate: ['public', 'prison', 'rare'],
   watchpost: ['public', 'prison', 'rare'],
   cellblock: ['public', 'prison', 'rare'],
+  visitors: ['public', 'prison', 'rare'],
+  weights: ['public', 'prison'],
   school: ['public', 'school', 'rare'],
   playtower: ['public', 'school'],
   goal: ['public', 'sports'],
   football: ['public', 'sports'],
+  hoop: ['public', 'sports'],
+  basketball: ['public', 'sports'],
   grandstand: ['public', 'sports'],
   floodlight: ['public', 'sports'],
   scoreboard: ['public', 'sports', 'rare'],
@@ -483,12 +518,46 @@ const PLACES = {
   podium: ['shops', 'mall', 'rare'],
   palmpot: ['shops', 'mall', 'rare'],
   clothesrack: ['shops', 'mall', 'rare'],
+  // The offices of the Department, and what comes with the rare places and the large events
+  motorhall: ['office', 'branch', 'rare'],
+  helihangar: ['office', 'branch', 'rare'],
+  corkworks: ['office', 'branch', 'rare'],
+  bigcork: ['office', 'branch', 'rare'],
+  guardhut: ['office', 'branch', 'rare'],
+  flagpole: ['office', 'headquarters', 'rare'],
+  bigstamp: ['office', 'headquarters', 'rare'],
+  hqwing: ['office', 'headquarters', 'rare'],
+  hqarchive: ['office', 'headquarters', 'rare'],
+  hqtower: ['office', 'headquarters', 'rare'],
+  sightsign: ['street', 'sights'],
+  goldwagon: ['rail', 'gold', 'rare'],
+  meteorite: ['wild', 'meteor', 'rare'],
+  meteor: null,
+  // Visitors from far away
+  ufo: ['office', 'visit', 'rare'],
+  alien: ['office', 'visit', 'rare'],
   // The stadium
   stand: ['public', 'stadium', 'rare'],
   stadiumwall: ['public', 'stadium', 'rare'],
   stadiummast: ['public', 'stadium', 'rare'],
   matchboard: ['public', 'stadium', 'rare'],
   stadiumgate: ['public', 'stadium', 'rare'],
+  // The zoo
+  elephant: ['animals', 'zoo', 'rare'],
+  giraffe: ['animals', 'zoo', 'rare'],
+  lion: ['animals', 'zoo', 'rare'],
+  zebra: ['animals', 'zoo', 'rare'],
+  kangaroo: ['animals', 'zoo', 'rare'],
+  penguin: ['animals', 'zoo', 'rare'],
+  flamingo: ['animals', 'zoo', 'rare'],
+  parrot: ['animals', 'zoo', 'rare'],
+  zoofence: ['public', 'zoo', 'rare'],
+  zoosign: ['public', 'zoo', 'rare'],
+  zoowall: ['public', 'zoo', 'rare'],
+  zoomural: ['public', 'zoo', 'rare'],
+  zooservice: ['public', 'zoo', 'rare'],
+  zoogate: ['public', 'zoo', 'rare'],
+  birdhouse: ['public', 'zoo', 'rare'],
   matchball: ['public', 'sport', 'rare'],
   javelin: ['public', 'sport', 'rare'],
   baseball: ['public', 'sport', 'rare'],
@@ -553,6 +622,21 @@ const PLACES = {
   openhall: null,
   fishgate: null,
   bridgelantern: null,
+  gridball: ['public', 'sport', 'rare'],
+  courtball: ['public', 'sport', 'rare'],
+  tennisball: ['public', 'sport', 'rare'],
+  goalfork: ['public', 'sport', 'rare'],
+  courthoop: ['public', 'sport', 'rare'],
+  tennisnet: ['public', 'sport', 'rare'],
+  umpirechair: ['public', 'sport', 'rare'],
+  // What a small town is proud of. The bird never leaves its clock.
+  woolball: ['odd', 'odd_wool', 'rare'],
+  woolroof: ['odd', 'odd_wool', 'rare'],
+  yarn: ['odd', 'odd_thread', 'rare'],
+  cuckoohouse: ['odd', 'odd_cuckoo', 'rare'],
+  cuckoobird: null,
+  domino: ['odd', 'odd_domino', 'rare'],
+  prideboard: ['odd', 'odd_board', 'rare'],
 } as const satisfies Record<ArchKey, Place | null>;
 
 /** What is only another state of something else, and counts as that. A tram wire hangs, or lies there, and so may a rocket. */
@@ -563,6 +647,8 @@ export const SAME: Partial<Record<ArchKey, PieceKey>> = {
   wheelwreck: 'ferriswheel',
   fallenrocket: 'rocket',
   stagedrop: 'rocketstage',
+  cuckoobird: 'cuckoohouse',
+  meteor: 'meteorite',
 };
 
 /** Whatever can still be found somewhere. */
@@ -583,8 +669,11 @@ export const PIECES: readonly Piece[] = [...ARCHETYPES]
     return place ? [{ key: key as PieceKey, room: place[0], hint: place[1], rare: place[2] === 'rare' }] : [];
   });
 
-/** What it takes to be complete. Whoever does not play around Christmas misses nothing. */
-export const COUNTED: readonly Piece[] = PIECES.filter((p) => !CHRISTMAS_ONLY.includes(p.key));
+/** What comes in few runs and only by itself. */
+export const UNASKED: readonly ArchKey[] = ['ufo', 'alien'];
+
+/** What it takes to be complete. Whoever does not play around Christmas misses nothing, and nobody has to wait for a visit. */
+export const COUNTED: readonly Piece[] = PIECES.filter((p) => !CHRISTMAS_ONLY.includes(p.key) && !UNASKED.includes(p.key));
 
 /** What is known about one kind. */
 export interface Memory {
@@ -673,6 +762,9 @@ export function parseMuseum(v: unknown, save: Save): Museum | null {
     if (typeof n !== 'number' || !(n >= 1)) continue;
     out.kinds[key] = { n: Math.min(Number.MAX_SAFE_INTEGER, Math.floor(n)), day: dayOf(day), city: typeof city === 'string' ? city.slice(0, 24) : '', fresh: fresh === 1 };
   }
+  // A container ship was three kinds once: its stern, its bow and what is between them.
+  const parts = ['shipstern', 'shipbow', 'shipmid'].flatMap((key) => out.kinds[key] ?? []);
+  if (parts.length > 0) out.kinds['containership'] ??= { ...parts[0]! };
   return catchUp(out, save);
 }
 

@@ -1,7 +1,7 @@
 /** Whatever vehicles use is connected to the road: a car park without a way in is a fault. */
 import { expect, test } from 'vitest';
 import type { ArchKey } from '../src/sim/archetypes';
-import { ISLE, SWING } from '../src/sim/plan/bays';
+import { reachOf } from '../src/sim/plan/bays';
 import { Cutter, type Item } from '../src/sim/plan/chunk';
 import { CROSSING, FLARE, nearest, room, spot, type Drive } from '../src/sim/plan/drives';
 import { Land } from '../src/sim/plan/land';
@@ -31,6 +31,8 @@ interface Yard {
 function yards(seed: number): Yard[] {
   const plan = new Plan(seed);
   const cutter = new Cutter(plan, new Land(plan));
+  /** Does it lead to a yard with spaces? The docks for lorries have a test of their own. */
+  const parks = (d: Drive): boolean => (cutter.yard(d)?.stands[0]?.kind ?? 'dock') !== 'dock';
   const out: Yard[] = [];
   const lines = new Map<number, Line>();
   const blocks = new Set<Block>();
@@ -39,8 +41,8 @@ function yards(seed: number): Yard[] {
     for (const l of plan.lines(f)) lines.set(l.id, l);
     for (const b of f.net.blocks) {
       if (b.use && NEEDS[b.use]) blocks.add(b);
-      // Schools, camp sites and others have ways in as well, but no yard with spaces. The shopping centre is tested on its own.
-      if (b.use || b.mall || !b.ring.some((s) => cutter.drives(s.line).some((d) => d.block === b.id && cutter.yard(d)))) continue;
+      // Schools, camp sites and others have ways in as well, but no yard with spaces. The shopping centre, the offices of the Department and the odd places are tested on their own.
+      if (b.use || b.mall || b.office || b.odd || !b.ring.some((s) => cutter.drives(s.line).some((d) => d.block === b.id && parks(d)))) continue;
       const area = plan.areaOf(b);
       const n = few.get(area) ?? 0;
       few.set(area, n + 1);
@@ -61,7 +63,7 @@ function yards(seed: number): Yard[] {
     }
     // Not every block that was chosen has the room in the end. Then nothing of it is there.
     if (block.use && !items.some((it) => (it.arch.key === LARGE[block.use!] || (block.use === 'retail' && it.arch.key === 'supermarket')) && inside(block.pts, it.x, it.z))) continue;
-    const drives = block.ring.flatMap((s) => cutter.drives(s.line)).filter((d) => d.block === block.id && cutter.yard(d));
+    const drives = block.ring.flatMap((s) => cutter.drives(s.line)).filter((d) => d.block === block.id && parks(d));
     out.push({ seed, block, drives: [...new Set(drives)], items, cutter });
   }
   return out;
@@ -102,7 +104,7 @@ test('a way in keeps clear of crossings and stops, and runs from the kerb into t
       expect(s - wide / 2, name(y)).toBeGreaterThan(clearance(line, true) + boxAt(line, true) + CROSSING);
       expect(s + wide / 2, name(y)).toBeLessThan(line.length - clearance(line, false) - boxAt(line, false) - CROSSING);
       // Behind an island the cycle path swings to the side.
-      for (const b of y.cutter.bays(line)) if (b.side === side && b.island) expect(Math.abs(b.s - s), name(y)).toBeGreaterThan(wide / 2 + ISLE + SWING);
+      for (const b of y.cutter.bays(line)) if (b.side === side && b.island) expect(Math.abs(b.s - s), name(y)).toBeGreaterThan(wide / 2 + reachOf(b));
       for (const h of y.cutter.halts(line)) if (h.side === side) expect(Math.abs(h.s - s), name(y)).toBeGreaterThan(wide / 2 + 6.2);
       const [ax, az, bx, bz] = d.to as [number, number, number, number];
       expect(Math.hypot(ax - bx, az - bz), name(y)).toBeCloseTo(wide, 1);

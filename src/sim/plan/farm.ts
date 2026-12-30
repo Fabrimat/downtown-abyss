@@ -125,7 +125,8 @@ export function settle(l: Lot): void {
   for (const it of l.out) {
     if (it.arch.cat !== 'animals') continue;
     const self = (it.arch.d * it.sz) / 2;
-    let r = Math.min(l.room(it.x, it.z) - self, TETHER * 0.7);
+    // Whoever has a fence of its own around it only has to mind that one.
+    let r = Math.min(l.fenced.has(it) ? Infinity : l.room(it.x, it.z) - self, TETHER * 0.7);
     for (const q of solid) {
       const dx = q.x - it.x;
       const dz = q.z - it.z;

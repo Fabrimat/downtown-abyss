@@ -12,6 +12,13 @@ export const PERMIT_ICON: Readonly<Record<string, string>> = {
   days: svg('<path d="M4 6h16v14H4zM4 10.500h16M8 3.500V7M16 3.500V7"/><path d="M9 15.500l2 2 4-4"/>'),
   hours: svg('<circle cx="12" cy="12" r="8.500"/><path d="M12 7v5l3.500 2.500"/>'),
   score: path('M4 20h16M6 17v-4M10 17V9M14 17v-6M18 17V4'),
+  // A hole wider than the page, a hundred days, and a heap of coins
+  giant: svg('<ellipse cx="12" cy="12" rx="10" ry="6"/><ellipse cx="12" cy="12" rx="5.500" ry="3"/><path d="M12 6V2.500M12 21.500V18"/>'),
+  century: path('M4 6h16v14H4zM4 10.500h16M8 3.500V7M16 3.500V7M7.500 13.500v4M10.500 13.500h2.500v4h-2.500zM15.500 13.500H18v4h-2.500z'),
+  fortune: svg('<ellipse cx="8" cy="7" rx="5" ry="2.200"/><path d="M3 7v11c0 3 10 3 10 0V7M3 12.500c0 3 10 3 10 0"/><ellipse cx="17" cy="14" rx="4" ry="1.800"/><path d="M13 14v5c0 2.400 8 2.400 8 0v-5"/>'),
+  // A house with its door nailed shut, and a tower with a line through it
+  offices: path('M4 20V9l8-5 8 5v11zM9 20v-7h6v7M8 12.500l8 6M16 12.500l-8 6'),
+  closed: path('M8 21V4h8v17M8 11H4v10h16V11h-4M11 7.500h2M11 11h2M11 14.500h2M3 22L21 3'),
   // A knife and a fork
   first: path('M8 3v18M5 3v5a3 3 0 0 0 6 0V3M16.500 21V3c-2.500 2-3 6-2.500 10h2.500'),
   people: svg('<circle cx="8" cy="7" r="2.400"/><circle cx="16.500" cy="8" r="2"/><path d="M3.500 20c0-5 1.500-8 4.500-8s4.500 3 4.500 8M14 13c3-1.500 6.500.500 6.500 7"/>'),
@@ -38,12 +45,22 @@ export const PERMIT_ICON: Readonly<Record<string, string>> = {
   launches: path('M12 2c3 3 4 5 4 9v3H8v-3c0-4 1-6 4-9M8 11l-3 3v3l3-2M16 11l3 3v3l-3-2M12 17v5M9 18v2M15 18v2'),
   toppled: path('M3 15c3-3 5-4 9-4h3v8h-3c-4 0-6-1-9-4M12 11l3-3h3l-2 3M12 19l3 3h3l-2-3M18 13l3-1M18 17l3 1M2 5l4 3M9 3l1 4'),
   thrust: path('M12 1c2 2 3 4 3 7v2H9V8c0-3 1-5 3-7M12 12v3M9 12l-1 2M15 12l1 2M3 18c3 5 15 5 18 0c-3-3-15-3-18 0M1 14l3 1M23 14l-3 1'),
+  // A stone with its tail, and one right above the hole
+  meteors: path('M4 16a5 5 0 1 1 5 5a5 5 0 0 1-5-5M9 11L18 2M13 13l8-7M7 15.500v.1M10.500 17.500v.1'),
+  bullseye: path('M8.500 8a3.500 3.500 0 1 1 7 0a3.500 3.500 0 0 1-7 0M12 1v1.500M8 2l.700 1.200M16 2l-.700 1.200M3 18c3 5 15 5 18 0c-3-4-15-4-18 0M12 14v3M10.500 15.500L12 17l1.500-1.500'),
+  // Bars on a wagon
+  goldtrain: path('M2 14h20v3H2zM5 14l1-4h5l1 4M12 14l1-4h5l1 4M8.500 10l1-4h5l1 4M5 19a1.500 1.500 0 1 0 3 0a1.500 1.500 0 1 0-3 0M16 19a1.500 1.500 0 1 0 3 0a1.500 1.500 0 1 0-3 0'),
+  // Lightning that ends in the hole
+  bolts: path('M14 1L7 11h4l-2 7 8-10h-4l3-7zM3 18c3 5 15 5 18 0'),
   // A bag with a crack in it, and a price tag
   malls: path('M4 8h16l-1.500 13h-13zM8 11V7a4 4 0 0 1 8 0v4M13 8l-2 4 3 2-2 3 1 4'),
   bargain: path('M3 4h8l10 10-7 7L4 11zM7.500 7.500a1 1 0 0 1 0 2a1 1 0 0 1 0-2M11 16l5-3M11.500 12.500v.1M15.500 16.500v.1'),
   // A ball above a hole, and a row of seats
   matches: path('M12 2a5 5 0 0 1 0 10a5 5 0 0 1 0-10M12 5l2 1.500-1 2.500h-2l-1-2.500zM3 18c3 5 15 5 18 0c-3-3-15-3-18 0M4 13l2 2M20 13l-2 2'),
   sector: path('M2 21h20V6h-5v5h-5v5H7v5M4.500 12v5M9.500 8v5M14.500 3v5M4.500 9a1 1 0 0 1 0 2a1 1 0 0 1 0-2M9.500 5a1 1 0 0 1 0 2a1 1 0 0 1 0-2'),
+  // A fence with a gap in it, and somebody on the way out. A bird above an open roof
+  pens: path('M3 8v12M8 8v12M3 11h5M3 16h5M21 8v12M17 11h4M17 16h4M10 20v-5h5v5M15 15l2-3M12.500 5v5M10 7.500l2.500-2.500 2.500 2.500'),
+  aviary: path('M3 21v-8l5-3M21 21v-8l-5-3M3 21h18M8 21v-6M16 21v-6M5 5c3-2 5-1 7 2c2-3 4-4 7-2M12 7v2'),
   lighthouse: path('M9 21l1-12h4l1 12zM9.500 9V5h5v4M9.500 5L12 2.500 14.500 5M8.500 9h7M9.500 14.500h5M6.500 6L2.500 4.500M6.500 8l-4 1.500M17.500 6l4-1.500M17.500 8l4 1.500'),
   menu: path('M6 3v6a2 2 0 0 0 4 0V3M8 3v18M17 21v-7M17 14c-3 0-3-11 0-11z'),
   towels: path('M12 4v13M4 11c.500-4.500 4-7 8-7s7.500 2.500 8 7zM12 4c-2 2-3 4-3 7M12 4c2 2 3 4 3 7M3 20h18M5 17h6'),
@@ -76,6 +93,8 @@ export const PERMIT_ICON: Readonly<Record<string, string>> = {
   trio: path('M12 3v18M4.200 7.500l15.600 9M19.800 7.500l-15.600 9M9.500 3h5M9.500 21h5'),
   // Two stakes and the tape between them, cut
   stakes: path('M5 5v16M19 5v16M3.500 5h3M17.500 5h3M5 10l5 1.500-1 2 1 1.500L5 14M19 10l-5 1.500 1 2-1 1.500 5-1'),
+  // A briefcase, crossed out
+  inspector: path('M3.500 8h17v11.500h-17zM9 8V5h6v3M8 11l8 5.500M16 11l-8 5.500'),
   // What a sink has
   plug: svg('<path d="M5 14h14v2.500H5zM7 16.500l1 4h8l1-4"/><circle cx="12" cy="11.500" r="2.500"/><path d="M12 9V7M12 5V3"/>'),
   fires: path('M12 3c1 4 5.500 6 5.500 11a5.500 5.500 0 0 1-11 0c0-2.500 1.500-4 2.500-5 .500 1.500 1 2 2 2.500C11 8.500 10.500 6 12 3M9 21.500h6'),

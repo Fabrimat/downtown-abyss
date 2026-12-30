@@ -7,6 +7,7 @@ import { Game } from '../src/sim/game';
 import type { Line } from '../src/sim/plan/net';
 import { Plan } from '../src/sim/plan/plan';
 import { lanesOf, type Profile } from '../src/sim/plan/profile';
+import { bentAt } from '../src/sim/plan/bays';
 import { along, away } from '../src/sim/plan/shape';
 import { massFor } from './places';
 
@@ -17,6 +18,8 @@ const SECONDS = Number(process.env['SECONDS'] ?? 60);
 const STRIP = 0.32;
 /** An axle on the line is nobody's fault. */
 const SLACK = 0.12;
+/** Around the platform of a tram a lane bends: so many metres earlier or later than the paint. */
+const EARLY = 2.5;
 /** Seconds that it takes to come back from the kerb after a siren. */
 const BACK = 3;
 
@@ -73,7 +76,9 @@ describe.each(SEEDS)('city %i', (seed) => {
         seen++;
         least = Math.min(least, a);
         most = Math.max(most, b);
-        if (a < inner - SLACK || b > outer + SLACK) bad.add(`${c.obj.arch.key} from ${a.toFixed(2)} to ${b.toFixed(2)}, the lanes from ${inner.toFixed(2)} to ${outer.toFixed(2)}, ${t.toFixed(1)} s, shift ${c.pull.toFixed(2)} on its way to ${c.side.toFixed(2)}, lane ${c.lane}, ${c.halt ? 'stops here' : 'no stop'}, sirens ${game.traffic.cars.filter((k) => k.active && k.duty).length}`);
+        const s = c.dir > 0 ? c.s : c.line.length - c.s;
+        const bends = [-EARLY, 0, EARLY].map((by) => bentAt(c.dir, s + by, game.world.cutter.bays(c.line)));
+        if (a < inner + Math.min(...bends) - SLACK || b > outer + Math.max(...bends) + SLACK) bad.add(`${c.obj.arch.key} from ${a.toFixed(2)} to ${b.toFixed(2)}, the lanes from ${inner.toFixed(2)} to ${outer.toFixed(2)}, bent by ${bends.map((q) => q.toFixed(2)).join(' ')}, v ${c.v.toFixed(1)}, ${t.toFixed(1)} s, shift ${c.pull.toFixed(2)} on its way to ${c.side.toFixed(2)}, lane ${c.lane}, ${c.halt ? 'stops here' : 'no stop'}, sirens ${game.traffic.cars.filter((k) => k.active && k.duty).length}`);
       }
     }
     if (process.env['TELL']) console.log(`LANES ${seed} ${profile}: ${seen} looks, from ${least.toFixed(2)} to ${most.toFixed(2)}, lanes from ${inner.toFixed(2)} to ${outer.toFixed(2)}`);

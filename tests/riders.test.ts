@@ -41,7 +41,9 @@ function watch(seed: number): Watched {
   const stack = (from: number, n: number): string => new Error().stack!.split('\n').slice(from + 1, from + 1 + n).map((q) => q.trim().split(' ')[1]).join(' < ');
   const spill = saddles.spill.bind(saddles);
   saddles.spill = (o, ...rest) => {
-    const c = [...game.traffic.cars, ...game.cycles.list].find((k) => k.obj === o)!;
+    // Things are used again: somebody who is long gone may still know this one. Whoever sat on it is right there.
+    const far = (k: { box: { x: number; z: number } }): number => Math.hypot(k.box.x - o.x, k.box.z - o.z);
+    const c = [...game.traffic.cars, ...game.cycles.list].filter((k) => k.obj === o).sort((p, q) => far(p) - far(q))[0]!;
     for (const p of saddles.riders) if (p.carrier === o) left.push({ on: o.arch.key, v: c.v, far: Math.hypot(o.x - game.hole.x, o.z - game.hole.z) - game.hole.r, by: stack(2, 3), t: game.time, rider: p, fell: '' });
     spill(o, ...rest);
   };
@@ -91,7 +93,7 @@ describe.each(SEEDS)('city %i', (seed) => {
     tell(seed, 'hole', left);
     expect(left.length).toBeGreaterThan(4);
     // Another vehicle that runs into them may still throw them off, and a tram that cannot stop in time may hit whoever has just got off on the rails.
-    expect(left.filter((e) => e.v < 1 && e.fell !== '' && !e.by.includes('bumped') && !e.fell.includes('Trams.hit')).map((e) => `${e.on}: ${e.fell}`)).toEqual([]);
+    expect(left.filter((e) => e.v < 1 && e.fell !== '' && !e.by.includes('bumped') && !e.fell.includes('Trams.hit')).map((e) => `${e.on} at ${e.v.toFixed(1)} m/s, ${e.far.toFixed(1)} m from the rim, left by ${e.by}: ${e.fell}`)).toEqual([]);
   });
 
   test('far from the hole a stop is only a stop', { timeout: 120_000 }, () => {

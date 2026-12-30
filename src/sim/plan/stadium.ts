@@ -65,7 +65,7 @@ export const BOARDS: readonly Spot[] = [-1, 1].map((s) => ({ a: s * 36, b: 72.6,
 export const GATES: readonly Spot[] = [-1, 1].map((s) => ({ a: s * 37.2, b: 24.2, fa: 0, fb: -1 }));
 
 /** What is played. A city has one sport, and all its stadiums are for that one. */
-export const SPORTS = ['football', 'athletics', 'baseball', 'hockey'] as const;
+export const SPORTS = ['football', 'athletics', 'baseball', 'hockey', 'gridiron', 'basketball', 'tennis'] as const;
 export type Sport = (typeof SPORTS)[number];
 export const sportOf = (seed: number): Sport => SPORTS[hash(seed, 664) % SPORTS.length]!;
 
@@ -217,6 +217,9 @@ const HALLS = hall(SECTOR[1] + HALL.deep / 2);
 export const OUTSIDE = [RINK[0] + EDGE + SECTOR[1] + HALL.deep, RINK[1] + EDGE + SECTOR[1] + HALL.deep] as const;
 export const CORNERS: readonly Spot[] = [-1, 1].flatMap((s) => [-1, 1].map((e) => ({ a: s * (OUTSIDE[0] - HALL.corner[0] / 2 + 1.6), b: MID + e * (OUTSIDE[1] - HALL.corner[1] / 2 + 1.6), fa: 0, fb: e })));
 
+/** Through the gap in the boards at the corner, and along between the seats. The door is just inside the end of a stand: the corner of the hall is open at the bottom. */
+const HALL_DOORS = both((s) => ({ off: [[s * 19.2, MID - 7.8], [s * 22.2, MID - 10.3], [s * 25.4, MID - 10.6]], from: s < 0 ? 0 : 2, at: [s * 23.6, MID - 15.3], way: [[s * 28.4, MID - 16], [s * 30, MID - OUTSIDE[1] - 3]] }));
+
 const HOCKEY: Ground = {
   stands: hall(SECTOR[1] / 2),
   shells: HALLS,
@@ -230,11 +233,45 @@ const HOCKEY: Ground = {
   ],
   field: RINK,
   bright: [RINK[0] + 3, RINK[1] + 3],
-  // Through the gap in the boards at the corner, and along between the seats. The door is just inside the end of a stand: the corner of the hall is open at the bottom.
-  doors: both((s) => ({ off: [[s * 19.2, MID - 7.8], [s * 22.2, MID - 10.3], [s * 25.4, MID - 10.6]], from: s < 0 ? 0 : 2, at: [s * 23.6, MID - 15.3], way: [[s * 28.4, MID - 16], [s * 30, MID - OUTSIDE[1] - 3]] })),
+  doors: HALL_DOORS,
 };
 
-export const GROUNDS: Readonly<Record<Sport, Ground>> = { football: FOOTBALL, athletics: ATHLETICS, baseball: BASEBALL, hockey: HOCKEY };
+/** American football is played where football is, between two forks. How far they are from the middle. */
+export const POSTS = FIELD[0] + 0.9;
+const GRIDIRON: Ground = { ...FOOTBALL, gear: [-1, 1].map((s): Gear => ({ key: 'goalfork', a: s * POSTS, b: MID, fa: -s, fb: 0, vital: true })) };
+
+/** Basketball: half of the court, how far the rings are from the middle, and how high. The hall is the one of the ice. */
+export const COURT = [14, 7.5] as const;
+export const HOOP = COURT[0] - 1.4;
+export const RING = 3.05;
+/** From the ring back to the middle of what carries it. */
+export const ARM = 1.4;
+const BASKETBALL: Ground = {
+  ...HOCKEY,
+  gear: [...[-1, 1].map((s): Gear => ({ key: 'courthoop', a: s * (HOOP + ARM), b: MID, fa: -s, fb: 0, vital: true })), ...CORNERS.map((c): Gear => ({ ...c, key: 'hallcorner' }))],
+  field: COURT,
+};
+
+/** Tennis: half of the court with the outer lanes, and the net. The stands are as close as in a hall, below the open sky. */
+export const LAWN = [11.9, 5.5] as const;
+export const NET = { high: 1, half: 6.2 } as const;
+const TENNIS: Ground = {
+  stands: hall(SECTOR[1] / 2),
+  shells: hall(SECTOR[1] + WALL / 2),
+  shell: 'stadiumwall',
+  guests: new Set([5]),
+  masts: MASTS,
+  boards: [-1, 1].map((s) => ({ a: s * 29.4, b: MID + 16.4, fa: -s, fb: -1 })),
+  gear: [
+    { key: 'tennisnet', a: 0, b: MID, fa: 1, fb: 0, vital: true },
+    { key: 'umpirechair', a: 0, b: MID - LAWN[1] - 1.6, fa: 0, fb: 1 },
+  ],
+  field: LAWN,
+  bright: [RINK[0], RINK[1] + 2],
+  doors: HALL_DOORS,
+};
+
+export const GROUNDS: Readonly<Record<Sport, Ground>> = { football: FOOTBALL, athletics: ATHLETICS, baseball: BASEBALL, hockey: HOCKEY, gridiron: GRIDIRON, basketball: BASKETBALL, tennis: TENNIS };
 
 /** This share of the regions with room for one have one, and it is always in the same place. */
 const SHARE = 0.4;

@@ -13,7 +13,8 @@ import { kindOf, meets, nameOf, reachOf, under, yardsOf } from './yards';
 
 const SEEDS = process.env['SEEDS']?.split(',').map(Number) ?? [1, 2, 3, 5, 7, 11, 13];
 const TELL = process.env['TELL'] === '1';
-const all = SEEDS.flatMap((s) => yardsOf(s));
+// Docks are for lorries and have a test of their own.
+const all = SEEDS.flatMap((s) => yardsOf(s)).filter((g) => g.yard.stands[0]?.kind !== 'dock');
 const cars = all.filter((g) => kindOf(g) !== 'coach');
 const vehicle = (key: ArchKey): Vehicle => ({ body: chassis(ARCH[key].d), wide: ARCH[key].w, long: ARCH[key].d });
 const boxOf = (p: Pose, v: Vehicle): Box => Object.assign(new Box(), { x: p.x, z: p.z, fx: p.fx, fz: p.fz, hw: v.wide / 2, hd: v.long / 2 });
@@ -26,14 +27,14 @@ test('every yard has its places, and nothing but what is parked there stands in 
     const ids = numbers.get(g.seed)!;
     const kind = kindOf(g);
     kinds.add(kind);
-    if (yard.needs.length > 0) expect(yard.stands.length, nameOf(g)).toBeGreaterThan(1);
+    if (yard.needs.length > 0 || g.block.office) expect(yard.stands.length, nameOf(g)).toBeGreaterThan(1);
     else if (kind !== 'coach') {
       expect(yard.stands.length, nameOf(g)).toBeGreaterThanOrEqual(6);
       expect(yard.stands.length, nameOf(g)).toBeLessThanOrEqual(11);
       expect(yard.hw * yard.hd * 4, nameOf(g)).toBeLessThan(g.block.area / 3);
     }
     for (const n of [...yard.needs, ...yard.stands.flatMap((s) => s.need ?? [])]) expect(items.some((it) => it.arch.key === n.key && it.x === n.x && it.z === n.z), `${n.key}, ${nameOf(g)}`).toBe(true);
-    expect(places(yard, 4.6, 1.9)).toEqual(yard.stands);
+    expect(places(yard, 4.6, 1.9)).toEqual(kind === 'coach' ? [] : yard.stands);
     expect(places(yard, 11, 2.5)).toEqual(kind === 'coach' ? yard.stands : []);
     for (const s of yard.stands) {
       expect(ids.has(s.id)).toBe(false);
@@ -46,7 +47,7 @@ test('every yard has its places, and nothing but what is parked there stands in 
       else expect(there.map((it) => it.arch.key), `${s.kind} at ${s.x},${s.z}, ${nameOf(g)}`).toEqual([]);
     }
   }
-  expect([...kinds].sort()).toEqual(expect.arrayContaining(['coach', 'downtown', 'industrial', 'mall', 'oldtown', 'park', 'petrol', 'retail', 'suburbs', 'supermarket', 'village']));
+  expect([...kinds].sort()).toEqual(expect.arrayContaining(['branch', 'bureau', 'coach', 'cuckoo', 'downtown', 'industrial', 'mall', 'oldtown', 'park', 'petrol', 'retail', 'suburbs', 'supermarket', 'village', 'wool']));
 });
 
 test('what is written down is the same on every device', () => {

@@ -1,6 +1,7 @@
 /**
  * Areas with a character of their own, seen by holes of several sizes. Output goes to
- * shots/areas-*.png. SCENE=food,camp picks some of them, SEED=3 another city.
+ * shots/areas-*.png. SCENE=food,camp picks some of them, SEED=3 another city,
+ * AT=657,988 a place of your own instead of the one that is looked for.
  */
 import { expect, test, type Page } from '@playwright/test';
 
@@ -18,6 +19,10 @@ interface Scene {
   clock?: number;
   size?: { width: number; height: number };
   map?: number;
+  /** Metres between the camera and the hole, for a picture of the place as a whole. Otherwise as in the game. */
+  far?: number;
+  /** Another city than the others, for what is not close to the start there. */
+  seed?: number;
   season?: string;
   /** What day it is. The place is always looked for at Christmas, so that both pictures show the same one. */
   date?: string;
@@ -37,7 +42,7 @@ const SCENES: Scene[] = [
   { name: 'fish', find: 'fishgrill', by: [0, 12], mass: 200, clock: 30 },
   { name: 'diner', find: 'diner', by: [0, 12], mass: 200, clock: 30 },
   { name: 'food-map', find: 'garland', nth: 4, mass: 300, map: 1 },
-  { name: 'power', find: 'turbinehall', by: [10, 8], mass: 6000, size: WIDE, clock: 30 },
+  { name: 'power', seed: 10, find: 'reactor', mass: 6000, size: WIDE, clock: 30 },
   { name: 'landfill', find: 'compactor', by: [8, 8], mass: 4000, size: WIDE, clock: 30 },
   { name: 'site', find: 'towercrane', mass: 2000, size: WIDE, clock: 30 },
   { name: 'hospital', find: 'hospital', by: [0, 8], mass: 2500, size: WIDE, clock: 30 },
@@ -48,8 +53,36 @@ const SCENES: Scene[] = [
   { name: 'sports', find: 'scoreboard', by: [-20, 0], mass: 5000, size: WIDE, clock: 30 },
   { name: 'cemetery', find: 'crypt', mass: 2500, size: WIDE, clock: 30 },
   { name: 'airfield', find: 'controltower', mass: 7000, size: WIDE, clock: 30 },
-  { name: 'walled', find: 'belfry', mass: 3000, size: WIDE, clock: 30 },
+  { name: 'walled', find: 'keep', mass: 3000, size: WIDE, clock: 30 },
   { name: 'alpine', find: 'onionchurch', mass: 3000, size: WIDE, clock: 30 },
+  // The whole of a place, with a hole that has not eaten any of it yet.
+  { name: 'whole-prison', find: 'prisongate', mass: 60, size: WIDE, clock: 30, far: 105 },
+  { name: 'whole-prison-night', find: 'prisongate', mass: 60, size: WIDE, clock: 135, far: 105 },
+  { name: 'whole-airfield', find: 'controltower', mass: 60, size: WIDE, clock: 30, far: 110 },
+  { name: 'whole-power', seed: 10, find: 'reactor', mass: 60, size: WIDE, clock: 30, far: 115 },
+  { name: 'whole-power-night', seed: 10, find: 'reactor', mass: 60, size: WIDE, clock: 135, far: 115 },
+  { name: 'whole-wind', find: 'windturbine', mass: 60, size: WIDE, clock: 30, far: 130 },
+  { name: 'wind-phone', find: 'windturbine', by: [-4, 14], mass: 900, clock: 30 },
+  { name: 'whole-solar', find: 'solarrow', mass: 60, size: WIDE, clock: 30, far: 110 },
+  { name: 'near-solar', find: 'solarrow', mass: 60, size: WIDE, clock: 30 },
+  { name: 'power-phone', seed: 10, find: 'reactor', by: [0, 16], mass: 150, clock: 30 },
+  { name: 'whole-landfill', find: 'compactor', by: [8, 8], mass: 60, size: WIDE, clock: 30, far: 90 },
+  { name: 'whole-site', find: 'towercrane', mass: 60, size: WIDE, clock: 30, far: 60 },
+  { name: 'whole-hospital', find: 'hospital', mass: 60, size: WIDE, clock: 30, far: 60 },
+  { name: 'whole-school', find: 'school', mass: 60, size: WIDE, clock: 30, far: 60 },
+  { name: 'whole-precinct', find: 'policestation', mass: 60, size: WIDE, clock: 30, far: 50 },
+  { name: 'whole-firestation', find: 'firehouse', mass: 60, size: WIDE, clock: 30, far: 50 },
+  { name: 'whole-sports', find: 'scoreboard', by: [-26, 14], mass: 60, size: WIDE, clock: 30, far: 85 },
+  { name: 'whole-cemetery', find: 'crypt', mass: 60, size: WIDE, clock: 30, far: 60 },
+  { name: 'whole-walled', find: 'keep', mass: 60, size: WIDE, clock: 30, far: 75 },
+  { name: 'whole-walled-night', find: 'keep', mass: 60, size: WIDE, clock: 135, far: 75 },
+  { name: 'high-walled', find: 'keep', mass: 60, size: WIDE, clock: 30, far: 190 },
+  { name: 'gate-walled', find: 'towngate', mass: 60, size: WIDE, clock: 30, far: 42 },
+  { name: 'near-walled', find: 'well', mass: 60, size: WIDE, clock: 30 },
+  { name: 'square-walled', find: 'belfry', mass: 60, size: WIDE, clock: 30, far: 60 },
+  { name: 'walled-phone', find: 'towngate', mass: 150, clock: 30 },
+  // On a phone, as it is played.
+  { name: 'prison-phone', find: 'cellblock', by: [6, 14], mass: 150, clock: 30 },
   { name: 'yule', find: 'yuletree', by: [2, 13], mass: 700, size: WIDE, clock: 30, season: 'winter' },
   { name: 'yule-autumn', find: 'yuletree', by: [2, 13], mass: 700, size: WIDE, clock: 30, season: 'autumn' },
   { name: 'yule-phone', find: 'yuletree', by: [2, 13], mass: 300, clock: 30, season: 'winter' },
@@ -68,6 +101,7 @@ const SCENES: Scene[] = [
 interface Hook {
   game: {
     time: number;
+    lens: { wish: number; dist: number; jump(): void };
     world: { cutter: { cut(cx: number, cz: number): { items: { arch: { key: string }; x: number; z: number }[] } } };
   };
   chart: { stats: { pending: boolean } };
@@ -75,8 +109,8 @@ interface Hook {
   stats(): Record<string, unknown>;
 }
 
-const load = async (page: Page, more = ''): Promise<void> => {
-  await page.goto(`./?debug&nosw&fixed&seed=${SEED}${more}`);
+const load = async (page: Page, seed = SEED, more = ''): Promise<void> => {
+  await page.goto(`./?debug&nosw&fixed&seed=${seed}${more}`);
   await page.waitForFunction(() => 'abyss' in window);
 };
 
@@ -109,11 +143,11 @@ for (const s of SCENES) {
     page.on('console', (m) => {
       if (m.type() === 'error' || m.type() === 'warning') errors.push(m.text());
     });
-    await load(page, '&date=12-24');
-    const at = await find(page, s.find, s.nth ?? 0);
+    await load(page, s.seed, '&date=12-24');
+    const at = process.env['AT']?.split(',').map(Number) ?? (await find(page, s.find, s.nth ?? 0));
     expect(at, s.find).not.toBeNull();
     const [x, z] = [at![0] + (s.by?.[0] ?? 0), at![1] + (s.by?.[1] ?? 0)];
-    await load(page, `&at=${x.toFixed(0)},${z.toFixed(0)}&mass=${s.mass}&season=${s.season ?? 'summer'}&date=${s.date ?? '12-24'}`);
+    await load(page, s.seed, `&at=${x.toFixed(0)},${z.toFixed(0)}&mass=${s.mass}&season=${s.season ?? 'summer'}&date=${s.date ?? '12-24'}`);
     await page.getByRole('button', { name: 'Open up' }).click();
     await page.evaluate((clock) => {
       const a = (window as never as { abyss: Hook }).abyss;
@@ -121,6 +155,15 @@ for (const s of SCENES) {
       for (let t = 0; t < 4; t++) a.advance(1, 1 / 30, false);
       a.advance(0.05);
     }, s.clock);
+    if (s.far) {
+      await page.evaluate((far) => {
+        const a = (window as never as { abyss: Hook }).abyss;
+        a.game.lens.wish *= far / a.game.lens.dist;
+        a.game.lens.jump();
+        for (let t = 0; t < 2; t++) a.advance(1, 1 / 30, false);
+        a.advance(0.05);
+      }, s.far);
+    }
     if (s.map) {
       await page.getByRole('button', { name: 'Map' }).click();
       for (let k = 0; k < 9; k++) await page.keyboard.press('+');

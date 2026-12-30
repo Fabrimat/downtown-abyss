@@ -3,7 +3,7 @@
  * wagons wait on two more, and cranes reach over all of them to a row of containers and a lane for trucks.
  *
  * It is a layout like that of a large station, see yards.ts, but nobody gets on or off here. So it has no
- * platforms, no hall and no way to a road, and no list of stations knows it.
+ * platforms and no hall, and no list of stations knows it. How lorries get in from the road, see gates.ts.
  */
 import { atan2 } from '../../core/exact';
 import { hash } from '../../core/rng';
@@ -23,10 +23,11 @@ export const EDGE = 4.1;
 const OPEN = 6;
 /** Middle of the two sidings, on the side away from the containers. */
 const SIDINGS = [6.9, 11.5] as const;
-/** On the other side the row that the cranes reach, the lane for trucks, and the row beyond. */
+/** On the other side the row that the cranes reach, the lane for trucks, those that wait beside it, and the row beyond. */
 const ROW = 5.7;
-const LANE = 10.3;
-const LAST = 14.5;
+export const GOODS_LANE = 10.15;
+const WAITING = 13;
+const LAST = 15.95;
 /** Middle of the cranes, whose legs stand beyond the sidings and between the row and the lane. */
 const CRANE = -3.1;
 /** Metres from the end to each crane, and between two containers in a row. */
@@ -74,12 +75,12 @@ export function cargo(line: Line, seed: number): Item[] {
     const last = roll(70 + k);
     // The first row stays low, so that the trains behind it can be seen.
     if (near % 4 !== 0) put('container', d, side * ROW, 2, BOXES[(near >>> 4) % 6]);
-    if (last % 5 !== 0) put(last % 5 < 3 ? 'containers' : 'container', d, side * LAST, 2, BOXES[(last >>> 4) % 6]);
+    if (last % 5 !== 0) put('container', d, side * LAST, 2, BOXES[(last >>> 4) % 6]);
   }
   for (const [k, d] of [24, 78, 132].entries()) {
     const r = roll(120 + k);
-    if (r % 4 !== 0) put('truck', d + (r % 11), side * LANE, r % 2 ? 1 : -1, CABS[(r >>> 4) % 4]);
-    else put('stacker', d + (r % 11), side * LANE, 1, 0xf0b63c);
+    if (r % 4 !== 0) put('truck', d + (r % 11), side * WAITING, r % 2 ? 1 : -1, CABS[(r >>> 4) % 4]);
+    else put('stacker', d + (r % 11), side * WAITING, 1, 0xf0b63c);
   }
   for (const [n, l] of lanes.entries()) {
     if (l.calls) continue;

@@ -30,6 +30,8 @@ const FEET: Readonly<Partial<Record<ArchKey, readonly [number, number]>>> = {
   parasol: [1.1, 1.1],
   bike: [0.85, 0.25],
   house: [4.25, 4.45],
+  // The three legs. The rim is above everybody's head.
+  ufo: [2.4, 2.4],
 };
 const LOW = [0.6, 0.45] as const;
 /** What restaurants have in front of their wall, flower boxes and counters, in metres beyond the box in the catalogue. */
@@ -45,8 +47,8 @@ export const FRONT: Readonly<Partial<Record<ArchKey, number>>> = {
   brewery: 0.08,
   cabin: 0.2,
 };
-/** People walk through these, over them or up onto them. */
-const OPEN: ReadonlySet<ArchKey> = new Set<ArchKey>(['garland', 'stadiumgate', 'finisharch', 'hallcorner', 'fuelroof', 'bloom', 'flowers', 'wheat', 'corn', 'cabbage', 'sunflower', 'vine', 'pumpkin', 'bush', 'leafpile', 'busstop', 'platform', 'portal', 'jetty', 'pontoon', 'mole', 'linkspan', 'mallgate']);
+/** People walk through these, below them, over them or up onto them. */
+const OPEN: ReadonlySet<ArchKey> = new Set<ArchKey>(['garland', 'stadiumgate', 'finisharch', 'hallcorner', 'zoogate', 'fuelroof', 'bloom', 'flowers', 'wheat', 'corn', 'cabbage', 'sunflower', 'vine', 'pumpkin', 'bush', 'leafpile', 'busstop', 'platform', 'portal', 'jetty', 'pontoon', 'mole', 'linkspan', 'mallgate', 'woolroof', 'tramshelter', 'tramdeck']);
 
 /** So low and small that people step over it and cars drive over it. */
 export const trifle = (a: Archetype): boolean => a.h < 0.45 && a.w * a.d < 0.4;
@@ -253,7 +255,7 @@ export class Solids {
   }
 
   /** The way out for something that is inside a wall. Zero metres when it is not. Good until the next question. */
-  out(box: Box, w: Wall): Readonly<Exit> {
+  out(box: Box, w: Box): Readonly<Exit> {
     const { exit } = this;
     exit.x = exit.z = exit.d = 0;
     if (depth(box, w) <= 0) return exit;

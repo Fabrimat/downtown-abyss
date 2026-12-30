@@ -284,7 +284,8 @@ export class Deliveries {
   }
 
   /** Nobody drives it any more, but its box is still full. */
-  private lose({ obj, serial, gone, goods, load }: Round): void {
+  private lose({ ride, obj, serial, gone, goods, load }: Round): void {
+    if ('visit' in ride && ride.obj === obj) ride.errand = false;
     if ((obj.state === State.Loose || obj.state === State.Still) && !gone && load > 0) this.full.set(obj, { serial, goods, load, open: false });
   }
 
@@ -353,6 +354,7 @@ export class Deliveries {
     if (kit !== undefined) this.fit(o, kit);
     const r = new Round(c, o, goods, this.rng.chance(0.25) ? 0 : 1 + this.rng.int(fleet.load), c.top, this.rng.chance(0.6));
     this.rounds.push(r);
+    if ('visit' in c) c.errand = true;
     this.begun++;
   }
 

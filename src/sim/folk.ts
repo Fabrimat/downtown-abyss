@@ -7,14 +7,14 @@ import type { ArchKey } from './archetypes';
 import type { Area } from './plan/face';
 import type { Obj } from './world';
 
-export const ROLES = ['casual', 'shopper', 'office', 'tourist', 'builder', 'farmer', 'fisher', 'nurse', 'police', 'pupil', 'sport', 'cleaner', 'courier', 'smart', 'waiter', 'cook', 'biker', 'racer', 'prisoner', 'home', 'guest', 'keeper', 'referee', 'skater', 'skaterguest', 'goalie', 'fielder', 'fielderguest', 'batter', 'batterguest'] as const;
+export const ROLES = ['casual', 'shopper', 'office', 'tourist', 'builder', 'farmer', 'fisher', 'nurse', 'police', 'pupil', 'sport', 'cleaner', 'courier', 'smart', 'waiter', 'cook', 'biker', 'racer', 'prisoner', 'home', 'guest', 'keeper', 'referee', 'skater', 'skaterguest', 'goalie', 'fielder', 'fielderguest', 'batter', 'batterguest', 'zookeeper'] as const;
 export type Role = (typeof ROLES)[number];
 export type Age = 'child' | 'adult' | 'old';
 export const AIDS = ['none', 'stick', 'wheelchair', 'pram', 'dog'] as const;
 export type Aid = (typeof AIDS)[number];
 
 /** Everything that somebody can hold, by the way it is held. An object only carries the number. */
-export const HELD = ['none', 'phone', 'call', 'film', 'bag', 'groceries', 'coffee', 'newspaper', 'suitcase', 'briefcase', 'flowers', 'hammer', 'balloon', 'icecream', 'camera', 'parcel', 'book', 'broom', 'hoe', 'rod', 'plate', 'pizza', 'pizzabox', 'hamburger', 'hotdog', 'chips', 'kebab', 'sandwich', 'doughnut', 'croissant', 'apple', 'noodles', 'popcorn', 'drink', 'hockeystick', 'bat'] as const;
+export const HELD = ['none', 'phone', 'call', 'film', 'bag', 'groceries', 'coffee', 'newspaper', 'suitcase', 'briefcase', 'flowers', 'hammer', 'balloon', 'icecream', 'camera', 'parcel', 'book', 'broom', 'hoe', 'rod', 'plate', 'pizza', 'pizzabox', 'hamburger', 'hotdog', 'chips', 'kebab', 'sandwich', 'doughnut', 'croissant', 'apple', 'noodles', 'popcorn', 'drink', 'hockeystick', 'bat', 'racket'] as const;
 export type Held = (typeof HELD)[number];
 
 const numbers = <T extends string>(names: readonly T[]): Readonly<Record<T, number>> => Object.fromEntries(names.map((n, i) => [n, i])) as Record<T, number>;
@@ -45,6 +45,7 @@ const DROPS: Readonly<Partial<Record<Held, ArchKey>>> = {
   plate: 'cup',
   hockeystick: 'tool',
   bat: 'tool',
+  racket: 'tool',
   pizza: 'pizzaslice',
   pizzabox: 'pizzabox',
   hamburger: 'hamburger',
@@ -139,6 +140,8 @@ const LOCALS: Readonly<Record<Area, readonly Role[]>> = {
   food: ['tourist', 'casual', 'smart', 'smart', 'shopper', 'casual', 'tourist', 'waiter'],
   camping: ['tourist', 'tourist', 'casual', 'pupil', 'tourist'],
   power: ['builder', 'builder', 'office', 'cleaner'],
+  wind: ['tourist', 'casual', 'builder', 'farmer'],
+  solar: ['builder', 'farmer', 'casual'],
   landfill: ['cleaner', 'builder', 'cleaner', 'casual'],
   site: ['builder', 'builder', 'builder', 'casual', 'office'],
   hospital: ['nurse', 'nurse', 'casual', 'casual', 'smart', 'cleaner'],
@@ -156,7 +159,10 @@ const LOCALS: Readonly<Record<Area, readonly Role[]>> = {
   funfair: ['pupil', 'pupil', 'tourist', 'casual', 'casual', 'pupil'],
   launch: ['tourist', 'tourist', 'builder', 'office', 'pupil', 'casual'],
   mall: ['shopper', 'shopper', 'shopper', 'pupil', 'casual', 'smart'],
+  bureau: ['office', 'office', 'smart', 'smart', 'courier', 'cleaner'],
+  branch: ['builder', 'builder', 'office', 'casual', 'courier'],
   stadium: ['casual', 'casual', 'pupil', 'sport', 'tourist', 'casual', 'shopper'],
+  zoo: ['casual', 'casual', 'pupil', 'pupil', 'tourist', 'shopper', 'tourist'],
 };
 const LATE: readonly Role[] = ['smart', 'smart', 'casual', 'casual', 'nurse', 'police', 'courier', 'cleaner'];
 
@@ -167,8 +173,8 @@ export const FREE: ReadonlySet<Role> = new Set<Role>(['casual', 'shopper', 'smar
 export const ELDERS = 0.22;
 /**
  * Who is also seen in a wheelchair, and what one can be busy with in it. Not on building sites and
- * fields, nor on a motorcycle or a racing bicycle, nor in this kind of match. A broom takes both hands, and whoever sits
- * on a bench has left the chair.
+ * fields or in the pens of a zoo, nor on a motorcycle or a racing bicycle, nor in this kind of match.
+ * A broom takes both hands, and whoever sits on a bench has left the chair.
  */
 export const WHEELS: ReadonlySet<Role> = new Set<Role>(['casual', 'shopper', 'smart', 'tourist', 'office', 'nurse', 'pupil', 'police', 'courier', 'sport', 'fisher', 'waiter', 'cook', 'prisoner']);
 export const CHAIRED: ReadonlySet<Act> = new Set<Act>([Act.Free, Act.Talk, Act.Chat, Act.Rest, Act.Use, Act.Dance, Act.Fish]);
@@ -219,7 +225,7 @@ export function chill(o: Obj, cold: number): void {
  * `still` is for those of the plan, who are busy with `act` where they are, and `steep` for places
  * that nobody gets to on wheels: stairs and banks.
  */
-export function cast(o: Obj, area: Area, night: number, role?: Role, still = false, cold = 0, act = Act.Free, steep = false): void {
+export function cast(o: Pick<Obj, 'look' | 'arch' | 'job' | 'aid' | 'held'>, area: Area, night: number, role?: Role, still = false, cold = 0, act = Act.Free, steep = false): void {
   const seed = o.look;
   const { key } = o.arch;
   let job = role ?? (key === 'jogger' ? 'sport' : key === 'farmer' ? 'farmer' : hash01(seed, 21) < night * 0.85 ? from(LATE, hash01(seed, 22)) : from(LOCALS[area], hash01(seed, 22)));

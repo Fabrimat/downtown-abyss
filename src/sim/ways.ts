@@ -9,7 +9,7 @@
 import { Box, depth } from './boxes';
 import { FLARE, spot, walkOf, type Drive } from './plan/drives';
 import { along } from './plan/shape';
-import type { Stand, Yard } from './plan/stands';
+import { KINDS, type Stand, type Yard } from './plan/stands';
 import { LANE, laneAt } from './plan/streets';
 import { roll, type Chassis, type Pose } from './steering';
 
@@ -21,8 +21,6 @@ const LOOK = 0.4;
 const MOST = 300;
 /** Places that are looked at in one step of the game. A search that needs more goes on in the next one. */
 const AT_ONCE = 480;
-/** Half the width and half the length of whatever may stand in another space. */
-const PARKED = [0.95, 2.3] as const;
 /** Metres to the side of the middle of the lane where somebody may drive on the way to a place. */
 const BESIDE = [0, 0.8, -0.8, 1.6, -1.6, 2.2, -2.2] as const;
 /** Curves as tight as the wheels allow, and wider ones. */
@@ -40,6 +38,8 @@ const GATES = [
   // Without a pavement a curve out of the lane ends further inside.
   [0, 1.4, 0], [0, 2.2, 0],
 ] as const;
+/** Metres more than a bend of the lanes needs that is sharper than a square corner. */
+const SLACK = 0.05;
 /** Metres from the asphalt of a lane without a pavement to where a yard begins, and a little more. */
 const VERGE = 1.5;
 /** Metres along a lane from the middle of a way in to where somebody leaves the lane, or is back in it. */
@@ -103,6 +103,14 @@ export class Traveller implements Pose {
     let d = this.left;
     if (way) for (let k = this.k + 1; k < way.pieces.length && way.pieces[k]!.gear === this.gear; k++) d += way.pieces[k]!.long;
     return this.done ? 0 : d;
+  }
+
+  /** Metres straight on from here, until it turns, changes gear or is there. */
+  get straight(): number {
+    const { way } = this;
+    let d = 0;
+    if (way) for (let { k } = this; way.pieces[k]?.curve === 0 && way.pieces[k]!.gear === this.gear; k++) d += k === this.k ? this.left : way.pieces[k]!.long;
+    return d;
   }
 
   /** Drives some way. Stops where the gear changes, and returns the metres it has really driven. */
@@ -229,6 +237,18 @@ export interface Vehicle {
   long: number;
 }
 
+/** Metres that the front corner swings out past the lane when it leaves a yard as tightly as it can. */
+function swing({ body, wide, long }: Vehicle): number {
+  const r = 1 / body.curve;
+  return Math.hypot(r + wide / 2, body.rear + long / 2) - r;
+}
+
+/** How far onto the road, from the kerb, somebody may get at this way in. Whoever is long needs a part of the next lane for a moment. */
+export function reach(d: Drive, car: Vehicle): number {
+  const { line } = d;
+  return Math.max(LANE + 0.9, line.half - laneAt(line, line.lanes - 1) + swing(car) + 0.15);
+}
+
 /** Is something else in this box? Things that stand there, wrecks, other vehicles, and holes in the ground. */
 export type Blocked = (b: Box) => boolean;
 
@@ -280,6 +300,8 @@ export class Pilot {
   private gate!: Gate;
   private stand!: Stand;
   private leaving = false;
+  /** Metres from the kerb onto the road that it may use. */
+  private far = 0;
   /** A search over several steps: which one, what it has found so far, how much of that has been used in this step, and how many places it has looked at in it. */
   private search = '';
   private findings: Finding[] = [];
@@ -428,7 +450,8 @@ export class Pilot {
       // The end of the first lane, where the curve into the next one begins.
       const [ax, az, bx, bz] = lanes as [number, number, number, number];
       const a = Math.atan2(bz - az, bx - ax);
-      const first: Axle = { x: bx - Math.cos(a) * radius - Math.sin(a) * off, z: bz - Math.sin(a) * radius + Math.cos(a) * off, a };
+      const by = lanes.length > 4 ? this.bend(lanes, 4) : radius;
+      const first: Axle = { x: bx - Math.cos(a) * by - Math.sin(a) * off, z: bz - Math.sin(a) * by + Math.cos(a) * off, a };
       for (const door of doors) {
         const p = this.through(first, [...row, door.at]);
         if (p) return { pieces: [...p, ...door.pieces], at: first };
@@ -441,8 +464,12 @@ export class Pilot {
     };
     const dir = Math.atan2(lanes[3]! - lanes[1]!, lanes[2]! - lanes[0]!);
     // Pointing into the space, it has to back out first.
-    const nose = at.kind === 'space' && from.fx * at.fx + from.fz * at.fz > 0;
-    const moves = nose ? this.moves(-1) : STRAIGHT.map((e): Piece[] => [{ curve: 0, long: e, gear: 1 }]);
+    const nose = at.kind !== 'pump' && from.fx * at.fx + from.fz * at.fz > 0;
+    // Straight on until one curve ends right in the middle of the lane, or else other distances.
+    const slant = Math.sin(start.a - dir);
+    const off = -Math.sin(dir) * (start.x - lanes[0]!) + Math.cos(dir) * (start.z - lanes[1]!);
+    const exact = Math.abs(slant) > 0.95 ? -off / slant - radius : 0;
+    const moves = nose ? this.moves(-1) : [...(exact > 0 ? [exact] : []), ...STRAIGHT].map((e): Piece[] => [{ curve: 0, long: e, gear: 1 }]);
     for (const begin of moves) {
       const p = after(start, begin);
       if ((nose && Math.cos(p.a - dir) < -0.1) || !this.free(start, begin, true)) continue;
@@ -504,6 +531,14 @@ export class Pilot {
     });
   }
 
+  /** Metres from the corner before place `k` of the lanes to where the curve around it begins and ends. At a sharp corner there has to be a little more, at a square one the row behind it has no room for that. */
+  private bend(lanes: readonly number[], k: number): number {
+    const [ax, az, bx, bz] = [lanes[k - 2]! - lanes[k - 4]!, lanes[k - 1]! - lanes[k - 3]!, lanes[k]! - lanes[k - 2]!, lanes[k + 1]! - lanes[k - 1]!];
+    const turn = Math.abs(Math.atan2(ax * bz - az * bx, ax * bx + az * bz));
+    const by = Math.tan(Math.min(turn, 2) / 2);
+    return by > 1.001 ? this.radius * by + SLACK : this.radius;
+  }
+
   /** Where the curve around each corner of the lanes ends, so many metres to the right of the middle. */
   private corners(lanes: readonly number[], off: number, from: number): Axle[] {
     const list: Axle[] = [];
@@ -512,7 +547,8 @@ export class Pilot {
       const l = Math.hypot(bx - ax, bz - az);
       if (l < 0.1) continue;
       const [ux, uz] = [(bx - ax) / l, (bz - az) / l];
-      list.push({ x: ax + ux * this.radius - uz * off, z: az + uz * this.radius + ux * off, a: Math.atan2(uz, ux) });
+      const by = this.bend(lanes, k);
+      list.push({ x: ax + ux * by - uz * off, z: az + uz * by + ux * off, a: Math.atan2(uz, ux) });
     }
     return list;
   }
@@ -541,6 +577,7 @@ export class Pilot {
     this.gate = gateOf(d);
     this.stand = at;
     this.leaving = leaving;
+    this.far = reach(d, this.car);
     this.looks = 0;
     this.hindered = false;
   }
@@ -621,13 +658,14 @@ export class Pilot {
   /** Is it in another space, or at one of the posts? */
   private taken(b: Box): boolean {
     const { other: o, yard } = this;
-    [o.hw, o.hd] = PARKED;
+    const round = Math.hypot(b.hw, b.hd);
     for (const s of yard.stands) {
+      [o.hw, o.hd] = KINDS[s.kind].parked;
       // At the pumps whoever stands behind somebody else waits until they are gone.
       if (s === this.stand || (this.leaving && s.kind === 'pump')) continue;
       const dx = s.x - b.x;
       const dz = s.z - b.z;
-      if (dx * dx + dz * dz > 36) continue;
+      if (dx * dx + dz * dz > (round + o.hw + o.hd) ** 2) continue;
       o.x = s.x;
       o.z = s.z;
       o.fx = s.fx;
@@ -656,7 +694,7 @@ export class Pilot {
       const v = (x - g.x) * g.nx + (z - g.z) * g.nz;
       // On the asphalt of the road, but not far into the lane of those who come the other way.
       if (v <= 0.12) {
-        if (v < -Math.max(g.lane + LANE * 0.75, LANE + 0.9)) return true;
+        if (v < -this.far) return true;
         continue;
       }
       const dx = x - yard.x;

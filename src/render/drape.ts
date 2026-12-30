@@ -8,21 +8,24 @@
 import { Color } from 'three';
 import { clamp } from '../core/math';
 import type { Tile } from '../sim/plan/chunk';
-import { SNOWED, THAW } from '../sim/plan/ground';
+import { SLUSH_LAYER, SNOWED, THAW } from '../sim/plan/ground';
 import { NODE, NODES, type Terrain } from '../sim/terrain';
 
-/** Slush lies over the ends of the zebra stripes. Its kind comes after those of `SURFACE`. */
-const SLUSH_LAYER = 5.5;
 /** Right above the block, below all that is laid out on it. */
 const THAW_LAYER = 1;
+/** The kind of slush comes after those of `SURFACE`. */
 export const SLUSH = 10;
+/** Steps of the coordinates along and across a piece with a frame, for each metre. */
+export const GRAIN = 100;
 /**
  * Metres between two layers. This is only what is seen from very near: further away it is far
  * less than the depth buffer can tell apart, and the order comes from `LAYERED` in materials.ts.
  */
-export const LAYER = 0.007;
+export const LAYER = 0.0035;
 /** The layer travels in the fourth part of the colour, in steps of this. */
 export const TIER = 1 / 32;
+/** Numbers of a frame. */
+const FRAME = 9;
 /** What an index of 16 bits can address. */
 const MOST = 65536;
 const ROW = NODES + 1;
@@ -35,6 +38,8 @@ class Drape {
   readonly nor = new Int16Array(MOST * 4);
   readonly col = new Uint16Array(MOST * 4);
   readonly kind = new Float32Array(MOST);
+  /** Metres along a piece and across it, half of its width, and its look, see `frames` of a Painter. */
+  readonly look = new Int16Array(MOST * 4);
   readonly index = new Uint16Array(MOST * 3);
   verts = 0;
   count = 0;
@@ -54,6 +59,9 @@ class Drape {
   private ta = 0;
   private tb = 0;
   private tc = 1;
+  /** Where the frame of the piece starts in this list, or -1 when it has none. */
+  private frames: readonly number[] = [];
+  private frame = -1;
   // Corners of the polygon that is being cut, x and z in turn, and room for the pieces.
   private work = new Float64Array(96);
   private spare = new Float64Array(96);
@@ -76,13 +84,18 @@ class Drape {
       }
     }
     const { polys, walls, drifts } = data;
+    this.frames = data.frames;
+    let next = 0;
     for (let q = 0; q < polys.length; ) {
       const n = polys[q]!;
       this.paint(polys[q + 1]!, polys[q + 2]!, polys[q + 3]!);
       this.dry = polys[q + 4] === 1;
+      this.frame = this.frames[next] === q ? next : -1;
+      if (this.frame >= 0) next += FRAME;
       this.piece(polys, q + 5, n);
       q += 5 + n * 2;
     }
+    this.frame = -1;
     for (let q = 0; q < drifts.length; ) {
       const thaw = drifts[q]! > THAW;
       const more = thaw ? THAW : drifts[q]! > SNOWED ? SNOWED : 0;
@@ -141,6 +154,7 @@ class Drape {
       this.col[v * 4 + 2] = this.blue;
       this.col[v * 4 + 3] = this.tier;
       this.kind[v] = 0;
+      this.mark(v, 0, 0);
       this.nor[v * 4] = nx;
       this.nor[v * 4 + 1] = 0;
       this.nor[v * 4 + 2] = nz;
@@ -273,6 +287,7 @@ class Drape {
       this.col[v * 4 + 2] = this.blue;
       this.col[v * 4 + 3] = this.tier;
       this.kind[v] = this.kindNow;
+      this.mark(v, x, z);
       if (this.level) {
         this.nor[v * 4] = this.nor[v * 4 + 2] = 0;
         this.nor[v * 4 + 1] = 32767;
@@ -291,6 +306,23 @@ class Drape {
       this.index[this.count++] = base + k - 1;
       this.index[this.count++] = base + k;
     }
+  }
+
+  /** Where a corner lies in the frame of its piece. */
+  private mark(v: number, x: number, z: number): void {
+    const { look, frames: f, frame: k } = this;
+    if (k < 0) {
+      look[v * 4] = look[v * 4 + 1] = look[v * 4 + 2] = look[v * 4 + 3] = 0;
+      return;
+    }
+    const dx = x - f[k + 1]!;
+    const dz = z - f[k + 2]!;
+    const ux = f[k + 3]!;
+    const uz = f[k + 4]!;
+    look[v * 4] = Math.round((f[k + 5]! + dx * ux + dz * uz) * GRAIN);
+    look[v * 4 + 1] = Math.round((dz * ux - dx * uz) * f[k + 6]! * GRAIN);
+    look[v * 4 + 2] = Math.round(f[k + 7]! * GRAIN);
+    look[v * 4 + 3] = f[k + 8]!;
   }
 
   private blend(of: Float32Array, at: number, u: number, w: number): number {

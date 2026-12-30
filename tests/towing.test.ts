@@ -57,16 +57,27 @@ describe.each(SEEDS)('city %i full of caravans', (seed) => {
       const last = new Map<Tow, { a: number; x: number; z: number; fx: number; fz: number }>();
       const n = { pairs: new Set<Tow>(), bent: 0, wide: 0, apart: 0, jump: 0, touch: 0, folded: 0, still: 0, bends: new Set<Tow>() };
       const waits = new Map<Car, number>();
+      const crashed = new Set<Car>();
+      const askew = new Map<Car, Car['line']>();
       let where = '';
       for (let t = 0; t < SECONDS; t += 1 / 30) {
         game.attention = 0;
         game.mass = 0;
         game.update(1 / 30, 0, 0);
+        // Two that have run into each other are tangled until one of them has left that road.
+        for (const c of game.traffic.cars) {
+          if (c.active && c.crash > 0) askew.set(c, c.line);
+          else if (!c.active || askew.get(c) !== c.line) askew.delete(c);
+        }
         for (const c of game.traffic.cars) {
           const { tow } = c;
           if (!c.active || !tow) continue;
           n.pairs.add(tow);
-          n.apart = Math.max(n.apart, loose(c));
+          // An accident turns the car around at once, and the caravan follows in the next step.
+          const fresh = c.crash > 0 && !crashed.has(c);
+          if (c.crash > 0) crashed.add(c);
+          else crashed.delete(c);
+          if (!fresh) n.apart = Math.max(n.apart, loose(c));
           const a = angle(c);
           n.bent = Math.max(n.bent, Math.abs(a));
           if (Math.abs(a) > 0.4) n.bends.add(tow);
@@ -83,7 +94,7 @@ describe.each(SEEDS)('city %i full of caravans', (seed) => {
           waits.set(c, still);
           n.still = Math.max(n.still, still);
           for (const o of game.traffic.cars) {
-            if (!o.active || o === c || o.crash > 0 || c.crash > 0) continue;
+            if (!o.active || o === c || o.crash > 0 || c.crash > 0 || (askew.has(c) && askew.has(o))) continue;
             const d = depth(tow.box, o.box);
             if (d <= n.touch) continue;
             n.touch = d;
@@ -133,6 +144,26 @@ test('nobody drives into a road where the hole leaves room for the car, but not 
   expect(traffic.holed(j, a, c, env)).toBe(true);
   game.traffic.unhook(c);
   expect(traffic.holed(j, a, c, env)).toBe(false);
+});
+
+test('nobody passes a cyclist where only the car has room, and not what it pulls', () => {
+  const game = empty({ seed: 3 });
+  const c = pair(game);
+  live(game, 1, () => undefined, ['traffic']);
+  const traffic = game.traffic as unknown as { expect(c: Car): void; until(c: Car, o: Box, looks: number, exact: boolean): number };
+  const { box } = c;
+  // A cargo bicycle that leaves a hand's breadth beside the car.
+  const by = box.hw + ARCH.cargobike.w / 2 + 0.07;
+  const at = (ahead: number): Box => ({ x: box.x + box.fx * ahead - box.fz * by, z: box.z + box.fz * ahead + box.fx * by, fx: box.fx, fz: box.fz, hw: ARCH.cargobike.w / 2, hd: ARCH.cargobike.d / 2 });
+  const room = (o: Box): number => {
+    traffic.expect(c);
+    return traffic.until(c, o, 12, false);
+  };
+  expect(room(at(8))).toBeLessThan(6);
+  // Whoever is beside it already does not stop it.
+  expect(room(at(0))).toBe(Infinity);
+  game.traffic.unhook(c);
+  expect(room(at(8))).toBe(Infinity);
 });
 
 test('in reverse it bends more and more, but never folds into the car', () => {

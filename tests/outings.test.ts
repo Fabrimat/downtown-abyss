@@ -21,7 +21,8 @@ const TELL = process.env['TELL'] === '1';
 const LONG = 4.2;
 const HALF = 0.95;
 const yards = [1, 2, 3, 5, 7].flatMap((s) => yardsOf(s, 1000, 3));
-const parks = yards.filter((g) => g.yard.needs.length === 0 && kindOf(g) !== 'coach' && kindOf(g) !== 'mall');
+// The driver of a lorry stays at the dock.
+const parks = yards.filter((g) => g.yard.needs.length === 0 && !['coach', 'mall', 'dock'].includes(kindOf(g)));
 /** The three kinds of yard with a shop, by the building without which nobody comes. */
 const SHOPS = ['supermarket', 'mall', 'mallgate'] as const;
 const shops = (key: (typeof SHOPS)[number]): Ground[] => yards.filter((g) => g.yard.needs[0]?.key === key);

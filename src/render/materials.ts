@@ -15,6 +15,7 @@ import { GAPS, GAP_CITY, GAP_GROUND, GAP_WATER, gapUniforms } from './openings';
 import { MOVES } from './models/parts';
 import { FLOOD, RIDE_HEAD, rideUniforms } from './rides';
 import { FALL, LEAF_HEAD, NOISE, SHAPE_BODY, SHAPE_HEAD, SNOW_AT, TINT, climate, glsl } from './season';
+import { STREET, STREET_HEAD, STREET_VERTEX, STREET_VERTEX_HEAD, street } from './street';
 
 /** The numbers of the porthole the way a shader writes them. */
 const P = Object.fromEntries(Object.entries(PORT).map(([k, v]) => [k, v.toFixed(3)])) as Record<keyof typeof PORT, string>;
@@ -65,6 +66,7 @@ export const shared = {
   ...gapUniforms,
   ...climate,
   ...rideUniforms,
+  ...street,
   /** 1 for open water with everything, 0 for the version that slow devices get. */
 };
 
@@ -714,6 +716,8 @@ vec4 scatter(vec2 p, float cell, float much){
 /** Streets, lawns, squares and water. Detail is drawn by the shader, not by textures. */
 export function groundMaterial(): MeshLambertMaterial {
   const m = new MeshLambertMaterial({ vertexColors: true });
+  // How much of streets and tracks is compiled in, see street.ts.
+  m.defines = { STREET: 2 };
   patch(
     m,
     'ground',
@@ -721,6 +725,7 @@ export function groundMaterial(): MeshLambertMaterial {
 attribute float aKind;
 uniform vec3 uOrigin;
 ${LAYERED}
+${STREET_VERTEX_HEAD}
 varying vec3 vWPos;
 varying vec2 vPat;
 varying float vTake;
@@ -733,6 +738,7 @@ vWPos = (modelMatrix * vec4(transformed, 1.)).xyz;
 vNor = normal;
 vPat = vWPos.xz + uOrigin.xz;
 vKind = aKind;
+${STREET_VERTEX}
 layered(color.a * ${(1 / TIER).toFixed(1)});
 `,
     'vColor = vec4(color.rgb, 1.);',
@@ -755,6 +761,7 @@ varying float vTake; // how thick the slush is here, see drape.ts
 varying vec3 vNor;
 flat varying float vKind;
 uniform vec3 uSun;
+${STREET_HEAD}
 `,
     /* glsl */ `
 vec3 glowOut = vec3(0.);
@@ -806,13 +813,13 @@ vec3 glowOut = vec3(0.);
     c *= 1. + (step(.72, tuft) * .1 - step(tuft, .22) * .08) * fine;
   } else if (k == 3) {
     c *= .93 + .1 * broad + (hash12(floor(p * 7.)) - .5) * .07 * fine;
-  } else if (k == 4) {
+  } else if (k == 4 && PLAIN) {
     vec2 q = p / 1.3;
     vec2 g = abs(fract(q) - .5);
     float line = smoothstep(.5 - .035 - px, .5 - .02, max(g.x, g.y));
     c *= 1. - line * .13 * fine;
     c *= .96 + .07 * hash12(floor(q) + .5) * fine + .04 * broad;
-  } else if (k == 5) {
+  } else if (k == 5 && PLAIN) {
     c *= .86 + .28 * hash12(floor(p * 5.)) * fine + .07;
   } else if (k == 6) {
     vec2 q = p / vec2(.8, .55);
@@ -858,6 +865,7 @@ vec3 glowOut = vec3(0.);
     grit *= mix(.68, 1., smoothstep(.04, .2, over + (tiny - .5) * .06)) * mix(.45, 1., smoothstep(-6., -.5, over));
     c = mix(c, grit, sand);
   }
+  ${STREET}
   // Blossom and leaves lie thickest on the grass, in drifts. Daisies only grow there.
   float fallen = k == 2 ? 1. : k == 3 ? .13 : k < 2 || k > 7 ? 0. : .3;
   if (fallen > 0. && uFallen.x + uFallen.y > .01) {
@@ -910,7 +918,7 @@ vec3 glowOut = vec3(0.);
  * Flat decals: contact shadows, light pools, cement, target markers.
  * Premultiplied output, so one draw call can both darken and add light.
  */
-export const DECAL = { shadow: 0, lamp: 1, car: 2, cement: 3, target: 4, pulse: 5, scar: 6, round: 7, beam: 8, wake: 9, paint: 10, reach: 11, tree: 12 } as const;
+export const DECAL = { shadow: 0, lamp: 1, car: 2, cement: 3, target: 4, pulse: 5, scar: 6, round: 7, beam: 8, wake: 9, paint: 10, reach: 11, tree: 12, closing: 13 } as const;
 
 /** Third colour of the shadow of a thing: whether it lies on a quay or a bridge, and whether it ends where the quay does. */
 export const DECK = { none: 0, edge: 1, whole: 2 } as const;
@@ -1074,6 +1082,13 @@ void main(){
     float churn = smoothstep(vHalf.x * .5, .0, abs(vP.x)) * step(.55, n) * smoothstep(.35, .5, t) * .7;
     float m = max(line, churn) * smoothstep(0., .12, t) * smoothstep(1., .45, t) * vTint.a;
     o = vec4(vec3(.93, .98, 1.) * (1. - .6 * uNight) * m, m);
+  } else if (k == 13) {
+    // A line across the street that fills with stripes from both kerbs until it is closed.
+    float shut = smoothstep(vTint.a - .04, vTint.a + .04, abs(vP.x) / max(vHalf.x, .1));
+    float edge = smoothstep(vHalf.y - .2, vHalf.y - .12, abs(vP.y));
+    float hatch = step(.5, fract((vP.x + vP.y) / 1.2));
+    float m = max(edge, hatch * mix(.25, 1., shut)) * step(abs(vP.x), vHalf.x) * step(abs(vP.y), vHalf.y);
+    o = vec4(vTint.rgb * m, m) * .95;
   } else if (k == 10) {
     // A hole as somebody would paint it: chalk edge, brush strokes, two hopeful eyes.
     float a = atan(vP.y, vP.x);

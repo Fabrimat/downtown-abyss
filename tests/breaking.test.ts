@@ -59,7 +59,7 @@ describe('the parts of a model', () => {
   test('only long and high things that stand still are listed, and nothing that drives or carries a load', () => {
     // What goes in as one lump goes down as one.
     for (const key of ['container', 'containers', 'boxbay', 'kiosk', 'stall', 'marketstall', 'sitehut', 'ticketbooth', 'statue', 'playtower', 'fairstall', 'xmasstall', 'cocoastand', 'cheesestand', 'pretzelcart', 'icekiosk', 'flowerkiosk', 'tree', 'bigtree', 'appletree'] as const) expect(KINDS).not.toContain(key);
-    const rails: ArchKey[] = ['trammast', 'tramsign', 'tramlight', 'railsignal', 'stairs'];
+    const rails: ArchKey[] = ['trammast', 'tramsign', 'tramlight', 'railsignal', 'stairs', 'tramshelter'];
     for (const key of KINDS) {
       const { cat, w, h, d } = ARCH[key];
       expect(cat, key).not.toBe('vehicles');
@@ -405,6 +405,9 @@ describe('in the hole', () => {
   });
 
   test('what is too wide for a hole that has shrunk does not shake', () => {
+    // The turns come by chance, but by the same one each time.
+    const dice = new Rng(5);
+    const chance = vi.spyOn(Math, 'random').mockImplementation(() => dice.next());
     const table = new Table(6, 2);
     const { breaking, game } = table;
     table.put('scaffold', 1);
@@ -422,6 +425,7 @@ describe('in the hole', () => {
         Object.assign(p, { x: s.px, z: s.pz, dx, dz });
       }
     });
+    chance.mockRestore();
     expect(Math.max(...[...was.values()].map((p) => p.back))).toBeLessThan(4);
   });
 

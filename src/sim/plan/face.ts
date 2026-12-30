@@ -5,22 +5,26 @@
 import { Rng, hash, hash01 } from '../../core/rng';
 import { found } from './civic';
 import { dams } from './dam';
-import { M, RAIL_OFF, TERMINAL as WHARF, type Link, type Macro, type Site } from './macro';
+import { M, RAIL_OFF, RURAL, TERMINAL as WHARF, type Link, type Macro, type Site } from './macro';
 import { LANDING, STRAIGHT, type Jetty } from './ferries';
 import { fairs } from './funfair';
 import { pads } from './launch';
 import { malls } from './mall';
 import { grounds } from './stadium';
-import { Net, ROADS, ringLength, type Block, type Line, type LineKind, type Node, type Side } from './net';
+import { zoos } from './zoo';
+import { odds } from './oddities';
+import { Net, ROADS, ringLength, wheeled, type Block, type Line, type LineKind, type Node, type Side } from './net';
+import { offices } from './offices';
 import { assign } from './places';
 import { GOODS, GOODS_HALF } from './goods';
+import { HALF } from './profile';
 import { CURVE, onward } from './rails';
 import { along, area2, away, centroid, cross, curve, dist, inside, join, lengthOf, offset, quarter, reversed, slice, type Pts } from './shape';
 import { TURN, turning, WALK } from './streets';
 import { dressUp } from './villages';
 import { LOOP, TERMINAL, YARD_HALF, entrance, layout, straight, type Gate, type Kind } from './yards';
 
-export const AREAS = ['water', 'suburbs', 'oldtown', 'park', 'downtown', 'harbour', 'industrial', 'village', 'fields', 'forest', 'meadow', 'shore', 'mountain', 'fishing', 'beach', 'food', 'camping', 'power', 'landfill', 'site', 'hospital', 'precinct', 'firestation', 'prison', 'school', 'sports', 'cemetery', 'airfield', 'walled', 'alpine', 'yule', 'dam', 'funfair', 'launch', 'mall', 'stadium'] as const;
+export const AREAS = ['water', 'suburbs', 'oldtown', 'park', 'downtown', 'harbour', 'industrial', 'village', 'fields', 'forest', 'meadow', 'shore', 'mountain', 'fishing', 'beach', 'food', 'camping', 'power', 'landfill', 'site', 'hospital', 'precinct', 'firestation', 'prison', 'school', 'sports', 'cemetery', 'airfield', 'walled', 'alpine', 'yule', 'dam', 'funfair', 'launch', 'mall', 'bureau', 'branch', 'wind', 'solar', 'stadium', 'zoo'] as const;
 export type Area = (typeof AREAS)[number];
 
 export const RAIL_WIDTH = 5.4;
@@ -88,6 +92,8 @@ const PATTERN: Record<Area, Pattern | null> = {
   camping: null,
   // And of these, see civic.ts and villages.ts.
   power: null,
+  wind: null,
+  solar: null,
   landfill: null,
   site: null,
   hospital: null,
@@ -101,12 +107,16 @@ const PATTERN: Record<Area, Pattern | null> = {
   walled: null,
   alpine: null,
   yule: null,
-  // And of these, see dam.ts, funfair.ts, launch.ts, mall.ts and stadium.ts.
+  // And of these, see dam.ts, funfair.ts, launch.ts, mall.ts, stadium.ts and zoo.ts.
   dam: null,
   funfair: null,
   launch: null,
   mall: null,
+  // And of these, see offices.ts.
+  bureau: null,
+  branch: null,
   stadium: null,
+  zoo: null,
   downtown: { size: 6800, narrow: 44, skew: 0.02, bow: 0, kind: 'street', half: STREET },
   oldtown: { size: 3600, narrow: 30, skew: 0.35, bow: 0.09, kind: 'street', half: 3.4 },
   suburbs: { size: 7200, narrow: 42, skew: 0.16, bow: 0.12, kind: 'street', half: STREET },
@@ -220,8 +230,11 @@ export class FaceBuilder {
       const dam = yield* dams(this.macro, this.i, this.j, this.net.blocks, this.area, new Set(this.net.blocks.filter((b) => this.docks.has(b.id))));
       yield* this.reserve();
       this.yard();
-      // What is kept free, the dam, and the ground of terminals and ferries, stays what it is.
-      const taken = new Set(this.net.blocks.filter((b) => b === this.room?.block || b === dam || this.docks.has(b.id)));
+      // What is kept free, the dam, the ground of terminals and ferries, and where cars wait for one, stays what it is.
+      const taken = new Set(this.net.blocks.filter((b) => b === this.room?.block || b === dam || this.docks.has(b.id) || b.ring.some((s) => this.quays.has(s.line))));
+      // Every city has to have these, so they choose first.
+      const office = yield* offices(this.macro, this.i, this.j, this.net.blocks, this.area, taken);
+      if (office) taken.add(office);
       const fair = yield* fairs(this.macro, this.i, this.j, this.net.blocks, this.area, taken);
       if (fair) taken.add(fair);
       const pad = yield* pads(this.macro, this.i, this.j, this.net.blocks, this.area, taken);
@@ -230,6 +243,9 @@ export class FaceBuilder {
       if (mall) taken.add(mall);
       const arena = yield* grounds(this.macro, this.i, this.j, this.net.blocks, this.area, taken);
       if (arena) taken.add(arena);
+      const zoo = yield* zoos(this.macro, this.i, this.j, this.net.blocks, this.area, taken);
+      if (zoo) taken.add(zoo);
+      for (const b of yield* odds(this.macro, this.i, this.j, this.net.blocks, this.area, taken)) taken.add(b);
       assign(this.macro, this.i, this.j, this.net.blocks, this.area, taken);
       yield* found(this.macro, this.i, this.j, this.net.blocks, this.area, taken);
       dressUp(this.macro, this.net.blocks, this.area, taken, this.christmas);
@@ -533,8 +549,9 @@ export class FaceBuilder {
     const n = o.length;
     // The ends belong to the links.
     const p = [from.x, from.z, ...o.slice(4, n - 4), to.x, to.z];
-    const made = this.net.draw(p, from, to, kind, STREET);
+    const made = this.net.draw(p, from, to, kind, kind === 'route' ? HALF.route : STREET);
     if (!made) this.failed.push(`along: ${this.net.why}`);
+    else if (kind === 'route') for (const l of made) l.profile = 'route';
     return !!made;
   }
 
@@ -621,15 +638,17 @@ export class FaceBuilder {
       return made;
     };
     const roads = (path: Pts, p: number, q: number, width: number): void => {
-      if (this.urban < 0.16 || this.attempt >= PLAIN) return;
+      // The neighbours count on a way for cycles, so it is there however often this has gone wrong.
+      const route = this.macro.route(this.i, this.j);
+      if (!route && (this.urban < RURAL || this.attempt >= PLAIN)) return;
       const by = width / 2 + 17;
-      for (const side of [-1, 1]) {
+      for (const side of route ? [this.macro.bank] : [-1, 1]) {
         // The bank slots of a link lie before and after its river.
         const pick = (k: number, entering: boolean): Node => {
           const right = entering === k < 2;
           return this.slot(this.borders[k]!, 'bank', (side > 0) === right ? 0 : 1)!;
         };
-        this.along(path, by * side, pick(p, true), pick(q, false), 'street');
+        this.along(path, by * side, pick(p, true), pick(q, false), route ? 'route' : 'street');
       }
     };
     // Main course: from the widest inflow to the outflow. A spring starts at the middle.
@@ -1075,6 +1094,8 @@ export class FaceBuilder {
 
   private *streets(): Generator<undefined, void> {
     const massif = this.macro.massif(this.i, this.j) !== null;
+    // Water has crossed the ways for cycles by now. Nothing else joins them on their way.
+    for (const l of this.own) if (l.kind === 'route') l.open = false;
     // First the quarters, then what is inside them.
     const done = new Set<number>();
     for (let k = 0; k < this.net.blocks.length; k++) {
@@ -1374,5 +1395,5 @@ function inset(ax: number, az: number, bx: number, bz: number): [number, number,
 
 /** Is there a railway or water between two places? */
 function blocked(lines: readonly Line[], ax: number, az: number, bx: number, bz: number): boolean {
-  return lines.some((l) => l.kind !== 'edge' && !ROADS[l.kind] && crossed(l.pts, ax, az, bx, bz));
+  return lines.some((l) => l.kind !== 'edge' && !wheeled(l) && crossed(l.pts, ax, az, bx, bz));
 }

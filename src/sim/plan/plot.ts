@@ -30,6 +30,11 @@ export const ROUND: readonly (readonly [number, number])[] = [[1, 0], [0.924, 0.
 /** Parts of the road where the middle of a plot may be, the best first. */
 const FEW = [0.5, 0.38, 0.62, 0.26, 0.74] as const;
 const MANY = [...FEW, 0.44, 0.56, 0.32, 0.68, 0.2, 0.8] as const;
+/** Twelve directions, all around. */
+const [HALF, TALL] = [0.5, Math.sqrt(0.75)] as const;
+const RING = [[1, 0], [TALL, HALF], [HALF, TALL], [0, 1], [-HALF, TALL], [-TALL, HALF], [-1, 0], [-TALL, -HALF], [-HALF, -TALL], [0, -1], [HALF, -TALL], [TALL, -HALF]] as const;
+/** The outline of a round piece of ground. */
+export const circle = (x: number, z: number, r: number): Pts => RING.flatMap(([u, v]) => [x + u * r, z + v * r]);
 /** Metres between the places where the ground is looked at. */
 const PROBE = 5;
 const ASPHALT = 0x6a6e79;
@@ -71,6 +76,13 @@ export class Plot {
     return this.lot.out[this.lot.out.length - 1]!;
   }
 
+  /** A part of a wall: it stands in the one beside it, so nobody asks for room. */
+  join(key: ArchKey, a: number, b: number, fa: number, fb: number, tint = 0xffffff, scale = 1): Item {
+    const [x, z] = this.at(a, b);
+    this.lot.put(key, x, z, atan2(this.ux * fa - this.uz * fb, this.uz * fa + this.ux * fb), tint, scale);
+    return this.lot.out[this.lot.out.length - 1]!;
+  }
+
   /** A car in a space, if anybody ever parks there: `rank` comes from `ranks()`. */
   car(when: Crowd, rank: number, key: ArchKey, a: number, b: number, look: number, tint: number): boolean {
     const it = rank < crowdMost(when) ? this.put(key, a, b, 0, look, tint, 1, 0.02) : null;
@@ -94,6 +106,23 @@ export class Plot {
   /** A person, who may sit at a table. */
   someone(a: number, b: number, fa: number, fb: number, tint: number, folk: Item['folk']): void {
     this.under('person', a, b, fa, fb, tint, folk);
+  }
+
+  /** Somebody up on a thing that was just put down. They fall when it goes. */
+  aloft(on: Item | null, y: number, fa: number, fb: number, tint: number, folk: Item['folk']): void {
+    if (!on) return;
+    this.lot.put('person', on.x, on.z, atan2(this.ux * fa - this.uz * fb, this.uz * fa + this.ux * fb), tint, 1, 1, 1, false);
+    Object.assign(this.lot.out[this.lot.out.length - 1]!, { folk, y, on: true });
+  }
+
+  /** People who walk round and round (a, b), one behind the other, `r` metres from it. Of twelve places in the ring the first `n` are taken. */
+  rounds(a: number, b: number, r: number, n: number, pace: number, tint: number, folk: Item['folk']): void {
+    const [x, z] = this.at(a, b);
+    for (let k = 0; k < n; k++) {
+      const [u, v] = RING[k % 12]!;
+      this.under('person', a + u * r, b + v * r, -v, u, tint, folk);
+      Object.assign(this.lot.out[this.lot.out.length - 1]!, { roam: r, ring: [x, z, pace] });
+    }
   }
 
   /** One of a crowd, whose place came by chance. Nobody stands there if something or somebody already does. */
@@ -123,6 +152,14 @@ export class Plot {
   /** A round piece of ground. */
   round(a: number, b: number, r: number, surface: Surface, colour: number, layer: Pad['layer'] = 1): void {
     this.lot.pads.push({ layer, pts: ROUND.flatMap(([c, s]) => this.at(a + c * r, b + s * r)), surface, colour });
+  }
+
+  /** A round line on the ground, from r0 to r1. */
+  ring(a: number, b: number, r0: number, r1: number, surface: Surface, colour: number, layer: Pad['layer'] = 2): void {
+    ROUND.forEach(([c, s], k) => {
+      const [d, t] = ROUND[(k + 1) % ROUND.length]!;
+      this.lot.pads.push({ layer, pts: [...this.at(a + c * r0, b + s * r0), ...this.at(a + c * r1, b + s * r1), ...this.at(a + d * r1, b + t * r1), ...this.at(a + d * r0, b + t * r0)], surface, colour });
+    });
   }
 
   /** A heap of snow along pairs of (a, b). It lies there in every season. */
