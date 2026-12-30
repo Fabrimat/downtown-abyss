@@ -35,7 +35,8 @@ const EXPECTED: Partial<Record<Area, { must: Kind[]; never: Kind[] }>> = {
   fields: { must: ['tractor', 'pickup'], never: ['taxi', 'transporter', 'sports'] },
   forest: { must: ['suv', 'pickup'], never: ['taxi', 'transporter', 'sports'] },
   mountain: { must: ['suv', 'coach'], never: ['taxi', 'transporter', 'tanker', 'tractor'] },
-  beach: { must: ['cabrio', 'tourer'], never: ['truck', 'tanker', 'tipper', 'tractor'] },
+  beach: { must: ['cabrio', 'tourer', 'motorhome', 'campervan'], never: ['truck', 'tanker', 'tipper', 'tractor'] },
+  camping: { must: ['tourer', 'motorhome', 'campervan'], never: ['taxi', 'transporter', 'tanker'] },
 };
 
 describe('the mix', () => {
@@ -72,6 +73,14 @@ describe('the mix', () => {
     for (const area of ['harbour', 'industrial'] as const) expect(weight('icevan', area, SUMMER)).toBe(0);
     expect(weight('cabrio', 'beach', SUMMER)).toBeGreaterThan(3 * weight('cabrio', 'beach', WINTER));
     expect(weight('sweeper', 'oldtown', AUTUMN)).toBeGreaterThan(2 * weight('sweeper', 'oldtown', SPRING));
+    for (const k of ['motorhome', 'campervan'] as const) {
+      expect(weight(k, 'camping', SUMMER)).toBeGreaterThan(1.5 * weight(k, 'camping', SPRING));
+      expect(weight(k, 'camping', WINTER)).toBeLessThan(0.2 * weight(k, 'camping', SPRING));
+    }
+  });
+
+  test('homes on wheels are never more than the caravans of an area', () => {
+    for (const area of AREAS) expect(weight('motorhome', area, SPRING) + weight('campervan', area, SPRING), area).toBeLessThanOrEqual(weight('tourer', area, SPRING) + 1e-9);
   });
 
   test('every kind is seen somewhere, and heavy ones are slower', () => {
@@ -97,7 +106,7 @@ describe('the mix', () => {
 
 /** Everything on wheels that fleet.ts knows, and what charges it. */
 const MODELS: readonly ArchKey[] = [...KINDS, 'charger'];
-const LARGE: ReadonlySet<ArchKey> = new Set<ArchKey>(['coach', 'minibus', 'schoolbus', 'mover', 'tipper', 'tanker', 'transporter', 'refuse', 'sweeper', 'plough', 'towtruck', 'tourer', 'icevan']);
+const LARGE: ReadonlySet<ArchKey> = new Set<ArchKey>(['coach', 'minibus', 'schoolbus', 'mover', 'tipper', 'tanker', 'transporter', 'refuse', 'sweeper', 'plough', 'towtruck', 'tourer', 'motorhome', 'campervan', 'icevan']);
 /** Models that are older than this file or from cycles.ts, and were made to other measures. */
 const BEFORE: ReadonlySet<ArchKey> = new Set<ArchKey>(['taxi', 'van', 'foodtruck', 'bus', 'truck', 'tractor', 'scooter', 'motorbike', 'cruiser']);
 
