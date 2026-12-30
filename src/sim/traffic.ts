@@ -123,6 +123,8 @@ const BY = 0.16;
 const OVER = 0.9;
 /** Room beside somebody, more than that, from which on a siren drives past at its own speed. */
 const HAND = 0.15;
+/** Closer than this to somebody it takes care, for it still swings a little when it straightens up beside them. */
+const AIR = 0.08;
 /** Metres that it stays behind somebody until it can see its way past: it needs them to steer. */
 const ROUND = 5;
 /** Where else a siren tries to get past, in metres from the middle of its lane, and metres that it keeps to that. */
@@ -1492,8 +1494,8 @@ export class Traffic {
       if (rush && (c.dodge > 0 || passes(c, o, c.pull) || passes(c, o, c.side))) {
         // It would like to be further away from them, and is not yet.
         if (c.turn < 0 && c.side < c.pull - 0.1 && Math.abs(os - cs) < (os > cs ? o.tail + c.len / 2 : o.len / 2 + c.tail) + 1 && !passes(c, o, c.pull + HAND)) brushes = true;
-        // As long as it touches them it creeps, also where the way in front of it looks free.
-        if (depth(c.box, o.box) > 0) brushes = true;
+        // Until there is air between them it creeps, also where the way in front of it looks free.
+        if (this.scrapes(c, o)) brushes = true;
         continue;
       }
       // Somebody in front has to back up, and cannot because of this one.
@@ -2752,6 +2754,13 @@ export class Traffic {
     // One that is in the middle of the road stays there, but not where it would come out nose to nose with those on their way here.
     const own = free && (c.pull >= 0 || this.cars.some((o) => o !== c && o.active && o.line === next && o.dir !== c.nextDir && o.turn < 0 && !o.tucked && o.line.length - o.s < out + MOUTH));
     return (own && tries(lane)) || WEAVE.some((by) => tries(middle + by)) || (free && !own && tries(lane));
+  }
+
+  /** Does a siren touch somebody beside it, or almost? */
+  private scrapes(c: Car, o: Car): boolean {
+    const b = this.probe;
+    [b.x, b.z, b.fx, b.fz, b.hw, b.hd] = [c.box.x, c.box.z, c.box.fx, c.box.fz, c.box.hw + AIR, c.box.hd];
+    return depth(b, o.box) > 0;
   }
 
   /** Does nobody stand where a siren comes out of a junction? */

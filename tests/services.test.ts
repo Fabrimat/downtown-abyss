@@ -7,6 +7,9 @@ import type { Service } from '../src/sim/services';
 import type { Car } from '../src/sim/traffic';
 import { State, type Obj } from '../src/sim/world';
 import type { ModeId } from '../src/sim/modes';
+import { depth } from '../src/sim/boxes';
+import { along } from '../src/sim/plan/shape';
+import { clear, driver, empty, linesAround, live } from './places';
 
 const DT = 1 / 30;
 const massFor = (r: number): number => GROWTH_BASE * (Math.pow(r / START_RADIUS, 1 / GROWTH_POWER) - 1);
@@ -235,6 +238,50 @@ function burn(seed: number): { seed: number; end: string; longest: number } {
   }
   return { seed, end, longest };
 }
+
+test('an engine that touches somebody who has made room creeps until it is past them', { timeout: 60_000 }, () => {
+  const game = empty({ seed: 7 });
+  let runs = 0;
+  for (const found of linesAround(game.world, 0, 0, 8)) {
+    if (found.kind === 'lane' || found.lanes > 1 || found.profile === 'tram' || found.length < 70) continue;
+    const [x, z, dx, dz] = along(found.pts, found.length / 2);
+    Object.assign(game.hole, { x: x - dz * 80, z: z + dx * 80 });
+    // A little askew, as it is in a bend, so that a corner of it is in the side of the other one.
+    for (const slant of [-0.12, -0.08, -0.04, 0.04, 0.08, 0.12]) {
+      clear(game);
+      // What the city has forgotten meanwhile comes back as another road with the same number, and is divided where one joins it.
+      const l = game.world.cutter.lines(x, z).find((k) => k.id === found.id);
+      if (!l || [l.a, l.b].some((n) => !game.world.cutter.junction(n).arms.some((a) => a.line === l))) continue;
+      const c = driver(game, 'car', l, 1, l.length / 2);
+      const e = driver(game, 'car', l, 1, l.length / 2 - 4.5);
+      game.world.destroy(e.obj);
+      Object.assign(e, { len: ARCH.engine.d, wide: ARCH.engine.w });
+      e.obj = game.world.spawn(ARCH.engine, 0, 0, 0, 1, 1, 1, 0, State.Driven);
+      e.obj.riders = 2;
+      for (const k of [c, e]) Object.assign(k, { dodge: 0, retreat: 0, since: 0, vain: 0, gave: 0, deaf: 0, over: false, duty: null });
+      Object.assign(c, { v: 0, aside: true, pull: 0.45, side: 0.57 });
+      Object.assign(e, { v: 1, aside: false, pull: -1.85, side: -1.85, duty: { x: x + dx * 900, z: z + dz * 900, near: 2, there: false } });
+      game.traffic.settleIn(c);
+      game.traffic.settleIn(e);
+      e.yaw += slant;
+      [e.box.fx, e.box.fz] = [Math.sin(e.yaw), Math.cos(e.yaw)];
+      const deep = depth(e.box, c.box);
+      if (deep < 0.05 || deep > 0.14) continue;
+      runs++;
+      let fast = 0;
+      let past = false;
+      live(game, 12, () => {
+        // Whoever has just let go of them may speed up.
+        if (depth(e.box, c.box) > 0.01) fast = Math.max(fast, e.v);
+        return (past = e.s > c.s + 6);
+      }, ['traffic']);
+      expect(fast, `line ${l.id % 1000}, askew by ${slant}`).toBeLessThan(1.5);
+      expect(past, `line ${l.id % 1000}, askew by ${slant}`).toBe(true);
+    }
+    if (runs >= 4) break;
+  }
+  expect(runs).toBeGreaterThanOrEqual(4);
+});
 
 test('a fire is put out although the hole blocks the road', { timeout: 120_000 }, () => {
   // In all of these the engine once stood in front of the hole until the fire was out by itself.
