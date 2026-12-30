@@ -23,7 +23,7 @@ these repositories is the text of CC0 1.0:
 | Library | Page | Licence | Used for |
 | --- | --- | --- | --- |
 | VSCO 2 Community Edition | https://github.com/sgossner/VSCO-2-CE | CC0 1.0 | tuba, horn, trumpet, clarinet, bassoon, strings |
-| Versilian Community Sample Library | https://github.com/sgossner/VCSL | CC0 1.0 | drums, marimba, vibraphone, glockenspiel, small percussion, gong, tubular bell, slapstick, toy train whistle |
+| Versilian Community Sample Library | https://github.com/sgossner/VCSL | CC0 1.0 | drums, marimba, vibraphone, glockenspiel, small percussion, gong, tubular bell, hand bell, slapstick, toy train whistle |
 
 ## Recordings
 

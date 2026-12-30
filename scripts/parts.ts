@@ -24,6 +24,8 @@ const NEW = 60;
 /** A test has an entry of its own when it takes so many seconds, and so many times as long as the others of its file. */
 const LONG = 100;
 const MUCH = 2;
+/** How many tests a machine runs at the same time, see `workers` in playwright.config.ts. */
+export const WORKERS = 2;
 
 /** Files that build something for all of their tests first. They stay on one machine, or each would build it again. */
 export const WHOLE: ReadonlySet<string> = new Set(['parts.spec.ts', 'update.spec.ts']);
@@ -32,14 +34,18 @@ const fileOf = (test: string): string => test.split(SEP)[0]!;
 
 export const secondsOf = (test: string, times: Times): number => times[test] ?? times[fileOf(test)] ?? NEW;
 
-/** The longest first, each to the machine that has the least to do so far. A whole file counts as one. */
+/**
+ * The longest first, each to the machine that has the least to do so far. A whole file counts as one. Its tests run
+ * one after the other, so it takes as long as if all workers of the machine were busy with it.
+ */
 export function divide(tests: readonly string[], parts: number, times: Times): string[][] {
   const out = Array.from({ length: parts }, () => ({ load: 0, list: [] as string[] }));
   const all = new Map<string, { s: number; list: string[] }>();
   for (const test of [...tests].sort()) {
-    const name = WHOLE.has(fileOf(test)) ? fileOf(test) : test;
+    const whole = WHOLE.has(fileOf(test));
+    const name = whole ? fileOf(test) : test;
     const one = all.get(name) ?? { s: 0, list: [] };
-    one.s += secondsOf(test, times);
+    one.s += secondsOf(test, times) * (whole ? WORKERS : 1);
     one.list.push(test);
     all.set(name, one);
   }
