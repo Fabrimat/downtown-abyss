@@ -10,16 +10,18 @@ import { MEMORY, type Taken } from './frozen';
 import { Halt } from './halts';
 import { Lens } from './lens';
 import { Cutter, type Item, type Tile } from './plan/chunk';
+import { crowdAt } from './plan/crowds';
 import { DRY, partsOf, poolOf, spotOf, type Dam } from './plan/dam';
 import type { Area } from './plan/face';
 import type { Site } from './plan/site';
-import { Land } from './plan/land';
+import type { Land } from './plan/land';
 import type { Node } from './plan/net';
 import { Plan } from './plan/plan';
 import { along } from './plan/shape';
 import { WALK } from './plan/streets';
 import { dress } from './seasonal';
 import { Solids } from './solids';
+import type { Whole } from './slices';
 import { FROZEN, iceAt, newWeather, seasonAt, snowAt } from './seasons';
 import { CH, WATER } from './terrain';
 import type { Front } from './trades';
@@ -83,6 +85,10 @@ export class Obj {
   /** What carries this load, and how far in front of the middle of it. */
   carrier: Obj | null = null;
   offset = 0;
+  /** What this is a piece of, how much of it that is, and whether it still stands or hangs where the whole thing did. */
+  whole: Whole | null = null;
+  share = 1;
+  stands = false;
   /** Index inside its chunk, or -1. */
   index = -1;
   chunk: Chunk | null = null;
@@ -152,7 +158,7 @@ export function placeOf(key: number): [cx: number, cz: number] {
 }
 
 /** Height of the tallest thing that stands in each area, in metres. */
-export const SKYLINE: Record<Area, number> = { water: 14, shore: 12, beach: 10, fishing: 24, fields: 16, meadow: 14, forest: 14, village: 24, suburbs: 12, oldtown: 24, park: 14, downtown: 75, harbour: 24, industrial: 28, mountain: 14, food: 16, camping: 12, power: 30, landfill: 28, site: 75, hospital: 17, precinct: 14, firestation: 17, prison: 14, school: 13, sports: 16, cemetery: 12, airfield: 17, walled: 26, alpine: 21, yule: 18, dam: 18, funfair: 27, launch: 28, mall: 14 };
+export const SKYLINE: Record<Area, number> = { water: 14, shore: 12, beach: 10, fishing: 24, fields: 16, meadow: 14, forest: 14, village: 24, suburbs: 12, oldtown: 24, park: 14, downtown: 75, harbour: 24, industrial: 28, mountain: 14, food: 16, camping: 12, power: 30, landfill: 28, site: 75, hospital: 17, precinct: 14, firestation: 17, prison: 14, school: 13, sports: 16, cemetery: 12, airfield: 17, walled: 26, alpine: 21, yule: 18, dam: 18, funfair: 27, launch: 28, mall: 14, stadium: 25 };
 /** On a slope a building stands on its highest corner, which lifts it by a part of its width. */
 const RAISED = 6;
 /** The queue on a platform stands this far behind its middle, where the carriages will be. */
@@ -204,10 +210,11 @@ export class World {
   private around: readonly (readonly [x: number, z: number, radius: number])[] = [];
   /** The dam whose water `land.pool` is: the one closest by, of those the city has been built around. */
   dam: Dam | null = null;
-  /** The amusement park, the launch site and the large shopping centre closest by, of those the city has been built around. */
+  /** The amusement park, the launch site, the large shopping centre and the stadium closest by, of those the city has been built around. */
   fair: Site | null = null;
   pad: Site | null = null;
   mall: Site | null = null;
+  arena: Site | null = null;
   /** 0 by day, 1 in the middle of the night. */
   night = 0;
   /** Time of day, see `dayPhase` of the game. The game keeps it up to date. */
@@ -221,7 +228,7 @@ export class World {
     plan = new Plan(seed),
   ) {
     this.plan = plan;
-    this.land = new Land(this.plan);
+    this.land = this.plan.land();
     this.cutter = new Cutter(this.plan, this.land);
     this.lens = new Lens(this.land);
     this.looking = [this.lens];
@@ -254,7 +261,9 @@ export class World {
     o.act = Act.Free;
     o.fronts = fronts;
     o.sign = signOf(arch.key, x, z);
-    o.carrier = o.base = o.top = o.pair = null;
+    o.carrier = o.base = o.top = o.pair = o.whole = null;
+    o.share = 1;
+    o.stands = false;
     o.lean = arch.upright ? 0 : 1;
     this.stage.added(o);
     return o;
@@ -330,12 +339,14 @@ export class World {
     this.solids.remove(o);
     this.easing.delete(o);
     if (o.chunk) {
+      // Not everything that is there comes from the plan.
+      const it = o.chunk.data.items[o.index];
       const loan = this.pull(o);
       this.forfeit(loan);
       this.onForfeit?.(loan, o, runs);
       if (SEATS.has(o.arch.key)) this.unseat(o.x, o.z);
       if (o.arch === ARCH.trammast) this.wires.lost(o.x, o.z);
-      else if (o.arch === ARCH.tramwire) this.wires.version++;
+      else if (it?.hung) this.wires.parted(it);
       return;
     }
     const s = this.strays.indexOf(o);
@@ -432,6 +443,25 @@ export class World {
     if (this.strays.length <= LITTER) return;
     const old = this.strays.find((k) => k !== o && this.hidden(k.x, k.z, k.reach, k.arch.h * k.sy));
     if (old) this.destroy(old);
+  }
+
+  /** Leaves a piece of something where it was. It is in nobody's way there, no more than the whole thing. */
+  leave(o: Obj, whole: Whole, share: number, need: number): Obj {
+    Object.assign(o, { whole, share, need });
+    this.abandon(o);
+    this.easing.delete(o);
+    o.stands = true;
+    return o;
+  }
+
+  /** Is there a piece of a platform left below this place? */
+  ledge(x: number, z: number): boolean {
+    return this.strays.some((q) => {
+      if (!q.stands || q.arch.key !== 'platform') return false;
+      const [sin, cos] = [2 * q.qw * q.qy, 1 - 2 * q.qy * q.qy];
+      const [dx, dz] = [x - q.x, z - q.z];
+      return Math.abs(dx * cos - dz * sin) < (q.arch.w * q.sx) / 2 && Math.abs(dx * sin + dz * cos) < (q.arch.d * q.sz) / 2;
+    });
   }
 
   /** What has come to rest inside something else slides out of it, by the shortest way. */
@@ -541,6 +571,7 @@ export class World {
     this.fair = this.land.fairsAt(cx, cz)[0] ?? this.fair;
     this.pad = this.land.padsAt(cx, cz)[0] ?? this.pad;
     this.mall = this.land.mallsAt(cx, cz)[0] ?? this.mall;
+    this.arena = this.land.arenasAt(cx, cz)[0] ?? this.arena;
     const want = radius + CH * 0.8;
     for (let i = cx - n; i <= cx + n; i++) {
       for (let j = cz - n; j <= cz + n; j++) {
@@ -559,6 +590,7 @@ export class World {
     for (const q of this.land.fairsAt(cx, cz)) if (this.fair?.id !== q.id && !(this.fair && this.nearer(this.fair, q))) this.fair = q;
     for (const q of this.land.padsAt(cx, cz)) if (this.pad?.id !== q.id && !(this.pad && this.nearer(this.pad, q))) this.pad = q;
     for (const q of this.land.mallsAt(cx, cz)) if (this.mall?.id !== q.id && !(this.mall && this.nearer(this.mall, q))) this.mall = q;
+    for (const q of this.land.arenasAt(cx, cz)) if (this.arena?.id !== q.id && !(this.arena && this.nearer(this.arena, q))) this.arena = q;
     const key = chunkKey(cx, cz);
     const data = this.kept.get(key) ?? this.cutter.cut(cx, cz);
     this.kept.delete(key);
@@ -645,6 +677,7 @@ export class World {
     // From the place alone, so that the same person stands there next time.
     const look = folk ? hash(this.seed, Math.round(it.x * 8), Math.round(it.z * 8), 41) : 0;
     if (it.folk?.day && this.night > 0.5 && look % 8 !== 0) return null;
+    if (it.busy && it.busy[1] >= crowdAt(it.busy[0], this.hour)) return null;
     const base = it.on ? (chunk.objs[i - 1] ?? null) : null;
     // The house is gone, and its sign fell with it.
     if (it.on && !base) return null;

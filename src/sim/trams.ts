@@ -738,7 +738,7 @@ export class Trams {
       }
     }
     for (const o of this.world.strays) {
-      if (o.need < 1 || o.arch.cat === 'people' || Math.abs(o.x - x) > t.len + 8 || Math.abs(o.z - z) > t.len + 8) continue;
+      if (o.stands || o.need < 1 || o.arch.cat === 'people' || Math.abs(o.x - x) > t.len + 8 || Math.abs(o.z - z) > t.len + 8) continue;
       cover(o, a);
       b.hw = 1.4;
       b.hd = 1.2;

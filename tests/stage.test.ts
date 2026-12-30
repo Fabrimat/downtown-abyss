@@ -75,6 +75,10 @@ test('lamps are on where somebody is at the wheel, and off in whatever is parked
     }
     for (const c of game.traffic.cars) {
       if (!c.active) continue;
+      if (c.obj.idle) {
+        if (lit(c.obj) || beam(c.obj)) wrong.add(`${c.obj.arch.key} stands in a space with its lamps on`);
+        continue;
+      }
       driven++;
       if (!lit(c.obj) || !beam(c.obj)) wrong.add(`${c.obj.arch.key} drives without lamps`);
     }

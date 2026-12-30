@@ -10,7 +10,7 @@ import { NODE } from '../terrain';
 import { EDGE } from './goods';
 import { SLOPE, docks, type Deck } from './land';
 import { ROADS, type Block, type Line, type Node } from './net';
-import { along, away, offset, reversed, slice, triangles, type Pts } from './shape';
+import { along, away, lengthOf, offset, reversed, slice, triangles, type Pts } from './shape';
 import { laneFor, type Lane as Strip } from './profile';
 import { aside, courses, type Gate } from './yards';
 import { TURN, turning, WALK, clearance, junction, type Arm, type Junction } from './streets';
@@ -22,7 +22,8 @@ export const SNOWED = 16;
 export const THAW = 32;
 /** So many metres before the end of the village it begins to do so. */
 const THAWED = 7;
-export const SURFACE = { plain: 0, loose: 1, grass: 2, asphalt: 3, paving: 4, ballast: 5, cobble: 6, concrete: 7, wild: 8, snowyGrass: 18, snowyTrail: 19, snowyCobble: 22 } as const;
+// Turf is grass that somebody keeps clear of snow. The next number is the slush, see drape.ts.
+export const SURFACE = { plain: 0, loose: 1, grass: 2, asphalt: 3, paving: 4, ballast: 5, cobble: 6, concrete: 7, wild: 8, turf: 9, snowyGrass: 18, snowyTrail: 19, snowyCobble: 22 } as const;
 export type Surface = (typeof SURFACE)[keyof typeof SURFACE];
 
 /**
@@ -40,6 +41,9 @@ const KERB = 0.15;
 const ASPHALT = 0x5c606c;
 const MARKING = 0xf3efe2;
 const YELLOW = 0xf0c04a;
+const WARNING = 0xd9483b;
+/** Length of one piece of the line around a city. */
+const DASH = 2.5;
 const PAVING = 0xd8d0c0;
 const WATER = 0x2f94a3;
 const SAND = 0xead9a8;
@@ -95,6 +99,7 @@ const GROUND: Record<Area, readonly [Surface, readonly number[]]> = {
   funfair: [SURFACE.grass, [0x93bd66, 0x9bc46d]],
   launch: [SURFACE.grass, [0x9ab865, 0xa2be6b]],
   mall: [SURFACE.grass, [0x93b866, 0x9bbf6c]],
+  stadium: [SURFACE.grass, [0x86bd5c, 0x8fc264]],
 };
 
 export class Painter {
@@ -1011,6 +1016,19 @@ function mouth(g: Painter, n: Node, a: Arm, half: number): void {
 
 function bar2(g: Painter, x: number, z: number, dx: number, dz: number, s0: number, s1: number, o: number): void {
   g.piece([x + dx * s0 - dz * o, z + dz * s0 + dx * o, x + dx * s1 - dz * o, z + dz * s1 + dx * o, x + dx * s1 + dz * o, z + dz * s1 - dx * o, x + dx * s0 + dz * o, z + dz * s0 - dx * o], LAYER.mark, SURFACE.plain, 0x7b6f66);
+}
+
+/** The line where a city ends, in red and white, over whatever lies there. */
+export function paintFence(g: Painter, parts: readonly Pts[]): void {
+  g.deck = false;
+  for (const p of parts) {
+    const length = lengthOf(p);
+    const n = Math.max(1, Math.round(length / DASH));
+    for (let k = 0; k < n; k++) {
+      const [x, z] = along(p, ((k + 0.5) * length) / n);
+      if (g.near(x, z, DASH)) g.ribbon(slice(p, (k * length) / n, ((k + 1) * length) / n), -0.3, 0.3, LAYER.rail, SURFACE.plain, k % 2 ? MARKING : WARNING);
+    }
+  }
 }
 
 /** What is seen of quays and bridges from the side. */

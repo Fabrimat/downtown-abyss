@@ -44,7 +44,7 @@ const CLOTH = [0xffffff, 0xf4d35e, 0xe4574c, 0xf2efe6, 0x7fb6c9] as const;
 
 type Name = 'rowboat' | 'pedalo' | 'sailboat' | 'boat' | 'tug' | 'trawler' | 'barge' | 'ferry' | 'freighter' | 'dolphin' | 'whale' | 'tender';
 
-const KINDS: Readonly<Record<Name, Kind>> = {
+export const KINDS: Readonly<Record<Name, Kind>> = {
   rowboat: { key: 'rowboat', habit: 'row', pace: 1.5, turn: 0.7, depth: 0.7, riders: [1, 1], tints: PAINT },
   pedalo: { key: 'pedalo', habit: 'row', pace: 1.2, turn: 0.8, depth: 0.7, riders: [2, 2], tints: CLOTH },
   sailboat: { key: 'sailboat', habit: 'tack', pace: 3, turn: 0.5, depth: 1.6, riders: [1, 4], tints: CLOTH },

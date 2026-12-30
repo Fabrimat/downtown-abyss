@@ -10,6 +10,7 @@
 import { TAU, clamp, damp, lerp, smoothstep } from '../core/math';
 import type { Rng } from '../core/rng';
 import { ARCH } from './archetypes';
+import { DEPARTMENT } from './department';
 import { speedFor } from './rules';
 import { State, type Obj, type World } from './world';
 
@@ -473,7 +474,7 @@ export class Airlift {
     }
     // On the street, or right in the mouth of a hole that breathes in at the right moment.
     const s = lid.r;
-    const o = this.world.spawn(ARCH.lid, hit ? h.x : lid.x, hit ? h.z : lid.z, this.rng.range(0, 3), s, 1 + s * 0.4, s, 0xf0b63c, State.Still);
+    const o = this.world.spawn(ARCH.lid, hit ? h.x : lid.x, hit ? h.z : lid.z, this.rng.range(0, 3), s, 1 + s * 0.4, s, DEPARTMENT.lid, State.Still);
     o.need = lid.r * 0.8;
     this.world.abandon(o);
     this.obj = o;

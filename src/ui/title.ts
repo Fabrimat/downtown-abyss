@@ -2,8 +2,11 @@
  * The title screen: the name of the game, the form for the next run, and the files with everything
  * else. The city behind it is the picture, so the hole stands in whatever the papers leave free.
  */
+import type { NoMap } from '../cities/maps';
+import { realCityOf, type RealName } from '../cities/names';
 import { list, metres, number, t } from '../lang';
 import type { Kept } from '../kept';
+import type { Installer } from '../offline';
 import { LOOKS } from '../looks';
 import { MODES, type ModeId } from '../modes';
 import { COUNTED, found, type Museum } from '../museum';
@@ -16,6 +19,7 @@ import { SEASONS, nextSeason } from '../sim/seasons';
 import { el, icon, type Child } from './dom';
 import { homeHint, newsSlip } from './home';
 import { ICON, SEASON_ICON } from './icons';
+import { installCard } from './install';
 import { lettering } from './lettering';
 import { bar, button, signButton, stampCards } from './parts';
 import { PERMIT_ICON } from './permit-icons';
@@ -49,7 +53,9 @@ export interface Host {
   told(which: 'spoilt' | 'backlog'): void;
   /** Where the hole should stand. */
   seat(at: Seat): void;
-  offline(): { install: 'ask' | 'apple' | 'none' };
+  readonly installer: Installer;
+  /** The steps to install the game by hand. */
+  installHow(): void;
   /** All progress as a text, and the page where it can be copied by hand. */
   copyOut(): string;
   progress(): void;
@@ -142,7 +148,7 @@ function citySlip(h: Host, back: () => void): void {
     h.settings(s);
     back();
   };
-  const cards = stampCards(t('settings.city'), [{ value: '', name: t('title.city_new'), sign: ICON.city }, ...lastCities(h.save).map((c) => ({ value: c, name: c }))], s.city, (c) => {
+  const cards = stampCards(t('settings.city'), [{ value: '', name: t('title.city_new'), sign: ICON.city }, ...lastCities(h.save).map((c) => ({ value: c, name: c, ...(realCityOf(c) ? { note: t('title.city_real') } : {}) }))], s.city, (c) => {
     h.click();
     name(c);
   });
@@ -163,10 +169,29 @@ function citySlip(h: Host, back: () => void): void {
   });
   const label = el('label', '', t('title.city_name'));
   label.htmlFor = input.id;
-  const note = el('p', '', t('settings.city_note'));
+  const note = el('p');
   note.id = 'city-note';
+  // Whoever cannot see it hears when the name is one of those.
+  note.setAttribute('aria-live', 'polite');
+  const tell = (): void => {
+    const real = realCityOf(input.value) !== null;
+    const text = t(real ? 'title.city_real' : 'settings.city_note');
+    if (note.textContent !== text) note.textContent = text;
+    note.classList.toggle('real', real);
+  };
+  input.addEventListener('input', tell);
+  tell();
   input.setAttribute('aria-describedby', note.id);
   slip(h, 'cities', t('settings.city'), back, cards, el('div', 'typed', label, input, press(h, button(t('title.city_done'), done, { kind: 'main' }))), note);
+}
+
+/** While the map of a real city is on its way, or when it did not come. */
+export function mapSlip(name: RealName, failed: NoMap | null, back: () => void, again: () => void): HTMLElement {
+  const text = el('p', '', t(failed ? `title.map_${failed}` : 'title.map_loading'));
+  text.setAttribute('role', 'status');
+  const leave = button(t('page.back'), back);
+  leave.dataset['focus'] = '';
+  return el('div', 'paper ask', el('h2', '', lettering(t(`title.real_${name}`))), text, el('div', 'go', failed ? button(t('offline.retry'), again, { kind: 'main' }) : null, leave));
 }
 
 /** What a run needs to know before it starts. Each tile opens a slip of its own. */
@@ -193,7 +218,7 @@ function form(h: Host, again: () => void): HTMLElement[] {
       'options',
       tile('cards', ICON.cards, t('title.cards'), t(s.cards ? 'title.cards_on' : 'title.cards_off'), s.cards, cardsSlip),
       tile('season', SEASON_ICON[season], t('season.label'), t(`season.${season}`), s.season !== 'next', seasonSlip),
-      tile('city', ICON.city, t('over.city'), s.city || t('title.city_new'), s.city !== '', citySlip),
+      tile('city', realCityOf(s.city) ? ICON.map : ICON.city, t(realCityOf(s.city) ? 'title.city_real' : 'over.city'), s.city || t('title.city_new'), s.city !== '', citySlip),
     ),
   ];
 }
@@ -228,7 +253,7 @@ function newRun(h: Host, score: number): void {
   const keep = press(h, button(t('progress.keep'), back));
   // The safe answer has the focus.
   keep.dataset['focus'] = '';
-  h.open('dialog', back, el('div', 'paper ask', el('h2', '', lettering(t('title.anew_sure'))), el('p', '', t('title.anew_what', { n: score })), ...form(h, () => newRun(h, score)), el('div', 'go', start, keep)));
+  h.open('dialog', back, el('div', 'paper ask', el('h2', '', lettering(t('title.anew_sure'))), realCityOf(h.save.settings.city) ? null : el('p', '', t('title.anew_what', { n: score })), ...form(h, () => newRun(h, score)), el('div', 'go', start, keep)));
 }
 
 /** One of the files, with how much of it is full. */
@@ -290,7 +315,7 @@ function news(h: Host): HTMLElement | null {
   }
   const old = h.backlog();
   if (old > 0) return say(t('title.stamps', { n: old }), () => h.told('backlog'));
-  if (h.offline().install === 'apple') return homeHint(save.totals.runs, () => h.copyOut(), () => h.progress(), () => h.click()) ?? pitch(h);
+  if (h.installer.way === 'apple') return homeHint(save.totals.runs, () => h.copyOut(), () => h.progress(), () => h.click()) ?? pitch(h);
   return pitch(h);
 }
 
@@ -324,7 +349,7 @@ export function titlePage(h: Host): void {
     go.dataset['focus'] = '';
     kids.push(el('div', 'go', go));
   }
-  const sheet = el('div', 'paper run', news(h), ...kids);
+  const sheet = el('div', 'paper run', installCard(h.installer, () => h.click(), () => h.installHow()), news(h), ...kids);
   const drawers = files(h);
   h.open('title', null, name, sheet, drawers);
   seat(h, name, sheet, drawers);

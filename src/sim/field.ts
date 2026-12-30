@@ -12,6 +12,7 @@ import type { Rng } from '../core/rng';
 import { ARCH } from './archetypes';
 import type { Target } from './airlift';
 import { Box, cover, depth } from './boxes';
+import { DEPARTMENT } from './department';
 import type { Area } from './plan/face';
 import { CH } from './terrain';
 import type { Guest, Traffic } from './traffic';
@@ -227,7 +228,7 @@ export class Field {
     // Into the water, or right down the hole: a site with a gap.
     if (this.world.land.ground(s.x, s.z) < this.world.land.tide(s.x, s.z) ||Math.hypot(s.x - h.x, s.z - h.z) < h.r) return;
     const k = clamp(0.8 + h.r * 0.22, 1, 3.4);
-    s.obj = this.world.spawn(ARCH.stake, s.x, s.z, this.rng.range(0, 3), k, k, k, 0xf2703a, State.Still);
+    s.obj = this.world.spawn(ARCH.stake, s.x, s.z, this.rng.range(0, 3), k, k, k, DEPARTMENT.stake, State.Still);
     this.world.abandon(s.obj);
     this.hooks.staked(s.x, s.z);
   }
@@ -252,7 +253,7 @@ export class Field {
       rover.stock = STOCK;
       rover.yaw = this.want = Math.atan2(h.x - x, h.z - z);
       rover.v = 0;
-      rover.obj = world.spawn(ARCH.crawler, x, z, rover.yaw, k, k, k, 0xf2a03a, State.Driven);
+      rover.obj = world.spawn(ARCH.crawler, x, z, rover.yaw, k, k, k, DEPARTMENT.crawler, State.Driven);
       rover.obj.riders = 2;
       this.reload = 3;
       this.unseen = 0;
