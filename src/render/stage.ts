@@ -274,7 +274,8 @@ export class Pool {
     colour.setHex(o.tint);
     colour.toArray(this.mesh.instanceColor!.array as Float32Array, o.slot * 3);
     // The last bits of its colour, which nobody can see, say what it carries. The shader wants to know that exactly.
-    if ((this.geometry.userData as Parts).kits) this.mesh.instanceColor!.array[o.slot * 3]! += 2 * (o.tint & 7);
+    const parts = this.geometry.userData as Parts;
+    if (parts.kits || parts.sliced) this.mesh.instanceColor!.array[o.slot * 3]! += 2 * (o.tint & (parts.sliced ? 15 : 7));
     this.tintDirty = true;
     this.write(o);
   }
@@ -737,7 +738,7 @@ export class CityStage implements Stage {
       margin = 0.4;
       x += (sin / n) * 8;
       z += (cos / n) * 8;
-    } else if (a.key === 'campfire' || a.key === 'garland') {
+    } else if (a.key === 'campfire' || a.key === 'garland' || (a.key === 'globelamp' && Math.abs(o.qx) + Math.abs(o.qz) < 0.05)) {
       // A fire, or strings of little lights: a warm patch on the ground after dark.
       kind = DECAL.lamp;
       hw = hd = a.key === 'campfire' ? 5 : 4.2;

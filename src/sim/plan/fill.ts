@@ -11,6 +11,7 @@ import { Act, type Held, type Role } from '../folk';
 import { ISLE, LANESIDE, PLATFORM, SHELTER, SIGN, SWING, TRACKSIDE, edge, reachOf, type Bay } from './bays';
 import { civic, isCivic, isStation } from './civic';
 import type { Crowd } from './crowds';
+import { Nearby } from './nearby';
 import { layDam } from './damyard';
 import { layFair } from './fairground';
 import { layPad } from './launchyard';
@@ -37,14 +38,15 @@ import { pitches } from './pitches';
 import { OVER_SHIPS, REACH_OUT, STRIP, wharf, type Port } from './port';
 import { ROADS, type Block, type Line } from './net';
 import { laneFor } from './profile';
-import { along, away, centroid, inside, lengthOf, locate, reversed, type Pts } from './shape';
-import { paved } from './ground';
+import { along, area2, away, centroid, inside, inset, lengthOf, locate, reversed, triangles, type Pts } from './shape';
+import { LAWN, SURFACE, paved, type Surface } from './ground';
 import { reach } from './routes';
 import { SLOPE, docks } from './land';
 import type { junction } from './streets';
 import { SHOPFRONTS, TRADES, chance, choose, type Front } from '../trades';
-import { TURN, WALK, clearance, turning } from './streets';
-import type { Given } from './real';
+import { WALK, clearance, round, turning } from './streets';
+import { terraces, type Part, type Terrace } from './terraces';
+import { FLOORS, THINGS, type Given } from './real';
 import { gardens, home, square, type Heart } from './villages';
 
 export interface Item {
@@ -141,6 +143,34 @@ interface Box {
   hd: number;
 }
 
+/** A line, and how far everything keeps from it. */
+interface Limit {
+  pts: Pts;
+  keep: number;
+  shore?: boolean;
+  /** West, north, east and south of it, once somebody has asked. */
+  box?: readonly [number, number, number, number];
+}
+
+/** Is a place closer to a line than what keeps from it, and `r` metres more? */
+function tight(l: Limit, x: number, z: number, r: number): boolean {
+  if (!l.box) {
+    const box: [number, number, number, number] = [Infinity, Infinity, -Infinity, -Infinity];
+    for (let k = 0; k < l.pts.length; k += 2) {
+      box[0] = Math.min(box[0], l.pts[k]!);
+      box[1] = Math.min(box[1], l.pts[k + 1]!);
+      box[2] = Math.max(box[2], l.pts[k]!);
+      box[3] = Math.max(box[3], l.pts[k + 1]!);
+    }
+    l.box = box;
+  }
+  // Most of them are far away. A little more than needed, so that rounding never decides.
+  const by = l.keep + r + 0.01;
+  const [w, n, e, s] = l.box;
+  if (x < w - by || x > e + by || z < n - by || z > s + by) return false;
+  return away(l.pts, x, z) < l.keep + r;
+}
+
 /** How far buildings keep from the middle of each line. */
 function keep(l: Line): number {
   if (paved(l)) return l.half + WALK + 0.2;
@@ -181,7 +211,9 @@ export class Lot {
   readonly walls: readonly number[];
   /** Animals in enclosures, see zooyard.ts. */
   readonly fenced = new Set<Item>();
-  readonly limits: { pts: Pts; keep: number; shore?: boolean }[];
+  readonly limits: Limit[];
+  /** Finds the boxes near a place, in a block with very many. */
+  crowd: Nearby<Box> | null = null;
   readonly x0: number;
   readonly z0: number;
   readonly x1: number;
@@ -223,7 +255,7 @@ export class Lot {
     for (const pts of obstacles) this.limits.push({ pts, keep: 7 });
     for (const s of block.ring) {
       const n = s.ahead ? s.line.a : s.line.b;
-      if (turning(n)) this.limits.push({ pts: [n.x, n.z, n.x + 0.1, n.z], keep: TURN + WALK + 0.2 });
+      if (turning(n)) this.limits.push({ pts: [n.x, n.z, n.x + 0.1, n.z], keep: round(n) + WALK + 0.2 });
     }
   }
 
@@ -244,14 +276,15 @@ export class Lot {
 
   /** Is there room for a rectangle with this middle, direction and size? */
   fits(x: number, z: number, ux: number, uz: number, hw: number, hd: number, gap = 0.25): boolean {
-    for (const b of this.boxes) if (touch(b, x, z, ux, uz, hw + gap, hd + gap)) return false;
+    const taken = (b: Box): boolean => touch(b, x, z, ux, uz, hw + gap, hd + gap);
+    if (this.crowd ? this.crowd.some(x, z, hw + hd + gap * 2, taken) : this.boxes.some(taken)) return false;
     for (let i = -1; i <= 1; i++) {
       for (let j = -1; j <= 1; j++) {
         if (i === 0 && j === 0 && hw + hd > 6) continue;
         const px = x + ux * hw * i - uz * hd * j;
         const pz = z + uz * hw * i + ux * hd * j;
         if (!inside(this.block.pts, px, pz)) return false;
-        for (const l of this.limits) if (away(l.pts, px, pz) < l.keep) return false;
+        for (const l of this.limits) if (tight(l, px, pz, 0)) return false;
       }
     }
     return true;
@@ -264,15 +297,15 @@ export class Lot {
 
   /** Is there nothing within `r` metres of this place? It has to lie in the block: that is not looked at. */
   free(x: number, z: number, r: number): boolean {
-    for (const l of this.limits) if (away(l.pts, x, z) < l.keep + r) return false;
-    for (const b of this.boxes) {
+    for (const l of this.limits) if (tight(l, x, z, r)) return false;
+    const close = (b: Box): boolean => {
       const dx = x - b.x;
       const dz = z - b.z;
       const u = Math.max(0, Math.abs(dx * b.ux + dz * b.uz) - b.hw);
       const v = Math.max(0, Math.abs(dz * b.ux - dx * b.uz) - b.hd);
-      if (u * u + v * v < r * r) return false;
-    }
-    return true;
+      return u * u + v * v < r * r;
+    };
+    return !(this.crowd ? this.crowd.some(x, z, r, close) : this.boxes.some(close));
   }
 
   /** How far one may stray from here in any direction without leaving the block or running into a building. */
@@ -782,11 +815,27 @@ const STYLED: readonly (readonly [ArchKey, number])[] = [
   ['cityhall', 0xd9cdb2], ['cityhall', 0xd9cdb2], ['cityhall', 0xd9cdb2],
   ['postwing', 0xcfc0a0], ['postwing', 0xcfc0a0], ['postwing', 0xcfc0a0],
   ['tilehouse', 0xe4d6b8], ['tilehouse', 0xb96f55], ['tilehouse', 0xd9bb8c],
+  ['fortwall', 0xd8c49c], ['fortwall', 0xd8c49c], ['fortwall', 0xd8c49c],
+  ['travertine', 0xf0e6d2], ['travertine', 0xf0e6d2], ['travertine', 0xf0e6d2],
+  ['condominio', 0xf0ece0], ['condominio', 0xe6dcc0], ['condominio', 0xd9d4c0],
 ];
 
-/** A block of a real city: what stands there is given, and only what people leave about is not. */
-function real(l: Lot, { houses, trees, marks }: Given): void {
+/** Colours of what the map puts on a square. */
+const FITTED: Readonly<Record<(typeof THINGS)[number], number>> = { bench: 0xffffff, bin: 0x46597a, lamp: 0xffffff, kiosk: 0x3f8f86, postbox: 0xd9483b };
+
+/** Light stone, the shadow of a step, and the kerb of a bed with its width. */
+const PALE = 0xe2dccd;
+const RISER = 0xa9a294;
+const KERBSTONE = 0xf0ece2;
+const KERB = 0.35;
+
+/**
+ * A block of a real city: what stands there is given, and only what people leave about is not. Some have hundreds of
+ * houses, so it stops after every few things. Whoever has time goes on.
+ */
+function* real(l: Lot, { houses, trees, marks, cars, things, floors = [], terraces: joined }: Given): Generator<undefined, void> {
   const { rng, block } = l;
+  l.crowd = new Nearby(l.boxes);
   for (const [key, x, z, turn, wide, high, tint] of marks) {
     const yaw = (turn * Math.PI) / 180;
     l.put(key, x, z, yaw, tint, wide, high, wide);
@@ -794,14 +843,42 @@ function real(l: Lot, { houses, trees, marks }: Given): void {
     const { w, d, need } = ARCH[key];
     if (need > 7 && !AFLOAT.has(key)) l.hold(x + sin(yaw) * (d / 2 + 5), z + cos(yaw) * (d / 2 + 5), cos(yaw), -sin(yaw), w * 0.45, 5);
   }
+  for (const [what, ...p] of floors) {
+    const cover = (q: Pts, layer: 0 | 1 | 2, surface: Surface, colour: number): void => {
+      const t = triangles(q);
+      for (let k = 0; k < t.length; k += 3) l.pads.push({ layer, pts: [0, 1, 2].flatMap((n) => [q[t[k + n]! * 2]!, q[t[k + n]! * 2 + 1]!]), surface, colour });
+    };
+    if (FLOORS[what!] === 'stone') cover(p, 0, SURFACE.paving, PALE);
+    else if (FLOORS[what!] === 'step') cover(p, 1, SURFACE.plain, RISER);
+    else {
+      // Narrow ones have no kerb.
+      const inner = area2(p) > lengthOf([...p, p[0]!, p[1]!]) * KERB * 4 ? inset(p, KERB) : null;
+      if (inner) cover(p, 1, SURFACE.plain, KERBSTONE);
+      cover(inner ?? p, 2, SURFACE.grass, LAWN);
+    }
+  }
   let built = 0;
-  for (let k = 0; k < houses.length; k += 7) {
+  const parts: (Part & { k: number })[] = [];
+  for (let k = 0; joined && k < houses.length; k += 7) {
     const [x, z, turn, w, d, floors, tint] = houses.slice(k, k + 7) as [number, number, number, number, number, number, number];
-    const high = floors * FLOOR + ATTIC;
+    const modern = STYLED[tint - PLASTER.length]?.[0] === 'condominio';
+    if (tint < PLASTER.length || modern) parts.push({ k, x, z, yaw: (turn * Math.PI) / 180, w, d, high: floors * FLOOR + ATTIC, tint, modern });
+  }
+  const looks = new Map<number, Terrace>(
+    (yield* terraces(parts, (x, z) => {
+      for (const { line } of block.ring) if (paved(line) && away(line.pts, x, z) <= line.half + WALK + 1.6) return line.id;
+      return null;
+    })).map((t, n) => [parts[n]!.k, t]),
+  );
+  for (let k = 0; k < houses.length; k += 7) {
+    const [x, z, turn, wide, deep, floors, tint] = houses.slice(k, k + 7) as [number, number, number, number, number, number, number];
+    const look = looks.get(k);
+    const [w, d] = look ? [look.w, look.d] : [wide, deep];
+    const high = look?.high ?? floors * FLOOR + ATTIC;
     // Flat roofs and shops below for the large ones.
-    const [key, colour] = tint < PLASTER.length ? ([floors > 3 ? 'palazzo' : 'rowhouse', PLASTER[tint]!] as const) : STYLED[tint - PLASTER.length]!;
+    const [key, colour] = look ? ([look.key, look.colour] as const) : tint < PLASTER.length ? ([floors > 3 ? 'palazzo' : 'rowhouse', PLASTER[tint]!] as const) : STYLED[tint - PLASTER.length]!;
     const a = ARCH[key];
-    const yaw = (turn * Math.PI) / 180;
+    const yaw = look?.yaw ?? (turn * Math.PI) / 180;
     l.put(key, x, z, yaw, colour, w / a.w, high / a.h, d / a.d);
     built += w * d;
     // The street that its front stands at.
@@ -812,20 +889,33 @@ function real(l: Lot, { houses, trees, marks }: Given): void {
       l.open(line, ahead, ahead ? s : line.length - s);
       break;
     }
+    if (k % 28 === 0) yield;
   }
   // Open country around the city.
   const country = l.area === 'meadow' || l.area === 'water';
   // Cars stand where there is a way in from the road: along the quay, and beside the other open places without a landmark.
   const free = block.area - built;
-  if (!country && marks.length === 0) for (let k = l.area === 'downtown' ? 4 : free > 2500 ? 1 : 0; k > 0; k--) if (!parking(l, 9)) parking(l, 6);
+  if (!country && (cars !== undefined || marks.length === 0)) for (let k = cars ?? (l.area === 'downtown' ? 4 : free > 2500 ? 1 : 0); k > 0; k--) {
+    yield;
+    if (parking(l, 9)) continue;
+    yield;
+    parking(l, 6);
+  }
   // Those on squares and in parks are old.
-  for (let k = 0; k < trees.length; k += 2) if (l.free(trees[k]!, trees[k + 1]!, 0.6)) l.put(houses.length === 0 && rng.next() < 0.6 ? 'bigtree' : 'tree', trees[k]!, trees[k + 1]!, rng.range(0, 6.283), rng.pick(LEAVES), rng.range(0.85, 1.15));
+  for (let k = 0; k < trees.length; k += 2) {
+    if (k % 16 === 0) yield;
+    // On a pavement the map has made sure that they are in nobody's way.
+    const [x, z] = [trees[k]!, trees[k + 1]!];
+    if (l.free(x, z, 0.6) || block.ring.some(({ line }) => paved(line) && away(line.pts, x, z) < line.half + WALK + 0.7)) l.put(houses.length === 0 && rng.next() < 0.6 ? 'bigtree' : 'tree', trees[k]!, trees[k + 1]!, rng.range(0, 6.283), rng.pick(LEAVES), rng.range(0.85, 1.15));
+  }
   if (country) return;
+  yield;
   const n = free / 1000;
   const yard = built > 0;
   /** In front of the houses, `from` to `to` metres from a wall. */
-  const beside = (key: ArchKey, count: number, tints: readonly number[], from: number, to: number): void => {
+  const beside = function* (key: ArchKey, count: number, tints: readonly number[], from: number, to: number): Generator<undefined, void> {
     for (let k = 0; k < count && houses.length > 0; k++) {
+      if (k % 4 === 0) yield;
       for (let t = 0; t < 6; t++) {
         const q = rng.int(houses.length / 7) * 7;
         const side = rng.int(4);
@@ -837,20 +927,39 @@ function real(l: Lot, { houses, trees, marks }: Given): void {
       }
     }
   };
+  const strew = function* (key: ArchKey, count: number, tints: readonly number[], lo = 1, hi = 1, gap = 0.4): Generator<undefined, void> {
+    for (let k = 0; k < count; k += 4) {
+      yield;
+      l.scatter(key, Math.min(4, count - k), tints, lo, hi, gap);
+    }
+  };
   const cloth = [0xd9574a, 0xf4d9a0, 0x3f8f86];
-  beside('table', Math.round(3 * n), cloth, 1.4, 5);
-  beside('planter', Math.round(1.6 * n), LEAVES, 0.6, 4);
-  l.scatter('bench', Math.round((yard ? 1 : 2.4) * n), WHITE);
-  l.scatter('planter', Math.round(n), LEAVES);
-  l.scatter('crate', Math.round(1.2 * n), WHITE, 0.6, 1);
-  l.scatter('barrel', Math.round(0.5 * n), [0x9d6b45]);
-  l.scatter('flowers', Math.round(0.8 * n), [0xf2b8c6, 0xf4d35e, 0xffffff]);
-  if (yard) l.scatter('tree', Math.round(0.8 * n), LEAVES, 0.8, 1.1);
-  else if (l.area === 'oldtown') l.scatter('marketstall', Math.round(n), [0xd9574a, 0x3f8f86, 0xf0b63c], 0.9, 1.05, 0.8);
+  if (things) {
+    // As it is there: nothing lies about but people.
+    for (let k = 0; k < things.length; k += 4) {
+      if (k % 32 === 0) yield;
+      const [what, x, z, turn] = things.slice(k, k + 4) as [number, number, number, number];
+      const key = THINGS[what]!;
+      const yaw = (turn * Math.PI) / 180;
+      if (l.free(x, z, 0.4)) l.put(key, x, z, yaw, FITTED[key]);
+    }
+    yield* strew('person', Math.round(3.4 * n), CLOTHES);
+    return;
+  }
+  yield* beside('table', Math.round(3 * n), cloth, 1.4, 5);
+  yield* beside('planter', Math.round(1.6 * n), LEAVES, 0.6, 4);
+  yield* strew('bench', Math.round((yard ? 1 : 2.4) * n), WHITE);
+  yield* strew('planter', Math.round(n), LEAVES);
+  yield* strew('crate', Math.round(1.2 * n), WHITE, 0.6, 1);
+  yield* strew('barrel', Math.round(0.5 * n), [0x9d6b45]);
+  yield* strew('flowers', Math.round(0.8 * n), [0xf2b8c6, 0xf4d35e, 0xffffff]);
+  if (yard) yield* strew('tree', Math.round((l.area === 'park' ? 3 : 0.8) * n), LEAVES, 0.8, 1.1);
+  else if (l.area === 'oldtown') yield* strew('marketstall', Math.round(n), [0xd9574a, 0x3f8f86, 0xf0b63c], 0.9, 1.05, 0.8);
   // Without these there is nothing between a crate and a house, and a hole starves.
-  l.scatter('kiosk', Math.round(0.6 * n), [0x3f8f86, 0xd9574a]);
-  l.scatter('icecart', Math.round((yard ? 0.2 : 0.8) * n), cloth);
-  l.scatter('person', Math.round(3.4 * n), CLOTHES);
+  yield* strew('kiosk', Math.round(0.6 * n), [0x3f8f86, 0xd9574a]);
+  yield* strew('icecart', Math.round((yard ? 0.2 : 0.8) * n), cloth);
+  yield* strew('person', Math.round(3.4 * n), CLOTHES);
+  yield;
 }
 
 /** What a block has to know about the land around it: whether it has what its village has only once, and the way to the nearest town. */
@@ -859,15 +968,40 @@ interface Around {
   town?: (x: number, z: number) => readonly [number, number];
 }
 
+/** What `fillBlock` finds out about a block. */
+export interface Filled {
+  items: Item[];
+  boxes: readonly Box[];
+  doorsteps: readonly Doorstep[];
+  pads: readonly Pad[];
+  heaps: readonly Heap[];
+  drives: readonly Drive[];
+  yards: readonly Yard[];
+}
+
+/** Fills a block of a real city in many small pieces: each `next` does one. */
+export function* fillGiven(b: Block, given: Given, area: Area, seed: number, obstacles: readonly Pts[], berths?: (l: Line) => readonly Berth[]): Generator<undefined, Filled> {
+  const l = new Lot(b, area, seed, obstacles, berths);
+  yield* real(l, given);
+  yield* settleIn(l.out, area, seed, (x, z) => l.yards.every((y) => clearOf(y, x, z, 0.4)));
+  return { items: l.out, boxes: l.boxes, doorsteps: l.doorsteps, pads: l.pads, heaps: l.heaps, drives: l.drives, yards: l.yards };
+}
+
+/** Does what is left of some work in one go. */
+export function finish<T>(work: Generator<undefined, T>): T {
+  for (;;) {
+    const { done, value } = work.next();
+    if (done) return value;
+  }
+}
+
 /** Everything in a block that belongs to it as a whole. */
-export function fillBlock(b: Block, area: Area, seed: number, grand: number, obstacles: readonly Pts[], port: Port | null = null, berths?: (l: Line) => readonly Berth[], { heart = null, town }: Around = {}): { items: Item[]; boxes: readonly Box[]; doorsteps: readonly Doorstep[]; pads: readonly Pad[]; heaps: readonly Heap[]; drives: readonly Drive[]; yards: readonly Yard[] } {
+export function fillBlock(b: Block, area: Area, seed: number, grand: number, obstacles: readonly Pts[], port: Port | null = null, berths?: (l: Line) => readonly Berth[], { heart = null, town }: Around = {}): Filled {
+  if (b.given) return finish(fillGiven(b, b.given, area, seed, obstacles, berths));
   const l = new Lot(b, area, seed, obstacles, berths);
   l.heart = heart;
   if (town && isStation(area)) l.town = town(...centroid(b.pts));
-  if (b.given) {
-    real(l, b.given);
-    settleIn(l.out, area, seed, (x, z) => l.yards.every((y) => clearOf(y, x, z, 0.4)));
-  } else if (b.area > 500) {
+  if (b.area > 500) {
     // Before anything else: it has the only place that is large enough.
     if (b.odd) layOdd(l, b.odd);
     // Before anything is sown.
@@ -929,7 +1063,7 @@ export function fillBlock(b: Block, area: Area, seed: number, grand: number, obs
       gardens(l);
     }
     settle(l);
-    settleIn(l.out, area, seed, (x, z) => l.yards.every((y) => clearOf(y, x, z, 0.4)));
+    finish(settleIn(l.out, area, seed, (x, z) => l.yards.every((y) => clearOf(y, x, z, 0.4))));
   }
   return { items: l.out, boxes: l.boxes, doorsteps: l.doorsteps, pads: l.pads, heaps: l.heaps, drives: l.drives, yards: l.yards };
 }
@@ -1047,7 +1181,7 @@ export function fillClimb(c: Climb, seed: number, i: number, j: number): Item[] 
   for (let k = 0; k < 4; k++) put('bench', length - 4 * (k >> 1), (k % 2 ? 1 : -1) * 8.6, 0xb98a5e);
   put('statue', length, 12.5, 0xcfc9bb);
   for (let k = 0; k < 5; k++) put('person', length - rng.range(0, 7), (k % 2 ? 1 : -1) * rng.range(7.2, 10.5), coat());
-  settleIn(items, 'mountain', seed);
+  finish(settleIn(items, 'mountain', seed));
   return items;
 }
 
@@ -1139,8 +1273,8 @@ export function fillLine(l: Line, seed: number, areaOf: (b: Block | null) => Are
     const b = areaOf(l.left);
     if (a !== 'fields' && b !== 'fields' && a !== 'meadow') return out;
     // Hedges and trees between the fields.
-    const first = turning(l.a) ? TURN + 2.5 : 5;
-    const last = l.length - (turning(l.b) ? TURN + 2.5 : 5);
+    const first = turning(l.a) ? round(l.a) + 2.5 : 5;
+    const last = l.length - (turning(l.b) ? round(l.b) + 2.5 : 5);
     for (let s = first; s < last; s += 4.3) {
       const [, , dx, dz] = spot(s, 0);
       if (rng.chance(0.62)) drop('hedge', s, 0, -dz, dx, rng.pick(LEAVES));
@@ -1209,8 +1343,12 @@ export function fillLine(l: Line, seed: number, areaOf: (b: Block | null) => Are
     return out;
   }
   for (const side of [1, -1]) {
-    const area = areaOf(side > 0 ? l.right : l.left);
+    const beside = side > 0 ? l.right : l.left;
+    const area = areaOf(beside);
     if (area === 'water') continue;
+    // The map says what stands there: no seat, table or post box is made up in front of it, and no planter beside a square.
+    const known = beside?.given?.things !== undefined;
+    const square = known && beside?.given?.houses.length === 0;
     const lively = area === 'downtown' || area === 'oldtown';
     const kerb = side * (l.half + 0.55);
     const wall = side * (l.half + WALK - 0.45);
@@ -1272,6 +1410,8 @@ export function fillLine(l: Line, seed: number, areaOf: (b: Block | null) => Are
       drop(h.tram ? 'tramsign' : 'stopsign', h.s + side * 5.4, kerb, ...face(h.s, true), h.tint);
       drop('bin', h.s - side * 3.2, basket, 0, 1, 0x46597a);
     }
+    // A street for people alone that runs over a square is part of it: the lamps and benches there are those of the square.
+    if (l.foot && !doorsteps.some((d) => d.side === side)) continue;
     const urban = area !== 'fields' && area !== 'forest' && area !== 'meadow';
     if (!urban) {
       for (let s = a + 6; s < b - 4; s += rng.range(12, 26)) drop(rng.chance(0.5) ? 'poplar' : 'tree', s, side * (l.half + 1.6), 0, 1, rng.pick(LEAVES), rng.range(0.8, 1.2));
@@ -1311,11 +1451,11 @@ export function fillLine(l: Line, seed: number, areaOf: (b: Block | null) => Are
     }
     if (rng.chance(0.75)) drop('hydrant', any(), kerb, 0, 1, 0xd9483b);
     for (let n = lively ? 2 : 1; n > 0; n--) drop('bin', any(), basket, 0, 1, rng.pick([0x3f7d6e, 0x46597a, 0x8a5a44]));
-    if (rng.chance(0.4)) {
+    if (!known && rng.chance(0.4)) {
       const s = any();
       drop('postbox', s, wall, ...face(s, true), 0xe0a52e);
     }
-    if (rng.chance(lively ? 0.8 : 0.35)) {
+    if (!known && rng.chance(lively ? 0.8 : 0.35)) {
       const s = any();
       drop('bench', s, wall, ...face(s, true));
     }
@@ -1328,13 +1468,13 @@ export function fillLine(l: Line, seed: number, areaOf: (b: Block | null) => Are
       const [, , dx, dz] = spot(s, 0);
       for (let k = 0; k < 2 + rng.int(3) && s + k * 0.8 < b; k++) drop('bike', s + k * 0.8, side * (l.half + 0.9), dx, dz, rng.pick(CLOTHES));
     }
-    if (area === 'oldtown' && rng.chance(0.8)) {
+    if (!known && area === 'oldtown' && rng.chance(0.8)) {
       const s = any();
       for (let k = 0; k < 3 && s + k * 3 < b; k++) drop('table', s + k * 3, side * (l.half + WALK - 0.75), 0, 1, rng.pick([0xd9574a, 0xf4d9a0, 0x3f8f86]));
     }
-    if (area === 'downtown') for (let s = a + 9; s < b - 4; s += 14) drop('planter', s, side * (l.half + WALK - 0.65), ...face(s, true), rng.pick(LEAVES));
+    if (area === 'downtown' && !square) for (let s = a + 9; s < b - 4; s += 14) drop('planter', s, side * (l.half + WALK - 0.65), ...face(s, true), rng.pick(LEAVES));
     if ((area === 'suburbs' || area === 'park' || area === 'village' || area === 'yule') && rng.chance(0.8)) for (let s = a + 6; s < b - 3; s += 12 + rng.range(0, 5)) drop('tree', s, side * (l.half + WALK - 0.25), 0, 1, rng.pick(LEAVES), rng.range(0.75, 1));
-    if (rng.chance(0.12) && !laneFor(l, 'cycle')) {
+    if (rng.chance(0.12) && !laneFor(l, 'cycle') && !l.foot) {
       const s = any();
       for (let k = 0; k < 4 && s + k * 1.3 < b; k++) {
         const n = drop('cone', s + k * 1.3, side * (l.half - 0.6), 0, 1);
@@ -1366,9 +1506,12 @@ export function fillNode(j: ReturnType<typeof junction>): Post[] {
   const { node, arms } = j;
   arms.forEach((a, k) => {
     // On the pavement to the left of the way out, which is the right hand side for who arrives.
-    const o = -(a.half + 0.6);
+    let o = -(a.half + 0.6);
     if (j.signal) {
       const s = a.clear - 1.2;
+      // Two streets of a real city may still lie side by side where one waits. Then the lamp is on the other side.
+      const beside = arms[(k + arms.length - 1) % arms.length]!;
+      if (a.line.free && away(beside.line.pts, node.x + a.dx * s - a.dz * o, node.z + a.dz * s + a.dx * o) < beside.half + 0.3) o = -o;
       out.push({ arm: k, item: { arch: ARCH.signal, x: node.x + a.dx * s - a.dz * o, z: node.z + a.dz * s + a.dx * o, yaw: atan2(a.dx, a.dz), sx: 1, sy: 1, sz: 1, tint: 0xffffff } });
     } else if (j.rail && ROADS[a.line.kind]) {
       const s = a.clear - 0.6;

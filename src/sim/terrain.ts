@@ -63,6 +63,8 @@ export abstract class Terrain {
   private readonly lows = new Float32Array(CHUNK_MEMO * CHUNK_MEMO);
   private readonly highs = new Float32Array(CHUNK_MEMO * CHUNK_MEMO);
   private readonly chunkKeys = new Float64Array(CHUNK_MEMO * CHUNK_MEMO).fill(NaN);
+  /** Grows whenever the land is measured again. */
+  measures = 0;
   /** Results of `slope`: metres up per metre east and south. */
   gx = 0;
   gz = 0;
@@ -88,6 +90,13 @@ export abstract class Terrain {
   /** Is this level ground where a run may begin? */
   firm(x: number, z: number): boolean {
     return Math.abs(this.height(x, z)) <= 0.5;
+  }
+
+  /** Measures everything again. */
+  forget(): void {
+    this.measures++;
+    this.nodeKeys.fill(NaN);
+    this.chunkKeys.fill(NaN);
   }
 
   /** Height of node (i, j), which lies at (i * NODE, j * NODE). */

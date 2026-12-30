@@ -1,6 +1,6 @@
 # Real cities
 
-A real city is a map in a file instead of one that the generator makes up. There are two, at full size. Messina: the streets around the Duomo, 21 hectares down to the harbour. Gent: 32 hectares around the Korenmarkt, with the three towers, the Graslei and the castle. Write `Messina` or `Gent` in the City field of the title to play in one, or open the game with `?place=messina` or `?place=gent`.
+A real city is a map in a file instead of one that the generator makes up. There are two, at full size. Messina: 5 square kilometres, the whole centre from the hills to the harbour, with the arm of land around it. Gent: 32 hectares around the Korenmarkt, with the three towers, the Graslei and the castle. Write `Messina` or `Gent` in the City field of the title to play in one, or open the game with `?place=messina` or `?place=gent`.
 
 ## By name
 
@@ -8,47 +8,82 @@ A real city is a map in a file instead of one that the generator makes up. There
 
 Before there were real cities, "Messina" was a made-up city. Its records stay as they are, and nothing is ever added to them from the real one, because a visit does not count. A run that was left there goes on in the made-up city. A new run under that name begins in the real one.
 
-A map is a file of its own. It is fetched when a run begins in that city (`src/cities/maps.ts`), and it is neither in the game that is loaded at the start nor in the copy for playing offline that everybody gets. Once it has been opened, the service worker keeps it and takes it along to new versions.
+A map is a file of its own. It is fetched when a run begins in that city (`src/cities/maps.ts`), and it is neither in the game that is loaded at the start nor in the copy for playing offline that everybody gets. Once it has been opened, the service worker keeps it and takes all files of that city along to new versions.
+
+In Messina one chooses where to begin: `PLACES` in `names.ts` has the places, and `placesOf` says which city has any. The next run after a report begins at the same one.
 
 They are first pieces. A run in one is not kept and does not count for the records, the streets are open in both directions, there is no tram, and only the landmarks look like themselves. Every other house has the right outline and a guessed height.
 
 ## In the game
 
-`src/sim/plan/real.ts` has everything that is different. `RealPlan` is a `Plan` with one face that holds all blocks. It answers the questions that others ask about the region (`Alone`) with *there is nothing*, and brings its own land with measured heights. Everything after that is the same as in the endless city: junctions, shops, cars, people, weather.
+`src/sim/plan/real.ts` has everything that is different. `RealPlan` is a `Plan` whose blocks are sorted into tiles of 448 metres. Each tile is a face. It is made when the hole comes within 800 metres, and dropped when it is far away again. A line between two tiles is one and the same for both, and a tile that comes back is the same as before. It answers the questions that others ask about the region (`Alone`) with *there is nothing*, and brings its own land with measured heights. Everything after that is the same as in the endless city: junctions, shops, cars, people, weather.
+
+The map of a large city is in several files, called sheets. `messina.json` has what is always needed: the sea, the open land, the border and the list of the sheets. `messina_0.json` and so on have the blocks and the heights of a square of 1792 metres each. `Parts` in `parts.ts` keeps those that have arrived, and asks for the others while the run goes on, the closest first and two at a time. A run begins when those around its start are there. Nothing is built where one is missing, and the hole does not cross that line until it comes: `Plan.here` says where that is. `Plan.parcels` counts what has arrived, so that whoever remembers the ground looks again. Every sheet that has been fetched is kept for playing offline, like the map itself.
 
 What stands in a block is `Block.given`. `real` in `fill.ts` puts the buildings there, opens shops where a front stands at a street, and adds benches, tables in front of the houses, and people. Vehicles are on the road or in a small car park with a way in, never on a square. A building is several things that fall one by one, each about 11 metres wide, because a whole one would be too large for most of a run.
 
-The landmarks are models of their own, in `src/render/models/messina.ts`: the Duomo in parts, its bell tower, the fountain of Orion, the church of the Annunziata dei Catalani, the town hall and the front along the harbour. Those of Gent are in `gent.ts`: the belfry, the churches of Saint Nicholas, Saint Bavo and Saint Michael, the castle of the counts, the guild houses, the meat hall, the town hall and the old post office. The churches share the parts for nave, aisles, transept and choir. All of them are built from boxes and cylinders like everything else. On the place of the Stadshal is a plain roof, because the hall is the work of living architects.
+In a map with `terraces`, houses without a style of their own stand wall to wall. `src/sim/plan/terraces.ts` looks at all pieces of a block: those that touch, with the same colour and height, are one house and share colour and roof. A cornice or a wall around a terrace is only on the sides where nobody has built. A piece at two streets has its corner cut off. How many floors there are follows from the height: 4.2 metres at the street, and about 4 for every other one, or 3.1 in a plain block. The three models are in `src/render/models/terraces.ts`: `casa`, `canto` for a corner, and `condominio` for a plain block of later years, which is a style of the map or anything above 31 metres. They have the style of a time, and none of them is a house that exists. Their size is up to the map and nothing in them is stretched: `sliceAt` in `season.ts` moves their corners, and the windows are drawn by the shader, always whole ones.
+
+The landmarks are models of their own, in `src/render/models/messina.ts`: the Duomo in parts, its bell tower, the fountain of Orion, the church of the Annunziata dei Catalani, the town hall and the front along the harbour, the Madonna della Lettera at the mouth of the harbour, the lighthouse of San Raineri, the fountain of Neptune, the theatre, the gallery, the churches of Cristo Re and Montalto on the hill, the tower of Matagrifone and the monument to the Masotto battery. Forts and stations have a wall of their own. Those of Gent are in `gent.ts`: the belfry, the churches of Saint Nicholas, Saint Bavo and Saint Michael, the castle of the counts, the guild houses, the meat hall, the town hall and the old post office. The churches share the parts for nave, aisles, transept and choir. All of them are built from boxes and cylinders like everything else. On the place of the Stadshal is a plain roof, because the hall is the work of living architects.
 
 The width of a street says what it has: only those with a lane for cycles in the map get one, and only they have a red box at the lights.
 
 `Fence` is the end of the city. The rim of the hole does not cross it, whether by street or by water: it slides along. One can see it as a red and white line with barriers, and as a row of buoys. The city behind it is only looked at.
 
+A block with hundreds of houses would stop the picture for a third of a second. So `real` in `fill.ts` stops after every few things, and `Cutter.advance` does one such piece at a time: ahead of the hole while there is time, and a few in each step for the chunks that come next. Only what is closer than half of the way to the edge of the view has to be there at once. The block ends up the same, however it was filled.
+
+On its map the city lies in grey surroundings. `src/ui/around.ts` lays them over the painted tiles: the colours go over into greys along the border, whatever its shape, and further out the greys go over into the paper. How far one may look depends on the size of the city (`Rim`), and the view comes back when it is pulled further. A tap out there only says that the works have not got there yet. The shapes are in one small file for each city, `messina_around.json`. It is fetched when the map is opened for the first time. Without it there is paper around the city. It covers all of Messina up to the coast of Calabria, so nothing has to be made again when more of the city can be played in.
+
 ## Making a map
 
 ```
-node tools/cities/convert.ts tools/cities/messina.json osm.json terrain.tif src/cities/messina.json
+node tools/cities/convert.ts tools/cities/messina.json osm.json terrain.tif src/cities/messina.json [surface.tif terrain.tif ...]
 ```
 
 - `messina.json` is the recipe: where the run begins, which part can be played in, how much scenery is around it, and what is placed by hand (see below).
 - `osm.json` is an answer of the [Overpass API](https://wiki.openstreetmap.org/wiki/Overpass_API) for the area with `out geom`: ways and relations with `building`, ways with `highway`, `natural`, `leisure` and `landuse`, nodes with `natural`.
 - `terrain.tif` are heights in metres, in UTM or in degrees. Those of Messina are from the [map services of the Region of Sicily](https://map.sitr.regione.sicilia.it/gis/rest/services) (`modelli_digitali/mdt_2013`, `exportImage` with `format=tiff` and `pixelType=F32`).
+- Pairs of a model of the surface and one of the terrain say how high the houses are. A house has the floors that fit under three quarters of what was measured inside of its outline, and a wing that is two floors lower or higher has its own. Those of Messina are DSM Last and DTM from the [download of the ministry](https://gn.mase.gov.it/portale/distribuzione-dati-pst), in tiles of 2 metres. Without them the floors are guessed.
+
+```
+node tools/cities/around.ts tools/cities/messina.json osm-around.json terrain-around.tif src/cities/messina_around.json
+```
+
+makes the surroundings, out of files of the same kind for a wider area. Of the ways only the coast, main roads (`motorway` to `tertiary`), `railway=rail`, `landuse`, `natural` and `leisure=park` are needed there, and heights every 40 metres are enough. For Gent the files of the city itself will do. `surroundings` in the recipe has two corners of that area, what a number in the file stands for in metres (`unit`), how large the squares are in which woods and houses are counted (`cell`), and the metres between two lines of the same height (`rise`, 0 for none).
 
 In the recipe:
 
 - `landmarks` are models at a place: where, turned by how many degrees, and either `what` or the `parts` it is made of. `without` lists the buildings of the map they replace.
+- `berths` are places where ships land: an `id`, the middle of the edge where the ramp comes down, the direction out to sea as `turn`, and whether a `ferry` or a `ship` comes there. `lanes` are the ways between them `over` the water, `from` one berth `to` another, or to `null` for the open sea. The script stops when a berth is not at the edge of the water, or a lane crosses land.
 - `styles` are buildings with a model of their own, and how many floors they have.
+- `terraces` makes the other houses stand wall to wall, see above.
 - `rows` are lines of trees, one every so many metres.
+- `also` and `absent` belong to `exact`: paths of the map that are streets there, and ways that are not, each with a reason. The script stops when a street of the map is missing there without one. What it found is in `messina_streets.json`, and `messina_ways.json` has the ways of the map behind each line, by its number.
+- `corrections` are places that are not any more, or not yet, as the map has them: why, since when it is known, and in `foot` the ways that are for people alone. They win over the map, also over a newer one, and the script stops when it does not find such a way any more.
+- A street that a tram of the map runs along is wide enough for two tracks. `trams` are ways that carry it in the game where the real one has a way of its own.
+- `levels` give a place heights of its own, in metres of the game, where the measured ones are too coarse: boxes, light paving, and stairs that are painted on the ramp between two boxes.
+- `gardens` have the beds and trees of a garden that the map only has as an outline, and which ways they stand for.
+- `own` are streets for people alone that the map does not have, like the way of a tram across a square.
+- `views` are lines of sight that nothing is put into.
+- `tarred` means asphalt also in the old town.
+
+Pedestrian streets of the map are in the list `foot` of a sheet: paved from wall to wall, with people but without traffic, parked cars or ways into a yard. Only those who are called drive in there. Where the streets are exact, a square has what the map has: car parks, benches, bins, lamps, kiosks, trees and lawns, and besides that only benches along its open edges. Fountains and statues of the map are put up everywhere. What the map draws as a building and is none, like a monument or a tank, does not become a house, and the script lists it. A tree in the way of a street stands at the edge of its pavement.
 - `paved` are ways that are not streets here, because they cross a square that should stay whole.
 - `rivers` are outlines of water inside the city. Then there is no coast: the banks are quays, streets that cross the water become bridges at the level of the quays, and houses may stand right beside the water. In the map this is `calm`.
 - `gables` makes narrow houses that look at their street with a gable, in steps or in curves.
+- `exact` are outlines in which the streets stay as they are: dead ends, both carriageways of an avenue with the strip between them, junctions close to each other. Outside of them they are made simpler. An avenue has to lie in one with its whole length. A city with such outlines may have junctions of up to six roads and with sharp angles everywhere.
+- `measured` says whose heights of houses these are.
+- `sheets` divides the map into several files. The ground becomes a little softer there, because no slope may be too steep for a hole, and long quays are divided into several blocks.
+- `across` are places from where a line goes from the closest junction to the water, so that a quay is not one long block. `mouth` are two points between which the border crosses the water.
 - `quay` is the height of the quay above the sea, `heights` whose heights these are.
 
 The script is TypeScript that Node runs as it is, from 22.18 on. Nothing is downloaded by it. The game takes the file from its own host, and asks nobody else for a map.
 
 For Gent the terrain is the [1 m model of Flanders](https://www.vlaanderen.be/datavindplaats/catalogus/digitaal-hoogtemodel-vlaanderen-ii-dtm-raster-1-m), asked for in degrees (EPSG:4326) from its coverage service. The script reads both.
 
-The game needs clean streets: at most four at a junction, no sharp corners, no dead ends, no short stumps. `graph.ts` makes them so, joins the two carriageways of a wide street, and prints what it had to leave out. A coast has to run from north to south with the land in the west.
+The game needs clean streets: at most four at a junction, no sharp corners, no dead ends, no short stumps. `graph.ts` makes them so, joins the two carriageways of a wide street, and prints what it had to leave out. On a hill, a block of which less than 28 % is built on becomes green instead of paved. A coast has to run from north to south with the land in the west.
+
+The game itself can do more than that (`Line.free`, see `streets.ts` and `paving.ts`): streets of a map may meet at any angle down to about 9 degrees, five and more of them at one place, and a street may simply end, only as wide as it is (`round`). With more than four streets, or four that do not form a cross, those that point the same way or the opposite way share a green light. `tests/stars.test.ts` has maps with such junctions.
 
 ## Licences
 
