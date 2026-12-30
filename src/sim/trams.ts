@@ -49,6 +49,8 @@ const KNOWN = 80;
 /** Metres between two trams on the same road, and between a tram and whatever else is in its way. */
 const APART = 3;
 const BUMPER = 1.2;
+/** Metres that a tram has to come closer again to count as one that is on its way here. */
+const NEARER = 5;
 /** Metres between two looks along the way ahead, and the most of them. */
 const LOOK = 1;
 const LOOKS = 44;
@@ -534,7 +536,8 @@ export class Trams {
     const { a: na, b: nb } = line;
     // Those from outside drive towards the hole.
     const towards = (env.x - na.x) * (nb.x - na.x) + (env.z - na.z) * (nb.z - na.z) > 0 ? 1 : -1;
-    const dir = unseen ? towards : rng.chance(0.5) ? 1 : -1;
+    const real = world.plan.tram !== '';
+    const dir = unseen && !real ? towards : rng.chance(0.5) ? 1 : -1;
     const p = this.street(line, dir, 0);
     // Not where trams turn back, nor on the switch.
     const lo = (p.back ? p.back.far : p.lead) + len + 1;
@@ -543,6 +546,8 @@ export class Trams {
     const s = rng.range(lo, hi);
     const { a: at } = this;
     glide(line, dir, s - len / 2, trackAt(line), at);
+    // In a long street it may be past the hole already. It would leave at once, and the stops there would never see one.
+    if (real && unseen && (env.x - at.x) * at.fx + (env.z - at.z) * at.fz < 0) return null;
     for (const o of this.list) if (o.active) for (const c of o.coaches) if (Math.hypot(c.obj.x - at.x, c.obj.z - at.z) < SPACING && c.box.fx * at.fx + c.box.fz * at.fz > -0.5) return null;
     this.near.length = 0;
     this.who = null;
@@ -569,8 +574,15 @@ export class Trams {
     for (const { obj: o } of t.coaches) near = Math.min(near, Math.hypot(o.x - env.x, o.z - env.z));
     if (near < env.range + 14) return false;
     const { x, z, fx, fz } = t.coaches[0]!.box;
-    if ((x - env.x) * fx + (z - env.z) * fz < 0 && near < env.range * 1.3 + 60) return false;
+    if (near < env.range * 1.3 + 60 && ((x - env.x) * fx + (z - env.z) * fz < 0 || this.returns(t, env, near))) return false;
     return t.coaches.every(({ obj: o }) => this.world.hidden(o.x, o.z, o.reach, 6));
+  }
+
+  /** The line of a real city has bends: does it lead closer again behind one of them? */
+  private returns(t: Tram, env: TrafficEnv, near: number): boolean {
+    if (this.world.plan.tram === '') return false;
+    for (const [x, z] of this.way(t)) if (Math.hypot(x - env.x, z - env.z) < near - NEARER) return true;
+    return false;
   }
 
   private retire(t: Tram): void {
@@ -719,14 +731,18 @@ export class Trams {
     return Infinity;
   }
 
-  /** May it lay claim to this junction? */
-  private wants(t: Tram, k: number, env: TrafficEnv): boolean {
+  /** May it lay claim to this junction? With `second` it is the one right after another one where it has green. */
+  private wants(t: Tram, k: number, env: TrafficEnv, second = false): boolean {
     const { world } = this;
     const p = t.path[k]!;
     const node = p.node!;
     const j = world.cutter.junction(node);
     if (j.rail && this.trains?.closed(node, BARRIER)) return false;
-    if (j.signal) {
+    // The lights of two junctions never wait for each other, and some never have green together. So in a real city the
+    // second one lets it through, once nobody is in there. Everybody else sees its claim and waits.
+    if (second && world.plan.tram !== '') {
+      if (this.occupied(p)) return false;
+    } else if (j.signal) {
       const n = j.arms.findIndex((a) => a.line === p.line && a.start === p.dir < 0);
       if (world.lit(node, n) && signalPhase(world.seed, node.id, env.time) !== j.arms[n]!.group) return false;
     }
@@ -740,7 +756,7 @@ export class Trams {
     const after = t.path[k + 2];
     if (after && !after.bound && tight(t, next)) {
       // It takes both junctions, or none.
-      after.claimed = this.wants(t, k + 2, env);
+      after.claimed = this.wants(t, k + 2, env, true);
       if (!after.claimed) return false;
     }
     return true;
