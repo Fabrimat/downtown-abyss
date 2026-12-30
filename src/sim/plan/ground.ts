@@ -13,7 +13,7 @@ import { EDGE } from './goods';
 import { SLOPE, docks, type Deck } from './land';
 import { ROADS, wheeled, type Block, type Line, type Node } from './net';
 import { along, away, lengthOf, offset, reversed, slice, triangles, type Pts } from './shape';
-import { BOARDS, LOOK, detail, duct, knot, look, makeOf, pave, ramps, ruts, signs, stamp, type Frame } from './paving';
+import { BOARDS, LOOK, bed, detail, duct, knot, look, makeOf, pave, ramps, ruts, signs, stamp, thresholds, type Frame } from './paving';
 import { laneFor, type Lane as Strip } from './profile';
 import { first, reach } from './routes';
 import { aside, courses, type Course, type Gate } from './yards';
@@ -50,13 +50,13 @@ export const REPEAT = 225;
 const PLOUGHED = 1.25;
 const KERB = 0.15;
 
-const ASPHALT = 0x5c606c;
+export const ASPHALT = 0x616367;
 const MARKING = 0xf3efe2;
 const YELLOW = 0xf0c04a;
 const WARNING = 0xd9483b;
 /** Length of one piece of the line around a city. */
 const DASH = 2.5;
-const PAVING = 0xd8d0c0;
+export const PAVING = 0xd8d0c0;
 const WATER = 0x2f94a3;
 const SAND = 0xead9a8;
 const STONE = 0xcfc9bb;
@@ -1223,12 +1223,15 @@ export function paintNode(g: Painter, n: Node, areaOf: (b: Block) => Area): void
     if (paved(l)) town = true;
   }
   if (turning(n)) half = Math.max(half, TURN);
-  if (town) g.disc(n.x, n.z, half + WALK, LAYER.walk, SURFACE.paving, PAVING);
   if (town) {
-    g.disc(n.x, n.z, half, LAYER.road, SURFACE.asphalt, ASPHALT);
     const j = junction(n);
+    if (!bed(g, j)) {
+      g.disc(n.x, n.z, half + WALK, LAYER.walk, SURFACE.paving, PAVING);
+      g.disc(n.x, n.z, half, LAYER.road, SURFACE.asphalt, ASPHALT);
+    }
     for (const a of j.arms) if (a.line.kind === 'lane') mouth(g, n, a, half);
     knot(g, j, areaOf);
+    thresholds(g, j, areaOf);
     paintRoute(g, n, j);
     paths(g, j);
     for (const p of bends(n)) rails(g, p);

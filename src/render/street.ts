@@ -181,7 +181,7 @@ if (vLook.y > .5 && large > 0.) {
       c *= .94 + .12 * die + .1 * (rough - .5);
       c *= 1. - .5 * stripe(gap, .035 + .02 * rough, soft) * small;
       c *= 1. - .4 * crack * smoothstep(.5, .62, broad);
-      c = mix(c, c * vec3(.62, .5, .42), smoothstep(.62, .82, broad * .7 + rough * .3) * .7);
+      c = mix(c, c * vec3(.74, .66, .6), smoothstep(.62, .82, broad * .7 + rough * .3) * .55);
       c *= 1. - .1 * track - .2 * oil;
     } else {
       float old = look == ${LOOK.city} ? .62 : look == ${LOOK.suburb} ? .46 : .4;
