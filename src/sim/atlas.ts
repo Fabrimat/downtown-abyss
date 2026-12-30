@@ -89,6 +89,11 @@ export class Survey {
     this.cutter = new Cutter(this.plan, this.land);
   }
 
+  /** Grows when more of the map arrives. What was painted before may lack something then. */
+  get parcels(): number {
+    return this.plan.parcels;
+  }
+
   /** What there is at a place, water included. */
   at(x: number, z: number): Area {
     for (const f of this.plan.around(x, z, x, z)) for (const b of f.net.blocks) if (inside(b.pts, x, z)) return f.area.get(b.id) ?? 'fields';
@@ -98,6 +103,7 @@ export class Survey {
   /** Works on everything within `reach` metres for some milliseconds, closest first. True when it is all there. */
   prepare(x: number, z: number, reach: number, budget: number, now: () => number, deep = reach): boolean {
     const end = now() + budget;
+    this.cutter.renew();
     const far = Math.max(2600, reach * 1.6, deep * 1.6);
     for (const [f, s] of this.done) {
       const q = s.bounds;
@@ -127,7 +133,7 @@ export class Survey {
     for (let r = 200; ; r *= 2) {
       const a = Math.min(r, reach);
       const b = Math.min(r, deep);
-      const near = this.plan.ready(x - a, z - b, x + a, z + b);
+      const near = this.plan.arrived(x - a, z - b, x + a, z + b);
       if (!near) return null;
       const f = near.find((q) => !this.done.has(q));
       if (f) return f;
@@ -138,7 +144,7 @@ export class Survey {
   /** The sheets that cover a rectangle, or null if some are not drawn yet. */
   sheets(x0: number, z0: number, x1: number, z1: number): Sheet[] | null {
     const out: Sheet[] = [];
-    for (const f of this.plan.ready(x0, z0, x1, z1) ?? [null]) {
+    for (const f of this.plan.arrived(x0, z0, x1, z1) ?? [null]) {
       const s = f && this.done.get(f);
       if (!s) return null;
       out.push(s);

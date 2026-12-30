@@ -443,8 +443,9 @@ test('an update that was cut off leaves the old version to play offline', async 
   expect(await caches_(after)).toBe(1);
 });
 
-/** The map of a real city. */
-const MAP = /assets\/(messina|gent)-[^/]*\.json$/;
+/** The map of a real city. That of a large one comes in several files. */
+const MAP = /assets\/(messina|gent)(_\d+)?-[^/]*\.json$/;
+const FILES = 7;
 
 /** Writes the name of a city into the form of the title. */
 async function name(page: Page, city: string): Promise<void> {
@@ -477,10 +478,12 @@ test('the map of a real city comes when it is opened, and is there without a con
   await name(page, ' MESSINA ');
   await expect(page.locator('.title .city')).toContainText(t('title.city_real'));
   await page.getByRole('button', { name: t('title.start') }).tap();
+  await page.getByRole('radio', { name: t('title.at_duomo') }).tap();
   await expect(page.getByText(t('title.map_lost'))).toBeVisible();
   await page.getByRole('button', { name: t('page.back') }).tap();
   await expect(page.locator('.title .city small')).toHaveText('MESSINA');
   await page.getByRole('button', { name: t('title.start') }).tap();
+  await page.getByRole('radio', { name: t('title.at_duomo') }).tap();
   await expect(page.getByText(t('title.map_lost'))).toBeVisible();
   down = false;
   await context.setOffline(false);
@@ -492,16 +495,19 @@ test('the map of a real city comes when it is opened, and is there without a con
     const all = await Promise.all((await caches.keys()).map(async (k) => (await (await caches.open(k)).keys()).map((r) => r.url)));
     return all.flat().filter((u) => u.endsWith('.json'));
   });
-  await expect.poll(async () => (await kept()).length).toBe(1);
+  // Those that are far away follow during the run.
+  await expect.poll(async () => (await kept()).length, { timeout: 60_000 }).toBe(FILES);
 
   // An update takes it along, and it opens without the host.
   serve('beta');
   await page.goto(`${home}?fixed=low`);
   await becomes(page, 'beta');
-  expect((await kept()).length).toBe(1);
+  expect((await kept()).length).toBe(FILES);
   down = true;
   await context.setOffline(true);
   await page.goto(`${home}?debug&fixed=low&place=messina`);
+  await page.getByRole('button', { name: t('title.start') }).tap();
+  await page.getByRole('radio', { name: t('title.at_cairoli') }).tap();
   await expect(page.locator('.source')).toContainText('OpenStreetMap');
   await page.goto(`${home}?debug&fixed=low&place=gent`);
   await expect(page.getByText(t('title.map_lost'))).toBeVisible();

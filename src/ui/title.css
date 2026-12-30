@@ -595,6 +595,11 @@
     animation: comes-up var(--calm-in) var(--ease);
   }
 
+  /* Two lines of the credit for the map have room below. */
+  :has(> .source:not([hidden])) .picker .ask {
+    padding-bottom: calc(var(--gap-4) + 1.4rem + env(safe-area-inset-bottom));
+  }
+
   /* Five in a row would be too small to tell apart: the one that goes round has a line of its own. */
   .seasons .stamp-cards {
     grid-template-columns: repeat(2, minmax(0, 1fr));

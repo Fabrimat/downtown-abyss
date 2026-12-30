@@ -760,6 +760,8 @@ const STYLED: readonly (readonly [ArchKey, number])[] = [
   ['cityhall', 0xd9cdb2], ['cityhall', 0xd9cdb2], ['cityhall', 0xd9cdb2],
   ['postwing', 0xcfc0a0], ['postwing', 0xcfc0a0], ['postwing', 0xcfc0a0],
   ['tilehouse', 0xe4d6b8], ['tilehouse', 0xb96f55], ['tilehouse', 0xd9bb8c],
+  ['fortwall', 0xd8c49c], ['fortwall', 0xd8c49c], ['fortwall', 0xd8c49c],
+  ['travertine', 0xf0e6d2], ['travertine', 0xf0e6d2], ['travertine', 0xf0e6d2],
 ];
 
 /** A block of a real city: what stands there is given, and only what people leave about is not. */
@@ -823,7 +825,7 @@ function real(l: Lot, { houses, trees, marks }: Given): void {
   l.scatter('crate', Math.round(1.2 * n), WHITE, 0.6, 1);
   l.scatter('barrel', Math.round(0.5 * n), [0x9d6b45]);
   l.scatter('flowers', Math.round(0.8 * n), [0xf2b8c6, 0xf4d35e, 0xffffff]);
-  if (yard) l.scatter('tree', Math.round(0.8 * n), LEAVES, 0.8, 1.1);
+  if (yard) l.scatter('tree', Math.round((l.area === 'park' ? 3 : 0.8) * n), LEAVES, 0.8, 1.1);
   else if (l.area === 'oldtown') l.scatter('marketstall', Math.round(n), [0xd9574a, 0x3f8f86, 0xf0b63c], 0.9, 1.05, 0.8);
   // Without these there is nothing between a crate and a house, and a hole starves.
   l.scatter('kiosk', Math.round(0.6 * n), [0x3f8f86, 0xd9574a]);

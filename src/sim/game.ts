@@ -74,7 +74,8 @@ import { DAWN_OFFSET, State, World, type Obj, type Stage } from './world';
 /** Seconds that something slides on a wet floor before it lies still again. */
 const SLIDING = 1.6;
 
-export type CityEvent = 'rush' | 'party' | 'gravy' | 'border';
+/** `waiting`: the map of what lies ahead is still on its way. */
+export type CityEvent = 'rush' | 'party' | 'gravy' | 'border' | 'waiting';
 
 /** Everything the outside world may react to. */
 export interface GameHooks {
@@ -155,6 +156,8 @@ export interface GameHooks {
 
 /** Where a run may begin. */
 const BUSY: ReadonlySet<Area> = new Set<Area>(['suburbs', 'oldtown', 'downtown']);
+/** Where it does not begin, even close to a place that was asked for. */
+const EMPTY: ReadonlySet<Area> = new Set<Area>(['water', 'fields', 'meadow']);
 
 /** Something that stands upright. */
 const FLATLY = { qx: 0, qz: 0 } as const;
@@ -221,6 +224,8 @@ export interface GameOptions {
   /** Start position in metres. */
   x?: number;
   z?: number;
+  /** Without a start position: the run begins close to here. */
+  near?: readonly [x: number, z: number] | undefined;
   mass?: number;
   /** Fraction of the usual crowd and traffic. */
   density?: number;
@@ -426,6 +431,8 @@ export class Game {
   startZ: number;
   /** It has been told where the city ends. */
   private fenced = false;
+  /** When it was last told that the map is not here yet. */
+  private waited = -Infinity;
   private readonly rng: Rng;
   /** Deals the cards and nothing else, so that a run that is taken up again gets the same ones. */
   private readonly dealer: Rng;
@@ -538,7 +545,7 @@ export class Game {
     // Born beside the pavement corner of a block, next to a crossing.
     if (opts.x !== undefined && opts.z !== undefined) [this.hole.x, this.hole.z] = [opts.x, opts.z];
     else if (!from) {
-      const { x, z, without, cut } = cradle(this.world.cutter, ...this.birthplace());
+      const { x, z, without, cut } = cradle(this.world.cutter, ...(opts.near ? this.closest(...opts.near) : this.birthplace()));
       [this.hole.x, this.hole.z] = [x, z];
       this.world.miss(without);
       this.world.keep(cut);
@@ -659,6 +666,40 @@ export class Game {
     this.organs.rng.state = f.dice[1];
     this.gulpWait = f.waits[0];
     this.organs.waits = [f.waits[1], f.waits[2], f.waits[3]];
+  }
+
+  /** How much of what is around a place is on the map already: from 0 to 4, which is all of it. */
+  private mapped(x: number, z: number): number {
+    for (let k = 4; k > 0; k--) {
+      const by = ((this.hole.r + CH) * k) / 4;
+      if (this.plan.here(x - by, z - by, x + by, z + by)) return k;
+    }
+    return 0;
+  }
+
+  /** The pavement corner that is closest to a place. */
+  private closest(x: number, z: number): [number, number] {
+    const { cutter, land } = this.world;
+    let best: [number, number] = [x, z];
+    let near = Infinity;
+    for (let i = -4; i <= 4; i++) {
+      for (let j = -4; j <= 4; j++) {
+        for (const l of cutter.lines(x + i * CH, z + j * CH)) {
+          if (l.kind !== 'street') continue;
+          for (const n of [l.a, l.b]) {
+            const q = cutter.junction(n);
+            if (q.rail || q.arms.length < 3) continue;
+            for (let k = 0; k < q.arms.length; k++) {
+              const spot = corner(q, k);
+              const d = Math.hypot(spot[0] - x, spot[1] - z);
+              const area = d < near ? cutter.areaAt(spot[0] + (spot[0] - n.x) * 0.8, spot[1] + (spot[1] - n.z) * 0.8) : null;
+              if (area && !EMPTY.has(area) && land.firm(spot[0], spot[1])) [best, near] = [spot, d];
+            }
+          }
+        }
+      }
+    }
+    return best;
   }
 
   /** The pavement corner of a busy junction, as close to the middle of the map as there is one. */
@@ -1063,6 +1104,18 @@ export class Game {
     if (this.field.taped) [h.vx, h.vz] = this.field.hold(h, dt, h.vx, h.vz);
     h.x += h.vx * dt;
     h.z += h.vz * dt;
+    // Where the map has not arrived yet, only the way back is open.
+    const [fromX, fromZ] = [h.x - h.vx * dt, h.z - h.vz * dt];
+    const mapped = this.mapped(h.x, h.z);
+    const before = mapped < 4 ? this.mapped(fromX, fromZ) : 0;
+    if (mapped < before) {
+      // Along that line it goes on.
+      const [alongX, alongZ] = [this.mapped(h.x, fromZ) >= before, this.mapped(fromX, h.z) >= before];
+      if (!alongX) [h.x, h.vx] = [fromX, 0];
+      if (!alongZ || alongX) [h.z, h.vz] = [fromZ, 0];
+      if (this.time - this.waited > 12) this.hooks.cityEvent('waiting');
+      this.waited = this.time;
+    }
     this.launch.hold(h, dt);
     this.reservoir.hold(h);
     if (this.plan.fence?.hold(h) && !this.fenced) {

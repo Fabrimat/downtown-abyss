@@ -249,6 +249,7 @@ export class CityMap {
   private survey: Survey | null = null;
   private plates = new WeakMap<Sheet, Plate>();
   private surveyed = false;
+  private parcels = 0;
   private readonly ways = new Map<string, readonly Route[]>();
   private readonly tiles = new Map<string, Tile>();
   private readonly spare: HTMLCanvasElement[] = [];
@@ -388,12 +389,16 @@ export class CityMap {
     this.survey = null;
     this.plates = new WeakMap();
     this.ways.clear();
-    // Hand the memory back right away instead of waiting for the garbage collector.
+    this.discard();
+    this.canvas.width = this.canvas.height = 0;
+  }
+
+  /** Throws away what was painted. Hands the memory back right away instead of waiting for the garbage collector. */
+  private discard(): void {
     for (const t of this.tiles.values()) t.canvas.width = t.canvas.height = 0;
     for (const c of this.spare) c.width = c.height = 0;
     this.tiles.clear();
     this.spare.length = 0;
-    this.canvas.width = this.canvas.height = 0;
   }
 
   /** What the tests want to know. */
@@ -795,6 +800,10 @@ export class CityMap {
     const t0 = performance.now();
     this.surveyed = this.survey!.prepare(this.x, this.z, wide, BUDGET, clock, deep);
     if (!this.surveyed) this.dirty = true;
+    if (this.parcels !== this.survey!.parcels) {
+      this.parcels = this.survey!.parcels;
+      this.discard();
+    }
     this.clock++;
     let shown = 0;
     let painted = 0;

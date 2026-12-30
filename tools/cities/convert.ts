@@ -3,11 +3,14 @@
  *
  *   node tools/cities/convert.ts <recipe.json> <osm.json> <terrain.tif> <out.json>
  *
+ * A large city becomes several files: `out.json` with what is always needed, and next to it one for each of its sheets.
+ *
  * `osm.json` is an answer of the Overpass API with `out geom`, `terrain.tif` a height model in metres, in
  * UTM or in degrees, one value of 32 bits per place and not packed. Where to get both: docs/cities.md. Nothing is
  * downloaded here, and nothing depends on chance: the same files always give the same map.
  */
-import { readFileSync, writeFileSync } from 'node:fs';
+import { readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { basename, dirname, join } from 'node:path';
 import { Graph, area2, away, dist, inside, lengthOf, outline, simplify, type Edge, type Knot, type Ring, type XZ } from './graph.ts';
 
 interface Recipe {
@@ -18,6 +21,10 @@ interface Recipe {
   around: [number, number][];
   /** Junctions from where a line without a street goes to the water, so that the quay is not one long block. */
   across?: [number, number][];
+  /** The city is so large that its blocks come in sheets, see src/sim/plan/parts.ts. */
+  sheets?: boolean;
+  /** Both ends of a line over the water that the border takes, from north to south, instead of following the shore between them. */
+  mouth?: [[number, number], [number, number]];
   /** Rivers of the map: outlines of water that is inside the city. Without them there has to be a coast. */
   rivers?: number[];
   /** Whose heights these are, and under which licence. */
@@ -62,13 +69,22 @@ interface Thing {
 const WALK = 2.8;
 /** Metres from one height to the next. */
 const GRID = 14;
+/** Metres along the side of a sheet: whole tiles of the game, and whole steps of the heights. */
+const SHEET = GRID * 128;
+/** Metres of shore from which on a block is divided. */
+const QUAY = 450;
+/** How steep the ground may be along each axis, and how high right behind the quays, where it has to come down to them. */
+const SLOPE = 0.4;
+const BEHIND = [24, 4, 0.2] as const;
 /** Pieces of a building are about this wide, so that a hole of the middle of a run can take them. */
 const PIECE = 11;
 const FLOOR = 3.4;
+/** Metres above the quay from where on the city is a hill. */
+const HILL = 14;
 /** Of plaster, in `real` of src/sim/plan/fill.ts. */
 const COLOURS = 6;
 /** Styles of their own, in the order of `STYLED` in fill.ts, each in three colours. */
-const STYLES = ['palazzata', 'zanca', 'stepgable', 'bellgable', 'longhouse', 'longbell', 'cityhall', 'postwing', 'tilehouse'] as const;
+const STYLES = ['palazzata', 'zanca', 'stepgable', 'bellgable', 'longhouse', 'longbell', 'cityhall', 'postwing', 'tilehouse', 'fortwall', 'travertine'] as const;
 /** Houses up to this width have a gable towards the street, if the recipe wants them. */
 const GABLE = 12.5;
 /** Pieces that are only looked at may be larger. */
@@ -152,9 +168,10 @@ const round = (v: number, by = 10): number => Math.round(v * by) / by;
 
 // The window: what can be played in, and the scenery around it.
 const around = recipe.around.map((p) => local(...p));
-const x0 = Math.min(...around.map((p) => p[0])) - recipe.scenery;
+const grid = (v: number): number => (recipe.sheets ? Math.floor(v / GRID) * GRID : v);
+const x0 = grid(Math.min(...around.map((p) => p[0])) - recipe.scenery);
 const x1 = Math.max(...around.map((p) => p[0])) + recipe.scenery;
-const z0 = Math.min(...around.map((p) => p[1])) - recipe.scenery;
+const z0 = grid(Math.min(...around.map((p) => p[1])) - recipe.scenery);
 const z1 = Math.max(...around.map((p) => p[1])) + recipe.scenery;
 
 /** The parts of a line in the window. */
@@ -281,7 +298,13 @@ for (const q of osm.elements) {
 }
 houses.sort((a, b) => a.id - b.id);
 
-const g = new Graph((p) => houses.some(({ outer }) => Math.abs(area2(outer)) > 240 && outer.some(([x, z]) => inside(p, x, z))), !coast);
+/** Corners of all houses that are more than a shed. */
+const corners = houses.filter(({ outer }) => Math.abs(area2(outer)) > 240).flatMap(({ outer }) => outer);
+const g = new Graph((p) => {
+  const [xs, zs] = [p.map((q) => q[0]), p.map((q) => q[1])];
+  const [w, n, e, s] = [Math.min(...xs), Math.min(...zs), Math.max(...xs), Math.max(...zs)];
+  return corners.some(([x, z]) => x >= w && x <= e && z >= n && z <= s && inside(p, x, z));
+}, !coast);
 /** Where the frame meets the coast, or its corners in the east. */
 const top: Knot = { x: coast ? shore[0]![0] : x1, z: z0, fixed: 3 };
 const low: Knot = { x: coast ? shore[shore.length - 1]![0] : x1, z: z1, fixed: 3 };
@@ -353,12 +376,17 @@ for (const e of g.edges) {
 }
 g.tidy();
 
-for (const p of recipe.across ?? []) {
-  const [px, pz] = local(...p);
+/** Draws a line without a street from the junction closest to a place to the water. False if there is none within reach. */
+function across(px: number, pz: number, reach = Infinity): boolean {
   const ends = g.edges.filter((e) => e.kind === 'street').flatMap((e) => [e.a, e.b]).sort((a, b) => Math.hypot(a.x - px, a.z - pz) - Math.hypot(b.x - px, b.z - pz));
-  const from = ends[0]!;
+  if (reach === Infinity) return divide(ends[0]!, false);
+  return [...new Set(ends)].filter((from) => Math.hypot(from.x - px, from.z - pz) < reach).slice(0, 8).some((from) => divide(from, true));
+}
+
+/** The same from a certain junction. If `choosy`, only where it is a good place for a line. */
+function divide(from: Knot, choosy: boolean): boolean {
   // Straight across, to the closest place of the shore.
-  let best = { d: Infinity, x: 0, z: 0, k: 0, e: g.edges[0]! };
+  let best = { d: Infinity, x: 0, z: 0, k: 0, e: g.edges[0]!, corner: false };
   for (const e of g.edges) {
     if (e.kind !== 'shore') continue;
     for (let k = 1; k < e.pts.length; k++) {
@@ -366,7 +394,16 @@ for (const p of recipe.across ?? []) {
       const q = Math.min(1, Math.max(0, ((from.x - a[0]) * (b[0] - a[0]) + (from.z - a[1]) * (b[1] - a[1])) / dist(a, b) ** 2));
       const [x, z] = [a[0] + (b[0] - a[0]) * q, a[1] + (b[1] - a[1]) * q];
       const d = Math.hypot(x - from.x, z - from.z);
-      if (d < best.d) best = { d, x, z, k, e };
+      if (d < best.d) best = { d, x, z, k, e, corner: q < 0.01 || q > 0.99 };
+    }
+  }
+  // Not at the tip of a dock, where both quays are almost the same line, and not beside another one.
+  if (choosy && (best.corner || g.edges.some((e) => e.kind === 'edge' && (e.a === from || e.b === from || Math.min(Math.hypot(e.a.x - best.x, e.a.z - best.z), Math.hypot(e.b.x - best.x, e.b.z - best.z)) < 60)))) return false;
+  // Nor over a street or along one: that leaves thin pieces.
+  if (choosy) {
+    for (let s = 20; s < best.d; s += 5) {
+      const [x, z] = [from.x + ((best.x - from.x) * s) / best.d, from.z + ((best.z - from.z) * s) / best.d];
+      if (g.edges.some((e) => e.kind === 'street' && away(e.pts, x, z) < 14)) return false;
     }
   }
   const to: Knot = { x: best.x, z: best.z, fixed: 3 };
@@ -374,6 +411,24 @@ for (const p of recipe.across ?? []) {
   g.add(from, to, [[0, 0], [0, 0]], 'edge', 9);
   // Over the streets on its way.
   g.cross();
+  return true;
+}
+for (const p of recipe.across ?? []) across(...local(...p));
+// A block of a large city must not follow the shore for ever: it is divided where a street comes close, near its middle if possible.
+const tried = new Set<string>();
+for (let again = recipe.sheets; again; ) {
+  again = g.edges.filter((e) => e.kind === 'shore' && lengthOf(e.pts) > QUAY).some((e) => [0.5, 0.35, 0.65, 0.2, 0.8].some((share) => {
+    let left = lengthOf(e.pts) * share;
+    let k = 1;
+    while (left > dist(e.pts[k - 1]!, e.pts[k]!)) left -= dist(e.pts[k - 1]!, e.pts[k++]!);
+    const [a, b] = [e.pts[k - 1]!, e.pts[k]!];
+    const t = left / dist(a, b);
+    const [x, z] = [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
+    const place = `${x.toFixed()} ${z.toFixed()}`;
+    if (tried.has(place)) return false;
+    tried.add(place);
+    return across(x, z, 260);
+  }));
 }
 
 // Everything beyond the window.
@@ -387,6 +442,9 @@ for (const [a, b] of [[fn, ne], [ne, se], [se, fs]]) straight(a!, b!, coast ? 'o
 for (const [a, b] of [[fn, fnw], [fnw, fsw], [fsw, fs]]) straight(a!, b!, 'edge');
 
 const rings = g.blocks();
+// Every line has a block on both sides, but for those around the whole world.
+const sides = new Set(rings.flatMap((ring) => ring.map(({ e, ahead }) => `${g.edges.indexOf(e)} ${ahead}`)));
+if (sides.size !== g.edges.length * 2 - 6) console.log(`${g.edges.length * 2 - 6 - sides.size} sides of lines without a block`);
 /** Blocks that are river: just inside of their banks there is water. */
 const rivers = new Set(rings.filter((ring) => {
   let [wet, all] = [0, 0];
@@ -434,6 +492,10 @@ const forCycles = (e: Edge): boolean => {
   });
   return cycled.some((p) => at.every(([x, z]) => away(p, x, z) < 9));
 };
+const walls = houses.map((h) => {
+  const [xs, zs] = [h.outer.map((p) => p[0]), h.outer.map((p) => p[1])];
+  return { h, line: [...h.outer, h.outer[0]!], box: [Math.min(...xs), Math.min(...zs), Math.max(...xs), Math.max(...zs)] as const };
+});
 for (const e of g.edges) {
   if (e.kind !== 'street') continue;
   const rooms: number[] = [];
@@ -443,7 +505,10 @@ for (const e of g.edges) {
     for (let i = 0; i < n; i++) {
       const [x, z] = [a[0] + ((b[0] - a[0]) * (i + 0.5)) / n, a[1] + ((b[1] - a[1]) * (i + 0.5)) / n];
       let d = 30;
-      for (const h of houses) if (Math.abs(h.outer[0]![0] - x) < 200 && Math.abs(h.outer[0]![1] - z) < 200) d = Math.min(d, away([...h.outer, h.outer[0]!], x, z));
+      for (const { h, line, box } of walls) {
+        if (Math.abs(h.outer[0]![0] - x) >= 200 || Math.abs(h.outer[0]![1] - z) >= 200 || box[0] - x > d || x - box[2] > d || box[1] - z > d || z - box[3] > d) continue;
+        d = Math.min(d, away(line, x, z));
+      }
       rooms.push(d);
     }
   }
@@ -587,11 +652,16 @@ const blocks = sorted.map(({ ring, pts }) => {
   const water = rivers.has(ring) || ring.some(({ e }) => e.kind === 'open');
   const outside = !water && pts.some(([x, z]) => x < x0 - 1 || (!coast && (x > x1 + 1 || z < z0 - 1 || z > z1 + 1)));
   const at = middle(pts);
-  if ((!water || !coast) && !outside && inside(around, ...at)) chosen.add(ring);
+  // The world ends at the frame, and nobody should get to see that.
+  const last = recipe.sheets && pts.some(([x, z]) => x < x0 + 1 || z < z0 + 1 || z > z1 - 1);
+  if ((!water || !coast) && !outside && !last && inside(around, ...at)) chosen.add(ring);
   const real = !water && !outside;
   const near = chosen.has(ring);
   const houseIn = real ? houses.flatMap((h, k) => (h.outer.some((p) => inside(pts, ...p)) || inside(h.outer, ...at) ? cut(h, ring, pts, k % COLOURS, near) : [])) : [];
-  const park = real && houseIn.length === 0 && greens.some((q) => inside(q, ...at));
+  // A hill with few houses is green, not one large paved square.
+  const built = houseIn.reduce((sum, p) => sum + p[3] * p[4], 0);
+  const hill = recipe.sheets && built < Math.abs(area2(pts) / 2) * 0.28 && height(...at) > recipe.quay + HILL;
+  const park = real && (hill || (houseIn.length === 0 && greens.some((q) => inside(q, ...at))));
   return {
     area: water ? 'water' : outside ? 'meadow' : ring.some(({ e }) => e.kind === 'shore') ? 'downtown' : park ? 'park' : 'oldtown',
     ring: ring.map(({ e, ahead }) => (ahead ? 1 : -1) * (g.edges.indexOf(e) + 1)),
@@ -605,7 +675,8 @@ const own = new Set([...chosen].flatMap((r) => r.map(({ e, ahead }) => `${g.edge
 const rim = [...chosen].flatMap((r) => r).filter(({ e, ahead }) => !own.has(`${g.edges.indexOf(e)} ${!ahead}`));
 /** Pieces of the border, each moved out by so many metres: over a street with its pavement, and out on the water. */
 const parts: { a: XZ; b: XZ; by: number; sea: boolean }[] = [];
-let side = rim.find(({ e }) => e.kind === 'shore') ?? rim[0]!;
+const before = (s: Ring[number]): Ring[number] | undefined => rim.find((q) => (q.ahead ? q.e.b : q.e.a) === (s.ahead ? s.e.a : s.e.b) && q !== s);
+let side = rim.find((s) => s.e.kind === 'shore' && before(s)?.e.kind !== 'shore') ?? rim[0]!;
 const first = side;
 do {
   const { e, ahead } = side;
@@ -614,10 +685,30 @@ do {
   const way = sea ? simplify(p, 12) : p;
   for (let k = 1; k < way.length; k++) parts.push({ a: way[k - 1]!, b: way[k]!, by: sea ? OUT : e.kind === 'street' ? halfOf.get(e)! + 1.9 : 0, sea });
   const end = ahead ? e.b : e.a;
-  const next = rim.find((q) => (q.ahead ? q.e.a : q.e.b) === end && q !== side);
+  const [last, corner] = [p[p.length - 2]!, p[p.length - 1]!];
+  // Where two parts of the city only touch at a corner, the way back to the start is the one furthest to the right.
+  const bend = (q: Ring[number]): number => {
+    const to = q.ahead ? q.e.pts[1]! : q.e.pts[q.e.pts.length - 2]!;
+    const [ux, uz, vx, vz] = [corner[0] - last[0], corner[1] - last[1], to[0] - corner[0], to[1] - corner[1]];
+    return Math.atan2(ux * vz - uz * vx, ux * vx + uz * vz);
+  };
+  const next = rim.filter((q) => (q.ahead ? q.e.a : q.e.b) === end && q !== side).sort((q, r) => bend(r) - bend(q))[0];
+  if (parts.length > 100_000) throw new Error('the border does not close');
   if (!next) throw new Error('the border has a gap');
   side = next;
 } while (side !== first);
+if (recipe.mouth) {
+  const [from, to] = recipe.mouth.map((p) => {
+    const at = local(...p);
+    let best = -1;
+    parts.forEach((q, k) => {
+      if (q.sea && (best < 0 || dist(q.a, at) < dist(parts[best]!.a, at))) best = k;
+    });
+    return best;
+  }) as [number, number];
+  if (from < 0 || to <= from) throw new Error('the mouth is not on the way along the shore');
+  parts.splice(from, to - from, { a: parts[from]!.a, b: parts[to]!.a, by: 0, sea: true });
+}
 const fence: XZ[] = [];
 const shoreParts = parts.filter((p) => p.sea).length;
 // The city is on the right hand side, so out is to the left.
@@ -648,14 +739,78 @@ for (let j = 0; j < nz; j++) {
   }
 }
 
+if (recipe.sheets) {
+  // Rocks and walls become slopes that one can walk down.
+  const lower = (k: number, from: number): void => void (heights[k] = Math.min(heights[k]!, heights[from]! + Math.floor(SLOPE * GRID * 10)));
+  for (let j = 0; j < nz; j++) {
+    for (let i = 0; i < nx; i++) {
+      const k = j * nx + i;
+      const d = coast ? away(shore, x0 + i * GRID, z0 + j * GRID) : Infinity;
+      heights[k] = Math.min(heights[k]!, Math.round(10 * (BEHIND[1] + BEHIND[2] * Math.max(0, d - BEHIND[0]))));
+      if (i > 0) lower(k, k - 1);
+      if (j > 0) lower(k, k - nx);
+    }
+  }
+  for (let j = nz - 1; j >= 0; j--) {
+    for (let i = nx - 1; i >= 0; i--) {
+      const k = j * nx + i;
+      if (i < nx - 1) lower(k, k + 1);
+      if (j < nz - 1) lower(k, k + nx);
+    }
+  }
+}
+
+/** Some of the blocks, with their own lines and nodes and the numbers that these have in the city. */
+function part(which: number[]): object {
+  const ownLines = [...new Set(which.flatMap((b) => blocks[b]!.ring.map((q) => Math.abs(q) - 1)))].sort((a, b) => a - b);
+  const ownNodes = [...new Set(ownLines.flatMap((l) => [lines[l]!.a, lines[l]!.b]))].sort((a, b) => a - b);
+  const [lineAt, nodeAt] = [ownLines, ownNodes].map((q) => new Map(q.map((n, k) => [n, k]))) as [Map<number, number>, Map<number, number>];
+  return {
+    nodes: ownNodes.flatMap((n) => [round(nodes[n]!.x), round(nodes[n]!.z)]),
+    lines: ownLines.map((n) => lines[n]!).map((l) => [l.kind, nodeAt.get(l.a), nodeAt.get(l.b), l.half, ...l.pts.slice(2, -2)]),
+    blocks: which.map((b) => ({ ...blocks[b]!, ring: blocks[b]!.ring.map((q) => Math.sign(q) * (lineAt.get(Math.abs(q) - 1)! + 1)) })),
+    numbers: { nodes: ownNodes, lines: ownLines, blocks: which },
+  };
+}
+
+/** The sheets by their square. What lies around the city stays in the map itself. */
+const squares = new Map<string, { at: [number, number]; blocks: number[]; bounds: [number, number, number, number] }>();
+const always: number[] = [];
+if (recipe.sheets) {
+  sorted.forEach(({ pts }, k) => {
+    if (blocks[k]!.area === 'water' || blocks[k]!.area === 'meadow') return void always.push(k);
+    const [xs, zs] = [pts.map((p) => p[0]), pts.map((p) => p[1])];
+    const box = [Math.min(...xs), Math.min(...zs), Math.max(...xs), Math.max(...zs)] as [number, number, number, number];
+    const at: [number, number] = [Math.floor((box[0] + box[2]) / 2 / SHEET), Math.floor((box[1] + box[3]) / 2 / SHEET)];
+    const s = squares.get(at.join()) ?? { at, blocks: [], bounds: [at[0] * SHEET, at[1] * SHEET, (at[0] + 1) * SHEET, (at[1] + 1) * SHEET] };
+    squares.set(at.join(), s);
+    s.blocks.push(k);
+    s.bounds = [Math.min(s.bounds[0], box[0]), Math.min(s.bounds[1], box[1]), Math.max(s.bounds[2], box[2]), Math.max(s.bounds[3], box[3])];
+  });
+  // Whoever builds one end of a street has to know the junction at the other end, so a sheet reaches as far as all lines
+  // that begin at one of its nodes.
+  for (const s of squares.values()) {
+    const own = new Set(s.blocks.flatMap((k) => blocks[k]!.ring.flatMap((q) => [lines[Math.abs(q) - 1]!.a, lines[Math.abs(q) - 1]!.b])));
+    for (const l of lines) {
+      if (!own.has(l.a) && !own.has(l.b)) continue;
+      for (let k = 0; k < l.pts.length; k += 2) s.bounds = [Math.min(s.bounds[0], l.pts[k]!), Math.min(s.bounds[1], l.pts[k + 1]!), Math.max(s.bounds[2], l.pts[k]!), Math.max(s.bounds[3], l.pts[k + 1]!)];
+    }
+  }
+}
+const sheets = [...squares.values()].sort((a, b) => a.at[1] - b.at[1] || a.at[0] - b.at[0]);
+/** The heights in a square, and those of the closest place where there are none. */
+const inSquare = ([u, v]: [number, number]): number[] => Array.from({ length: 128 * 128 }, (_, k) => {
+  const i = Math.min(nx - 1, Math.max(0, u * 128 + (k % 128) - Math.round(x0 / GRID)));
+  const j = Math.min(nz - 1, Math.max(0, v * 128 + Math.floor(k / 128) - Math.round(z0 / GRID)));
+  return heights[j * nx + i]!;
+});
+
 const map = {
   notice: `Contains information from OpenStreetMap (${osm.osm3s.timestamp_osm_base.slice(0, 10)}), © OpenStreetMap contributors, made available under the Open Database License (ODbL) 1.0, openstreetmap.org/copyright. Heights: ${recipe.heights}, modified. This file is made available under the ODbL 1.0.`,
   name: recipe.name,
   ...(coast ? {} : { calm: true }),
   bounds: [F.w, F.n, F.e, F.s].map((v) => round(v)),
-  nodes: nodes.flatMap((n) => [round(n.x), round(n.z)]),
-  lines: lines.map((l) => [l.kind, l.a, l.b, l.half, ...l.pts.slice(2, -2)]),
-  blocks,
+  ...(recipe.sheets ? part(always) : { nodes: nodes.flatMap((n) => [round(n.x), round(n.z)]), lines: lines.map((l) => [l.kind, l.a, l.b, l.half, ...l.pts.slice(2, -2)]), blocks }),
   landmarks: landmarks.flatMap(({ what, xz: [x, z], turn, tint = 'ffffff', parts = [] }) => {
     const [c, s] = [Math.cos((turn * Math.PI) / 180), Math.sin((turn * Math.PI) / 180)];
     const whole = what ? [[what, 0, 0, 0] as (typeof parts)[number]] : [];
@@ -663,9 +818,15 @@ const map = {
   }),
   fence: fence.flatMap((p) => p.map((v) => round(v))),
   wet: [0, shoreParts],
-  land: { x: round(x0), z: round(z0), step: GRID, wide: nx, heights },
+  land: recipe.sheets ? { x: x0, z: z0, step: GRID, wide: nx, high: nz, heights: [] } : { x: round(x0), z: round(z0), step: GRID, wide: nx, heights },
+  ...(recipe.sheets ? { sheets: { size: SHEET, count: [nodes.length, lines.length, blocks.length], list: sheets.map(({ at, bounds }) => ({ at, bounds: bounds.map((v) => round(v)) })) } } : {}),
 };
 writeFileSync(outFile, JSON.stringify(map) + '\n');
+// Those of the last time go first: there may be fewer now.
+const stem = basename(outFile, '.json');
+for (const f of readdirSync(dirname(outFile))) if (f.startsWith(`${stem}_`) && /^\d+\.json$/.test(f.slice(stem.length + 1))) rmSync(join(dirname(outFile), f));
+sheets.forEach((s, k) => writeFileSync(join(dirname(outFile), `${stem}_${k}.json`), JSON.stringify({ ...part(s.blocks), heights: inSquare(s.at) }) + '\n'));
+if (sheets.length > 0) console.log(`${sheets.length} sheets: ${sheets.map((s) => `${s.at.join()} with ${s.blocks.length} blocks`).join('; ')}`);
 for (const l of g.log) console.log(l);
 const pieces = blocks.reduce((n, b) => n + (b.houses?.length ?? 0) / 7, 0);
 console.log(`${blocks.length} blocks, ${chosen.size} of them to play in, ${lines.length} lines, ${houses.length} buildings in ${pieces} pieces, ${blocks.reduce((n, b) => n + (b.trees?.length ?? 0) / 2, 0)} trees, ${(lines.filter((l) => l.kind === 'street').reduce((n, _, k) => n + lengthOf(g.edges.filter((e) => e.kind === 'street')[k]!.pts), 0) / 1000).toFixed(1)} km of streets, border of ${(Math.abs(area2(fence)) / 20000).toFixed(1)} ha`);
