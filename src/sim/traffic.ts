@@ -3041,7 +3041,8 @@ export class Traffic {
     // Past those who made room, but only when there is enough of it to get out of the junction.
     if (rush ? !this.exit(c, next, out) : this.full(c, next, out)) return false;
     // A tram goes first, however long anybody has waited.
-    if (this.trams?.ways(node, c.line, c.dir, c.s).some((b) => this.leads(c, b))) return false;
+    // Except before one that stands there because this one is in its way: in a real city a line may lie on the track of another street.
+    if (this.trams?.ways(node, c.line, c.dir, c.s).some((b) => this.leads(c, b)) && !(c.line.free && this.trams.faces(c.box))) return false;
     // Nor does anybody take the room behind the junction for which it has waited so long.
     if (!rush && mixed(next) && this.trams?.owed(node, next, c.nextDir, c.line, c.s)) return false;
     if (this.crossing(c)) {

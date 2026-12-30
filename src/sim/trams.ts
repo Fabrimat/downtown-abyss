@@ -61,6 +61,8 @@ const SWUNG = 0.3;
 const BARRIER = 8;
 /** Metres from a junction at which a siren is let through first. */
 const HEARD = 32;
+/** Metres in front of it in which whoever stands there has to go before it can. Room for a short queue: its first one has to go first. */
+const NOSE = 12;
 /** Seconds in front of something small, and in front of a car, until it is pushed off the track. */
 const PATIENCE = 8;
 const JAMMED = 18;
@@ -267,6 +269,18 @@ export class Trams {
     return out.length > 0 ? out : NONE;
   }
 
+  /** Does one of them stand with this right in front of it? Then it cannot go first. */
+  faces(b: Box): boolean {
+    return this.list.some((t) => {
+      if (!t.active || t.v > 0.1 || t.blocked === 0) return false;
+      const { box } = t.coaches[0]!;
+      const dx = b.x - box.x;
+      const dz = b.z - box.z;
+      const on = dx * box.fx + dz * box.fz;
+      return on > 0 && on < box.hd + b.hd + NOSE && Math.abs(dx * box.fz - dz * box.fx) < box.hw + b.hd + BESIDE;
+    });
+  }
+
   /**
    * People cross the road to get on and off, so everybody else on that side waits behind the tram: metres left for somebody
    * whose front is at `front`. Whoever is in the same lane follows it all the way (`same`), and may come closer while it drives.
@@ -301,7 +315,9 @@ export class Trams {
    */
   owed(node: Node, next: Line, dir: number, from: Line, s: number): boolean {
     return this.list.some((t) => {
-      if (!t.active || t.waited < PLEA || t.waited > TURN * 4) return false;
+      // In a real city it asks again after a while: there the next street may fill up at every light.
+      const asked = this.world.plan.tram === '' ? t.waited : t.waited % (TURN * 5);
+      if (!t.active || asked < PLEA || asked > TURN * 4) return false;
       const k = t.path.findIndex((p) => p.node !== null && !p.bound);
       const on = t.path[k - 1];
       if (on?.line === from && on.lead + t.at - on.from < s) return false;
