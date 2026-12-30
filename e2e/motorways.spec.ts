@@ -44,6 +44,7 @@ const SCENES: Scene[] = [
   { name: 'night', along: 0, aside: 22, mass: 2500, size: WIDE, clock: 135 },
   { name: 'viaduct', along: 20, aside: 20, mass: 14000, size: WIDE, at: 'viaduct', below: ['roadspan', 17] },
   { name: 'bridge', along: 20, aside: 20, mass: 900, size: WIDE, at: 'viaduct', below: ['abutment', 12] },
+  { name: 'bridgenight', along: 20, aside: 20, mass: 900, size: WIDE, at: 'viaduct', below: ['abutment', 12], clock: 135 },
   { name: 'bridgephone', along: 20, aside: 20, mass: 900, at: 'viaduct', below: ['abutment', 11] },
   { name: 'bridgefallen', along: 20, aside: 20, mass: 2500, size: WIDE, at: 'viaduct', below: ['abutment', 14], falls: 5 },
   { name: 'bridgerail', along: 0, aside: 20, mass: 900, size: WIDE, at: 'rail', below: ['abutment', 12] },
