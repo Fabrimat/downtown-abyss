@@ -3,6 +3,7 @@
  * Blocks and streets are worked out as a whole and remembered, because they reach over
  * several chunks. Pure: the same plan and coordinates always give the same chunk.
  */
+import { atan2, cos, hypot, sin } from '../../core/exact';
 import { hash, hash01 } from '../../core/rng';
 import { AFLOAT, ARCH } from '../archetypes';
 import { CH } from '../terrain';
@@ -19,12 +20,14 @@ import { BERTH, spot, type Berth, type Drive } from './drives';
 import { parks } from './carparks';
 import { clearOf, type Yard } from './stands';
 import { Lot, fillBlock, fillClimb, fillLine, fillNode, wild, type Doorstep, type Item, type LineItems } from './fill';
-import { GATE_WIDE, Painter, paintBlock, paintClimb, paintFence, paintFootway, paintGate, paintLine, paintNode, paintPads, paintRails, paintStop, paintTracks, paintWalls, paved } from './ground';
+import { GATE_WIDE, Painter, paintBlock, paintClimb, paintFence, paintFootway, paintGate, paintLine, paintNode, paintPads, paintPits, paintRails, paintStop, paintTracks, paintWalls, paved } from './ground';
 import { WAY as PARK_WAY } from './funfair';
 import { WAY as PAD_WAY } from './launch';
 import { WAY as MALL_WAY } from './mall';
 import { OFFICE } from './offices';
 import { WAY as ARENA_WAY } from './stadium';
+import { WAY as ZOO_WAY } from './zoo';
+import { SIZES } from './oddities';
 import type { Land } from './land';
 import { blocksWay } from './site';
 import { guide } from './finds';
@@ -53,6 +56,8 @@ const KEEP = 700;
 const FRINGE = 3;
 /** Nothing that belongs to a line or a node reaches further than this from it. */
 const REACH = 16;
+/** The trees around the mouth of a tunnel stand further away from it. */
+const WILDS = 36;
 
 export interface SignalSpot {
   item: number;
@@ -77,6 +82,8 @@ export interface Tile {
   area: Area;
   /** See Painter. */
   polys: number[];
+  /** See Painter. */
+  frames: number[];
   /** x0, z0, x1, z1, bottom, colour: seen from the right hand side of the way from 0 to 1. */
   walls: number[];
   /** See Painter. */
@@ -126,7 +133,7 @@ class Shelf<T> {
 
 type Filled = ReturnType<typeof fillBlock>;
 /** Areas with lanes and yards of their own. */
-const LAID: ReadonlySet<Area> = new Set<Area>(['camping', 'dam', 'funfair', 'launch', 'mall', 'bureau', 'branch', 'stadium', ...CIVIC, ...VILLAGES]);
+const LAID: ReadonlySet<Area> = new Set<Area>(['camping', 'dam', 'funfair', 'launch', 'mall', 'bureau', 'branch', 'stadium', 'zoo', ...CIVIC, ...VILLAGES]);
 
 const NONE: ReturnType<typeof stopsOn> = [];
 const NOWHERE: readonly TramStop[] = [];
@@ -157,13 +164,13 @@ function settled(it: Item, near: readonly Line[]): Item {
 
 /** Do the ground plans of two things overlap? */
 function across(a: Item, b: Item): boolean {
-  if (b.y || Math.hypot(a.x - b.x, a.z - b.z) > 12) return false;
+  if (b.y || hypot(a.x - b.x, a.z - b.z) > 12) return false;
   const reach = (it: Item, x: number, z: number): number => {
-    const [c, s] = [Math.cos(it.yaw), Math.sin(it.yaw)];
+    const [c, s] = [cos(it.yaw), sin(it.yaw)];
     return (Math.abs(c * x - s * z) * it.arch.w * it.sx + Math.abs(s * x + c * z) * it.arch.d * it.sz) / 2;
   };
   return [a.yaw, a.yaw + Math.PI / 2, b.yaw, b.yaw + Math.PI / 2].every((t) => {
-    const [x, z] = [Math.cos(t), -Math.sin(t)];
+    const [x, z] = [cos(t), -sin(t)];
     return Math.abs((a.x - b.x) * x + (a.z - b.z) * z) < reach(a, x, z) + reach(b, x, z);
   });
 }
@@ -282,6 +289,8 @@ export class Cutter {
   private dress(l: Line): LineItems {
     return this.dressed.get(l.id, () => {
       const all = this.beside(l);
+      // The road that crosses a mountain above a tunnel stays free.
+      if (l.tunnel) return { ...all, items: all.items.filter((it) => it.arch.cat !== 'nature' || !this.plan.around(it.x, it.z, it.x, it.z).some((f) => this.plan.lines(f).some((q) => (ROADS[q.kind] || q.kind === 'rail') && away(q.pts, it.x, it.z) < q.half + 2))) };
       if (l.kind === 'fast' || l.kind === 'ramp') return all;
       const over = [...l.a.lines, ...l.b.lines].filter((q) => (q.kind === 'fast' && !q.tunnel) || q.kind === 'ramp');
       if (over.length === 0) return all;
@@ -320,13 +329,15 @@ export class Cutter {
 
   /** A pier is as high as it has to be, and what lies on it is at the height of the deck, whatever the ground does below. */
   private span(s: Stand): Item {
-    const it: Item = { arch: ARCH[s.key], x: s.x, z: s.z, yaw: Math.atan2(s.dx, s.dz), sx: 1, sy: 1, sz: s.long, tint: s.tint ?? 0xffffff };
+    const it: Item = { arch: ARCH[s.key], x: s.x, z: s.z, yaw: atan2(s.dx, s.dz), sx: 1, sy: 1, sz: s.long, tint: s.tint ?? 0xffffff };
     const ground = this.land.ground(s.x, s.z);
+    if (s.size) it.sx = it.sy = s.size;
     if (s.key === 'roadpier') it.sy = (HIGH - DECK - ground) / ARCH.roadpier.h;
+    if (s.folk) it.folk = s.folk;
     if (s.foot) it.y = this.land.ground(...s.foot) - ground;
     if (s.y !== undefined) {
       it.y = s.y - Math.max(ground, this.land.surface(s.x, s.z));
-      it.on = true;
+      it.on = s.on;
     }
     return it;
   }
@@ -419,9 +430,9 @@ export class Cutter {
     return this.baysOf.get(l.id, () => [...this.halts(l).map((h) => this.shape(l, h)), ...this.tramStops(l).map((h) => this.shape(l, h, true))].filter((b) => b !== null));
   }
 
-  /** Is a stop here in the way of the entrance to a dam, a park, a launch site, a large shopping centre or an office of the Department? Those have their place before there are stops. */
+  /** Is a stop here in the way of the entrance to a dam, a park, a launch site, a large shopping centre, a zoo, an office of the Department or one of the odd places? Those have their place before there are stops. */
   private fronts(l: Line, { side, s }: { side: number; s: number }, half: number): boolean {
-    return [l.right, l.left].some((b) => blocks(b?.dam, l, side, s, half) || blocksWay(b?.fair, PARK_WAY, l, side, s, half) || blocksWay(b?.pad, PAD_WAY, l, side, s, half) || blocksWay(b?.mall, MALL_WAY, l, side, s, half) || blocksWay(b?.arena, ARENA_WAY, l, side, s, half) || blocksWay(b?.office, OFFICE.way, l, side, s, half));
+    return [l.right, l.left].some((b) => blocks(b?.dam, l, side, s, half) || blocksWay(b?.fair, PARK_WAY, l, side, s, half) || blocksWay(b?.pad, PAD_WAY, l, side, s, half) || blocksWay(b?.mall, MALL_WAY, l, side, s, half) || blocksWay(b?.arena, ARENA_WAY, l, side, s, half) || blocksWay(b?.zoo, ZOO_WAY, l, side, s, half) || (b?.odd && blocksWay(b.odd, SIZES[b.odd.kind].way, l, side, s, half)) || blocksWay(b?.office, OFFICE.way, l, side, s, half));
   }
 
   /** What a stop looks like. An island that would reach into such an entrance is none: the path rises instead, which takes less room. */
@@ -476,7 +487,7 @@ export class Cutter {
         if (!touches(b.id, b.pts, FRINGE)) continue;
         (touches(b.id, b.pts, 0) ? blocks : fringe).push({ block: b, area: f.area.get(b.id) ?? 'fields' });
       }
-      for (const l of plan.lines(f)) if (touches(l.id, l.pts, l.layout ? YARD_HALF + GATE + 14 : REACH)) lines.set(l.id, l);
+      for (const l of plan.lines(f)) if (touches(l.id, l.pts, l.layout ? YARD_HALF + GATE + 14 : l.tunnel ? WILDS : l.service ? l.half + 8 : REACH)) lines.set(l.id, l);
     }
     // The order decides which number everything gets, and the city remembers what was eaten by its number.
     blocks.sort((a, b) => a.block.id - b.block.id);
@@ -502,7 +513,7 @@ export class Cutter {
         const a = buffer(this.plan, l, l.a);
         const b = buffer(this.plan, l, l.b);
         paintRails(g, l, (s) => apart(l, s, a, b));
-      } else paintLine(g, l, plan.areaOf, this.bays(l), this.drives(l), this.halts(l));
+      } else paintLine(g, l, plan.areaOf, this.bays(l), this.drives(l), this.halts(l), this.tramStops(l));
       for (const s of this.halts(l)) paintStop(g, l, s.side, s.s);
       const { gate } = l.layout ?? {};
       if (gate) paintGate(g, gate, [...this.halts(gate.line), ...this.tramStops(gate.line)], this.bays(gate.line).reduce((most, b) => Math.max(most, reachOf(b)), this.bays(gate.line).length > 0 ? ISLE + SWING : 0));
@@ -517,13 +528,13 @@ export class Cutter {
     if (plan.fence) paintFence(g, plan.fence.land);
     paintWalls(g, near, land.decks(cx, cz), plan.areaOf);
 
-    const out: Tile = { cx, cz, area: 'fields', polys: g.polys, walls: g.walls, drifts: g.drifts, items: [], signals: [], gates: [], stops: [], platforms: [], semaphores: [], points: [], floats: [], beach: false };
+    const out: Tile = { cx, cz, area: 'fields', polys: g.polys, frames: g.frames, walls: g.walls, drifts: g.drifts, items: [], signals: [], gates: [], stops: [], platforms: [], semaphores: [], points: [], floats: [], beach: false };
     const here = (it: { x: number; z: number }): boolean => Math.floor(it.x / CH) === cx && Math.floor(it.z / CH) === cz;
     const { items } = out;
     // What stands just over the edge is in the way as well.
     const beside: Item[] = [];
     const close = (it: Item): boolean => {
-      const r = 5 + Math.hypot(it.arch.w * it.sx, it.arch.d * it.sz) / 2;
+      const r = 5 + hypot(it.arch.w * it.sx, it.arch.d * it.sz) / 2;
       return it.x > x0 - r && it.x < x0 + CH + r && it.z > z0 - r && it.z < z0 + CH + r;
     };
     for (const { block, area } of blocks) {
@@ -572,7 +583,7 @@ export class Cutter {
         const [l] = rails as [Line];
         const [, , dx, dz] = along(l.pts, l.a === n ? 0 : l.length);
         const f = l.a === n ? 1 : -1;
-        const it: Item = { arch: ARCH.buffers, x: n.x - dx * f * 0.8, z: n.z - dz * f * 0.8, yaw: Math.atan2(dx * f, dz * f), sx: 1, sy: 1, sz: 1, tint: 0xd9483b };
+        const it: Item = { arch: ARCH.buffers, x: n.x - dx * f * 0.8, z: n.z - dz * f * 0.8, yaw: atan2(dx * f, dz * f), sx: 1, sy: 1, sz: 1, tint: 0xd9483b };
         if (here(it)) items.push(it);
       }
       if (!j.signal && !j.rail) continue;
@@ -589,7 +600,7 @@ export class Cutter {
       for (const { s, off, waits, way } of l.layout?.decks ?? [1, -1].map((side) => ({ s: at, off: side * PLATFORM_AT, waits: true, way: 0 }))) {
         const [x, z, dx, dz] = along(l.pts, s);
         const side = off > 0 ? 1 : -1;
-        const it: Item = { arch: ARCH.platform, x: x - dz * off, z: z + dx * off, yaw: Math.atan2(-dz * side, dx * side), sx: 1, sy: 1, sz: 1, tint: 0x3f8f86 };
+        const it: Item = { arch: ARCH.platform, x: x - dz * off, z: z + dx * off, yaw: atan2(-dz * side, dx * side), sx: 1, sy: 1, sz: 1, tint: 0x3f8f86 };
         if (!here(it)) continue;
         if (waits) out.platforms.push({ item: items.length, line: l, side, s, way });
         items.push(it);
@@ -601,7 +612,7 @@ export class Cutter {
       for (const m of semaphores(l)) {
         const [x, z, dx, dz] = along(l.pts, m.s);
         // It looks at the train that comes.
-        const it: Item = { arch: ARCH.railsignal, x: x - dz * m.off, z: z + dx * m.off, yaw: Math.atan2(-dx * m.dir, -dz * m.dir), sx: 1, sy: 1, sz: 1, tint: 0xffffff };
+        const it: Item = { arch: ARCH.railsignal, x: x - dz * m.off, z: z + dx * m.off, yaw: atan2(-dx * m.dir, -dz * m.dir), sx: 1, sy: 1, sz: 1, tint: 0xffffff };
         if (!here(it)) continue;
         out.semaphores.push({ ...m, item: items.length });
         items.push(it);
@@ -616,7 +627,7 @@ export class Cutter {
       const [, , dx, dz] = along(main.pts, main.a === n ? 0 : main.length);
       const [bx, bz] = along(bend.pts, bend.length / 2);
       const f = (bz - n.z) * dx - (bx - n.x) * dz > 0 ? -5 : 5;
-      const it: Item = { arch: ARCH.points, x: n.x - dz * f, z: n.z + dx * f, yaw: Math.atan2(dx, dz), sx: 1, sy: 1, sz: 1, tint: 0xffffff };
+      const it: Item = { arch: ARCH.points, x: n.x - dz * f, z: n.z + dx * f, yaw: atan2(dx, dz), sx: 1, sy: 1, sz: 1, tint: 0xffffff };
       if (!here(it)) continue;
       out.points.push({ item: items.length, node: n });
       items.push(it);
@@ -626,10 +637,12 @@ export class Cutter {
     this.grow(out, blocks, near, this.decksOf(near), climbs);
     if (items.some(movable)) this.part(items, cx, cz, [...blocks, ...fringe], near, climbs);
     const barred = this.waysIn(near);
-    const grounds = blocks.flatMap(({ block, area }) => (block.use || block.given || parks(area) || area === 'harbour' ? this.fill(block, area).yards : NO_YARDS));
+    const grounds = blocks.flatMap(({ block, area }) => (block.use || block.given || block.odd || parks(area) || area === 'harbour' ? this.fill(block, area).yards : NO_YARDS));
     letOut(items, beside, (x, z) => here({ x, z }) && !barred(x, z) && grounds.every((y) => clearOf(y, x, z, 0.4)) && this.areaAt(x, z) !== null && near.every((l) => !(wheeled(l) || l.kind === 'rail') || away(l.pts, x, z) > l.half + 0.3));
     // Out on the water a buoy marks the border.
     for (const it of plan.fence?.posts ?? []) if (here(it) && near.every((l) => !wheeled(l) || away(l.pts, it.x, it.z) > l.half + 2.2)) items.push(land.ground(it.x, it.z) < -0.2 && !land.deck(it.x, it.z) ? { ...it, arch: ARCH.buoy } : it);
+    // Now the trees are where they stay.
+    paintPits(g, near.filter(paved), items);
     fillWater(items, cx, cz, plan, land, this.fairways, faces, near, plan.areaOf, (l) => this.dress(l).items, this.ports);
     items.forEach((it, k) => void (AFLOAT.has(it.arch.key) && out.floats.push(k)));
     out.area = this.main(blocks, x0, z0);
@@ -657,7 +670,7 @@ export class Cutter {
     for (const l of near) for (const it of this.dress(l).items) beside(settled(it, near));
     const decks = this.decksOf(near);
     const barred = this.waysIn(near);
-    const grounds = blocks.flatMap(({ block, area }) => (block.use || block.given || parks(area) || area === 'harbour' ? this.fill(block, area).yards : NO_YARDS));
+    const grounds = blocks.flatMap(({ block, area }) => (block.use || block.given || block.odd || parks(area) || area === 'harbour' ? this.fill(block, area).yards : NO_YARDS));
     asunder(items, cx, cz, others, (it, x, z) => {
       if (barred(x, z)) return false;
       if ((land.ground(x, z) < -0.3 && !land.deck(x, z)) || climbs.some((c) => away(c.path, x, z) < 3.4) || decks.some((p) => away(p, x, z) < 3.4)) return false;
@@ -731,7 +744,8 @@ export class Cutter {
         for (const l of this.plan.lines(f)) {
           if (!wheeled(l) && l.kind !== 'rail') continue;
           const b = this.box(l.id, l.pts);
-          if (b.x1 > x0 && b.x0 < x0 + size && b.z1 > z0 && b.z0 < z0 + size) out.set(l.id, l);
+          const by = l.service ? l.half : 0;
+          if (b.x1 + by > x0 && b.x0 - by < x0 + size && b.z1 + by > z0 && b.z0 - by < z0 + size) out.set(l.id, l);
         }
       }
       return [...out.values()].sort((a, b) => a.id - b.id);
@@ -741,7 +755,8 @@ export class Cutter {
   /** Is this place on asphalt or on rails, or within `by` metres of them? The island of a stop is not, nor is a cycle path that is raised there. */
   onRoad(x: number, z: number, by = 0): boolean {
     for (const l of this.lines(x, z)) {
-      if (away(l.pts, x, z) >= l.half + by) continue;
+      // All of a service area belongs to the motorway, but only the carriageways are the road.
+      if (away(l.pts, x, z) >= (l.service ? TOP : l.half) + by) continue;
       const bays = this.bays(l);
       if (bays.length === 0) return true;
       const [d, s, side] = locate(l.pts, x, z);
@@ -818,7 +833,7 @@ export class Cutter {
     for (let k = 0; k < n; k++) {
       const [x, z, dx, dz] = along(l.pts, ((k + 0.5) * l.length) / n);
       for (const o of [-edge, edge]) {
-        const it: Item = { arch: ARCH.railing, x: x - dz * o, z: z + dx * o, yaw: Math.atan2(-dz, dx), sx: l.length / n / ARCH.railing.w, sy: 1, sz: 1, tint: l.kind === 'rail' ? 0x7f8c93 : 0xe9e2d2 };
+        const it: Item = { arch: ARCH.railing, x: x - dz * o, z: z + dx * o, yaw: atan2(-dz, dx), sx: l.length / n / ARCH.railing.w, sy: 1, sz: 1, tint: l.kind === 'rail' ? 0x7f8c93 : 0xe9e2d2 };
         if (!here(it) || !land.deck(it.x, it.z)) continue;
         // Open where another road joins, and where the bank is right beside it.
         const out = o < 0 ? -1.6 : 1.6;
@@ -847,10 +862,10 @@ export class Cutter {
         const arch = ARCH[key];
         const r = (Math.min(arch.w, arch.d) * scale) / 2;
         if (land.ground(x, z) < -0.35) continue;
-        if (climbs.some((c) => away(c.path, x, z) < 3.4 + r || c.items.some((q) => Math.hypot(q.x - x, q.z - z) < r + q.arch.w * 0.6 + 0.6))) continue;
+        if (climbs.some((c) => away(c.path, x, z) < 3.4 + r || c.items.some((q) => hypot(q.x - x, q.z - z) < r + q.arch.w * 0.6 + 0.6))) continue;
         if (decks.some((p) => away(p, x, z) < 3.4 + r)) continue;
         if (near.some((l) => away(l.pts, x, z) < room(l) + r * 0.6)) continue;
-        if (ends.some((n) => Math.hypot(n.x - x, n.z - z) < TURN + 1 + r)) continue;
+        if (ends.some((n) => hypot(n.x - x, n.z - z) < TURN + 1 + r)) continue;
         if (this.fill(home.block, home.area).boxes.some((q) => {
           const dx = x - q.x;
           const dz = z - q.z;

@@ -1,163 +1,49 @@
 /**
- * The page of the museum: a tab for each room, a card for each kind of thing, and on the slip the one
- * that was tapped, on a pedestal that can be turned. What stands where is in src/museum.ts, and the
- * pictures come from render/exhibit.ts.
+ * The museum: six halls at the entrance, and in each of them its rooms one below the other in one
+ * long list, with a row of names that jumps to them. Whatever is tapped tells about itself on a sheet:
+ * over the list on a phone, beside it on a wide screen. There is one way through all that is new, and
+ * a search by name. What stands where is in src/museum.ts, and the pictures come from pictures.ts.
  */
-import { date, metres, t } from '../lang';
-import { COUNTED, PIECES, ROOMS, found, has, type Museum, type Piece, type Room } from '../museum';
+import { date, t, thingSize } from '../lang';
+import { COUNTED, HALLS, PIECES, ROOMS, found, has, kinOf, type Hall, type Museum, type Piece, type Room } from '../museum';
 import { ARCH, type ArchKey } from '../sim/archetypes';
-import { binder, headCount, type Card, type Leaf } from './binder';
+import { headCount } from './binder';
 import { el, type Child } from './dom';
-import { CATEGORY_ICON, DISTRICT_PATH, ICON, svg } from './icons';
-import { choice } from './parts';
+import { ICON } from './icons';
+import { measured, pinned, stamped } from './labels';
+import { button, choice, signButton } from './parts';
+import { shape, small, turntable, watch, type Curator } from './pictures';
 
-export interface Curator {
+export interface Keeper extends Curator {
   readonly museum: Museum;
-  exhibit(key: ArchKey, on: HTMLCanvasElement, turn?: number, bare?: boolean): boolean;
   looked(key: ArchKey): void;
 }
 
-const path = (d: string): string => svg(`<path d="${d}"/>`);
-const ROOM_SIGN: Record<Room, string> = {
-  people: CATEGORY_ICON.people,
-  animals: CATEGORY_ICON.animals,
-  wild: CATEGORY_ICON.nature,
-  farm: path(DISTRICT_PATH.fields),
-  street: CATEGORY_ICON.street,
-  food: ICON.eat,
-  shops: ICON.bag,
-  vehicles: CATEGORY_ICON.vehicles,
-  lorries: ICON.lorry,
-  rail: CATEGORY_ICON.rail,
-  port: path(DISTRICT_PATH.harbour),
-  beach: path(DISTRICT_PATH.beach),
-  camp: path(DISTRICT_PATH.camping),
-  homes: path(DISTRICT_PATH.suburbs),
-  villages: path(DISTRICT_PATH.walled),
-  city: CATEGORY_ICON.buildings,
-  public: path(DISTRICT_PATH.power),
-  fair: path(DISTRICT_PATH.funfair),
-  launch: path(DISTRICT_PATH.launch),
-  office: CATEGORY_ICON.civic,
+/** Puts a page on the screen: its name, where back leads, the number at its head, what helps to find the way, and the rest. */
+export type Open = (title: string, back: () => void, count: HTMLElement | null, beside: readonly Child[], ...body: HTMLElement[]) => void;
+
+type Place = Hall | 'entrance' | 'news' | 'search';
+type Filter = 'all' | 'eaten' | 'missing';
+/** Stays until the game is closed. */
+let filter: Filter = 'all';
+
+const NAMES = Object.keys(HALLS) as Hall[];
+const isHall = (p: Place): p is Hall => p in HALLS;
+const inRooms = (list: readonly Piece[], rooms: readonly Room[]): Piece[] => list.filter((p) => rooms.includes(p.room));
+
+/** Room for the halls on the left and for the sheet on the right. The same numbers are in museum.css. */
+const wide = matchMedia('(orientation: landscape) and (min-width: 1000px) and (min-height: 560px)');
+/** So far below the upper edge of the list a room begins to be the one that somebody looks at. */
+const NEAR = 60;
+
+/** A kind of people is also found by other words than its name, such as those for a woman or a man. */
+const also = (key: ArchKey): string => {
+  const kin = kinOf(key);
+  return kin ? t(`museum.also_${kin}`) : '';
 };
 
-/** Pixels along each side of a picture on a card, and on the slip. */
-const SMALL = 144;
-const LARGE = 360;
-/** Milliseconds of a frame that may go into pictures. */
-const BUDGET = 7;
-/** One press of an arrow key, and one pixel of a finger. */
-const STEP = Math.PI / 12;
-const DRAG = 0.012;
-
-/** Every picture of a card is made once. */
-const kept = new Map<ArchKey, HTMLCanvasElement>();
-/** Gives their memory back. A run needs it more, and they are quickly made again. */
-export const forget = (): void => kept.clear();
-
-/** `draw` says whether there is a picture now. */
-let queue: { canvas: HTMLCanvasElement; draw: () => boolean }[] = [];
-/** Milliseconds until it is tried again, if the graphics card has gone for a while. */
-const AGAIN = 500;
-
-function work(): void {
-  const end = performance.now() + BUDGET;
-  // Whatever is not on the page any more is not needed.
-  queue = queue.filter((q) => q.canvas.isConnected);
-  while (queue.length > 0 && performance.now() < end) {
-    if (!queue[0]!.draw()) {
-      setTimeout(work, AGAIN);
-      return;
-    }
-    queue.shift();
-  }
-  if (queue.length > 0) requestAnimationFrame(work);
-}
-
-/** Pictures come one by one, so that the page is there at once also on a slow phone. */
-function later(canvas: HTMLCanvasElement, draw: () => boolean, first = false): void {
-  if (queue.length === 0) requestAnimationFrame(work);
-  if (first) queue.unshift({ canvas, draw });
-  else queue.push({ canvas, draw });
-}
-
-function picture(size: number): HTMLCanvasElement {
-  const c = el('canvas');
-  c.width = c.height = size;
-  return c;
-}
-
-/** `bare` for a shape: with a pedestal below it nobody could tell where it ends. */
-function small(h: Curator, key: ArchKey, bare = false): HTMLElement {
-  const canvas = picture(SMALL);
-  canvas.setAttribute('aria-hidden', 'true');
-  const show = (): void => canvas.getContext('2d')?.drawImage(kept.get(key)!, 0, 0);
-  if (kept.has(key)) show();
-  else
-    later(canvas, () => {
-      const made = picture(SMALL);
-      if (!h.exhibit(key, made, undefined, bare)) return false;
-      kept.set(key, made);
-      show();
-      return true;
-    });
-  return el('span', 'exhibit', canvas);
-}
-
-/** The thing itself. A finger, the mouse and the arrow keys turn it. */
-function turntable(h: Curator, key: ArchKey): HTMLElement {
-  const canvas = picture(LARGE);
-  canvas.setAttribute('aria-hidden', 'true');
-  const stand = el('div', 'exhibit large', canvas);
-  stand.tabIndex = 0;
-  stand.setAttribute('role', 'slider');
-  stand.setAttribute('aria-label', t('museum.turn'));
-  stand.setAttribute('aria-valuemin', '0');
-  stand.setAttribute('aria-valuemax', '360');
-  let turn = 0;
-  let asked = false;
-  const show = (): void => {
-    if (!asked) later(canvas, () => ((asked = false), h.exhibit(key, canvas, turn)), true);
-    asked = true;
-    const n = ((Math.round((turn * 180) / Math.PI) % 360) + 360) % 360;
-    stand.setAttribute('aria-valuenow', String(n));
-    stand.setAttribute('aria-valuetext', t('museum.turned', { n }));
-  };
-  stand.addEventListener('keydown', (e) => {
-    const to = { ArrowRight: turn + STEP, ArrowUp: turn + STEP, ArrowLeft: turn - STEP, ArrowDown: turn - STEP, Home: 0 }[e.key];
-    if (to === undefined) return;
-    e.preventDefault();
-    turn = to;
-    show();
-  });
-  let at: number | null = null;
-  stand.addEventListener('pointerdown', (e) => {
-    if (!e.isPrimary) return;
-    at = e.clientX;
-    stand.setPointerCapture(e.pointerId);
-  });
-  stand.addEventListener('pointermove', (e) => {
-    if (at === null || !e.isPrimary) return;
-    turn += (e.clientX - at) * DRAG;
-    at = e.clientX;
-    show();
-  });
-  for (const end of ['pointerup', 'pointercancel'] as const) stand.addEventListener(end, () => (at = null));
-  show();
-  return stand;
-}
-
-/** The dark shape of something that nobody has eaten yet. */
-function shape(h: Curator, key: ArchKey): HTMLElement {
-  const canvas = picture(LARGE);
-  canvas.setAttribute('aria-hidden', 'true');
-  later(canvas, () => h.exhibit(key, canvas, undefined, true), true);
-  return el('div', 'exhibit large', canvas);
-}
-
-type Filter = 'all' | 'eaten' | 'missing';
-/** Stays until the game is closed, like the tab. */
-let filter: Filter = 'all';
+/** Without accents and capitals, as people type. */
+const plain = (s: string): string => s.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
 
 /** When and where the first one was, as far as anybody knows. */
 function first(day: string, city: string): string {
@@ -165,95 +51,367 @@ function first(day: string, city: string): string {
   return city ? t('museum.first', { day: date(day), city }) : t('museum.first_day', { day: date(day) });
 }
 
-export function museumPage(h: Curator): { count: HTMLElement; body: HTMLElement[] } {
+export function museumPage(h: Keeper, leave: () => void, open: Open): void {
   const { museum } = h;
-  /** The marks on the tabs, by room. */
-  const marks = new Map<Room, HTMLElement>();
-  const fresh = (p: Piece): boolean => museum.kinds[p.key]?.fresh === true;
+  const isNew = (p: Piece): boolean => museum.kinds[p.key]?.fresh === true;
+  const sum = (list: readonly Piece[]): string => t('permits.of', { n: found(museum, list), all: list.length });
 
-  const card = (p: Piece): Card => {
-    const { w, h: high, d } = ARCH[p.key];
-    const known = has(museum, p) ? museum.kinds[p.key]! : null;
-    const rare = (): HTMLElement | null => (p.rare ? el('small', 'tag', t('museum.rare')) : null);
-    if (!known)
-      return {
-        id: p.key,
-        cls: 'piece unknown',
-        name: t('museum.unknown'),
-        sign: () => small(h, p.key, true),
-        large: () => shape(h, p.key),
+  let place: Place = 'entrance';
+  /** Where the search and the way through the news lead back to. */
+  let origin: Place = 'entrance';
+  /** The hall that somebody has just come out of. */
+  let last: Hall | null = null;
+  /** What was new when the way through it began. */
+  let news: readonly Piece[] = [];
+  let query = '';
+  /** Where every list was left, and what the sheet was about. */
+  const spots = new Map<Place, number>();
+  const told = new Map<Place, Piece>();
+
+  let list = el('div', 'list');
+  const go = (to: Place): void => {
+    if (list.isConnected) spots.set(place, list.scrollTop);
+    if ((to === 'news' || to === 'search') && to !== place) origin = place;
+    if (isHall(place)) last = place;
+    place = to;
+    show();
+  };
+  const show = (): void => {
+    wide.onchange = () => {
+      if (list.isConnected) go(place);
+    };
+    list = el('div', 'list');
+    watch(list);
+    if (place === 'entrance') entrance();
+    else things(place);
+    if (spots.has(place)) list.scrollTop = spots.get(place)!;
+  };
+
+  const search = (): HTMLButtonElement => signButton(ICON.search, t('museum.search'), () => go('search'), 'seek');
+
+  // The entrance
+
+  const door = (hall: Hall): HTMLElement => {
+    const { rooms, door: three } = HALLS[hall];
+    const counted = inRooms(COUNTED, rooms);
+    const fresh = inRooms(PIECES, rooms).filter(isNew).length;
+    const share = el('i', 'share');
+    share.style.setProperty('--share', `${(100 * found(museum, counted)) / counted.length}%`);
+    const trio = three.map((key) => small(h, key, !museum.kinds[key]));
+    const b = el('button', 'hall', el('span', 'trio', ...trio), el('b', '', t(`museum.hall_${hall}`)), el('small', '', sum(counted)), fresh > 0 ? el('small', 'tag new', t('museum.news_n', { n: fresh })) : null, share);
+    b.type = 'button';
+    if (hall === last) b.dataset['focus'] = '';
+    b.addEventListener('click', () => go(hall));
+    return el('li', '', b);
+  };
+
+  const entrance = (): void => {
+    const n = PIECES.filter(isNew).length;
+    const begin = (): void => {
+      news = ROOMS.flatMap((room) => PIECES.filter((p) => p.room === room && isNew(p)));
+      told.delete('news');
+      spots.delete('news');
+      go('news');
+    };
+    const walk = n > 0 ? button(t('museum.news', { n }), begin) : null;
+    walk?.classList.add('walk');
+    list.append(el('ul', 'halls', ...NAMES.map(door)));
+    if (museum.late) list.append(el('p', 'aside', t('museum.late', { day: date(museum.opened) })));
+    open(t('page.museum'), leave, headCount(found(museum), t('museum.of', { all: COUNTED.length })), [walk, search()], list);
+  };
+
+  // A list of things: a hall, what is new, or what was searched for
+
+  const things = (here: Exclude<Place, 'entrance'>): void => {
+    /** All that is in the list, from its first room to its last. */
+    let order: Piece[] = [];
+    const cards = new Map<Piece, HTMLButtonElement>();
+    const heads = new Map<Room, HTMLElement>();
+    const ways = new Map<Room, HTMLButtonElement>();
+    /** Looks again whether there is still something new in a room. */
+    const marks: (() => void)[] = [];
+    let now: Room | null = null;
+    /** Where a jump has ended: a short room at the end never gets to the upper edge. */
+    let landed = -1;
+
+    const rare = (p: Piece): HTMLElement | null => (p.rare ? el('small', 'tag', t('museum.rare')) : null);
+
+    const cardOf = (p: Piece): HTMLElement => {
+      const known = has(museum, p);
+      const b = el(
+        'button',
+        known ? 'card piece' : 'card piece unknown',
+        small(h, p.key, !known),
+        el('b', '', known ? t(`thing.${p.key}`) : t('museum.unknown')),
+        isNew(p) ? el('small', 'tag new', t('museum.new')) : rare(p),
         // They all have the same name, so whoever cannot see the shapes hears the hint at once.
-        state: () => el('span', 'below', rare(), el('span', 'sr-only', t(`museum.hint_${p.hint}`))),
-        more: () => [el('p', '', t(`museum.hint_${p.hint}`)), rare()],
-      };
-    let mark: HTMLElement | null = null;
-    return {
-      id: p.key,
-      cls: 'piece',
-      name: t(`thing.${p.key}`),
-      sign: () => small(h, p.key),
-      large: () => turntable(h, p.key),
-      state: () => (mark = known.fresh ? el('small', 'tag new', t('museum.new')) : null) ?? rare(),
-      more: (): Child[] => [
+        known ? null : el('span', 'sr-only', t(`museum.hint_${p.hint}`)),
+      );
+      b.type = 'button';
+      b.addEventListener('click', () => tell(p));
+      cards.set(p, b);
+      return el('li', '', b);
+    };
+
+    const stand = (room: Room | null): void => {
+      if (room === now) return;
+      now = room;
+      for (const [r, b] of ways) {
+        if (r === room) {
+          b.setAttribute('aria-current', 'true');
+          // Only the row itself goes by, and only sideways: in a column nothing moves.
+          const row = b.parentElement!;
+          row.scrollLeft += b.getBoundingClientRect().left - row.getBoundingClientRect().left - (row.clientWidth - b.offsetWidth) / 2;
+        } else b.removeAttribute('aria-current');
+      }
+    };
+    const jump = (room: Room): void => {
+      const head = heads.get(room);
+      if (!head) return;
+      list.scrollTop = head.offsetTop;
+      landed = list.scrollTop;
+      stand(room);
+    };
+    list.addEventListener(
+      'scroll',
+      () => {
+        if (Math.abs(list.scrollTop - landed) < 1) return;
+        landed = -1;
+        let at: Room | null = null;
+        for (const [room, head] of heads) if (at === null || head.offsetTop <= list.scrollTop + NEAR) at = room;
+        stand(at);
+      },
+      { passive: true },
+    );
+
+    /** Says how much a search has found. */
+    const status = el('p', 'aside');
+    status.setAttribute('role', 'status');
+
+    /** Everything below the way finder. */
+    const fill = (): void => {
+      cards.clear();
+      heads.clear();
+      list.replaceChildren();
+      if (isHall(here)) order = inRooms(PIECES, HALLS[here].rooms).filter((p) => filter === 'all' || has(museum, p) === (filter === 'eaten'));
+      else if (here === 'news') order = [...news];
+      else {
+        const words = plain(query).split(/\s+/).filter(Boolean);
+        const hit = (p: Piece): boolean => words.length > 0 && has(museum, p) && words.every((w) => plain(`${t(`thing.${p.key}`)} ${also(p.key)}`).includes(w));
+        order = ROOMS.flatMap((room) => PIECES.filter((p) => p.room === room && hit(p)));
+        status.textContent = words.length === 0 ? t('museum.search_hint') : order.length > 0 ? t('museum.search_n', { n: order.length }) : t('museum.search_none');
+      }
+      for (const room of isHall(here) ? HALLS[here].rooms : ROOMS.filter((r) => order.some((p) => p.room === r))) {
+        const own = order.filter((p) => p.room === room);
+        const head = el('h3', 'leaf', t(`museum.room_${room}`), isHall(here) ? el('small', '', sum(inRooms(COUNTED, [room]))) : null);
+        head.tabIndex = -1;
+        heads.set(room, head);
+        list.append(head);
+        if (room === 'people' && isHall(here)) list.append(el('p', 'aside', t('museum.people_note')));
+        list.append(own.length > 0 ? el('ul', 'cards', ...own.map(cardOf)) : el('p', 'aside', t(filter === 'missing' ? 'museum.nothing_missing' : 'museum.nothing_eaten')));
+      }
+    };
+
+    // The sheet
+
+    const where = el('p', 'where');
+    const stage = el('div', 'stage');
+    const words = el('div', 'telling');
+    words.setAttribute('role', 'status');
+    const step = (by: number): void => {
+      const at = order.indexOf(told.get(here)!) + by;
+      if (here === 'news' && at === order.length) return go(origin);
+      const p = order[(at + order.length) % order.length]!;
+      tell(p);
+      cards.get(p)!.scrollIntoView({ block: 'nearest' });
+    };
+    const after = button(t('museum.after'), () => step(1));
+    /** On a phone nothing below the sheet can be reached. */
+    const cover = (on: boolean): void => {
+      veil.hidden = !on;
+      list.inert = on;
+      const guide = list.parentElement?.querySelector<HTMLElement>('.finding');
+      if (guide) guide.inert = on;
+    };
+    const shut = (): void => {
+      sheet.hidden = true;
+      cover(false);
+      cards.get(told.get(here)!)?.focus({ preventScroll: true });
+    };
+    const veil = el('div', 'veil');
+    veil.addEventListener('click', shut);
+    const sheet = el('section', 'placard', where, stage, words, signButton(ICON.close, t('museum.shut'), shut, 'shut'), el('div', 'leaves', button(t('museum.before'), () => step(-1)), after));
+    sheet.hidden = veil.hidden = true;
+    sheet.tabIndex = -1;
+    if (!wide.matches) {
+      sheet.setAttribute('role', 'dialog');
+      sheet.setAttribute('aria-modal', 'true');
+    }
+
+    const facts = (p: Piece): HTMLElement[] => {
+      const { w, h: high, d } = ARCH[p.key];
+      const { n, day, city } = museum.kinds[p.key]!;
+      // Drawn above, see labels.ts. These are the same facts for whoever listens.
+      return [
         el('p', '', t(`piece.${p.key}`)),
         // Nobody is as long as their feet.
-        el('p', 'data', p.room === 'people' ? t('museum.tall', { high: metres(high) }) : t('museum.size', { long: metres(Math.max(w, d)), high: metres(high) })),
-        el('p', 'data', t('museum.times', { n: known.n })),
-        el('p', 'data', first(known.day, known.city)),
-        rare(),
-      ],
-      told: () => {
-        if (!known.fresh) return;
+        el('p', 'sr-only large-as', p.room === 'people' ? t('museum.tall', { high: thingSize(high) }) : t('museum.size', { long: thingSize(Math.max(w, d)), high: thingSize(high) })),
+        el('p', 'sr-only said', t('museum.times', { n })),
+        // Without a day there is no label to pin.
+        el('p', day ? 'sr-only said' : 'data', first(day, city)),
+      ];
+    };
+
+    /** A kind is only one of many people: this shows the others. */
+    const someone = (key: ArchKey): HTMLElement => {
+      let n = 0;
+      const said = el('span', 'sr-only');
+      said.setAttribute('role', 'status');
+      const b = button(t('museum.other'), () => {
+        n++;
+        stage.querySelector('.exhibit')!.replaceWith(turntable(h, key, n));
+        said.textContent = t('museum.other_now', { n: n + 1 });
+      });
+      return el('div', 'other', b, said);
+    };
+
+    /** `asked` is false for what stands beside a list by itself: that is not read out, or it would talk into every letter of a search. */
+    const tell = (p: Piece, asked = true): void => {
+      words.setAttribute('aria-live', asked ? 'polite' : 'off');
+      cards.get(told.get(here)!)?.removeAttribute('aria-current');
+      told.set(here, p);
+      cards.get(p)!.setAttribute('aria-current', 'true');
+      const at = order.indexOf(p);
+      const known = has(museum, p);
+      const name = known ? t(`thing.${p.key}`) : t('museum.unknown');
+      sheet.setAttribute('aria-label', name);
+      where.replaceChildren(el('span', '', t(`museum.room_${p.room}`)));
+      if (here === 'news') where.append(' ', el('small', '', t('permits.of', { n: at + 1, all: order.length })));
+      stage.replaceChildren(known ? turntable(h, p.key) : shape(h, p.key));
+      if (known) {
+        const { n, day, city } = museum.kinds[p.key]!;
+        const drawn = measured(h, p, p.room === 'people' ? someone(p.key) : null);
+        stage.append(pinned(day, city), stamped(n), drawn);
+      } else stage.append(pinned('', ''), measured(h, null));
+      words.replaceChildren(el('strong', '', name));
+      words.append(...(known ? facts(p) : [el('p', '', t(`museum.hint_${p.hint}`))]));
+      // Beside the room it can always be seen. It is said where it was.
+      const mark = rare(p);
+      if (mark) {
+        mark.setAttribute('aria-hidden', 'true');
+        where.append(' ', mark);
+        words.append(el('p', 'sr-only', t('museum.rare')));
+      }
+      words.scrollTop = 0;
+      after.querySelector('.btn-text')!.textContent = here === 'news' && at === order.length - 1 ? t('museum.done') : t('museum.after');
+      if (isNew(p)) {
         h.looked(p.key);
         // That it is rare had to wait.
-        mark?.replaceWith(rare() ?? '');
-        if (!PIECES.some((q) => q.room === p.room && fresh(q))) marks.get(p.room)?.remove();
-      },
+        cards.get(p)!.querySelector('.tag')?.replaceWith(rare(p) ?? '');
+        for (const again of marks) again();
+      }
+      if (!sheet.hidden) return;
+      sheet.hidden = false;
+      if (wide.matches) return;
+      cover(true);
+      sheet.focus({ preventScroll: true });
     };
-  };
 
-  const rooms = (): HTMLElement[] => {
-    const leaves = ROOMS.map((room): Leaf => {
-      const all = PIECES.filter((p) => p.room === room);
-      const counted = COUNTED.filter((p) => p.room === room);
-      const shown = all.filter((p) => filter === 'all' || has(museum, p) === (filter === 'eaten'));
-      const start = shown.find(fresh) ?? shown.find((p) => has(museum, p)) ?? shown[0];
-      return {
-        id: room,
-        name: t(`museum.room_${room}`),
-        word: t(`museum.tab_${room}`),
-        sign: ROOM_SIGN[room],
-        sum: [found(museum, counted), counted.length],
-        cards: shown.map(card),
-        first: start?.key ?? '',
-        none: t(filter === 'missing' ? 'museum.nothing_missing' : 'museum.nothing_eaten'),
-      };
-    });
-    marks.clear();
-    const news = ROOMS.filter((room) => PIECES.some((p) => p.room === room && fresh(p)));
-    const parts = binder('museum', t('page.museum'), leaves, museum.late ? el('p', 'aside', t('museum.late', { day: date(museum.opened) })) : null);
-    for (const room of news) {
-      if (!PIECES.some((p) => p.room === room && fresh(p))) continue;
+    /** Beside a list there is always something, but never something new that nobody has asked for. */
+    const settle = (): void => {
+      sheet.hidden = veil.hidden = true;
+      const before = told.get(here);
+      const p = before && order.includes(before) ? before : (order.find((q) => has(museum, q) && !isNew(q)) ?? order.find((q) => !has(museum, q)));
+      if (wide.matches && p) tell(p, false);
+    };
+
+    // The way finder
+
+    const way = (room: Room): HTMLElement => {
+      const b = el('button', 'way', t(wide.matches ? `museum.room_${room}` : `museum.tab_${room}`));
+      b.type = 'button';
+      b.addEventListener('click', () => {
+        jump(room);
+        heads.get(room)?.focus({ preventScroll: true });
+      });
+      ways.set(room, b);
+      if (!isHall(here)) return b;
       const mark = el('i', 'fresh-mark', el('span', 'sr-only', t('museum.new')));
-      marks.set(room, mark);
-      parts[0]!.children[ROOMS.indexOf(room)]!.append(mark);
+      const again = (): void => {
+        if (PIECES.some((p) => p.room === room && isNew(p))) b.append(mark);
+        else mark.remove();
+      };
+      again();
+      marks.push(again);
+      return b;
+    };
+    const hallWay = (hall: Hall): HTMLElement => {
+      const b = el('button', 'way of-hall', el('b', '', t(`museum.hall_${hall}`)), el('small', '', sum(inRooms(COUNTED, HALLS[hall].rooms))));
+      b.type = 'button';
+      b.addEventListener('click', () => (hall === here ? (list.scrollTop = 0) : go(hall)));
+      if (hall === here) {
+        b.setAttribute('aria-current', 'page');
+        b.dataset['focus'] = '';
+      }
+      return b;
+    };
+    /** On a wide screen every hall is there, and the rooms of this list below them. */
+    const guide = (rooms: readonly Room[]): HTMLElement => {
+      const all = rooms.map(way);
+      const nav = el('nav', rooms.length > 4 ? 'names many' : 'names', ...(wide.matches ? [...NAMES.map(hallWay), all.length > 0 ? el('div', 'ways', ...all) : null] : all));
+      nav.setAttribute('aria-label', t('museum.rooms'));
+      return nav;
+    };
+
+    const put = (title: string, count: HTMLElement | null, ...beside: Child[]): void => {
+      const back = (): void => {
+        if (sheet.hidden || wide.matches) go(isHall(here) ? 'entrance' : origin);
+        else shut();
+      };
+      open(title, back, count, beside, list, veil, sheet);
+      stand([...heads.keys()][0] ?? null);
+    };
+
+    fill();
+    if (isHall(here)) {
+      const { rooms } = HALLS[here];
+      const pick = choice(
+        t('museum.show'),
+        (['all', 'eaten', 'missing'] as const).map((value) => ({ value, name: t(`museum.${value}`) })),
+        filter,
+        (value) => {
+          filter = value;
+          fill();
+          // Somebody is still in the same room.
+          if (now) jump(now);
+          settle();
+        },
+      );
+      put(t(`museum.hall_${here}`), el('p', 'count', sum(inRooms(COUNTED, rooms))), pick, search(), guide(rooms));
+      settle();
+    } else if (here === 'news') {
+      put(t('museum.news_title'), null, guide(ROOMS.filter((room) => news.some((p) => p.room === room))));
+      if (!told.has('news') && order[0]) tell(order[0]);
+      else settle();
+    } else {
+      const field = el('input', 'find');
+      field.type = 'text';
+      field.value = query;
+      field.autocomplete = 'off';
+      field.enterKeyHint = 'search';
+      field.placeholder = t('museum.search');
+      field.setAttribute('aria-label', t('museum.search'));
+      field.addEventListener('input', () => {
+        query = field.value;
+        fill();
+        list.scrollTop = 0;
+        settle();
+      });
+      put(t('museum.search_title'), null, el('div', 'finder', field, status), wide.matches ? guide([]) : null);
+      settle();
+      field.focus({ preventScroll: true });
     }
-    return parts;
   };
 
-  let parts = rooms();
-  const pick = choice(
-    t('museum.show'),
-    (['all', 'eaten', 'missing'] as const).map((value) => ({ value, name: t(`museum.${value}`) })),
-    filter,
-    (value) => {
-      filter = value;
-      const old = parts;
-      parts = rooms();
-      // Only what the filter is about, so that the focus stays on it.
-      old[0]!.before(...parts);
-      for (const e of old) e.remove();
-    },
-  );
-  return { count: headCount(found(museum), t('museum.of', { all: COUNTED.length })), body: [pick, ...parts] };
+  show();
 }

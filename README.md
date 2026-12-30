@@ -89,6 +89,7 @@ Every push to `main` that passes all checks is published to GitHub Pages by [thi
 | --- | --- |
 | `npm run lint`, `npm run typecheck` | Static checks |
 | `npm test` | Unit tests of the city, the rules and the simulation |
+| `npm run engines` | Whole cities, built in the engines of Chrome and Safari, have to be the same |
 | `npm run e2e` | Smoke test in a browser: touch, keyboard, pause, map, saving, offline, updates |
 | `npm run e2e:long` | Two long automatic runs far from the start |
 | `npm run shots` | Pictures of many situations, written to `shots/` |

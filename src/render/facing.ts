@@ -6,7 +6,7 @@
 import type { PieceKey } from '../museum';
 
 /**
- * A model faces +z, and as it is that side looks at the viewer, a little to the left. `side` is for
+ * A model faces +z, and as it is that side looks at the viewer, a little to the left unless it lies flat. `side` is for
  * whatever is hard to know from its front alone: the long side, with the front to the right of it.
  * `back` and `other` are for models whose telling side is behind, or opposite to `side`.
  */
@@ -19,7 +19,7 @@ const words = (s: string): PieceKey[] => s.trim().split(/\s+/) as PieceKey[];
 export const SHOWN: Record<Side, readonly PieceKey[]> = {
   front: words(`
     person jogger worker reveller
-    shoal croissant
+    shoal
     bush flowers bloom tree pine poplar bigtree rock crag log leafpile snowman lilies
     haystack scarecrow trough sprinkler churn beehive wheat corn cabbage pumpkin sunflower vine appletree bale coop barn greenhouse windmill
     can boxes bag cone hydrant bin postbox bench lamp signal sign busstop stopsign barrel pallet crate railing planter fountain billboard charger cup paper suitcase
@@ -40,13 +40,17 @@ export const SHOWN: Record<Side, readonly PieceKey[]> = {
     damwall buttress damblock powerhouse winchhouse sirenmast steeple
     fairgate ticketbooth fairstall balloonstand carousel droptower coaster coasterpost ferriswheel wheelframe fusebox
     rocket rocketstage launcharm launchtower fueltank launchbutton launchboard bunker assemblyhall rocketcarrier radardish spyglass
-    lid stake parksign roadpost routesign roadpier gallery signbridge tollgate servicehouse
+    lid stake parksign roadpost routesign roadpier signbridge tollgate servicehouse grillhall grillwing roadmast
     stand stadiummast matchboard stadiumgate matchball
-    baseball puck finisharch cauldron highbar padwall foulpole dugout rinkboard hockeygoal hallroof hallcorner
+    puck finisharch cauldron highbar padwall foulpole dugout rinkboard hockeygoal hallroof hallcorner
+    courtball courthoop tennisball goalfork tennisnet umpirechair
+    penguin parrot zoofence zoosign zoowall zoomural zooservice zoogate birdhouse
+    woolball woolroof cuckoohouse domino prideboard
     fashionshop toyshop soundshop gardenshop stockroom mallgate mallend glassroof glasspost mallfountain saleboard podium palmpot clothesrack
     motorhall helihangar corkworks bigcork guardhut flagpole bigstamp hqwing hqarchive hqtower sightsign meteorite
     official riser trestle zonepost balloon
     ufo alien
+    wokdish starpost cardrocket stargazer moonlantern broomrack
     basketball banner hoop weights inverter solarrow visitors roundtower stonehouse keep reactor`),
   side: words(`
     gazer farmer
@@ -61,23 +65,30 @@ export const SHOWN: Record<Side, readonly PieceKey[]> = {
     boat barge jetty rowboat pedalo sailboat tug trawler ferry freighter gantry containership quaycrane yardcrane carferry cradle pontoon yacht canoe
     church onionchurch sleigh tent
     towercrane coastercar swingship fuelhose
-    javelin icemachine
+    javelin baseball icemachine gridball yarn
+    elephant giraffe lion zebra kangaroo flamingo
     mixer chopper carrier crawler tender
     goldwagon
     chapel`),
-  back: words('phone stadiumwall hallwall'),
+  back: words('phone croissant stadiumwall hallwall'),
   other: words('foodtruck silo stairs linkspan'),
 };
 
 const turns = new Map<string, number>((Object.keys(SHOWN) as Side[]).flatMap((side) => SHOWN[side].map((key) => [key, TURN[side]] as const)));
 
-/** What lies flat would show only its edge: one looks down on these from higher up. */
+/**
+ * What lies flat would show only its edge: one looks down on these from higher up, and straight from
+ * the front, because from up there a pedestal at an angle seems to tilt.
+ */
 export const FLAT: readonly PieceKey[] = words('pretzel pizza pizzaslice pizzabox doughnut ringdoughnut croissant picnic towel lid lilies shoal sunflower canoe tramdeck');
 
 const flat = new Set<string>(FLAT);
 
 /** How far above a thing the eye is, as an angle. */
-export const above = (key: string): number => (flat.has(key) ? 0.95 : 0.36);
+export const above = (key: string): number => (flat.has(key) ? 0.75 : 0.36);
+
+/** Everything else is seen a little from the side. */
+export const aslant = (key: string): number => (flat.has(key) ? 0 : -0.62);
 
 /** By how much a thing is turned before anybody touches it. */
 export const facing = (key: string): number => turns.get(key) ?? 0;

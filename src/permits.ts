@@ -18,11 +18,11 @@ export const FEATS = [
   // The best so far
   'radius', 'level', 'day', 'score', 'chain', 'file', 'mutant', 'maxed', 'crops', 'lamps', 'night', 'skated',
   // Added up
-  'boats', 'dodged', 'saved', 'returned', 'cut', 'plugs', 'campers', 'inspectors', 'fires', 'snowmen', 'cranes', 'towels', 'catch', 'dams', 'wheels', 'launches', 'malls', 'meteors', 'bolts', 'offices', 'closings', 'matches',
+  'boats', 'dodged', 'saved', 'returned', 'cut', 'plugs', 'campers', 'inspectors', 'fires', 'snowmen', 'cranes', 'towels', 'catch', 'dams', 'wheels', 'launches', 'malls', 'meteors', 'bolts', 'offices', 'closings', 'matches', 'pens',
   // Which ones, one bit for each
   'seasons', 'kitchens',
   // Done once is done
-  'train', 'bus', 'ship', 'ferry', 'summit', 'sea', 'camp', 'far', 'twice', 'nogulp', 'hungry', 'lid', 'clean', 'meatless', 'fast', 'convoy', 'buffers', 'trio', 'witness', 'lighthouse', 'pure', 'caught', 'toppled', 'thrust', 'bargain', 'bullseye', 'goldtrain', 'sector',
+  'train', 'bus', 'ship', 'ferry', 'summit', 'sea', 'camp', 'far', 'twice', 'nogulp', 'hungry', 'lid', 'clean', 'meatless', 'fast', 'convoy', 'buffers', 'trio', 'witness', 'lighthouse', 'pure', 'caught', 'toppled', 'thrust', 'bargain', 'bullseye', 'goldtrain', 'sector', 'aviary',
 ] as const;
 export type Feat = (typeof FEATS)[number];
 
@@ -64,10 +64,15 @@ export interface Permit {
   have(t: Tally): number;
   /** How a number is written. */
   unit?: 'metres' | 'time';
+  /** The length in metres that the text names, of a permit that only counts whether it was reached. */
+  asks?: number;
 }
 
 /** The words for each are in src/lang: a name, what to do, and a line for the paper once it is issued. */
 type Entry = [steps: readonly number[], have: Feat | ((t: Tally) => number), unit?: Permit['unit']];
+
+/** Metres that a permit with a single goal asks for. The ledger watches them. */
+export const ASKED = { nogulp: 5, hungry: 8, vegetarian: 3, far: 3000 } as const;
 
 const ONE = [1] as const;
 const HOUR = 3600;
@@ -126,6 +131,8 @@ const LIST = {
     bolts: [[1, 10], 'bolts'],
     matches: [[1, 5], 'matches'],
     sector: [ONE, 'sector'],
+    pens: [[1, 7, 30], 'pens'],
+    aviary: [ONE, 'aviary'],
     lighthouse: [ONE, 'lighthouse'],
     towels: [[5, 50, 300], 'towels'],
     farm: [[100], 'crops'],
@@ -184,6 +191,7 @@ export const PERMITS: readonly Permit[] = (Object.entries(LIST) as [Group, Recor
     id, group, steps,
     have: typeof have === 'function' ? have : (t: Tally) => t.feats.n[have],
     ...(unit ? { unit } : {}),
+    ...(id in ASKED ? { asks: ASKED[id as keyof typeof ASKED] } : {}),
   })),
 );
 

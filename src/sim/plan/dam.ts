@@ -5,6 +5,7 @@
  * Everything is told in a frame of its own. `a` goes along the road and along the wall, `d` from the middle of the
  * road into the block, up to the wall at `deep` and beyond it into the lake.
  */
+import { sin } from '../../core/exact';
 import { TAU, smoothstep } from '../../core/math';
 import { hash01 } from '../../core/rng';
 import { ARCH, type ArchKey } from '../archetypes';
@@ -70,7 +71,7 @@ const NOSE = 9;
 /** Height over which the side and the way down run into each other, so that the gorge has no corners. */
 const ROUND = 6;
 /** From 0 to 1, never the same for long, and never changing by more than 0.13 in a metre. */
-const wave = (t: number, phase: number): number => 0.5 + 0.3 * Math.sin(t * 0.21 + phase) + 0.2 * Math.sin(t * 0.34 + phase * 2.7);
+const wave = (t: number, phase: number): number => 0.5 + 0.3 * sin(t * 0.21 + phase) + 0.2 * sin(t * 0.34 + phase * 2.7);
 
 /** Height of the gorge, and of the basin behind the wall, at a place in the frame of a dam. Above 0 there is none. */
 export function gorge(q: Dam, a: number, d: number): number {

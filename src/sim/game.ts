@@ -1,7 +1,8 @@
 /** One run of the game. Knows nothing about drawing, sound or input devices. */
+import { cos, hypot, sin } from '../core/exact';
 import { TAU, clamp, damp, smoothstep } from '../core/math';
 import { Rng, hash, hash01 } from '../core/rng';
-import { ARCH, MENU, type ArchKey, type Archetype, type Category, type Milestone } from './archetypes';
+import { ARCH, MENU, rooted, type ArchKey, type Archetype, type Category, type Milestone } from './archetypes';
 import { Consequences, SPILL, type Aftermath } from './aftermath';
 import { DISH } from './eateries';
 import { Birds } from './birds';
@@ -52,9 +53,11 @@ import {
   DIG_TIME,
   filledRadius,
 } from './rules';
+import type { Feast } from './calendar';
 import { chill } from './folk';
 import { SEASON_LENGTH, crowdOf, seasonAt, weatherAt, yearOf, type Season, type Weather } from './seasons';
 import { Cycles } from './cycles';
+import { Deliveries } from './deliveries';
 import { Traffic } from './traffic';
 import { Reservoir, type DamEvent } from './dam';
 import { Department, type DepartmentEvent } from './department';
@@ -72,13 +75,16 @@ import { Meteor, type MeteorEvent } from './meteor';
 import { Occasions } from './occasions';
 import { Storm, type StormEvent } from './storm';
 import { Match, type MatchEvent } from './stadium';
+import { Zoo, type ZooEvent } from './zoo';
+import type { Beast } from './plan/zoo';
+import { Oddities, type OddEvent } from './oddities';
 import { Services, type Fire, type Service } from './services';
 import { Tender, type PlugEvent } from './tender';
 import { Trains, type Train } from './trains';
 import { UNSEEN, Witnesses, loud, watchers } from './watch';
 import { Trams } from './trams';
 import { Founder, LARGE } from './founder';
-import { Ufo, type UfoEvent } from './ufo';
+import { FIRST, Ufo, type UfoEvent } from './ufo';
 import { COARSE, Whole, slicesOf } from './slices';
 import { WIRE } from './wires';
 import { DAWN_OFFSET, State, World, type Obj, type Stage } from './world';
@@ -98,6 +104,8 @@ export interface GameHooks {
   swallowed(o: Obj, points: number, multiplier: number, ratio: number, people: number, unseen: boolean): void;
   /** Another piece of something that has been counted already. */
   morsel(o: Obj, points: number, ratio: number): void;
+  /** Something of an event of the year went down. It is worth nothing, but the museum wants to know. */
+  kept(o: Obj, ratio: number): void;
   /** Something long breaks here, that many metres above the ground. */
   snap(x: number, y: number, z: number, size: number): void;
   squareMeal(bonus: number): void;
@@ -172,6 +180,10 @@ export interface GameHooks {
   ufo(e: UfoEvent, x: number, z: number): void;
   /** Something has happened in the stadium. `n` is what it was worth. */
   match(e: MatchEvent, x: number, z: number, n: number): void;
+  /** Something has happened at the zoo. `beast` is who lived in an enclosure that is open now. */
+  zoo(e: ZooEvent, x: number, z: number, n: number, beast: Beast): void;
+  /** Something odd that a town was proud of. For a call of the bird and a stone that falls `n` is its number, otherwise the points. */
+  odd(e: OddEvent, x: number, z: number, n: number): void;
   /** Something large has broken to pieces here: `size` is about how wide. */
   wrecked(x: number, z: number, size: number): void;
   /** Something heavy meets the water: `r` is about how wide. */
@@ -198,6 +210,7 @@ const noop = (): void => undefined;
 export const NO_HOOKS: GameHooks = {
   swallowed: noop,
   morsel: noop,
+  kept: noop,
   snap: noop,
   squareMeal: noop,
   levelUp: noop,
@@ -245,6 +258,8 @@ export const NO_HOOKS: GameHooks = {
   storm: noop,
   ufo: noop,
   match: noop,
+  zoo: noop,
+  odd: noop,
   wrecked: noop,
   splash: noop,
   bubbles: noop,
@@ -277,6 +292,8 @@ export interface GameOptions {
   season?: Season;
   /** Is it Christmas, see calendar.ts? It stays like that for the whole run. */
   christmas?: boolean;
+  /** Which event of the year is it, see calendar.ts? That stays as well. */
+  feast?: Feast | null;
   /** A run that was put away. It decides about everything above, apart from the density. */
   from?: Frozen;
 }
@@ -284,6 +301,10 @@ export interface GameOptions {
 export const DAY_LENGTH = 180;
 /** Objects smaller than this fraction of the hole are neither drawn nor counted. They shrink before that, see the stage. */
 export const CRUMB = 0.0155;
+/** Points on each level for everything in the box of somebody who was bringing it to a door. */
+const LOADED = 15;
+/** So many metres around the first place of a run have nothing of an event. */
+const OPENING = 5;
 /** Slope on which a passing hole sets stones rolling. */
 const ROLLING = 0.14;
 /** While a run is gentle, waiting makes nobody hungrier than this in its first seconds. */
@@ -295,6 +316,16 @@ const UNNOTICED = 0.9;
 export const TRAIL = 4000;
 /** Number of the day after so many seconds. */
 export const dayAt = (time: number): number => Math.floor(time / DAY_LENGTH + DAWN_OFFSET) + 1;
+
+const darkAt = (p: number): number => smoothstep(0.56, 0.68, p) * (1 - smoothstep(0.93, 1, p));
+
+/** What the sky of the Long Night shows at each time of the usual day: a run begins at dusk, and it is dark for two thirds of the day. */
+const LONG = [[0, 0], [0.06, 0.4], [0.12, 0.53], [0.22, 0.62], [0.32, 0.69], [0.88, 0.92], [1, 1]] as const;
+export function longNight(p: number): number {
+  const k = Math.max(1, LONG.findIndex(([at]) => p < at));
+  const [[a, u], [b, v]] = [LONG[k - 1]!, LONG[k]!];
+  return u + ((v - u) * (p - a)) / (b - a);
+}
 
 /** Chunks a hole has been under. The oldest are forgotten first, so an endless run stays small. */
 export class Trail {
@@ -353,6 +384,7 @@ export class Game {
   readonly highway: Highway;
   readonly trams: Trams;
   readonly people: People;
+  readonly deliveries: Deliveries;
   readonly animals: Animals;
   readonly boats: Boats;
   readonly ferries: CarFerries;
@@ -377,6 +409,8 @@ export class Game {
   readonly funfair: Funfair;
   /** The launch site nearby. */
   readonly launch: Launch;
+  /** The odd things that the towns nearby are proud of. */
+  readonly oddities: Oddities;
   /** The large shopping centre nearby. */
   readonly shopping: Shopping;
   /** The offices of the Department, and what is left of them. */
@@ -386,6 +420,8 @@ export class Game {
   readonly ufo: Ufo;
   /** The match in the stadium nearby. */
   readonly match: Match;
+  /** Whoever has got out of the zoo. */
+  readonly zoo: Zoo;
   /** What the mutations do. */
   readonly organs: Organs;
   /** What there is to eat around. */
@@ -488,6 +524,8 @@ export class Game {
   private eventWait = 38;
   private lastEvent = -1;
   private sweep = 0;
+  /** The event of the year that it began in. */
+  readonly feast: Feast | null;
   /** Where the run began. */
   startX: number;
   startZ: number;
@@ -499,7 +537,7 @@ export class Game {
 
   constructor(given: GameOptions) {
     const { from } = given;
-    const opts = from ? { ...given, seed: from.seed, mode: from.mode, cards: from.cards, christmas: from.christmas, x: from.x, z: from.z, mass: from.mass } : given;
+    const opts = from ? { ...given, seed: from.seed, mode: from.mode, cards: from.cards, christmas: from.christmas, feast: from.feast ?? null, x: from.x, z: from.z, mass: from.mass } : given;
     this.seed = opts.seed;
     this.mode = opts.mode ?? 'hungry';
     this.rules = RULES[this.mode];
@@ -513,6 +551,7 @@ export class Game {
     const christmas = opts.christmas ?? opts.plan?.christmas ?? false;
     this.world = new World(opts.seed, opts.stage, opts.plan?.christmas === christmas ? opts.plan : new Plan(opts.seed, christmas));
     this.plan = this.world.plan;
+    this.feast = this.world.feast = opts.feast ?? null;
     this.larder = new Larder(this.world, (cx, cz) => this.trail.has(cx, cz));
     this.season = opts.season ?? 'summer';
     this.startYear = yearOf(this.season);
@@ -563,6 +602,8 @@ export class Game {
     this.crews.air.plugging = this.rules.plug;
     this.organs = new Organs(this, new Rng(hash(opts.seed, 97)));
     const shove = (o: Obj, vx: number, vz: number): void => {
+      // The ball of wool goes its own way, however small it is by now.
+      if (o === this.oddities.guest?.obj) return;
       if (this.bodies.add(o, vx, vz)) return;
       // No room in the solver. Cargo has to come down now, anything else can wait for the next push.
       if (o.y > 0.3 && !this.world.strays.includes(o)) {
@@ -573,6 +614,7 @@ export class Game {
       if (!o.chunk) this.world.abandon(o);
       this.world.stage.moved(o);
     };
+    this.deliveries = new Deliveries(this.world, this.traffic, this.cycles, this.people);
     this.traffic.people = this.trains.people = this.traffic.saddles.people = this.people;
     this.trains.traffic = this.highway.traffic = this.traffic;
     this.traffic.trams = this.trains.trams = Object.assign(this.trams, { people: this.people, traffic: this.traffic, cycles: this.cycles, trains: this.trains });
@@ -598,20 +640,24 @@ export class Game {
     this.funfair = new Funfair(this.world, this.people, { fair: (e, x, z) => this.amused(e, x, z), thrown: (o, vx, vy, vz) => void this.claim(o, vx, vz, null, 0, vy), crushed: (o) => this.crushed(o) }, calm);
     this.launch = new Launch(this.world, this.people, { launch: (e, x, z) => this.launched(e, x, z), crushed: (o) => this.crushed(o) }, calm);
     this.match = new Match(this.world, this.people, { match: (e, x, z) => this.played(e, x, z) });
+    this.zoo = new Zoo(this.world, this.people, this.traffic, { zoo: (e, x, z, beast) => this.loose(e, x, z, beast) });
     this.reservoir = new Reservoir(this.world, this.people, { dam: (e, x, z) => this.dammed(e, x, z), swept: (o, vx, vz) => this.swept(o, vx, vz) }, calm);
     // Slowly at first: the water does the rest.
     const slid = (o: Obj, dx: number, dz: number): boolean => this.bodies.count < MAX_BODIES / 3 && this.claim(o, dx * 2, dz * 2, null, SLIDING);
     this.shopping = new Shopping(this.world, this.people, { mall: (e, x, z) => this.shopped(e, x, z), crushed: (o) => this.crushed(o), slid }, calm);
+    this.oddities = new Oddities(this.world, this.people, { odd: (e, x, z, n) => this.marvelled(e, x, z, n), crushed: (o) => this.crushed(o), thrown: (o, vx, vz) => void this.claim(o, vx, vz) }, calm);
     this.department = new Department(this.world, { department: (e, x, z, b) => this.reduced(e, x, z, b) }, calm);
     // Numbers of their own, so that everything else stays as it is.
     const chance = new Rng(hash(opts.seed, 93, opts.shuffle ?? 0));
     this.occasions = new Occasions(chance, new Meteor(this.world, this.people, chance, { meteor: (e, x, z) => this.fallen(e, x, z), thrown: (o, vx, vy, vz) => void this.claim(o, vx, vz, null, 0, vy), crushed: (o) => this.crushed(o) }, calm), new GoldRun({ gold: (e, x, z, n) => this.golden(e, x, z, n), send: () => this.special('golden'), point: (o, time) => this.setBeacon(o.x, o.z, o, time) }, calm), new Storm(this.world, this.people, chance, { storm: (e, x, z) => this.thunder(e, x, z), thrown: (o, vx, vy, vz) => void this.claim(o, vx, vz, null, 0, vy), shorted: (o) => this.shorted(o) }, calm));
     this.ufo = new Ufo(this.world, this.people, hash(opts.seed, 92, opts.shuffle ?? 0), { ufo: (e, x, z) => this.visited(e, x, z), dropped: (o) => this.dropped(o) }, calm);
+    if (this.feast === 'visits') this.ufo.again = (from?.time ?? 0) + FIRST;
     this.animals = new Animals(this.world);
     this.people.rover = this.field.rover;
     this.people.rushing = (x, z) => this.traffic.rushing(x, z) || this.trams.rushing(x, z);
     this.people.cars = this.traffic.cars;
     this.people.visits = this.traffic.visits.list;
+    this.highway.people = this.people;
     this.people.cycles = this.cycles.list;
     this.people.cycling = this.cycles.passing;
     this.people.driving = this.traffic.rolling;
@@ -623,6 +669,7 @@ export class Game {
       [this.hole.x, this.hole.z] = [x, z];
       this.world.miss(without);
       this.world.keep(cut);
+      this.world.vacate(x, z, OPENING);
     }
     this.startX = this.hole.x;
     this.startZ = this.hole.z;
@@ -645,6 +692,7 @@ export class Game {
       cards: this.cards,
       year: this.startYear,
       christmas: this.plan.christmas,
+      ...(this.feast && { feast: this.feast }),
       dice: [this.dealer.state, organs.rng.state],
       waits: [this.gulpWait, ...organs.waits],
       time: this.time,
@@ -687,6 +735,7 @@ export class Game {
       ferries: this.ferries.timetable.save(),
       ufo: this.ufo.due,
       matches: packPairs(this.match.ended),
+      stones: this.oddities.save(),
     };
   }
 
@@ -745,6 +794,7 @@ export class Game {
     if (f.ufo !== undefined) this.ufo.due = f.ufo;
     else if (this.ufo.due < f.time) this.ufo.due = -1;
     this.match.ended.push(...unpackPairs(f.matches ?? ''));
+    if (f.stones) this.oddities.load(f.stones);
     this.dealer.state = f.dice[0];
     this.organs.rng.state = f.dice[1];
     this.gulpWait = f.waits[0];
@@ -759,7 +809,7 @@ export class Game {
       const n = Math.max(1, ring * 6);
       for (let k = 0; k < n && !best; k++) {
         const a = (k / n) * 6.2832;
-        for (const l of cutter.lines(Math.cos(a) * ring * CH, Math.sin(a) * ring * CH)) {
+        for (const l of cutter.lines(cos(a) * ring * CH, sin(a) * ring * CH)) {
           if (l.kind !== 'street') continue;
           const j = cutter.junction(l.a);
           if (j.rail || j.arms.length < 3) continue;
@@ -802,7 +852,7 @@ export class Game {
 
   /** From how many metres away one sees all of what goes on around the hole: a dam that breaks, a wheel that rolls, a rocket. 0 when there is nothing. */
   get spectacle(): number {
-    return Math.max(this.reservoir.show(this.hole), this.funfair.show(this.hole), this.launch.show(this.hole), this.match.show(this.hole), this.occasions.show(this.hole), this.ufo.show(this.hole));
+    return Math.max(this.reservoir.show(this.hole), this.funfair.show(this.hole), this.launch.show(this.hole), this.match.show(this.hole), this.zoo.show(this.hole), this.occasions.show(this.hole), this.ufo.show(this.hole));
   }
 
   /** Does something large go on that the hole has begun itself? Also while there is nothing to see of it yet, or no longer. */
@@ -853,7 +903,7 @@ export class Game {
     const spots = (a: number): [number, number][] =>
       first.map((_, k) => {
         const [u, v] = [3.2 + k * 1.9, (k % 2) * 0.7 - 0.35];
-        return [hole.x + Math.cos(a) * u - Math.sin(a) * v, hole.z + Math.sin(a) * u + Math.cos(a) * v];
+        return [hole.x + cos(a) * u - sin(a) * v, hole.z + sin(a) * u + cos(a) * v];
       });
     let trail = spots(0);
     let most = -1;
@@ -866,7 +916,7 @@ export class Game {
     }
     first.forEach((arch, k) => {
       const [x, z] = trail[k]!;
-      const at = world.solids.free(x, z, 0.45, 5, (qx, qz) => Math.hypot(qx - hole.x, qz - hole.z) > hole.r + 1.2 && !world.cutter.onRoad(qx, qz, 0.3));
+      const at = world.solids.free(x, z, 0.45, 5, (qx, qz) => hypot(qx - hole.x, qz - hole.z) > hole.r + 1.2 && !world.cutter.onRoad(qx, qz, 0.3));
       if (!at) return;
       const [px, pz] = at;
       this.world.abandon(this.world.spawn(arch, px, pz, k * 1.3, 1, 1, 1, arch === ARCH.cone ? 0xf2703a : 0xe4574c, State.Still));
@@ -900,8 +950,17 @@ export class Game {
 
   /** 0 at noon, 1 at midnight. */
   get night(): number {
-    const p = this.dayPhase;
-    return smoothstep(0.56, 0.68, p) * (1 - smoothstep(0.93, 1, p));
+    return darkAt(this.dayPhase);
+  }
+
+  /** What the sky shows. In the Long Night the evening comes early and morning late, but everything else goes by the usual clock. */
+  get skyPhase(): number {
+    return this.feast === 'night' ? longNight(this.dayPhase) : this.dayPhase;
+  }
+
+  /** How dark it looks. */
+  get skyNight(): number {
+    return this.feast === 'night' ? darkAt(this.skyPhase) : this.night;
   }
 
   /** 0 is dawn, 0.25 noon, 0.55 dusk, 0.8 midnight. */
@@ -935,6 +994,9 @@ export class Game {
     // Roughly constant density: the living area grows with the camera.
     const area = (this.range / 62) ** 2;
     const { night } = this;
+    this.highway.rush = this.rush > 0;
+    this.highway.night = night;
+    this.highway.density = this.density;
     this.traffic.target = Math.round(clamp(20 * area, 14, 62) * this.density * (1 - 0.35 * night) * (this.rush > 0 ? 1.7 : this.match.busy > 0 ? 1.5 : 1));
     this.boats.density = this.density * (1 - 0.35 * night);
     this.trams.density = Math.min(1, this.density) * (1 - 0.5 * night);
@@ -1055,6 +1117,7 @@ export class Game {
     this.cycles.update(dt, env);
     this.meet();
     this.traffic.update(dt, env);
+    this.deliveries.update(dt, env);
     this.highway.update(dt, env);
     this.people.screams = 0;
     this.people.update(dt, this.crowdEnv(env));
@@ -1079,7 +1142,7 @@ export class Game {
     this.field.update(dt, this.hole, this.attention, quiet, busy || this.inspection.warning, this.range);
     this.lookout.update(dt, this.hole, this.attention, quiet, snap);
     this.tender.update(dt, this.hole, this.attention, quiet, busy || this.inspection.warning, snap, env);
-    this.inspection.update(dt, this.hole, this.attention, quiet, busy || this.struck || this.occasions.now !== null || this.ufo.on, env);
+    this.inspection.update(dt, this.hole, this.attention, quiet, busy || this.struck || this.occasions.now !== null || this.ufo.engaged, env);
     this.quiet.update(dt, this.hole, this.attention, this.crews.air.truce > 0, this.range);
     if (this.witnesses.update(dt, this)) this.noticed = watchers(this).length > 0;
     if (!this.fasting) this.known += dt * (this.noticed ? CLOCK.seen : CLOCK.unseen);
@@ -1087,13 +1150,16 @@ export class Game {
     this.funfair.update(dt, this.hole);
     this.launch.update(dt, this.hole);
     this.shopping.update(dt, this.hole);
+    this.oddities.update(dt, this.hole);
+    this.bodies.steady = this.oddities.guest?.obj ?? null;
     this.traffic.visits.alarmed = this.shopping.shut;
-    this.match.update(dt, this.hole);
+    this.match.update(dt, this.hole, this.pull(true));
+    this.zoo.update(dt, this.hole, this.range);
     this.department.update(dt);
     // Nothing large begins while the Department is at work or has closed a street, falls, or something else is coming down, and not for somebody who is about to close.
     const falling = this.department.stand > 0 || (this.department.closed && !this.department.asked);
     const shut = this.inspection.warning || this.inspection.closed;
-    this.occasions.update(dt, this.hole, pause || falling || busy || shut || this.underway || this.ufo.on || this.hunger <= 0 || this.field.ring.phase !== 'none' || this.tender.plug.phase !== 'idle' || this.choice !== null);
+    this.occasions.update(dt, this.hole, pause || falling || busy || shut || this.underway || this.ufo.engaged || this.hunger <= 0 || this.field.ring.phase !== 'none' || this.tender.plug.phase !== 'idle' || this.choice !== null);
     // Nor do the visitors come in the middle of any of that.
     this.ufo.update(dt, this.hole, this.time, pause || falling || busy || shut || this.underway || this.occasions.now !== null || this.hunger <= 0 || this.field.ring.phase !== 'none' || this.tender.plug.phase !== 'idle');
     if (!this.fasting) this.capture();
@@ -1108,6 +1174,7 @@ export class Game {
     this.flotsam.update(dt, this.crews.air.tethered);
     this.world.ease(dt);
     this.world.wires.update(dt);
+    this.world.tidy((o) => this.quiet.needs(o));
     const kinds = this.chain.variety;
     this.chain.linger = this.organs.linger;
     this.chain.tick(dt);
@@ -1122,7 +1189,7 @@ export class Game {
       const { strays } = this.world;
       for (let k = strays.length - 1; k >= 0; k--) {
         const o = strays[k]!;
-        if (Math.hypot(o.x - this.hole.x, o.z - this.hole.z) > this.range * 1.3 + 30 && this.world.hidden(o.x, o.z, o.reach, o.arch.h * o.sy)) this.world.destroy(o);
+        if (Math.hypot(o.x - this.hole.x, o.z - this.hole.z) > Math.max(this.range * 1.3 + 30, this.oddities.reach(o)) && !this.quiet.needs(o) && this.world.hidden(o.x, o.z, o.reach, o.arch.h * o.sy)) this.world.destroy(o);
       }
     }
   }
@@ -1138,8 +1205,11 @@ export class Game {
     const { guests } = this.traffic;
     guests.length = 0;
     if (this.field.rover.obj) guests.push(this.field.guest);
+    const ball = this.oddities.guest;
+    if (ball) guests.push(ball);
     for (const c of this.cycles.list) if (c.active) guests.push(c);
     for (const m of this.ferries.boarding.movers) if (m.exit?.side === 0 && !m.ship) guests.push(m);
+    for (const w of this.zoo.out) guests.push(w);
     for (const t of this.trams.list) for (const c of t.coaches) guests.push(c);
     // Those who turn into the road from a ramp, or out of it.
     for (const c of this.highway.list) if (c.active && c.line.kind === 'ramp') guests.push(c);
@@ -1222,12 +1292,18 @@ export class Game {
   /** How far from its middle the hole takes things, as of the last time it looked. */
   private rim = 0;
 
+  /** Metres from its middle within which the hole takes things, with a gulp or without. */
+  private pull(gulping: boolean): number {
+    const { r } = this.hole;
+    return r * 0.93 + (gulping ? (r * 1.3 + 3) * this.organs.breadth : 0);
+  }
+
   private capture(): void {
     const h = this.hole;
     const bite = this.reach;
     const gulping = this.gulpTime > 0;
-    const { scary, breadth } = this.organs;
-    const rim = (this.rim = h.r * 0.93 + (gulping ? (h.r * 1.3 + 3) * breadth : 0));
+    const { scary } = this.organs;
+    const rim = (this.rim = this.pull(gulping));
     const crumb = h.r * CRUMB;
     const fear = scary ? h.r * 1.5 + 4.5 : rim;
     // Those who sit, stand and talk notice it sooner or later than others, so a group does not jump up as one.
@@ -1334,6 +1410,14 @@ export class Game {
       if (o.need < crumb) this.world.destroy(o);
       else if (!this.take(o, 0, 0)) continue;
       this.match.eaten(o);
+    }
+    const { out } = this.zoo;
+    for (let k = out.length - 1; k >= 0; k--) {
+      const { obj: o, vx, vz } = out[k]!;
+      if (!canSwallow(o.need, h.r, bite) || !this.under(o, rim)) continue;
+      if (o.need < crumb) this.world.destroy(o);
+      else if (!this.take(o, vx, vz)) continue;
+      this.zoo.eaten(o);
     }
     for (const w of this.people.list) {
       if (!w.active || !this.under(w.obj, rim)) continue;
@@ -1484,12 +1568,19 @@ export class Game {
     this.checkLevel();
   }
 
+  /** Something that an event has brought. It neither feeds nor counts, and nobody reports it. */
+  private treasure(o: Obj): void {
+    if (o.arch === ARCH.ufo) this.visited('eaten', this.hole.x, this.hole.z);
+    this.hooks.kept(o, o.need / this.hole.r);
+  }
+
   /** Does anybody see this go down who would report it? What goes down itself does not. */
   private reported(o: Obj): boolean {
     return this.witnesses.sees(o) || watchers(this).some((w) => w.who !== 'driver' && w.who !== 'passer' && Math.hypot(w.x - o.x, w.z - o.z) > 0.01);
   }
 
   private swallow(o: Obj): void {
+    if (o.keepsake) return this.treasure(o);
     if (o.whole?.bitten) return this.morsel(o, o.whole);
     const a = o.arch;
     const h = this.hole;
@@ -1504,10 +1595,11 @@ export class Game {
     const each = organs.riderWorth;
     if (people > 0) meal = this.chain.bite('people', ARCH.person.need, h.r, window) || meal;
     const mult = this.chain.multiplier;
+    // A box that is still full is worth something of its own.
     const score = scoreFor(o.need, worth, mult);
     if (o.whole) o.whole.points = score;
     // Nobody is inside of something that breaks.
-    const points = o.whole ? this.credit(o.whole, o.share) : this.reward((score + people * scoreFor(ARCH.person.need, each, mult)) * this.shopping.factor);
+    const points = o.whole ? this.credit(o.whole, o.share) : this.reward((score + people * scoreFor(ARCH.person.need, each, mult) + this.deliveries.eaten(o) * LOADED * this.level) * this.shopping.factor);
     this.mass += (massOf(o.need, worth) * o.share + people * massOf(ARCH.person.need, each)) * this.traits.growth;
     this.counts[a.cat]++;
     if (a.cat === 'people') people = 1;
@@ -1536,6 +1628,7 @@ export class Game {
     if (dish) this.serve(ARCH[dish], h.x, h.z, h.r);
     if (a === ARCH.gasbottle) this.pop(o.x, o.z);
     meal = organs.swallowed(o, ratio, people) || meal;
+    this.oddities.swallowed(o);
     this.hooks.swallowed(o, points, mult, ratio, people, unseen);
     if (meal) {
       this.meals++;
@@ -1705,7 +1798,7 @@ export class Game {
     }
     this.eventWait -= dt;
     // The small ones wait for a large one, and until the visitors are gone.
-    if (this.eventWait > 0 || this.occasions.now || this.ufo.on) return;
+    if (this.eventWait > 0 || this.occasions.now || this.ufo.engaged) return;
     this.eventWait = this.rng.range(34, 52);
     let pick = this.rng.int(3);
     if (pick === this.lastEvent) pick = (pick + 1) % 3;
@@ -1873,7 +1966,8 @@ export class Game {
   /** The visitors report. */
   private visited(e: UfoEvent, x: number, z: number): void {
     const { beacon } = this;
-    if (e === 'sign') this.setBeacon(x, z, null, 40);
+    // An arrow only for a visit that is worth something.
+    if (e === 'sign' && !this.ufo.guest) this.setBeacon(x, z, null, 40);
     else if (e === 'leave' && beacon.x === this.ufo.x && beacon.z === this.ufo.z) beacon.time = 0;
     this.hooks.ufo(e, x, z);
   }
@@ -1904,6 +1998,15 @@ export class Game {
     else if (e === 'down') points = this.reward(2500 + 500 * this.level);
     if (e === 'alarm' || e === 'down') this.attention = Math.min(5, this.attention + 0.5);
     this.hooks.mall(e, x, z, points);
+  }
+
+  /** The zoo reports. */
+  private loose(e: ZooEvent, x: number, z: number, beast: Beast): void {
+    // It counts, but nobody notices.
+    if (e === 'empty') return this.hooks.zoo(e, x, z, 0, beast);
+    const n = this.reward((e === 'out' ? 500 : e === 'birds' ? 900 : 2500) + (e === 'all' ? 500 : 150) * this.level);
+    this.attention = Math.min(5, this.attention + (e === 'out' ? 0.25 : 0.4));
+    this.hooks.zoo(e, x, z, n, beast);
   }
 
   /** A place of the Department is gone. */
@@ -1981,6 +2084,17 @@ export class Game {
     this.hooks.match(e, x, z, n);
   }
 
+  /** One of the odd things that a town is proud of reports. */
+  private marvelled(e: OddEvent, x: number, z: number, n: number): void {
+    let points = n;
+    if (e === 'roll' || e === 'push') points = this.reward(300 + 100 * this.level);
+    else if (e === 'slam') points = this.reward(800 + 200 * this.level);
+    else if (e === 'caught' || e === 'swansong') points = this.reward(1500 + 300 * this.level);
+    else if (e === 'thread' || e === 'row') points = this.reward(2500 + 500 * this.level);
+    if (e === 'roll' || e === 'row' || e === 'slam') this.attention = Math.min(5, this.attention + 0.4);
+    this.hooks.odd(e, x, z, points);
+  }
+
   /** Water takes something along: what is small tumbles on, what is large breaks. */
   private swept(o: Obj, vx: number, vz: number): void {
     if (o.arch.cat !== 'buildings' && this.bodies.count < MAX_BODIES / 2 && this.bodies.add(o, vx * 0.7, vz * 0.7)) return;
@@ -1989,7 +2103,7 @@ export class Game {
 
   /** Something breaks where it stands. A large ship holds out, see claim. */
   private crushed(o: Obj): void {
-    if (LARGE.has(o.arch.key) && !o.whole) return;
+    if ((LARGE.has(o.arch.key) && !o.whole) || rooted(o.arch)) return;
     this.hooks.wrecked(o.x, o.z, o.reach);
     this.world.destroy(o);
   }

@@ -9,13 +9,14 @@
 import { Vector2, Vector4 } from 'three';
 import { CABINS, HANG, HUB, RIM } from '../sim/plan/funfair';
 import { SECTOR } from '../sim/plan/stadium';
+import { ROUND } from '../sim/plan/oddities';
 import { RIDES } from './underside';
 
 /**
  * Which part a vertex belongs to. It shares its byte with the kind of glow, which needs the lower three bits, and
  * with the kits of vehicles: seven of them come first, see `KIT` in geometry.ts. So there is room for 23 parts.
  */
-export const PART = { wheel: 1, cabins: 2, loose: 3, dangling: 4, table: 5, ship: 6, lift: 7, crowd: 8, lamps: 9, digits: 10 } as const;
+export const PART = { wheel: 1, cabins: 2, loose: 3, dangling: 4, table: 5, ship: 6, lift: 7, crowd: 8, lamps: 9, digits: 10, ball: 11 } as const;
 
 /** How high the axle of the ship is. */
 export const PIVOT = 7.8;
@@ -40,6 +41,8 @@ export const rideUniforms = {
   uSpread: { value: new Vector2(32, 17.4) },
   /** What the three digits of the board show, one bit for each of their strokes. */
   uBoard: { value: new Vector4() },
+  /** Turn of a ball of wool that rolls away, see `sim/oddities.ts`. */
+  uBall: { value: 0 },
 };
 
 /**
@@ -77,13 +80,14 @@ uniform float uRoll;
 uniform vec4 uCrowd;
 uniform vec4 uPitch;
 uniform vec4 uBoard;
+uniform float uBall;
 int ridePart(){ return int(floor((aFx.y + .5) / 8.)) - ${RIDES}; }
 vec2 rideTurn(vec2 v, float a){ return vec2(cos(a) * v.x - sin(a) * v.y, sin(a) * v.x + cos(a) * v.y); }
 vec3 rideNormal(vec3 n){
   int part = ridePart();
   if (part == 1 || part == 3) n.xy = rideTurn(n.xy, part == 1 ? uRide.x : uRoll);
   if (part == 5) n.xz = rideTurn(n.xz, uRide.y);
-  if (part == 6) n.yz = rideTurn(n.yz, uRide.z);
+  if (part == 6 || part == 11) n.yz = rideTurn(n.yz, part == 6 ? uRide.z : uBall);
   return n;
 }
 // How high a corner of somebody in the stands is: they bob, jump, get up for the wave, or have left.
@@ -132,6 +136,7 @@ vec3 ridePlace(vec3 p){
   if (part == 8) p.y = fanAt(p);
   if (part == 9) p.z -= .3 * (1. - uPitch.z);
   if (part == 10) p.z -= digitOff(p);
+  if (part == 11) p.yz = rideTurn(p.yz - vec2(${f(ROUND)}, 0.), uBall) + vec2(${f(ROUND)}, 0.);
   return p;
 }
 `;

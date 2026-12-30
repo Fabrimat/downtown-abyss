@@ -4,8 +4,9 @@
  * given back when the map closes, so looking around costs no lasting memory.
  */
 import { TAU, clamp, lerp } from '../core/math';
-import { distance, length, list, metres, t, type Plain } from '../lang';
+import { distance, holeSize, list, measuredIn, t, thingSize, type Plain } from '../lang';
 import type { Act } from '../keys';
+import { BARS } from '../measures';
 import { MARGIN, Survey, appetite, arrival, cover, heading, type Grade, type Name, type Sheet } from '../sim/atlas';
 import type { Game } from '../sim/game';
 import { AREAS, type Area } from '../sim/plan/face';
@@ -113,10 +114,11 @@ export const TINT: Record<Area, string> = {
   bureau: '#8f9bc4',
   branch: '#b3bbd6',
   stadium: '#6fcf97',
+  zoo: '#8bd17c',
 };
 
 /** How much of the season shows in an area: trees and grass, and snow. All water stays as it is, since the sea does not freeze. */
-const GREEN: Partial<Record<Area, number>> = { suburbs: 0.7, park: 1, village: 0.6, fields: 0.35, forest: 1, meadow: 0.6, shore: 0.25, mountain: 0.4, beach: 0.1, fishing: 0.3, camping: 0.9, landfill: 0.2, prison: 0.3, power: 0.2, wind: 0.7, solar: 0.3, school: 0.3, sports: 0.8, cemetery: 0.9, airfield: 0.6, walled: 0.2, alpine: 0.8, yule: 0.6, dam: 0.5, funfair: 0.2, launch: 0.5, mall: 0.2, bureau: 0.2, branch: 0.2, stadium: 0.3 };
+const GREEN: Partial<Record<Area, number>> = { suburbs: 0.7, park: 1, village: 0.6, fields: 0.35, forest: 1, meadow: 0.6, shore: 0.25, mountain: 0.4, beach: 0.1, fishing: 0.3, camping: 0.9, landfill: 0.2, prison: 0.3, power: 0.2, wind: 0.7, solar: 0.3, school: 0.3, sports: 0.8, cemetery: 0.9, airfield: 0.6, walled: 0.2, alpine: 0.8, yule: 0.6, dam: 0.5, funfair: 0.2, launch: 0.5, mall: 0.2, bureau: 0.2, branch: 0.2, stadium: 0.3, zoo: 0.7 };
 
 const mix = (a: string, b: string, t: number): string => {
   const at = (hex: string, k: number): number => parseInt(hex.slice(k, k + 2), 16);
@@ -666,7 +668,7 @@ export class CityMap {
     });
     this.card.replaceChildren(
       el('h3', '', sign(rumour ? UNKNOWN_PATH : DISTRICT_PATH[d]), el('span', '', place), el('small', '', way)),
-      rumour ? el('p', 'map-grade', t('map.rumour_note')) : el('p', 'map-grade', pips(a.grade), t(`map.${a.grade}_at`, { size: metres(hole.r) })),
+      rumour ? el('p', 'map-grade', t('map.rumour_note')) : el('p', 'map-grade', pips(a.grade), t(`map.${a.grade}_at`, { size: holeSize(hole.r) })),
       ...(a.fits.length && !rumour ? [el('p', 'map-fits', ...marked(t('map.fits', { what: list(a.fits.map((k) => t(`many.${k}`))) })))] : []),
       ...(a.tooBig.length && !rumour ? [el('p', 'map-big', ...marked(t('map.big', { what: list(a.tooBig.map((k) => t(`many.${k}`))) })))] : []),
       this.goal ? el('div', 'map-act', go, clear) : el('p', 'map-hint', t('map.hint')),
@@ -690,7 +692,7 @@ export class CityMap {
     row(drawn('roads'), t('map.roads'));
     row(drawn('fast'), t('map.fast'));
     row(drawn('states'), t('map.states'));
-    row(drawn('contours'), t('map.contours', { height: length(15) }));
+    row(drawn('contours'), t('map.contours', { height: thingSize(15) }));
     row(drawn('routes'), t('map.routes'));
     row(drawn('rails'), t('map.rails'));
     row(drawn('buses'), t('map.buses'));
@@ -820,7 +822,8 @@ export class CityMap {
       ctx.stroke();
     }
 
-    const bar = [50, 100, 200, 500, 1000, 2000].find((m) => (m / CH) * scale > 52) ?? 2000;
+    const bars = BARS[measuredIn()];
+    const bar = bars.find((m) => (m / CH) * scale > 52) ?? bars.at(-1)!;
     this.scaleBar.style.width = `${((bar / CH) * scale).toFixed(1)}px`;
     this.scaleText.textContent = distance(bar);
     const sx = Math.round(this.x / 1000);

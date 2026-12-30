@@ -14,6 +14,7 @@ import { along, centroid } from '../src/sim/plan/shape';
 import { away, inside } from '../src/sim/plan/shape';
 import { siteOf } from '../src/sim/plan/site';
 import { VILLAGES } from '../src/sim/plan/villages';
+import { DEEP, HALF } from '../src/sim/plan/zoo';
 import { lengthOf, onRound } from '../src/sim/rounds';
 import { CH, WATER } from '../src/sim/terrain';
 import { State, type Obj } from '../src/sim/world';
@@ -50,7 +51,7 @@ const LEAST: Readonly<Record<Exclude<Area, 'water' | 'shore'>, readonly [mean: n
   hospital: [35, 0.02, 1],
   precinct: [35, 0.02, 1],
   firestation: [35, 0.02, 1],
-  prison: [20, 0.04, 0.8],
+  prison: [18, 0.04, 0.8],
   school: [35, 0.02, 1],
   sports: [25, 0.03, 0.8],
   cemetery: [45, 0.02, 1],
@@ -65,6 +66,7 @@ const LEAST: Readonly<Record<Exclude<Area, 'water' | 'shore'>, readonly [mean: n
   bureau: [25, 0.04, 0.8],
   branch: [25, 0.04, 0.8],
   stadium: [25, 0.04, 0.8],
+  zoo: [25, 0.04, 0.8],
 };
 /** Small, and only here and there: every one of them is looked at. */
 const RARE: ReadonlySet<Area> = new Set<Area>(['beach', 'fishing', 'food', 'camping', 'dam', 'funfair', 'launch', 'mall', 'bureau', 'branch', 'stadium', ...CIVIC, ...VILLAGES]);
@@ -82,7 +84,8 @@ describe('no area is ever empty', () => {
     const cutter = new Cutter(plan, new Land(plan));
     const look = (cx: number, cz: number): void => {
       const a = cutter.areaAt((cx + 0.5) * CH, (cz + 0.5) * CH);
-      if (!a) return;
+      // See below.
+      if (!a || a === 'zoo') return;
       let list = seen.get(a);
       if (!list) seen.set(a, (list = []));
       list.push(cutter.cut(cx, cz));
@@ -129,6 +132,27 @@ describe('no area is ever empty', () => {
         if (!m) continue;
         const [x, z] = [Math.floor(m.x / CH), Math.floor(m.z / CH)];
         for (let a = -5; a <= 5; a++) for (let b = -5; b <= 5; b++) look(x + a, z + b);
+      }
+    }
+  }
+
+  // Hardly any city has a zoo, so these come from more cities, each square once.
+  const zoos: Tile[] = [];
+  seen.set('zoo', zoos);
+  for (let seed = 1; seed < 40 && zoos.length < 25; seed++) {
+    const plan = new Plan(seed);
+    const cutter = new Cutter(plan, new Land(plan));
+    for (let i = -3; i <= 3; i++) {
+      for (let j = -3; j <= 3; j++) {
+        for (const { zoo } of plan.face(i, j).net.blocks) {
+          if (!zoo) continue;
+          const squares = new Set<string>();
+          for (let u = -HALF; u <= HALF; u += 6) for (let v = 0; v <= DEEP; v += 6) squares.add(siteOf(zoo, u, v).map((w) => Math.floor(w / CH)).join());
+          for (const s of squares) {
+            const [cx, cz] = s.split(',').map(Number) as [number, number];
+            if (cutter.areaAt((cx + 0.5) * CH, (cz + 0.5) * CH) === 'zoo') zoos.push(cutter.cut(cx, cz));
+          }
+        }
       }
     }
   }

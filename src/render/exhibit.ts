@@ -18,6 +18,7 @@ import {
   Mesh,
   MeshBasicMaterial,
   MeshLambertMaterial,
+  OrthographicCamera,
   PerspectiveCamera,
   SRGBColorSpace,
   Scene,
@@ -26,20 +27,34 @@ import {
   type Material,
   type WebGLRenderer,
 } from 'three';
-import type { ArchKey } from '../sim/archetypes';
+import { ARCH, type ArchKey } from '../sim/archetypes';
 import { NOON } from './daylight';
-import { above, facing } from './facing';
+import { TURN, above, aslant, facing } from './facing';
 import { Crowd, Person, type Figure } from './figures';
 import { buildModel } from './geometry';
 import { BAR, LAMP, LAMPS, barGeometry, lampLight } from './lamps';
 import { cityMaterial, shared } from './materials';
 import { colourOf, sitter } from './sitters';
 
-/** Seen a little from the side. */
-const YAW = -0.62;
 const LENS = 26;
 /** Part of the picture that stays free around a thing. */
 const MARGIN = 1.06;
+/** A picture from the side shows this much more than the thing is large, and this part of it is below the ground. */
+export const SIDE = { room: 1.6, ground: 0.08 } as const;
+/** From the ground to the hair of somebody of ordinary size. */
+const CROWN = 1.76;
+
+type Axis = 'x' | 'y' | 'z';
+/**
+ * What somebody held is upright in its model, and the simulation may count it lying: a suitcase, a
+ * phone. So its height is whichever side of the model has the same rank as the height there, and its
+ * length the longer one of the other two.
+ */
+export function lying(size: Readonly<Record<Axis, number>>, [w, h, d]: readonly [number, number, number]): { long: Axis; high: Axis } {
+  const axes = (['x', 'y', 'z'] as Axis[]).sort((a, b) => size[a] - size[b]);
+  const high = axes[[w, d].filter((n) => n < h).length]!;
+  return { high, long: axes.filter((a) => a !== high)[1]! };
+}
 /** At its full length the bar of a crossing would be the whole picture. */
 const BAR_LONG = 0.5;
 
@@ -94,10 +109,18 @@ function calmly(run: () => void): void {
 /** Something on its pedestal, ready to be drawn. */
 interface Stand {
   key: ArchKey;
+  /** Which one of a kind of people. */
+  guest: number;
   group: Group;
   /** Corners of everything, for the distance of the camera. */
   corners: Float32Array;
   middle: Vector3;
+  /** Its lowest point. */
+  low: number;
+  /** How large it is without its pedestal. */
+  size: Vector3;
+  /** The bar of a crossing, which is much longer than the crossing itself. */
+  bar: InstancedMesh | null;
   /** For people and what they carry, and where it stands on the pedestal. */
   figure: { of: Figure; at: Vector3 } | null;
   /** The pedestal. */
@@ -108,6 +131,7 @@ interface Stand {
 export class Exhibits {
   private readonly scene = new Scene();
   private readonly camera = new PerspectiveCamera(LENS, 1, 0.1, 1000);
+  private readonly plain = new OrthographicCamera(-1, 1, 1, -1, 1, 1000);
   private readonly city = cityMaterial();
   private readonly stone = new MeshLambertMaterial({ color: 0xe9dfc8 });
   private readonly block = new BoxGeometry(1, 1, 1);
@@ -128,19 +152,68 @@ export class Exhibits {
   /**
    * Draws a thing into a canvas, as many pixels wide and high as the canvas is. `turn` is by how much
    * it was turned; without it the thing fills the picture, with it there is room for every side.
-   * `bare` leaves the pedestal away. False if there is no picture, because the graphics card has gone.
+   * `bare` leaves the pedestal away, and `guest` says which one of a kind of people stands there. False
+   * if there is no picture, because the graphics card has gone.
    */
-  draw(key: ArchKey, canvas: HTMLCanvasElement, turn?: number, bare = false): boolean {
-    const { renderer, scene, camera } = this;
-    const to = canvas.getContext('2d');
-    if (!to || renderer.getContext().isContextLost()) return false;
-    const n = canvas.width;
-    const stand = this.place(key);
+  draw(key: ArchKey, canvas: HTMLCanvasElement, turn?: number, bare = false, guest = 0): boolean {
+    if (this.renderer.getContext().isContextLost()) return false;
+    const stand = this.place(key, guest);
     for (const s of stand.steps) s.visible = !bare;
-    stand.group.rotation.y = YAW + facing(key) + (turn ?? 0);
+    if (stand.bar) stand.bar.visible = true;
+    stand.group.rotation.y = aslant(key) + facing(key) + (turn ?? 0);
     stand.group.updateMatrixWorld(true);
     this.aim(stand, turn !== undefined);
-    if (stand.figure || this.crowd) this.pose(stand);
+    return this.shoot(canvas, stand, this.camera);
+  }
+
+  /**
+   * Draws a thing straight from its longer side and without a pedestal, for a comparison of sizes. The
+   * canvas is SIDE.room times as many metres wide and high as the thing at its largest.
+   */
+  side(key: ArchKey, canvas: HTMLCanvasElement): boolean {
+    if (this.renderer.getContext().isContextLost()) return false;
+    const { w, h, d, cat } = ARCH[key];
+    const stand = this.place(key, 0);
+    for (const s of stand.steps) s.visible = false;
+    if (stand.bar) stand.bar.visible = false;
+    const { group, middle, low, figure, size } = stand;
+    const held = figure !== null && !(figure.of instanceof Person);
+    // The long side, and of both long sides the one it is known by.
+    const telling = facing(key);
+    group.rotation.y = cat === 'people' || held ? 0 : d > w ? (telling === TURN.other ? TURN.other : TURN.side) : telling === TURN.back ? TURN.back : TURN.front;
+    group.position.set(0, 0, 0);
+    group.updateMatrixWorld(true);
+    // Without its bar a crossing stands where it was built, around 0.
+    const centre = stand.bar ? new Vector3() : middle.clone().applyMatrix4(group.matrixWorld);
+    group.position.set(-centre.x, -low, -centre.z);
+    group.updateMatrixWorld(true);
+    const { plain } = this;
+    // Everybody is a little smaller or larger than their kind, and the arrow beside them ends at their hair.
+    const own = figure?.of instanceof Person ? (CROWN * figure.of.look.size) / h : 1;
+    const span = Math.max(w, h, d) * SIDE.room * own;
+    const { long, high } = held ? lying(size, [w, h, d]) : { long: 'x', high: 'y' } as const;
+    // The model of what fits into a hand has a size of its own. Here it is as long and as high as the numbers say.
+    const wide = held ? (span * size[long]) / Math.max(w, d) : span;
+    const tall = held ? (span * size[high]) / h : span;
+    const [right, up] = [new Vector3(), new Vector3()];
+    right[long] = 1;
+    up[high] = 1;
+    const back = right.clone().cross(up);
+    plain.quaternion.setFromRotationMatrix(new Matrix4().makeBasis(right, up, back));
+    plain.position.set(0, size.y / 2, 0).addScaledVector(back, 500);
+    const ground = -size[high] / 2 - tall * SIDE.ground;
+    Object.assign(plain, { left: -wide / 2, right: wide / 2, bottom: ground, top: ground + tall });
+    plain.updateProjectionMatrix();
+    plain.updateMatrixWorld();
+    return this.shoot(canvas, stand, plain);
+  }
+
+  private shoot(canvas: HTMLCanvasElement, stand: Stand, camera: PerspectiveCamera | OrthographicCamera): boolean {
+    const { renderer, scene } = this;
+    const to = canvas.getContext('2d');
+    if (!to) return false;
+    const n = canvas.width;
+    if (stand.figure || this.crowd) this.pose(stand, camera);
     const target = this.sized(n);
 
     const was = { target: renderer.getRenderTarget(), alpha: renderer.getClearAlpha(), colour: renderer.getClearColor(new Color()) };
@@ -168,8 +241,8 @@ export class Exhibits {
   }
 
   /** Builds a thing and its pedestal. The last one stays, as it may be turned. */
-  private place(key: ArchKey): Stand {
-    if (this.stand?.key === key) return this.stand;
+  private place(key: ArchKey, guest: number): Stand {
+    if (this.stand?.key === key && this.stand.guest === guest) return this.stand;
     this.clear();
     const group = new Group();
     let min: Vector3;
@@ -177,17 +250,19 @@ export class Exhibits {
     let own = new Float32Array(0);
     let done = (): void => undefined;
     let figure: Stand['figure'] = null;
-    const guest = sitter(key);
-    if (guest) {
-      const { lo, hi } = guest;
+    let bar: Stand['bar'] = null;
+    const held = sitter(key, guest);
+    if (held) {
+      const { lo, hi } = held;
       const [x, z] = [(lo[0] + hi[0]) / 2, (lo[2] + hi[2]) / 2];
       min = new Vector3(lo[0] - x, 0, lo[2] - z);
       max = new Vector3(hi[0] - x, hi[1] - lo[1], hi[2] - z);
-      figure = { of: guest.figure, at: new Vector3(-x, -lo[1], -z) };
+      figure = { of: held.figure, at: new Vector3(-x, -lo[1], -z) };
     } else {
       const { geometry } = buildModel(key);
       const thing = this.single(geometry, this.city, colourOf(key));
       const more = this.moving(key);
+      if (key === 'gate') bar = more[0] as InstancedMesh;
       geometry.computeBoundingBox();
       ({ min, max } = geometry.boundingBox!);
       own = geometry.getAttribute('position').array as Float32Array<ArrayBuffer>;
@@ -226,23 +301,28 @@ export class Exhibits {
     corners.set(own);
     corners.set(foot, own.length);
     middle.y = (min.y - high * 2 + max.y) / 2;
-    this.stand = { key, group, corners, middle, figure, steps, dispose: done };
+    this.stand = { key, guest, group, corners, middle, low: min.y, size, bar, figure, steps, dispose: done };
     return this.stand;
   }
 
   /** Figures know nothing of groups: they are told where they stand and which way they look. */
-  private pose(s: Stand): void {
+  private pose(s: Stand, camera: PerspectiveCamera | OrthographicCamera): void {
     const crowd = (this.crowd ??= this.gather());
     crowd.people.length = crowd.things.length = 0;
     if (s.figure) {
       const { of, at } = s.figure;
       const { x, y, z } = this.at.copy(at).applyMatrix4(s.group.matrixWorld);
       Object.assign(of, { x, y, z });
-      of.setYaw(s.group.rotation.y);
-      if (of instanceof Person) crowd.people.push(of);
-      else crowd.things.push(of);
+      const yaw = s.group.rotation.y;
+      if (of instanceof Person) {
+        of.face(yaw);
+        crowd.people.push(of);
+      } else {
+        of.setYaw(yaw);
+        crowd.things.push(of);
+      }
     }
-    crowd.flush(this.camera, 1);
+    crowd.flush(camera, 1);
   }
 
   private gather(): Crowd {

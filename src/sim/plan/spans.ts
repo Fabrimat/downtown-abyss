@@ -5,9 +5,11 @@
  * so it comes down when the pier goes, and the next one stays. Hills keep away from crossings (see land.ts), so every
  * deck lies `HIGH` metres above level ground.
  */
-import { FOOT, HIGH, PLATFORM, SPAN, crosser, gapOf, opens, valley } from './earth';
+import { HIGH, PLATFORM, SLAB, SPAN, clears, crosser, opens, valley } from './earth';
 import type { Line, Node } from './net';
-import { BACK, FUEL, LOT, OUT, THROUGH, gantry, toll } from './rest';
+import { AISLE, BACK, ISLAND, KERB, OUT, PART, PUMPS, SEAT as CHAIR, at, gantry, house, luck, places, seats, toll } from './rest';
+import { Act } from '../folk';
+import type { Item } from './fill';
 import { along, type Pts } from './shape';
 import { WALK } from './streets';
 
@@ -32,13 +34,28 @@ export interface Part {
   to: number;
 }
 
-/** Half of a bridge, from what is crossed to the end of the dam. */
+/** Half of a bridge, from what is crossed to the road on the dam. */
 export interface Half {
   /** The first one stands beside what is crossed. A viaduct has more. */
   parts: readonly Part[];
-  /** Where the deck ends. */
+  /** Where the deck ends and the abutment begins, and where its slab goes over into the road. */
+  deck: number;
   end: number;
 }
+
+/**
+ * The dam ends in an abutment. The land is only measured every few metres, so it has its full height a little further
+ * back than the dam, and a slab carries the road as far as that. The dam cannot be eaten, and neither can its end.
+ */
+/** Length of the slab in the model. */
+const BUILT = 9;
+/** Not worth it where two bridges almost touch. */
+const LEAST = 4;
+/** In the model: from its middle to where the deck ends, and from its foot to the road. */
+export const SEAT = 2.8;
+export const TALL = 5;
+
+const ended = (parts: readonly Part[], deck: number, most: number): Half => ({ parts, deck, end: deck + (most - deck < LEAST ? 0 : Math.min(SLAB, most - deck)) });
 
 /** The bridge at one end of a line, or null if nothing crosses there. */
 export function half(l: Line, start: boolean): Half | null {
@@ -48,21 +65,17 @@ export function half(l: Line, start: boolean): Half | null {
   if (motorway && l.fast === 'expressway') return null;
   const c = crosser(n, motorway ? 'motorway' : 'expressway');
   if (!c) return null;
-  const [, , ux, uz] = along(l.pts, start ? 0 : l.length);
-  const [, , vx, vz] = along(c.pts, c.a === n ? 0 : c.length);
-  // Whatever crosses at an angle takes more of the way, and most of it at one of the edges.
-  const sin = Math.max(0.5, Math.abs(ux * vz - uz * vx));
   const most = l.length / 2;
-  const end = (gapOf(c) + FOOT + PLATFORM * Math.abs(ux * vx + uz * vz)) / sin;
+  const [end, sin] = clears(l, start, c);
   const pier = Math.max((c.half + (c.kind === 'link' || c.kind === 'street' ? WALK : 0.6) + 0.9) / sin, end / 2);
   const first = Math.min(Math.max(end, pier * 2), most);
   const parts: Part[] = [{ pier: Math.min(pier, most), from: 0, to: first }];
   const far = valley(n);
-  if (far <= first + 1) return { parts, end: first };
+  if (far <= first + 1) return ended(parts, first, most);
   const k = Math.max(1, Math.round((far - first) / SPAN));
   const long = (far - first) / k;
   for (let q = 0; q < k; q++) parts.push({ pier: first + (q + 0.5) * long, from: first + q * long, to: first + (q + 1) * long });
-  return { parts, end: far };
+  return ended(parts, far, most);
 }
 
 /** Is this place along a line on a bridge? */
@@ -73,9 +86,23 @@ export function bridged(l: Line, s: number): boolean {
   return b !== null && s > l.length - b.end;
 }
 
+const ROCKS = [0xb7b0a2, 0xa8a194, 0xc2bbae] as const;
+const NEEDLES = [0x3e7a5a, 0x4a8a5c, 0x356b52] as const;
+/** What grows around the mouth of a tunnel: metres into the mountain and to the side, size and colour. */
+const WILD: readonly (readonly ['crag' | 'rock' | 'pine', number, number, number, number])[] = [
+  ['crag', 2, 17.4, 0.75, ROCKS[0]], ['crag', 9, 17.8, 1.05, ROCKS[1]], ['crag', 17, 17.6, 1.2, ROCKS[2]],
+  ['crag', 3, -17.4, 0.85, ROCKS[2]], ['crag', 11, -18, 1.15, ROCKS[0]], ['crag', 19, -17.4, 1.05, ROCKS[1]],
+  ['rock', -4, 17.2, 1.1, ROCKS[1]], ['rock', -5, -18, 0.9, ROCKS[0]], ['crag', 27.5, 5, 0.9, ROCKS[1]], ['crag', 28.5, -8, 1.1, ROCKS[0]],
+  ['pine', 5, 24, 0.95, NEEDLES[0]], ['pine', 14, 25, 1.15, NEEDLES[1]], ['pine', 22, 22, 0.9, NEEDLES[2]], ['pine', 9, 31, 1.05, NEEDLES[2]],
+  ['pine', 4, -25, 1.1, NEEDLES[1]], ['pine', 13, -24, 0.9, NEEDLES[2]], ['pine', 21, -26, 1.15, NEEDLES[0]], ['pine', 10, -32, 1, NEEDLES[0]],
+  ['pine', 31, -1.5, 1, NEEDLES[0]], ['pine', 33, 11, 1.15, NEEDLES[1]], ['pine', 35, -13, 0.95, NEEDLES[2]], ['pine', 40, 4, 1.1, NEEDLES[2]],
+];
+
 export interface Stand {
-  key: 'roadpier' | 'roadspan' | 'crashrail' | 'jersey' | 'gallery' | 'signbridge' | 'tollgate' | 'servicehouse' | 'fuelroof' | 'pump' | 'priceboard' | 'truck' | 'tanker' | 'car' | 'estate' | 'van' | 'lamp';
+  key: 'roadpier' | 'roadspan' | 'abutment' | 'crashrail' | 'jersey' | 'gallery' | 'signbridge' | 'tollgate' | 'servicehouse' | 'grillhall' | 'grillwing' | 'roadmast' | 'fuelroof' | 'pump' | 'priceboard' | 'truck' | 'tanker' | 'coach' | 'transporter' | 'car' | 'estate' | 'van' | 'sedan' | 'mini' | 'suv' | 'lamp' | 'table' | 'planter' | 'menuboard' | 'bin' | 'person' | 'crag' | 'rock' | 'pine';
   tint?: number;
+  /** How large it is, if not as usual. */
+  size?: number;
   x: number;
   z: number;
   /** Direction of travel there. */
@@ -88,6 +115,8 @@ export interface Stand {
   on?: boolean;
   /** Where the road is that it stands on, if the ground below it is already higher. */
   foot?: [number, number];
+  /** What somebody does there. */
+  folk?: Item['folk'];
 }
 
 export function spans(l: Line): Stand[] {
@@ -114,6 +143,11 @@ export function spans(l: Line): Stand[] {
         const [, , dx, dz] = along(l.pts, n === l.a ? GALLERY : l.length - GALLERY);
         Object.assign(it, { dx: dx * f, dz: dz * f, foot: [x, z] });
       }
+      for (const [key, into, o, size, tint] of WILD) {
+        const [u, v, dx, dz] = along(l.pts, n === l.a ? 0 : l.length);
+        const f = n === l.a ? 1 : -1;
+        out.push({ key, x: u + dx * f * into - dz * o, z: v + dz * f * into + dx * o, dx: ((into * 7) % 5) - 2, dz: ((o * 3) % 5) + 0.5, long: size, size, tint });
+      }
     }
     return out;
   }
@@ -129,6 +163,13 @@ export function spans(l: Line): Stand[] {
         put('roadpier', l.pts, at(pier), side * CARRIAGE, 1);
         put('roadspan', l.pts, at(mid), side * CARRIAGE, (to - from) / SPAN, HIGH - DECK);
       }
+    }
+    if (h.end > h.deck) {
+      // One for both carriageways. Its front looks at what is crossed.
+      const long = (h.end - h.deck) / BUILT;
+      const [x, z, dx, dz] = along(l.pts, at(h.deck + SEAT * long));
+      const f = start ? -1 : 1;
+      out.push({ key: 'abutment', x, z, dx: dx * f, dz: dz * f, long, y: HIGH - TALL });
     }
   }
   // Rails along both edges, and concrete in the middle. A gap is left where a ramp comes in.
@@ -170,27 +211,53 @@ export function extras(l: Line): Stand[] {
     if (s >= 0) put('signbridge', s, dir * CARRIAGE, 'back', l.fast === 'motorway' ? GREEN : BLUE);
   }
   if (!l.service) return out;
-  // By the place, so that every chunk finds the same.
-  const roll = Math.abs(Math.floor(l.a.x) * 31 + Math.floor(l.a.z) * 17);
-  for (const side of [1, -1]) {
-    // As one drives on this side.
-    const at = (s: number): number => (side > 0 ? s : l.length - s);
-    const brand = BRANDS[(roll + (side > 0 ? 0 : 2)) % BRANDS.length]!;
-    put('fuelroof', at(FUEL), side * (THROUGH + 3.1), 'in', brand);
-    for (const d of [-3.4, 3.4]) put('pump', at(FUEL + d), side * (THROUGH + 3.1), 'in', brand);
-    put('priceboard', at(OUT[0] - 9), side * (EDGE + 1.6), 'back', brand);
-    put('servicehouse', at(FUEL + 6), side * (LOT[3] - 5.1), 'in');
-    // Cars before the house, lorries behind it, and never the same ones.
-    for (let k = 0; k < 4; k++) if ((roll >> k) & 1) put((['car', 'estate', 'van', 'car'] as const)[k]!, at(LOT[0] + 4 + k * 3.4), side * (LOT[3] - 4.5), 'in', PAINTS[(roll >> (k + 2)) % PAINTS.length]!);
-    for (let k = 0; k < 2; k++) if ((roll >> (k + 4)) & 1) put(k ? 'tanker' : 'truck', at(LOT[1] - 6 - k * 4.4), side * (LOT[3] - 6), 'in', PAINTS[(roll >> (k + 5)) % PAINTS.length]!);
-    for (const s of [LOT[0] + 2, LOT[1] - 2]) put('lamp', at(s), side * (EDGE + 1.9), 'out');
-    // Concrete between the lane and the hard shoulder.
-    for (const s of [FUEL - 16, FUEL - 8, FUEL, FUEL + 8, FUEL + 16]) put('jersey', at(s), side * (EDGE + 1), 'on');
-  }
+  for (const side of [1, -1]) station(l, side, out);
   return out;
 }
 
+/** One half of a service area. The other one never looks the same: its spaces are the other way round, its awnings have another colour. */
+function station(l: Line, side: number, out: Stand[]): void {
+  /** Something at a place of this half. `fu` and `fo`: where it looks, along the road and away from it. */
+  const put = (key: Stand['key'], u: number, o: number, fu: number, fo: number, tint?: number, folk?: Item['folk'], long = 1): void => {
+    const [x, z, dx, dz] = at(l, side, u, o);
+    out.push({ key, x, z, dx: dx * fu - dz * fo, dz: dz * fu + dx * fo, long, ...(tint === undefined ? {} : { tint }), ...(folk ? { folk } : {}) });
+  };
+  const pick = <V>(of: readonly V[], salt: number): V => of[Math.floor(luck(l, side, salt) * of.length)]!;
+  const brand = BRANDS[(Math.floor(luck(l, 0, 1) * BRANDS.length) + (side > 0 ? 0 : 2)) % BRANDS.length]!;
+  const h = house(l, side);
+  // By the end of the house where the terrace is.
+  const beside = (d: number): number => h.end + h.t * d;
+
+  put('priceboard', 3 - l.length / 2, EDGE + 1.6, -1, 0, brand);
+  put('fuelroof', PUMPS, ISLAND, 0, -1, brand);
+  for (const d of [-3.4, 3.4]) put('pump', PUMPS + d, ISLAND, 0, -1, brand);
+  // Concrete between the lane and the hard shoulder, and light over both lanes.
+  for (let u = -48; u <= 48; u += 8) put('jersey', u, EDGE + 1, 1, 0);
+  for (const u of [-58, -28, 2, 32, 52]) put('lamp', u, EDGE + 1.9, 0, 1);
+  places(l, side).forEach((p, k) => {
+    if (p.taken) put(p.taken, p.u, p.o, p.fu, p.fo, pick(PAINTS, 100 + k));
+  });
+
+  if (h.grand) {
+    for (const k of [-1, 0, 1] as const) put(k === 0 ? 'grillhall' : 'grillwing', h.mid + k * PART, h.o, 0, -1, brand);
+    put('roadmast', h.mid - h.t * (h.half + 4.5), h.o - 1, 0, -1, brand);
+  } else put('servicehouse', h.mid, h.o, 0, -1, brand);
+
+  // The terrace. Who sits there has been there for a while, everybody else comes and goes, see stopover.ts.
+  const all = seats(l, side);
+  for (let k = 0; k < all.length; k += 2) put('table', all[k]!.u, all[k]!.o, 0, -1, brand);
+  all.forEach((s, k) => {
+    if (s.taken) put('person', s.u + s.f * CHAIR, s.o, -s.f, 0, pick(CLOTHES, 130 + k), { act: Act.Sit, day: k % 3 > 0 });
+  });
+  for (const d of h.grand ? [2, 4, 6, 12, 14, 16] : [2, 4, 6, 12]) put('planter', beside(d), KERB + 1.6, 0, -1);
+  put('menuboard', beside(AISLE + 1.3), KERB + 1.2, 0, -1);
+  put('bin', beside(AISLE - 1.6), KERB + 2, 0, -1);
+  put('person', beside(11.2), 44.6, -h.t, 0, 0xf4efe2, { role: 'waiter', act: Act.Use, held: 'plate' });
+  if (luck(l, side, 2) < 0.7) put('person', h.mid - h.t * 2, KERB + 1.4, 0, 1, pick(CLOTHES, 3), { act: Act.Use, held: 'coffee', day: true });
+}
+
 const GREEN = 0x2f7d4f;
+const CLOTHES = [0xe4574c, 0x2f8f9d, 0xf4b942, 0x6a4c93, 0xf2efe6, 0x3d5a80, 0xe98a6b, 0x5b8e55] as const;
 const BLUE = 0x2f62a8;
 const BRANDS = [0xd9574a, 0x3f8f86, 0xf0b63c, 0x4a74c9] as const;
 const PAINTS = [0xf4efe2, 0xc9443a, 0x3f6f9a, 0x8a929c, 0x2f343d, 0xe0a83c] as const;

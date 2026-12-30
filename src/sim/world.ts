@@ -1,9 +1,11 @@
 /** Streams chunks around the hole and owns every object in the city. */
 import { hash } from '../core/rng';
-import { ARCH, BIRDS, type ArchKey, type Archetype } from './archetypes';
+import { ARCH, BIRDS, rooted, type ArchKey, type Archetype } from './archetypes';
+import type { Feast } from './calendar';
 import { signOf, type Sign } from './eateries';
 import { Act, HOLD, SEATED, STEEP, cast, chill } from './folk';
 import { WAIT, front } from './plan/bays';
+import { furnishFeast } from './feasts';
 import { sellerNear, serve, type Seller } from './food';
 import { SEATS } from './plan/folk';
 import { MEMORY, type Taken } from './frozen';
@@ -16,7 +18,9 @@ import type { Area } from './plan/face';
 import type { Site } from './plan/site';
 import type { Land } from './plan/land';
 import type { Node } from './plan/net';
+import type { Need } from './plan/stands';
 import type { Office } from './plan/offices';
+import type { Odd, OddKey } from './plan/oddities';
 import { Plan } from './plan/plan';
 import { TERMINAL } from './plan/macro';
 import { along } from './plan/shape';
@@ -69,6 +73,12 @@ export class Obj {
   riders = 0;
   /** Parked with its engine and its lamps off, also when somebody sits in it. */
   idle = false;
+  /** Stands there only for a moment: somebody comes back for it, so nobody may push it out of the way. */
+  awaited = false;
+  /** Another number each time that this object becomes something new, for whoever remembers it for longer than a step. */
+  serial = 0;
+  /** It came with an event of the year: something for the museum, and worth nothing else. */
+  keepsake = false;
   /** People only, see folk.ts: the number that decides how they look, their job, what goes along, what they hold and do. */
   look = 0;
   job = 0;
@@ -155,7 +165,7 @@ export function chunkKey(cx: number, cz: number): number {
 }
 
 /** Height of the tallest thing that stands in each area, in metres. */
-export const SKYLINE: Record<Area, number> = { water: 14, shore: 12, beach: 10, fishing: 24, fields: 16, meadow: 14, forest: 14, village: 24, suburbs: 12, oldtown: 24, park: 14, downtown: 75, harbour: 24, industrial: 28, mountain: 14, food: 16, camping: 12, power: 20, wind: 29, solar: 20, landfill: 28, site: 75, hospital: 17, precinct: 14, firestation: 17, prison: 14, school: 13, sports: 16, cemetery: 12, airfield: 17, walled: 27, alpine: 21, yule: 18, dam: 18, funfair: 27, launch: 28, mall: 14, bureau: 71, branch: 19, stadium: 25 };
+export const SKYLINE: Record<Area, number> = { water: 14, shore: 12, beach: 10, fishing: 24, fields: 16, meadow: 14, forest: 14, village: 24, suburbs: 12, oldtown: 24, park: 14, downtown: 75, harbour: 24, industrial: 28, mountain: 14, food: 16, camping: 12, power: 20, wind: 29, solar: 20, landfill: 28, site: 75, hospital: 17, precinct: 14, firestation: 17, prison: 14, school: 13, sports: 16, cemetery: 12, airfield: 17, walled: 27, alpine: 21, yule: 18, dam: 18, funfair: 27, launch: 28, mall: 14, bureau: 71, branch: 19, stadium: 25, zoo: 14 };
 /** On a slope a building stands on its highest corner, which lifts it by a part of its width. */
 const RAISED = 6;
 /** The queue on a platform stands this far behind its middle, where the carriages will be. */
@@ -206,19 +216,26 @@ export class World {
   private lastRadius = 0;
   /** The dam whose water `land.pool` is: the one closest by, of those the city has been built around. */
   dam: Dam | null = null;
-  /** The amusement park, the launch site, the large shopping centre and the stadium closest by, of those the city has been built around. */
+  /** The amusement park, the launch site, the large shopping centre, the stadium and the zoo closest by, of those the city has been built around. */
   fair: Site | null = null;
   pad: Site | null = null;
   mall: Site | null = null;
   /** The places of the Department that the city has been built around so far, by their number. There are never more than four. */
   readonly offices = new Map<number, Office>();
   arena: Site | null = null;
+  zoo: Site | null = null;
+  /** And of the odd things that a town is proud of the closest one of each kind. */
+  readonly odds: Partial<Record<OddKey, Odd>> = {};
   /** 0 by day, 1 in the middle of the night. */
   night = 0;
   /** Time of day, see `dayPhase` of the game. The game keeps it up to date. */
   hour = DAWN_OFFSET;
+  /** The event of the year that the run began in. Set before the first chunk is loaded. */
+  feast: Feast | null = null;
   /** Objects ever allocated, to verify pooling. */
   allocated = 0;
+  /** Things made since the beginning: each has its own number, see Obj.serial. */
+  private spawned = 0;
 
   constructor(
     readonly seed: number,
@@ -253,7 +270,8 @@ export class World {
     o.index = -1;
     o.chunk = null;
     o.riders = 0;
-    o.idle = false;
+    o.idle = o.awaited = o.keepsake = false;
+    o.serial = ++this.spawned;
     o.look = o.job = o.aid = o.held = 0;
     o.act = Act.Free;
     o.fronts = fronts;
@@ -290,6 +308,29 @@ export class World {
     return dark.t > 0 && Math.hypot(x - dark.x, z - dark.z) < dark.r;
   }
 
+  /** Does what a place cannot do without still stand there? */
+  stands(n: Need): boolean {
+    const objs = this.chunkAt(n.x, n.z)?.objs;
+    if (objs) for (const o of objs) if (o && o.arch.key === n.key && Math.abs(o.x - n.x) < 0.5 && Math.abs(o.z - n.z) < 0.5) return true;
+    return false;
+  }
+
+  /** Out of the picture for a while, like somebody who has gone into a shop. */
+  hide(o: Obj): void {
+    this.detach(o);
+    this.stage.removed(o);
+  }
+
+  show(o: Obj): void {
+    this.stage.added(o);
+  }
+
+  /** What was hidden will not come back. */
+  scrap(o: Obj): void {
+    o.state = State.Gone;
+    this.pool.push(o);
+  }
+
   /** Does the traffic light for this arm still stand, with power on it? Out of sight they all stand. */
   lit(node: Node, arm: number): boolean {
     if (this.dimmed(node.x, node.z)) return false;
@@ -299,7 +340,7 @@ export class World {
 
   /** Removes an object for good. */
   destroy(o: Obj): void {
-    if (o.state === State.Gone) return;
+    if (o.state === State.Gone || rooted(o.arch)) return;
     // Nothing is left hanging in the air.
     if (o.top) this.destroy(o.top);
     this.detach(o);
@@ -373,6 +414,12 @@ export class World {
         }
       }
     }
+    // Whoever wrote down the first things did not count those of an event.
+    if (index >> 3 >= bits.length) {
+      const more = new Uint8Array(Math.max((of + 7) >> 3, (index >> 3) + 1));
+      more.set(bits);
+      this.taken.set(key, (bits = more));
+    }
     bits[index >> 3]! |= 1 << (index & 7);
   }
 
@@ -411,9 +458,19 @@ export class World {
     // What lies in open water drifts, or is on the bed. It is in nobody's way.
     if (!this.open(o.x, o.z)) this.solids.add(o);
     if (o.y < 0.5 && o.arch.key !== 'stake' && this.solids.of(o) && this.solids.sunk(o)) this.easing.set(o, EASED);
-    if (this.strays.length <= LITTER) return;
-    const old = this.strays.find((k) => k !== o && this.hidden(k.x, k.z, k.reach, k.arch.h * k.sy));
-    if (old) this.destroy(old);
+  }
+
+  /**
+   * Clears away what has been lying around out of sight for longest, when there is too much of it. Once in a step and
+   * not in `abandon`: whoever leaves several things one after the other still has them in hand. `needed` are spared,
+   * and so is the vehicle of somebody who is at a door and comes back for it.
+   */
+  tidy(needed: (o: Obj) => boolean = () => false): void {
+    while (this.strays.length > LITTER) {
+      const old = this.strays.find((k) => k.arch !== ARCH.woolball && !k.awaited && !needed(k) && this.hidden(k.x, k.z, k.reach, k.arch.h * k.sy));
+      if (!old) return;
+      this.destroy(old);
+    }
   }
 
   /** Leaves a piece of something where it was. It is in nobody's way there, no more than the whole thing. */
@@ -553,6 +610,8 @@ export class World {
     this.pad = this.land.padsAt(cx, cz)[0] ?? this.pad;
     this.mall = this.land.mallsAt(cx, cz)[0] ?? this.mall;
     this.arena = this.land.arenasAt(cx, cz)[0] ?? this.arena;
+    this.zoo = this.land.zoosAt(cx, cz)[0] ?? this.zoo;
+    for (const q of this.land.oddsAt(cx, cz)) this.odds[q.kind] = q;
     const wanted: [number, number, number][] = [];
     const want = radius + CH * 0.8;
     for (let i = cx - n; i <= cx + n; i++) {
@@ -577,6 +636,11 @@ export class World {
     for (const q of this.land.mallsAt(cx, cz)) if (this.mall?.id !== q.id && !(this.mall && this.nearer(this.mall, q))) this.mall = q;
     for (const q of this.land.officesAt(cx, cz)) this.offices.set(q.id, q);
     for (const q of this.land.arenasAt(cx, cz)) if (this.arena?.id !== q.id && !(this.arena && this.nearer(this.arena, q))) this.arena = q;
+    for (const q of this.land.zoosAt(cx, cz)) if (this.zoo?.id !== q.id && !(this.zoo && this.nearer(this.zoo, q))) this.zoo = q;
+    for (const q of this.land.oddsAt(cx, cz)) {
+      const old = this.odds[q.kind];
+      if (old?.id !== q.id && !(old && this.nearer(old, q))) this.odds[q.kind] = q;
+    }
     const key = chunkKey(cx, cz);
     const data = this.kept.get(key) ?? this.cutter.cut(cx, cz);
     this.kept.delete(key);
@@ -639,7 +703,7 @@ export class World {
   private furnish(chunk: Chunk, items: readonly Item[], bits: Uint8Array | undefined): void {
     for (const it of items) {
       const i = chunk.objs.length;
-      if (bits && bits[i >> 3]! & (1 << (i & 7))) {
+      if (bits && bits[i >> 3]! & (1 << (i & 7)) && !rooted(it.arch)) {
         chunk.objs.push(null);
         continue;
       }
@@ -673,6 +737,7 @@ export class World {
     o.base = base;
     if (base) base.top = o;
     o.riders = it.riders ?? 0;
+    o.keepsake = it.keepsake ?? false;
     // Nobody drives what is parked, not even when people live in it.
     o.idle = it.roam === undefined && it.arch.cat === 'vehicles';
     // A bird comes right after its post. Without the post it is on the water.
@@ -721,7 +786,24 @@ export class World {
     const z = (data.cz + 0.5) * CH;
     // Snowmen need snow. Once it has melted, winter is over for them.
     const season = seasonAt(this.weather.year);
-    return dress(data, this.cutter, snowAt(this.weather, x, this.land.ground(x, z), z) > 0.5 ? 'winter' : season === 'winter' ? 'spring' : season, season);
+    const out = dress(data, this.cutter, snowAt(this.weather, x, this.land.ground(x, z), z) > 0.5 ? 'winter' : season === 'winter' ? 'spring' : season, season);
+    // Last of all, so that everything else has the same number as in a year without events.
+    return this.feast ? [...out, ...furnishFeast(data, this.cutter, this.feast, out)] : out;
+  }
+
+  /** Leaves out what an event would put within `r` metres. Only before the first chunk is loaded: a run begins in the open. */
+  vacate(x: number, z: number, r: number): void {
+    if (!this.feast) return;
+    for (let cx = Math.floor((x - r) / CH); cx <= Math.floor((x + r) / CH); cx++) {
+      for (let cz = Math.floor((z - r) / CH); cz <= Math.floor((z + r) / CH); cz++) {
+        const key = chunkKey(cx, cz);
+        const data = this.kept.get(key) ?? this.cutter.cut(cx, cz);
+        this.kept.set(key, data);
+        const extras = this.extras(data);
+        const of = data.items.length + extras.length;
+        extras.forEach((it, k) => it.keepsake && Math.hypot(it.x - x, it.z - z) < r && this.forfeit({ key, index: data.items.length + k, of }));
+      }
+    }
   }
 
   /** Swaps the things of the season in all loaded chunks at once. Only while nobody is playing: it happens in view. */

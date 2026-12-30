@@ -3,6 +3,7 @@
  *
  * Only + - * / and square roots are used here and in everything the plan is made of. Those
  * give the same bits in every browser, so the same name gives the same world on every phone.
+ * Where an angle is needed, `core/exact.ts` has it, and the linter keeps the others out.
  */
 
 export type Pts = number[];

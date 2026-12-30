@@ -3,6 +3,7 @@ import type { ArchKey } from '../sim/archetypes';
 import { ride } from '../sim/plan/streets';
 import type { Area } from '../sim/plan/face';
 import type { Line } from '../sim/plan/net';
+import type { OddKey } from '../sim/plan/oddities';
 import { CH } from '../sim/terrain';
 import type { World } from '../sim/world';
 
@@ -11,6 +12,9 @@ export type At = readonly [x: number, z: number];
 /** Metres around the hole that are searched, one after the other, and squares for single things. */
 const REACHES = [700, 1600, 3200, 5000];
 const SQUARES = 45;
+/** Fields in every direction in which a motorway is looked for, and the kinds of places that lie so far away. */
+const FIELDS = 14;
+const FAR: ReadonlySet<string> = new Set(['motorway', 'expressway', 'overpass', 'junction']);
 /** So close to a place that was shown before, it is still the same one. */
 const SAME = 90;
 /** Milliseconds after which a search gives up. */
@@ -35,6 +39,9 @@ function faces(w: World, x: number, z: number, reach: number) {
 }
 const lines = (w: World, x: number, z: number, reach: number): Line[] => [...new Set(faces(w, x, z, reach).flatMap((f) => f.net.lines))];
 
+/** At the road in front of something that a town is proud of. */
+const odd = (kind: OddKey) => (w: World, x: number, z: number, reach: number): At[] => faces(w, x, z, reach).flatMap((f) => f.net.blocks.flatMap((b): At[] => (b.odd?.kind === kind ? [[b.odd.x, b.odd.z]] : [])));
+
 /** Beside the middle of a line, so that the hole does not begin with it. */
 const beside = (l: Line, s = l.length / 2, off = l.half + 6): At => {
   const [x, z] = ride(l, 1, s, off);
@@ -56,6 +63,26 @@ const node = (test: (kinds: Record<Line['kind'], number>, n: Line['a'], w: World
     })
     .map((n): At => [n.x + 2, n.z + 9]);
 
+/** Motorways are far apart. Where they run is known without building anything, so only the closest fields of theirs are built. */
+const along = (rank: 'motorway' | 'expressway' | null, find: Finder): Finder => (w, x, z) => {
+  const { macro } = w.plan;
+  const [i, j] = macro.nearest(x, z);
+  const all: [number, number, number][] = [];
+  for (let a = i - FIELDS; a <= i + FIELDS; a++) {
+    for (let b = j - FIELDS; b <= j + FIELDS; b++) {
+      const joined = (): boolean => [macro.link(a, b, false), macro.link(a + 1, b, true), macro.link(a, b + 1, false), macro.link(a, b, true)].some((l) => l.fast?.joined);
+      if (macro.highways.passes(a, b).some((p) => (rank ? p.rank === rank : joined()))) all.push([a, b, dist(macro.centre(a, b), x, z)]);
+    }
+  }
+  all.sort((p, q) => p[2] - q[2]);
+  const out: At[] = [];
+  for (const [a, b] of all.slice(0, 12)) {
+    out.push(...find(w, ...macro.centre(a, b), 10));
+    if (out.length > 7) break;
+  }
+  return out;
+};
+
 type Finder = (w: World, x: number, z: number, reach: number) => At[];
 
 /** Found in the plan of the roads, the railways and the blocks. */
@@ -67,10 +94,10 @@ const LARGE = {
   crossing: ['Level crossing', node((k, n, w) => k.rail === 2 && k.link + k.street + k.lane > 0 && w.cutter.junction(n).rail)],
   buffers: ['End of a railway', node((k) => k.rail === 1)],
   turning: ['End of a road', node((k) => k.street + k.lane === 1 && k.link === 0 && k.rail === 0)],
-  motorway: ['Motorway', mid((_, l) => l.fast === 'motorway')],
-  expressway: ['Expressway', mid((_, l) => l.fast === 'expressway')],
-  overpass: ['Motorway over a road', node((k) => k.fast === 2 && k.link === 2)],
-  junction: ['Motorway junction', node((k) => k.ramp > 0 && k.link === 2)],
+  motorway: ['Motorway', along('motorway', mid((_, l) => l.fast === 'motorway'))],
+  expressway: ['Expressway', along('expressway', mid((_, l) => l.fast === 'expressway'))],
+  overpass: ['Motorway over a road', along(null, node((k) => k.fast === 2 && k.link === 2))],
+  junction: ['Motorway junction', along(null, node((k) => k.ramp > 0 && k.link === 2))],
   climb: ['Mountain road', mid((_, l) => l.climb === true)],
   river: ['River', (w, x, z, reach) => lines(w, x, z, reach).filter((l) => l.kind === 'river').map((l) => beside(l, l.length / 2, 0))],
   shore: ['Shore', mid((_, l) => l.kind === 'shore')],
@@ -92,6 +119,10 @@ const LARGE = {
   bureau: ['Headquarters of the Department', area('bureau')],
   branch: ['Branch office of the Department', area('branch')],
   stadium: ['Stadium', area('stadium')],
+  zoo: ['Zoo', area('zoo')],
+  wool: ['Ball of wool', odd('wool')],
+  cuckoo: ['Cuckoo clock', odd('cuckoo')],
+  domino: ['Row of dominoes', odd('domino')],
   water: ['Open water', area('water')],
 } satisfies Record<string, [string, Finder]>;
 
@@ -134,18 +165,18 @@ export class Search {
     const until = this.now() + PATIENCE;
     const old =this.shown.get(kind) ?? [];
     const fresh = (p: At): boolean => old.every((o) => dist(o, p[0], p[1]) > SAME);
-    const found = kind in SMALL ? this.thing(w, SMALL[kind as keyof typeof SMALL][1], x, z, fresh, until) : this.large(w, LARGE[kind as keyof typeof LARGE][1], x, z, fresh, until);
+    const found = kind in SMALL ? this.thing(w, SMALL[kind as keyof typeof SMALL][1], x, z, fresh, until) : this.large(w, LARGE[kind as keyof typeof LARGE][1], x, z, fresh, until, FAR.has(kind));
     if (found) this.shown.set(kind, [...old, found]);
     // The next search begins again with the closest one. Also when the time was up: it would be up again at the same spot.
     else this.shown.delete(kind);
     return found;
   }
 
-  private large(w: World, find: Finder, x: number, z: number, fresh: (p: At) => boolean, until: number): At | null {
+  private large(w: World, find: Finder, x: number, z: number, fresh: (p: At) => boolean, until: number, far: boolean): At | null {
     for (const reach of REACHES) {
       if ((this.late = this.now() > until)) return null;
       const near = find(w, x, z, reach)
-        .filter((p) => dist(p, x, z) <= reach && fresh(p))
+        .filter((p) => (far || dist(p, x, z) <= reach) && fresh(p))
         .sort((a, b) => dist(a, x, z) - dist(b, x, z));
       if (near[0]) return near[0];
     }

@@ -356,11 +356,14 @@ Pictures of people: `npx playwright test --project=shots people.spec.ts folk.spe
 | What | Where | Now |
 | --- | --- | --- |
 | Which regions have one | `SHARE` in `plan/stadium.ts` | 0.4 of those that have room for it, never two next to each other, not even at a corner. Some cities have none |
-| What is played | `sportOf` in `plan/stadium.ts` | One of the four in `SPORTS`, by the seed of the city, each as often as the others |
+| What is played | `sportOf` in `plan/stadium.ts` | One of the seven in `SPORTS`, by the seed of the city, each as often as the others |
 | Balls until the match is over | `BALLS` in `sim/stadium.ts` | 3 |
-| Players that are needed to go on | `least` in `sim/sports` | 5 of 12 in football, 5 of 10 in ice hockey, 7 of 16 in baseball, 4 of 9 in athletics |
+| Players that are needed to go on | `least` in `sim/sports` | 5 of 12 in football, 5 of 10 in ice hockey, 7 of 16 in baseball, 4 of 9 in athletics, 8 of 14 in American football, 5 of 10 in basketball, 2 of 4 in tennis |
 | How often a keeper holds a shot | `saved` in `sim/sports/football.ts` and `hockey.ts` | 0.7 and 0.58 |
 | Pitches missed, and hit over the fence | `MISSED`, `FAR` in `sim/sports/baseball.ts` | 0.3 and 0.17 |
+| Runs, catches and tackles in American football | `RUSH`, `CATCH`, `TACKLE` in `sim/sports/gridiron.ts` | 0.42, 0.86 and 0.4 |
+| How often a throw goes in | `SURE` in `sim/sports/basketball.ts` | 0.72 from below the ring, 0.36 from 7.6 m |
+| How often a tennis ball goes out, and into the net | `OUT`, `NETTED` in `sim/sports/tennis.ts` | 0.1 and 0.07 |
 | When a hole is too large to play around | `WIDE`, `PATIENCE` in `sim/stadium.ts` | 7 m, and 20 s on the pitch. The match is abandoned then |
 | How long everybody needs to leave | `ORDER`, `PANIC` in `sim/stadium.ts` | 55 s, and 20 s when a part of the stands went down |
 | How long the streets around are full after that | `AFTER` in `sim/stadium.ts` | 40 s, with half as many cars again |
@@ -370,6 +373,35 @@ Pictures of people: `npx playwright test --project=shots people.spec.ts folk.spe
 
 `tests/stadium.test.ts` looks at the stadiums of several cities and takes them apart in different orders, with holes of several sizes, and `tests/sports.test.ts` does the same with the other sports. `npx playwright test --project=shots stadium.spec.ts` takes pictures, `SEED` picks the city and with it the sport. In the developer tools there is the place "Stadium" and the event "Stands in panic".
 
+## The zoo
+
+| What | Where | Now |
+| --- | --- | --- |
+| Which regions have one | `SHARE` in `plan/zoo.ts` | 0.04 of those that have room for it, never two next to each other, not even at a corner. A city has none, one or two |
+| The wall around it | `WALL`, `EDGE`, `REAR` in `plan/zoo.ts` | pieces of about 4 m, 2.95 m high with the coping. Two gates: the one with the booths, and one for the keepers with a drive from the car park |
+| Who lives there | `PENS` in `plan/zoo.ts` | 7 enclosures: elephants, penguins, flamingos, giraffes, lions, kangaroos, zebras |
+| How fast they run, and how high they jump | `GAIT` in `sim/zoo.ts` | 1.8 m/s for a penguin to 7.2 m/s for a zebra |
+| How long they are in a hurry, and how fast they walk after that | `HURRY`, `STROLL` in `sim/zoo.ts` | 28 s, then 0.42 of it |
+| From whom people run | `FEARED` in `sim/zoo.ts` | lions and elephants. At the others they only stare |
+| Keepers | `KEEPERS`, `KEEPER`, `LOST` in `sim/zoo.ts` | 10 in all. 2 come for each enclosure, or 1 when there would be none left for the others. 4.7 m/s, until nobody is within 60 m |
+| Birds in the glass house | `FLOCK` in `sim/zoo.ts` | 14 |
+
+`tests/zoo.test.ts` looks at the zoos of several cities, opens every enclosure and crosses the place with holes of several sizes. `npx playwright test --project=shots zoo.spec.ts` takes pictures. In the developer tools there is the place "Zoo" and the event "A gap in a fence of the zoo".
+
+## What a small town is proud of
+
+| What | Where | Now |
+| --- | --- | --- |
+| How many there are | `TILE`, `BEGIN`, `FAR` in `plan/oddities.ts` | one of each kind at most in four by four regions, and the first such tile lies around the beginning. Only there they are the largest in the world |
+| Where | `GROUND`, `DENSE`, `EDGE`, `STROLL` in `plan/oddities.ts` | wool at the edge of a town, up to 260 m from its houses, the clock at a main road, the dominoes in a village or the old town |
+| When the ball rolls, and how fast | `SHY`, `FASTEST`, `LEISURE`, `PUSH`, `CRAWL`, `DRAG`, `TRACKS` in `sim/oddities.ts` | 5 m from the edge of the hole, 10 m/s at most, 7.5 in a relaxed run, and 2 even through a traffic jam. It stops 14 m before a level crossing |
+| The thread | `THREAD`, `CORE`, `ENOUGH`, `LONG` in `sim/oddities.ts` | 160 m in pieces of 3.9 m. The ball ends with 0.15 of its size, and nine of ten pieces are all of it |
+| How often the bird calls | `CALLS`, `NERVOUS`, `LATEST` in `sim/oddities.ts` | every 26 s, every 0.42 s with the edge of the hole within 12 m of its middle, up to 25 o'clock |
+| The row | `STONES`, `LOW`, `GROWS`, `APART` in `plan/oddities.ts` | 22 stones from 0.9 to 8 m |
+| How they fall | `WEIGHT`, `MEET`, `LEAN` in `sim/oddities.ts` | the larger the slower |
+| Points | `marvelled` in `game.ts` | more for each level of the hole, most for the whole thread and the whole row |
+
+`tests/oddities.test.ts` looks at all of them in several cities and lets each have its moment. In the developer tools there are the places "Ball of wool", "Cuckoo clock" and "Row of dominoes", and the events "Ball of wool rolls away" and "Dominoes fall".
 
 ## Closing the Department
 
@@ -408,6 +440,23 @@ Pictures of people: `npx playwright test --project=shots people.spec.ts folk.spe
 | What the beam lifts, and what the crew measures | `LIFTS`, `MEASURED` in `sim/ufo.ts` | animals and street furniture that stand alone |
 
 They come at most once in a run, no permit asks for them, and the museum does not count them. `tests/ufo.test.ts` counts over many runs how often they come and goes through a whole visit. In the developer tools there is the event "Visitors from far away". `?debug&ufo` in the address sends them right after the start.
+
+## The events of the year
+
+Three events come by themselves, by the date of the device, in every city and for everybody. They are free, they are back every year, and nobody has to do anything for them. One slip tells about an event when a run begins in it for the first time in a year.
+
+| What | Where | Now |
+| --- | --- | --- |
+| When they are | `FEAST_DAYS` in `sim/calendar.ts` | visits from space 1 to 30 April, launches 1 to 31 July, the Long Night 24 October to 2 November |
+| What stands in parks and gardens | `FEAST_ONLY` in `sim/calendar.ts` | a wok aerial and a signpost to the stars, a cardboard rocket and a stargazing spot, a paper moon and a broom sharing stand |
+| In how many chunks there is something | `SHARE` in `sim/feasts.ts` | 85 % in a park, 30 to 45 % in other places with trees |
+| How often somebody drops in in April | `FIRST`, `AGAIN` in `sim/ufo.ts` | after 40 s, then 75 to 130 s after the last visit |
+| What crosses the sky in April and July | `EVERY`, `TAKES` in `render/flyby.ts` | a small craft every 46 s, a light rocket every 58 s. Near a launch site it starts there |
+| What the sky of the Long Night shows | `LONG` in `sim/game.ts` | dusk at the start, dark for two thirds of the day, a violet sky and small lights |
+
+An event is something to see, and nothing else may notice it. What it brings has `keepsake`: it is worth no points, feeds nobody, is not in the chain, raises no attention, and whoever came with it reports nothing. Only the museum writes it down, where it is not counted for completeness. It comes after everything else in a chunk, so the numbers of all other things stay the same, and `WORLD` as well. The guests of April wait for every other large event and leave when one begins, and the usual visit has the same dice as in any other month. Hunger, attention, traffic and permits go by the usual clock in the Long Night: only light and sound follow `skyPhase` and `skyNight`.
+
+`tests/feasts.test.ts` compares runs with and without an event. In the developer tools, "Date" begins the same city again on another day, and `?debug&date=10-31` does so from the address. `npx playwright test --project=shots feasts.spec.ts` takes pictures.
 
 ## Mutations (`src/sim/mutations.ts`)
 

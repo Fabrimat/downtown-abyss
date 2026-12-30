@@ -2,6 +2,7 @@
  * What stands on the plan: buildings along the streets of a block, furniture along a street,
  * and trees and the like on open land. Pure: always the same for the same plan.
  */
+import { atan2, cos, hypot, sin } from '../../core/exact';
 import { clamp } from '../../core/math';
 import { Rng, hash, hash01 } from '../../core/rng';
 import { AFLOAT, ARCH, type Archetype, type ArchKey } from '../archetypes';
@@ -16,6 +17,8 @@ import { layPad } from './launchyard';
 import { layMall } from './mallyard';
 import { layOffice, waitingArea } from './officeyard';
 import { layStadium } from './stadiumyard';
+import { layZoo } from './zooyard';
+import { layOdd } from './oddyard';
 import { atEnd, spot as opening, type Berth, type Drive } from './drives';
 import { depot, gates } from './gates';
 import type { Area } from './face';
@@ -75,6 +78,8 @@ export interface Item {
   fronts?: readonly Front[];
   /** A wire: the places at both ends where a mast holds it, as x and z in turn. */
   hung?: readonly [number, number, number, number];
+  /** It came with an event of the year, see feasts.ts. */
+  keepsake?: true;
 }
 
 /** Where a business opens onto a street. */
@@ -177,6 +182,8 @@ export class Lot {
   figures: number;
   readonly rng: Rng;
   readonly walls: readonly number[];
+  /** Animals in enclosures, see zooyard.ts. */
+  readonly fenced = new Set<Item>();
   readonly limits: { pts: Pts; keep: number; shore?: boolean }[];
   readonly x0: number;
   readonly z0: number;
@@ -286,14 +293,14 @@ export class Lot {
   put(key: ArchKey, x: number, z: number, yaw: number, tint: number, sx = 1, sy = sx, sz = sx, solid = true): void {
     const arch = ARCH[key];
     this.out.push({ arch, x, z, yaw, sx, sy, sz, tint });
-    if (solid) this.boxes.push({ x, z, ux: Math.cos(yaw), uz: -Math.sin(yaw), hw: (arch.w * sx) / 2, hd: (arch.d * sz) / 2 });
+    if (solid) this.boxes.push({ x, z, ux: cos(yaw), uz: -sin(yaw), hw: (arch.w * sx) / 2, hd: (arch.d * sz) / 2 });
   }
 
   /** Tries to place something with its front towards (fx, fz). */
   place(key: ArchKey, x: number, z: number, fx: number, fz: number, tint: number, sx = 1, sy = sx, sz = sx, gap = 0.25): boolean {
     const a = ARCH[key];
-    const yaw = Math.atan2(fx, fz);
-    if (!this.fits(x, z, Math.cos(yaw), -Math.sin(yaw), (a.w * sx) / 2, (a.d * sz) / 2, gap)) return false;
+    const yaw = atan2(fx, fz);
+    if (!this.fits(x, z, cos(yaw), -sin(yaw), (a.w * sx) / 2, (a.d * sz) / 2, gap)) return false;
     this.put(key, x, z, yaw, tint, sx, sy, sz);
     return true;
   }
@@ -305,7 +312,7 @@ export class Lot {
       for (let t = 0; t < 3; t++) {
         const a = rng.range(0, 6.283);
         const s = rng.range(lo, hi);
-        if (this.place(key, rng.range(this.x0, this.x1), rng.range(this.z0, this.z1), Math.sin(a), Math.cos(a), rng.pick(tints), s, s, s, gap)) break;
+        if (this.place(key, rng.range(this.x0, this.x1), rng.range(this.z0, this.z1), sin(a), cos(a), rng.pick(tints), s, s, s, gap)) break;
       }
     }
   }
@@ -321,7 +328,7 @@ export class Lot {
     const { area, seed } = this;
     const p = it.arch === ARCH.cornershop ? 1 : chance(area, line.kind === 'link');
     const fronts: Front[] = [];
-    const [ux, uz] = [Math.cos(it.yaw), -Math.sin(it.yaw)];
+    const [ux, uz] = [cos(it.yaw), -sin(it.yaw)];
     for (const [x, w] of spec.at) {
       const px = it.x + ux * x * it.sx;
       const pz = it.z + uz * x * it.sx;
@@ -532,13 +539,13 @@ function pier(l: Lot, port: Port): void {
   for (const s of port.ashore) {
     if (s.x < l.x0 || s.x > l.x1 || s.z < l.z0 || s.z > l.z1) continue;
     const arch = ARCH[s.key];
-    const yaw = Math.atan2(s.fx, s.fz);
+    const yaw = atan2(s.fx, s.fz);
     // Its arm hangs over the water, the legs have to stand on the pier.
     const over = s.key === 'gantry' ? REACH_OUT + 0.6 : s.key === 'quaycrane' ? OVER_SHIPS + 0.6 : 0;
     const x = s.x - (s.fx * over) / 2;
     const z = s.z - (s.fz * over) / 2;
     const small = arch.w * arch.d < 2;
-    if (!l.fits(x, z, Math.cos(yaw), -Math.sin(yaw), (arch.w * s.scale) / 2, (arch.d * s.scale - over) / 2, small ? 0.05 : 0.25)) continue;
+    if (!l.fits(x, z, cos(yaw), -sin(yaw), (arch.w * s.scale) / 2, (arch.d * s.scale - over) / 2, small ? 0.05 : 0.25)) continue;
     l.put(s.key, s.x, s.z, yaw, s.tint, s.scale);
     if (s.folk) l.out[l.out.length - 1]!.folk = s.folk;
     if (s.high) l.out[l.out.length - 1]!.sy = s.high;
@@ -608,7 +615,7 @@ function yards(l: Lot, port: Port | null): void {
   for (const { x, z, sx } of l.out.filter((o) => o.arch.key === 'tank' && rng.chance(0.6))) {
     const a = rng.int(4) * 1.5708;
     const d = (ARCH.tank.w * sx) / 2 + 2.6;
-    l.place('tanker', x + Math.cos(a) * d, z + Math.sin(a) * d, -Math.sin(a), Math.cos(a), paint(rng, 'tanker'), 1, 1, 1, 0.4);
+    l.place('tanker', x + cos(a) * d, z + sin(a) * d, -sin(a), cos(a), paint(rng, 'tanker'), 1, 1, 1, 0.4);
   }
   // In a harbour they stand beside the lanes.
   for (let k = l.area === 'harbour' ? 0 : Math.round(1.7 * n); k > 0; k--) {
@@ -788,7 +795,7 @@ function real(l: Lot, { houses, trees, marks }: Given): void {
     l.put(key, x, z, yaw, tint, wide, high, wide);
     // Nothing stands in front of the doors of the large ones.
     const { w, d, need } = ARCH[key];
-    if (need > 7 && !AFLOAT.has(key)) l.hold(x + Math.sin(yaw) * (d / 2 + 5), z + Math.cos(yaw) * (d / 2 + 5), Math.cos(yaw), -Math.sin(yaw), w * 0.45, 5);
+    if (need > 7 && !AFLOAT.has(key)) l.hold(x + sin(yaw) * (d / 2 + 5), z + cos(yaw) * (d / 2 + 5), cos(yaw), -sin(yaw), w * 0.45, 5);
   }
   let built = 0;
   for (let k = 0; k < houses.length; k += 7) {
@@ -801,7 +808,7 @@ function real(l: Lot, { houses, trees, marks }: Given): void {
     l.put(key, x, z, yaw, colour, w / a.w, high / a.h, d / a.d);
     built += w * d;
     // The street that its front stands at.
-    const [px, pz] = [x + (Math.sin(yaw) * d) / 2, z + (Math.cos(yaw) * d) / 2];
+    const [px, pz] = [x + (sin(yaw) * d) / 2, z + (cos(yaw) * d) / 2];
     for (const { line, ahead } of block.ring) {
       if (!paved(line) || away(line.pts, px, pz) > line.half + WALK + 1.6) continue;
       const [, s] = locate(line.pts, px, pz);
@@ -828,8 +835,8 @@ function real(l: Lot, { houses, trees, marks }: Given): void {
         const a = (houses[q + 2]! * Math.PI) / 180 + side * 1.5708;
         const [wide, deep] = side % 2 ? [houses[q + 4]!, houses[q + 3]!] : [houses[q + 3]!, houses[q + 4]!];
         const [u, v] = [rng.range(-0.5, 0.5) * wide, deep / 2 + rng.range(from, to)];
-        const [sin, cos] = [Math.sin(a), Math.cos(a)];
-        if (l.place(key, houses[q]! + sin * v + cos * u, houses[q + 1]! + cos * v - sin * u, sin, cos, rng.pick(tints))) break;
+        const [nx, nz] = [sin(a), cos(a)];
+        if (l.place(key, houses[q]! + nx * v + nz * u, houses[q + 1]! + nz * v - nx * u, nx, nz, rng.pick(tints))) break;
       }
     }
   };
@@ -864,6 +871,8 @@ export function fillBlock(b: Block, area: Area, seed: number, grand: number, obs
     real(l, b.given);
     settleIn(l.out, area, seed, (x, z) => l.yards.every((y) => clearOf(y, x, z, 0.4)));
   } else if (b.area > 500) {
+    // Before anything else: it has the only place that is large enough.
+    if (b.odd) layOdd(l, b.odd);
     // Before anything is sown.
     if (area === 'forest' || area === 'meadow' || area === 'shore' || area === 'fields') camp(l, area === 'fields' ? 0.05 : 0.28);
     // What is laid out as a whole comes before the rows of houses, which then keep off it.
@@ -914,6 +923,9 @@ export function fillBlock(b: Block, area: Area, seed: number, grand: number, obs
     } else if (area === 'stadium') {
       if (b.arena) layStadium(l, b.arena);
       meadow(l);
+    } else if (area === 'zoo') {
+      if (b.zoo) layZoo(l, b.zoo);
+      meadow(l);
     } else if (area === 'walled' || area === 'alpine' || area === 'yule') {
       square(l);
       row(l, () => home(l), () => l.rng.range(0.5, 2.4), () => l.rng.range(1.4, 5.5));
@@ -959,6 +971,7 @@ export function wild(area: Area, seed: number, i: number, j: number, high = 0, s
     case 'mall':
     case 'branch':
     case 'stadium':
+    case 'zoo':
     case 'meadow':
       if (r < 0.03) return ['bigtree', 0.9 + 0.3 * s, tint(LEAVES)];
       if (r < 0.06) return ['rock', 0.6 + 0.8 * s, 0xb9b4aa];
@@ -997,7 +1010,7 @@ export function fillClimb(c: Climb, seed: number, i: number, j: number): Item[] 
   const put = (key: ArchKey, s: number, o: number, tint = 0xffffff, scale = 1, on = false): void => {
     const [x, z, dx, dz] = along(path, clamp(s, 0, length));
     const f = o > 0 ? 1 : -1;
-    items.push({ arch: ARCH[key], x: x - dz * o, z: z + dx * o, yaw: on ? Math.atan2(dx * f, dz * f) : Math.atan2(dz * f, -dx * f), sx: scale, sy: scale, sz: scale, tint });
+    items.push({ arch: ARCH[key], x: x - dz * o, z: z + dx * o, yaw: on ? atan2(dx * f, dz * f) : atan2(dz * f, -dx * f), sx: scale, sy: scale, sz: scale, tint });
   };
   const coat = (): number => rng.pick(CLOTHES);
   const hut = (s: number, o: number): void => {
@@ -1081,12 +1094,12 @@ export function fillLine(l: Line, seed: number, areaOf: (b: Block | null) => Are
     const [x, z] = spot(s, o);
     if (l.kind !== 'shore' && planned(x, z)) return -1;
     const arch = ARCH[key];
-    const f = Math.hypot(fx, fz) || 1;
+    const f = hypot(fx, fz) || 1;
     const [ux, uz] = [fz / f, -fx / f];
     const [hw, hd] = [arch.w * 0.5 * scale, arch.d * 0.5 * scale];
     for (const t of taken) if (touch(t, x, z, ux, uz, hw, hd)) return -1;
     taken.push({ x, z, ux, uz, hw: hw + 0.1, hd: hd + 0.1 });
-    items.push({ arch, x, z, yaw: Math.atan2(fx, fz), sx: scale, sy: scale, sz: scale, tint });
+    items.push({ arch, x, z, yaw: atan2(fx, fz), sx: scale, sy: scale, sz: scale, tint });
     return items.length - 1;
   };
   /** The brown sign, wherever there is room for it: on the right of those it is for, and pointing the way they go. */
@@ -1163,7 +1176,7 @@ export function fillLine(l: Line, seed: number, areaOf: (b: Block | null) => Are
       else if (busy && firm(s)) drop('barrel', s, sea * -1, 0, 1, 0xe0a52e, 0.6);
       // Somebody with a rod, looking out over the water. A natural bank is under water at its edge.
       const [x, z] = spot(s + 4, sea * (docks(land) ? -0.9 : -4.5));
-      if (hash01(seed, Math.round(x * 4), Math.round(z * 4), 742) < (busy ? 0.3 : 0.14) && firm(s + 4)) items.push({ arch: ARCH.person, x, z, yaw: Math.atan2(-dz * sea, dx * sea), sx: 1, sy: 1, sz: 1, tint: 0xf0b63c, folk: { act: Act.Fish, role: 'fisher', held: 'rod', day: true } });
+      if (hash01(seed, Math.round(x * 4), Math.round(z * 4), 742) < (busy ? 0.3 : 0.14) && firm(s + 4)) items.push({ arch: ARCH.person, x, z, yaw: atan2(-dz * sea, dx * sea), sx: 1, sy: 1, sz: 1, tint: 0xf0b63c, folk: { act: Act.Fish, role: 'fisher', held: 'rod', day: true } });
     }
     return out;
   }
@@ -1225,7 +1238,7 @@ export function fillLine(l: Line, seed: number, areaOf: (b: Block | null) => Are
           const s = h.s + side * (PLATFORM - 0.15 - (k + 0.5) * long);
           const [x, z] = spot(s, (side * (TRACKSIDE + LANESIDE)) / 2);
           const [fx, fz] = face(s, true);
-          items.push({ arch: ARCH.tramdeck, x, z, yaw: Math.atan2(fx, fz), sx: 1, sy: 1, sz: 1, tint: 0xffffff });
+          items.push({ arch: ARCH.tramdeck, x, z, yaw: atan2(fx, fz), sx: 1, sy: 1, sz: 1, tint: 0xffffff });
         }
         const back = (key: ArchKey, u: number, tint?: number): number => drop(key, h.s + side * u, side * (LANESIDE - 0.12 - ARCH[key].d / 2), ...face(h.s + side * u, true), tint);
         const item = back(shelter, 0, h.tint);
@@ -1300,7 +1313,7 @@ export function fillLine(l: Line, seed: number, areaOf: (b: Block | null) => Are
         for (const left of [0.78, -0.78]) {
           if (luck(k * 2 + (left > 0 ? 1 : 0)) > 0.3) continue;
           const [x, z] = spot(s + left, own);
-          guests.push({ arch: ARCH.person, x, z, yaw: Math.atan2(-dx * Math.sign(left), -dz * Math.sign(left)), sx: 1, sy: 1, sz: 1, tint: 0xf4b942, folk: { act: Act.Sit, day: !TRADES[d.trade]!.late } });
+          guests.push({ arch: ARCH.person, x, z, yaw: atan2(-dx * Math.sign(left), -dz * Math.sign(left)), sx: 1, sy: 1, sz: 1, tint: 0xf4b942, folk: { act: Act.Sit, day: !TRADES[d.trade]!.late } });
         }
       });
     }
@@ -1370,11 +1383,11 @@ export function fillNode(j: ReturnType<typeof junction>): Post[] {
     const o = -(a.half + 0.6);
     if (j.signal) {
       const s = a.clear - 1.2;
-      out.push({ arm: k, item: { arch: ARCH.signal, x: node.x + a.dx * s - a.dz * o, z: node.z + a.dz * s + a.dx * o, yaw: Math.atan2(a.dx, a.dz), sx: 1, sy: 1, sz: 1, tint: 0xffffff } });
+      out.push({ arm: k, item: { arch: ARCH.signal, x: node.x + a.dx * s - a.dz * o, z: node.z + a.dz * s + a.dx * o, yaw: atan2(a.dx, a.dz), sx: 1, sy: 1, sz: 1, tint: 0xffffff } });
     } else if (j.rail && ROADS[a.line.kind]) {
       const s = a.clear - 0.6;
       // The bar points along the local x axis, across the road.
-      out.push({ arm: k, item: { arch: ARCH.gate, x: node.x + a.dx * s - a.dz * o, z: node.z + a.dz * s + a.dx * o, yaw: Math.atan2(a.dx, a.dz), sx: 1, sy: 1, sz: 1, tint: 0xffffff } });
+      out.push({ arm: k, item: { arch: ARCH.gate, x: node.x + a.dx * s - a.dz * o, z: node.z + a.dz * s + a.dx * o, yaw: atan2(a.dx, a.dz), sx: 1, sy: 1, sz: 1, tint: 0xffffff } });
     }
   });
   return out;

@@ -2,6 +2,7 @@
 import { USUAL_KEYS, parseKeys, type Keys } from './keys';
 import { parseLearned, veteran, type Learned } from './guide';
 import { LANGS, type Lang } from './lang/early';
+import { SYSTEMS, type System } from './measures';
 import { EXTRAS, LIMITS } from './render/extras';
 import { CATEGORIES, type Category } from './sim/archetypes';
 import { ZOOM } from './sim/lens';
@@ -34,10 +35,12 @@ export const FILED = 40;
  * every city. 58: ways into the harbour from the road, with gates and barriers, places for lorries on
  * the piers, in the terminals and in the yards, and a container ship that is one thing, not five.
  * 59: cycle routes of their own between the districts, boxes for cyclists only where a path or a lane
- * leads into them, and platforms beside the track where trams stop. 52: state roads from town to town, and
- * narrower provincial ones.
+ * leads into them, and platforms beside the track where trams stop.
+ * 60: a zoo, the odd things that a town is proud of, and three more sports. The scooters in front of a pizzeria
+ * are longer, and take other room, and all browsers build the same city.
+ * 62: motorways and expressways with junctions, state roads from town to town, and narrower provincial ones.
  */
-export const WORLD = 52;
+export const WORLD = 62;
 
 export const TEXT_SIZES = [1, 1.25, 1.5, 2] as const;
 export type TextSize = (typeof TEXT_SIZES)[number];
@@ -100,6 +103,8 @@ export interface Settings {
   cities: string[];
   /** Empty for the language of the device. Nothing else in here depends on it. */
   lang: Lang | '';
+  /** What lengths are shown in. Everything that is kept is in metres. */
+  units: System;
 }
 
 export interface RunRecord {
@@ -147,6 +152,8 @@ export interface Save {
   feats: Feats;
   /** Season in which the last run ended. Empty before the first one. */
   season: Season | '';
+  /** The last event of the year that a slip has told about, like 2027-04. Empty before the first one. */
+  feast: string;
   /** Has the player seen the controls hint? */
   taught: boolean;
   /** What the tutorial has explained so far, see guide.ts. */
@@ -185,7 +192,7 @@ const perMode = (results: (id: ModeId) => Results): Record<ModeId, Results> => O
 export function defaultSave(): Save {
   return {
     version: SAVE_VERSION,
-    settings: { sound: 0.8, music: 0.5, ambience: 0.6, haptics: true, shake: true, motion: 'auto', theme: 'auto', contrast: 'auto', keys: { ...USUAL_KEYS }, stays: false, reach: 1, leftHand: false, speed: 1, mono: false, signs: false, marks: true, charms: false, rich: false, ...EXTRAS, meter: false, fullscreen: false, quality: 'auto', text: 1, distance: ZOOM.usual, mode: MODE_IDS[0], cards: true, season: 'next', city: '', cities: [], lang: '' },
+    settings: { sound: 0.8, music: 0.5, ambience: 0.6, haptics: true, shake: true, motion: 'auto', theme: 'auto', contrast: 'auto', keys: { ...USUAL_KEYS }, stays: false, reach: 1, leftHand: false, speed: 1, mono: false, signs: false, marks: true, charms: false, rich: false, ...EXTRAS, meter: false, fullscreen: false, quality: 'auto', text: 1, distance: ZOOM.usual, mode: MODE_IDS[0], cards: true, season: 'next', city: '', cities: [], lang: '', units: SYSTEMS[0] },
     modes: perMode(() => ({ records: [], totals: noTotals() })),
     divided: true,
     totals: noTotals(),
@@ -194,6 +201,7 @@ export function defaultSave(): Save {
     permits: {},
     feats: noFeats(),
     season: '',
+    feast: '',
     taught: false,
     learned: {},
     world: WORLD,
@@ -354,6 +362,7 @@ export function parseSave(raw: string | null): Save {
     city: text(s['city'], 24),
     cities: Array.isArray(s['cities']) ? [...new Set(s['cities'].map((c) => text(c, 24)))].filter((c) => c !== '').slice(0, CITIES) : [],
     lang: oneOf(s['lang'], ['', ...LANGS], ''),
+    units: oneOf(s['units'], SYSTEMS, SYSTEMS[0]),
   };
   d.totals = parseTotals(data['totals']);
   d.modes = parseModes(data, d.totals);
@@ -367,6 +376,7 @@ export function parseSave(raw: string | null): Save {
     LOOKS[0]!.id,
   );
   d.season = oneOf(data['season'], ['', ...SEASONS], '');
+  d.feast = text(data['feast'], 10);
   d.taught = bool(data['taught'], false);
   // Whoever has played before there was a tutorial does not need one.
   d.learned = data['learned'] === undefined && (d.taught || d.totals.runs > 0) ? veteran() : parseLearned(data['learned']);

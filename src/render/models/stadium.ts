@@ -8,7 +8,7 @@ import type { Geo } from '../geometry';
 import { BOARD, CROWD, PART } from '../rides';
 import { ALWAYS, CREAM, DARK, GLASS, LIGHT, RED, STEEL, T, TEAL, WHITE, WINDOWS, YELLOW, disc } from './parts';
 
-type Key = Extract<ArchKey, 'stand' | 'stadiumwall' | 'stadiummast' | 'matchboard' | 'stadiumgate' | 'matchball' | 'javelin' | 'baseball' | 'puck' | 'finisharch' | 'cauldron' | 'highbar' | 'padwall' | 'foulpole' | 'dugout' | 'rinkboard' | 'hockeygoal' | 'hallwall' | 'hallroof' | 'hallcorner' | 'icemachine'>;
+type Key = Extract<ArchKey, 'stand' | 'stadiumwall' | 'stadiummast' | 'matchboard' | 'stadiumgate' | 'matchball' | 'javelin' | 'baseball' | 'puck' | 'finisharch' | 'cauldron' | 'highbar' | 'padwall' | 'foulpole' | 'dugout' | 'rinkboard' | 'hockeygoal' | 'hallwall' | 'hallroof' | 'hallcorner' | 'icemachine' | 'gridball' | 'courtball' | 'tennisball' | 'goalfork' | 'courthoop' | 'tennisnet' | 'umpirechair'>;
 
 const CONCRETE = 0xbdb8ac;
 const STEP = 0xa9a498;
@@ -122,6 +122,9 @@ function gate(g: Geo): void {
   }
 }
 
+/** The cushion around whatever somebody could run into. */
+const HOME_PAD = 0x2f6f86;
+
 export const STADIUM: Record<Key, (g: Geo) => void> = {
   stand,
   stadiumwall: wall,
@@ -131,9 +134,7 @@ export const STADIUM: Record<Key, (g: Geo) => void> = {
   // Larger than life, or nobody would see where it is.
   matchball: (g) => {
     // Larger than a real one, and it always shines a little: it is the one thing here that has to be seen from up there.
-    g.ball(0, 0.55, 0, 0.55, 0.55, 0.55, WHITE, 0, 4).box(0, 0.02, 0, 0.26, 0.12, 0.26, DARK);
-    // Its patches are small and low, or from above it would be a dark ball.
-    for (const s of [-1, 1]) g.box(s * 0.49, 0.42, 0, 0.1, 0.22, 0.22, DARK).box(0, 0.42, s * 0.49, 0.22, 0.22, 0.1, DARK);
+    g.football(0.55, 0.55, WHITE, DARK, 4);
   },
   // It lies on the ground or flies level, and the stripes tell it from a rake.
   javelin: (g) => {
@@ -232,5 +233,50 @@ export const STADIUM: Record<Key, (g: Geo) => void> = {
     // The driver sits high up at the back, and below there is what makes the ice smooth.
     g.box(0, 1.05, -0.95, 0.7, 0.4, 0.6, DARK).box(0, 1.45, -1.2, 0.7, 0.7, 0.14, DARK).box(0, 1.5, -0.45, 0.4, 0.4, 0.08, DARK);
     g.box(0, 0.08, -1.6, 2.14, 0.5, 0.36, STEEL).box(0, 1.2, 1.52, 1, 0.3, 0.05, LIGHT, 0, ALWAYS);
+  },
+  // A ball with two ends, and white laces on top. The bands are round like the ball, so no corner stands out.
+  gridball: (g) => {
+    g.ball(0, 0.18, 0, 0.18, 0.18, 0.31, 0x8a4a2c, 0, 4);
+    // The ball has flat sides, and falls away to both ends.
+    for (const z of [-0.07, 0, 0.07]) g.box(0, 0.327 - Math.abs(z) * 0.22, z, 0.09, 0.016, 0.03, WHITE, 0, 4);
+    for (const z of [-0.17, 0.17]) g.ball(0, 0.18, z, 0.165, 0.15, 0.035, WHITE, 0, 4);
+  },
+  courtball: (g) => {
+    g.ball(0, 0.23, 0, 0.22, 0.22, 0.22, 0xe5762f, 0, 4);
+    g.cyl(0, 0.217, 0, 0.202, 0.202, 0.026, 10, 0x3a2a24);
+  },
+  tennisball: (g) => void g.ball(0, 0.13, 0, 0.13, 0.13, 0.13, 0xdcee4a, 0, 4),
+  goalfork: (g) => {
+    // One leg with a cushion, bent forward, and a fork on top of it.
+    g.cyl(0, 0, -0.5, 0.3, 0.3, 1.9, 10, HOME_PAD).limb(0, 1.9, -0.5, 0, 2.6, -0.4, 0.12, YELLOW).limb(0, 2.6, -0.4, 0, 3.1, 0.3, 0.12, YELLOW);
+    g.box(0, 3, 0.3, 5.7, 0.2, 0.2, YELLOW);
+    for (const s of [-1, 1]) g.box(s * 2.76, 3.1, 0.3, 0.17, 5.8, 0.17, YELLOW).box(s * 2.76, 8.6, 0.42, 0.34, 0.3, 0.05, RED);
+  },
+  courthoop: (g) => {
+    // It looks at the court: a foot with weights at the back, an arm, a board of glass and the ring.
+    g.box(0, 0, -1.05, 1.5, 0.42, 1.2, HOME_PAD).box(0, 0.42, -0.6, 0.9, 1.5, 0.34, HOME_PAD);
+    g.limb(0, 0.5, -1.2, 0, 3.4, 0.4, 0.11, STEEL).limb(0, 1.5, -1.3, 0, 3.8, 0.4, 0.07, STEEL);
+    g.box(0, 2.95, 0.62, 1.8, 1.1, 0.06, 0xf4fafc).box(0, 3.12, 0.67, 0.6, 0.06, 0.03, RED).box(0, 3.52, 0.67, 0.6, 0.06, 0.03, RED);
+    for (const s of [-1, 1]) g.box(s * 0.28, 3.12, 0.67, 0.05, 0.46, 0.03, RED).box(s * 0.9, 2.9, 0.64, 0.1, 1.2, 0.16, RED);
+    const n = 10;
+    for (let k = 0; k < n; k++) {
+      const at = (j: number, r: number): [number, number] => [Math.cos((j / n) * TAU) * r, 1.4 + Math.sin((j / n) * TAU) * r];
+      const [[x0, z0], [x1, z1], [x2, z2]] = [at(k, 0.3), at(k + 1, 0.3), at(k + 0.5, 0.18)];
+      g.limb(x0, 3.05, z0, x1, 3.05, z1, 0.025, 0xf0681e).limb(x0, 3.03, z0, x2, 2.6, z2, 0.012, WHITE).limb(x1, 3.03, z1, x2, 2.6, z2, 0.012, WHITE);
+    }
+    g.box(0, 3, 0.86, 0.14, 0.08, 0.46, 0xf0681e);
+  },
+  tennisnet: (g) => {
+    for (const s of [-1, 1]) g.cyl(s * 6.2, 0, 0, 0.07, 0.07, 1.12, 8, 0x2f6f5a);
+    g.box(0, 0.94, 0, 12.4, 0.1, 0.06, WHITE).box(0, 0.1, 0, 12.4, 0.05, 0.03, DARK).box(0, 0, 0, 0.08, 0.96, 0.07, WHITE);
+    for (let k = 1; k < 6; k++) g.box(0, 0.05 + k * 0.15, 0, 12.4, 0.022, 0.022, DARK);
+    for (let k = 0; k <= 40; k++) g.box(-6.1 + k * 0.305, 0.05, 0, 0.022, 0.9, 0.022, DARK);
+  },
+  umpirechair: (g) => {
+    for (const x of [-0.42, 0.42]) g.limb(x, 0, 0.5, x * 0.8, 1.7, 0.1, 0.05, WHITE).limb(x, 0, -0.55, x * 0.8, 1.7, -0.3, 0.05, WHITE);
+    for (let k = 1; k < 5; k++) g.box(0, k * 0.34, 0.5 - k * 0.08, 0.8 - k * 0.03, 0.05, 0.09, WHITE);
+    g.box(0, 1.7, -0.1, 0.8, 0.09, 0.66, 0x2f6f5a).box(0, 1.79, -0.4, 0.8, 0.62, 0.08, 0x2f6f5a);
+    for (const x of [-0.42, 0.42]) g.box(x, 1.95, -0.1, 0.06, 0.06, 0.6, WHITE);
+    g.cyl(0, 1.8, -0.5, 0.03, 0.03, 0.9, 5, STEEL).cyl(0, 2.6, -0.2, 0.62, 0.04, 0.28, 8, YELLOW);
   },
 };

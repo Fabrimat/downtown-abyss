@@ -926,7 +926,7 @@ export class Organs {
         const chunk = world.chunkAt((cx + 0.5) * CH, (cz + 0.5) * CH);
         if (!chunk) continue;
         for (const o of chunk.objs) {
-          if (!o || o.base) continue;
+          if (!o || o.base || o.keepsake) continue;
           const d = reach + o.reach;
           if ((o.x - x) ** 2 + (o.z - z) ** 2 < d * d) visit(o);
         }
@@ -935,7 +935,7 @@ export class Organs {
     const { strays } = world;
     for (let k = strays.length - 1; k >= 0; k--) {
       const o = strays[k];
-      if (o && Math.hypot(o.x - x, o.z - z) < reach + o.reach) visit(o);
+      if (o && !o.keepsake && Math.hypot(o.x - x, o.z - z) < reach + o.reach) visit(o);
     }
   }
 
@@ -947,6 +947,8 @@ export class Organs {
     let almost = 0;
     let adrift = 0;
     this.around(h.x, h.z, h.r * 4 + 45, (o) => {
+      // What belongs to the land is nothing to work with.
+      if (o.need === Infinity) return;
       near[o.arch.cat]++;
       if (AFLOAT.has(o.arch.key) && !FOOTED.has(o.arch.key)) adrift++;
       if (o.arch.cat === 'buildings' && o.need > h.r && o.need < h.r * 1.4) almost++;

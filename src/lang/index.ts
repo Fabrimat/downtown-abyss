@@ -2,6 +2,7 @@
  * All words of the game come from here. English is always there, other languages are loaded when
  * they are wanted. docs/languages.md says how to add one.
  */
+import { LENGTHS, type Shown, type System } from '../measures';
 import { EARLY, LANGS, pick, type Lang } from './early';
 import { en } from './en';
 
@@ -9,7 +10,9 @@ export { EARLY, LANGS, type Lang };
 
 /** A text for each plural form the language has. */
 export type Forms = { readonly other: string } & { readonly [F in Intl.LDMLPluralRule]?: string };
-export type Entry = string | Forms;
+/** A text in which a measure is written out: one for each system of units. */
+export type Pair = Readonly<Record<System, string>>;
+export type Entry = string | Forms | Pair;
 
 type Source = typeof en;
 /** What every language has to bring: the same keys as English, nothing missing and nothing else. */
@@ -18,7 +21,7 @@ export type Words = { readonly [S in keyof Source]: { readonly [K in keyof Sourc
 export type Key = { [S in keyof Source]: `${S}.${keyof Source[S] & string}` }[keyof Source];
 type EntryOf<K> = K extends `${infer S}.${infer N}` ? (S extends keyof Source ? (N extends keyof Source[S] ? Source[S][N] : never) : never) : never;
 type Slots<T> = T extends `${string}{${infer N}}${infer Rest}` ? N | Slots<Rest> : never;
-type Names<T> = T extends string ? Slots<T> : T extends Forms ? Slots<T[keyof T]> | 'n' : never;
+type Names<T> = T extends string ? Slots<T> : T extends Forms ? Slots<T[keyof T]> | 'n' : T extends Pair ? Slots<T[System]> : never;
 /** A text of one section. */
 export type Name<S extends keyof Source> = keyof Source[S] & string;
 /** What has to be filled in, if anything. */
@@ -32,6 +35,7 @@ const LOAD: Record<Exclude<Lang, 'en'>, () => Promise<Words>> = {
 
 let words: Words = en;
 let code = 'en';
+let system: System = 'metric';
 /** Counts the requests, so that only the last one has a say. */
 let asked = 0;
 let changed: () => void = () => undefined;
@@ -52,22 +56,38 @@ const units = (unit: string, [least, most]: Digits, unitDisplay: 'short' | 'long
 
 const plural = memo((tag) => new Intl.PluralRules(tag));
 const plain = memo((tag) => new Intl.NumberFormat(tag));
-const size = units('meter', [1, 1]);
-const short = units('meter', [0, 1]);
-const far = units('kilometer', [1, 1]);
-const farther = units('kilometer', [0, 0]);
 const minutes = units('minute', [0, 0], 'long');
 const hours = units('hour', [0, 1], 'long');
 const series = memo((tag) => new Intl.ListFormat(tag, { type: 'unit', style: 'short' }));
 const calendar = memo((tag) => new Intl.DateTimeFormat(tag, { dateStyle: 'medium', timeZone: 'UTC' }));
 
 export const number = (n: number): string => plain().format(n);
+
+/** One for each unit and number of digits, made when it is first needed. */
+const rulers = memo(() => new Map<string, Intl.NumberFormat>());
+function write({ n, unit, digits: [least, most] }: Shown, unitDisplay: 'short' | 'long' = 'short'): string {
+  const key = `${unit} ${least} ${most} ${unitDisplay}`;
+  let ruler = rulers().get(key);
+  if (!ruler) {
+    // The game writes "metres".
+    ruler = new Intl.NumberFormat(code === 'en' ? 'en-GB' : code, { style: 'unit', unit, unitDisplay, minimumFractionDigits: least, maximumFractionDigits: most });
+    rulers().set(key, ruler);
+  }
+  return ruler.format(n);
+}
+/** Lengths come in metres, and are written in the units of the player: see src/measures.ts. */
+const lengths = (kind: keyof typeof LENGTHS, unitDisplay?: 'long') => (m: number): string => write(LENGTHS[kind][system](m), unitDisplay);
 /** The size of a hole. */
-export const metres = (n: number): string => size().format(n);
-/** A length that has to be reached: never rounded up. */
-export const length = (n: number): string => short().format(Math.floor(n * 10) / 10);
+export const holeSize = lengths('size');
+/** The size of a thing, or how much the ground rises. */
+export const thingSize = lengths('thing');
+/** How much of a length has been reached: never rounded up. */
+export const reached = lengths('reached');
+/** A length that has to be reached, in a list and in a sentence. */
+export const goalLength = lengths('goal');
+export const goalWritten = lengths('goal', 'long');
 /** A distance on the map: rounded, so that it does not flicker. */
-export const distance = (m: number): string => (m >= 9950 ? farther().format(m / 1000) : m >= 995 ? far().format(m / 1000) : short().format(Math.round(m / 10) * 10));
+export const distance = lengths('distance');
 export const duration = (s: number): string => (s < 3600 ? minutes().format(Math.floor(s / 60)) : hours().format(Math.floor(s / 360) / 10));
 export const list = (items: readonly string[]): string => series().format(items);
 /** `day` is written as 2026-01-31. */
@@ -80,7 +100,7 @@ export function t<K extends Key>(key: K, ...given: Given<K>): string {
   // English has everything: it stands in for whatever a language does not have.
   const entry = find(words) ?? find(en) ?? key;
   const slots = given[0] as Record<string, string | number> | undefined;
-  const text = typeof entry === 'string' ? entry : (entry[plural().select(Number(slots?.['n']))] ?? entry.other);
+  const text = typeof entry === 'string' ? entry : 'metric' in entry ? entry[system] : (entry[plural().select(Number(slots?.['n']))] ?? entry.other);
   if (!slots) return text;
   return text.replace(/\{(\w+)\}/g, (_, k: string) => {
     const v = slots[k];
@@ -94,7 +114,7 @@ export const spoken = (): string => code;
 /** Which language it is with this choice. Empty means the one of the device. */
 export const wanted = (chosen: string): Lang => pick(chosen, navigator.languages, LANGS) as Lang;
 
-/** Called whenever another language has taken over: everything that shows text has to say it anew. */
+/** Called whenever another language or other units have taken over: everything that shows text has to say it anew. */
 export function onLanguage(run: () => void): void {
   changed = run;
 }
@@ -102,6 +122,16 @@ export function onLanguage(run: () => void): void {
 function take(next: Words, tag: string): void {
   words = next;
   code = tag;
+  changed();
+}
+
+/** The units that lengths are written in now. */
+export const measuredIn = (): System => system;
+
+/** Switches to other units. Only what is shown changes. */
+export function measureIn(next: System): void {
+  if (next === system) return;
+  system = next;
   changed();
 }
 

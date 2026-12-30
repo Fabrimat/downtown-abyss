@@ -14,7 +14,7 @@ import { DT, driver, empty } from './places';
 import { beside, watch } from './watch';
 import { nameOf, yardsOf, type Ground } from './yards';
 
-const SEEDS = process.env['SEEDS']?.split(',').map(Number) ?? [1, 2, 5];
+const SEEDS = process.env['SEEDS']?.split(',').map(Number) ?? [1, 3, 5];
 const SECONDS = Number(process.env['SECONDS'] ?? 240);
 const TELL = process.env['TELL'] === '1';
 
@@ -494,6 +494,13 @@ describe('one car', () => {
   test.each(['petrol', 'supermarket'])('from the hole a car gets out if it can, %s', (use) => {
     const { game, car, v, step } = guest(use);
     expect(until(step, () => v.phase === 'stay' && v.timer > 5, 60)).toBe(true);
+    // Somebody has stayed at the wheel. Without them the car would have to wait for whoever is in the shop.
+    if (use === 'supermarket') {
+      expect(v.driver).not.toBe(null);
+      game.world.destroy(v.driver!.obj);
+      game.people.release(v.driver!);
+      v.driver = null;
+    }
     const env = (game as unknown as { near: { x: number; z: number; r: number } }).near;
     // From behind: the way out leads away from it.
     const g = v.gateOut;

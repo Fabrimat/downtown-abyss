@@ -448,6 +448,23 @@ def fall():
     return [lib.room(lib.fade(x * 0.2, 0.02, 0.05), 0.4, 0.15)]
 
 
+@cue('cuckoo', 'synthesis')
+def cuckoo():
+    """Two small wooden pipes, one after the other: hollow, so mostly without the even overtones, and with a puff at the start."""
+    def pipe(f, length, seed):
+        t = np.arange(int(length * SR)) / SR
+        hum = np.sin(2 * np.pi * f * t) + 0.05 * np.sin(4 * np.pi * f * t) + 0.16 * np.sin(6 * np.pi * f * t)
+        puff = np.random.default_rng(seed).standard_normal(len(t)) * (0.04 + 0.25 * np.exp(-t / 0.012))
+        return (hum + puff * np.sin(2 * np.pi * f * t)) * np.minimum(1, t / 0.012) * np.minimum(1, (length - t) / 0.05)
+
+    x = np.zeros(int(0.37 * SR))
+    for f, at, length, seed in ((659.3, 0, 0.13, 1), (523.3, 0.155, 0.2, 2)):
+        y = pipe(f, length, seed)
+        k = int(at * SR)
+        x[k: k + len(y)] += y
+    return [x * 0.2]
+
+
 GONG = 'Idiophones/Struck Idiophones/Gong 1/gong_2_f.wav'
 
 
@@ -623,6 +640,13 @@ def train():
 def train_horn():
     w = 'Aerophones/Edge-blown Aerophones/Train Whistle, Toy/Main_TrainLow_'
     return [lab(w + 'Double-001.wav', 1.6, 0.62, 0, 150, 6000, 0.3), lab(w + 'Sus-001.wav', 1.3, 0.62, 0, 150, 6000, 0.4)]
+
+
+@cue('tram-bell', 'instruments')
+def tram_bell():
+    """A foot on the pedal under the cab: twice when it leaves, once when somebody is in its way."""
+    x = lab('Idiophones/Struck Idiophones/Hand Bells, Nepalese/HB_1.wav', 1.1, 0.78, 0, 300, 5500, 0.8)
+    return [bend(mix((x, 0, 0), (x, 0.24, -2)), 3000, -6), bend(x, 3000, -6)]
 
 
 @cue('steam')

@@ -12,6 +12,8 @@ import { fairs } from './funfair';
 import { pads } from './launch';
 import { malls } from './mall';
 import { grounds } from './stadium';
+import { zoos } from './zoo';
+import { odds } from './oddities';
 import { Net, ROADS, ringLength, wheeled, type Block, type Line, type LineKind, type Node, type Side } from './net';
 import { offices } from './offices';
 import { assign } from './places';
@@ -24,7 +26,7 @@ import { TURN, turning, WALK } from './streets';
 import { dressUp } from './villages';
 import { LOOP, TERMINAL, YARD_HALF, entrance, layout, straight, type Gate, type Kind } from './yards';
 
-export const AREAS = ['water', 'suburbs', 'oldtown', 'park', 'downtown', 'harbour', 'industrial', 'village', 'fields', 'forest', 'meadow', 'shore', 'mountain', 'fishing', 'beach', 'food', 'camping', 'power', 'landfill', 'site', 'hospital', 'precinct', 'firestation', 'prison', 'school', 'sports', 'cemetery', 'airfield', 'walled', 'alpine', 'yule', 'dam', 'funfair', 'launch', 'mall', 'bureau', 'branch', 'wind', 'solar', 'stadium'] as const;
+export const AREAS = ['water', 'suburbs', 'oldtown', 'park', 'downtown', 'harbour', 'industrial', 'village', 'fields', 'forest', 'meadow', 'shore', 'mountain', 'fishing', 'beach', 'food', 'camping', 'power', 'landfill', 'site', 'hospital', 'precinct', 'firestation', 'prison', 'school', 'sports', 'cemetery', 'airfield', 'walled', 'alpine', 'yule', 'dam', 'funfair', 'launch', 'mall', 'bureau', 'branch', 'wind', 'solar', 'stadium', 'zoo'] as const;
 export type Area = (typeof AREAS)[number];
 
 export const RAIL_WIDTH = 5.4;
@@ -33,6 +35,9 @@ const LANE_HALF = 2.5;
 export const AVENUE = 7;
 /** Half of the ground that a motorway takes, with the slopes of its dam. */
 export const DAM = 25;
+/** Square metres of a block beside a motorway from which on it may be too deep for a town, and how many there are then for every metre of road. */
+const EMPTY = 20000;
+const DEEP = 50;
 /** How far a ramp swings out, and how much it turns towards the motorway where it arrives. The first one that fits is taken. */
 const SHAPES = [[1.1, 0], [0.8, 0], [0.8, 0.15], [0.8, 0.3], [0.6, 0.15], [0.6, 0.3], [0.45, 0.3], [0.45, 0.5]] as const;
 /** Metres along a motorway from the road to where its ramps begin, and half of the width that one takes. */
@@ -47,7 +52,9 @@ const APART = 70;
 /** So far behind its mouth a road above lies on the mountain itself. */
 const UNDER = 45;
 /** How many of the fields with a motorway may have a service area, and metres from there to the next ramps, bridges and tunnels. */
-const SERVICES = 0.35;
+const SERVICES = 0.7;
+/** And how many of those are the large kind. */
+const GRAND = 0.42;
 const BEFORE = 125;
 /** A ramp ends at a place where the motorway is divided already if it is as close as this. */
 const MOUTH = 40;
@@ -129,7 +136,7 @@ const PATTERN: Record<Area, Pattern | null> = {
   walled: null,
   alpine: null,
   yule: null,
-  // And of these, see dam.ts, funfair.ts, launch.ts, mall.ts and stadium.ts.
+  // And of these, see dam.ts, funfair.ts, launch.ts, mall.ts, stadium.ts and zoo.ts.
   dam: null,
   funfair: null,
   launch: null,
@@ -138,6 +145,7 @@ const PATTERN: Record<Area, Pattern | null> = {
   bureau: null,
   branch: null,
   stadium: null,
+  zoo: null,
   downtown: { size: 6800, narrow: 44, skew: 0.02, bow: 0, kind: 'street', half: STREET },
   oldtown: { size: 3600, narrow: 30, skew: 0.35, bow: 0.09, kind: 'street', half: 3.4 },
   suburbs: { size: 7200, narrow: 42, skew: 0.16, bow: 0.12, kind: 'street', half: STREET },
@@ -267,6 +275,9 @@ export class FaceBuilder {
       if (mall) taken.add(mall);
       const arena = yield* grounds(this.macro, this.i, this.j, this.net.blocks, this.area, taken);
       if (arena) taken.add(arena);
+      const zoo = yield* zoos(this.macro, this.i, this.j, this.net.blocks, this.area, taken);
+      if (zoo) taken.add(zoo);
+      for (const b of yield* odds(this.macro, this.i, this.j, this.net.blocks, this.area, taken)) taken.add(b);
       assign(this.macro, this.i, this.j, this.net.blocks, this.area, taken);
       yield* found(this.macro, this.i, this.j, this.net.blocks, this.area, taken);
       dressUp(this.macro, this.net.blocks, this.area, taken, this.christmas);
@@ -746,9 +757,7 @@ export class FaceBuilder {
     for (const { rank, from, to } of this.macro.highways.passes(this.i, this.j)) {
       const [p, q] = [this.borders[from]!, this.borders[to]!];
       if (!p.link.fast || !q.link.fast) continue;
-      const a = this.inward(from, p.link.fast.s);
-      const b = this.inward(to, q.link.fast.s);
-      const path = curve(a[0], a[1], a[2], a[3], b[0], b[1], -b[2], -b[3], 1.25);
+      const path = this.macro.course(this.i, this.j, from, to)!;
       const made = this.net.draw(path, this.slot(p, 'fast')!, this.slot(q, 'fast')!, 'fast', DAM);
       if (!made) {
         this.failed.push(`${rank}: ${this.net.why}`);
@@ -866,6 +875,7 @@ export class FaceBuilder {
         const n = this.net.insert(l, mid - LONG / 2);
         const piece = n.lines.find((q) => q.a === n)!;
         piece.service = true;
+        if (hash01(this.macro.seed, this.i, this.j, 853) < GRAND) piece.grand = true;
         piece.half = BROAD + 4;
         return;
       }
@@ -1348,7 +1358,11 @@ export class FaceBuilder {
         this.area.set(c.id, area);
         const next = pattern && this.divide(c, pattern);
         if (next) todo.push(c, next);
-        else done.add(c.id);
+        else {
+          done.add(c.id);
+          // A motorway lets no street through. What it leaves without roads belongs to nobody.
+          if (pattern && ROADS[pattern.kind] && c.area > EMPTY && c.ring.some((s) => s.line.kind === 'fast' || s.line.kind === 'ramp') && c.area > DEEP * c.ring.reduce((sum, s) => sum + (ROADS[s.line.kind] ? s.line.length : 0), 0)) this.area.set(c.id, 'forest');
+        }
       }
     }
   }

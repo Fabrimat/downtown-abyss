@@ -1,4 +1,5 @@
 /** A rectangle beside a road with a frame of its own, for places that are laid out as a whole. */
+import { atan2, hypot } from '../../core/exact';
 import type { ArchKey } from '../archetypes';
 import { crowdMost, type Crowd } from './crowds';
 import { always, room, type Berth, type Drive } from './drives';
@@ -6,7 +7,7 @@ import type { Item, Lot } from './fill';
 import { SURFACE, type Surface } from './ground';
 import { ROADS, type Block, type Line, type LineKind } from './net';
 import { along, away, inside, reversed, type Pts } from './shape';
-import { STANDS, type Need, type Stand } from './stands';
+import { STANDS, type Door, type Need, type Stand } from './stands';
 
 /** A convex piece of ground with a colour of its own. */
 export interface Pad {
@@ -42,6 +43,7 @@ export class Plot {
   private readonly drives: Drive[] = [];
   private readonly stands: Stand[] = [];
   private readonly needs: Need[] = [];
+  private readonly doors: Door[] = [];
   private readonly posts: Pts = [];
 
   constructor(
@@ -77,7 +79,7 @@ export class Plot {
   /** A part of a wall: it stands in the one beside it, so nobody asks for room. */
   join(key: ArchKey, a: number, b: number, fa: number, fb: number, tint = 0xffffff, scale = 1): Item {
     const [x, z] = this.at(a, b);
-    this.lot.put(key, x, z, Math.atan2(this.ux * fa - this.uz * fb, this.uz * fa + this.ux * fb), tint, scale);
+    this.lot.put(key, x, z, atan2(this.ux * fa - this.uz * fb, this.uz * fa + this.ux * fb), tint, scale);
     return this.lot.out[this.lot.out.length - 1]!;
   }
 
@@ -91,7 +93,7 @@ export class Plot {
   /** The same without asking for room: under a roof, or somebody who needs hardly any. */
   under(key: ArchKey, a: number, b: number, fa: number, fb: number, tint = 0xffffff, folk?: Item['folk']): void {
     const [x, z] = this.at(a, b);
-    this.lot.put(key, x, z, Math.atan2(this.ux * fa - this.uz * fb, this.uz * fa + this.ux * fb), tint, 1, 1, 1, false);
+    this.lot.put(key, x, z, atan2(this.ux * fa - this.uz * fb, this.uz * fa + this.ux * fb), tint, 1, 1, 1, false);
     if (folk) this.lot.out[this.lot.out.length - 1]!.folk = folk;
   }
 
@@ -109,7 +111,7 @@ export class Plot {
   /** Somebody up on a thing that was just put down. They fall when it goes. */
   aloft(on: Item | null, y: number, fa: number, fb: number, tint: number, folk: Item['folk']): void {
     if (!on) return;
-    this.lot.put('person', on.x, on.z, Math.atan2(this.ux * fa - this.uz * fb, this.uz * fa + this.ux * fb), tint, 1, 1, 1, false);
+    this.lot.put('person', on.x, on.z, atan2(this.ux * fa - this.uz * fb, this.uz * fa + this.ux * fb), tint, 1, 1, 1, false);
     Object.assign(this.lot.out[this.lot.out.length - 1]!, { folk, y, on: true });
   }
 
@@ -126,7 +128,7 @@ export class Plot {
   /** One of a crowd, whose place came by chance. Nobody stands there if something or somebody already does. */
   linger(a: number, b: number, fa: number, fb: number, tint: number, folk: Item['folk']): void {
     const [x, z] = this.at(a, b);
-    if (this.lot.free(x, z, 0.45) && !this.lot.out.some((it) => it.arch.key === 'person' && Math.hypot(it.x - x, it.z - z) < 0.9)) this.someone(a, b, fa, fb, tint, folk);
+    if (this.lot.free(x, z, 0.45) && !this.lot.out.some((it) => it.arch.key === 'person' && hypot(it.x - x, it.z - z) < 0.9)) this.someone(a, b, fa, fb, tint, folk);
   }
 
   /** Lets vehicles in from the road, `a` metres from the middle. The aisle inside is given in pairs of (a, b). */
@@ -188,6 +190,12 @@ export class Plot {
     if (it) this.needs.push({ key: it.arch.key, x: it.x, z: it.z });
   }
 
+  /** A door for people: (a, b) is in front of it, (fa, fb) leads inside, and after `deep` metres nobody can be seen. */
+  door(a: number, b: number, fa: number, fb: number, deep: number): void {
+    const [x, z] = this.at(a, b);
+    this.doors.push({ x, z, dx: this.ux * fa - this.uz * fb, dz: this.uz * fa + this.ux * fb, deep });
+  }
+
   /** Something thin that stands there and that no list knows. */
   post(a: number, b: number): void {
     this.posts.push(...this.at(a, b));
@@ -204,7 +212,7 @@ export class Plot {
     const [x, z] = this.at(0, this.deep / 2);
     const ground = { x, z, ux: this.ux, uz: this.uz, hw: this.wide / 2, hd: this.deep / 2 };
     this.lot.boxes.push(ground);
-    if (this.stands.length > 0) this.lot.yards.push({ block: this.lot.block.id, stands: this.stands, drives: this.drives, needs: this.needs, posts: this.posts, ...ground });
+    if (this.stands.length > 0) this.lot.yards.push({ block: this.lot.block.id, stands: this.stands, drives: this.drives, needs: this.needs, doors: this.doors, posts: this.posts, ...ground });
   }
 }
 

@@ -2,12 +2,13 @@
 import type { NoMap } from '../cities/maps';
 import type { RealName } from '../cities/names';
 import type { Look } from '../looks';
-import { EARLY, LANGS, date, distance, list, metres, number, t, type Key, type Lang, type Plain } from '../lang';
+import { EARLY, LANGS, date, distance, holeSize, list, measureIn, number, t, type Key, type Lang, type Plain } from '../lang';
 import type { Kept } from '../kept';
 import type { Copy } from '../transfer';
 import type { Installer, OfflineState } from '../offline';
 import type { Fullscreen } from '../fullscreen';
 import { countStamps, stampOf, type Grant, type Live } from '../permits';
+import { SYSTEMS } from '../measures';
 import { MODES, type ModeId } from '../modes';
 import type { Save, Settings } from '../save';
 import type { LightState } from '../render/quality';
@@ -37,7 +38,7 @@ import { lettering } from './lettering';
 import { fullDoor, fullLine, homeSlip, installSlip } from './full';
 import { installLine } from './install';
 import type { Goal } from './map';
-import { museumPage, type Curator } from './museum';
+import { museumPage, type Keeper } from './museum';
 import { Figures, bar, choice as pickOne, fill, reserve, signButton } from './parts';
 import { Passing } from './passing';
 import { Loud, enqueue, interrupt, reading, same, slipTime, type News, type Rank, type Waiting } from './reading';
@@ -48,7 +49,7 @@ import { copies, messageSlip, pauseSlip, questionSlip, reportSlip, verdictSlip }
 import { areaName, clockText, offlineText, type Sounds } from './texts';
 import { mapSlip, titlePage, type Seat } from './title';
 
-export interface Actions extends Curator {
+export interface Actions extends Keeper {
   start(): void;
   /** The run that was left, if there is one, and going on with it. */
   left(): Kept | null;
@@ -334,7 +335,7 @@ export class Ui {
     // Whatever counts or changes while it is shown has its full size from the start.
     this.labels.push(() => {
       reserve(this.planDo, [t('hud.do_move'), t('hud.do_dodge'), t('hud.do_bite'), t('hud.do_pull')]);
-      reserve(this.courseRoom, [distance(880), distance(8880)]);
+      reserve(this.courseRoom, [distance(290), distance(880), distance(8880)]);
     });
     this.alarm.append(this.alarmText, this.alarmCount);
     this.grantSlip.hidden = true;
@@ -425,6 +426,7 @@ export class Ui {
   }
 
   applySettings(): void {
+    measureIn(this.save.settings.units);
     // Up to a quarter everything grows. Beyond that only the texts do, or nothing would fit beside them.
     const { text } = this.save.settings;
     document.documentElement.classList.toggle('big-text', text > 1);
@@ -482,7 +484,7 @@ export class Ui {
   update(g: Game, stick: { active: boolean; ox: number; oy: number; x: number; y: number }, project: (x: number, z: number, out: { x: number; y: number }, up?: number) => boolean): void {
     const now = performance.now();
     this.score.set(number(g.score));
-    this.set(this.size, 'size', metres(g.hole.r));
+    this.set(this.size, 'size', holeSize(g.hole.r));
     const people = g.counts.people;
     if (this.shown['crowd'] !== number(people)) {
       this.set(this.crowdCount, 'crowd', number(people));
@@ -675,7 +677,8 @@ export class Ui {
     const tug = lid.phase === 'tug';
     this.tug.classList.toggle('on', tug);
     this.heave.classList.toggle('on', tug);
-    this.diet.classList.toggle('aside', tug);
+    // The chain goes on counting while the drawn keys are in its place.
+    this.diet.classList.toggle('aside', tug || this.acting.low);
     if (!tug) return;
     this.strain.set(air.strain);
     this.cable.set(lid.t / (lid.big ? CABLE_BIG : CABLE));
@@ -1109,7 +1112,7 @@ export class Ui {
   }
 
   /** One of the files: see pages.ts for what is in it. */
-  private openFile(name: 'permits' | 'mutations' | 'finds' | 'looks' | 'records' | 'museum', back: () => void, page: { count?: HTMLElement; body: HTMLElement[] }): void {
+  private openFile(name: 'permits' | 'mutations' | 'finds' | 'looks' | 'records', back: () => void, page: { count?: HTMLElement; body: HTMLElement[] }): void {
     this.open(`sheet binder ${name}-page`, back, this.header(t(`page.${name}`), back, page.count), ...page.body);
   }
 
@@ -1143,7 +1146,10 @@ export class Ui {
 
   private museum(back: () => void): void {
     this.page = () => this.museum(back);
-    this.openFile('museum', back, museumPage(this.actions));
+    // It has several pages: how one gets from one to the other is up to the museum.
+    museumPage(this.actions, back, (title, leave, count, beside, ...body) =>
+      this.open('sheet museum-page', leave, el('div', 'finding', this.header(title, leave, count), ...beside), ...body),
+    );
   }
 
   private records(): void {
@@ -1297,6 +1303,7 @@ export class Ui {
     const part = (name: string, sign: string): void => form.append(el('h3', '', icon(sign), name));
     part(t('settings.part_text'), ICON.legend);
     this.languages(choice, commit);
+    choice(t('settings.units'), s.units, SYSTEMS.map((v) => [v, t(`settings.units_${v}`)]), (v) => (s.units = v), t('settings.units_note'));
     const door = (label: string, note: string, open: string, go: () => void): void => {
       const b = this.button(open, 'link', go);
       b.setAttribute('aria-label', label);
