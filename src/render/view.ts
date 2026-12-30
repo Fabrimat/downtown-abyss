@@ -673,6 +673,16 @@ export class View {
     this.puffMesh.instanceColor!.needsUpdate = true;
   }
 
+  /** Makes the last puff shine by itself, or in the light of a fire, so that the night does not darken it. */
+  private ablaze(heat: number): void {
+    const colours = this.puffMesh.instanceColor!.array as Float32Array;
+    const at = ((this.puffAt - 1) % MAX_PUFFS) * 3;
+    const k = heat * shared.uNight.value;
+    colours[at]! *= 1 + k;
+    colours[at + 1]! *= 1 + 0.55 * k;
+    colours[at + 2]! *= 1 + 0.15 * k;
+  }
+
   /** What the shader has to know about the people in a stadium, its lamps and its board. */
   private stands(g: Game): void {
     const { match, world } = g;
@@ -723,7 +733,10 @@ export class View {
     const y = Math.max(0.2, ship.y);
     // The flame below the engines, and the cloud that it blows across the ground.
     this.puff(ship.x + c * 0.6, y - 0.4, ship.z + s * 0.6, 0.9 + Math.random() * 0.8, Math.random() < 0.5 ? 0xffd25e : 0xf0803c, c * 1.2, -9 - Math.random() * 5, s * 1.2, 0.45);
-    if (y < 34) this.puff(px + c * 2.5, 0.7, pz + s * 2.5, 1.5 + Math.random() * 1.6, Math.random() < 0.75 ? 0xf4efe4 : 0xffcf8a, c * (9 + Math.random() * 7), 1 + Math.random() * 2, s * (9 + Math.random() * 7), 1.6);
+    this.ablaze(8);
+    if (y > 34) return;
+    this.puff(px + c * 2.5, 0.7, pz + s * 2.5, 1.5 + Math.random() * 1.6, Math.random() < 0.75 ? 0xf4efe4 : 0xffcf8a, c * (9 + Math.random() * 7), 1 + Math.random() * 2, s * (9 + Math.random() * 7), 1.6);
+    this.ablaze(3);
   }
 
   /** Fire and smoke behind what falls from the sky, and a little smoke where it lies. */
