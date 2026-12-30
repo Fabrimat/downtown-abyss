@@ -48,7 +48,7 @@ export const MESSINASQUARE = {
   // It holds up the street above, with round posts and two rails along its edge. It stands on the middle of a slope, 0.9 m below
   // the street and 0.9 m above the square, so its foot reaches below the ground. No gap to the next piece.
   squarewall(g: Geo) {
-    g.box(0, -1.15, -0.1, 6, 1.95, 6.8, WALL).box(0, 0.7, 3.2, 6, 0.24, 0.6, COPING).box(0, 0.8, -0.32, 6, 0.1, 6.36, PAVING);
+    g.box(0, -1.15, -0.1, 6, 1.85, 6.8, WALL).box(0, 0.7, 3.18, 6, 0.24, 0.64, COPING).box(0, 0.7, -0.32, 6, 0.2, 6.36, PAVING);
     g.box(0, -1.15, 0.05, 5.92, 0.5, 6.7, POST);
     // Where the rain runs down.
     g.box(-1.9, -0.25, 3.05, 0.5, 0.95, 0.55, 0xb0a798).box(1.2, 0.05, 3.05, 0.8, 0.65, 0.55, 0xd2cabb);
@@ -108,7 +108,7 @@ export const MESSINASQUARE = {
   // Low, several trunks from one root, each with a tuft of fans.
   fanpalm(g: Geo) {
     for (const [x, z, h, lean] of [[0, 0, 1.5, 0], [0.55, 0.3, 0.9, 0.2], [-0.5, 0.35, 0.6, -0.2], [-0.1, -0.6, 1, 0]] as const) {
-      g.limb(x * 0.4, 0.12, z * 0.4, x + lean + 0.02, h, z, 0.17, BARK, 0.15);
+      g.limb(x * 0.4, 0.12, z * 0.4, x + lean + 0.02, h, z, 0.17, BARK, 0.15).cyl(x * 0.4, 0, z * 0.4, 0.24, 0.2, 0.24, 6, BARK);
       for (let k = 0; k < 9; k++) {
         const a = (k / 9) * Math.PI * 2 + h * 3;
         const up = [0.9, 0.55, 0.2][k % 3]!;
