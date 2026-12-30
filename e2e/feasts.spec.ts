@@ -20,15 +20,15 @@ interface Scene {
 }
 
 const SCENES: Scene[] = [
-  { name: 'april-sky', date: '04-15', season: 'spring', mass: 6, at: [11, 13.5, 16] },
+  { name: 'april-sky', date: '04-15', season: 'spring', mass: 6, at: [11.5, 14.5] },
   { name: 'april-large', date: '04-15', season: 'spring', mass: 900, at: [13.5] },
   { name: 'april-phone', date: '04-15', season: 'spring', mass: 6, phone: true, at: [13.5] },
   { name: 'april-things', date: '04-15', season: 'spring', mass: 0, things: ['wokdish', 'starpost'] },
-  { name: 'july-sky', date: '07-15', season: 'summer', mass: 6, at: [9, 11, 13.5] },
+  { name: 'july-sky', date: '07-15', season: 'summer', mass: 6, at: [10.5, 13] },
   { name: 'july-large', date: '07-15', season: 'summer', mass: 900, at: [12] },
   { name: 'july-phone', date: '07-15', season: 'summer', mass: 6, phone: true, at: [12] },
   { name: 'july-things', date: '07-15', season: 'summer', mass: 0, things: ['cardrocket', 'stargazer'] },
-  { name: 'night', date: '10-31', season: 'autumn', mass: 6, at: [1, 25, 60] },
+  { name: 'night', date: '10-31', season: 'autumn', mass: 6, at: [1, 45] },
   { name: 'night-phone', date: '10-31', season: 'autumn', mass: 6, phone: true, at: [50] },
   { name: 'night-things', date: '10-31', season: 'autumn', mass: 0, things: ['moonlantern', 'broomrack'] },
 ];
@@ -54,7 +54,7 @@ for (const s of SCENES) {
   if (only && !only.includes(s.name)) continue;
   test(`event ${s.name}`, async ({ browser }) => {
     test.setTimeout(400_000);
-    const context = await browser.newContext({ viewport: s.phone ? { width: 390, height: 844 } : { width: 1280, height: 800 }, deviceScaleFactor: s.phone ? 2 : 1 });
+    const context = await browser.newContext({ viewport: s.phone ? { width: 390, height: 844 } : { width: 1100, height: 700 }, deviceScaleFactor: s.phone ? 2 : 1 });
     const page = await context.newPage();
     const errors: string[] = [];
     page.on('pageerror', (e) => errors.push(e.message));
@@ -66,17 +66,19 @@ for (const s of SCENES) {
     await page.getByRole('button', { name: 'Open up' }).click();
     /** Goes on to this second of the run, with the hole held in its place. */
     const until = (time: number): Promise<void> =>
-      page.evaluate((end) => {
+      page.evaluate(([end, sky]) => {
         const { abyss } = window as never as { abyss: Hook };
         const { game } = abyss;
         const { x, z } = game.hole;
-        while (game.time < end) {
+        for (let k = 0; game.time < end; k++) {
           Object.assign(game.hole, { x, z, vx: 0, vz: 0 });
           game.attention = 0;
           game.hunger = 90;
-          abyss.advance(1 / 15, 1 / 30, true);
+          // Drawing takes most of the time. The smoke needs every picture of the last seconds, and whatever flies by has to be seen when it sets out.
+          abyss.advance(1 / 15, 1 / 30, sky !== 'night' && game.time > 7 && ((sky === 'july' && game.time > end - 1.6) || k % 8 === 0));
         }
-      }, time);
+        abyss.advance(0.01);
+      }, [time, s.name.split('-')[0]!] as const);
     for (const t of s.at ?? []) {
       await until(t);
       await page.waitForTimeout(300);
@@ -95,7 +97,7 @@ for (const s of SCENES) {
               for (let j = 0; j < 30; j++) {
                 game.hunger = 90;
                 game.attention = 0;
-                abyss.advance(1 / 15, 1 / 30, true);
+                abyss.advance(1 / 15, 1 / 30, j % 10 === 9);
               }
               return true;
             }

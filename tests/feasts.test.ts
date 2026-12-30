@@ -117,7 +117,7 @@ describe('a run during an event', () => {
     // Runs from before there were events.
     const { feast, ...old } = frozen;
     expect(feast).toBe('night');
-    expect(parseFrozen(old, 3)!.feast).toBeNull();
+    expect(new Game({ seed: 1, from: parseFrozen(old, 3)!, feast: 'visits' }).feast).toBeNull();
     expect(parseFrozen({ ...old, feast: 'easter' }, 3)).toBeNull();
   });
 

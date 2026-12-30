@@ -38,7 +38,7 @@ That is the room, the hint, and `rare` for what not every city has near its cent
 
 Kinds, not colours: a red car and a blue one are the same piece. Whoever sits in a vehicle goes down with it and is not a piece of their own. Everything counts in every mode, from the first bite, also if the run is never finished. [saving.md](saving.md) says how it is kept.
 
-What is only there at Christmas (`CHRISTMAS_ONLY` in `src/sim/calendar.ts`) stands in its room and has the hint `christmas`, with the days. It is, like the visitors from far away (`UNASKED`), in neither side of the count (`COUNTED`), so whoever does not play around Christmas can still have a complete museum.
+What is only there at Christmas (`CHRISTMAS_ONLY` in `src/sim/calendar.ts`) stands in its room and has the hint `christmas`, with the days. It is, like the visitors from far away (`UNASKED`), in neither side of the count (`COUNTED`), so whoever does not play around Christmas can still have a complete museum. The same goes for what the events of the year bring (`FEAST_ONLY`), with the hints `april`, `july` and `longnight`.
 
 The sentences are written by the Department: factual, brief, and as if nothing unusual had happened. Nobody is hurt or mourned in them, and there are no brands and no real people.
 

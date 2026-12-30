@@ -23,7 +23,7 @@ export interface Frozen {
   /** Was it Christmas when the run began? Its city stays as it was: what was eaten is counted by its place in it. */
   christmas: boolean;
   /** The event of the year that it began in, which stays as well. Older runs do not know any. */
-  feast?: Feast | null;
+  feast?: Feast;
   /** State of the dice, so that nobody gets better cards by coming back. */
   dice: [cards: number, organs: number];
   /** Seconds until these work again, so that coming back is not a way around the wait. */
@@ -189,8 +189,7 @@ export function parseFrozen(v: unknown, world: number): Frozen | null {
   // Nor this one, from when every day was Christmas.
   const christmas = f['christmas'] ?? true;
   if (typeof christmas !== 'boolean') return null;
-  const feast = f['feast'] ?? null;
-  if (feast !== null && !FEASTS.includes(feast as Feast)) return null;
+  if (f['feast'] !== undefined && !FEASTS.includes(f['feast'] as Feast)) return null;
   // Nor this one, from before there was such a train.
   const golden = f['golden'] ?? false;
   if (typeof golden !== 'boolean') return null;
@@ -214,5 +213,5 @@ export function parseFrozen(v: unknown, world: number): Frozen | null {
   } catch {
     return null;
   }
-  return { ...(f as unknown as Frozen), mode, hits, known, filled, christmas, feast: feast as Feast | null, golden, department, mass: Math.min(f['mass'] as number, HEAVIEST) };
+  return { ...(f as unknown as Frozen), mode, hits, known, filled, christmas, golden, department, mass: Math.min(f['mass'] as number, HEAVIEST) };
 }
