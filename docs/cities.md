@@ -61,6 +61,9 @@ In the recipe:
 - `also` and `absent` belong to `exact`: paths of the map that are streets there, and ways that are not, each with a reason. The script stops when a street of the map is missing there without one. What it found is in `messina_streets.json`, and `messina_ways.json` has the ways of the map behind each line, by its number.
 - `corrections` are places that are not any more, or not yet, as the map has them: why, since when it is known, and in `foot` the ways that are for people alone. They win over the map, also over a newer one, and the script stops when it does not find such a way any more.
 - A street that a tram of the map runs along is wide enough for two tracks. `trams` are ways that carry it in the game where the real one has a way of its own.
+- `levels` give a place heights of its own, in metres of the game, where the measured ones are too coarse: boxes, light paving, and stairs that are painted on the ramp between two boxes.
+- `yards` lie below the streets around them, with upright walls: ruins and old churches on the ground of an older city. The recipe has the height of the floor and of the street at each corner. There is a rail along the edge, and the hole goes down and out again as it likes.
+- `keep` are terraces high above their surroundings that keep their height.
 - `gardens` have the beds and trees of a garden that the map only has as an outline, and which ways they stand for.
 - `own` are streets for people alone that the map does not have, like the way of a tram across a square.
 - `views` are lines of sight that nothing is put into.
@@ -75,6 +78,8 @@ Pedestrian streets of the map are in the list `foot` of a sheet: paved from wall
 - `sheets` divides the map into several files. The ground becomes a little softer there, because no slope may be too steep for a hole, and long quays are divided into several blocks.
 - `across` are places from where a line goes from the closest junction to the water, so that a quay is not one long block. `mouth` are two points between which the border crosses the water.
 - `quay` is the height of the quay above the sea, `heights` whose heights these are.
+
+In a city of several files the ground has a height every 7 metres, as in the game, and every street has a bed (`tools/cities/bed.ts`): it is level from one pavement to the other, and along its way it is at most as steep as streets are, or as the whole street was measured. All streets are solved together, so they meet at one height. What differs from the ground beside them goes into a bank behind the pavement. At the end the script says how many streets still lean over, and where: there two of them run close to each other on a steep hill.
 
 The script is TypeScript that Node runs as it is, from 22.18 on. Nothing is downloaded by it. The game takes the file from its own host, and asks nobody else for a map.
 

@@ -114,7 +114,7 @@ function settle(o: Obj, land: Terrain): void {
   land.slope(x, z);
   seat.gx = land.gx;
   seat.gz = land.gz;
-  if (!wide || (!wet && land.gx === 0 && land.gz === 0)) return;
+  if (!wide || (!wet && land.gx === 0 && land.gz === 0 && land.yards.length === 0)) return;
   // A foundation: level, close to the highest corner of the plot, and down to the lowest one.
   const cos = 1 - 2 * (o.qy * o.qy + o.qz * o.qz);
   const sin = 2 * (o.qx * o.qz + o.qw * o.qy);
@@ -122,14 +122,18 @@ function settle(o: Obj, land: Terrain): void {
   const hd = (arch.d * o.sz) / 2;
   let lo = seat.y;
   let hi = seat.y;
+  let sunk = 0;
   for (let k = 0; k < 4; k++) {
     const a = k & 1 ? hw : -hw;
     const b = k & 2 ? hd : -hd;
     const y = land.ground(x + a * cos + b * sin, z - a * sin + b * cos);
     lo = Math.min(lo, y);
     hi = Math.max(hi, y);
+    if (land.yards.length > 0 && land.yard(x + a * cos + b * sin, z - a * sin + b * cos)) sunk++;
   }
-  if (arch.cat === 'buildings' && (land.gx !== 0 || land.gz !== 0)) seat.y += (hi - seat.y) * RAISE * (1 - o.lean);
+  // At the edge of a yard a house stands on the street, and its foundation goes down to the floor of the yard.
+  if (arch.cat === 'buildings' && sunk > 0 && sunk < 4) seat.y += (hi - seat.y) * (1 - o.lean);
+  else if (arch.cat === 'buildings' && (land.gx !== 0 || land.gz !== 0)) seat.y += (hi - seat.y) * RAISE * (1 - o.lean);
   // Rocks have roots of their own, and a tunnel starts at the rails.
   if (arch.key !== 'crag' && arch.key !== 'portal') seat.drop = Math.min(DEEPEST, seat.y - lo + 0.05);
 }
@@ -751,7 +755,7 @@ export class CityStage implements Stage {
       margin = 0.4;
       x += (sin / n) * 8;
       z += (cos / n) * 8;
-    } else if (a.key === 'campfire' || a.key === 'garland') {
+    } else if (a.key === 'campfire' || a.key === 'garland' || (a.key === 'globelamp' && Math.abs(o.qx) + Math.abs(o.qz) < 0.05)) {
       // A fire, or strings of little lights: a warm patch on the ground after dark.
       kind = DECAL.lamp;
       hw = hd = a.key === 'campfire' ? 5 : 4.2;

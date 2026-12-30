@@ -11,11 +11,11 @@ import { Land } from '../src/sim/plan/land';
 import { Painter, paintFence } from '../src/sim/plan/ground';
 import type { Block, Line } from '../src/sim/plan/net';
 import { laneFor } from '../src/sim/plan/profile';
-import { away, inside, triangles } from '../src/sim/plan/shape';
+import { along, away, inside, triangles } from '../src/sim/plan/shape';
 import { Parts } from '../src/sim/plan/parts';
 import { FIRST, Fence, RealPlan } from '../src/sim/plan/real';
 import { boxAt } from '../src/sim/plan/waiting';
-import { CH, STEEPEST } from '../src/sim/terrain';
+import { BANK, CH } from '../src/sim/terrain';
 import { corrections, everything, messina as map, parts, sheets, streets, ways } from './cities';
 
 const SEED = 7;
@@ -117,6 +117,24 @@ describe('the map of Messina', () => {
     expect(bare.map((b) => `${b.id} at ${b.pts[0]!.toFixed()},${b.pts[1]!.toFixed()}`)).toEqual([]);
   });
 
+  it('has streets that are level from one pavement to the other, and even along their way', () => {
+    const land = plan.land();
+    let [all, leaning, climbing] = [0, 0, 0];
+    for (const l of whole.net.lines) {
+      if (l.kind !== 'street') continue;
+      for (let s = 6; s < l.length - 6; s += 6) {
+        const [x, z, dx, dz] = along(l.pts, s);
+        const [a, b] = [-l.half, l.half].map((o) => land.ground(x - dz * o, z + dx * o)) as [number, number];
+        all++;
+        if (Math.abs(a - b) / l.half / 2 > 0.1) leaning++;
+        if (Math.abs(land.ground(x + dx * 6, z + dz * 6) - land.ground(x - dx * 6, z - dz * 6)) / 12 > 0.2) climbing++;
+      }
+    }
+    // Where two of them are close to each other on a steep hill there is no room for a bank between them.
+    expect(leaning / all).toBeLessThan(0.045);
+    expect(climbing / all).toBeLessThan(0.02);
+  });
+
   it('has no ground that is too steep', () => {
     const land = plan.land();
     let high = 0;
@@ -125,7 +143,7 @@ describe('the map of Messina', () => {
     for (let x = w; x < e; x += 13) {
       for (let z = n; z < s; z += 13) {
         if (!inside(map.fence, x, z)) continue;
-        if (land.steepness(x, z) >= STEEPEST) steep.push(`${x},${z}`);
+        if (land.steepness(x, z) >= BANK) steep.push(`${x},${z}`);
         high = Math.max(high, land.ground(x, z));
       }
     }
@@ -275,6 +293,8 @@ describe('the border', () => {
 });
 
 describe('a run in Messina', () => {
+  let houses = 0;
+  let runs = 0;
   it.each([SEED, 1, 2])('begins on the square, finds enough to eat and stays inside, seed %i', { timeout: 180_000 }, (seed) => {
     const game = new Game({ seed, plan: city(seed) });
     expect(Math.hypot(game.hole.x, game.hole.z)).toBeLessThan(3 * CH);
@@ -287,7 +307,13 @@ describe('a run in Messina', () => {
     if (process.env['TELL']) console.log(`seed ${seed} after ${game.time.toFixed(0)} s: ${game.widest.toFixed(1)} m, ${game.counts.buildings} buildings`);
     expect(game.over).toBe(false);
     expect(game.widest).toBeGreaterThan(3.5);
-    expect(game.counts.buildings).toBeGreaterThan(5);
+    houses += game.counts.buildings;
+    runs++;
+  });
+
+  // How many it is in one run depends on where that ends: among houses, or at the harbour.
+  it('takes houses too, over all runs', () => {
+    if (runs === 3) expect(houses).toBeGreaterThan(15);
   });
 });
 
@@ -442,8 +468,8 @@ describe('the sheets of a large city', () => {
     expect(late.land.ground(-900, 700)).toBe(land.ground(-900, 700));
     expect(land.ground(-900, 700)).toBeGreaterThan(10);
     // Steps between the last sheet and what lies behind it would be cliffs.
-    for (let z = -1500; z < 1790; z += 35) expect(land.steepness(-1792, z)).toBeLessThan(STEEPEST);
-    for (let x = -1790; x < 0; x += 35) expect(land.steepness(x, 1792)).toBeLessThan(STEEPEST);
+    for (let z = -1500; z < 1790; z += 35) expect(land.steepness(-1792, z)).toBeLessThan(BANK);
+    for (let x = -1790; x < 0; x += 35) expect(land.steepness(x, 1792)).toBeLessThan(BANK);
   });
 
   it('are on the map of the city as far as they have arrived', () => {

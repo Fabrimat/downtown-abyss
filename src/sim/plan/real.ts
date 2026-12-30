@@ -7,7 +7,7 @@
 import { atan2, cos, hypot, sin } from '../../core/exact';
 import { clamp } from '../../core/math';
 import { AFLOAT, ARCH, type ArchKey } from '../archetypes';
-import { CH } from '../terrain';
+import { BANK, CH } from '../terrain';
 import type { Area, Border, Face } from './face';
 import type { Berth, Route } from './ferries';
 import type { Item } from './fill';
@@ -25,6 +25,8 @@ import { YARD_HALF, entrance, layout } from './yards';
 export interface Given {
   /** Pieces of buildings, seven numbers each: x, z, direction of the front in degrees, width, depth, floors and which colour. */
   houses: readonly number[];
+  /** Which of these pieces have no shops on their ground floor: schools and the like. */
+  shut?: readonly number[];
   /** x and z in turn. */
   trees: readonly number[];
   /** What was put there by hand. */
@@ -35,10 +37,12 @@ export interface Given {
   terraces?: boolean;
   /** What stands there: which of `THINGS`, x, z and direction in degrees. Without it, it is strewn about. */
   things?: readonly number[];
-  /** Outlines of lawns, x and z in turn. */
-  lawns?: readonly (readonly number[])[];
+  /** What is painted on the ground: which of `FLOORS`, then x and z of the corners in turn. */
+  floors?: readonly (readonly number[])[];
 }
 
+/** What may be painted on the ground of a block, in the order of the converter: a lawn with its kerb, light stone, the edge of a step, and light and dark slabs in turn. */
+export const FLOORS = ['lawn', 'stone', 'step', 'slabs'] as const;
 /** What a map may put on a square, in the order of the converter. */
 export const THINGS = ['bench', 'bin', 'lamp', 'kiosk', 'postbox'] as const satisfies readonly ArchKey[];
 
@@ -82,6 +86,10 @@ export interface CityMap extends Sheet {
   wet: [number, number];
   /** Tenths of a metre above the quays, row after row. With sheets each of them has its own, and `x` and `z` are multiples of `step`. */
   land: { x: number; z: number; step: number; wide: number; high?: number; heights: number[] };
+  /** Ground on a level of its own: the west, north, east and south end, and how high it is in the west and in the east, in metres above the quays. */
+  levels?: number[][];
+  /** Yards below the streets, see terrain.ts: the floor in metres above the quays, then the corners, x and z in turn. */
+  yards?: number[][];
   /** The rest of a large city. */
   sheets?: Index;
   /** The number of the tram line. */
@@ -265,7 +273,7 @@ export class RealPlan extends Plan {
       b.id = FIRST + this.count[0] + this.count[1] + (numbers?.blocks[k] ?? k);
       this.area.set(b.id, q.area);
       face.area.set(b.id, q.area);
-      b.given = { houses: q.houses ?? [], trees: q.trees ?? [], marks: marks.filter((m) => inside(b.pts, m[1], m[2])), terraces: this.map.terraces ?? false, ...(q.cars === undefined ? {} : { cars: q.cars }), ...(q.things ? { things: q.things } : {}), ...(q.lawns ? { lawns: q.lawns } : {}) };
+      b.given = { houses: q.houses ?? [], trees: q.trees ?? [], marks: marks.filter((m) => inside(b.pts, m[1], m[2])), terraces: this.map.terraces ?? false, ...(q.cars === undefined ? {} : { cars: q.cars }), ...(q.things ? { things: q.things } : {}), ...(q.floors ? { floors: q.floors } : {}), ...(q.shut ? { shut: q.shut } : {}) };
     }
     // Also those that a neighbour has made.
     const own = new Set(net.blocks.flatMap((b) => b.ring.map((s) => s.line)));
@@ -543,6 +551,8 @@ export class Fence {
 class RealLand extends Land {
   constructor(private readonly city: RealPlan) {
     super(city);
+    if (city.map.sheets) this.steepest = BANK;
+    this.yards = (city.map.yards ?? []).map(([floor, ...pts]) => ({ floor: floor!, pts }));
   }
 
   override rise(): number {
@@ -551,6 +561,7 @@ class RealLand extends Land {
 
   /** Between four measured places. Beyond the last ones it goes on as high as they are. */
   private measured(x: number, z: number): number {
+    for (const [west, north, east, south, a, b] of this.city.map.levels ?? []) if (x >= west! && x <= east! && z >= north! && z <= south!) return a! + ((b! - a!) * (x - west!)) / (east! - west!);
     const { x: x0, z: z0, step, wide, heights, high = heights.length / wide } = this.city.map.land;
     const u = clamp((x - x0) / step, 0, wide - 1.001);
     const v = clamp((z - z0) / step, 0, high - 1.001);
@@ -566,7 +577,10 @@ class RealLand extends Land {
   override height(x: number, z: number): number {
     const y = super.height(x, z);
     // Quays and the roads along them are level.
-    return y < 0 ? y : this.measured(x, z) * clamp((this.offshore(x, z) - 24) / 40, 0, 1);
+    if (y < 0) return y;
+    // The heights of a large city come down to the quays by themselves.
+    const [from, over] = this.city.map.sheets ? [12, 12] : [24, 40];
+    return this.measured(x, z) * clamp((this.offshore(x, z) - from) / over, 0, 1);
   }
 
   /** The run begins on a square, wherever that is. */

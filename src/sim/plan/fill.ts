@@ -38,8 +38,8 @@ import { pitches } from './pitches';
 import { OVER_SHIPS, REACH_OUT, STRIP, wharf, type Port } from './port';
 import { ROADS, type Block, type Line } from './net';
 import { laneFor } from './profile';
-import { along, away, centroid, inside, lengthOf, locate, reversed, triangles, type Pts } from './shape';
-import { LAWN, SURFACE, paved } from './ground';
+import { along, area2, away, centroid, inside, inset, lengthOf, locate, reversed, triangles, type Pts } from './shape';
+import { LAWN, SURFACE, paved, type Surface } from './ground';
 import { reach } from './routes';
 import { POLE, type Poles } from './tramway';
 import { kerbed, verge } from './tracks';
@@ -48,7 +48,7 @@ import type { junction } from './streets';
 import { SHOPFRONTS, TRADES, chance, choose, type Front } from '../trades';
 import { WALK, clearance, round, turning } from './streets';
 import { terraces, type Part, type Terrace } from './terraces';
-import { THINGS, type Given } from './real';
+import { FLOORS, THINGS, type Given } from './real';
 import { gardens, home, square, type Heart } from './villages';
 
 export interface Item {
@@ -829,12 +829,34 @@ const FITTED: Readonly<Record<(typeof THINGS)[number], number>> = { bench: 0xfff
 
 /** Metres from the middle of a street with rails within which only small trees stand. */
 const CROWN = 8;
+/** Light stone, the shadow of a step, and the kerb of a bed with its width. */
+const PALE = 0xe2dccd;
+const RISER = 0xa9a294;
+/** The dark slabs between the light ones, and how large they are. */
+const DARK_SLAB = 0xa39c90;
+const SLAB_SIDE = 1.4;
+const KERBSTONE = 0xf0ece2;
+const KERB = 0.35;
+
+/** The dark ones of the slabs that lie wholly in a figure, in rows along its first side. */
+function slabs(p: Pts, lay: (q: number[]) => void): void {
+  const [x, z, d] = [p[0]!, p[1]!, hypot(p[2]! - p[0]!, p[3]! - p[1]!)];
+  const [c, s] = [(p[2]! - x) / d, (p[3]! - z) / d];
+  const at = (u: number, v: number): [number, number] => [x + u * c - v * s, z + u * s + v * c];
+  const far = Math.ceil(lengthOf(p) / SLAB_SIDE);
+  for (let j = 0; j < far; j++) {
+    for (let i = (j % 2) - 2 * Math.ceil(far / 2); i < far; i += 2) {
+      const q = ([[0, 0], [1, 0], [1, 1], [0, 1]] as const).map(([a, b]) => at((i + a) * SLAB_SIDE, (j + b) * SLAB_SIDE));
+      if (q.every(([a, b]) => inside(p, a, b))) lay(q.flat());
+    }
+  }
+}
 
 /**
  * A block of a real city: what stands there is given, and only what people leave about is not. Some have hundreds of
  * houses, so it stops after every few things. Whoever has time goes on.
  */
-function* real(l: Lot, { houses, trees, marks, cars, things, lawns = [], terraces: joined }: Given): Generator<undefined, void> {
+function* real(l: Lot, { houses, shut, trees, marks, cars, things, floors = [], terraces: joined }: Given): Generator<undefined, void> {
   const { rng, block } = l;
   l.crowd = new Nearby(l.boxes);
   for (const [key, x, z, turn, wide, high, tint] of marks) {
@@ -844,10 +866,23 @@ function* real(l: Lot, { houses, trees, marks, cars, things, lawns = [], terrace
     const { w, d, need } = ARCH[key];
     if (need > 7 && !AFLOAT.has(key)) l.hold(x + sin(yaw) * (d / 2 + 5), z + cos(yaw) * (d / 2 + 5), cos(yaw), -sin(yaw), w * 0.45, 5);
   }
-  for (const lawn of lawns) {
-    const p = [...lawn];
-    const t = triangles(p);
-    for (let k = 0; k < t.length; k += 3) l.pads.push({ layer: 1, pts: [0, 1, 2].flatMap((n) => [p[t[k + n]! * 2]!, p[t[k + n]! * 2 + 1]!]), surface: SURFACE.grass, colour: LAWN });
+  for (const [what, ...p] of floors) {
+    const cover = (q: Pts, layer: 0 | 1 | 2, surface: Surface, colour: number): void => {
+      const t = triangles(q);
+      for (let k = 0; k < t.length; k += 3) l.pads.push({ layer, pts: [0, 1, 2].flatMap((n) => [q[t[k + n]! * 2]!, q[t[k + n]! * 2 + 1]!]), surface, colour });
+    };
+    if (FLOORS[what!] === 'stone') cover(p, 0, SURFACE.paving, PALE);
+    else if (FLOORS[what!] === 'step') cover(p, 1, SURFACE.plain, RISER);
+    else if (FLOORS[what!] === 'slabs') {
+      cover(p, 0, SURFACE.paving, PALE);
+      slabs(p, (q) => cover(q, 1, SURFACE.plain, DARK_SLAB));
+    }
+    else {
+      // Narrow ones have no kerb.
+      const inner = area2(p) > lengthOf([...p, p[0]!, p[1]!]) * KERB * 4 ? inset(p, KERB) : null;
+      if (inner) cover(p, 1, SURFACE.plain, KERBSTONE);
+      cover(inner ?? p, 2, SURFACE.grass, LAWN);
+    }
   }
   let built = 0;
   const parts: (Part & { k: number })[] = [];
@@ -875,7 +910,7 @@ function* real(l: Lot, { houses, trees, marks, cars, things, lawns = [], terrace
     built += w * d;
     // The street that its front stands at.
     const [px, pz] = [x + (sin(yaw) * d) / 2, z + (cos(yaw) * d) / 2];
-    for (const { line, ahead } of block.ring) {
+    for (const { line, ahead } of shut?.includes(k / 7) ? [] : block.ring) {
       if (!paved(line) || away(line.pts, px, pz) > line.half + WALK + 1.6) continue;
       const [, s] = locate(line.pts, px, pz);
       l.open(line, ahead, ahead ? s : line.length - s);
@@ -1378,8 +1413,12 @@ export function fillLine(l: Line, seed: number, areaOf: (b: Block | null) => Are
     }
   }
   for (const side of [1, -1]) {
-    const area = areaOf(side > 0 ? l.right : l.left);
+    const beside = side > 0 ? l.right : l.left;
+    const area = areaOf(beside);
     if (area === 'water') continue;
+    // The map says what stands there: no seat, table or post box is made up in front of it, and no planter beside a square.
+    const known = beside?.given?.things !== undefined;
+    const square = known && beside?.given?.houses.length === 0;
     const lively = area === 'downtown' || area === 'oldtown';
     const kerb = side * (l.half + 0.55);
     const wall = side * (l.half + WALK - 0.45);
@@ -1484,11 +1523,11 @@ export function fillLine(l: Line, seed: number, areaOf: (b: Block | null) => Are
     }
     if (rng.chance(0.75)) drop('hydrant', any(), kerb, 0, 1, 0xd9483b);
     for (let n = lively ? 2 : 1; n > 0; n--) drop('bin', any(), basket, 0, 1, rng.pick([0x3f7d6e, 0x46597a, 0x8a5a44]));
-    if (rng.chance(0.4)) {
+    if (!known && rng.chance(0.4)) {
       const s = any();
       drop('postbox', s, wall, ...face(s, true), 0xe0a52e);
     }
-    if (rng.chance(lively ? 0.8 : 0.35)) {
+    if (!known && rng.chance(lively ? 0.8 : 0.35)) {
       const s = any();
       drop('bench', s, wall, ...face(s, true));
     }
@@ -1501,11 +1540,11 @@ export function fillLine(l: Line, seed: number, areaOf: (b: Block | null) => Are
       const [, , dx, dz] = spot(s, 0);
       for (let k = 0; k < 2 + rng.int(3) && s + k * 0.8 < b; k++) drop('bike', s + k * 0.8, side * (l.half + 0.9), dx, dz, rng.pick(CLOTHES));
     }
-    if (area === 'oldtown' && rng.chance(0.8)) {
+    if (!known && area === 'oldtown' && rng.chance(0.8)) {
       const s = any();
       for (let k = 0; k < 3 && s + k * 3 < b; k++) drop('table', s + k * 3, side * (l.half + WALK - 0.75), 0, 1, rng.pick([0xd9574a, 0xf4d9a0, 0x3f8f86]));
     }
-    if (area === 'downtown') for (let s = a + 9; s < b - 4; s += 14) drop('planter', s, side * (l.half + WALK - 0.65), ...face(s, true), rng.pick(LEAVES));
+    if (area === 'downtown' && !square) for (let s = a + 9; s < b - 4; s += 14) drop('planter', s, side * (l.half + WALK - 0.65), ...face(s, true), rng.pick(LEAVES));
     if ((area === 'suburbs' || area === 'park' || area === 'village' || area === 'yule') && rng.chance(0.8)) for (let s = a + 6; s < b - 3; s += 12 + rng.range(0, 5)) drop('tree', s, side * (l.half + WALK - 0.25), 0, 1, rng.pick(LEAVES), rng.range(0.75, 1));
     if (rng.chance(0.12) && !laneFor(l, 'cycle') && !l.foot) {
       const s = any();

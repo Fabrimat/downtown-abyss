@@ -10,7 +10,7 @@ import type { Geo } from '../geometry';
 type Key = Extract<
   ArchKey,
   | 'duomofront' | 'duomonave' | 'duomoaisle' | 'duomotransept' | 'duomoapse' | 'duomoarch' | 'duomotower' | 'orion' | 'pierstatue' | 'senatefountain'
-  | 'catalani' | 'palazzo' | 'palazzata' | 'zanca' | 'zancafront' | 'zancawing' | 'zancaend' | 'zancaporch' | 'harbourtower' | 'quaybay' | 'quaydoor'
+  | 'catalani' | 'palazzo' | 'palazzata' | 'zanca' | 'zancafront' | 'zancawing' | 'zancaend' | 'zancaside' | 'harbourtower' | 'quaybay' | 'quaydoor'
   | 'lettera' | 'fortwall' | 'cristore' | 'matagrifone' | 'montaltofront' | 'montaltobody' | 'nettuno'
   | 'sanraineri' | 'teatrofront' | 'travertine' | 'galleriafront' | 'masotto'
 >;
@@ -81,6 +81,23 @@ function beast(g: Geo, a: number, r: number, y: number, hex: number): void {
   for (const side of [-0.15, 0.15]) g.limb(...p(0.2, 0.7, side), ...p(0.34, 0, side), 0.1, hex, 0.09);
 }
 
+/** A panel with a round top on a wall that looks along `a`, `out` metres in front of the point on the wall. */
+function bay(g: Geo, [cx, cz]: readonly [number, number], a: number, y: number, w: number, h: number, out: number, hex: number, glow = 0): void {
+  const p = (u: number, v: number): [number, number, number] => [cx + Math.cos(a) * out - Math.sin(a) * u, v, cz + Math.sin(a) * out + Math.cos(a) * u];
+  const [r, s] = [w / 2, y + h - w / 2];
+  g.tri3(p(r, y), p(-r, y), p(-r, s), hex, glow).tri3(p(r, y), p(-r, s), p(r, s), hex, glow);
+  for (let k = 0; k < 4; k++) {
+    const [b, c] = [(k * Math.PI) / 4, ((k + 1) * Math.PI) / 4];
+    g.tri3(p(0, s), p(Math.cos(c) * r, s + Math.sin(c) * r), p(Math.cos(b) * r, s + Math.sin(b) * r), hex, glow);
+  }
+}
+
+/** A light square on its tip, for the bands of two colours of stone. */
+function tip(g: Geo, [cx, cz]: readonly [number, number], a: number, y: number, r: number, out: number, hex: number): void {
+  const p = (u: number, v: number): [number, number, number] => [cx + Math.cos(a) * out - Math.sin(a) * u, y + v, cz + Math.sin(a) * out + Math.cos(a) * u];
+  g.tri3(p(r, 0), p(-r, 0), p(0, r), hex, 0).tri3(p(-r, 0), p(r, 0), p(0, -r), hex, 0);
+}
+
 /** Somebody who stands, `h` metres high. */
 export function figure(g: Geo, x: number, y: number, z: number, h: number, hex: number): void {
   g.box(x, y, z, h * 0.26, h * 0.8, h * 0.2, hex, 0, 0, 0.75).ball(x, y + h * 0.9, z, h * 0.1, h * 0.11, h * 0.1, hex);
@@ -114,7 +131,7 @@ function hallWindows(g: Geo, side: 'front' | 'back' | 'right' | 'left', out: num
     // One bar down the middle and one across.
     put(u, 3.6, 0.12, 2.6, 0.24, CREAM);
     put(u, 8.8, 0.12, 3.9, 0.24, CREAM);
-    put(u, 11.5, 1.5, 0.12, 0.23, CREAM);
+    put(u, 11.5, 1.56, 0.12, 0.23, CREAM);
     put(u, 13.3, 1.7, 0.75, 0.12, CLAY);
   }
 }
@@ -139,6 +156,7 @@ function bronze(g: Geo, x: number, y: number, z: number, h: number, turn: number
     const [u, w] = pose.feet[k];
     const [hip, knee]: Joint[] = [[e * 0.055, 0.5, 0], [(e * 0.055 + u) / 2, 0.27, w / 2 + 0.05]];
     bone(hip!, knee!, 0.066, 0.05);
+    lump(knee!, 0.042, 0.045, 0.045);
     bone(knee!, [u, 0.04, w], 0.052, 0.034);
     lump([u, 0.03, w + 0.03], 0.04, 0.032, 0.065);
     const [elbow, hand] = pose.arms[k];
@@ -147,9 +165,8 @@ function bronze(g: Geo, x: number, y: number, z: number, h: number, turn: number
     bone(elbow, hand, 0.037, 0.026);
     lump(hand, 0.03, 0.034, 0.03);
   }
-  // Coat, waist and chest.
-  bone([0, 0.42, 0], [0, 0.55, 0], 0.115, 0.082);
-  bone([0, 0.55, 0], [0, 0.76, 0.015], 0.08, 0.118);
+  // Coat, waist and chest. A limb cannot stand upright, so these are round.
+  g.cyl(x, y + 0.36 * h, z, 0.145 * h, 0.086 * h, 0.2 * h, 9, hex).cyl(x, y + 0.55 * h, z, 0.092 * h, 0.092 * h, 0.025 * h, 9, hex).cyl(x, y + 0.57 * h, z, 0.084 * h, 0.118 * h, 0.2 * h, 9, hex);
   lump([0, 0.765, 0.015], 0.135, 0.075, 0.085);
   bone([0, 0.81, 0.01], [0, 0.88, 0.025], 0.04, 0.034);
   lump([0, 0.925, 0.035], 0.048, 0.062, 0.055);
@@ -264,7 +281,8 @@ export const MESSINA: Record<Key, (g: Geo) => void> = {
   },
   // Half of it: the gable is at +x.
   duomotransept: (g) => {
-    g.box(0, 0, 0, 21.6, 22.6, 19.8, OCHRE).box(0, 0, 0, 21.7, 1.2, 20, STONE).box(0, 22.6, 0, 21.7, 0.6, 20, STONE).roof(0, 23.2, 0, 21.7, 5, 20, TILE, 0, OCHRE);
+    // The same foot as the apse has.
+    g.box(0, -3.8, 0, 21.66, 3.8, 19.9, COPING).box(0, 0, 0, 21.6, 22.6, 19.8, OCHRE).box(0, 0, 0, 21.76, 1.2, 20, STONE).box(0, 22.6, 0, 21.7, 0.6, 20, STONE).roof(0, 23.2, 0, 21.7, 5, 20, TILE, 0, OCHRE);
     for (const z of [-5.5, 0, 5.5]) {
       arch(g, 10.8, 9, z, 2.4, 6, PALE, true, 0.2);
       arch(g, 10.87, 9.2, z, 1.6, 5.8, GLASS, true, 0.2, LAMP);
@@ -279,7 +297,8 @@ export const MESSINA: Record<Key, (g: Geo) => void> = {
     }
   },
   duomoapse: (g) => {
-    g.cyl(0, 0, 0, 8.6, 8.4, 15, 16, OCHRE, 0, 0, false).cyl(0, 0, 0, 8.7, 8.7, 1.2, 16, STONE).cyl(0, 15, 0, 8.7, 8.7, 0.7, 16, STONE).cyl(0, 15.7, 0, 8.6, 0.3, 3.8, 16, TILE);
+    // Its foot stands in the yard behind the church, on the ground of the old city. The small ones are not as high, so it reaches further down than it has to.
+    g.cyl(0, -6, 0, 8.9, 8.75, 6, 16, COPING, 0, 0, false).cyl(0, -3.7, 0, 8.98, 8.98, 0.5, 16, STONE).cyl(0, 0, 0, 8.6, 8.4, 15, 16, OCHRE, 0, 0, false).cyl(0, 0, 0, 8.9, 8.7, 1.2, 16, STONE).cyl(0, 15, 0, 8.7, 8.7, 0.7, 16, STONE).cyl(0, 15.7, 0, 8.6, 0.3, 3.8, 16, TILE);
     for (let k = 0; k < 9; k++) {
       const a = (k / 8) * Math.PI;
       g.box(Math.cos(a) * 8.35, 6, Math.sin(a) * 8.35, 0.9 + Math.abs(Math.cos(a)) * 0.3, 5.6, 0.9 + Math.abs(Math.sin(a)) * 0.3, k % 2 ? GLASS : STONE);
@@ -476,24 +495,82 @@ export const MESSINA: Record<Key, (g: Geo) => void> = {
     for (let k = 0; k < 4; k++) g.box(Math.cos(k * 1.571 + 0.4) * 1.45, 2.92, Math.sin(k * 1.571 + 0.4) * 1.45, 0.42, 0.34, 0.42, PALE);
     g.cyl(0, 3.4, 0, 0.2, 0.16, 0.12, 8, PALE).ball(0, 3.78, 0, 0.28, 0.34, 0.28, STONE);
   },
-  // Small and very old: a drum with a low dome over the middle, and rows of blind arches.
+  /**
+   * The oldest church of the city, on the ground of eight hundred years ago: low aisles, a nave, arms with round roofs, a
+   * round apse with two rows of arches between bands of dark and light stone, and a flat dome on a drum. The apse is at -z.
+   */
   catalani: (g) => {
-    g.box(0, 0, 0, 17.4, 7.4, 23, STONE).box(0, 0, 0, 17.6, 0.7, 23.2, SMOKE).box(0, 7.4, 0, 17.6, 0.3, 23.2, PALE).box(0, 7.7, 0, 17.4, 1.6, 23, TILE, 0, 0, 0.45, 1);
-    g.box(0, 0, 0.6, 7.6, 11, 22.2, STONE).roofz(0, 11, 0.6, 8, 2.2, 22.4, TILE).box(0, 0, -6, 16.8, 10.4, 7, STONE).roof(0, 10.4, -6, 17, 2, 7.4, TILE, 0, STONE);
-    for (let k = 0; k < 5; k++) g.box(0, 1.6 + k * 1.2, 0, 17.5, 0.35, 23.1, k % 2 ? ROSE : SMOKE);
-    g.cyl(0, 11, -6, 3.5, 3.5, 5.4, 14, STONE, 0, 0, false).cyl(0, 16.4, -6, 3.75, 3.75, 0.4, 14, PALE).cyl(0, 16.8, -6, 3.6, 2.4, 1.2, 14, TILE, 0, 0, false).cyl(0, 18, -6, 2.4, 0.2, 0.8, 14, TILE);
-    for (let k = 0; k < 14; k++) g.box(Math.cos((k + 0.5) * 0.4488) * 3.42, 12.2, Math.sin((k + 0.5) * 0.4488) * 3.42 - 6, 0.55, 3, 0.55, k % 2 ? DARK : PALE);
-    for (const s of [-1, 1]) {
-      for (let k = 0; k < 6; k++) {
-        arch(g, s * 8.72, 2.4, -9.2 + k * 3.7, 2.4, 2.4, PALE, true, 0.2);
-        arch(g, s * 8.78, 2.8, -9.2 + k * 3.7, 0.9, 1.9, DARK, true, 0.2);
-      }
-      arch(g, s * 6, 0, 11.6, 2.4, 3, PALE, false, 0.3);
-      arch(g, s * 6, 0, 11.7, 1.6, 2.9, DARK, false, 0.3);
+    const [LAVA, GREY, RENDER] = [0x4d4246, 0xcbb898, 0xd9bfa0];
+    const [BACK, MID, NORTH] = [-10.8, -6.15, -Math.PI / 2];
+    // Aisles, nave and the arms.
+    g.box(0, 0, 5.65, 17.6, 7.1, 14.3, GREY).box(0, 0, 5.65, 17.8, 0.6, 14.5, SMOKE).box(0, 7.1, 5.65, 17.9, 0.3, 14.6, WORN).box(0, 7.4, 5.65, 17.2, 0.7, 14, TILE, 0, 0, 0.5, 1);
+    g.box(0, 7, 5.75, 7.8, 4.6, 14.3, RENDER).box(0, 11.6, 5.75, 8.1, 0.3, 14.6, WORN).roofz(0, 11.9, 5.75, 8, 0.8, 14.4, RENDER);
+    g.box(0, 0, MID, 17.8, 9.7, 9.3, GREY).box(0, 0, MID, 18, 0.6, 9.5, SMOKE).box(0, 9.7, MID, 18.2, 0.3, 9.7, WORN);
+    g.roll(0, 8.1, MID, 4.3, 17, 14, RENDER, 0, true);
+    // Drum and dome.
+    g.box(0, 9.9, MID, 8.8, 2.3, 8.8, RENDER).cyl(0, 12.1, MID, 4.15, 4.15, 0.5, 16, WORN).cyl(0, 12.6, MID, 3.95, 3.95, 2.9, 16, STONE, 0, 0, false).cyl(0, 15.4, MID, 4.2, 4.2, 0.3, 16, WORN);
+    g.cyl(0, 15.7, MID, 3.6, 2.6, 0.65, 16, RENDER, 0, 0, false).cyl(0, 16.35, MID, 2.6, 0.02, 0.45, 16, RENDER);
+    for (let k = 0; k < 16; k++) {
+      const [a, b] = [((k + 0.5) / 16) * Math.PI * 2, (k / 16) * Math.PI * 2];
+      const at = [Math.cos(a) * 3.874, MID + Math.sin(a) * 3.874] as const;
+      bay(g, at, a, 12.75, 1.3, 2.5, 0.05, k % 2 ? COPING : ROSE);
+      bay(g, at, a, 12.75, 0.98, 2.3, 0.09, k % 4 === 3 ? GLASS : RENDER, k % 4 === 3 ? LAMP : 0);
+      g.cyl(Math.cos(b) * 4.02, 12.6, MID + Math.sin(b) * 4.02, 0.1, 0.1, 1.9, 5, MARBLE, 0, 0, false);
     }
-    arch(g, 0, 0, 11.75, 3.8, 4, PALE, false, 0.3);
-    arch(g, 0, 0, 11.85, 2.6, 3.9, DARK, false, 0.3);
-    arch(g, 0, 7.4, 11.72, 1.2, 1.8, GLASS, false, 0.2, LAMP);
+    // The apse: eight sides that one sees, an arch in each of them on both floors.
+    const AZ = -9.3;
+    g.cyl(0, 0, AZ, 3.62, 3.62, 10, 16, GREY, 0, 0, false).cyl(0, 0, AZ, 3.72, 3.72, 0.6, 16, SMOKE).cyl(0, 10, AZ, 3.78, 3.78, 0.3, 16, WORN).cyl(0, 10.3, AZ, 3.5, 0.6, 1.1, 16, RENDER);
+    for (const y of [4.35, 9.1]) {
+      g.cyl(0, y, AZ, 3.72, 3.72, 0.55, 16, LAVA).box(0, y, MID, 18, 0.55, 9.5, LAVA);
+    }
+    g.cyl(0, 4.9, AZ, 3.86, 3.86, 0.2, 16, PALE).box(0, 4.9, MID, 18.2, 0.2, 9.7, PALE);
+    for (let k = 8; k < 16; k++) {
+      const [a, b] = [((k + 0.5) / 16) * Math.PI * 2, (k / 16) * Math.PI * 2];
+      const [c, d] = [Math.cos(a), Math.sin(a)];
+      const at = [c * 3.55, AZ + d * 3.55] as const;
+      bay(g, at, a, 0.7, 1.3, 3.4, 0.05, k % 2 ? LAVA : COPING);
+      bay(g, at, a, 0.7, 0.96, 3.1, 0.09, WORN);
+      bay(g, at, a, 5.1, 1.28, 3.6, 0.05, COPING);
+      bay(g, at, a, 5.1, 0.94, 3.3, 0.09, k === 11 ? GLASS : 0xb9a888, k === 11 ? LAMP : 0);
+      if (k !== 11) tip(g, at, a, 7.75, 0.32, 0.13, LAVA);
+      for (const y of [4.62, 9.37]) for (const u of [-0.36, 0.36]) tip(g, [c * 3.648 - d * u, AZ + d * 3.648 + c * u], a, y, 0.24, 0.03, PALE);
+      if (k > 8) for (const [y, h] of [[0.6, 2.4], [5.1, 2.6]] as const) g.cyl(Math.cos(b) * 3.68, y, AZ + Math.sin(b) * 3.68, 0.11, 0.11, h, 5, MARBLE, 0, 0, false);
+    }
+    // The same on the arms: three arches beside the apse, and four at each end.
+    const wall = (x: number, z: number, a: number): void => {
+      bay(g, [x, z], a, 5.1, 1.5, 3.6, 0.05, COPING);
+      bay(g, [x, z], a, 5.1, 1.12, 3.3, 0.09, 0xb9a888);
+      tip(g, [x, z], a, 7.7, 0.36, 0.13, LAVA);
+      const [c, d] = [Math.cos(a), Math.sin(a)];
+      for (const y of [4.62, 9.37]) for (const u of [-0.45, 0.45]) tip(g, [x + c * 0.1 - d * u, z + d * 0.1 + c * u], a, y, 0.25, 0.03, PALE);
+    };
+    for (const s of [-1, 1]) {
+      for (let k = 0; k < 3; k++) {
+        wall(s * (4.72 + k * 1.66), BACK, NORTH);
+        g.cyl(s * (5.55 + k * 1.66), 5.1, BACK - 0.04, 0.11, 0.11, 2.6, 5, MARBLE, 0, 0, false);
+      }
+      const out = s > 0 ? 0 : Math.PI;
+      for (let k = 0; k < 4; k++) wall(s * 8.9, -10 + k * 1.66, out);
+      // Windows with a ring of dark and light stones, below in the aisle and small ones above.
+      for (let k = 0; k < 4; k++) {
+        const z = 0.4 + k * 3.5;
+        bay(g, [s * 8.8, z], out, 2.5, 2.5, 3.3, 0.05, LAVA);
+        bay(g, [s * 8.8, z], out, 2.5, 2.05, 3.05, 0.09, COPING);
+        bay(g, [s * 8.8, z], out, 2.5, 1.1, 2.5, 0.13, GLASS, LAMP);
+        bay(g, [s * 3.9, z], out, 8.7, 1.5, 1.7, 0.05, ROSE);
+        bay(g, [s * 3.9, z], out, 8.7, 0.7, 1.25, 0.09, GLASS, LAMP);
+      }
+      g.box(s * 8.8, 2.05, 5.65, 0.2, 0.4, 14.2, LAVA);
+      bay(g, [s * 6, 12.8], -NORTH, 0.7, 2.6, 3.6, 0.05, PALE);
+      bay(g, [s * 6, 12.8], -NORTH, 0.7, 1.7, 3.1, 0.09, DARK);
+    }
+    // Three doors, and a window above the middle one.
+    bay(g, [0, 12.8], -NORTH, 0.7, 3.8, 5, 0.05, PALE);
+    bay(g, [0, 12.8], -NORTH, 0.7, 2.9, 4.5, 0.09, ROSE);
+    bay(g, [0, 12.8], -NORTH, 0.7, 2.1, 4, 0.13, DARK);
+    bay(g, [0, 12.9], -NORTH, 8.4, 1.6, 2.4, 0.05, COPING);
+    bay(g, [0, 12.9], -NORTH, 8.4, 0.9, 1.9, 0.09, GLASS, LAMP);
+    g.box(0, 0, 13, 4.4, 0.35, 0.6, SMOKE).box(0, 12.6, 12.6, 0.14, 1.7, 0.14, LEAD).box(0, 13.6, 12.6, 0.8, 0.14, 0.14, LEAD);
   },
   // What the city was built up again with after 1908: plaster, a cornice and a flat roof.
   palazzo: (g) => {
@@ -535,7 +612,7 @@ export const MESSINA: Record<Key, (g: Geo) => void> = {
       const x = -7.12 + k * 3.56;
       g.box(x, 1.9, 4.7, 2.2, 4.9, 0.12, DARK, 0, LAMP).box(x, 7.5, 4.85, 2.3, 1, 0.5, SAND);
       g.box(x, 8.8, 4.7, 1.8, 3.7, 0.12, GLASS, 0, LAMP).box(x, 13, 4.7, 1.8, 0.6, 0.1, CLAY);
-      g.box(x, 8.8, 4.7, 0.12, 3.7, 0.2, CREAM).box(x, 11.4, 4.7, 1.8, 0.12, 0.18, CREAM).box(x, 5.4, 4.7, 2.2, 0.14, 0.2, SAND);
+      g.box(x, 8.8, 4.7, 0.12, 3.66, 0.24, CREAM).box(x, 11.4, 4.7, 1.86, 0.12, 0.18, CREAM).box(x, 5.4, 4.7, 2.26, 0.14, 0.2, SAND);
     }
     // A smooth beam without letters, a cornice, and the gable with a plain round shield.
     g.box(0, 14, 4.7, 20.8, 2.1, 1.7, WHITE, T).box(0, 16, -1.35, 21.6, 0.5, 14.8, SAND);
@@ -564,20 +641,78 @@ export const MESSINA: Record<Key, (g: Geo) => void> = {
   // Its corners stand out a little, with a wide pillar on each edge.
   zancaend: (g) => {
     hallBody(g, 12.2, 13.8, 0.8);
-    for (const u of [-1, 1]) for (const v of [-1, 1]) g.box(u * 5.35, 1.9, v * 6.15, 1.66, 14, 1.66, WHITE, T).box(u * 5.35, 13.3, v * 6.15, 1.8, 0.6, 1.8, SAND);
+    for (const u of [-1, 1]) for (const v of [-1, 1]) g.box(u * 5.35, 1.9, v * 6.15, 1.72, 14, 1.66, WHITE, T).box(u * 5.35, 13.3, v * 6.15, 1.8, 0.6, 1.8, SAND);
     for (const side of ['front', 'back'] as const) hallWindows(g, side, 6.9, [-2.9, 0, 2.9]);
     for (const side of ['right', 'left'] as const) hallWindows(g, side, 6.1, [-3.4, 0, 3.4]);
     g.roof(0, 16.9, 0, 11, 2, 12.6, TILE, 0, TILE, 0, 4.6);
   },
-  // The round porch at its side: five square pillars carry a flat roof.
-  zancaporch: (g) => {
-    g.cyl(0, 0, 0, 5.2, 5.2, 0.4, 20, 0xa9a39a).cyl(0, 0.4, 0, 4.9, 4.9, 0.4, 20, 0xb5afa6).cyl(0, 0.8, 0, 4.6, 4.6, 0.4, 20, PLINTH);
-    g.cyl(0, 1.2, 0, 2.9, 2.9, 5.1, 16, SAND, 0, 0, false).box(0, 1.2, 2.86, 1.7, 3.7, 0.14, DARK, 0, LAMP);
-    for (let k = 0; k < 8; k++) {
-      const a = ((k + 0.5) * Math.PI) / 4;
-      g.cyl(Math.cos(a) * 3.95, 1.2, Math.sin(a) * 3.95, 0.72, 0.72, 1.9, 4, PLINTH).cyl(Math.cos(a) * 3.95, 3.1, Math.sin(a) * 3.95, 0.6, 0.6, 3.2, 4, WHITE, T);
+  // The side towards the old fountain: between two straight ends the wall draws back in a curve, and a round porch stands in it.
+  zancaside: (g) => {
+    const [r, cz] = [5.125, 4.925];
+    /** Below, wall: a point on the curve, `k` sevenths along it, `out` metres in front of the wall. */
+    const at = (k: number, out: number, y: number): number[] => {
+      const a = (k / 7 - 0.5) * 2.7;
+      return [Math.sin(a) * (r - out), y, cz - Math.cos(a) * (r - out)];
+    };
+    /** A band along the curve, with an upper and a lower side. */
+    const band = (y: number, h: number, out: number, back: number, hex: number, tint = 0): void => {
+      for (let k = 0; k < 7; k++) {
+        g.quad(at(k, out, y), at(k + 1, out, y), at(k + 1, out, y + h), at(k, out, y + h), hex, tint);
+        g.quad(at(k, out, y + h), at(k + 1, out, y + h), at(k + 1, back, y + h), at(k, back, y + h), hex, tint);
+        g.quad(at(k, back, y), at(k + 1, back, y), at(k + 1, out, y), at(k, out, y), hex, tint);
+      }
+    };
+    /** Something flat on one of the seven stretches of the curve. */
+    const patch = (k: number, y: number, w: number, h: number, out: number, hex: number, glow = 0): void => {
+      const [p, q] = [at(k, out, y), at(k + 1, out, y)];
+      const u = [0.5 - w / 3.86, 0.5 + w / 3.86];
+      const [[x0, z0], [x1, z1]] = u.map((v) => [p[0]! + (q[0]! - p[0]!) * v, p[2]! + (q[2]! - p[2]!) * v]) as [number[], number[]];
+      g.tri3([x0!, y, z0!], [x1!, y, z1!], [x1!, y + h, z1!], hex, glow).tri3([x0!, y, z0!], [x1!, y + h, z1!], [x0!, y + h, z0!], hex, glow);
+    };
+    g.box(0, 0, -4.45, 10.1, 16.4, 7.9, WHITE, T);
+    for (let k = 0; k < 7; k++) g.quad(at(k, -0.4, 16.5), at(k + 1, -0.4, 16.5), [at(k + 1, 0, 0)[0]!, 16.5, -0.6], [at(k, 0, 0)[0]!, 16.5, -0.6], 0xb9b0a0);
+    g.box(0, 16.4, -4.4, 10.2, 0.1, 7.6, 0xb9b0a0);
+    for (let k = 0; k < 7; k++) g.quad(at(k, 0, 1.9), at(k + 1, 0, 1.9), at(k + 1, 0, 16), at(k, 0, 16), WHITE, T);
+    for (let k = 0; k < 7; k++) g.quad([at(k, 0, 0)[0]!, 0, -0.6], [at(k + 1, 0, 0)[0]!, 0, -0.6], at(k + 1, 0, 0), at(k, 0, 0), PLINTH);
+    band(0, 1.9, 0.1, 0, PLINTH);
+    band(7.5, 0.35, 0.12, 0, SAND);
+    band(14.4, 0.25, 0.12, 0, SAND);
+    band(16, 0.45, 0.4, 0, SAND);
+    band(16.45, 0.95, 0, -0.45, WHITE, T);
+    for (const k of [1, 3, 5]) {
+      patch(k, 8.7, 1.66, 4.2, 0.06, CREAM);
+      patch(k, 8.95, 1.3, 3.7, 0.1, GLASS, LAMP);
+      patch(k, 8.95, 0.14, 3.7, 0.14, CREAM);
+      patch(k, 11.5, 1.36, 0.14, 0.16, CREAM);
+      patch(k, 13.3, 1.5, 0.75, 0.06, CLAY);
     }
-    g.cyl(0, 6.3, 0, 4.6, 4.6, 1.1, 20, WHITE, T).cyl(0, 7.4, 0, 5, 5, 0.35, 20, SAND).cyl(0, 7.75, 0, 4.4, 4.4, 0.55, 20, WHITE, T).cyl(0, 8.3, 0, 4.2, 4.2, 0.1, 20, 0xb9b0a0);
+    patch(3, 1.9, 1.5, 3.6, 0.1, DARK, LAMP);
+    // The straight ends, each with one bay between two flat pillars.
+    for (const s of [-1, 1]) {
+      const x = s * 10.45;
+      g.box(x, 0, -2.3, 11.1, 1.9, 12.4, PLINTH).box(x, 1.9, -2.3, 10.9, 14.1, 12.2, WHITE, T);
+      g.box(x, 7.5, -2.3, 11.1, 0.35, 12.44, SAND).box(x, 14.4, -2.3, 11.1, 0.25, 12.44, SAND).box(x, 16, -2.3, 11.6, 0.45, 13, SAND);
+      g.box(x, 16.45, -2.3, 10.9, 0.95, 12.2, WHITE, T).box(x, 17.4, -2.3, 10, 0.06, 11.3, 0xb9b0a0);
+      for (const u of [6.1, 14.7]) g.box(s * u, 1.9, 3.75, 1.7, 13.3, 0.5, WHITE, T).box(s * u, 13, 3.8, 1.86, 0.7, 0.64, SAND).box(s * u, 1.9, 3.78, 1.84, 0.4, 0.6, SAND);
+      for (const v of [2.9, -7.5]) g.box(s * 15.85, 1.9, v, 0.5, 13.3, 1.7, WHITE, T).box(s * 15.9, 13, v, 0.62, 0.7, 1.86, SAND);
+      teeth(g, 9, [x - 5.4, 15.62, 3.95], [x + 5.4, 15.62, 3.95], 0.36, CREAM);
+      teeth(g, 9, [s * 16, 15.62, -8.2], [s * 16, 15.62, 3.6], 0.36, CREAM);
+      // Heads of stone on the edge of the roof.
+      for (const u of [7, 13.9]) g.ball(s * u, 17.75, 3.6, 0.42, 0.55, 0.4, SAND);
+    }
+    hallWindows(g, 'front', 3.8, [-10.4, 10.4]);
+    hallWindows(g, 'right', 15.9, [-5, -2.3, 0.4]);
+    hallWindows(g, 'left', 15.9, [-5, -2.3, 0.4]);
+    g.roof(0, 17.4, -4.2, 28, 1.6, 7.4, TILE, 0, TILE, 0, 3.2);
+    // The porch: two pairs of pillars in front, one at each side, and a balcony with plants above.
+    g.cyl(0, 0, 4.0, 4.75, 4.75, 0.35, 20, 0xa9a39a).cyl(0, 0.35, 4.0, 4.5, 4.5, 0.35, 20, 0xb5afa6);
+    for (const a of [-1.42, -0.62, -0.36, 0.36, 0.62, 1.42]) {
+      const [x, z] = [Math.sin(a) * 3.95, 4.0 + Math.cos(a) * 3.95];
+      g.cyl(x, 0.7, z, 0.66, 0.66, 1.4, 8, PLINTH).cyl(x, 2.1, z, 0.55, 0.55, 4.1, 8, WHITE, T);
+    }
+    g.cyl(0, 6.2, 4.0, 4.5, 4.5, 1.1, 20, WHITE, T).cyl(0, 7.3, 4.0, 4.75, 4.75, 0.35, 20, SAND).cyl(0, 7.65, 4.0, 4.4, 4.4, 0.8, 20, WHITE, T).cyl(0, 8.45, 4.0, 4.55, 4.55, 0.14, 20, CREAM);
+    for (const [a, size] of [[-1.2, 0.6], [-0.75, 0.42], [-0.2, 0.55], [0.5, 0.4], [0.95, 0.62], [1.35, 0.45]] as const) g.ball(Math.sin(a) * 3.7, 8.6 + size * 0.7, 4.0 + Math.cos(a) * 3.7, size * 0.85, size, size * 0.85, size > 0.5 ? 0x5f9a4c : 0x7bae58);
+    g.box(0, 5.7, 5, 0.5, 0.5, 0.5, 0xffe9b0, 0, LAMP);
   },
   // The square tower at the end of one block of the harbour front: plain walls, three slits, and a crown one can see through.
   harbourtower: (g) => {
@@ -605,18 +740,18 @@ export const MESSINA: Record<Key, (g: Geo) => void> = {
         g.box(x, 16.8, s * 8.36, 2.1, 1.9, 0.14, 0x5a5048);
       }
       for (const x of [-3.313, 0, 3.313]) g.box(x, 5.7, s * 8.36, 0.7, 10, 0.3, PALE);
-      for (const x of [-6.45, 6.45]) g.box(x, 5.7, s * 8.36, 0.35, 10, 0.3, PALE);
+      for (const x of [-6.41, 6.41]) g.box(x, 5.7, s * 8.36, 0.35, 10, 0.3, PALE);
     }
   },
   // The way in and the stairs of such a block, half as wide.
   quaydoor: (g) => {
     quayBody(g, 6.625);
     for (const s of [-1, 1]) {
-      g.box(0, 0, s * 8.44, 5, 7.2, 0.3, PALE).box(0, 0.4, s * 8.56, 3.2, 5.8, 0.12, DARK, 0, LAMP).box(0, 4, s * 8.59, 3.2, 0.25, 0.12, PALE);
+      g.box(0, 0, s * 8.44, 5, 7.2, 0.3, PALE).box(0, 0.4, s * 8.56, 3.2, 5.8, 0.12, DARK, 0, LAMP).box(0, 4, s * 8.59, 3.26, 0.25, 0.12, PALE);
       g.box(0, 8.2, s * 8.36, 3, 6.8, 0.2, PALE).box(0, 8.5, s * 8.4, 2.4, 6.2, 0.2, GLASS, 0, LAMP);
-      for (const y of [10.4, 12.5]) g.box(0, y, s * 8.46, 2.4, 0.22, 0.14, PALE);
+      for (const y of [10.4, 12.5]) g.box(0, y, s * 8.46, 2.46, 0.22, 0.14, PALE);
       for (const x of [-1.5, 1.5]) g.box(x, 16.8, s * 8.36, 1.9, 1.9, 0.14, 0x5a5048);
-      for (const x of [-3.14, 3.14]) g.box(x, 5.7, s * 8.36, 0.35, 10, 0.3, PALE);
+      for (const x of [-3.1, 3.1]) g.box(x, 5.7, s * 8.36, 0.35, 10, 0.3, PALE);
     }
   },
   // The Madonna who blesses whoever sails in: gilded, on half a globe, on a column with eight sides.
