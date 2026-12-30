@@ -119,7 +119,8 @@ describe('the tram of Messina', () => {
   test('has hedges along its own ground, but none at a stop, and dark masts', () => {
     const cutter = new Cutter(plan, new Land(plan));
     const own = lines.filter((l) => l.profile === 'strip');
-    const l = own.find((q) => q.halts!.length > 0 && q.length > 90)!;
+    // The longest one with a stop: a short one has hardly any room for hedges beside it.
+    const l = own.filter((q) => q.halts!.length > 0).reduce((p, q) => (q.length > p.length ? q : p));
     const chunks = new Set<string>();
     for (let s = 0; s < l.length; s += 8) {
       const [x, z] = along(l.pts, s);
