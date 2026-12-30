@@ -126,10 +126,12 @@ export class Highways {
       const [u0] = this.fixed(rank, band, n);
       // Is there a state road along the western border of this column?
       const grand = (k: number, v: number): boolean => (rank === 'motorway' ? this.land.trunk(u0 + k, v, true) : this.land.trunk(v, u0 + k, false));
+      // The road up a mountain would be in the way of the ramps.
+      const flat = (k: number, v: number): boolean => !(rank === 'motorway' ? this.land.lofty(u0 + k, v) : this.land.lofty(v, u0 + k));
       let [first, last] = [0, way.length - 1];
       if (!before) do first++;
-      while (first < way.length && !grand(first, way[first]![0]));
-      if (!after) while (last >= 0 && !grand(last + 1, way[last]![1])) last--;
+      while (first < way.length && !(grand(first, way[first]![0]) && flat(first - 1, way[first]![0])));
+      if (!after) while (last >= 0 && !(grand(last + 1, way[last]![1]) && flat(last, way[last]![1]))) last--;
       if (first >= way.length || last < 0) return null;
       if (!before && !after) {
         let n = 0;

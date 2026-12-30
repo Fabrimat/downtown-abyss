@@ -261,8 +261,8 @@ export class Net {
       let to: Node;
       const near = hit.s < line.length / 2 ? line.a : line.b;
       const gap = Math.min(hit.s, line.length - hit.s);
-      // A motorway passes over whatever was laid out here before.
-      const free = line.open || line.kind === 'shore' || (kind === 'fast' && this.made?.has(line) === true);
+      // A motorway passes over whatever was laid out here before, and its ramps over the borders of plots.
+      const free = line.open || line.kind === 'shore' || ((kind === 'fast' || (kind === 'ramp' && line.kind === 'edge')) && this.made?.has(line) === true);
       if (near !== from && (gap < 1 || !free || (gap < snap && line.length < snap * 2.5))) to = near;
       else if (!free || line.length < 2) return this.lost(`fixed ${line.kind}`, px, pz);
       // Not too close to where something else meets this line.

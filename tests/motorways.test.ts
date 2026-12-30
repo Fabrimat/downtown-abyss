@@ -51,6 +51,8 @@ describe.each(SEEDS)('motorways of world %i', (seed) => {
   const nodes = new Set<Node>();
   const lines = new Set<Line>();
   const bad: string[] = [];
+  /** Where they leave the part that this test looks at. The next field is missing there. */
+  const rim = new Set<Node>();
   beforeAll(() => {
     const plan = new Plan(seed);
     for (let j = -R; j < R; j++) {
@@ -61,6 +63,7 @@ describe.each(SEEDS)('motorways of world %i', (seed) => {
       }
     }
     for (const l of lines) nodes.add(l.a).add(l.b);
+    for (let k = -R; k < R; k++) for (const b of [plan.border(k, -R, false), plan.border(k, R, false), plan.border(-R, k, true), plan.border(R, k, true)]) for (const n of b.nodes) rim.add(n);
   }, 120_000);
 
   test('nothing joins them but ramps, and only roads that go on cross them', () => {
@@ -90,8 +93,7 @@ describe.each(SEEDS)('motorways of world %i', (seed) => {
     const inner = (n: Node): boolean => n.lines.some((l) => l.kind === 'edge') || n.lines.length === 1;
     for (const n of nodes) {
       const fast = n.lines.filter((l) => l.kind === 'fast');
-      // At the edge of what this test looks at the next field is missing.
-      if (fast.length !== 1 || !(fast[0]!.last || inner(n))) continue;
+      if (fast.length !== 1 || rim.has(n) || !(fast[0]!.last || inner(n))) continue;
       const [l] = fast as [Line];
       expect(l.last, `${n.x} ${n.z}`).toBe(true);
       // Back to the ramps, a border of a field may cross in between.

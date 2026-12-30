@@ -42,7 +42,7 @@ export const JOINTS: Readonly<Partial<Record<ArchKey, readonly Joint[]>>> = {
   sign: [over(1.65)],
   routesign: board(1.55),
   // A motorway: the deck in slices, the pier in its beam and its leg, and the rails in lengths that any hole can take.
-  roadspan: [{ z: [5, MAX], cut: true }, { z: [-MAX, -5], cut: true }, { z: [0, MAX], cut: true }],
+  roadspan: [{ z: [3.4, MAX], cut: true }, { z: [-MAX, -3.4], cut: true }, { x: [0, MAX], cut: true }],
   roadpier: [over(3.7, { x: [0, MAX], cut: true }), over(3.7, CUT)],
   crashrail: [{ z: [2, MAX], cut: true }, { z: [-MAX, -2], cut: true }, { z: [0, MAX], cut: true }],
   jersey: [{ z: [2, MAX], cut: true }, { z: [-MAX, -2], cut: true }, { z: [0, MAX], cut: true }],
