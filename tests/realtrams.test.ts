@@ -89,7 +89,8 @@ describe('the tram of Messina', () => {
       left.delete(l);
       const dir = l.a === at ? 1 : -1;
       for (const h of l.halts!) names[h.side === dir ? 0 : 1]!.push(h.name);
-      for (const h of l.halts!) expect(Math.min(h.s, l.length - h.s), h.name).toBeGreaterThan(20);
+      // Among people on foot only the tram itself has to fit.
+      for (const h of l.halts!) expect(Math.min(h.s, l.length - h.s), h.name).toBeGreaterThan(l.foot ? 13 : 20);
       at = dir > 0 ? l.b : l.a;
     }
     expect(names[0]!.length).toBeGreaterThan(8);
