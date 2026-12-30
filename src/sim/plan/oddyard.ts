@@ -143,7 +143,8 @@ function beside(p: Plot, q: Odd, put: Put, [a, b]: readonly [number, number], r:
   const { rng } = p.lot;
   parking(p, SIZES[q.kind].way, 3);
   p.round(a, b, r, SURFACE.loose, GRAVEL);
-  p.pad(FIRST, a, ROW - BAY / 2, ROW + 0.6, SURFACE.loose, GRAVEL);
+  p.pad(FIRST, a + 1, ROW - BAY / 2, ROW + 0.6, SURFACE.loose, GRAVEL);
+  if (b - r * 0.9 > ROW + 0.6) p.pad(a - 1, a + 1, ROW + 0.6, b - r * 0.9, SURFACE.loose, GRAVEL);
   put('prideboard', 12.6, 4.4, -0.4, -1, q.first ? GOLD : SILVER);
   for (const [u, v] of [[-13.6, 22], [-8.4, 22.4], [14, 23]] as const) p.put('tree', u, v, 0, 1, rng.pick(GREENS), rng.range(0.8, 0.95));
   p.put('lamp', -2.6, 14.8, 0, -1);

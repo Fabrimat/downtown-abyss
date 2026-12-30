@@ -617,7 +617,7 @@ export const it: Words = {
     odd_tiny2: 'Il secondo museo più piccolo',
     odd_tiny2_note: 'Del mondo. Dieci centimetri di troppo',
     odd_flip: 'Addio colazione',
-    odd_flip_note: 'La frittella è in volo. Hai fame?',
+    odd_flip_note: 'La frittella è in volo, e il burro anche',
     odd_flop: 'Dal lato giusto',
     odd_flop_note: 'È atterrata col burro in su. Servirà un piatto più grande',
     odd_treat: 'Frittella al volo',

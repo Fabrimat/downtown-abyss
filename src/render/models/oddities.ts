@@ -13,6 +13,8 @@ const PLINTH = 0xb8b3a6;
 const SHINGLE = 0x6e4c37;
 const LEAF = 0x4b8a55;
 const BROWN = 0x7a4a2e;
+const SOIL = 0x7d5638;
+const PIPE = 0x8d949c;
 const IVORY = 0xf6efe0;
 const INK = 0x33302e;
 
@@ -104,6 +106,12 @@ function cottage(g: Geo, feet: boolean): void {
   box(0, 5.2, 2.7, 1.9, 1.7, 1.3, WHITE, T);
   box(0, 5.45, 3.34, 1.2, 1.15, 0.1, LIGHT, 0, LAMP);
   box(0, 6.86, 2.7, 2.2, 0.2, 1.6, 0x5c3f2f);
+  if (feet) return;
+  // From above one sees what it was built on: soil that came along with it, and the pipes that led to the street.
+  g.box(0, H, 0, 6.7, 0.22, 5.7, SOIL, 0, 0, 0.94);
+  for (const [x, z, r, h] of [[-2.1, 1.3, 0.85, 0.6], [1.7, 1.6, 0.7, 0.45], [2.2, -1.5, 0.9, 0.7], [-0.5, -1.7, 0.65, 0.4]] as const) g.cyl(x, H + 0.2, z, r, r * 0.3, h, 6, SOIL);
+  g.limb(-2.2, H, -1.1, -2.2, H + 1.1, -1.1, 0.17, PIPE, 0.17).limb(-2.2, H + 1.05, -1.1, -1.4, H + 1.05, -1.1, 0.17, PIPE, 0.17);
+  g.limb(0.5, H, 0.4, 0.5, H + 0.8, 0.4, 0.24, RED, 0.24).cyl(0.5, H + 0.75, 0.4, 0.36, 0.36, 0.16, 8, RED);
 }
 
 export const ODDITIES: Record<Key, (g: Geo) => void> = {

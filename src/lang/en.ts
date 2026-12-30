@@ -633,7 +633,7 @@ export const en = {
     odd_tiny2: 'Second smallest museum',
     odd_tiny2_note: 'In the world. Ten centimetres too wide',
     odd_flip: 'There goes breakfast',
-    odd_flip_note: 'The pancake is in the air. Are you hungry?',
+    odd_flip_note: 'The pancake is in the air, and so is the butter',
     odd_flop: 'Butter side up',
     odd_flop_note: 'It has come down. The town will need a larger plate',
     odd_treat: 'Caught the pancake',
