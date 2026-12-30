@@ -1022,7 +1022,7 @@ export class View {
     const cam = this.camera;
     const { lens } = game;
     lens.follow(h, dt, cam.aspect, this.orbit, this.punch);
-    const { dist, pitch } = lens;
+    const { dist, pitch, yaw } = lens;
     cam.fov = lens.fov;
     const x = lens.x - origin.x;
     const z = lens.z - origin.z;
@@ -1036,8 +1036,8 @@ export class View {
       sy = Math.sin(t * 1.7 + 2) * a * dist * 0.012;
       roll = Math.sin(t * 1.3 + 5) * a * 0.012;
     }
-    cam.position.set(x + sx, lens.y + sy, z);
-    cam.rotation.set(-pitch, 0, roll);
+    cam.position.set(x + sx * Math.cos(yaw), lens.y + sy, z - sx * Math.sin(yaw));
+    cam.rotation.set(-pitch, yaw, roll, 'YXZ');
     cam.near = dist * 0.12;
     // From a mountain the picture can reach a long way down.
     cam.far = Math.max(dist * 5 + 60, dist + lens.range * 1.6);
@@ -1065,7 +1065,7 @@ export class View {
     const { tour } = this;
     shared.uHaze.value.set(1e6, 2e6);
     if (tour) this.around(game, tour, dt);
-    // The camera looks north, so there is more to see on that side.
+    // The camera looks north, or almost, so there is more to see on that side.
     else this.stage.relief.follow(h.x, h.z - range * 0.12, range * 1.45 + CH);
     this.water.place(h.r, tour ? Math.max(range, tour.around * 1.4) : range, this.stage.relief.wet, this.stage.land.pool !== null);
     this.eye?.(game);

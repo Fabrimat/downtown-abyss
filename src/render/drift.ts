@@ -134,7 +134,7 @@ void main(){
     u.uAir.value.set(petals * LEAVES * share, leaves * LEAVES * gust * share, flakes * FLAKES * gust * share, motes * (1 - LEAVES - FLAKES) * share);
     const { uBox, uShift } = u;
     uBox.value.set(wide * 2.3, dist * 0.7, (far - near) * 1.25);
-    u.uCentre.value.set(x - ox, lens.lift, z - oz - (far + near) / 2);
+    u.uCentre.value.set(x - ox - (Math.sin(lens.yaw) * (far + near)) / 2, lens.lift, z - oz - (Math.cos(lens.yaw) * (far + near)) / 2);
     u.uStyle.value.set(dist * 0.0052, calm ? 0 : 1, 0);
     // A jump to a new run is not a journey.
     const travels = Math.abs(x - this.x) + Math.abs(z - this.z) < 60;

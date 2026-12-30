@@ -68,6 +68,8 @@ const PATIENCE = 4000;
 const KEEPING = 20;
 /** Seconds after a danger until the camera steps back for a landmark again. */
 const WARY = 4;
+/** Graphics that let the camera so far out in the settings also let it go all the way for a landmark. */
+const FULL_VIEW = 1.45;
 /** Seconds of slow pictures until the camera stays closer to a landmark. */
 const TOIL = 1.2;
 
@@ -905,6 +907,8 @@ async function boot(): Promise<void> {
   /** How much of that way out this device has turned out to manage, and seconds of slow pictures out there. */
   let nearer = 1;
   let toiling = 0;
+  /** Seconds that the camera has stayed where it is although a landmark is near. */
+  let missed = 0;
   /** Out there more has to be drawn. A device that is too slow for it stays closer, and keeps the graphics it has. */
   const ease = (strain: number): void => {
     if (strain > 0.25) return;
@@ -920,8 +924,10 @@ async function boot(): Promise<void> {
     const { now } = sights;
     wary = now && (game.pressed || game.spectacle > 0) ? WARY : wary - dt;
     game.lens.sight = save.settings.sights && !ui.reduced && wary <= 0 ? now : null;
-    game.lens.reach = (level().zoom / ZOOM.max) * nearer;
-    ui.sight(now && sightName(now));
+    game.lens.reach = Math.min(1, level().zoom / FULL_VIEW) * nearer;
+    // Where the camera does not show all of it, the button says that there is something to see.
+    missed = now && !game.lens.suits && wary <= 0 ? missed + dt : 0;
+    ui.sight(now && sightName(now), missed > 0.5);
   };
 
   /** Season of the next run, as chosen on the title screen. */
@@ -1707,6 +1713,7 @@ async function boot(): Promise<void> {
         // Not with the developer tools: there the picture has to stay where it is.
         const due = !tools && mode === 'play' && coach?.guide.step?.id === 'move' && ui.guideSeen;
         if (demo.update(dt, due, input.busy || padded, input.by, ui.reduced)) Object.assign(want, { x: demo.now!.x, z: demo.now!.z });
+        game.lens.steer(want);
       }
       game.fasting = demo.shows;
       game.update(dt, want.x, want.z);
@@ -1815,7 +1822,7 @@ async function boot(): Promise<void> {
         sound.play('notice');
         goal = null;
       }
-      ui.heading(goal, game.hole, ground, game.seed);
+      ui.heading(goal, game.hole, ground, game.seed, game.lens.yaw);
     }
     const spent = performance.now() - t0;
     if (metered) meter?.tick(real, spent, mode === 'play');

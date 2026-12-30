@@ -993,7 +993,7 @@ export const en = {
     marks: 'Signs over food',
     marks_note: 'An arrow fits, a cross is too big',
     sights: 'Step back for landmarks',
-    sights_note: 'Near a church or a tower you see all of it',
+    sights_note: 'Near a church or a tower you see all of it, once it fits beside the hole',
     charms: 'Mutations on the hole',
     charms_note: 'Shows what you wear around the rim. The pause menu always lists it',
     big: 'Text size',

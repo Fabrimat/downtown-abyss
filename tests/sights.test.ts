@@ -21,16 +21,30 @@ const subject = (x: number, z: number, r: number) => ({ x, z, r, vx: 0, vz: 0 })
 /** The largest share of the way from the middle to an edge that any corner is away from the middle. */
 function spread(lens: Lens, b: Box, aspect: number): number {
   const tanY = Math.tan((lens.fov * Math.PI) / 360);
-  const [sin, cos] = [Math.sin(lens.pitch), Math.cos(lens.pitch)];
   let most = 0;
   for (let k = 0; k < b.points.length; k += 3) {
-    const dx = b.points[k]! - lens.x;
-    const dy = b.points[k + 1]! - lens.y;
-    const dz = b.points[k + 2]! - lens.z;
-    const ahead = -dy * sin - dz * cos;
-    most = Math.max(most, Math.abs(dx) / (ahead * tanY * aspect), Math.abs(dy * cos - dz * sin) / (ahead * tanY));
+    const [x, y] = seen(lens, b.points[k]!, b.points[k + 1]!, b.points[k + 2]!);
+    most = Math.max(most, Math.abs(x) / (tanY * aspect), Math.abs(y) / tanY);
   }
   return most;
+}
+
+/** Where a place is in the picture, as slopes from its middle: to the right and up. */
+function seen(lens: Lens, x: number, y: number, z: number): [number, number] {
+  const [sin, cos] = [Math.sin(lens.pitch), Math.cos(lens.pitch)];
+  const [south, east] = [Math.sin(lens.yaw), Math.cos(lens.yaw)];
+  const [wx, dy, wz] = [x - lens.x, y - lens.y, z - lens.z];
+  const [dx, dz] = [wx * east - wz * south, wx * south + wz * east];
+  const ahead = -dy * sin - dz * cos;
+  return [dx / ahead, (dy * cos - dz * sin) / ahead];
+}
+
+/** The share of the picture that a box around all of it takes up. */
+function share(lens: Lens, b: Box, aspect: number): number {
+  const tanY = Math.tan((lens.fov * Math.PI) / 360);
+  const at = Array.from({ length: b.points.length / 3 }, (_, k) => seen(lens, b.points[k * 3]!, b.points[k * 3 + 1]!, b.points[k * 3 + 2]!));
+  const [xs, ys] = [at.map((p) => p[0]), at.map((p) => p[1])];
+  return ((Math.max(...xs) - Math.min(...xs)) * (Math.max(...ys) - Math.min(...ys))) / (4 * tanY * tanY * aspect);
 }
 
 function settle(lens: Lens, h: ReturnType<typeof subject>, aspect: number, seconds: number, dt = DT): void {
@@ -52,27 +66,98 @@ describe('the camera at a landmark', () => {
         const usual = { dist: lens.dist, y: lens.y, pitch: lens.pitch };
         lens.sight = box;
         settle(lens, h, aspect, 10);
+        expect(lens.suits).toBe(true);
         expect(spread(lens, box, aspect)).toBeLessThan(0.97);
+        expect(share(lens, box, aspect)).toBeLessThan(0.52);
         expect(lens.sees(h.x, h.z, h.r, 0, -h.r)).toBe(true);
         lens.sight = null;
         settle(lens, h, aspect, 12);
         expect(lens.dist).toBeCloseTo(usual.dist, 1);
         expect(lens.y).toBeCloseTo(usual.y, 1);
         expect(lens.pitch).toBeCloseTo(usual.pitch, 3);
+        expect(lens.yaw).toBeCloseTo(0, 3);
       });
     }
 
-    test(`keeps a small hole visible at a large one, ${name}`, () => {
-      const h = subject(-6, 10, 1.5);
-      const lens = new Lens();
-      lens.cut(h);
+    test(`stays where it is when a small hole is at a large one, ${name}`, () => {
+      const h = subject(2, 6, 1);
+      const [lens, plain] = [new Lens(), new Lens()];
+      for (const l of [lens, plain]) l.cut(h);
       lens.sight = cathedral;
-      settle(lens, h, aspect, 10);
-      const across = Math.min(1, aspect) * Math.tan((lens.fov * Math.PI) / 360) * lens.dist;
-      expect(h.r / across).toBeGreaterThan(0.04);
-      expect(lens.sees(h.x, h.z, h.r, 0, -h.r)).toBe(true);
+      for (const l of [lens, plain]) settle(l, h, aspect, 5);
+      expect(lens.suits).toBe(false);
+      for (const k of ['x', 'y', 'z', 'pitch', 'yaw', 'dist'] as const) expect(lens[k]).toBe(plain[k]);
     });
+
+    test(`from every side it shows all or nothing, with the hole near the middle, ${name}`, () => {
+      const tanY = Math.tan(((aspect < 1 ? 50 : 36) * Math.PI) / 360);
+      for (const box of [church, cathedral]) {
+        for (const r of [1, 2, 3, 5, 8]) {
+          for (let k = 0; k < 12; k++) {
+            const far = Math.hypot(box.wide, box.deep) + 6;
+            const h = subject(box.x + Math.sin((k / 6) * Math.PI) * far, box.z + Math.cos((k / 6) * Math.PI) * far, r);
+            const lens = new Lens();
+            lens.cut(h);
+            lens.sight = box;
+            settle(lens, h, aspect, 9, 1 / 20);
+            const [x, y] = seen(lens, h.x, 0, h.z);
+            expect(Math.abs(x) / (tanY * aspect)).toBeLessThan(aspect < 1 ? 0.77 : 0.44);
+            expect(Math.abs(y) / tanY).toBeLessThan(0.52);
+            if (!lens.moved) continue;
+            expect(spread(lens, box, aspect)).toBeLessThan(0.97);
+            expect(share(lens, box, aspect)).toBeLessThan(0.52);
+            expect(r / (lens.dist * tanY * Math.min(1, aspect))).toBeGreaterThan(0.044);
+          }
+        }
+      }
+    }, 20_000);
   }
+
+  test('turns a little towards the front, and right stays right for whoever steers', () => {
+    const h = subject(2, 6, 3.12);
+    const lens = new Lens();
+    lens.cut(h);
+    settle(lens, h, SCREENS.landscape, 0.1);
+    lens.sight = cathedral;
+    let was = 0;
+    for (let t = 0; t < 10; t += DT) {
+      lens.follow(h, DT, SCREENS.landscape);
+      // Softly: never more than a few degrees in a second.
+      expect(Math.abs(lens.yaw - was) / DT).toBeLessThan(0.13);
+      was = lens.yaw;
+    }
+    // Its front looks to the west, so the camera stands a little further there.
+    expect(Math.sin(cathedral.front)).toBeLessThan(0);
+    expect(lens.yaw).toBeLessThan(-0.15);
+    expect(lens.yaw).toBeGreaterThan(-0.23);
+    for (const [x, z] of [[1, 0], [0, -1]] as const) {
+      const way = { x, z };
+      lens.steer(way);
+      const [a, b] = [seen(lens, h.x, 0, h.z), seen(lens, h.x + way.x * 0.1, 0, h.z + way.z * 0.1)];
+      const [dx, dy] = [b[0] - a[0], b[1] - a[1]];
+      expect(Math.atan2(dy, dx)).toBeCloseTo(Math.atan2(-z, x), 0);
+      expect(Math.hypot(way.x, way.z)).toBeCloseTo(1, 9);
+    }
+  });
+
+  test('does not go to and fro where it only just fits', () => {
+    const h = subject(2, 6, 1);
+    const lens = new Lens();
+    lens.cut(h);
+    lens.sight = cathedral;
+    let changes = 0;
+    let was = false;
+    for (let t = 0; t < 60; t += 1 / 30) {
+      // A hole that grows past the size at which it fits, while somebody steers back and forth.
+      h.r = 2 + t / 40;
+      h.vx = Math.sin(t * 2) * 6;
+      lens.follow(h, 1 / 30, SCREENS.landscape);
+      if (lens.suits !== was) changes++;
+      was = lens.suits;
+    }
+    expect(was).toBe(true);
+    expect(changes).toBe(1);
+  });
 
   test('leaves the picture alone when all of it is there already', () => {
     const h = subject(0, 0, 30);

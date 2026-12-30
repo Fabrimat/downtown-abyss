@@ -4,7 +4,7 @@ import { t } from './words';
 
 interface Hooks {
   mode: string;
-  game: { hole: { x: number; z: number }; time: number; lens: { sight: object | null; dist: number } };
+  game: { hole: { x: number; z: number }; time: number; lens: { sight: object | null; suits: boolean; dist: number } };
   view: { tour: { pose: { yaw: number } } | null };
   advance(s: number, dt?: number, draw?: boolean): void;
 }
@@ -29,6 +29,10 @@ const button = (page: Page) => page.getByRole('button', { name: t('hud.sight', {
 test('the camera goes around a landmark while the run stands still, and any key ends it', async ({ page }) => {
   await begin(page, 'auto');
   expect(await abyss(page, (a) => a.game.lens.sight !== null)).toBe(true);
+  // All of it does not fit beside a hole this small: the camera stays, and the button says what there is to see.
+  expect(await abyss(page, (a) => a.game.lens.suits)).toBe(false);
+  await expect(page.locator('.sight-label')).toHaveText(t('sight.duomo'));
+  await expect(page.locator('.sight-label')).toBeVisible();
   await button(page).click();
   await expect(page.locator('.tour-name')).toHaveText(t('sight.duomo'));
   const time = await abyss(page, (a) => a.game.time);

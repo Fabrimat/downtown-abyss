@@ -179,6 +179,39 @@
   box-shadow: 0 3px 0 var(--drop);
 }
 
+/* All of the building does not fit into the picture from here: then the way around it is what shows it. */
+.hud .sight.loud {
+  position: relative;
+  background: var(--hazard);
+}
+
+.sight-label {
+  display: none;
+  position: absolute;
+  right: calc(100% + 0.35rem);
+  top: 50%;
+  width: max-content;
+  max-width: 9rem;
+  padding: 0.3rem 0.6rem;
+  border-radius: var(--corner);
+  background: var(--hazard);
+  color: var(--ink);
+  font-weight: var(--strong);
+  font-size: var(--text-s);
+  line-height: 1.15;
+  transform: translateY(-50%);
+  box-shadow: 0 3px 0 var(--drop);
+}
+
+.loud .sight-label {
+  display: block;
+}
+
+:root.left-hand .sight-label {
+  right: auto;
+  left: calc(100% + 0.35rem);
+}
+
 /* What the camera goes around. Everything else is hidden then. */
 .tour-name {
   position: absolute;

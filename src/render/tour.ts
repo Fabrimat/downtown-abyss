@@ -132,13 +132,14 @@ export class Tour {
     // On the way there and back it is somewhere between that and its place above the hole.
     const k = smoothstep(0, 1, this.t / THERE) * (1 - smoothstep(0, 1, Math.max(0, this.leaving)));
     const [sin, cos] = [Math.sin(lens.pitch), Math.cos(lens.pitch)];
-    pose.x = lerp(lens.x, sight.x, k);
+    const away = cos * lens.dist;
+    pose.x = lerp(lens.x - Math.sin(lens.yaw) * away, sight.x, k);
     pose.y = lerp(lens.y - sin * lens.dist, y, k);
-    pose.z = lerp(lens.z - cos * lens.dist, sight.z, k);
+    pose.z = lerp(lens.z - Math.cos(lens.yaw) * away, sight.z, k);
     pose.dist = lerp(lens.dist, dist, k);
     pose.pitch = lerp(lens.pitch, this.pitch, k);
     // The shorter way round.
-    const home = Math.round(yaw / TURN) * TURN;
+    const home = Math.round(yaw / TURN) * TURN + lens.yaw;
     pose.yaw = lerp(home, yaw, k);
   }
 

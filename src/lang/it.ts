@@ -960,7 +960,7 @@ export const it: Words = {
     marks: 'Segnali sul cibo',
     marks_note: 'Freccia: ci sta. Croce: troppo grande',
     sights: 'Monumenti per intero',
-    sights_note: 'Vicino a una chiesa o a una torre la visuale si allarga',
+    sights_note: 'Vicino a una chiesa o a una torre la visuale si allarga, se ci sta tutto accanto alla buca',
     charms: 'Mutazioni sulla buca',
     charms_note: 'Mostra sul bordo quello che hai addosso. Il menu di pausa lo elenca comunque',
     big: 'Dimensione del testo',
