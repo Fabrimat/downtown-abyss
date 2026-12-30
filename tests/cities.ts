@@ -7,6 +7,7 @@ import type { CityMap, RealPlan } from '../src/sim/plan/real';
 
 export const read = <T>(file: string): T => JSON.parse(readFileSync(`src/cities/${file}.json`, 'utf8')) as T;
 
+export const gent = read<CityMap>('gent');
 export const messina = read<CityMap>('messina');
 export const sheets = messina.sheets!.list.map((_, n) => read<Sheet>(`messina_${n}`));
 

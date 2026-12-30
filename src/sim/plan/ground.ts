@@ -134,6 +134,8 @@ export class Painter {
    * value, 1 or -1 for the side to which the second one grows, half of the width, and the look.
    */
   readonly frames: number[] = [];
+  /** Metres that the green between two lanes has at least. Shorter ones are left out. */
+  green = 0;
   /** The look of the paint on the line that is being painted: how worn it is. */
   worn: Frame | undefined;
   /** See Tile. */
@@ -820,7 +822,7 @@ function marks(g: Painter, l: Line, bays: readonly Bay[]): void {
     const w = track.at + track.wide / 2;
     g.ribbon(mid, -w, w, LAYER.strip, SURFACE.grass, LAWN);
     for (const side of [-1, 1]) g.ribbon(mid, side * (w - 0.08), side * (w + 0.1), LAYER.mark, SURFACE.plain, MARKING);
-  } else if (l.lanes > 1) {
+  } else if (l.lanes > 1 && open - 4 >= g.green) {
     // The green in the middle begins behind a paved nose with a kerb around it.
     const nose = open > NOSE * 4 ? NOSE : 0;
     g.ribbon(slice(l.pts, a + 2 + nose, l.length - b - 2 - nose), -0.32, 0.32, LAYER.strip, SURFACE.grass, LAWN);
@@ -1339,15 +1341,38 @@ function boards(g: Painter, x: number, z: number, dx: number, dz: number, lean: 
   g.piece([...c(lean * half, half), ...c(BOARDS, half), ...c(BOARDS, -half), ...c(-lean * half, -half)], LAYER.mark, SURFACE.plain, 0x7b6f66, { x, z, ux: dx, uz: dz, u: 0, side: 1, wide: half, look: LOOK.boards });
 }
 
+/** Where the middles of the dashes are along a border: x and z of each. A large city has thousands of them, and they stay where they are. */
+const dashes = new WeakMap<Pts, readonly number[]>();
+
+function dashesOf(p: Pts, length: number, n: number): readonly number[] {
+  const known = dashes.get(p);
+  if (known) return known;
+  const out: number[] = [];
+  let k = 0;
+  // Metres up to the corner where the piece begins.
+  let done = 0;
+  for (let c = 2; c < p.length && k < n; c += 2) {
+    const [ax, az, bx, bz] = [p[c - 2]!, p[c - 1]!, p[c]!, p[c + 1]!];
+    const d = hypot(bx - ax, bz - az);
+    for (; k < n && (((k + 0.5) * length) / n <= done + d || c === p.length - 2); k++) {
+      const u = d > 0 ? (((k + 0.5) * length) / n - done) / d : 0;
+      out.push(ax + (bx - ax) * u, az + (bz - az) * u);
+    }
+    done += d;
+  }
+  dashes.set(p, out);
+  return out;
+}
+
 /** The line where a city ends, in red and white, over whatever lies there. */
 export function paintFence(g: Painter, parts: readonly Pts[]): void {
   g.deck = false;
   for (const p of parts) {
     const length = lengthOf(p);
     const n = Math.max(1, Math.round(length / DASH));
+    const at = dashesOf(p, length, n);
     for (let k = 0; k < n; k++) {
-      const [x, z] = along(p, ((k + 0.5) * length) / n);
-      if (g.near(x, z, DASH)) g.ribbon(slice(p, (k * length) / n, ((k + 1) * length) / n), -0.3, 0.3, LAYER.rail, SURFACE.plain, k % 2 ? MARKING : WARNING);
+      if (g.near(at[k * 2]!, at[k * 2 + 1]!, DASH)) g.ribbon(slice(p, (k * length) / n, ((k + 1) * length) / n), -0.3, 0.3, LAYER.rail, SURFACE.plain, k % 2 ? MARKING : WARNING);
     }
   }
 }

@@ -12,6 +12,7 @@
 import { readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { basename, dirname, join } from 'node:path';
 import { Graph, area2, away, dist, inside, lengthOf, outline, simplify, type Edge, type Knot, type Ring, type XZ } from './graph.ts';
+import { frame, type Thing } from './place.ts';
 
 interface Recipe {
   name: string;
@@ -57,18 +58,6 @@ interface Recipe {
   lanes?: { from: number; to: number | null; over: [number, number][] }[];
 }
 
-interface Place { lat: number; lon: number }
-interface Thing {
-  type: 'node' | 'way' | 'relation';
-  id: number;
-  lat?: number;
-  lon?: number;
-  nodes?: number[];
-  geometry?: (Place | null)[];
-  members?: { type: string; role: string; geometry?: (Place | null)[] }[];
-  tags?: Record<string, string>;
-}
-
 /** Pavement of the game, and what buildings keep from it. */
 const WALK = 2.8;
 /** Metres from one height to the next. */
@@ -101,72 +90,7 @@ if (!recipeFile || !osmFile || !terrainFile || !outFile) throw new Error('conver
 const recipe = JSON.parse(readFileSync(recipeFile, 'utf8')) as Recipe;
 const osm = (JSON.parse(readFileSync(osmFile, 'utf8')) as { elements: Thing[]; osm3s: { timestamp_osm_base: string } });
 
-/** UTM zones are six degrees wide. */
-const ZONE = Math.floor((recipe.origin[1] + 180) / 6) * 6 - 177;
-
-/** Metres east and north. */
-function utm(lat: number, lon: number): [number, number] {
-  const a = 6378137;
-  const f = 1 / 298.257223563;
-  const e2 = f * (2 - f);
-  const p = (lat * Math.PI) / 180;
-  const l = ((lon - ZONE) * Math.PI) / 180;
-  const n = a / Math.sqrt(1 - e2 * Math.sin(p) ** 2);
-  const t = Math.tan(p) ** 2;
-  const c = (e2 / (1 - e2)) * Math.cos(p) ** 2;
-  const q = l * Math.cos(p);
-  const m = a * ((1 - e2 / 4 - (3 * e2 ** 2) / 64 - (5 * e2 ** 3) / 256) * p - ((3 * e2) / 8 + (3 * e2 ** 2) / 32 + (45 * e2 ** 3) / 1024) * Math.sin(2 * p) + ((15 * e2 ** 2) / 256 + (45 * e2 ** 3) / 1024) * Math.sin(4 * p) - ((35 * e2 ** 3) / 3072) * Math.sin(6 * p));
-  return [500000 + 0.9996 * n * (q + ((1 - t + c) * q ** 3) / 6 + ((5 - 18 * t + t * t + 72 * c) * q ** 5) / 120), 0.9996 * (m + n * Math.tan(p) * ((q * q) / 2 + ((5 - t + 9 * c + 4 * c * c) * q ** 4) / 24))];
-}
-
-const [east, north] = utm(...recipe.origin);
-/** Metres east and south of the origin. */
-const local = (lat: number, lon: number): XZ => {
-  const [e, n] = utm(lat, lon);
-  return [e - east, north - n];
-};
-const line = (g: readonly (Place | null)[] | undefined): XZ[] => (g ?? []).flatMap((p) => (p ? [local(p.lat, p.lon)] : []));
-
-/** Reads the heights. */
-function terrain(file: string): (x: number, z: number) => number {
-  const b = readFileSync(file);
-  const le = b.toString('latin1', 0, 2) === 'II';
-  const u16 = (o: number): number => (le ? b.readUInt16LE(o) : b.readUInt16BE(o));
-  const u32 = (o: number): number => (le ? b.readUInt32LE(o) : b.readUInt32BE(o));
-  const f32 = (o: number): number => (le ? b.readFloatLE(o) : b.readFloatBE(o));
-  const f64 = (o: number): number => (le ? b.readDoubleLE(o) : b.readDoubleBE(o));
-  const tags = new Map<number, number[]>();
-  const dir = u32(4);
-  for (let k = 0; k < u16(dir); k++) {
-    const o = dir + 2 + k * 12;
-    const type = u16(o + 2);
-    const n = u32(o + 4);
-    const size = { 3: 2, 4: 4, 12: 8 }[type];
-    if (!size) continue;
-    const at = size * n > 4 ? u32(o + 8) : o + 8;
-    tags.set(u16(o), Array.from({ length: n }, (_, i) => (type === 3 ? u16 : type === 4 ? u32 : f64)(at + i * size)));
-  }
-  const one = (t: number): number => tags.get(t)?.[0] ?? NaN;
-  if (one(259) !== 1 || one(258) !== 32 || !tags.has(322)) throw new Error('only plain heights of 32 bits in tiles');
-  const [w, h, tw, th] = [one(256), one(257), one(322), one(323)];
-  const tie = tags.get(33922)!;
-  const step = tags.get(33550)!;
-  const at = (i: number, j: number): number => {
-    const x = Math.min(w - 1, Math.max(0, i));
-    const y = Math.min(h - 1, Math.max(0, j));
-    const v = f32(tags.get(324)![Math.floor(y / th) * Math.ceil(w / tw) + Math.floor(x / tw)]! + ((y % th) * tw + (x % tw)) * 4);
-    // Over the sea there is nothing.
-    return v > -10 && v < 4000 ? v : 0;
-  };
-  if (step[0]! > 0.01) return (x, z) => at(Math.floor((east + x - tie[3]!) / step[0]!), Math.floor((tie[4]! - (north - z)) / step[1]!));
-  // In degrees. For a few hundred metres they are as good as straight, but not quite parallel to the metres.
-  const [lat, lon] = recipe.origin;
-  const [ex, ez] = local(lat, lon + 0.001);
-  const [sx, sz] = local(lat - 0.001, lon);
-  const den = ex * sz - ez * sx;
-  return (x, z) => at(Math.floor((lon + ((x * sz - z * sx) / den) * 0.001 - tie[3]!) / step[0]!), Math.floor((tie[4]! - lat + ((ex * z - ez * x) / den) * 0.001) / step[1]!));
-}
-
+const { local, line, terrain } = frame(recipe.origin);
 const height = terrain(terrainFile);
 const round = (v: number, by = 10): number => Math.round(v * by) / by;
 

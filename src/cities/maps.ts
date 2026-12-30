@@ -5,6 +5,7 @@
  */
 import { Parts, type Sheet } from '../sim/plan/parts';
 import type { CityMap } from '../sim/plan/real';
+import type { Around } from '../ui/around';
 import gent from './gent.json?url';
 import messina from './messina.json?url';
 import type { RealName } from './names';
@@ -62,6 +63,7 @@ async function get<T>(url: string, right: (file: Partial<T>) => boolean): Promis
 
 export class Maps {
   private readonly here = new Map<RealName, Held>();
+  private readonly seen = new Map<RealName, Around>();
 
   /** The map, if everything for a start at this place is here already. */
   get(name: RealName, [x, z]: readonly [number, number] = [0, 0]): Held | null {
@@ -85,6 +87,16 @@ export class Maps {
       this.here.set(name, held);
     }
     return (await held.parts.around(at[0], at[1], START)) ? held : this.why;
+  }
+
+  /** What lies around the city, for its map. Null if it does not come: then it is asked for again the next time. */
+  async around(name: RealName): Promise<Around | null> {
+    const had = this.seen.get(name);
+    if (had) return had;
+    const file = await get<Around>(SHEETS[`./${name}_around.json`]!, (q) => q.name === name && Array.isArray(q.roads));
+    if (typeof file === 'string') return null;
+    this.seen.set(name, file);
+    return file;
   }
 
   /** What was wrong with the last sheet that did not come. */

@@ -139,6 +139,10 @@
   height: 0.7rem;
 }
 
+.map-note {
+  font-weight: var(--strong);
+}
+
 .map-act {
   display: flex;
   flex-wrap: wrap;
