@@ -15,10 +15,9 @@ import type { Obj } from '../src/sim/world';
 import { Table } from './table';
 
 /** Two pages, of which the first one is wanted. */
-function wanted(attention = 3): { table: Table; a: Table['pages'][0]; b: Table['pages'][0]; play(seconds: number): void } {
+function wanted(attention = 3, headings = [0.7, 3.8]): { table: Table; a: Table['pages'][0]; b: Table['pages'][0]; play(seconds: number): void } {
   const table = new Table();
-  table.sit(0.7);
-  table.sit(3.8);
+  for (const h of headings) table.sit(h);
   const [a, b] = table.pages as [Table['pages'][0], Table['pages'][0]];
   const play = (seconds: number): void => {
     for (let k = 0; k < seconds * 2; k++) {
@@ -33,7 +32,8 @@ function wanted(attention = 3): { table: Table; a: Table['pages'][0]; b: Table['
 const after = (t: Table, id: number): number => t.referee.street.game.traffic.cars.filter((c) => c.active && c.hunter && c.prey === t.referee.street.eye(id)).length;
 
 test('the mixers follow the one they were sent for, and nobody else', () => {
-  const { table, a, b, play } = wanted();
+  // This way there are roads all around, and they do not have to come from far away one by one.
+  const { table, a, b, play } = wanted(3, [2.2, 5.1]);
   let most = 0;
   let poured = false;
   for (let k = 0; k < 60 && !(most > 1 && poured); k++) {

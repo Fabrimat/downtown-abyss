@@ -58,7 +58,9 @@
     .in-autumn .seal,
     .in-spring .seal,
     .seal:is(.plain, .bronze, .silver, .gold, .great),
-    .map-swatch:is(.event, .ferry, .meal, .civic, .you)
+    .map-swatch:is(.event, .ferry, .meal, .civic, .you),
+    .paper .go .along,
+    .entrances .tile:first-child
   ) {
   --ink: var(--day-ink);
   --ink-soft: var(--day-ink-soft);

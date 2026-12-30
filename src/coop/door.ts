@@ -83,7 +83,7 @@ export function ways(show: Show, title: () => void, click: () => void): void {
   };
   const open = way(ICON.city, say('open'), () => visit());
   open.dataset['focus'] = '';
-  show(say('title'), title, el('div', 'ways', open, way(TICKET, say('have_code'), () => typed(show, () => ways(show, title, click), click))), called(click), rules());
+  show(say('title'), title, el('div', 'entrances', open, way(TICKET, say('have_code'), () => typed(show, () => ways(show, title, click), click))), called(click), rules());
 }
 
 function typed(show: Show, back: () => void, click: () => void): void {
