@@ -2444,6 +2444,8 @@ export const it: Words = {
     zancaend: 'Angolo del municipio',
     zancaside: 'Lato del municipio',
     squarewall: 'Muro della piazza',
+    yardrail: 'Ringhiera sopra un cortile',
+    yardsteps: 'Scala verso un cortile',
     wallfountain: 'Fontana sotto il muro',
     stonelion: 'Leone di pietra',
     globelamp: 'Lampione a globi',

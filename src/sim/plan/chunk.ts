@@ -671,7 +671,7 @@ export class Cutter {
     const grounds = blocks.flatMap(({ block, area }) => (block.use || block.given || block.odd || parks(area) || area === 'harbour' ? this.fill(block, area).yards : NO_YARDS));
     letOut(items, beside, (x, z) => here({ x, z }) && !barred(x, z) && grounds.every((y) => clearOf(y, x, z, 0.4)) && this.areaAt(x, z) !== null && near.every((l) => !(wheeled(l) || l.kind === 'rail') || away(l.pts, x, z) > l.half + 0.3));
     // Out on the water a buoy marks the border.
-    for (const it of plan.fence?.postsIn(cx, cz) ?? []) if (near.every((l) => !wheeled(l) || away(l.pts, it.x, it.z) > l.half + 2.2)) items.push(land.ground(it.x, it.z) < -0.2 && !land.deck(it.x, it.z) ? { ...it, arch: ARCH.buoy } : it);
+    for (const it of plan.fence?.postsIn(cx, cz) ?? []) if (near.every((l) => !(wheeled(l) || l.kind === 'rail') || away(l.pts, it.x, it.z) > l.half + 2.2)) items.push(land.ground(it.x, it.z) < -0.2 && !land.deck(it.x, it.z) ? { ...it, arch: ARCH.buoy } : it);
     // Now the trees are where they stay.
     paintPits(g, near.filter(paved), items);
     fillWater(items, cx, cz, plan, land, this.fairways, faces, near, plan.areaOf, (l) => this.dress(l).items, this.ports);

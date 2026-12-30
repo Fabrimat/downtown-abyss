@@ -55,6 +55,21 @@ export const MESSINASQUARE = {
     for (const x of [-2, 0, 2]) g.cyl(x, 0.94, 3.2, 0.22, 0.22, 0.66, 8, POST).cyl(x, 1.6, 3.2, 0.22, 0.1, 0.18, 8, POST);
     for (const y of [1.18, 1.46]) g.roll(0, y, 3.2, 0.05, 6, 5, IRON, 0, true);
   },
+  // Along the edge of a yard below the street, see `Yard` in terrain.ts: a kerb of pale stone and iron bars. No gap to the next one.
+  yardrail(g: Geo) {
+    g.box(0, 0, 0, 4, 0.16, 0.4, COPING);
+    for (const x of [-1.98, 0]) g.box(x + 0.02, 0.16, 0, 0.07, 0.94, 0.07, IRON);
+    for (let k = 1; k < 16; k++) if (k !== 8) g.box(-2 + k * 0.25, 0.26, 0, 0.025, 0.74, 0.025, IRON);
+    for (const y of [0.24, 0.98]) g.box(0, y, 0, 3.98, 0.05, 0.05, IRON);
+  },
+  // One flight along the wall, which is at its back, from the floor of the yard up to the street. It goes up towards +x.
+  yardsteps(g: Geo) {
+    const n = 14;
+    for (let k = 0; k < n; k++) g.box(-3.5 + ((k + 0.5) * 6) / n, 0, 0, 6 / n, (3 * (k + 1)) / (n + 1), 1.5, k % 2 ? WALL : PAVING);
+    g.box(3, 0, 0, 1, 3, 1.5, WALL);
+    for (let k = 0; k < 5; k++) g.box(-3.3 + k * 1.4, 0.2 + k * 0.66, 0.68, 0.06, 0.95, 0.06, IRON);
+    g.limb(-3.3, 1.12, 0.68, 2.3, 3.76, 0.68, 0.035, IRON, 0.035);
+  },
   // Half round, against the wall: rough stones, a thick edge, one jet, and reeds at both ends.
   wallfountain(g: Geo) {
     half(g, 0, -2.1, 4.2, 0.18, [COPING]);

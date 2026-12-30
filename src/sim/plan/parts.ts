@@ -3,6 +3,7 @@
  * large city the blocks come in sheets, one file each, those around the hole first. What has arrived stays as it was
  * written, which is small, and is sorted into tiles. The plan makes blocks and lines out of the tiles it needs.
  */
+import { unpack } from '../../cities/heights';
 import { hypot } from '../../core/exact';
 import type { Area } from './face';
 import type { LineKind } from './net';
@@ -20,8 +21,8 @@ export interface Sheet {
   numbers?: { nodes: number[]; lines: number[]; blocks: number[] };
   /** Whose work it is, and under which licence. */
   notice?: string;
-  /** Heights in the square of the sheet, see `CityMap.land`. */
-  heights?: number[];
+  /** Heights in the square of the sheet, see `CityMap.land`, packed as in cities/heights.ts. */
+  heights?: string;
 }
 
 export type Bounds = [west: number, north: number, east: number, south: number];
@@ -30,6 +31,8 @@ export type Bounds = [west: number, north: number, east: number, south: number];
 export interface Index {
   /** Metres along a side of their squares. */
   size: number;
+  /** Metres from one height to the next in them. */
+  step: number;
   /** How many nodes, lines and blocks there are in all of them and in the map itself. */
   count: [nodes: number, lines: number, blocks: number];
   /** Which square, and how far the streets reach that begin at one of its junctions. */
@@ -88,7 +91,7 @@ function widen(box: Bounds, w: number, n: number, e: number, s: number): void {
 export class Parts {
   /** Those that have arrived. */
   readonly held = new Map<number, { sheet: Sheet; tiles: Tile[] }>();
-  private readonly heights = new Map<number, readonly number[]>();
+  private readonly heights = new Map<number, ArrayLike<number>>();
   /** The last one that was asked for did not come. */
   lost = false;
   /** There was an answer, but it was not the sheet. Set by whoever gets them. */
@@ -115,7 +118,8 @@ export class Parts {
   take(n: number, sheet: Sheet): void {
     this.held.set(n, { sheet, tiles: tilesOf(sheet) });
     const [u, v] = this.index!.list[n]!.at;
-    if (sheet.heights) this.heights.set(u * 4096 + v, sheet.heights);
+    const { size, step } = this.index!;
+    if (sheet.heights) this.heights.set(u * 4096 + v, unpack(sheet.heights, (size / step) * (size / step)));
   }
 
   /** Is everything here that is needed to build a place? */

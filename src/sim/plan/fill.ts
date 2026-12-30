@@ -826,8 +826,25 @@ const FITTED: Readonly<Record<(typeof THINGS)[number], number>> = { bench: 0xfff
 /** Light stone, the shadow of a step, and the kerb of a bed with its width. */
 const PALE = 0xe2dccd;
 const RISER = 0xa9a294;
+/** The dark slabs between the light ones, and how large they are. */
+const DARK_SLAB = 0xa39c90;
+const SLAB_SIDE = 1.4;
 const KERBSTONE = 0xf0ece2;
 const KERB = 0.35;
+
+/** The dark ones of the slabs that lie wholly in a figure, in rows along its first side. */
+function slabs(p: Pts, lay: (q: number[]) => void): void {
+  const [x, z, d] = [p[0]!, p[1]!, hypot(p[2]! - p[0]!, p[3]! - p[1]!)];
+  const [c, s] = [(p[2]! - x) / d, (p[3]! - z) / d];
+  const at = (u: number, v: number): [number, number] => [x + u * c - v * s, z + u * s + v * c];
+  const far = Math.ceil(lengthOf(p) / SLAB_SIDE);
+  for (let j = 0; j < far; j++) {
+    for (let i = (j % 2) - 2 * Math.ceil(far / 2); i < far; i += 2) {
+      const q = ([[0, 0], [1, 0], [1, 1], [0, 1]] as const).map(([a, b]) => at((i + a) * SLAB_SIDE, (j + b) * SLAB_SIDE));
+      if (q.every(([a, b]) => inside(p, a, b))) lay(q.flat());
+    }
+  }
+}
 
 /**
  * A block of a real city: what stands there is given, and only what people leave about is not. Some have hundreds of
@@ -850,6 +867,10 @@ function* real(l: Lot, { houses, shut, trees, marks, cars, things, floors = [], 
     };
     if (FLOORS[what!] === 'stone') cover(p, 0, SURFACE.paving, PALE);
     else if (FLOORS[what!] === 'step') cover(p, 1, SURFACE.plain, RISER);
+    else if (FLOORS[what!] === 'slabs') {
+      cover(p, 0, SURFACE.paving, PALE);
+      slabs(p, (q) => cover(q, 1, SURFACE.plain, DARK_SLAB));
+    }
     else {
       // Narrow ones have no kerb.
       const inner = area2(p) > lengthOf([...p, p[0]!, p[1]!]) * KERB * 4 ? inset(p, KERB) : null;

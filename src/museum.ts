@@ -606,6 +606,8 @@ const PLACES = {
   zancaend: null,
   zancaside: null,
   squarewall: null,
+  yardrail: null,
+  yardsteps: null,
   wallfountain: null,
   stonelion: null,
   globelamp: null,

@@ -58,7 +58,7 @@
   "radius": 60,
   "lines": [
    {"along": [[210, 1590], [283, 1464], [312, 1414], [345, 1341], [395, 1232], [462, 1085], [556, 921]], "free": 7},
-   {"along": [[556, 921], [663, 738]], "free": 25, "station": {"name": "Messina Centrale", "house": -1, "street": [535.5, 759.7]}},
+   {"along": [[556, 921], [663, 738]], "free": 25, "station": {"name": "Messina Centrale", "house": -1, "yard": 56, "street": [535.5, 759.7]}},
    {"along": [[663, 738], [706, 697], [733, 650], [757, 560], [756, 458]], "free": 7}
   ]
  },
@@ -75,6 +75,10 @@
   ]}
  ],
  "absent": [
+  {
+   "why": "19 metres across the paving of Piazza Cairoli and over the tracks: shorter than a tram, which would wait between its two ends; the paving of the square is there instead",
+   "ways": [37054182]
+  },
   {
    "why": "a bridge with a car park over the platforms of the central station: the game has no street above a station",
    "ways": [27563836, 1108392883]
@@ -158,6 +162,33 @@
    "stone": [140.5, -229.5, 194, -226.5, 189, -128.5, 140.5, -131.5],
    "stairs": [{"box": [133, -206, 140, -158], "steps": 12}]
   }
+ ],
+ "yards": [
+  {
+   "why": "the ground of the old city behind the Duomo, 3.4 metres below the streets, measured from the air; the wall is in the map",
+   "floor": 1.75,
+   "rim": [[98, -31, 5], [105.1, -33.7, 5.1], [128.9, -25.6, 5], [138.5, 3.4, 4.7], [117.2, 11, 4.8], [109, 12, 4.9]],
+   "open": [4, 5],
+   "slabs": [118.5, -23.5, 128, -20.5, 135.5, 1.5, 118.5, 7.5],
+   "steps": [[132.9, -10.9, 288.3, 4.85]]
+  },
+  {
+   "why": "the church of the Catalani stands on the ground of the old city, 1.7 to 2.7 metres below the streets, measured from the air",
+   "floor": 2.2,
+   "rim": [[139.5, 94.9, 4.8], [172, 99.2, 4.2], [171.3, 111.9, 4.1], [157, 128, 4.4], [149.5, 130.7, 4.6], [129.5, 112.5, 5]],
+   "stone": [139.5, 94.9, 172, 99.2, 171.3, 111.9, 157, 128, 149.5, 130.7, 129.5, 112.5],
+   "steps": [[135.2, 104, 60.4, 4.9]]
+  },
+  {
+   "why": "the ruin of San Giacomo Apostolo, 3 metres below the streets, measured from the air",
+   "floor": 1.75,
+   "rim": [[147, -8, 4.7], [164.5, -8.5, 4.5], [166, -4, 4.5], [150, 1, 4.6]],
+   "stone": [148, -7, 158, -7.4, 158, -2.6, 151, -0.5]
+  }
+ ],
+ "keep": [
+  {"why": "the terrace of the sanctuary of Montalto", "box": [-352, -164, -288, -126]},
+  {"why": "the terrace of Cristo Re", "box": [-256, -468, -221, -434]}
  ],
  "gardens": [
   {

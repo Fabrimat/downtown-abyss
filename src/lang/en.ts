@@ -2485,6 +2485,8 @@ export const en = {
     zancaend: 'Corner of the town hall',
     zancaside: 'Side of the town hall',
     squarewall: 'Wall of the square',
+    yardrail: 'Rail above a yard',
+    yardsteps: 'Steps down to a yard',
     wallfountain: 'Fountain by the wall',
     stonelion: 'Stone lion',
     globelamp: 'Lamp with globes',
