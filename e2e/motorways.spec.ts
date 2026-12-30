@@ -25,6 +25,8 @@ interface Scene {
   at?: 'viaduct' | 'tunnel' | 'service' | 'toll' | 'sign';
   /** Waits until so many vehicles are beside the hole, wherever the crossing is. */
   busy?: number;
+  /** The hole stands this many metres below the nearest thing of this kind, as one sees it. */
+  below?: readonly [string, number];
 }
 const SCENES: Scene[] = [
   { name: 'traffic', along: 130, aside: 25, mass: 24000, size: WIDE, busy: 6 },
@@ -36,13 +38,13 @@ const SCENES: Scene[] = [
   { name: 'falls', along: 0, aside: 22, mass: 2500, size: WIDE, falls: 0.7 },
   { name: 'fallen', along: 0, aside: 22, mass: 2500, size: WIDE, falls: 6 },
   { name: 'night', along: 0, aside: 22, mass: 2500, size: WIDE, clock: 135 },
-  { name: 'viaduct', along: 20, aside: 42, mass: 14000, size: WIDE, at: 'viaduct' },
-  { name: 'tunnel', along: -34, aside: 4, mass: 6000, size: WIDE, at: 'tunnel' },
-  { name: 'service', along: 100, aside: 26, mass: 9000, size: WIDE, at: 'service' },
-  { name: 'servicephone', along: 112, aside: 24, mass: 1500, at: 'service' },
-  { name: 'toll', along: 40, aside: 9, mass: 2500, size: WIDE, at: 'toll' },
-  { name: 'sign', along: 150, aside: 10, mass: 2500, size: WIDE, at: 'sign' },
-  { name: 'tunnelphone', along: -26, aside: 2, mass: 2500, at: 'tunnel' },
+  { name: 'viaduct', along: 20, aside: 20, mass: 14000, size: WIDE, at: 'viaduct', below: ['roadspan', 34] },
+  { name: 'tunnel', along: 0, aside: 4, mass: 6000, size: WIDE, at: 'tunnel', below: ['gallery', 26] },
+  { name: 'service', along: 100, aside: 26, mass: 9000, size: WIDE, at: 'service', below: ['pump', 22] },
+  { name: 'servicephone', along: 112, aside: 24, mass: 1500, at: 'service', below: ['pump', 14] },
+  { name: 'toll', along: 40, aside: 9, mass: 2500, size: WIDE, at: 'toll', below: ['tollgate', 15] },
+  { name: 'sign', along: 150, aside: 10, mass: 2500, size: WIDE, at: 'sign', below: ['signbridge', 17] },
+  { name: 'tunnelphone', along: 0, aside: 2, mass: 2500, at: 'tunnel', below: ['gallery', 20] },
   { name: 'expressway', along: 0, aside: 22, mass: 2500, size: WIDE, rank: 'expressway' },
 ];
 
@@ -151,7 +153,20 @@ for (const s of SCENES) {
     });
     await load(page);
     const [x, z, dx, dz] = s.at ? await special(page, s.at) : await find(page, s.rank ?? 'motorway');
-    await load(page, `&at=${(x + dx * s.along - dz * s.aside).toFixed(0)},${(z + dz * s.along + dx * s.aside).toFixed(0)}&mass=${s.mass}&season=summer`);
+    let px = x + dx * s.along - dz * s.aside;
+    let pz = z + dz * s.along + dx * s.aside;
+    if (s.below) {
+      await load(page, `&at=${px.toFixed(0)},${pz.toFixed(0)}`);
+      const there = await page.waitForFunction(({ px, pz, key }) => {
+        const { game } = (window as never as { abyss: Hook }).abyss;
+        const all = [...game.world.chunks.values()].flatMap((c) => c.objs).filter((o): o is Obj => o?.arch.key === key);
+        all.sort((p, q) => Math.hypot(p.x - px, p.z - pz) - Math.hypot(q.x - px, q.z - pz));
+        return all[0] ? [all[0].x, all[0].z] : null;
+      }, { px, pz, key: s.below[0] });
+      [px, pz] = (await there.jsonValue())! as [number, number];
+      pz += s.below[1];
+    }
+    await load(page, `&at=${px.toFixed(0)},${pz.toFixed(0)}&mass=${s.mass}&season=summer`);
     await page.getByRole('button', { name: t('title.start') }).click();
     const seen = await page.evaluate(({ clock, x, z, falls, busy }) => {
       const a = (window as never as { abyss: Hook }).abyss;

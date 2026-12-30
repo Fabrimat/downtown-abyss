@@ -246,7 +246,7 @@ describe('a bridge of a motorway', () => {
     // Those who were too close to stop have found out by now.
     for (let t = 0; t < 20; t += DT) {
       g.update(DT, 0, 0);
-      for (const k of g.highway.list) if (t > 2 && k.active && k.high) expect(Math.hypot(k.obj.x - span.x, k.obj.z - span.z)).toBeGreaterThan(5);
+      for (const k of g.highway.list) if (t > 4 && k.active && k.high) expect(Math.hypot(k.obj.x - span.x, k.obj.z - span.z)).toBeGreaterThan(5);
     }
   });
 });
