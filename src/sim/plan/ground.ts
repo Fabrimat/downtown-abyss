@@ -1213,6 +1213,23 @@ export function paintPits(g: Painter, roads: readonly Line[], items: readonly It
 }
 const PIT = 0.62;
 
+/** The outer side of a bend, where two roads that begin at the node leave a gap between their ends. */
+function elbow(g: Painter, { node, arms }: Junction, by: number, layer: number, surface: Surface, colour: number): void {
+  arms.forEach((a, k) => {
+    const b = arms[(k + 1) % arms.length]!;
+    const den = a.dx * b.dz - a.dz * b.dx;
+    // Only one gap can be wider than half a circle.
+    if (arms.length < 2 || den > -0.01) return;
+    const [p, q] = [a.half + by, b.half + by];
+    const [ax, az, bx, bz] = [-a.dz * p, a.dx * p, b.dz * q, -b.dx * q];
+    const t = ((bx - ax) * b.dz - (bz - az) * b.dx) / den;
+    const u = ((bx - ax) * a.dz - (bz - az) * a.dx) / den;
+    // Up to the corner in which their edges meet, if it is not too far behind the node.
+    const tip = t <= 0 && u <= 0 && t > -p && u > -p ? [node.x + ax + a.dx * t, node.z + az + a.dz * t] : [];
+    g.piece([node.x, node.z, node.x + ax, node.z + az, ...tip, node.x + bx, node.z + bz], layer, surface, colour);
+  });
+}
+
 /** Fills the wedge between the ends of the roads. */
 export function paintNode(g: Painter, n: Node, areaOf: (b: Block) => Area): void {
   g.deck = true;
@@ -1229,7 +1246,11 @@ export function paintNode(g: Painter, n: Node, areaOf: (b: Block) => Area): void
     const j = junction(n);
     if (!bed(g, j)) {
       // Where roads lie over each other a disc only fills the gap behind a bend, and must not reach over a narrow one.
-      if (loose(j)) half = Math.min(...j.arms.map((a) => a.half));
+      if (loose(j)) {
+        half = Math.min(...j.arms.map((a) => a.half));
+        elbow(g, j, WALK, LAYER.walk, SURFACE.paving, PAVING);
+        elbow(g, j, 0, LAYER.road, SURFACE.asphalt, ASPHALT);
+      }
       g.disc(n.x, n.z, half + WALK, LAYER.walk, SURFACE.paving, PAVING);
       g.disc(n.x, n.z, half, LAYER.road, SURFACE.asphalt, ASPHALT);
     }

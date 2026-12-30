@@ -8,7 +8,7 @@ import { Cutter, type Tile } from '../src/sim/plan/chunk';
 import { LAYER } from '../src/sim/plan/ground';
 import { inside } from '../src/sim/plan/shape';
 import { RealPlan, type CityMap } from '../src/sim/plan/real';
-import { junction } from '../src/sim/plan/streets';
+import { clearance, junction } from '../src/sim/plan/streets';
 import { PHASE, signalPhase } from '../src/sim/signals';
 import { CH } from '../src/sim/terrain';
 
@@ -22,14 +22,16 @@ const STARS: Record<string, readonly Way[]> = {
   'three arms with 10 degrees': [[81, 5], [91, 3.6], [260, 5]],
   'five arms, one of them an avenue': [[18, 3.6], [61, 7], [113, 3.6], [241, 7], [298, 3.6]],
   'four plain arms': [[0, 3.6], [90, 3.6], [180, 3.6], [270, 3.6]],
+  'a flat cross': [[0, 3.6], [30, 3.6], [180, 3.6], [210, 3.6]],
+  'an avenue with a bend, and a street close to it': [[0, 7], [10, 3], [150, 7]],
   'five even arms': [[52, 3.6], [113, 3.6], [181, 3.6], [274, 3.6], [350, 3.6]],
 };
 /** Where cars drive as well, which takes a while. */
 const DRIVEN = new Set(['four plain arms', 'six arms', 'five arms with 9 degrees', 'five arms, one of them an avenue']);
 const REACH = 150;
 
-/** The middle is not at 0, because some junctions there are special. */
-const [X, Z] = [20, 12];
+/** The middle is not at 0, because some junctions there are special, but in the middle of a chunk: its neighbours have to know the junction as well. */
+const [X, Z] = [28, 28];
 const place = (to: number, d: number): [number, number] => [X + Math.cos((to * Math.PI) / 180) * d, Z + Math.sin((to * Math.PI) / 180) * d];
 
 function star(ways: readonly Way[], reach = REACH): CityMap {
@@ -66,7 +68,12 @@ describe.each(Object.entries(STARS))('%s', (name, ways) => {
   const cutter = new Cutter(plan, plan.land());
   const node = plan.face().net.nodes.find((q) => q.x === X && q.z === Z)!;
   const roads = new Map<string, ReturnType<typeof asphalt>>();
-  for (let i = Math.floor((X - 100) / CH); i <= (X + 100) / CH; i++) for (let j = Math.floor((Z - 100) / CH); j <= (Z + 100) / CH; j++) roads.set(`${i},${j}`, asphalt(cutter.cut(i, j)));
+  const lamps: { arm: number; x: number; z: number }[] = [];
+  for (let i = Math.floor((X - 100) / CH); i <= (X + 100) / CH; i++) for (let j = Math.floor((Z - 100) / CH); j <= (Z + 100) / CH; j++) {
+    const tile = cutter.cut(i, j);
+    roads.set(`${i},${j}`, asphalt(tile));
+    for (const q of tile.signals) if (q.node === node) lamps.push({ arm: q.arm, x: tile.items[q.item]!.x, z: tile.items[q.item]!.z });
+  }
   /** How far a place is from the middle of a street, or endless behind its beginning. */
   const off = ([to]: Way, x: number, z: number): number => {
     const [ux, uz] = [Math.cos((to * Math.PI) / 180), Math.sin((to * Math.PI) / 180)];
@@ -75,20 +82,25 @@ describe.each(Object.entries(STARS))('%s', (name, ways) => {
 
   test('all of them are there, and go around in order', () => {
     const j = junction(node);
-    expect(j.arms.length).toBe(ways.length);
+    // Clockwise, whichever is the first.
+    const found = j.arms.map((a) => Math.round((Math.atan2(a.dz, a.dx) * 180) / Math.PI + 360) % 360);
+    const first = found.indexOf(ways[0]![0]);
+    expect([...found.slice(first), ...found.slice(0, first)]).toEqual(ways.map(([to]) => to));
     expect(j.through).toBe(false);
   });
 
   test('there is asphalt everywhere on the streets, and none behind their pavements', () => {
     const holes: string[] = [];
     const spots: string[] = [];
+    const narrow = Math.min(...ways.map(([, half]) => half));
     for (let x = X - 80; x < X + 80; x += 1.31) {
       for (let z = Z - 80; z < Z + 80; z += 1.27) {
         const least = Math.min(...ways.map((w) => off(w, x, z) - w[1]));
         const near = Math.hypot(x - X, z - Z);
         const has = roads.get(`${Math.floor(x / CH)},${Math.floor(z / CH)}`)!.some((q) => x > q.x0 && x < q.x1 && z > q.z0 && z < q.z1 && inside(q.p, x, z));
-        // Close to the node a wide street ends at the corner of its narrow neighbours.
-        if (least < -0.1 && (near > 9 || near < 2.7) && !has) holes.push(`${x.toFixed(1)},${z.toFixed(1)}`);
+        // Close to the node a wide street ends at the corner of its narrow neighbours, but as wide as those it is everywhere.
+        const inner = near > 9 ? least : Math.min(...ways.map((w) => off(w, x, z))) - narrow;
+        if (inner < -0.1 && !has) holes.push(`${x.toFixed(1)},${z.toFixed(1)}`);
         // Beside the node the outer corner of a bend is asphalt as well.
         if (least > 0.1 && has && near > 9) spots.push(`${x.toFixed(1)},${z.toFixed(1)}`);
       }
@@ -100,8 +112,11 @@ describe.each(Object.entries(STARS))('%s', (name, ways) => {
   test('a stop line is where its street has left the others', () => {
     for (const a of junction(node).arms) {
       const way = ways.find(([to]) => Math.abs(Math.cos((to * Math.PI) / 180) - a.dx) + Math.abs(Math.sin((to * Math.PI) / 180) - a.dz) < 0.01)!;
-      const [x, z] = [X + a.dx * a.clear, Z + a.dz * a.clear];
-      for (const w of ways) if (w !== way) expect(off(w, x, z), `on the way to ${way[0]}, beside that to ${w[0]}`).toBeGreaterThan(w[1]);
+      for (const side of [-a.half, 0, a.half]) {
+        const [x, z] = [X + a.dx * a.clear - a.dz * side, Z + a.dz * a.clear + a.dx * side];
+        // Two wide ones with 9 degrees are together for longer than anybody should wait away from the junction.
+        for (const w of ways) if (w !== way && (side === 0 || a.clear < 59.9)) expect(off(w, x, z), `on the way to ${way[0]}, beside that to ${w[0]}`).toBeGreaterThan(w[1]);
+      }
       expect(a.clear).toBeLessThanOrEqual(REACH * 0.42);
     }
   });
@@ -110,9 +125,18 @@ describe.each(Object.entries(STARS))('%s', (name, ways) => {
     const j = junction(node);
     const seen = new Set<number>();
     for (let t = 0; t < 120; t += 0.5) seen.add(signalPhase(7, node.id, t));
-    for (const a of j.arms) expect(seen.has(a.group)).toBe(true);
-    expect([PHASE.first, PHASE.second]).toEqual([0, 1]);
-    for (const a of j.arms) for (const b of j.arms) if (Math.abs(a.dx * b.dx + a.dz * b.dz) < 0.1) expect(a.group).not.toBe(b.group);
+    expect(seen.has(PHASE.first) && seen.has(PHASE.second)).toBe(true);
+    expect(new Set(j.arms.map((a) => a.group))).toEqual(new Set([PHASE.first, PHASE.second]));
+    for (const a of j.arms) for (const b of j.arms) if (Math.abs(a.dx * b.dx + a.dz * b.dz) < 0.3) expect(a.group).not.toBe(b.group);
+    // Two streets that go straight on over each other, however flat, never have it together.
+    if (name === 'a flat cross') expect(j.arms.map((a) => a.group)).toEqual([0, 1, 0, 1]);
+  });
+
+  test('every street has its lamp, and none stands on a street', () => {
+    const j = junction(node);
+    if (!j.signal) return;
+    expect(lamps.map((l) => l.arm).sort()).toEqual(j.arms.map((_, k) => k));
+    for (const l of lamps) for (const w of ways) expect(off(w, l.x, l.z), `lamp of ${l.arm}, street to ${w[0]}`).toBeGreaterThan(w[1] + 0.2);
   });
 
   test.skipIf(!DRIVEN.has(name))('cars get through, from every street', { timeout: 120_000 }, () => {
@@ -145,5 +169,55 @@ describe.each(Object.entries(STARS))('%s', (name, ways) => {
     expect(through).toBeGreaterThan(15);
     expect(from.size).toBe(ways.length);
     expect(long).toBeLessThan(150);
+  });
+});
+
+/** Two junctions close together, each with two more streets. */
+describe('two junctions side by side', () => {
+  const FAR = 150;
+  const map = (apart: number, bend: readonly number[] = []): CityMap => ({
+    name: 'pair',
+    notice: '',
+    bounds: [X - FAR, Z - FAR, X + FAR, Z + FAR],
+    nodes: [X, Z, X + apart, Z, X - FAR, Z - FAR, X - FAR, Z + FAR, X + FAR, Z + FAR, X + FAR, Z - FAR],
+    lines: [
+      ['street', 0, 1, 3], ['street', 0, 2, 3], ['street', 0, 3, 3], ['street', 1, 4, 3], ['street', 1, 5, 3, ...bend],
+      ['edge', 2, 3, 0], ['edge', 3, 4, 0], ['edge', 4, 5, 0], ['edge', 5, 2, 0],
+    ],
+    blocks: [
+      { area: 'oldtown', ring: [3, -6, -2] },
+      { area: 'oldtown', ring: [4, -7, -3, 1] },
+      { area: 'oldtown', ring: [5, -8, -4] },
+      { area: 'oldtown', ring: [2, -9, -5, -1] },
+    ],
+    landmarks: [],
+    fence: [X - FAR, Z - FAR, X - FAR, Z + FAR, X + FAR, Z + FAR, X + FAR, Z - FAR],
+    wet: [0, 0],
+    land: { x: X - 200, z: Z - 200, step: 400, wide: 2, heights: [0, 0, 0, 0] },
+  });
+
+  test.each([10, 14, 20])('%i metres apart: asphalt from one to the other, and room between their lines', (apart) => {
+    const plan = new RealPlan(map(apart), 7);
+    const line = plan.face().net.lines.find((l) => l.kind === 'street' && l.length < 21)!;
+    expect(junction(line.a).arms.length).toBe(3);
+    expect(clearance(line, true) + clearance(line, false)).toBeLessThan(line.length);
+    const cutter = new Cutter(plan, plan.land());
+    const tiles = new Map([0, 1].map((i) => [i, asphalt(cutter.cut(i, 0))]));
+    const holes: string[] = [];
+    for (let x = X + 0.13; x < X + apart; x += 0.37) {
+      for (let z = Z - 2.8; z < Z + 2.8; z += 0.41) if (!tiles.get(Math.floor(x / CH))!.some((q) => inside(q.p, x, z))) holes.push(`${x.toFixed(1)},${z.toFixed(1)}`);
+    }
+    expect(holes).toEqual([]);
+  });
+
+  test('a street that turns away early has its line there, and not where it would part without the bend', () => {
+    // It starts 14 degrees beside its neighbour and turns off after 9 m. Without the bend their kerbs would meet 24 m out.
+    const [c, s] = [Math.cos((35 * Math.PI) / 180), Math.sin((35 * Math.PI) / 180)];
+    const plan = new RealPlan(map(20, [X + 20 + 9 * c, Z + 9 * s]), 7);
+    const node = plan.face().net.nodes.find((q) => q.x === X + 20 && q.z === Z)!;
+    const j = junction(node);
+    const close = j.arms.filter((a) => a.dx > 0 && a.dz > 0);
+    expect(close.length).toBe(2);
+    for (const a of close) expect(a.clear).toBeLessThan(20);
   });
 });

@@ -1445,9 +1445,12 @@ export function fillNode(j: ReturnType<typeof junction>): Post[] {
   const { node, arms } = j;
   arms.forEach((a, k) => {
     // On the pavement to the left of the way out, which is the right hand side for who arrives.
-    const o = -(a.half + 0.6);
+    let o = -(a.half + 0.6);
     if (j.signal) {
       const s = a.clear - 1.2;
+      // Two streets of a real city may still lie side by side where one waits. Then the lamp is on the other side.
+      const beside = arms[(k + arms.length - 1) % arms.length]!;
+      if (a.line.free && away(beside.line.pts, node.x + a.dx * s - a.dz * o, node.z + a.dz * s + a.dx * o) < beside.half + 0.3) o = -o;
       out.push({ arm: k, item: { arch: ARCH.signal, x: node.x + a.dx * s - a.dz * o, z: node.z + a.dz * s + a.dx * o, yaw: atan2(a.dx, a.dz), sx: 1, sy: 1, sz: 1, tint: 0xffffff } });
     } else if (j.rail && ROADS[a.line.kind]) {
       const s = a.clear - 0.6;

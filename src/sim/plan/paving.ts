@@ -13,7 +13,7 @@ import { ASPHALT, LAYER, PAVING, REPEAT, SURFACE, type Painter } from './ground'
 import type { Block, Line } from './net';
 import { broad, laneFor, motorLane } from './profile';
 import { along, lengthOf, offset, slice, type Pts } from './shape';
-import { FAR, WALK, clearance, junction, round, turning, type Arm, type Junction } from './streets';
+import { FAR, WALK, clearance, direct, junction, round, turning, type Arm, type Junction } from './streets';
 import { boxAt } from './waiting';
 
 /** Numbers of the looks, as the shader knows them. The first ones are roads. */
@@ -167,15 +167,6 @@ export function surfaceOf(l: Line, areaOf: AreaOf): Surface {
     if (l.length - b.s - ea > 0.3) return { make: a.make, joints: [null, b], bare: true };
   } else if (rest > 0.3) return { make, joints: [a, b], bare: true };
   return { make, joints: [null, null], bare: true };
-}
-
-/** Does a road still go straight on so many metres from the node? */
-function direct({ line, start, dx, dz }: Arm, s: number): boolean {
-  if (s <= 0) return true;
-  const n = start ? line.a : line.b;
-  const [x, z] = along(line.pts, start ? s : line.length - s);
-  const aside = dx * (z - n.z) - dz * (x - n.x);
-  return aside < 0.3 && aside > -0.3;
 }
 
 /** Metres from a node at which the edges of two neighbouring roads meet, `by` metres behind the kerb: along the first and along the second. */
