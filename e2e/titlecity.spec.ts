@@ -125,6 +125,26 @@ test('a real city is there with its sources, once its map has come', async ({ pa
   expect(errors).toEqual([]);
 });
 
+test('Enter counts as well while the first try for the map is still failing', async ({ page }) => {
+  let fail = (): void => {};
+  let asked = 0;
+  await page.route(/gent-[^/]*\.json$/, async (r) => {
+    if (++asked > 1) return r.continue();
+    await new Promise<void>((done) => (fail = done));
+    return r.abort();
+  });
+  const { errors } = await open(page);
+  await page.locator('.title .city').tap();
+  await page.locator('#city-name').fill('Gent');
+  await expect.poll(() => asked, SLOW).toBe(1);
+  await page.locator('#city-name').press('Enter');
+  await expect(page.locator('.picker')).toHaveCount(0);
+  fail();
+  await expect.poll(() => asked, SLOW).toBe(2);
+  await expect.poll(() => seed(page), SLOW).toBe(seedOfCity('gent'));
+  expect(errors).toEqual([]);
+});
+
 test('with less movement it changes at once', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' });
   const { errors } = await open(page);

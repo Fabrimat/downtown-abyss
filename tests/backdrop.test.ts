@@ -105,6 +105,21 @@ describe('the city that is asked for', () => {
     expect(begun).toEqual(['Messina', 'Messina']);
   });
 
+  test('is tried once more when it is asked for while the first try is failing', () => {
+    const { b, begun, hold, lack, ready } = stand();
+    b.shown = 'first';
+    lack.add('Messina');
+    hold.add('Messina');
+    b.ask(outlook('Messina'));
+    expect([b.work(1000), begun.length]).toEqual([null, 1]);
+    // The first try has failed, and somebody presses Enter before the next picture.
+    b.ask(outlook('Messina'));
+    hold.clear();
+    expect(ready()).toBeNull();
+    // Not for ever: it was asked for once.
+    expect([begun.length, b.busy]).toEqual([2, false]);
+  });
+
   test('does nothing while it waits for a map', () => {
     const { b, hold, ready } = stand();
     hold.add('Messina');
