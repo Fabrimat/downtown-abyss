@@ -4,6 +4,7 @@
  * Output goes to shots/pieces-*.png. SCENE=wire picks one of them, SEED=3 another city.
  */
 import { expect, test, type Page } from '@playwright/test';
+import { WORLD } from '../src/save';
 import { t } from './words';
 
 const only = process.env['SCENE']?.split(',');
@@ -86,7 +87,7 @@ for (const s of SCENES) {
     const errors: string[] = [];
     page.on('pageerror', (e) => errors.push(e.message));
     // The hole of a new player eats nothing before it has been steered.
-    await page.addInitScript(() => (localStorage['downtown-abyss'] ??= JSON.stringify({ version: 1, taught: true })));
+    await page.addInitScript((world) => (localStorage['downtown-abyss'] ??= JSON.stringify({ version: 1, world, taught: true })), WORLD);
     await open(page, `&seed=${s.seed}`);
     const it = await find(page, s.key, s.long);
     expect(it, `no ${s.key} in city ${s.seed}`).not.toBeNull();

@@ -66,9 +66,22 @@ function clip(area: readonly Corner[], axis: number, at: number, side: 1 | -1): 
   });
 }
 
-/** Divides the end of a wall into stones, each a little lighter or darker than the next one. They lie in one plane. */
-function stones(area: readonly Corner[], across: number, colour: number): Corner[][] {
-  const mean = [0, 1, 2].map((k) => area.reduce((s, c) => s + c[colour + k]!, 0) / area.length);
+/** The colour that most of these cuts run through: that of the wall, and not that of its plinth. */
+function body(ends: readonly (readonly Corner[])[], colour: number): readonly number[] {
+  const found = new Map<string, { long: number; rgb: readonly number[] }>();
+  for (const [a, b] of ends) {
+    if (!a || !b) continue;
+    const rgb = [0, 1, 2].map((k) => (a[colour + k]! + b[colour + k]!) / 2);
+    const key = rgb.map((v) => v.toFixed(2)).join();
+    const one = found.get(key) ?? { long: 0, rgb };
+    one.long += Math.hypot(a[0]! - b[0]!, a[1]! - b[1]!, a[2]! - b[2]!);
+    found.set(key, one);
+  }
+  return [...found.values()].sort((a, b) => b.long - a.long)[0]!.rgb;
+}
+
+/** Divides the end of a wall of this colour into stones, each a little lighter or darker than the next one. They lie in one plane. */
+function stones(area: readonly Corner[], across: number, colour: number, rgb: readonly number[]): Corner[][] {
   const span = (list: readonly Corner[], axis: number, size: number, by = 0): number[] => {
     const all = list.map((c) => c[axis]! / size - by);
     const [from, to] = [Math.floor(Math.min(...all)), Math.ceil(Math.max(...all))];
@@ -83,7 +96,7 @@ function stones(area: readonly Corner[], across: number, colour: number): Corner
       const stone = clip(clip(course, across, (n + by) * BLOCK, 1), across, (n + 1 + by) * BLOCK, -1);
       if (stone.length < 3) return [];
       const shade = 0.66 + 0.07 * ((((row * 7 + n * 3) % 5) + 5) % 5);
-      return [stone.map((c) => c.map((v, k) => (k >= colour && k < colour + 3 ? mean[k - colour]! * shade : v)))];
+      return [stone.map((c) => c.map((v, k) => (k >= colour && k < colour + 3 ? rgb[k - colour]! * shade : v)))];
     });
   });
 }
@@ -154,7 +167,7 @@ export function* sawing(source: BufferGeometry, joints: readonly Joint[], massiv
   }
 
   /** Closes an outline. `up` is the side of the axis from which the lid can be seen. */
-  const lid = (points: readonly Corner[], axis: number, up: 1 | -1, shade: number, own: boolean): Face[] => {
+  const lid = (points: readonly Corner[], axis: number, up: 1 | -1, shade: number, own: boolean, wall?: readonly number[]): Face[] => {
     const [u, v] = [(axis + 1) % 3, (axis + 2) % 3];
     const ring = hull(points.map((p, n) => [p[u]!, p[v]!, n] as const)).map((n) => {
       const c = [...points[n]!];
@@ -166,7 +179,7 @@ export function* sawing(source: BufferGeometry, joints: readonly Joint[], massiv
       return c;
     });
     if (up < 0) ring.reverse();
-    const areas = massive && !own && axis !== 1 ? stones(ring.map((c) => c.map((x, k) => (k >= colour && k < colour + 3 ? x / shade : x))), 2 - axis, colour) : [ring];
+    const areas = wall ? stones(ring, 2 - axis, colour, wall) : [ring];
     return areas.flatMap((area) => area.slice(2).map((c, k) => ({ corners: [area[0]!, area[k + 1]!, c], band: 1, nudge: [axis, -up * 0.01] }) as const));
   };
 
@@ -203,7 +216,10 @@ export function* sawing(source: BufferGeometry, joints: readonly Joint[], massiv
     }
     left = out;
     yield;
-    for (const o of outlines(ends, (axis + 1) % 3, (axis + 2) % 3)) left.push(...lid(o, axis, 1, INSIDE, false), ...lid(o, axis, -1, INSIDE, false));
+    for (const o of outlines(ends, (axis + 1) % 3, (axis + 2) % 3)) {
+      const wall = massive && axis !== 1 ? body(ends.filter((e) => e.some((c) => o.includes(c))), colour) : undefined;
+      left.push(...lid(o, axis, 1, INSIDE, false, wall), ...lid(o, axis, -1, INSIDE, false, wall));
+    }
   };
 
   const pieces: Piece[] = [];

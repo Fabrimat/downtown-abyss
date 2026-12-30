@@ -1,4 +1,5 @@
 /** Long things go down piece by piece: the rest stays, and all of it counts as one and is worth no more than that. */
+import { Vector3 } from 'three';
 import { describe, expect, test } from 'vitest';
 import { buildModel } from '../src/render/geometry';
 import { saw, sliced } from '../src/render/saw';
@@ -60,24 +61,34 @@ function eat(game: Game, seconds: number): void {
 }
 
 test('a stone wall is stone inside as well, and does not look as if it had a door there', () => {
-  /** How bright the ends are that a cut has left, compared with the whole thing. */
+  /** How bright the ends are that a cut has left, compared with the large sides of the whole thing. */
   const ends = (key: ArchKey): number => {
     const { geometry } = buildModel(key);
-    const bright = (g: typeof geometry, only: (i: number) => boolean): number => {
-      const colour = g.getAttribute('color');
-      let [sum, n] = [0, 0];
-      for (let i = 0; i < colour.count; i++) if (only(i) && ++n) sum += colour.getX(i) + colour.getY(i) + colour.getZ(i);
-      return sum / n;
-    };
-    const [first] = sliced(geometry, slicesOf(ARCH[key])!);
-    const { geometry: g } = first!;
-    g.computeBoundingBox();
     const at = ARCH[key].w > ARCH[key].d ? 0 : 2;
+    /** Whatever covers more counts for more. */
+    const bright = (g: typeof geometry, only: (i: number) => boolean): number => {
+      const [place, colour] = [g.getAttribute('position'), g.getAttribute('color')];
+      const found = new Map<string, number>();
+      for (let i = 0; i < colour.count; i += 3) {
+        if (!only(i)) continue;
+        const [a, b, c] = [0, 1, 2].map((k) => new Vector3().fromBufferAttribute(place, i + k)) as [Vector3, Vector3, Vector3];
+        const light = (colour.getX(i) + colour.getY(i) + colour.getZ(i)).toFixed(2);
+        found.set(light, (found.get(light) ?? 0) + b.sub(a).cross(c.sub(a)).length());
+      }
+      const all = [...found.values()].reduce((s, v) => s + v, 0);
+      // The sides have one colour that covers most of them, the end has several.
+      return g === geometry ? Number([...found].sort((a, b) => b[1] - a[1])[0]![0]) : [...found].reduce((s, [light, v]) => s + Number(light) * v, 0) / all;
+    };
+    const { geometry: g } = sliced(geometry, slicesOf(ARCH[key])!)[0]!;
+    g.computeBoundingBox();
     const edge = g.boundingBox!.max.getComponent(at);
-    const [place, normal] = [g.getAttribute('position'), g.getAttribute('normal')];
-    return bright(g, (i) => place.getComponent(i, at) > edge - 1e-3 && normal.getComponent(i, at) > 0.99) / bright(geometry, () => true);
+    const [place, normal, side] = [g.getAttribute('position'), g.getAttribute('normal'), geometry.getAttribute('normal')];
+    return bright(g, (i) => place.getComponent(i, at) > edge - 1e-3 && normal.getComponent(i, at) > 0.99) / bright(geometry, (i) => side.getComponent(i, 2 - at) > 0.99);
   };
-  for (const key of ['townwall', 'prisonwall'] as const) expect(ends(key), key).toBeGreaterThan(0.55);
+  for (const key of ['townwall', 'prisonwall'] as const) {
+    expect(ends(key), key).toBeGreaterThan(0.72);
+    expect(ends(key), key).toBeLessThan(0.88);
+  }
   // Its stones have several shades, and together they cover what the plain end of it would.
   for (const key of ['townwall', 'prisonwall'] as const) {
     const { geometry } = buildModel(key);
