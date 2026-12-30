@@ -182,7 +182,8 @@ test('cracks and slabs begin elsewhere on every road and never jump on their way
     for (const l of plan.lines(f)) {
       if ((l.kind !== 'street' && l.kind !== 'link') || l.length > 240) continue;
       const starts: number[] = [];
-      const note = (frame: unknown): void => void starts.push((frame as Frame).u);
+      // The verge of a road in the open has no pattern.
+      const note = (frame: unknown): void => void (frame && starts.push((frame as Frame).u));
       const painter = { ribbon: (...a: unknown[]) => note(a[6]), piece: (...a: unknown[]) => note(a[4]) };
       if (!pave(painter as never, l, plan.areaOf, () => undefined)) continue;
       n++;
