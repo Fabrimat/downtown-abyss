@@ -9,7 +9,7 @@ import { Color } from 'three';
 import { clamp } from '../core/math';
 import type { Tile } from '../sim/plan/chunk';
 import { SLUSH_LAYER, SNOWED, THAW } from '../sim/plan/ground';
-import { NODE, NODES, type Terrain } from '../sim/terrain';
+import { CH, NODE, NODES, onStrip, type Strip, type Terrain } from '../sim/terrain';
 
 /** Right above the block, below all that is laid out on it. */
 const THAW_LAYER = 1;
@@ -29,6 +29,9 @@ const FRAME = 9;
 /** What an index of 16 bits can address. */
 const MOST = 65536;
 const ROW = NODES + 1;
+
+/** The wall around a yard below the streets. */
+const YARD_WALL = 0xb9ab92;
 
 const colour = new Color();
 
@@ -52,6 +55,10 @@ class Drape {
   private tier = 0;
   /** The piece stays on level 0 where the land goes down into the water. */
   private dry = false;
+  /** Yards and strips in this chunk, their corners counted from its corner. A yard is one that is level and has walls all around. */
+  private yards: Strip[] = [];
+  /** The piece lies on the floor of this one. */
+  private floor: Strip | null = null;
   private red = 0;
   private green = 0;
   private blue = 0;
@@ -83,6 +90,12 @@ class Drape {
         }
       }
     }
+    const own = (pts: readonly number[]): number[] => pts.map((v, k) => v - (k % 2 ? cz : cx) * CH);
+    this.yards = [
+      ...land.yards.filter((y) => land.touches(y, cx, cz)).map(({ floor, pts }) => ({ floor, gx: 0, gz: 0, walls: -1, pts: own(pts) })),
+      ...land.stripsAt(cx, cz).map((s) => ({ ...s, pts: own(s.pts) })),
+    ];
+    this.floor = null;
     const { polys, walls, drifts } = data;
     this.frames = data.frames;
     let next = 0;
@@ -113,6 +126,49 @@ class Drape {
     this.ta = this.tb = 0;
     this.tc = 1;
     for (let q = 0; q < walls.length; q += 6) this.wall(walls[q]!, walls[q + 1]!, walls[q + 2]!, walls[q + 3]!, walls[q + 4]!, walls[q + 5]!);
+    for (const y of this.yards) this.enclose(y);
+  }
+
+  /** The walls of a yard, from the street down to its floor, or of a terrace, from its floor down to the street, as far as they lie in this chunk. */
+  private enclose(yard: Strip): void {
+    const { pts, walls } = yard;
+    for (let k = 0; k < pts.length; k += 2) {
+      if (!(walls & (1 << (k / 2)))) continue;
+      const [ax, az, bx, bz] = [pts[k]!, pts[k + 1]!, pts[(k + 2) % pts.length]!, pts[(k + 3) % pts.length]!];
+      const [dx, dz] = [bx - ax, bz - az];
+      // Wherever it meets an edge of a triangle of the land.
+      const cuts = [0, 1];
+      for (const [p, d] of [[ax, dx], [az, dz], [ax - az, dx - dz]] as const) {
+        if (Math.abs(d) < 1e-6) continue;
+        for (let n = Math.ceil(Math.min(p, p + d) / NODE); n * NODE < Math.max(p, p + d); n++) cuts.push((n * NODE - p) / d);
+      }
+      cuts.sort((a, b) => a - b);
+      for (let q = 1; q < cuts.length; q++) {
+        const [t, u] = [cuts[q - 1]!, cuts[q]!];
+        const [mx, mz] = [ax + (dx * (t + u)) / 2, az + (dz * (t + u)) / 2];
+        if (u - t < 1e-6 || mx < 0 || mz < 0 || mx >= CH || mz >= CH) continue;
+        const [px, pz, qx, qz] = [ax + dx * t, az + dz * t, ax + dx * u, az + dz * u];
+        const [p, r, f, g] = [this.height(px, pz), this.height(qx, qz), onStrip(yard, px, pz), onStrip(yard, qx, qz)];
+        // Its face looks into the yard, or away from the terrace. The ground hides what reaches too deep.
+        const sides = (f - p) * (g - r) < 0 ? [1, -1] : [f + g > p + r ? 1 : -1];
+        for (const side of sides) {
+          // Beside a strip it may change from one to the other, and there both end in a point.
+          if (side > 0) this.wall(qx, qz, px, pz, Math.min(p, r, f, g), YARD_WALL, Math.max(g, sides.length > 1 ? r : g), Math.max(f, sides.length > 1 ? p : f));
+          else this.wall(px, pz, qx, qz, Math.min(p, r, f, g), YARD_WALL, Math.max(p, sides.length > 1 ? f : p), Math.max(r, sides.length > 1 ? g : r));
+        }
+      }
+    }
+  }
+
+  /** Height of the streets at a place in this chunk. */
+  private height(x: number, z: number): number {
+    if (this.level) return this.y[0]!;
+    const i = clamp(Math.floor(x / NODE), 0, NODES - 1);
+    const j = clamp(Math.floor(z / NODE), 0, NODES - 1);
+    const [u, v, at] = [x / NODE - i, z / NODE - j, j * ROW + i];
+    const [a, d] = [this.y[at]!, this.y[at + ROW + 1]!];
+    if (u > v) return a + (this.y[at + 1]! - a) * u + (d - this.y[at + 1]!) * v;
+    return a + (d - this.y[at + ROW]!) * u + (this.y[at + ROW]! - a) * v;
   }
 
   /** Lays down the polygon whose n corners start at `from`. */
@@ -132,11 +188,58 @@ class Drape {
       z0 = Math.min(z0, z);
       z1 = Math.max(z1, z);
     }
-    this.lay(n, x0, z0, x1, z1);
+    if (this.yards.length > 0) n = this.sink(n);
+    if (n > 2) this.lay(n, x0, z0, x1, z1);
   }
 
-  /** An upright rectangle from the level of the quays down into the water. */
-  private wall(x0: number, z0: number, x1: number, z1: number, bottom: number, hex: number): void {
+  /** Lays what is in a yard on its floor, and what is beside it around it. Returns how many corners are left in `work`. */
+  private sink(n: number, first = 0): number {
+    for (let at = first; at < this.yards.length; at++) {
+      const yard = this.yards[at]!;
+      const { pts } = yard;
+      const all = this.work.slice(0, n * 2);
+      const beside: Float64Array[] = [];
+      for (let k = 0; k < pts.length && n > 2; k += 2) {
+        const [ax, az, bx, bz] = [pts[k]!, pts[k + 1]!, pts[(k + 2) % pts.length]!, pts[(k + 3) % pts.length]!];
+        const d = Math.hypot(bx - ax, bz - az);
+        const [a, b] = [-(bz - az) / d, (bx - ax) / d];
+        const c = -a * ax - b * az;
+        const rest = this.work.slice(0, n * 2);
+        const out = this.cut(n, -a, -b, -c);
+        if (out > 2) beside.push(this.work.slice(0, out * 2));
+        this.work.set(rest);
+        n = this.cut(n, a, b, c);
+      }
+      if (n < 3) {
+        // Nothing of it is in there.
+        this.work.set(all);
+        n = all.length / 2;
+        continue;
+      }
+      this.floor = yard;
+      this.emit(this.work, n, 0, 0, false);
+      this.floor = null;
+      for (const q of beside) {
+        this.work.set(q);
+        // The rest may reach into the next one.
+        const m = this.sink(q.length / 2, at + 1);
+        if (m < 3) continue;
+        let [x0, z0, x1, z1] = [Infinity, Infinity, -Infinity, -Infinity];
+        for (let k = 0; k < q.length; k += 2) {
+          x0 = Math.min(x0, q[k]!);
+          x1 = Math.max(x1, q[k]!);
+          z0 = Math.min(z0, q[k + 1]!);
+          z1 = Math.max(z1, q[k + 1]!);
+        }
+        this.lay(m, x0, z0, x1, z1);
+      }
+      return 0;
+    }
+    return n;
+  }
+
+  /** An upright rectangle down to `bottom`, from the level of the quays or from these heights at its two ends. */
+  private wall(x0: number, z0: number, x1: number, z1: number, bottom: number, hex: number, top0 = 0, top1 = 0): void {
     if (this.verts + 4 > MOST) throw new Error('chunk has too much ground');
     this.paint(2, 0, hex);
     const d = Math.hypot(x1 - x0, z1 - z0) || 1;
@@ -147,7 +250,7 @@ class Drape {
       const v = this.verts++;
       const far = k === 1 || k === 2;
       this.pos[v * 3] = far ? x1 : x0;
-      this.pos[v * 3 + 1] = k < 2 ? this.lift : bottom;
+      this.pos[v * 3 + 1] = k < 2 ? this.lift + (far ? top1 : top0) : bottom;
       this.pos[v * 3 + 2] = far ? z1 : z0;
       this.col[v * 4] = this.red;
       this.col[v * 4 + 1] = this.green;
@@ -279,8 +382,8 @@ class Drape {
       const u = x / NODE - i;
       const w = z / NODE - j;
       this.pos[v * 3] = x;
-      const y = a + sx * u + sz * w;
-      this.pos[v * 3 + 1] = (this.dry && y < 0 ? 0 : y) + this.lift;
+      const y = this.floor ? onStrip(this.floor, x, z) : a + sx * u + sz * w;
+      this.pos[v * 3 + 1] = (this.dry && y < 0 && this.floor === null ? 0 : y) + this.lift;
       this.pos[v * 3 + 2] = z;
       this.col[v * 4] = this.red * clamp(this.ta * x + this.tb * z + this.tc, 0, 1);
       this.col[v * 4 + 1] = this.green;
@@ -288,6 +391,14 @@ class Drape {
       this.col[v * 4 + 3] = this.tier;
       this.kind[v] = this.kindNow;
       this.mark(v, x, z);
+      if (this.floor) {
+        const { gx, gz } = this.floor;
+        const s = 32767 / Math.sqrt(1 + gx * gx + gz * gz);
+        this.nor[v * 4] = -gx * s;
+        this.nor[v * 4 + 1] = s;
+        this.nor[v * 4 + 2] = -gz * s;
+        continue;
+      }
       if (this.level) {
         this.nor[v * 4] = this.nor[v * 4 + 2] = 0;
         this.nor[v * 4 + 1] = 32767;

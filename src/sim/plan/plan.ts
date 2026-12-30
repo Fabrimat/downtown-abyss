@@ -1,4 +1,5 @@
 /** Finds, builds and remembers the pieces of the plan. */
+import type { Lines } from './buses';
 import { faults } from './check';
 import { ATTEMPTS, FaceBuilder, type Area, type Border, type Face } from './face';
 import { sightOf } from './finds';
@@ -37,8 +38,22 @@ export class Plan {
 
   /** Where the city ends. Null if it never does. */
   readonly fence: Fence | null = null;
+  /** The number of the tram line. A city that is made up has none. */
+  readonly tram: string = '';
+  /** The bus lines of its map. Null if they are made up. */
+  readonly buses: Lines | null = null;
+  /** Metres of track that lie beyond a buffer stop. */
+  readonly stub: number = 0;
   /** Do roads run close to its quays, and over the water between them? */
   readonly canals: boolean = false;
+
+  /** Metres around the hole that are planned during a run. */
+  readonly ahead: number = 1700;
+
+  /** Is there what it takes to build a rectangle? The map of a real city may still be on its way. */
+  here(...box: [x0: number, z0: number, x1: number, z1: number]): boolean {
+    return box.length > 0;
+  }
 
   /** The ground under it. */
   land(): Land {
@@ -134,6 +149,21 @@ export class Plan {
       else all = false;
     });
     return all ? out : null;
+  }
+
+  /** The same, but of a map that is still on its way only what has arrived. */
+  arrived(x0: number, z0: number, x1: number, z1: number): Face[] | null {
+    return this.ready(x0, z0, x1, z1);
+  }
+
+  /** Was the last part of the map that did not come refused by its host, and not only out of reach? */
+  get refused(): boolean {
+    return false;
+  }
+
+  /** How many parts of the map have arrived. Whoever remembers the ground where one was missing has to look again. */
+  get parcels(): number {
+    return 0;
   }
 
   /** The face a place belongs to. */

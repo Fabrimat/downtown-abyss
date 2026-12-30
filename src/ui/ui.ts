@@ -1,6 +1,6 @@
 /** Screens and heads-up display, as plain DOM on top of the canvas. */
 import type { NoMap } from '../cities/maps';
-import type { RealName } from '../cities/names';
+import type { PlaceName, RealName } from '../cities/names';
 import type { Look } from '../looks';
 import { EARLY, LANGS, date, distance, holeSize, list, measureIn, number, t, type Key, type Lang, type Plain } from '../lang';
 import type { Kept } from '../kept';
@@ -47,7 +47,7 @@ import { BUILD_LABEL, type Found } from '../update';
 import { findPage, lookPage, mutationPage, permitPage, recordPage, seal } from './pages';
 import { copies, messageSlip, pauseSlip, questionSlip, reportSlip, verdictSlip } from './slips';
 import { areaName, clockText, offlineText, type Sounds } from './texts';
-import { mapSlip, titlePage, type Seat } from './title';
+import { mapSlip, placeSlip, titlePage, type Seat } from './title';
 
 export interface Actions extends Keeper {
   start(): void;
@@ -1599,6 +1599,16 @@ export class Ui {
     this.page = () => this.over(i);
     const quit = (): void => this.actions.quit();
     this.open('dialog', quit, reportSlip(i, i.stamped.length > 0 ? stampLine(i.stamped) : null, this.tap(() => this.actions.start()), this.tap(() => this.museum(() => this.over(i))), this.tap(quit), installLine(this.actions.installer, () => this.actions.click(), () => this.howToInstall(() => this.over(i)))));
+  }
+
+  /** Where to begin in a large real city. */
+  choosePlace(name: RealName, places: readonly PlaceName[], back: () => void, choose: (at: PlaceName) => void): void {
+    this.page = () => this.choosePlace(name, places, back, choose);
+    const pick = (at: PlaceName): void => {
+      this.actions.click();
+      choose(at);
+    };
+    this.open('dialog picker', back, placeSlip(name, places, signButton(ICON.close, t('page.back'), this.tap(back), 'shut'), pick));
   }
 
   /** The map of a real city is on its way, or did not come. */
