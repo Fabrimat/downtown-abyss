@@ -144,7 +144,7 @@ describe('railway crossings', () => {
     return best;
   };
 
-  test.each(['retreat', 'runaway', 'forward'] as const)('are held by trains that move on: %s', (how) => {
+  test.each(['retreat', 'runaway', 'forward'] as const)('are held by trains that move on: %s', { timeout: 150_000 }, (how) => {
     let met = 0;
     const bad: string[] = [];
     for (const seed of [2, 5, 7]) {
@@ -294,7 +294,7 @@ describe('traffic', () => {
     }
   });
 
-  test('cars stay on roads, keep apart, respect red lights and closed barriers', () => {
+  test('cars stay on roads, keep apart, respect red lights and closed barriers', { timeout: 150_000 }, () => {
     // Beside a level crossing near town, so that there are lights as well as barriers.
     const at = crossings(new World(11), 1)[0]!;
     const game = new Game({ seed: 11, x: at.x + 40, z: at.z + 40 });

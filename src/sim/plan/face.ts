@@ -12,7 +12,10 @@ import { fairs } from './funfair';
 import { pads } from './launch';
 import { malls } from './mall';
 import { grounds } from './stadium';
+import { zoos } from './zoo';
+import { odds } from './oddities';
 import { Net, ROADS, ringLength, wheeled, type Block, type Line, type LineKind, type Node, type Side } from './net';
+import { offices } from './offices';
 import { assign } from './places';
 import { GOODS, GOODS_HALF } from './goods';
 import { HALF } from './profile';
@@ -22,7 +25,7 @@ import { TURN, turning, WALK } from './streets';
 import { dressUp } from './villages';
 import { LOOP, TERMINAL, YARD_HALF, entrance, layout, straight, type Gate, type Kind } from './yards';
 
-export const AREAS = ['water', 'suburbs', 'oldtown', 'park', 'downtown', 'harbour', 'industrial', 'village', 'fields', 'forest', 'meadow', 'shore', 'mountain', 'fishing', 'beach', 'food', 'camping', 'power', 'landfill', 'site', 'hospital', 'precinct', 'firestation', 'prison', 'school', 'sports', 'cemetery', 'airfield', 'walled', 'alpine', 'yule', 'dam', 'funfair', 'launch', 'mall', 'stadium'] as const;
+export const AREAS = ['water', 'suburbs', 'oldtown', 'park', 'downtown', 'harbour', 'industrial', 'village', 'fields', 'forest', 'meadow', 'shore', 'mountain', 'fishing', 'beach', 'food', 'camping', 'power', 'landfill', 'site', 'hospital', 'precinct', 'firestation', 'prison', 'school', 'sports', 'cemetery', 'airfield', 'walled', 'alpine', 'yule', 'dam', 'funfair', 'launch', 'mall', 'bureau', 'branch', 'wind', 'solar', 'stadium', 'zoo'] as const;
 export type Area = (typeof AREAS)[number];
 
 export const RAIL_WIDTH = 5.4;
@@ -90,6 +93,8 @@ const PATTERN: Record<Area, Pattern | null> = {
   camping: null,
   // And of these, see civic.ts and villages.ts.
   power: null,
+  wind: null,
+  solar: null,
   landfill: null,
   site: null,
   hospital: null,
@@ -103,12 +108,16 @@ const PATTERN: Record<Area, Pattern | null> = {
   walled: null,
   alpine: null,
   yule: null,
-  // And of these, see dam.ts, funfair.ts, launch.ts, mall.ts and stadium.ts.
+  // And of these, see dam.ts, funfair.ts, launch.ts, mall.ts, stadium.ts and zoo.ts.
   dam: null,
   funfair: null,
   launch: null,
   mall: null,
+  // And of these, see offices.ts.
+  bureau: null,
+  branch: null,
   stadium: null,
+  zoo: null,
   downtown: { size: 6800, narrow: 44, skew: 0.02, bow: 0, kind: 'street', half: STREET },
   oldtown: { size: 3600, narrow: 30, skew: 0.35, bow: 0.09, kind: 'street', half: 3.4 },
   suburbs: { size: 7200, narrow: 42, skew: 0.16, bow: 0.12, kind: 'street', half: STREET },
@@ -222,8 +231,11 @@ export class FaceBuilder {
       const dam = yield* dams(this.macro, this.i, this.j, this.net.blocks, this.area, new Set(this.net.blocks.filter((b) => this.docks.has(b.id))));
       yield* this.reserve();
       this.yard();
-      // What is kept free, the dam, and the ground of terminals and ferries, stays what it is.
-      const taken = new Set(this.net.blocks.filter((b) => b === this.room?.block || b === dam || this.docks.has(b.id)));
+      // What is kept free, the dam, the ground of terminals and ferries, and where cars wait for one, stays what it is.
+      const taken = new Set(this.net.blocks.filter((b) => b === this.room?.block || b === dam || this.docks.has(b.id) || b.ring.some((s) => this.quays.has(s.line))));
+      // Every city has to have these, so they choose first.
+      const office = yield* offices(this.macro, this.i, this.j, this.net.blocks, this.area, taken);
+      if (office) taken.add(office);
       const fair = yield* fairs(this.macro, this.i, this.j, this.net.blocks, this.area, taken);
       if (fair) taken.add(fair);
       const pad = yield* pads(this.macro, this.i, this.j, this.net.blocks, this.area, taken);
@@ -232,6 +244,9 @@ export class FaceBuilder {
       if (mall) taken.add(mall);
       const arena = yield* grounds(this.macro, this.i, this.j, this.net.blocks, this.area, taken);
       if (arena) taken.add(arena);
+      const zoo = yield* zoos(this.macro, this.i, this.j, this.net.blocks, this.area, taken);
+      if (zoo) taken.add(zoo);
+      for (const b of yield* odds(this.macro, this.i, this.j, this.net.blocks, this.area, taken)) taken.add(b);
       assign(this.macro, this.i, this.j, this.net.blocks, this.area, taken);
       yield* found(this.macro, this.i, this.j, this.net.blocks, this.area, taken);
       dressUp(this.macro, this.net.blocks, this.area, taken, this.christmas);

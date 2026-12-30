@@ -189,12 +189,15 @@ function mountains(): void {
   }
 }
 
+const STATIONS: ReadonlySet<Area> = new Set<Area>(['power', 'wind', 'solar']);
+/** Chunks looked at for every area. A region has one or two power stations, and three kinds share them. */
+const enough = (a: Area): number => (STATIONS.has(a) ? 80 : 120);
+
 /** The other areas, from many cities. */
 function lowland(): void {
-  /** Chunks looked at for every area, and the most that one city may give. */
-  const ENOUGH = 120;
+  /** The most that one city may give. */
   const SHARE = 30;
-  const more = (): boolean => AREAS.some((a) => a !== 'mountain' && a !== 'stadium' && (chunks.get(a) ?? 0) < ENOUGH);
+  const more = (): boolean => AREAS.some((a) => a !== 'mountain' && a !== 'stadium' && (chunks.get(a) ?? 0) < enough(a));
   for (let seed = 1; seed <= 40 && more(); seed++) {
       const { plan, cutter } = city(seed);
       /** What the survey would say, on the plan that the chunks are cut from. */
@@ -203,12 +206,24 @@ function lowland(): void {
         return 'fields';
       };
       const here = new Map<Area, number>();
+      // Many cities have no zoo, so every square of the few there are is looked at.
+      const zoos = plan.around(-48 * CH, -48 * CH, 48 * CH, 48 * CH).flatMap((f) => f.net.blocks.filter((b) => b.zoo).map((b) => b.pts));
+      for (const pts of zoos) {
+        const [xs, zs] = [0, 1].map((k) => pts.filter((_, i) => i % 2 === k).map((v) => Math.floor(v / CH))) as [number[], number[]];
+        for (let cx = Math.min(...xs); cx <= Math.max(...xs); cx++) {
+          for (let cz = Math.min(...zs); cz <= Math.max(...zs); cz++) {
+            if ((cx + cz) % 2 === 0 || (here.get('zoo') ?? 0) >= SHARE || (chunks.get('zoo') ?? 0) >= enough('zoo') || at((cx + 0.5) * CH, (cz + 0.5) * CH) !== 'zoo') continue;
+            here.set('zoo', (here.get('zoo') ?? 0) + 1);
+            count(cutter.cut(cx, cz));
+          }
+        }
+      }
       for (let cx = -48; cx < 48; cx++) {
         for (let cz = -48; cz < 48; cz++) {
-          // Spread out, except for the narrow and the rare ones.
-          if ((cx + cz) % 2 !== 0) continue;
           const area = at((cx + 0.5) * CH, (cz + 0.5) * CH);
-          if (area === 'mountain' || area === 'stadium' || (here.get(area) ?? 0) >= SHARE || (chunks.get(area) ?? 0) >= ENOUGH) continue;
+          // Spread out, except for the power stations: there are few of each kind.
+          if ((cx + cz) % 2 !== 0 && !STATIONS.has(area)) continue;
+          if (area === 'mountain' || area === 'stadium' || (here.get(area) ?? 0) >= SHARE || (chunks.get(area) ?? 0) >= enough(area)) continue;
           here.set(area, (here.get(area) ?? 0) + 1);
           count(cutter.cut(cx, cz));
         }
@@ -223,14 +238,14 @@ describe('what an area has to offer', () => {
   }, 400_000);
 
   // Moving things are placed by the traffic, the crowd, the match and the water instead.
-  const roaming = new Set(['person', 'matchball', 'javelin', 'baseball', 'puck', 'worker', 'jogger', 'car', 'taxi', 'truck', 'boat', 'barge', 'trawler', 'ferry', 'freighter']);
+  const roaming = new Set(['person', 'matchball', 'javelin', 'baseball', 'puck', 'gridball', 'courtball', 'tennisball', 'worker', 'jogger', 'car', 'taxi', 'truck', 'boat', 'barge', 'trawler', 'ferry', 'freighter']);
 
   it('is really found there', () => {
     const rare: string[] = [];
     for (const area of AREAS) {
       if (area === 'stadium') continue;
       const n = chunks.get(area) ?? 0;
-      expect(n, `chunks of ${area}`).toBeGreaterThan(100);
+      expect(n, `chunks of ${area}`).toBeGreaterThan(enough(area) - 20);
       for (const [key] of FARE[area]) {
         if (roaming.has(key)) continue;
         if (share(area, key) <= 0.03) rare.push(`${key} in ${area}: ${(share(area, key) * 100).toFixed(1)} % of ${n}`);
@@ -240,7 +255,7 @@ describe('what an area has to offer', () => {
   });
 
   it('is found in the stadium of every sport', () => {
-    const all = stadiums([11, 4, 0, 1]);
+    const all = stadiums([13, 8, 9, 7, 1, 2, 0]);
     expect(new Set(all.map((f) => sportOf(f.seed)))).toEqual(new Set(SPORTS));
     for (const f of all) {
       const there = new Set(things(f).map((it) => it.arch.key));

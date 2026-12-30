@@ -13,16 +13,22 @@ import type { Save, Settings } from '../save';
 import type { LightState } from '../render/quality';
 import { ARCH, CATEGORIES, type ArchKey } from '../sim/archetypes';
 import { clamp } from '../core/math';
-import { actOf, isOwn } from '../keys';
+import type { Moment } from '../demo';
+import { REACH } from '../input';
+import type { StepId } from '../guide';
+import { actOf, isOwn, type Act, type Keys } from '../keys';
+import type { Hand } from './steps';
 import { heading } from '../sim/atlas';
 import { CABLE, CABLE_BIG } from '../sim/airlift';
-import { type Game } from '../sim/game';
+import type { Ending, Game } from '../sim/game';
+import { FINDS } from '../sim/plan/finds';
 import { ZOOM } from '../sim/lens';
 import type { Mutation } from '../sim/mutations';
 import { el, icon, marked, onPress, type Child } from './dom';
 import { accessLines, keyLines, type Switch } from './access';
 import { effectLines } from './effects';
 import { Folder, caseSheet } from './folder';
+import { Acting } from './acting';
 import { GuideSlip, type GuideNote, type Pointer } from './guide';
 import { CATEGORY_ICON, ICON } from './icons';
 import { Craving } from './craving';
@@ -31,18 +37,18 @@ import { lettering } from './lettering';
 import { fullDoor, fullLine, homeSlip, installSlip } from './full';
 import { installLine } from './install';
 import type { Goal } from './map';
-import { museumPage, type Curator } from './museum';
+import { museumPage, type Keeper } from './museum';
 import { Figures, bar, choice as pickOne, fill, reserve, signButton } from './parts';
 import { Passing } from './passing';
 import { Loud, enqueue, interrupt, reading, same, slipTime, type News, type Rank, type Waiting } from './reading';
 import { DOOR, known, tools, turn } from '../tools';
 import { BUILD_LABEL, type Found } from '../update';
-import { lookPage, mutationPage, permitPage, recordPage, seal } from './pages';
-import { copies, messageSlip, pauseSlip, questionSlip, reportSlip } from './slips';
+import { findPage, lookPage, mutationPage, permitPage, recordPage, seal } from './pages';
+import { copies, messageSlip, pauseSlip, questionSlip, reportSlip, verdictSlip } from './slips';
 import { areaName, clockText, offlineText, type Sounds } from './texts';
 import { mapSlip, titlePage, type Seat } from './title';
 
-export interface Actions extends Curator {
+export interface Actions extends Keeper {
   start(): void;
   /** The run that was left, if there is one, and going on with it. */
   left(): Kept | null;
@@ -65,6 +71,8 @@ export interface Actions extends Curator {
   cards(on: boolean): void;
   /** Deals other cards. */
   reroll(): void;
+  /** The Department is closed: is the run complete, or does it go on? */
+  settle(done: boolean): void;
   settings(s: Settings): void;
   look(id: string): void;
   /** Where the title leaves room for the hole. */
@@ -128,8 +136,8 @@ export interface OverInfo {
   aboard: number;
   downs: number;
   corks: number;
-  /** Operation Cork ended it, or the crew with the spades. */
-  end: 'corked' | 'filled' | null;
+  /** Operation Cork ended it, the crew with the spades, or the player, once the Department was closed. */
+  end: Ending | null;
   mode: ModeId;
   city: string;
   epitaph: Key & Plain;
@@ -170,6 +178,8 @@ interface Slip extends Waiting {
 /** Who it is from: the Department, the city, or nobody in particular. */
 const SLIP_ICON: Readonly<Record<Slip['kind'], string>> = { plain: ICON.legend, pink: ICON.letter, yellow: ICON.news };
 
+/** Steps of the tutorial in which something has to be pressed. */
+const PRESSED: Partial<Record<StepId, Act>> = { gulp: 'gulp', map: 'map', stamp: 'case' };
 /** Milliseconds for which the next bite is also there in words. */
 const BITE_NEWS = 5000;
 /** Milliseconds before new cards can be picked. */
@@ -223,6 +233,7 @@ export class Ui {
   private readonly today = el('div', 'today');
   private readonly gulpButton: HTMLButtonElement;
   private readonly stick = el('div', 'stick', el('i'));
+  private readonly acting = new Acting();
   private readonly arrow = el('div', 'arrow', el('i'));
   private readonly chart = el('button', 'round chart', icon(ICON.map));
   private readonly course: HTMLButtonElement;
@@ -365,7 +376,7 @@ export class Ui {
     this.fresh.tabIndex = -1;
     this.fresh.hidden = true;
     this.fresh.addEventListener('click', () => this.actions.update());
-    this.hud.append(this.fresh, this.guideSlip.ring);
+    this.hud.append(this.fresh, this.guideSlip.ring, this.acting.el);
     this.crowd.setAttribute('role', 'img');
     this.screen = el('div', 'screen');
     this.root.append(this.stick, this.hud, this.screen, this.live);
@@ -576,7 +587,12 @@ export class Ui {
 
     this.siege(g, project);
 
+    // Moved by nobody, it shows how it is done.
+    const idle = !stick.active;
+    if (idle) stick = this.acting.stick;
+    this.stick.classList.toggle('shown', idle);
     this.stick.classList.toggle('on', stick.active);
+    this.stick.style.opacity = idle && stick.active ? this.acting.here.toFixed(3) : '';
     if (stick.active) {
       this.stick.style.transform = `translate(${stick.ox}px, ${stick.oy}px)`;
       (this.stick.firstChild as HTMLElement).style.transform = `translate(${stick.x - stick.ox}px, ${stick.y - stick.oy}px)`;
@@ -659,7 +675,8 @@ export class Ui {
     const tug = lid.phase === 'tug';
     this.tug.classList.toggle('on', tug);
     this.heave.classList.toggle('on', tug);
-    this.diet.classList.toggle('aside', tug);
+    // The chain goes on counting while the drawn keys are in its place.
+    this.diet.classList.toggle('aside', tug || this.acting.low);
     if (!tug) return;
     this.strain.set(air.strain);
     this.cable.set(lid.t / (lid.big ? CABLE_BIG : CABLE));
@@ -681,6 +698,9 @@ export class Ui {
 
   private readonly spot = { x: 0, y: 0 };
 
+  /** When the last large gain was written, and how far down. */
+  private burst = { at: -Infinity, row: 0 };
+
   /** Floating points over something that was just swallowed, with a closed eye if nobody will report it. */
   pop(x: number, y: number, text: string, big: boolean, unseen = false): void {
     const now = performance.now();
@@ -691,7 +711,10 @@ export class Ui {
     p.el.replaceChildren(text, ...(unseen ? [icon(ICON.unseen)] : []));
     p.el.className = big ? 'pop big' : 'pop';
     p.el.style.left = `${x}px`;
-    p.el.style.top = `${y}px`;
+    // Whatever goes down right after something large is written below it: that one is already on its way up.
+    const row = big && now - this.burst.at < 500 ? (this.burst.row + 1) % 4 : 0;
+    if (big) this.burst = { at: now, row };
+    p.el.style.top = `${y + (row > 0 ? row * p.el.offsetHeight : 0)}px`;
     // Restart the animation.
     void p.el.offsetWidth;
     p.el.classList.add('go');
@@ -790,6 +813,18 @@ export class Ui {
   /** Where the hole, the threat or the place of the step is on the screen, or null. */
   guideAt(x: number | null, y = 0, r = 0): void {
     this.guideSlip.at(x, y, r);
+  }
+
+  /** Somebody shows how to steer. Every frame, and null when nobody does. */
+  act(m: Moment | null, by: Hand, input: { by: Hand; keys: Keys; reach: number; holds(code: string): boolean }): void {
+    const { clientWidth: width, clientHeight: height } = this.root;
+    const id = this.guideSlip.note?.scene;
+    const press = id && PRESSED[id];
+    // A step about a button points at the real one.
+    const button = press && !m && this.guideSeen ? this.guideSlip.middle : null;
+    if (press && button) return this.acting.press(performance.now(), input.by, press, input.keys, input.holds, button, this.reduced);
+    this.acting.show(m, by, input.keys, input.holds, { width, height, reach: REACH * input.reach, left: this.save.settings.leftHand });
+    this.guideSlip.way(m && (m.x !== 0 || m.z !== 0) ? Math.atan2(m.z, m.x) : null);
   }
 
   /** False while news or something urgent is in the place of the step. */
@@ -1075,7 +1110,7 @@ export class Ui {
   }
 
   /** One of the files: see pages.ts for what is in it. */
-  private openFile(name: 'permits' | 'mutations' | 'looks' | 'records' | 'museum', back: () => void, page: { count?: HTMLElement; body: HTMLElement[] }): void {
+  private openFile(name: 'permits' | 'mutations' | 'finds' | 'looks' | 'records', back: () => void, page: { count?: HTMLElement; body: HTMLElement[] }): void {
     this.open(`sheet binder ${name}-page`, back, this.header(t(`page.${name}`), back, page.count), ...page.body);
   }
 
@@ -1102,14 +1137,27 @@ export class Ui {
     this.openFile('mutations', back, mutationPage(this.save));
   }
 
+  private places(): void {
+    this.page = () => this.places();
+    this.openFile('finds', () => this.records(), findPage(this.save));
+  }
+
   private museum(back: () => void): void {
     this.page = () => this.museum(back);
-    this.openFile('museum', back, museumPage(this.actions));
+    // It has several pages: how one gets from one to the other is up to the museum.
+    museumPage(this.actions, back, (title, leave, count, beside, ...body) =>
+      this.open('sheet museum-page', leave, el('div', 'finding', this.header(title, leave, count), ...beside), ...body),
+    );
   }
 
   private records(): void {
     this.page = () => this.records();
-    this.openFile('records', () => this.title(), { body: recordPage(this.save) });
+    const sights = this.button(t('settings.progress_open'), 'link', () => this.places());
+    // What can be read on it comes first, for those who say aloud what they want to press.
+    sights.setAttribute('aria-label', `${t('settings.progress_open')}: ${t('page.finds')}`);
+    const seen = FINDS.filter((k) => this.save.feats.areas.includes(k)).length;
+    const line = el('div', 'line', el('div', '', el('b', '', t('page.finds')), el('small', '', t('permits.of', { n: seen, all: FINDS.length }))), sights);
+    this.openFile('records', () => this.title(), { body: [line, ...recordPage(this.save)] });
   }
 
   /** Moving all progress to another device or address, and throwing it away. */
@@ -1519,17 +1567,29 @@ export class Ui {
       enough: this.tap(() => actions.cards(false)),
       known: this.save.feats.mutations,
     });
-    // A thumb that was steering, or a key that was being tapped, must not pick a card by accident.
-    table.inert = true;
     this.open('mutate', null, head, table);
+    this.settled(table);
     this.seatGuide();
+  }
+
+  /** A thumb that was steering, or a key that was being tapped, must not pick anything by accident. */
+  private settled(page: HTMLElement): void {
+    page.inert = true;
     window.setTimeout(() => {
-      table.inert = false;
-      if (!this.keyboard || !table.isConnected) return;
-      // Enter takes this card, so it is marked for everybody with a keyboard.
+      page.inert = false;
+      if (!this.keyboard || !page.isConnected) return;
+      // Enter takes this one, so it is marked for everybody with a keyboard.
       this.screen.classList.remove('still');
-      table.querySelector('button')?.focus({ preventScroll: true });
+      page.querySelector('button')?.focus({ preventScroll: true });
     }, FRESH);
+  }
+
+  /** The Department is closed. Nothing else leads away from this page than one of the two answers. */
+  verdict(g: Game): void {
+    this.page = () => this.verdict(g);
+    const slip = verdictSlip(g, this.tap(() => this.actions.settle(false)), this.tap(() => this.actions.settle(true)));
+    this.open('dialog', null, slip);
+    this.settled(slip);
   }
 
   over(i: OverInfo): void {

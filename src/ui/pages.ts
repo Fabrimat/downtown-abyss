@@ -1,14 +1,15 @@
-/** What is in the files on the title screen: permits, mutations, looks and records. */
+/** What is in the files on the title screen: permits, mutations, sights, looks and records. */
 import { metres, number, t } from '../lang';
 import { LOOKS, type Look } from '../looks';
 import { MODES, split, together, type Mode, type Split } from '../modes';
-import { ALL_STAMPS, GROUPS, PERMITS, countStamps, stampOf, tally, type Group, type Live, type Permit } from '../permits';
+import { ALL_STAMPS, GROUPS, PERMITS, countStamps, stampOf, tally, type Feat, type Group, type Live, type Permit } from '../permits';
 import { elsewhere, type RunRecord, type Save, type Totals } from '../save';
 import { CATEGORIES } from '../sim/archetypes';
 import { KINDS, MUTATIONS, type Kind, type Mutation } from '../sim/mutations';
+import { FINDS, type Find } from '../sim/plan/finds';
 import { binder, headCount, type Card, type Leaf } from './binder';
 import { el, icon } from './dom';
-import { CATEGORY_ICON, ICON, MAP_PATH, svg } from './icons';
+import { CATEGORY_ICON, DISTRICT_PATH, ICON, MAP_PATH, svg } from './icons';
 import { rarity, sticker } from './mutations';
 import { bar, tabs } from './parts';
 import { PERMIT_ICON, SEALED_ICON } from './permit-icons';
@@ -139,6 +140,30 @@ export function mutationPage(save: Save): { count: HTMLElement; body: HTMLElemen
   return { count: headCount(n, t('page.of', { all: MUTATIONS.length })), body: [n === 0 ? el('p', 'aside', t('album.none')) : null, ...binder('mutations', t('page.mutations'), leaves)].filter((e) => e !== null) };
 }
 
+/** What counts how often it came to the worst at each of the rare places. */
+const FATE = { dam: 'dams', funfair: 'wheels', launch: 'launches', mall: 'malls', stadium: 'matches', branch: 'offices', bureau: 'closings' } as const satisfies Record<Find, Feat>;
+
+/** The places there are few of: a silhouette and a hint until one has been found, in any run. */
+export function findPage(save: Save): { count: HTMLElement; body: HTMLElement[] } {
+  const { areas, n } = save.feats;
+  const cards = FINDS.map((k): Card => {
+    const known = areas.includes(k);
+    const times = n[FATE[k]];
+    return {
+      id: k,
+      cls: known ? 'known' : 'unknown',
+      name: t(known ? `area.${k}` : 'finds.unseen'),
+      sign: () => icon(svg(`<path d="${DISTRICT_PATH[k]}"/>`), `icon sticker place${known ? '' : ' unknown'}`),
+      more: () => [el('p', '', t(known ? `area.${k}_note` : `finds.${k}_hint`)), known && times > 0 ? el('em', '', t(`finds.${k}_fate`, { n: times })) : null],
+    };
+  });
+  const found = FINDS.filter((k) => areas.includes(k));
+  const all = FINDS.length;
+  const leaf: Leaf = { id: 'finds', name: t('page.finds'), sign: ICON.city, sum: [found.length, all], cards, first: found[0] ?? FINDS[0]! };
+  const foot = found.length === 0 ? t('finds.none') : found.length === all ? t('finds.all') : t('finds.some', { n: found.length, all });
+  return { count: headCount(found.length, t('page.of', { all })), body: binder('finds', t('page.finds'), [leaf], el('p', 'aside', foot)) };
+}
+
 /** What the inside of the hole can look like. A tap puts it on. */
 export function lookPage(save: Save, wear: (id: Look['id']) => void): { count: HTMLElement; body: HTMLElement[] } {
   const cards = LOOKS.map((l): Card => {
@@ -188,7 +213,7 @@ const sums = (of: Totals | Split): HTMLElement[] => [
 export function recordPage(save: Save): HTMLElement[] {
   const row = (r: RunRecord): HTMLElement => {
     const run = { time: clockText(r.time), size: metres(r.radius) };
-    return el('li', '', el('b', '', number(r.score)), ' ', el('span', '', r.city ? t(elsewhere(r.world) ? 'records.row_old' : 'records.row_city', { ...run, city: r.city }) : t('records.row', run)));
+    return el('li', '', el('b', '', number(r.score)), ' ', el('span', '', r.city ? t(elsewhere(r.world) ? 'records.row_old' : 'records.row_city', { ...run, city: r.city }) : t('records.row', run)), r.completed ? el('span', 'done', t('records.completed')) : null);
   };
   const played = MODES.filter((m) => m.records(save).length > 0 || (split(save, m.id).runs ?? 0) > 0);
   // Somebody who only knows one mode has no use for its name, or for the same sums twice.

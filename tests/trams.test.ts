@@ -502,7 +502,8 @@ test('nobody pulls out of a yard in front of a tram', { timeout: 120_000 }, () =
   const visits = g.traffic.visits as unknown as { trams: unknown; gap(v: unknown): boolean };
   visits.trams = g.trams;
   const car = { wide: 1.9, len: 4.4, body: chassis(4.4), box: { x: 0, z: 0 } };
-  const free = (): boolean => visits.gap({ out, car, waits: 0 });
+  // Back in its lane nine metres on, and never in the lanes of the other side.
+  const free = (): boolean => visits.gap({ out, car, waits: 0, end: 9, edge: 0 });
   const at = out.side > 0 ? out.s : line.length - out.s;
   expect(free()).toBe(true);
   const asks = (front: number, v: number, dir: 1 | -1 = out.side): boolean => {

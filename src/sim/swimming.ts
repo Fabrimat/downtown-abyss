@@ -8,6 +8,7 @@ import { hash01 } from '../core/rng';
 import { BIRDS, FLAT } from './archetypes';
 import { Box, cover, sunk } from './boxes';
 import { AID, Act, CLIMB, DEEP } from './folk';
+import { shoals } from './founder';
 import type { Walker } from './people';
 import { CH } from './terrain';
 import { State, type Obj, type World } from './world';
@@ -45,6 +46,8 @@ export class Swimming {
   hulls: readonly { readonly active: boolean; readonly obj: Obj }[] = [];
   /** The car ferries, which are only there while somebody can see them. */
   ships: readonly { readonly obj: Obj | null }[] = [];
+  /** What the hole has left of large ships. */
+  wrecks: readonly { readonly parts: readonly Obj[] }[] = [];
   private readonly box = new Box();
 
   constructor(
@@ -195,6 +198,7 @@ export class Swimming {
     }
     for (const b of this.hulls) if (b.active && this.into(b.obj, o, x, z)) return true;
     for (const s of this.ships) if (s.obj && this.into(s.obj, o, x, z)) return true;
+    for (const w of this.wrecks) for (const q of w.parts) if (shoals(q) && this.into(q, o, x, z)) return true;
     return false;
   }
 

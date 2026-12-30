@@ -4,6 +4,7 @@ import { buildModel } from '../src/render/geometry';
 import { sliced } from '../src/render/saw';
 import { ARCH, ARCHETYPES, type ArchKey } from '../src/sim/archetypes';
 import type { Game } from '../src/sim/game';
+import { radiusForMass } from '../src/sim/rules';
 import { SLICES, slicesOf } from '../src/sim/slices';
 import { State, type Obj } from '../src/sim/world';
 import { DT, empty } from './places';
@@ -109,6 +110,24 @@ describe.each(KINDS)('%s', (key) => {
     expect(world.ledge(hole.x, hole.z)).toBe(false);
   });
 
+  test('every piece has one owner, also out of sight and with too much lying around already', () => {
+    const { game } = table(key);
+    const { world, hole } = game;
+    // Rubbish that is in the picture, so that only the pieces could be cleared away.
+    for (let k = 0; k < 120; k++) world.abandon(world.spawn(ARCH.cone, hole.x + 200 + (k % 12) * 2, hole.z + Math.floor(k / 12) * 2, 0, 1, 1, 1, 0xffffff, State.Still));
+    world.hidden = (x) => x < hole.x + 150;
+    const o = put(game, key, 0.7);
+    if (!world.strays.includes(o)) throw new Error('it is gone before anything has happened');
+    (game as unknown as { capture(): void }).capture();
+    const falling = game.bodies.list.filter((b) => b.active).map((b) => b.obj);
+    expect(falling.length).toBeGreaterThan(0);
+    expect(falling.length + world.strays.filter((q) => q.stands).length).toBe(slices.length);
+    world.tidy();
+    expect(world.strays.filter((q) => q.stands).length, 'nobody sees the rest go').toBe(0);
+    const later = Array.from({ length: 400 }, () => world.spawn(ARCH.cone, hole.x, hole.z, 0, 1, 1, 1, 0xffffff, State.Still));
+    expect(new Set([...later, ...falling]).size, 'nothing is two things at once').toBe(later.length + falling.length);
+  });
+
   test('all pieces that a wide gulp has caught are pulled in', () => {
     const { game } = table(key);
     const { r } = game.hole;
@@ -128,7 +147,7 @@ describe.each(KINDS)('%s', (key) => {
     const { game: one, bites: all } = table(key);
     (one as unknown as { traits: { score: number } }).traits.score = times;
     const before = one.mass;
-    expect(one.claim(put(one, key, 0.4, 0), 0, 0)).toBe(true);
+    expect((one as unknown as { fell(o: Obj): boolean }).fell(put(one, key, 0.4, 0))).toBe(true);
     for (let t = 0; t < 5; t += DT) one.bodies.step(DT, one.hole, 1);
     expect(all.whole).toEqual([key]);
 
@@ -137,8 +156,10 @@ describe.each(KINDS)('%s', (key) => {
     const { mass } = game;
     const { r } = game.hole;
     put(game, key, 0.4);
-    for (let k = 0; k < 12 && (k === 0 || game.world.strays.length > 0); k++) {
-      const next = k > 0 ? game.world.strays[0] : null;
+    // Something may only have begun to slide when the hole went on. It is fetched as well.
+    const left = (): Obj | undefined => game.world.strays[0] ?? game.bodies.list.find((b) => b.active)?.obj;
+    for (let k = 0; k < 16 && (k === 0 || left()); k++) {
+      const next = k > 0 ? left() : null;
       if (next) [game.hole.x, game.hole.z] = [next.x, next.z];
       game.hole.r = r;
       eat(game, 4);
@@ -153,6 +174,15 @@ describe.each(KINDS)('%s', (key) => {
 
   test('goes down whole when all of it is over the hole, and when it is small beside it', () => {
     const { d, w, need } = ARCH[key];
+    const most = radiusForMass(1e12);
+    if (Math.max(w, d) / 2 > most) {
+      // No hole ever gets as wide as a large ship is long.
+      const { game, bites } = table(key, most);
+      put(game, key, 0.4, 0);
+      eat(game, 6);
+      expect(bites.whole).toEqual([key]);
+      return expect(bites.pieces.length).toBeGreaterThan(0);
+    }
     for (const r of [Math.max(Math.hypot(w, d) * 0.7, need * 1.1), (need / 0.25) * 1.05]) {
       const { game, bites } = table(key, r);
       put(game, key, 0.4, 0);

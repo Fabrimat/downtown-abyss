@@ -13,7 +13,9 @@ import { CH } from '../src/sim/terrain';
 
 /** What each of them is known by, and its ways in and out. */
 const PLACES: Readonly<Record<string, readonly [heart: ArchKey, ways: readonly Drive['way'][]]>> = {
-  power: ['turbinehall', ['both']],
+  power: ['reactor', ['both']],
+  wind: ['windturbine', ['both']],
+  solar: ['solarrow', ['both']],
   landfill: ['compactor', ['both']],
   site: ['towercrane', ['both']],
   hospital: ['hospital', ['in', 'out']],
@@ -66,7 +68,8 @@ function yards(seed: number): Yard[] {
   return out;
 }
 
-const all = [1, 2, 3, 7, 11, 21].flatMap(yards);
+// There is one power station for a region, and three kinds of them, so it takes a few cities to see each more than once.
+const all = [1, 2, 3, 5, 7, 11, 21, 31].flatMap(yards);
 
 /** Metres between a place and the ground under a thing. */
 function gap(it: Item, x: number, z: number): number {

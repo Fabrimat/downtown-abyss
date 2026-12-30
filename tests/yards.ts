@@ -5,6 +5,7 @@ import type { Drive } from '../src/sim/plan/drives';
 import type { Area } from '../src/sim/plan/face';
 import { Land } from '../src/sim/plan/land';
 import type { Block, Line } from '../src/sim/plan/net';
+import { SIZES } from '../src/sim/plan/oddities';
 import { Plan } from '../src/sim/plan/plan';
 import type { Yard } from '../src/sim/plan/stands';
 import { CH } from '../src/sim/terrain';
@@ -19,10 +20,19 @@ export interface Ground {
   cutter: Cutter;
 }
 
-/** What kind of yard it is: the errand of its block, or the kind of quarter around a small car park. */
-export const kindOf = (g: Pick<Ground, 'yard' | 'block' | 'area'>): string => (g.block.mall ? 'mall' : g.yard.needs.length > 0 ? g.block.use! : g.yard.stands[0]!.kind === 'coach' ? 'coach' : g.area);
+/** Does the yard belong to the odd thing in its block? There may be a small car park beside that, and a row of dominoes has none. */
+const odd = ({ yard, block: { odd: q } }: Pick<Ground, 'yard' | 'block'>): string | null => (q && q.kind !== 'domino' && Math.hypot(yard.x - q.x, yard.z - q.z) < SIZES[q.kind].deep ? q.kind : null);
+/** What kind of yard it is: docks for lorries, the odd thing or the errand of its block, or the kind of quarter around a small car park. */
+export const kindOf = ({ block, yard, area }: Pick<Ground, 'yard' | 'block' | 'area'>): string => {
+  const { kind } = yard.stands[0]!;
+  if (kind === 'dock' || kind === 'coach') return kind;
+  if (block.office) return block.office.branch ? 'branch' : 'bureau';
+  return block.mall ? 'mall' : odd({ yard, block }) ?? (yard.needs.length > 0 ? block.use! : area);
+};
+/** Metres from its middle to everything that somebody in it may touch. */
+export const spanOf = (y: Yard): number => Math.hypot(y.hw, y.hd) + 10;
 /** Metres around the middle of a yard in which everything matters. */
-export const reachOf = (y: Yard): number => Math.max(45, Math.hypot(y.hw, y.hd) + 2);
+export const reachOf = (y: Yard): number => Math.max(45, spanOf(y));
 export const nameOf = (g: Ground): string => `${kindOf(g)} of city ${g.seed}, block ${g.block.id}`;
 
 /** Of the small car parks there are hundreds: at most `few` in each kind of quarter. */
@@ -38,11 +48,12 @@ export function yardsOf(seed: number, reach = 1000, few = 2): Ground[] {
       for (const d of cutter.drives(l)) {
         const yard = cutter.yard(d);
         const block = [l.right, l.left].find((b) => b?.id === d.block);
+        // A block of a harbour may have several of them.
         if (!yard || !block || seen.has(`${yard.x} ${yard.z}`)) continue;
         seen.add(`${yard.x} ${yard.z}`);
         const area = plan.areaOf(block);
-        if (yard.needs.length === 0) {
-          const kind = kindOf({ yard, block, area });
+        const kind = kindOf({ yard, block, area });
+        if (yard.needs.length === 0 && kind !== 'dock') {
           const n = count.get(kind) ?? 0;
           if (n >= few) continue;
           count.set(kind, n + 1);

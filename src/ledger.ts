@@ -7,12 +7,18 @@ import type { ArchKey } from './sim/archetypes';
 import { KITCHENS } from './sim/eateries';
 import type { FieldEvent } from './sim/field';
 import type { Game } from './sim/game';
+import type { InspectionEvent } from './sim/inspection';
 import type { Service } from './sim/services';
 import type { DamEvent } from './sim/dam';
+import type { DepartmentEvent } from './sim/department';
 import type { FairEvent } from './sim/funfair';
 import type { LaunchEvent } from './sim/launch';
 import type { MallEvent } from './sim/mall';
+import type { GoldEvent } from './sim/goldrun';
+import type { MeteorEvent } from './sim/meteor';
+import type { StormEvent } from './sim/storm';
 import type { MatchEvent } from './sim/stadium';
+import type { ZooEvent } from './sim/zoo';
 import type { PlugEvent } from './sim/tender';
 import { MUTATIONS } from './sim/mutations';
 import { SEASONS } from './sim/seasons';
@@ -23,7 +29,7 @@ const BOATS: ReadonlySet<ArchKey> = new Set<ArchKey>(['boat', 'barge', 'rowboat'
 const CATCH: ReadonlySet<ArchKey> = new Set<ArchKey>(['nets', 'netrack', 'pots', 'fishbox']);
 const TOWELS: ReadonlySet<ArchKey> = new Set<ArchKey>(['towel', 'parasol', 'deckchair']);
 const CROPS: ReadonlySet<ArchKey> = new Set<ArchKey>(['wheat', 'corn', 'cabbage', 'pumpkin', 'sunflower', 'vine', 'bale', 'haystack']);
-const WAGONS: ReadonlySet<ArchKey> = new Set<ArchKey>(['carriage', 'gravy', 'flatcar', 'expresscar', 'crimsoncar', 'railcoach', 'oldcoach', 'boxcar', 'tankcar', 'hopper', 'railcrane']);
+const WAGONS: ReadonlySet<ArchKey> = new Set<ArchKey>(['carriage', 'gravy', 'flatcar', 'expresscar', 'crimsoncar', 'railcoach', 'oldcoach', 'boxcar', 'tankcar', 'hopper', 'railcrane', 'goldwagon']);
 
 /** Seconds between two looks at the books. */
 const PAUSE = 0.5;
@@ -112,6 +118,7 @@ export class Ledger {
     if (key === 'freighter') this.best('ship', 1);
     if (key === 'snowman') this.add('snowmen');
     if (key === 'gantry') this.add('cranes');
+    if (key === 'meteorite') this.add('meteors');
     if (key === 'lighthouse') this.best('lighthouse', 1);
     if (CATCH.has(key)) this.add('catch');
     if (key === 'motorhome' || key === 'campervan' || key === 'caravan') this.add('campers');
@@ -161,6 +168,10 @@ export class Ledger {
     if (e === 'sunk') this.add('plugs');
   }
 
+  inspection(e: InspectionEvent): void {
+    if (e === 'caught') this.add('inspectors');
+  }
+
   dam(e: DamEvent): void {
     if (e === 'break') this.add('dams');
   }
@@ -182,8 +193,34 @@ export class Ledger {
     else if (e === 'sale') this.best('bargain', 1);
   }
 
+  department(e: DepartmentEvent): void {
+    if (e === 'branch') this.add('offices');
+    else if (e === 'closed') {
+      this.add('closings');
+      // Nobody lies low from somebody who is not there.
+      this.hot = false;
+    }
+  }
+
+  meteor(e: MeteorEvent): void {
+    if (e === 'caught') this.best('bullseye', 1);
+  }
+
+  gold(e: GoldEvent): void {
+    if (e === 'all') this.best('goldtrain', 1);
+  }
+
+  storm(e: StormEvent): void {
+    if (e === 'charged') this.add('bolts');
+  }
+
   match(e: MatchEvent): void {
     if (e === 'won') this.add('matches');
+  }
+
+  zoo(e: ZooEvent): void {
+    if (e === 'out' || e === 'empty') this.add('pens');
+    else if (e === 'birds') this.best('aviary', 1);
   }
 
   doused(by: Service | 'hole' | 'none'): void {

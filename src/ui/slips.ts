@@ -4,6 +4,8 @@
  */
 import { metres, number, t } from '../lang';
 import { modeOf } from '../modes';
+import { kinOf } from '../museum';
+import type { ArchKey } from '../sim/archetypes';
 import type { Game } from '../sim/game';
 import { MUTATIONS, type Mutation } from '../sim/mutations';
 import { el, icon, type Child } from './dom';
@@ -18,6 +20,12 @@ import { MODE_ICON } from './title';
 import type { OverInfo } from './ui';
 
 type Run = () => void;
+
+/** What was eaten, as a name that stands alone. */
+const alone = (key: ArchKey): string => {
+  const kin = kinOf(key);
+  return kin ? t(`over.biggest_${kin}`) : t(`thing.${key}`);
+};
 
 /** The button that is pressed most. It has the focus as soon as the slip is there. */
 export function signature(text: string, run: Run): HTMLButtonElement {
@@ -93,7 +101,7 @@ export function reportSlip(i: OverInfo, stamps: HTMLElement | null, again: Run, 
     fact(PERMIT_ICON['days']!, t('over.reached'), t('over.reached_day', { n: i.day })),
     fact(CATEGORY_ICON.people, t('over.people'), i.aboard > 0 ? t('over.people_aboard', { n: i.people, aboard: i.aboard }) : number(i.people)),
     fact(PERMIT_ICON['meal']!, t('over.meals'), number(i.meals)),
-    i.biggest ? fact(ICON.eat, t('over.biggest'), t(`thing.${i.biggest}`)) : null,
+    i.biggest ? fact(ICON.eat, t('over.biggest'), alone(i.biggest)) : null,
     i.downs > 0 ? fact(PERMIT_ICON['helicopter']!, t('over.downs'), number(i.downs)) : null,
     i.corks > 0 ? fact(PERMIT_ICON['cork']!, t('over.corks'), number(i.corks)) : null,
     i.city ? fact(ICON.city, t('over.city'), i.city) : null,
@@ -107,6 +115,23 @@ export function reportSlip(i: OverInfo, stamps: HTMLElement | null, again: Run, 
     ...i.unlocked.map((l) => el('p', 'unlock', swatch(l), el('span', '', t('over.look', { look: t(`look.${l.id}`) })))),
     install,
     el('div', 'go', signature(t('over.again'), again), button(t('page.museum'), museum, { sign: ICON.museum }), button(t('over.quit'), quit)),
+  );
+}
+
+/** The Department is closed: was that all? Going on has the focus, since the other answer ends the run. */
+export function verdictSlip(g: Game, on: Run, end: Run): HTMLElement {
+  return slip(
+    'verdict',
+    t('verdict.title'),
+    el('p', '', t('verdict.note')),
+    el(
+      'dl',
+      'facts',
+      fact(PERMIT_ICON['score']!, t('verdict.score'), number(g.score)),
+      fact(PERMIT_ICON['days']!, t('verdict.days'), number(g.day)),
+      fact(PERMIT_ICON['size']!, t('over.widest'), metres(g.widest)),
+    ),
+    el('div', 'go', button(t('verdict.on'), on, { kind: 'main', note: t(g.rules.hunger ? 'verdict.on_note' : 'verdict.on_sated') }), button(t('verdict.end'), end, { note: t('verdict.end_note') })),
   );
 }
 

@@ -94,7 +94,7 @@ export function walker(game: Game, x: number, z: number): Walker {
   return w;
 }
 
-export function driver(game: Game, key: 'car' | 'bus', line: Line, dir: number, s: number, lane = 0): Car {
+export function driver(game: Game, key: 'car' | 'bus' | 'truck', line: Line, dir: number, s: number, lane = 0): Car {
   const c = game.traffic.cars.find((k) => !k.active)!;
   Object.assign(c, { active: true, line, dir, lane, s, v: 7, len: ARCH[key].d, wide: ARCH[key].w, top: 9, next: null, turn: -1, pass: false, over: false, stuck: 0, foe: null, waited: 0, queued: 0, hunter: false, halt: null, looked: false, dwell: -1, pull: 0, side: 0, swing: 0, mull: 0, gear: 1, bank: 0, held: 0, blocked: 0, shock: 0, honk: 0, route: null, leg: -1, doors: 0, blind: false, quick: false, crash: 0, spared: 0, visit: null, scouted: null });
   c.obj = game.world.spawn(ARCH[key], 0, 0, 0, 1, 1, 1, 0, State.Driven);

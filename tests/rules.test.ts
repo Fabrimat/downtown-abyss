@@ -60,7 +60,9 @@ describe('swallowing', () => {
     for (let k = 1; k < MENU.length; k++) expect(MENU[k]!.need).toBeGreaterThanOrEqual(MENU[k - 1]!.need);
     for (const a of ARCHETYPES) {
       expect(a.need).toBeGreaterThan(0);
-      expect(a.need).toBeLessThan(SOFT_CAP);
+      // The headquarters of the Department are the last thing one grows for.
+      if (a.key === 'hqtower') expect(a.need).toBe(SOFT_CAP);
+      else expect(a.need).toBeLessThan(SOFT_CAP);
     }
   });
 });
@@ -170,6 +172,13 @@ describe('save data', () => {
     s.settings.quality = 'low';
     recordRun(s, run(500));
     expect(parseSave(JSON.stringify(s))).toEqual(s);
+  });
+
+  test('a completed run is on the list as one, and the others are not', () => {
+    const s = defaultSave();
+    recordRun(s, run(500, { completed: true }));
+    recordRun(s, run(700));
+    expect(parseSave(JSON.stringify(s)).modes.hungry.records.map((r) => r.completed)).toEqual([undefined, true]);
   });
 
   test('a save from before the collection keeps everything and starts with an empty one', () => {

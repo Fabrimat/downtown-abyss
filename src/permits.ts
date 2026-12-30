@@ -18,11 +18,11 @@ export const FEATS = [
   // The best so far
   'radius', 'level', 'day', 'score', 'chain', 'file', 'mutant', 'maxed', 'crops', 'lamps', 'night', 'skated',
   // Added up
-  'boats', 'dodged', 'saved', 'returned', 'cut', 'plugs', 'campers', 'fires', 'snowmen', 'cranes', 'towels', 'catch', 'dams', 'wheels', 'launches', 'malls', 'matches',
+  'boats', 'dodged', 'saved', 'returned', 'cut', 'plugs', 'campers', 'inspectors', 'fires', 'snowmen', 'cranes', 'towels', 'catch', 'dams', 'wheels', 'launches', 'malls', 'meteors', 'bolts', 'offices', 'closings', 'matches', 'pens',
   // Which ones, one bit for each
   'seasons', 'kitchens',
   // Done once is done
-  'train', 'bus', 'ship', 'ferry', 'summit', 'sea', 'camp', 'far', 'twice', 'nogulp', 'hungry', 'lid', 'clean', 'meatless', 'fast', 'convoy', 'buffers', 'trio', 'witness', 'lighthouse', 'pure', 'caught', 'toppled', 'thrust', 'bargain', 'sector',
+  'train', 'bus', 'ship', 'ferry', 'summit', 'sea', 'camp', 'far', 'twice', 'nogulp', 'hungry', 'lid', 'clean', 'meatless', 'fast', 'convoy', 'buffers', 'trio', 'witness', 'lighthouse', 'pure', 'caught', 'toppled', 'thrust', 'bargain', 'bullseye', 'goldtrain', 'sector', 'aviary',
 ] as const;
 export type Feat = (typeof FEATS)[number];
 
@@ -85,6 +85,10 @@ const LIST = {
     days: [[2, 6, 20, 50], 'day'],
     hours: [[HOUR / 2, 3 * HOUR, 12 * HOUR, 50 * HOUR], (t) => t.time, 'time'],
     score: [[10_000, 250_000, 3_000_000, 20_000_000], 'score'],
+    // For those who go on when there is nobody left to stop them.
+    giant: [[18], 'radius', 'metres'],
+    century: [[100], 'day'],
+    fortune: [[60_000_000], 'score'],
   },
   food: {
     first: [ONE, (t) => CATEGORIES.reduce((n, c) => n + t.swallowed[c], 0)],
@@ -116,8 +120,14 @@ const LIST = {
     thrust: [ONE, 'thrust'],
     malls: [[1, 5], 'malls'],
     bargain: [ONE, 'bargain'],
+    meteors: [[1, 10], 'meteors'],
+    bullseye: [ONE, 'bullseye'],
+    goldtrain: [ONE, 'goldtrain'],
+    bolts: [[1, 10], 'bolts'],
     matches: [[1, 5], 'matches'],
     sector: [ONE, 'sector'],
+    pens: [[1, 7, 30], 'pens'],
+    aviary: [ONE, 'aviary'],
     lighthouse: [ONE, 'lighthouse'],
     towels: [[5, 50, 300], 'towels'],
     farm: [[100], 'crops'],
@@ -146,7 +156,10 @@ const LIST = {
     cork: [[1, 5, 20], (t) => t.corks],
     stakes: [[1, 10, 50], 'cut'],
     plug: [[1, 10, 40], 'plugs'],
+    inspector: [[1, 10, 40], 'inspectors'],
     clean: [ONE, 'clean'],
+    offices: [[1, 10], 'offices'],
+    closed: [[1, 5], 'closings'],
   },
   changes: {
     mutant: [[4, 10, 18], 'mutant'],

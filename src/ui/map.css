@@ -261,6 +261,7 @@
 .map-swatch.event,
 .map-swatch.meal,
 .map-swatch.civic,
+.map-swatch.rumour,
 .map-swatch.you {
   width: 1.8rem;
   height: 1.8rem;
@@ -302,6 +303,12 @@
 
 .map-swatch.civic {
   background: var(--hazard);
+}
+
+/* As on the map: a brown road sign in both themes. */
+.map-swatch.rumour {
+  background: #7a4a2b;
+  color: #fffdf3;
 }
 
 .map-swatch.you {
