@@ -70,6 +70,7 @@ interface Hook {
   game: {
     time: number;
     hunger: number;
+    rush: number;
     hole: { x: number; z: number };
     bodies: { add(o: Obj): void };
     highway: { list: { active: boolean; high: boolean; obj: Obj }[] };
@@ -184,6 +185,8 @@ for (const s of SCENES) {
       for (let k = 0; k < 600; k++) {
         a.advance(0.1, 1 / 30, false);
         game.hunger = 90;
+        // The full motorway is the one at rush hour.
+        if (busy) game.rush = 20;
         if (k > 60 && near(falls ? 9 : busy ? 35 : 45) >= (falls ? 1 : busy ?? 2)) break;
       }
       if (falls) {
