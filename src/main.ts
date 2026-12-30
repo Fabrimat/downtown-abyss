@@ -357,7 +357,7 @@ async function boot(): Promise<void> {
       if (mode !== 'play') return;
       sound.play('fall', from(l.x, l.z));
       // Whoever sees one for the first time is told by the tutorial, and by nobody else.
-      if (!l.big && coach?.tells('lid')) return ui.hush();
+      if (!l.big && coach?.tells('lid')) return ui.hush(true);
       const [title, note] = news(l.big ? 'cork' : 'lid');
       ui.notice(title, l.big && game.rules.plug ? t('hud.do_dodge') : note, 'pink', true);
     },
@@ -371,9 +371,9 @@ async function boot(): Promise<void> {
       sound.play(how === 'hit' ? 'lid-hit' : 'lid-miss', from(l.x, l.z));
       if (how === 'hit') {
         const { hits, limit } = game.crews.air.siege;
-        if (!l.big || limit === 0) ui.shout(t(l.big ? 'news.cork_hit' : 'news.lid_hit'));
+        if (!l.big || limit === 0) ui.shout(t(l.big ? 'news.cork_hit' : 'news.lid_hit'), '', 'now');
         // The last one is for the report.
-        else if (hits < limit) ui.shout(...news('cork_hit', { n: limit - hits }));
+        else if (hits < limit) ui.shout(...news('cork_hit', { n: limit - hits }), 'now');
         buzz([60, 30, 90]);
       } else ui.notice(...news(l.big ? 'cork_missed' : 'lid_missed'), 'yellow', true);
     },
@@ -384,7 +384,7 @@ async function boot(): Promise<void> {
       ledger?.hooked(big);
       sound.play('hooked');
       ui.hush();
-      ui.shout(t('news.hooked'), t(big ? 'news.hooked_big' : 'news.hooked_note'));
+      ui.shout(t('news.hooked'), t(big ? 'news.hooked_big' : 'news.hooked_note'), 'now');
       buzz([20, 30, 20]);
     },
     snapped() {
@@ -413,7 +413,7 @@ async function boot(): Promise<void> {
       if (mode !== 'play') return;
       sound.play('crunch');
       buzz(30);
-      if (left > 0) ui.shout(...news('crunch', { n: left }));
+      if (left > 0) ui.shout(...news('crunch', { n: left }), 'now');
     },
     siege(e, points) {
       if (mode !== 'play') return;
@@ -423,12 +423,12 @@ async function boot(): Promise<void> {
       const [title, note] = news(`siege_${e}`);
       if (e === 'warn') {
         sound.play('siren');
-        ui.shout(title, note);
+        ui.shout(title, note, 'now');
         buzz([100, 60, 100, 60, 100]);
       } else if (e === 'start') ui.notice(title, limit > 0 ? t('news.siege_plug_note', { n: limit - hits }) : note, 'pink', true);
       else {
         sound.play('win');
-        ui.shout(title, points > 0 ? t('hud.earned_after', { note, points }) : note);
+        ui.shout(title, points > 0 ? t('hud.earned_after', { note, points }) : note, 'lead');
       }
     },
     scream(n) {
@@ -470,7 +470,7 @@ async function boot(): Promise<void> {
       ledger?.field(e);
       const [title, note] = news(`field_${e}`);
       if (e === 'taped') {
-        ui.shout(title, note);
+        ui.shout(title, note, 'now');
         sound.play('strain');
         buzz([40, 30, 40]);
         return;
@@ -478,7 +478,7 @@ async function boot(): Promise<void> {
       if (e === 'cut' || e === 'torn') sound.play('snap');
       else if (e === 'mark') sound.play('fall', from(x, z));
       else sound.play('notice');
-      if (e === 'mark' && coach?.tells('crawler')) return ui.hush();
+      if (e === 'mark' && coach?.tells('crawler')) return ui.hush(true);
       ui.notice(title, points > 0 ? t('hud.earned', { note, points }) : note, e === 'come' || e === 'mark' ? 'pink' : 'yellow', e === 'mark' || e === 'cut');
     },
     shot(x, z, tx, tz, time) {
@@ -503,14 +503,14 @@ async function boot(): Promise<void> {
       const [title, note] = news(`plug_${e}`);
       if (e === 'come' || e === 'aim') {
         sound.play(e === 'come' ? 'ship' : 'fall', from(x, z));
-        if (e === 'aim' && coach?.tells('tender')) ui.hush();
+        if (e === 'aim' && coach?.tells('tender')) ui.hush(true);
         else ui.notice(title, note, 'pink', e === 'aim');
         return;
       }
       sound.play(e === 'sunk' ? 'crash' : 'plop');
       if (e === 'caught') sound.play('links');
       ui.hush();
-      ui.shout(title, points > 0 ? t('hud.earned', { note, points }) : note);
+      ui.shout(title, points > 0 ? t('hud.earned', { note, points }) : note, e === 'hit' ? 'now' : 'news');
       buzz(e === 'hit' ? [60, 30, 90] : [30, 30, 60]);
     },
     dam(e, x, z, points) {
@@ -585,7 +585,7 @@ async function boot(): Promise<void> {
       }
       if (e === 'tick') {
         sound.play('click');
-        if (n > 0 && n <= 5) ui.shout(String(n));
+        if (n > 0 && n <= 5) ui.shout(String(n), '', 'now');
         return;
       }
       const [title, note] = news(`launch_${e}`);
