@@ -4,7 +4,7 @@
  * over the list on a phone, beside it on a wide screen. There is one way through all that is new, and
  * a search by name. What stands where is in src/museum.ts, and the pictures come from pictures.ts.
  */
-import { date, metres, t } from '../lang';
+import { date, t, thingSize } from '../lang';
 import { COUNTED, HALLS, PIECES, ROOMS, found, has, kinOf, type Hall, type Museum, type Piece, type Room } from '../museum';
 import { ARCH, type ArchKey } from '../sim/archetypes';
 import { headCount } from './binder';
@@ -255,7 +255,7 @@ export function museumPage(h: Keeper, leave: () => void, open: Open): void {
       return [
         el('p', '', t(`piece.${p.key}`)),
         // Nobody is as long as their feet.
-        el('p', 'sr-only large-as', p.room === 'people' ? t('museum.tall', { high: metres(high) }) : t('museum.size', { long: metres(Math.max(w, d)), high: metres(high) })),
+        el('p', 'sr-only large-as', p.room === 'people' ? t('museum.tall', { high: thingSize(high) }) : t('museum.size', { long: thingSize(Math.max(w, d)), high: thingSize(high) })),
         el('p', 'sr-only said', t('museum.times', { n })),
         // Without a day there is no label to pin.
         el('p', day ? 'sr-only said' : 'data', first(day, city)),

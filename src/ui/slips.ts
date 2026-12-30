@@ -2,7 +2,7 @@
  * The slips that lie over the city: the pause, the choice of a mutation, the report at the end of a
  * run, and questions. They are forms like the one on the title, and are signed at the lower edge.
  */
-import { metres, number, t } from '../lang';
+import { holeSize, number, t } from '../lang';
 import { modeOf } from '../modes';
 import { kinOf } from '../museum';
 import type { ArchKey } from '../sim/archetypes';
@@ -97,7 +97,7 @@ export function reportSlip(i: OverInfo, stamps: HTMLElement | null, again: Run, 
   const facts = [
     fact(MODE_ICON[i.mode], t('mode.label'), t(`mode.${i.mode}`)),
     fact(PERMIT_ICON['hours']!, t('over.time'), clockText(i.time)),
-    fact(PERMIT_ICON['size']!, t('over.widest'), metres(i.radius)),
+    fact(PERMIT_ICON['size']!, t('over.widest'), holeSize(i.radius)),
     fact(PERMIT_ICON['days']!, t('over.reached'), t('over.reached_day', { n: i.day })),
     fact(CATEGORY_ICON.people, t('over.people'), i.aboard > 0 ? t('over.people_aboard', { n: i.people, aboard: i.aboard }) : number(i.people)),
     fact(PERMIT_ICON['meal']!, t('over.meals'), number(i.meals)),
@@ -129,7 +129,7 @@ export function verdictSlip(g: Game, on: Run, end: Run): HTMLElement {
       'facts',
       fact(PERMIT_ICON['score']!, t('verdict.score'), number(g.score)),
       fact(PERMIT_ICON['days']!, t('verdict.days'), number(g.day)),
-      fact(PERMIT_ICON['size']!, t('over.widest'), metres(g.widest)),
+      fact(PERMIT_ICON['size']!, t('over.widest'), holeSize(g.widest)),
     ),
     el('div', 'go', button(t('verdict.on'), on, { kind: 'main', note: t(g.rules.hunger ? 'verdict.on_note' : 'verdict.on_sated') }), button(t('verdict.end'), end, { note: t('verdict.end_note') })),
   );
