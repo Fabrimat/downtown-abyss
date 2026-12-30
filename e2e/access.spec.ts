@@ -6,6 +6,7 @@
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Page } from '@playwright/test';
 import { WORLD } from '../src/save';
+import { eaten } from './eaten';
 import { t } from './words';
 
 interface Hook {
@@ -39,6 +40,7 @@ const PATIENT = { timeout: 60_000 };
 async function open(page: Page, settings: Settings = {}): Promise<void> {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.addInitScript((s) => (localStorage['downtown-abyss'] ??= JSON.stringify(s)), { ...SAVE, settings: { motion: 'reduced', ...settings } });
+  await eaten(page);
   await page.goto('./?debug&nosw&fixed=low&seed=7&mass=900&lang=en');
   await expect(page.locator('.title .primary')).toBeVisible(PATIENT);
 }
@@ -77,7 +79,7 @@ async function walk(page: Page, where: string): Promise<string[]> {
   const count = await page.evaluate(() => {
     const layer = document.querySelector('.map:not([hidden])') ?? document.querySelector('.screen.on')!;
     // Of a group of radio buttons or tabs only one is a stop, the arrows do the rest.
-    const all = [...layer.querySelectorAll<HTMLElement>('button, input:not([type=radio]), input[type=radio]:checked, select, textarea, summary, canvas[tabindex]')];
+    const all = [...layer.querySelectorAll<HTMLElement>('button, input:not([type=radio]), input[type=radio]:checked, select, textarea, summary, canvas[tabindex], [role=slider]')];
     const stops = all.filter((e) => e.tabIndex >= 0 && e.checkVisibility({ visibilityProperty: true }) && !e.closest('[inert]') && !e.matches(':disabled'));
     stops.forEach((e, k) => (e.dataset['stop'] = String(k)));
     (document.activeElement as HTMLElement | null)?.blur();
@@ -103,9 +105,15 @@ async function walk(page: Page, where: string): Promise<string[]> {
         inSight: b.bottom > 0 && b.top < innerHeight && b.right > 0 && b.left < innerWidth,
         covered: !(top && (shown.contains(top) || top.contains(shown))),
         ring: s.outlineStyle !== 'none' || s.boxShadow !== 'none',
+        // Words that are longer than their place: the browser stops there by itself, so that the arrow keys can scroll them.
+        scrolls: e.scrollHeight > e.clientHeight && /auto|scroll/.test(s.overflowY),
       };
     });
     if (!at) continue;
+    if (!at.stop && at.scrolls) {
+      if (!at.ring) out.push(`${where}: no ring around the words that scroll, "${at.name}"`);
+      continue;
+    }
     if (!at.stop) {
       out.push(`${where}: the focus leaves the page for "${at.name}"`);
       continue;
@@ -132,6 +140,19 @@ for (const bigText of [false, true]) {
       await page.locator('.title .files .dossier').nth(k).click();
       await expect(page.locator('header .back')).toBeVisible();
       await look(where);
+      if (where === 'museum') {
+        await page.locator('.hall').first().click();
+        await look('hall');
+        await page.locator('.card:not(.unknown)').first().click();
+        await look('sheet');
+        await page.keyboard.press('Escape');
+        await expect(page.locator('.placard')).toBeHidden();
+        await page.keyboard.press('Escape');
+        await page.locator('.seek').click();
+        await look('search');
+        await page.keyboard.press('Escape');
+        await expect(page.locator('.hall')).toHaveCount(6);
+      }
       if (where === 'records') {
         await page.getByRole('button', { name: t('page.finds') }).click();
         await expect(page.getByRole('heading', { name: t('page.finds') })).toBeVisible();

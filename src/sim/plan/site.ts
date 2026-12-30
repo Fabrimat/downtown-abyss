@@ -2,6 +2,7 @@
  * A large rectangle beside a road for one of the places there are few of: how the plan finds room for it, and a frame of
  * its own to lay it out in. `a` goes along the road from the middle of the place, `b` from its front edge into the block.
  */
+import { atan2 } from '../../core/exact';
 import { hash01 } from '../../core/rng';
 import { always } from './drives';
 import { BROAD, PLATFORM, RAMP_TOE, TOE } from './earth';
@@ -47,7 +48,7 @@ type Frame = Pick<Site, 'x' | 'z' | 'dx' | 'dz'>;
 export const siteOf = (q: Frame, a: number, b: number): [number, number] => [q.x + q.dx * a - q.dz * b, q.z + q.dz * a + q.dx * b];
 export const localOf = (q: Frame, x: number, z: number): [a: number, b: number] => [(x - q.x) * q.dx + (z - q.z) * q.dz, (z - q.z) * q.dx - (x - q.x) * q.dz];
 /** The turn of something that looks along (fa, fb) in the frame of a site. */
-export const yawAt = (q: Frame, fa: number, fb: number): number => Math.atan2(q.dx * fa - q.dz * fb, q.dz * fa + q.dx * fb);
+export const yawAt = (q: Frame, fa: number, fb: number): number => atan2(q.dx * fa - q.dz * fb, q.dz * fa + q.dx * fb);
 
 /** Metres from what has to be level: 0 inside. */
 export function outside(q: Frame, half: number, deep: number, x: number, z: number): number {

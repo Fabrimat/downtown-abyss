@@ -356,11 +356,14 @@ Pictures of people: `npx playwright test --project=shots people.spec.ts folk.spe
 | What | Where | Now |
 | --- | --- | --- |
 | Which regions have one | `SHARE` in `plan/stadium.ts` | 0.4 of those that have room for it, never two next to each other, not even at a corner. Some cities have none |
-| What is played | `sportOf` in `plan/stadium.ts` | One of the four in `SPORTS`, by the seed of the city, each as often as the others |
+| What is played | `sportOf` in `plan/stadium.ts` | One of the seven in `SPORTS`, by the seed of the city, each as often as the others |
 | Balls until the match is over | `BALLS` in `sim/stadium.ts` | 3 |
-| Players that are needed to go on | `least` in `sim/sports` | 5 of 12 in football, 5 of 10 in ice hockey, 7 of 16 in baseball, 4 of 9 in athletics |
+| Players that are needed to go on | `least` in `sim/sports` | 5 of 12 in football, 5 of 10 in ice hockey, 7 of 16 in baseball, 4 of 9 in athletics, 8 of 14 in American football, 5 of 10 in basketball, 2 of 4 in tennis |
 | How often a keeper holds a shot | `saved` in `sim/sports/football.ts` and `hockey.ts` | 0.7 and 0.58 |
 | Pitches missed, and hit over the fence | `MISSED`, `FAR` in `sim/sports/baseball.ts` | 0.3 and 0.17 |
+| Runs, catches and tackles in American football | `RUSH`, `CATCH`, `TACKLE` in `sim/sports/gridiron.ts` | 0.42, 0.86 and 0.4 |
+| How often a throw goes in | `SURE` in `sim/sports/basketball.ts` | 0.72 from below the ring, 0.36 from 7.6 m |
+| How often a tennis ball goes out, and into the net | `OUT`, `NETTED` in `sim/sports/tennis.ts` | 0.1 and 0.07 |
 | When a hole is too large to play around | `WIDE`, `PATIENCE` in `sim/stadium.ts` | 7 m, and 20 s on the pitch. The match is abandoned then |
 | How long everybody needs to leave | `ORDER`, `PANIC` in `sim/stadium.ts` | 55 s, and 20 s when a part of the stands went down |
 | How long the streets around are full after that | `AFTER` in `sim/stadium.ts` | 40 s, with half as many cars again |
@@ -370,6 +373,35 @@ Pictures of people: `npx playwright test --project=shots people.spec.ts folk.spe
 
 `tests/stadium.test.ts` looks at the stadiums of several cities and takes them apart in different orders, with holes of several sizes, and `tests/sports.test.ts` does the same with the other sports. `npx playwright test --project=shots stadium.spec.ts` takes pictures, `SEED` picks the city and with it the sport. In the developer tools there is the place "Stadium" and the event "Stands in panic".
 
+## The zoo
+
+| What | Where | Now |
+| --- | --- | --- |
+| Which regions have one | `SHARE` in `plan/zoo.ts` | 0.04 of those that have room for it, never two next to each other, not even at a corner. A city has none, one or two |
+| The wall around it | `WALL`, `EDGE`, `REAR` in `plan/zoo.ts` | pieces of about 4 m, 2.95 m high with the coping. Two gates: the one with the booths, and one for the keepers with a drive from the car park |
+| Who lives there | `PENS` in `plan/zoo.ts` | 7 enclosures: elephants, penguins, flamingos, giraffes, lions, kangaroos, zebras |
+| How fast they run, and how high they jump | `GAIT` in `sim/zoo.ts` | 1.8 m/s for a penguin to 7.2 m/s for a zebra |
+| How long they are in a hurry, and how fast they walk after that | `HURRY`, `STROLL` in `sim/zoo.ts` | 28 s, then 0.42 of it |
+| From whom people run | `FEARED` in `sim/zoo.ts` | lions and elephants. At the others they only stare |
+| Keepers | `KEEPERS`, `KEEPER`, `LOST` in `sim/zoo.ts` | 10 in all. 2 come for each enclosure, or 1 when there would be none left for the others. 4.7 m/s, until nobody is within 60 m |
+| Birds in the glass house | `FLOCK` in `sim/zoo.ts` | 14 |
+
+`tests/zoo.test.ts` looks at the zoos of several cities, opens every enclosure and crosses the place with holes of several sizes. `npx playwright test --project=shots zoo.spec.ts` takes pictures. In the developer tools there is the place "Zoo" and the event "A gap in a fence of the zoo".
+
+## What a small town is proud of
+
+| What | Where | Now |
+| --- | --- | --- |
+| How many there are | `TILE`, `BEGIN`, `FAR` in `plan/oddities.ts` | one of each kind at most in four by four regions, and the first such tile lies around the beginning. Only there they are the largest in the world |
+| Where | `GROUND`, `DENSE`, `EDGE`, `STROLL` in `plan/oddities.ts` | wool at the edge of a town, up to 260 m from its houses, the clock at a main road, the dominoes in a village or the old town |
+| When the ball rolls, and how fast | `SHY`, `FASTEST`, `LEISURE`, `PUSH`, `CRAWL`, `DRAG`, `TRACKS` in `sim/oddities.ts` | 5 m from the edge of the hole, 10 m/s at most, 7.5 in a relaxed run, and 2 even through a traffic jam. It stops 14 m before a level crossing |
+| The thread | `THREAD`, `CORE`, `ENOUGH`, `LONG` in `sim/oddities.ts` | 160 m in pieces of 3.9 m. The ball ends with 0.15 of its size, and nine of ten pieces are all of it |
+| How often the bird calls | `CALLS`, `NERVOUS`, `LATEST` in `sim/oddities.ts` | every 26 s, every 0.42 s with the edge of the hole within 12 m of its middle, up to 25 o'clock |
+| The row | `STONES`, `LOW`, `GROWS`, `APART` in `plan/oddities.ts` | 22 stones from 0.9 to 8 m |
+| How they fall | `WEIGHT`, `MEET`, `LEAN` in `sim/oddities.ts` | the larger the slower |
+| Points | `marvelled` in `game.ts` | more for each level of the hole, most for the whole thread and the whole row |
+
+`tests/oddities.test.ts` looks at all of them in several cities and lets each have its moment. In the developer tools there are the places "Ball of wool", "Cuckoo clock" and "Row of dominoes", and the events "Ball of wool rolls away" and "Dominoes fall".
 
 ## Closing the Department
 

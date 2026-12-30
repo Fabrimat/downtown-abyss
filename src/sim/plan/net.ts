@@ -5,6 +5,7 @@
  */
 import type { Dam } from './dam';
 import type { Office } from './offices';
+import type { Odd } from './oddities';
 import type { Given } from './real';
 import type { Site } from './site';
 import type { Profile } from './profile';
@@ -85,6 +86,10 @@ export interface Block {
   arena?: Site;
   /** What stands in it, if it is a block of a real city, see real.ts. */
   given?: Given;
+  /** The zoo in it, see zoo.ts. */
+  zoo?: Site;
+  /** The odd thing in it that a town is proud of, see oddities.ts. The rest of the block is like any other. */
+  odd?: Odd;
   /** One of its restaurants may have a large sign on the roof. No two such blocks are close to each other. */
   figure?: boolean;
   /** Belongs to a village that keeps Christmas, whatever the date. See villages.ts. */

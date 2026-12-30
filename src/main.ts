@@ -49,7 +49,7 @@ import { SEASONS, nextSeason, yearOf, type Season } from './sim/seasons';
 import { el } from './ui/dom';
 import { Lost, noPicture } from './ui/gone';
 import { CityMap, type Goal } from './ui/map';
-import { forget } from './ui/museum';
+import { forget } from './ui/pictures';
 import { stepNote, type Hand } from './ui/steps';
 import { areaName, areaNews, epitaph, news, seasonNews, signText } from './ui/texts';
 import { Ui } from './ui/ui';
@@ -743,6 +743,17 @@ async function boot(): Promise<void> {
         ui.shout(title, note);
       } else ui.notice(title, note, e === 'alarm' || e === 'creak' ? 'pink' : 'yellow', e === 'alarm' || e === 'creak');
     },
+    zoo(e, x, z, n, beast) {
+      if (mode !== 'play') return;
+      ledger?.zoo(e);
+      if (e === 'empty') return;
+      const [title, note] = news(e === 'out' ? `zoo_${beast}` : `zoo_${e}`);
+      sound.play('people-many', from(x, z));
+      if (e === 'all') sound.play('win', from(x, z));
+      ui.hush();
+      ui.shout(title, t('hud.earned', { note, points: n }));
+      buzz([40, 30, 40]);
+    },
     department(e, x, z, points, branch) {
       // The archive was full. Now all of it is in the air.
       if (e !== 'stand') {
@@ -813,6 +824,30 @@ async function boot(): Promise<void> {
       ui.hush();
       ui.shout(title, t('hud.earned', { note, points: n }));
       buzz(e === 'ball' ? [30] : [60, 30, 120]);
+    },
+    odd(e, x, z, n) {
+      if (e === 'slam' || e === 'row') {
+        view.shake(0.7);
+        view.crumble(x, z, 12, 0xd8d0c0, 9);
+      }
+      if (mode !== 'play') return;
+      if (e === 'stone') return sound.play('stone-m', from(x, z));
+      if (e === 'call') {
+        sound.play('cuckoo', from(x, z));
+        // It is thirteen o'clock, and later all the time.
+        if (n > 12) ui.shout(String(n));
+        return;
+      }
+      const [title, note] = news(`odd_${e}`);
+      if (n === 0) {
+        sound.play('notice', e === 'rest' || e === 'chime' ? from(x, z) : undefined);
+        ui.notice(title, note, 'yellow', false);
+        return;
+      }
+      sound.play(e === 'roll' ? 'tumble' : e === 'push' ? 'stone-l' : e === 'caught' ? 'soft-s' : e === 'swansong' ? 'wood-l' : e === 'thread' ? 'win' : 'crash', from(x, z));
+      ui.hush();
+      ui.shout(title, t('hud.earned', { note, points: n }));
+      buzz(e === 'row' || e === 'slam' ? [60, 30, 120] : [40, 30, 80]);
     },
     wrecked(x, z, size) {
       view.crumble(x, z, size, 0xc9c5ba, size);
@@ -1347,7 +1382,8 @@ async function boot(): Promise<void> {
       },
       live: () => (ledger ? game : null),
       museum,
-      exhibit: (key, on, turn, bare) => (exhibits ??= new Exhibits(view.renderer)).draw(key, on, turn, bare),
+      exhibit: (key, on, turn, bare, guest) => (exhibits ??= new Exhibits(view.renderer)).draw(key, on, turn, bare, guest),
+      aside: (key, on) => (exhibits ??= new Exhibits(view.renderer)).side(key, on),
       looked: (key) => {
         const known = museum.kinds[key];
         if (!known?.fresh || !upToDate()) return;

@@ -14,7 +14,7 @@ import { BALLS, ORDER, PANIC, PATIENCE, type MatchEvent } from '../src/sim/stadi
 import type { Obj } from '../src/sim/world';
 import { DT, Visit, name, stadiums, things } from './arena';
 
-const SEEDS = (process.env.SEEDS ?? '14,19,22').split(',').map(Number);
+const SEEDS = (process.env.SEEDS ?? '13,17,22').split(',').map(Number);
 const all = stadiums(SEEDS);
 
 describe('the plan of the stadium', () => {
@@ -145,6 +145,10 @@ describe.each(first.map((f) => [name(f), f] as const))('the stadium of %s', { ti
     v.wait(1);
     expect(v.news).toEqual(['dark', 'off']);
     expect(game.match.phase).toBe('order');
+    // The players as well: whoever stopped to talk on the way out would forget where it leads.
+    const going = game.people.list.filter((w) => w.active && w.via.length > 8 && Math.hypot(...localOf(v.q, w.obj.x, w.obj.z).map((k, n) => k - n * MID)) < FIELD[0] + 8);
+    expect(going.length).toBeGreaterThan(5);
+    expect(going.filter((w) => !w.led)).toHaveLength(0);
     let through = 0;
     const seen = new Set<Obj>();
     const out = new Set<Obj>();

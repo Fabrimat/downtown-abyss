@@ -1,4 +1,5 @@
 /** A camp site: a barrier and a hut at the road, lanes with numbered pitches, and whatever a week outdoors needs. */
+import { cos, sin } from '../../core/exact';
 import { paint } from '../fleet';
 import { Act } from '../folk';
 import type { Lot } from './fill';
@@ -116,7 +117,7 @@ function circle(p: Plot, a: number, b: number): void {
   if (!p.put('campfire', a, b, 0, 1)) return;
   for (let k = 0; k < 4; k++) {
     const t = (k * Math.PI) / 2 + 0.4;
-    const [u, v] = [Math.cos(t), Math.sin(t)];
+    const [u, v] = [cos(t), sin(t)];
     if (!p.put('log', a + u * 2.4, b + v * 2.4, -u, -v, 0xa9744a, 0.7, 0)) continue;
     for (const s of [-0.55, 0.55]) if (rng.chance(0.75)) p.someone(a + u * 2.4 - v * s, b + v * 2.4 + u * s, -u, -v, rng.pick(CLOTHES), { role: 'tourist', act: Act.Sit, held: rng.chance(0.4) ? 'coffee' : 'none' });
   }

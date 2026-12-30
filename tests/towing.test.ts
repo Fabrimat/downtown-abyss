@@ -146,6 +146,26 @@ test('nobody drives into a road where the hole leaves room for the car, but not 
   expect(traffic.holed(j, a, c, env)).toBe(false);
 });
 
+test('nobody passes a cyclist where only the car has room, and not what it pulls', () => {
+  const game = empty({ seed: 3 });
+  const c = pair(game);
+  live(game, 1, () => undefined, ['traffic']);
+  const traffic = game.traffic as unknown as { expect(c: Car): void; until(c: Car, o: Box, looks: number, exact: boolean): number };
+  const { box } = c;
+  // A cargo bicycle that leaves a hand's breadth beside the car.
+  const by = box.hw + ARCH.cargobike.w / 2 + 0.07;
+  const at = (ahead: number): Box => ({ x: box.x + box.fx * ahead - box.fz * by, z: box.z + box.fz * ahead + box.fx * by, fx: box.fx, fz: box.fz, hw: ARCH.cargobike.w / 2, hd: ARCH.cargobike.d / 2 });
+  const room = (o: Box): number => {
+    traffic.expect(c);
+    return traffic.until(c, o, 12, false);
+  };
+  expect(room(at(8))).toBeLessThan(6);
+  // Whoever is beside it already does not stop it.
+  expect(room(at(0))).toBe(Infinity);
+  game.traffic.unhook(c);
+  expect(room(at(8))).toBe(Infinity);
+});
+
 test('in reverse it bends more and more, but never folds into the car', () => {
   const game = empty({ seed: 3 });
   const c = pair(game);
