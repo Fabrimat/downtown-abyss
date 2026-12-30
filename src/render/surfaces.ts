@@ -3,7 +3,7 @@
  * see lustre.ts. It takes the shaders of materials.ts and puts a better light into them: the same
  * colours and shapes, but paint shines, windows mirror the sky and roofs have tiles.
  */
-import { BufferAttribute, Matrix4, ShaderMaterial, type BufferGeometry, type Material, type WebGLProgramParametersWithUniforms } from 'three';
+import { BufferAttribute, Matrix4, ShaderMaterial, Vector3, type BufferGeometry, type Material, type WebGLProgramParametersWithUniforms } from 'three';
 import type { Category } from '../sim/archetypes';
 import { WATER } from '../sim/terrain';
 import { climate } from './season';
@@ -56,13 +56,41 @@ export function furnish(g: BufferGeometry, cat: Category): void {
   const fx = g.getAttribute('aFx');
   if (!col || !nor || !fx) return;
   const out = new Uint8Array(col.count * 4);
+  // A roof slopes to four sides at most. A dome, a tank or a bun slopes to many, each a little darker or lighter.
+  const shade = (i: number): string => {
+    const most = Math.max(col.getX(i), col.getY(i), col.getZ(i), 0.001) / 20;
+    return [col.getX(i), col.getY(i), col.getZ(i)].map((v) => Math.round(v / most)).join();
+  };
+  // And it has large faces: a fin, an awning or the brace of a tower has no tiles.
+  const slopes = new Map<string, { ways: Set<string>; area: number }>();
+  const pos = g.getAttribute('position');
+  const index = g.getIndex();
+  const [a, b, c] = [new Vector3(), new Vector3(), new Vector3()];
+  const corners = index ? index.count : pos.count;
+  for (let t = 0; t + 2 < corners && cat === 'buildings'; t += 3) {
+    const at = (n: number): number => (index ? index.getX(t + n) : t + n);
+    const i = at(0);
+    if (nor.getY(i) <= 0.3 || nor.getY(i) > 0.97) continue;
+    const k = shade(i);
+    const roof = slopes.get(k) ?? { ways: new Set<string>(), area: 0 };
+    roof.ways.add(`${Math.round(nor.getX(i) * 8)} ${Math.round(nor.getZ(i) * 8)}`);
+    a.fromBufferAttribute(pos, i);
+    b.fromBufferAttribute(pos, at(1)).sub(a);
+    c.fromBufferAttribute(pos, at(2)).sub(a);
+    roof.area = Math.max(roof.area, b.cross(c).length() / 2);
+    slopes.set(k, roof);
+  }
+  const tiled = (i: number): boolean => {
+    const roof = slopes.get(shade(i));
+    return !!roof && roof.ways.size <= 4 && roof.area > 3 && fx.getY(i) <= 0;
+  };
   for (let i = 0; i < col.count; i++) {
     const part = fx.getX(i);
     const up = nor.getY(i);
     let s = part > 2 && part < 8 ? LEAF : (BY_COLOUR.get(hex(col.getX(i), col.getY(i), col.getZ(i))) ?? USUAL[cat]);
     if (cat === 'buildings' && s === USUAL.buildings) {
       if (up > 0.97) s = [0.9, 0, 0, KIND.gravel];
-      else if (up > 0.3) s = [0.7, 0, 0.1, KIND.tiles];
+      else if (up > 0.3) s = tiled(i) ? [0.7, 0, 0.1, KIND.tiles] : [0.6, 0, 0.15, KIND.plain];
     }
     out.set([s[0] * 255, s[1] * 255, s[2] * 255, s[3]], i * 4);
   }
@@ -465,6 +493,24 @@ function front(s: Shader): void {
   );
 }
 
+/** What falls out of a broken dam: wet where it is smooth, dull where it is foam. */
+function fall(s: Shader): void {
+  let f = s.fragmentShader;
+  f = swap(f, '#include <color_fragment>', `#include <color_fragment>\n${LOCALS}`);
+  f = swap(
+    f,
+    'diffuseColor.rgb = mix(c, vec3(.03, .16, .2), smoothstep(0., .12, vLip));',
+    /* glsl */ `diffuseColor.rgb = mix(c, vec3(.03, .16, .2), smoothstep(0., .12, vLip));
+  stuff = vec3(mix(.12, .8, foam), 0., .8 * (1. - foam));
+  // White water is full of shadows of its own.
+  diffuseColor.rgb *= mix(vec3(1.), mix(vec3(.5, .68, .76), vec3(.94), smoothstep(.35, .85, n)), foam);
+  relief = .3 * n;
+  through = .3 * foam;`,
+  );
+  s.fragmentShader = f;
+  relight(s, '');
+}
+
 function ground(s: Shader): void {
   let f = s.fragmentShader;
   f = swap(f, 'vec3 glowOut = vec3(0.);', LOCALS);
@@ -664,7 +710,7 @@ function shaft(s: Shader): void {
   s.fragmentShader = f;
 }
 
-const DRESS: Record<string, (s: Shader) => void> = { city: (s) => city(s, false), figure: (s) => city(s, true), front, ground, water, decal, shaft, ring: flat, mark: flat };
+const DRESS: Record<string, (s: Shader) => void> = { city: (s) => city(s, false), figure: (s) => city(s, true), front, fall, ground, water, decal, shaft, ring: flat, mark: flat };
 
 /** Name of a material of the game: the key of its program, or what it is called. */
 const nameOf = (m: Material): string => (m.name in DRESS ? m.name : m.customProgramCacheKey().split(' ')[0]!);

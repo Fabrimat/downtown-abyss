@@ -82,6 +82,10 @@ class DevTools implements Tools {
     else this.panel?.say(`The game did not start: ${e instanceof Error ? e.message : String(e)}`);
   }
 
+  get date(): string {
+    return this.actions?.date ?? '';
+  }
+
   opening(): Partial<Pick<GameOptions, 'seed' | 'x' | 'z' | 'mass'>> {
     return this.actions?.next ?? {};
   }
