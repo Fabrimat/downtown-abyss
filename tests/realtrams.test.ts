@@ -2,6 +2,7 @@
 import { describe, expect, test } from 'vitest';
 import { hypot } from '../src/core/exact';
 import { ARCH } from '../src/sim/archetypes';
+import type { Box } from '../src/sim/boxes';
 import { Game } from '../src/sim/game';
 import { Cutter } from '../src/sim/plan/chunk';
 import { Land } from '../src/sim/plan/land';
@@ -224,23 +225,77 @@ describe('the tram of Messina', () => {
       game.hunger = 90;
       game.update(1 / 30, 0, 0);
     }
-    const t = game.trams.list.find((q) => q.active)!;
-    for (const o of game.trams.list) if (o !== t) o.active = false;
+    const { trams } = game;
+    const t = trams.list.find((q) => q.active)!;
+    const other = trams.list.find((q) => q !== t)!;
+    for (const o of trams.list) if (o !== t) o.active = false;
     const { box } = t.coaches[0]!;
+    // It has the next junction for itself.
+    const p = t.path.find((q) => q.node !== null && q.from > t.at)!;
+    p.claimed = true;
     // Somebody on a bicycle, so many metres before its front and beside its middle.
-    const faced = (on: number, by: number): boolean =>
-      game.trams.faces({ ...box, x: box.x + box.fx * (box.hd + on) + box.fz * by, z: box.z + box.fz * (box.hd + on) - box.fx * by, hw: 0.3, hd: 0.9 });
-    [t.v, t.blocked] = [0, 1];
+    const at = (on: number, by: number, turned = false): Box =>
+      ({ x: box.x + box.fx * (box.hd + on) + box.fz * by, z: box.z + box.fz * (box.hd + on) - box.fx * by, fx: turned ? box.fz : box.fx, fz: turned ? -box.fx : box.fz, hw: 0.3, hd: 2 });
+    const faced = (...where: Parameters<typeof at>): boolean => trams.ways(p.node!, null, 1, 0, at(...where)).length === 0;
+    expect(trams.ways(p.node!).length).toBeGreaterThan(0);
+    [t.v, t.stopped] = [0, true];
     // The second one is the first of the queue: if it waited for the tram, nobody would ever move.
     for (const on of [2.7, 5, 10]) expect(faced(on, 0)).toBe(true);
     expect(faced(20, 0)).toBe(false);
-    expect(faced(5, 4)).toBe(false);
+    // In the next lane, along it and across it.
+    expect(faced(5, 2.5)).toBe(false);
+    expect(faced(5, 2.5, true)).toBe(true);
     expect(faced(-box.hd * 2 - 5, 0)).toBe(false);
     // It drives, or nothing is in its way: then it goes first, as everywhere.
     t.v = 3;
     expect(faced(5, 0)).toBe(false);
-    [t.v, t.blocked] = [0, 0];
+    // Nor does it matter how long it has stood behind something else before.
+    [t.v, t.stopped, t.blocked] = [0, false, 50];
     expect(faced(5, 0)).toBe(false);
+    // Another one that comes through there still goes first.
+    t.stopped = true;
+    Object.assign(other, { active: true, v: 5, stopped: false, path: t.path, at: t.at, coaches: t.coaches });
+    expect(faced(5, 0)).toBe(false);
+  });
+
+  test('is let past by those who are in its way, on wheels of every kind', { timeout: 60_000 }, () => {
+    const game = new Game({ seed: 7, plan: new RealPlan(messina, 7, false, all), near: [250, -600], mode: 'sated' });
+    const asked = new Set<unknown>();
+    const { trams } = game;
+    const { ways } = trams;
+    trams.ways = (...a) => {
+      if (a[1]) {
+        expect(a[4]).toBeTruthy();
+        asked.add(game.traffic.cars.some((c) => c.box === a[4]) ? 'car' : 'cycle');
+      }
+      return ways.apply(trams, a);
+    };
+    for (let k = 0; k < 60 * 30 && asked.size < 2; k++) {
+      game.hunger = 90;
+      game.update(1 / 30, 0, 0);
+    }
+    expect([...asked].sort()).toEqual(['car', 'cycle']);
+  });
+
+  test('asks for room on the next street again and again, not only once', { timeout: 60_000 }, () => {
+    const game = new Game({ seed: 7, plan: new RealPlan(messina, 7, false, all), near: [250, -600], mode: 'sated' });
+    for (let k = 0; k < 60 * 30 && !game.trams.list.some((t) => t.active); k++) {
+      game.hunger = 90;
+      game.update(1 / 30, 0, 0);
+    }
+    const { trams } = game;
+    const t = trams.list.find((q) => q.active)!;
+    for (const o of trams.list) if (o !== t) o.active = false;
+    const k = t.path.findIndex((p) => p.node !== null && !p.bound);
+    const [{ node }, to] = [t.path[k]!, t.path[k + 1]!];
+    // Never enough room there.
+    Object.assign(trams, { packed: () => true });
+    const from = node!.lines.find((l) => l !== t.path[k - 1]?.line)!;
+    const owed = (waited: number): boolean => {
+      t.waited = waited;
+      return trams.owed(node!, to.line, to.dir, from, 0);
+    };
+    expect([1, 10, 90, 101, 110, 190, 210].map(owed)).toEqual([false, true, false, false, true, false, true]);
   });
 
   test('begins on its way to the player, not past them', { timeout: 60_000 }, () => {
