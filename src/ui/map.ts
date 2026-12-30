@@ -11,7 +11,7 @@ import { MARGIN, Survey, appetite, arrival, cover, heading, type Grade, type Nam
 import type { Game } from '../sim/game';
 import { AREAS, type Area } from '../sim/plan/face';
 import type { Route } from '../sim/plan/ferries';
-import { FINDS, RUMOUR, isFind } from '../sim/plan/finds';
+import { FINDS, RUMOUR, isFind, isListed } from '../sim/plan/finds';
 import type { Pts } from '../sim/plan/shape';
 import type { Weather } from '../sim/seasons';
 import { CH } from '../sim/terrain';
@@ -20,6 +20,8 @@ import { el, icon, marked, onPress } from './dom';
 import { DISTRICT_PATH, ICON, MAP_PATH, UNKNOWN_PATH, svg } from './icons';
 import { lettering } from './lettering';
 import { sportOf } from '../sim/plan/stadium';
+import { largest, pinned, type Extent, type Pinned, type Rect } from './margin';
+import { brief, full, postAt, postsOf, wayTo, type Post } from './posts';
 import { areaName, signText } from './texts';
 
 export interface Goal {
@@ -74,6 +76,8 @@ const HAZARD = '#f2703a';
 const PINK = '#f9c6d2';
 /** Like the road signs that lead to something worth a visit. */
 const BROWN = '#7a4a2b';
+/** The colour of the Department: square and dark, so that nobody takes an office for one of the vehicles that it sends. */
+const NAVY = '#39467c';
 const WATER = '#4fa3c0';
 /** What no longer runs, and the line through its sign. */
 const GREY = '#b9b7c2';
@@ -169,6 +173,10 @@ const BUDGET = 12;
 /** How far the view gives way beyond its limit, and in how many milliseconds it comes back. */
 const GIVE = 0.5;
 const BACK = 90;
+/** Pixels from the middle of the sign of an office to its sides. */
+const POST = 13;
+/** From this scale on the offices show their names. */
+const NAMES = 12;
 /** Ferries are asked for in squares of so many metres. */
 const SEA = 800;
 
@@ -232,6 +240,14 @@ function plateOf(s: Sheet): Plate {
   return plate;
 }
 
+/** The sign of an office as it is drawn: what it says, line by line, and what it takes. */
+interface Plaque {
+  post: Post;
+  at: Pinned;
+  lines: { text: string; hole: boolean }[];
+  extent: Extent;
+}
+
 const clock = (): number => performance.now();
 
 export class CityMap {
@@ -257,6 +273,11 @@ export class CityMap {
   private inks = LIGHT;
   /** The line about the next town. It is only shown to a hungry hole. */
   private meal = el('li');
+  /** The signs of the offices as they were drawn last, and how many of them were known. */
+  private plaques: Plaque[] = [];
+  private posted = 0;
+  /** The slips on the sheet, and the largest part without them, until something changes their size. */
+  private free: { slips: Rect[]; room: Rect } | null = null;
 
   /** Middle of the view in metres, and the scale in pixels per chunk. */
   private x = 0;
@@ -631,6 +652,8 @@ export class CityMap {
 
   private toggleLegend(on = this.legend.hidden !== false): void {
     const was = !this.legend.hidden;
+    // Where the offices are is known a moment after the map has opened.
+    if (on) this.fillLegend();
     this.legend.hidden = !on;
     this.legendButton.setAttribute('aria-expanded', String(on));
     this.root.classList.toggle('keyed', on);
@@ -645,13 +668,24 @@ export class CityMap {
       this.toggleLegend(false);
       return;
     }
+    // The sign of an office stands for the office, also at the edge.
+    const sign = this.plaques.find(({ at }) => Math.abs(at.x - px) <= POST + 9 && Math.abs(at.y - py) <= POST + 9);
+    if (sign) return this.head(sign.post);
     const x = this.x + ((px - this.w / 2) / this.scale) * CH;
     const z = this.z + ((py - this.mid) / this.scale) * CH;
     if (this.rim && this.rim.beyond(x, z) > 0) {
       this.host.click();
       return this.describe(t('map.beyond'));
     }
-    const d = this.shown(this.survey!.at(x, z));
+    this.steer(x, z, this.shown(this.survey!.at(x, z)));
+  }
+
+  /** Sets the course to an office. */
+  private head({ x, z, office }: Post): void {
+    this.steer(x, z, office.branch ? 'branch' : 'bureau');
+  }
+
+  private steer(x: number, z: number, d: Area): void {
     // Somebody who points at themselves is not going anywhere.
     const { hole } = this.game!;
     this.goal = Math.hypot(x - hole.x, z - hole.z) < arrival(hole.r) ? null : { x, z, area: d };
@@ -661,9 +695,9 @@ export class CityMap {
     this.dirty = true;
   }
 
-  /** Is this one of the rare places, and nobody has found one yet? Then the map shows open country there. */
+  /** Is this one of the rare places, and nobody has found one yet? Then the map shows open country there. The Department hides from nobody. */
   private secret(d: Area): boolean {
-    return isFind(d) && !this.host.known(d);
+    return isFind(d) && !isListed(d) && !this.host.known(d);
   }
 
   /** Is there a question mark for the rare place at this spot? It stands in the middle of the place, and that has to be near enough. */
@@ -695,7 +729,8 @@ export class CityMap {
     const rumour = this.secret(real) && this.rumoured(real, at.x, at.z);
     const d = this.shown(real);
     const a = appetite(d, hole.r, sportOf(g.seed));
-    const place = rumour ? t('map.rumour') : areaName(d, g.seed);
+    const post = isListed(d) ? postAt(g, at.x, at.z) : undefined;
+    const place = rumour ? t('map.rumour') : (post?.name ?? areaName(d, g.seed));
     const way = this.goal ? t(`way.${heading(at.x - hole.x, at.z - hole.z)}`, { distance: distance(Math.hypot(at.x - hole.x, at.z - hole.z)) }) : t('map.here');
     const go = el('button', 'btn main map-go', el('span', 'btn-text', t('map.go')));
     const clear = el('button', 'btn plain map-clear', el('span', 'btn-text', t('map.clear')));
@@ -714,16 +749,34 @@ export class CityMap {
     });
     this.card.replaceChildren(
       ...(note ? [el('p', 'map-note', note)] : []),
-      el('h3', '', sign(rumour ? UNKNOWN_PATH : DISTRICT_PATH[d]), el('span', '', place), el('small', '', way)),
-      rumour ? el('p', 'map-grade', t('map.rumour_note')) : el('p', 'map-grade', pips(a.grade), t(`map.${a.grade}_at`, { size: holeSize(hole.r) })),
-      ...(a.fits.length && !rumour ? [el('p', 'map-fits', ...marked(t('map.fits', { what: list(a.fits.map((k) => t(`many.${k}`))) })))] : []),
-      ...(a.tooBig.length && !rumour ? [el('p', 'map-big', ...marked(t('map.big', { what: list(a.tooBig.map((k) => t(`many.${k}`))) })))] : []),
+      el('h3', '', sign(rumour ? UNKNOWN_PATH : (post?.path ?? DISTRICT_PATH[d])), el('span', '', place), el('small', '', way)),
+      post ? el('p', 'map-grade', full(post)) : rumour ? el('p', 'map-grade', t('map.rumour_note')) : el('p', 'map-grade', pips(a.grade), t(`map.${a.grade}_at`, { size: holeSize(hole.r) })),
+      ...(a.fits.length && !rumour && !post ? [el('p', 'map-fits', ...marked(t('map.fits', { what: list(a.fits.map((k) => t(`many.${k}`))) })))] : []),
+      ...(a.tooBig.length && !rumour && !post ? [el('p', 'map-big', ...marked(t('map.big', { what: list(a.tooBig.map((k) => t(`many.${k}`))) })))] : []),
       this.goal ? el('div', 'map-act', go, clear) : el('p', 'map-hint', t('map.hint')),
     );
     // Later, because text that arrives together with its container is not announced.
-    const news = note ?? t('map.news', { place, way, grade: t(rumour ? 'map.rumour_note' : `map.${a.grade}`) });
+    this.free = null;
+    const news = note ?? t('map.news', { place, way, grade: post ? full(post) : t(rumour ? 'map.rumour_note' : `map.${a.grade}`) });
     if (note) this.live.textContent = '';
     setTimeout(() => (this.live.textContent = news), 150);
+  }
+
+  /** The offices as a list, for whoever cannot see the signs or wants to go there without looking for them. */
+  private directory(): HTMLElement[] {
+    const g = this.game;
+    const posts = g ? postsOf(g) : [];
+    if (!g || posts.length === 0) return [];
+    const rows = posts.map((p) => {
+      const b = el('button', 'map-office', el('span', `map-swatch office${p.left === 0 ? ' shut' : ''}`, sign(p.path)), el('span', '', el('b', '', p.name), ' ', el('small', '', `${wayTo(g, p)}. ${full(p)}`)));
+      b.type = 'button';
+      onPress(b, () => {
+        this.toggleLegend(false);
+        this.head(p);
+      });
+      return el('li', '', b);
+    });
+    return [el('h4', '', t('hud.department')), el('p', '', t(g.department.closed ? 'casefile.dissolved' : 'casefile.closable')), el('ul', 'map-offices', ...rows)];
   }
 
   private fillLegend(): void {
@@ -736,6 +789,7 @@ export class CityMap {
       row(s, this.game ? areaName(d, this.game.seed) : t(`area.${d}`));
     }
     if (FINDS.some((d) => this.secret(d))) row(el('span', 'map-swatch rumour', sign(UNKNOWN_PATH)), t('map.rumour'));
+    if (this.game?.plan.postings.any) row(el('span', 'map-swatch office', sign(DISTRICT_PATH.bureau)), t('map.post'));
     const drawn = (cls: string): Node => el('span', `map-swatch ${cls}`);
     row(drawn('roads'), t('map.roads'));
     row(drawn('fast'), t('map.fast'));
@@ -769,7 +823,7 @@ export class CityMap {
       this.host.click();
       this.toggleLegend(false);
     });
-    this.legend.replaceChildren(el('header', '', el('h3', '', t('map.legend')), shut), rows);
+    this.legend.replaceChildren(el('header', '', el('h3', '', t('map.legend')), shut), ...this.directory(), rows);
   }
 
   // Drawing
@@ -814,6 +868,7 @@ export class CityMap {
     this.ratio = Math.min(devicePixelRatio || 1, 2);
     this.canvas.width = Math.round(this.w * this.ratio);
     this.canvas.height = Math.round(this.h * this.ratio);
+    this.free = null;
     this.widths.clear();
     this.family = getComputedStyle(this.root).fontFamily;
     const page = getComputedStyle(document.documentElement);
@@ -827,6 +882,8 @@ export class CityMap {
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.fillStyle = this.inks.paper;
     ctx.fillRect(0, 0, this.canvas.width, this.canvas.height);
+    // Before the sheets: these places may be far from what is in view.
+    if (!g.plan.postings.work(BUDGET, clock)) this.dirty = true;
     this.sheets();
     ctx.setTransform(this.ratio, 0, 0, this.ratio, 0, 0);
 
@@ -858,14 +915,17 @@ export class CityMap {
       this.block(p.x, p.y - 14, 13, 18);
     }
     // Badges are drawn last, but names make room for them.
+    this.plaques = this.place(g);
     this.crews(g, false);
     this.labels(g);
     this.stations();
     this.berths(g, ferries);
     if (this.scale >= SIGNS) this.signs();
     this.crews(g, true);
+    for (const p of this.plaques) this.plaque(p, hole.r);
     this.you(g, me.x, me.y);
-    if (this.goal) this.pin(this.goal);
+    // A flag on an office stands on its sign, not in front of it.
+    if (this.goal) this.pin(this.goal, this.plaques.some(({ at, post }) => at.to === null && post.x === this.goal!.x && post.z === this.goal!.z) ? POST : 0);
     if (this.cross) {
       ctx.strokeStyle = this.inks.ink;
       ctx.lineWidth = 2.5;
@@ -1185,6 +1245,8 @@ export class CityMap {
     const placed: [number, number, Area][] = [];
     for (const { x, z, area: d } of names) {
       if (this.rim && this.rim.beyond(x, z) > 0) continue;
+      // The offices have signs of their own.
+      if (isListed(d)) continue;
       const p = this.locate(x, z);
       if (this.secret(d)) {
         if (Math.hypot(x - g.hole.x, z - g.hole.z) >= RUMOUR) continue;
@@ -1325,7 +1387,6 @@ export class CityMap {
 
   /** A sign at both ends of a ferry. When it no longer runs they are crossed out, and one more stands halfway. */
   private berths(g: Game, ferries: readonly Route[]): void {
-    const { ctx } = this;
     const r = clamp(this.scale * 0.55, 8, 12);
     for (const f of ferries) {
       const open = this.runs(g, f);
@@ -1341,18 +1402,133 @@ export class CityMap {
         this.block(p.x, p.y, r, r);
         this.badge(p.x, p.y, r, MAP_PATH.ferry, open ? WHITE : GREY, SOOT);
         if (open) continue;
-        ctx.beginPath();
-        ctx.moveTo(p.x - r * 0.75, p.y - r * 0.75);
-        ctx.lineTo(p.x + r * 0.75, p.y + r * 0.75);
-        ctx.lineCap = 'round';
-        ctx.lineWidth = 5;
-        ctx.strokeStyle = WHITE;
-        ctx.stroke();
-        ctx.lineWidth = 3;
-        ctx.strokeStyle = SHUT;
-        ctx.stroke();
+        this.cancel(p.x, p.y, r * 0.75);
       }
     }
+  }
+
+  /** A line through a sign: this is no more. */
+  private cancel(x: number, y: number, r: number): void {
+    const { ctx } = this;
+    ctx.beginPath();
+    ctx.moveTo(x - r, y - r);
+    ctx.lineTo(x + r, y + r);
+    ctx.lineCap = 'round';
+    ctx.lineWidth = 5;
+    ctx.strokeStyle = WHITE;
+    ctx.stroke();
+    ctx.lineWidth = 3;
+    ctx.strokeStyle = SHUT;
+    ctx.stroke();
+  }
+
+  /** Where a sign can be read: beside the slips, or between them, whichever is larger. */
+  private room(): { slips: Rect[]; room: Rect } {
+    if (this.free) return this.free;
+    const { w, h } = this;
+    const box = (cls: string): DOMRect => this.root.querySelector(cls)!.getBoundingClientRect();
+    const [title, shut, card, tools] = [box('.map-title'), box('.map-close'), box('.map-card'), box('.map-tools')];
+    const gap = 6;
+    const top = Math.max(title.bottom, shut.bottom) + gap;
+    const room = largest([
+      [gap, top, w - gap, Math.min(card.top, tools.top) - gap],
+      [gap, top, tools.left - gap, card.top - gap],
+      [Math.max(card.right, title.right) + gap, gap, Math.min(tools.left, shut.left) - gap, h - gap],
+    ]);
+    return (this.free = { room, slips: [title, shut, card, tools].map((r): Rect => [r.left, r.top, r.right, r.bottom]) });
+  }
+
+  /** Where the signs of the offices go in this frame. Those outside of the picture stand at its edge. */
+  private place(g: Game): Plaque[] {
+    const { ctx } = this;
+    const posts = postsOf(g);
+    if (posts.length !== this.posted) {
+      this.posted = posts.length;
+      this.describe();
+    }
+    if (posts.length === 0) return [];
+    const px = this.letter * 0.86;
+    ctx.font = `800 ${px}px ${this.family}`;
+    const { slips, room } = this.room();
+    const extent = (lines: Plaque['lines'], arrow: number): Extent => ({
+      side: Math.max(POST + arrow, ...lines.map((l) => ctx.measureText(l.text).width / 2 + 4 + (l.hole ? px * 0.5 : 0))),
+      up: POST + arrow,
+      down: POST + 9 + lines.length * px * 1.15,
+    });
+    const made = posts.map((post) => {
+      const line = { text: brief(post), hole: post.left > 0 };
+      const far = distance(Math.hypot(post.x - g.hole.x, post.z - g.hole.z));
+      const home = [...(this.scale >= NAMES ? [{ text: post.name, hole: false }] : []), line];
+      const edge = [{ text: far, hole: false }, line];
+      return { post, home, edge, place: { ...this.locate(post.x, post.z), home: extent(home, 3), edge: extent(edge, 13) } };
+    });
+    const me = this.locate(g.hole.x, g.hole.z);
+    const at = pinned(made.map((m) => m.place), [0, 0, this.w, this.h], slips, room, [me.x - 22, me.y - 22, me.x + 22, me.y + 22]);
+    return made.map(({ post, home, edge, place }, k) => {
+      const q = at[k]!;
+      const there = q.to === null;
+      const e = there ? place.home : place.edge;
+      this.block(q.x, q.y + (e.down - e.up) / 2, e.side, (e.up + e.down) / 2);
+      return { post, at: q, lines: there ? home : edge, extent: e };
+    });
+  }
+
+  /** The sign of an office. A small hole in front of the size: that is what has to grow. It is filled once it has. */
+  private plaque({ post, at, lines }: Plaque, r: number): void {
+    const { ctx } = this;
+    const { x, y } = at;
+    const shut = post.left === 0;
+    if (at.to !== null) {
+      ctx.save();
+      ctx.translate(x, y);
+      ctx.rotate(at.to);
+      ctx.beginPath();
+      // Outside of the corners of the square, whichever way it points.
+      ctx.moveTo(POST + 13, 0);
+      ctx.lineTo(POST + 2, -9);
+      ctx.lineTo(POST + 2, 9);
+      ctx.closePath();
+      ctx.lineJoin = 'round';
+      ctx.lineWidth = 4;
+      ctx.strokeStyle = WHITE;
+      ctx.stroke();
+      ctx.fillStyle = shut ? GREY : NAVY;
+      ctx.fill();
+      ctx.restore();
+    }
+    ctx.beginPath();
+    ctx.roundRect(x - POST, y - POST, POST * 2, POST * 2, 5);
+    ctx.fillStyle = shut ? GREY : NAVY;
+    ctx.fill();
+    ctx.lineWidth = 2.5;
+    ctx.strokeStyle = WHITE;
+    ctx.stroke();
+    this.stroke(post.path, x, y, POST * 1.55, shut ? SOOT : WHITE, 2.4);
+    if (shut) this.cancel(x, y, POST * 0.75);
+    const px = this.letter * 0.86;
+    ctx.font = `800 ${px}px ${this.family}`;
+    ctx.textBaseline = 'middle';
+    ctx.textAlign = 'center';
+    ctx.lineJoin = 'round';
+    lines.forEach(({ text, hole }, k) => {
+      const ty = y + POST + 5 + (k + 0.5) * px * 1.15;
+      const tx = x + (hole ? px * 0.5 : 0);
+      ctx.strokeStyle = this.inks.chalk;
+      ctx.lineWidth = 4.5;
+      ctx.strokeText(text, tx, ty);
+      ctx.fillStyle = this.inks.ink;
+      ctx.fillText(text, tx, ty);
+      if (!hole) return;
+      ctx.beginPath();
+      ctx.arc(tx - ctx.measureText(text).width / 2 - px * 0.55, ty, px * 0.32, 0, TAU);
+      ctx.lineWidth = 5;
+      ctx.stroke();
+      ctx.fillStyle = r >= post.first ? this.inks.ink : this.inks.chalk;
+      ctx.fill();
+      ctx.lineWidth = 2;
+      ctx.strokeStyle = this.inks.ink;
+      ctx.stroke();
+    });
   }
 
   private crews(g: Game, draw: boolean): void {
@@ -1421,9 +1597,10 @@ export class CityMap {
     ctx.stroke();
   }
 
-  private pin(goal: Goal): void {
+  private pin(goal: Goal, up: number): void {
     const { ctx } = this;
     const p = this.locate(goal.x, goal.z);
+    p.y -= up;
     ctx.beginPath();
     ctx.moveTo(p.x, p.y);
     ctx.lineTo(p.x, p.y - 28);

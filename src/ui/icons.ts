@@ -54,6 +54,8 @@ export const DISTRICT_PATH: Record<Area, string> = {
 export const UNKNOWN_PATH = 'M8 8.500a4 4 0 1 1 5.800 3.600c-1.200.6-1.800 1.400-1.800 2.900M12 19.500h.01';
 
 export const MAP_PATH = {
+  // As on the permit for it
+  cork: 'M8 3h8l-1 8H9zM4 21c0-4 3-6.500 8-6.500s8 2.500 8 6.500M12 5.500v.500M10.500 8v.500M13.500 8v.500',
   station: 'M7 4h10l1 3v8l-2 2H8l-2-2V7zM6 11h12M9 21l1.500-4M15 21l-1.500-4',
   event: 'M12 3l2.600 5.800 6.200.600-4.700 4.200 1.400 6.200L12 16.500l-5.500 3.300 1.400-6.200-4.700-4.200 6.200-.600z',
   meal: 'M8 3v5a3 3 0 0 1-6 0V3M5 3v18M19 21v-8h-4c0-5 1-9 4-10z',
