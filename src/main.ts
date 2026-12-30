@@ -1336,7 +1336,8 @@ async function boot(): Promise<void> {
           input.by = 'pad';
           Object.assign(want, { x: pad.x, z: pad.z });
         }
-        const due = mode === 'play' && coach?.guide.step?.id === 'move' && ui.guideSeen;
+        // Not with the developer tools: there the picture has to stay where it is.
+        const due = !tools && mode === 'play' && coach?.guide.step?.id === 'move' && ui.guideSeen;
         if (demo.update(dt, due, input.busy || padded, input.by, ui.reduced)) Object.assign(want, { x: demo.now!.x, z: demo.now!.z });
       }
       game.fasting = demo.shows;

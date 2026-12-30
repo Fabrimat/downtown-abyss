@@ -45,7 +45,14 @@ async function begin(page: Page, settings: Record<string, unknown> = {}): Promis
   await page.goto('./?debug&nosw&fixed=low&seed=7&lang=en');
   await page.getByRole('button', { name: t('title.start') }).click();
   await expect.poll(() => page.evaluate(() => (window as never as Win).abyss.mode)).toBe('play');
-  await expect(page.locator('.acting')).toBeVisible({ timeout: 60_000 });
+  // It begins some seconds into the game, which are many more where the picture is slow.
+  await expect
+    .poll(async () => {
+      const seen = await page.locator('.acting').isVisible();
+      if (!seen) await page.evaluate(() => (window as never as Win).abyss.advance(0.5, 1 / 30, false));
+      return seen;
+    }, { timeout: 60_000 })
+    .toBe(true);
 }
 
 /** From now on the game only draws when the test calls `next`. */
