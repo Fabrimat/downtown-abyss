@@ -1,7 +1,8 @@
 /** A large ship is one thing until the hole bites. Then what is left takes in water and goes down as one body, slowly, and stays food. */
 import { beforeAll, describe, expect, test } from 'vitest';
 import { ARCH } from '../src/sim/archetypes';
-import type { Wreck } from '../src/sim/founder';
+import { Ferries, type Call } from '../src/sim/ferries';
+import { Founder, type Wreck } from '../src/sim/founder';
 import type { Game } from '../src/sim/game';
 import { slicesOf } from '../src/sim/slices';
 import { CH } from '../src/sim/terrain';
@@ -150,6 +151,7 @@ describe('with its bow gone', () => {
     const { wrecks } = game.founder;
     expect(wrecks).toHaveLength(1);
     const w = wrecks[0]!;
+    expect(w.open).toBe(false);
     expect(w.parts.length).toBeGreaterThan(2);
     expect(w.ends.map((e) => e.broken)).toEqual([false, true]);
     let last = depth(w);
@@ -232,10 +234,37 @@ test('the same bite always ends the same way', { timeout: 120_000 }, () => {
   expect(run()).toEqual(run());
 });
 
+test('a ferry at its berth lies at a quay, and half way across it does not', { timeout: 120_000 }, () => {
+  let berths = 0;
+  for (const seed of [1, 2, 3, 5, 7, 9]) {
+    const { world } = empty({ seed, x: 0, z: 0 });
+    const clock = new Ferries(seed);
+    const { offing } = Founder.prototype as unknown as { offing(x: number, z: number, yaw: number, from: number, to: number, wide: number): boolean };
+    const free = (c: Readonly<Call>): boolean => offing.call({ world }, c.x, c.z, c.yaw, -ARCH.carferry.d / 2 - 8, ARCH.carferry.d / 2 + 8, ARCH.carferry.w / 2 + 8);
+    const seen = new Set<number>();
+    for (let x = 0; x < 3000 && seen.size < 2; x += 800) {
+      const [r] = world.plan.macro.routes(x, 0);
+      if (!r || seen.size > 0) continue;
+      let out = false;
+      for (let t = 0; t < 900; t++) {
+        const c = clock.call({ id: r.id, from: r.from.id, to: r.to.id, pts: r.pts }, t, 0)!;
+        if (c.berth === null) out ||= free(c);
+        else if (!seen.has(c.berth)) {
+          seen.add(c.berth);
+          expect(free(c), `berth ${c.berth} of city ${seed}`).toBe(false);
+        }
+      }
+      expect(out, `open water on the way in city ${seed}`).toBe(true);
+    }
+    berths += seen.size;
+  }
+  expect(berths).toBeGreaterThan(3);
+});
+
 describe('a car ferry on its way', () => {
-  test('stops for good, goes down, and is out of the way of others in the end', { timeout: 120_000 }, () => {
-    const [x, z] = waters(1).offing ?? waters(1).coast!;
-    const game = empty({ x, z, r: ARCH.carferry.need * 1.05, mode: 'sated' });
+  test('stops for good, its broken end dives, and within forty seconds nothing of it is to be seen', { timeout: 120_000 }, () => {
+    const [x, z] = waters(1).offing!;
+    const game = empty({ seed: 1, x, z, r: ARCH.carferry.need * 1.05, mode: 'sated' });
     const { world, hole } = game;
     const ship = world.spawn(ARCH.carferry, hole.x, hole.z + 28, 0, 1, 1, 1, 0xffffff, State.Driven);
     ship.riders = 20;
@@ -246,10 +275,29 @@ describe('a car ferry on its way', () => {
     away(game);
     expect(game.founder.wrecks).toHaveLength(1);
     const w = game.founder.wrecks[0]!;
-    expect(w.adrift).toBe(true);
-    pass(game, 40);
-    expect(game.founder.wrecks).toHaveLength(1);
-    for (let k = 0; k < 40 && game.founder.wrecks.length > 0; k++) pass(game, 5);
+    expect([w.adrift, w.open]).toEqual([true, true]);
+    const { h } = ARCH.carferry;
+    const broken = w.ends.findIndex((e) => e.broken);
+    expect(w.ends[1 - broken]!.broken).toBe(false);
+    let [last, slowest, steepest, awash, under] = [depth(w), Infinity, 0, 0, 0];
+    pass(game, 60, (t) => {
+      if (game.founder.wrecks.length === 0) return;
+      const now = depth(w);
+      if (t > 3) slowest = Math.min(slowest, (now - last) / DT);
+      last = now;
+      steepest = Math.max(steepest, (w.ends[broken]!.sunk - w.ends[1 - broken]!.sunk) / (w.to - w.from));
+      if (!awash && w.ends[broken]!.sunk > h * 0.75) awash = t;
+      if (!under && w.ends[1 - broken]!.sunk > h * 0.58) under = t;
+      // All that can be seen of it is food.
+      if (!under) for (const o of w.parts) expect([o.state, o.stands]).toEqual([State.Still, true]);
+    });
+    expect(awash, 'water over the deck at the broken end').toBeGreaterThan(4);
+    expect(awash).toBeLessThan(10);
+    expect(steepest).toBeGreaterThan(0.3);
+    // It never rests on the way.
+    expect(slowest).toBeGreaterThan(0.15);
+    expect(under).toBeGreaterThan(28);
+    expect(under).toBeLessThan(40);
     expect(game.founder.wrecks).toEqual([]);
     expect(world.strays.filter((o) => o.arch.key === 'carferry')).toEqual([]);
   });
