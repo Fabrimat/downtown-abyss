@@ -136,6 +136,11 @@ export class Quiet {
     this.rest = REST;
   }
 
+  /** Is it one of the masts of a street that is closed now? The far ones are easily out of sight. */
+  needs(o: Obj): boolean {
+    return this.gates.some((g) => g.masts.includes(o));
+  }
+
   /** Is this mast still where it was put, and upright? One that was tipped over lies around like everything else. */
   stands(o: Obj): boolean {
     return o.state === State.Still && o.arch === ARCH.zonepost && o.qx === 0 && o.qz === 0;
@@ -224,6 +229,8 @@ export class Quiet {
         spot.z = z - ux * off * side;
         const chunk = world.chunkAt(spot.x, spot.z);
         if (!chunk || world.land.ground(spot.x, spot.z) < WATER + 0.3) return null;
+        // Another road may come close, or a way for cycles behind a stop.
+        if (world.cutter.ridden(spot.x, spot.z, spot.hw)) free = false;
         for (const o of chunk.objs) if (o && o.arch.cat !== 'people' && Math.abs(o.x - spot.x) < o.reach + 1 && Math.abs(o.z - spot.z) < o.reach + 1 && depth(spot, cover(o, other)) > 0) free = false;
         for (const o of world.strays) if (Math.abs(o.x - spot.x) < o.reach + 1 && Math.abs(o.z - spot.z) < o.reach + 1 && depth(spot, cover(o, other)) > 0) free = false;
       }
