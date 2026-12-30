@@ -9,6 +9,8 @@ const CACHE = `${PREFIX}v2 ${VERSION}`;
 /** Every file, with the start of the SHA-256 of what is in it. The page has a stamp instead: some hosts add to it. */
 const SUMS = __FILES__;
 const FILES = Object.keys(SUMS);
+/** The same for the maps of real cities. They are only kept once somebody has opened one. */
+const MAPS = __MAPS__;
 
 const mine = async () => (await caches.keys()).filter((k) => k.startsWith(PREFIX));
 
@@ -17,9 +19,10 @@ const named = (f) => f.startsWith('./assets/');
 
 /** Is this the file that was built, down to the last byte? */
 async function sound(f, r) {
-  if (!SUMS[f]) return true;
+  const known = SUMS[f] ?? MAPS[f];
+  if (!known) return true;
   const sum = new Uint8Array(await crypto.subtle.digest('SHA-256', await r.clone().arrayBuffer()));
-  return SUMS[f] === Array.from(sum.subarray(0, 8), (b) => b.toString(16).padStart(2, '0')).join('');
+  return known === Array.from(sum.subarray(0, 8), (b) => b.toString(16).padStart(2, '0')).join('');
 }
 
 /** A file that is here already. While mending, everything in this version's own copy counts. */
@@ -44,10 +47,25 @@ async function get(f, cache) {
   throw new Error(`${f} is damaged`);
 }
 
+/** The maps that an older version has here, by the names they have in this one. */
+async function opened() {
+  const place = (f) => f.replace(/^.*\/|-[^/]*$/g, '');
+  const had = new Set();
+  for (const k of await mine()) for (const r of await (await caches.open(k)).keys()) if (r.url.endsWith('.json')) had.add(place(r.url));
+  return Object.keys(MAPS).filter((f) => had.has(place(f)));
+}
+
+/** Keeps a map from now on. It has just been loaded, so mostly it comes out of the browser's own cache. */
+async function keep(f) {
+  const cache = await caches.open(CACHE);
+  if (!(await cache.match(f, { ignoreVary: true }))) await cache.put(f, (await kept(f, false)) ?? (await get(f, 'default')));
+}
+
 /** All or nothing: only when every file has arrived is anything stored. */
 async function download(mending = false) {
+  const all = mending ? FILES : [...FILES, ...(await opened())];
   const answers = await Promise.all(
-    FILES.map(async (f) => {
+    all.map(async (f) => {
       const old = await kept(f, mending);
       if (old) return old;
       // Past every cache on the way: hosts often say nothing about how long a file is good for. The page has just
@@ -58,7 +76,7 @@ async function download(mending = false) {
   // Caught in the middle of an upload: the page has to belong to these files.
   if (!(await answers[FILES.indexOf('./')].clone().text()).includes(VERSION)) throw new Error('page and files do not match');
   const cache = await caches.open(CACHE);
-  await Promise.all(FILES.map((f, i) => cache.put(f, answers[i])));
+  await Promise.all(all.map((f, i) => cache.put(f, answers[i])));
 }
 
 async function whole() {
@@ -116,6 +134,8 @@ self.addEventListener('install', (event) => {
 self.addEventListener('activate', (event) => {
   event.waitUntil(
     (async () => {
+      // One that was opened while this version was waiting.
+      await Promise.all((await opened()).map((f) => keep(f).catch(() => undefined)));
       await Promise.all((await mine()).filter((k) => k !== CACHE).map((k) => caches.delete(k)));
       await self.clients.claim();
       if (!nudge) return;
@@ -129,7 +149,10 @@ self.addEventListener('activate', (event) => {
 self.addEventListener('message', (event) => {
   if (event.data === 'switch') event.waitUntil(self.skipWaiting());
   else if (event.data === 'version') event.ports[0]?.postMessage(VERSION);
-  else if (event.data === 'whole' && event.ports[0]) event.waitUntil(report(event.ports[0]));
+  else if (event.data?.keep) {
+    const f = Object.keys(MAPS).find((m) => new URL(m, self.registration.scope).href === event.data.keep);
+    if (f) event.waitUntil(keep(f).catch(() => undefined));
+  } else if (event.data === 'whole' && event.ports[0]) event.waitUntil(report(event.ports[0]));
 });
 
 self.addEventListener('fetch', (event) => {

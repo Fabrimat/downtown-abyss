@@ -8,6 +8,7 @@ src/ui/dark.css     what keeps the ink of the day in the dark theme
 src/ui/parts.css    how the parts look, in all their states
 src/ui/parts.ts     the parts: buttons, tiles, choices, bars, tabs, drawn numbers
 src/ui/hud.css      the play view: receipt, slips, chain, folder, buttons
+src/ui/reading.ts   how long news stays, and what happens when there is more of it than one can read
 src/ui/folder.ts    the Department: the folder in the corner and the case file (folder.css)
 src/ui/eye.ts       whether somebody sees the hole: the eye on the folder, the marks at the rim
 src/ui/casefile.ts  what the case file says about a run, without any page
@@ -60,6 +61,7 @@ It opens after 0.3 seconds and closes after 0.9, so it does not blink. The flag 
 - **Words.** One idea to a line. Details come with a tap. All words are in `src/lang`, see [languages.md](languages.md).
 - **Movement** answers a finger or shows what has changed. It takes its times from the tokens, which are nearly nothing with reduced motion.
 - **Slips leave.** No slip in the left column vanishes at once or jumps. Whoever takes a slip away does it inside `passing.change()` and calls `passing.leave()` right before (`passing.ts`): a copy that nobody can touch or hear fades out to the side, and the others move up. With reduced motion it only fades.
+- **News stays as long as it takes to read.** The time of large lettering (`ui.shout`) and of a slip follows the length of its text, up to 6 seconds (`reading.ts`). It only runs while the news can be seen, not during a pause. There is one large message at a time, and a second one goes on as a slip. What is about this very moment (`now`), or matters more than other news (`lead`), takes the place at once, and then the first one goes on as a slip, unless it was only about its moment. An urgent slip takes the place of large lettering as well, because no slip is seen behind it.
 - **What counts stands still.** A box whose text changes while it is shown has its size from the start: digits of equal width, and `reserve()` in `parts.ts` holds the room for the longest text it can get, in the language that is on. `e2e/steady.spec.ts` measures the operation from its first to its last word.
 - **Keyboard.** The focus is always visible, in two colours, so that one of them stands out on any ground. Arrow keys move inside a choice and between tabs.
 - **Screen readers.** A part brings its own name, role and state. What only decorates is hidden from them.
