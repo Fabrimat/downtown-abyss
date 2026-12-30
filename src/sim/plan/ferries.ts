@@ -35,6 +35,8 @@ export interface Berth {
   dz: number;
   /** A pier that is only there for the ferry, not in a big harbour. */
   landing: boolean;
+  /** Out at sea, where a real city ends: no pier, and nobody gets on or off. The ship comes from beyond. */
+  sea?: boolean;
 }
 
 /** A way over open water from one berth to another. */
@@ -115,7 +117,7 @@ export class Ferries {
     if (r !== undefined) return r;
     const goal = this.runs(at);
     r = goal && { id, from: this.berth(i, j, south)!, to: this.berth(...goal.at)!, pts: [] };
-    if (r) r.pts = course(r.from, r.to, goal!.over);
+    if (r) r.pts = course(corners(r.from, r.to, goal!.over));
     this.ways.set(id, r);
     return r;
   }
@@ -282,17 +284,21 @@ export class Ferries {
   }
 }
 
-/** The line from berth to berth over some sites at sea: straight legs, and wide bends where two of them meet. */
-function course(from: Berth, to: Berth, over: readonly Site[]): Pts {
-  const corners: [number, number][] = [
+/** From berth to berth over some sites at sea, straight on at both ends. */
+function corners(from: Berth, to: Berth, over: readonly Site[]): [number, number][] {
+  return [
     [from.x, from.z],
     [from.x + from.dx * (STRAIGHT_OUT + 60), from.z + from.dz * (STRAIGHT_OUT + 60)],
     ...over.map((s): [number, number] => [s.x, s.z]),
     [to.x + to.dx * (STRAIGHT_OUT + 60), to.z + to.dz * (STRAIGHT_OUT + 60)],
     [to.x, to.z],
   ];
+}
+
+/** The line over some corners, the berths at its ends among them: straight legs, and wide bends where two of them meet. */
+export function course(corners: readonly (readonly [x: number, z: number])[]): Pts {
   const last = corners.length - 1;
-  const out: Pts = [from.x, from.z];
+  const out: Pts = [...corners[0]!];
   for (let k = 1; k < last; k++) {
     const [ax, az] = corners[k - 1]!;
     const [x, z] = corners[k]!;
@@ -308,6 +314,6 @@ function course(from: Berth, to: Berth, over: readonly Site[]): Pts {
     const bend = curve(px, pz, ux, uz, qx, qz, vx, vz, 2 / (1 + dist(px, pz, qx, qz) / (2 * by)));
     out.push(...(dist(px, pz, out[n - 2]!, out[n - 1]!) < 0.5 ? bend.slice(2) : bend));
   }
-  out.push(to.x, to.z);
+  out.push(...corners[last]!);
   return out;
 }

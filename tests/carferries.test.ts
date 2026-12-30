@@ -52,6 +52,9 @@ function run(game: Game, seconds: number, each: (t: number) => unknown, r = 0.1,
   game.time = env.time;
 }
 
+/** Is a ship there, and so close that boats are around it as well? */
+const close = (game: Game, { obj }: Ship): boolean => obj !== null && Math.hypot(obj.x - game.hole.x, obj.z - game.hole.z) < game.range * 1.2 + ARCH.carferry.d / 2 + 10;
+
 test.each([1, 2, 5])('city %i: the ferry lands, lets down its ramp, and sails again', { timeout: 120_000 }, (seed) => {
   const { game, ship, b } = open(seed);
   let last: [number, number] | null = null;
@@ -127,7 +130,7 @@ test('no boat ever touches it', { timeout: 120_000 }, () => {
 
 test('it never sails over somebody who stays in its way: it sounds its horn, and goes back in the end', { timeout: 240_000 }, () => {
   const { game, ship } = open(2);
-  run(game, 200, () => ship().obj && ship().berth === null && Math.abs(ship().v) > 6);
+  run(game, 200, () => close(game, ship()) && ship().berth === null && Math.abs(ship().v) > 6);
   const s = ship();
   const o = s.obj!;
   const way = s.way;
@@ -164,7 +167,7 @@ function apart(s: Ship, o: Obj, way: number): { gap: number; on: number } {
 test.each(['rowboat', 'trawler', 'freighter'] as const)('a %s in its way is asked to leave, does so to the side, and the ferry goes on', { timeout: 240_000 }, (name) => {
   const { game, ship } = open(2);
   game.boats.density = 0;
-  run(game, 200, () => ship().obj && ship().berth === null && Math.abs(ship().v) > 6);
+  run(game, 200, () => close(game, ship()) && ship().berth === null && Math.abs(ship().v) > 6);
   const s = ship();
   const { way } = s;
   for (const b of game.boats.list) if (b.active) { game.world.destroy(b.obj); game.boats.release(b); }
@@ -200,7 +203,7 @@ test.each(['rowboat', 'trawler', 'freighter'] as const)('a %s in its way is aske
 test('a boat with land close to its nearer side leaves to the other one', { timeout: 240_000 }, () => {
   const { game, ship } = open(2);
   game.boats.density = 0;
-  run(game, 200, () => ship().obj && ship().berth === null && Math.abs(ship().v) > 6);
+  run(game, 200, () => close(game, ship()) && ship().berth === null && Math.abs(ship().v) > 6);
   const s = ship();
   const { way } = s;
   for (const b of game.boats.list) {

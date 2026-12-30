@@ -31,6 +31,7 @@ import { clearOf, type Yard } from './stands';
 import { settleIn, takeSeats } from './folk';
 import type { Climb } from './macro';
 import { LANDING } from './ferries';
+import { moor } from './moorings';
 import { pitches } from './pitches';
 import { OVER_SHIPS, REACH_OUT, STRIP, wharf, type Port } from './port';
 import { ROADS, type Block, type Line } from './net';
@@ -808,9 +809,10 @@ const STYLED: readonly (readonly [ArchKey, number])[] = [
 ];
 
 /** A block of a real city: what stands there is given, and only what people leave about is not. */
-function real(l: Lot, { houses, trees, marks }: Given): void {
+function real(l: Lot, { houses, trees, marks, berths }: Given): void {
   const { rng, block } = l;
   l.crowd = new Nearby(l.boxes);
+  for (const b of berths) moor(l, b);
   for (const [key, x, z, turn, wide, high, tint] of marks) {
     const yaw = (turn * Math.PI) / 180;
     l.put(key, x, z, yaw, tint, wide, high, wide);

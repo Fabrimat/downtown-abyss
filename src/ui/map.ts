@@ -1196,8 +1196,8 @@ export class CityMap {
       const m = (f.pts.length >> 2) * 2;
       const at: [number, number][] = [
         [f.from.x, f.from.z],
-        [f.to.x, f.to.z],
       ];
+      if (!f.to.sea) at.push([f.to.x, f.to.z]);
       if (!open) at.push([f.pts[m]!, f.pts[m + 1]!]);
       for (const [x, z] of at) {
         const p = this.locate(x, z);

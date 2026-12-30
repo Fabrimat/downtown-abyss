@@ -39,6 +39,9 @@ const SOON = 8;
 /** Seconds between two looks for new routes and at the berths, and metres after which the routes are asked for again. */
 const LOOK = 0.5;
 const STRIDE = 150;
+/** A ship comes and goes out of the picture, and that reaches far to the north: so many times the range. */
+const LAUNCH = 2.6;
+const DISMISS = 2.8;
 /** Circles that cover a ship, so many metres apart, for the boats that have to keep clear. */
 const APART = 12;
 const ROUND = 9;
@@ -150,9 +153,9 @@ export class CarFerries {
       this.follow(s, c);
       const far = Math.hypot(c.x - env.x, c.z - env.z);
       if (!s.obj) {
-        if (far > env.range * 1.2 + HALF + 10 || far < env.r + HALF || (!first && !this.world.hidden(c.x, c.z, HALF + 2, SHIP.h))) continue;
+        if (far > env.range * LAUNCH + HALF || far < env.r + HALF || (!first && !this.world.hidden(c.x, c.z, HALF + 2, SHIP.h))) continue;
         this.launch(s, c);
-      } else if (far > env.range * 1.3 + HALF * 2 && this.world.hidden(c.x, c.z, HALF + 2, SHIP.h)) {
+      } else if (far > env.range * DISMISS + HALF + 10 && this.world.hidden(c.x, c.z, HALF + 2, SHIP.h)) {
         this.dismiss(s);
         continue;
       }
@@ -311,7 +314,8 @@ export class CarFerries {
       const f = s.flaps[k];
       if (!f) continue;
       const end = k ? 1 : -1;
-      const down = c.berth === (k ? s.route.to.id : s.route.from.id) ? c.ramp : 0;
+      const b = k ? s.route.to : s.route.from;
+      const down = c.berth === b.id && !b.sea ? c.ramp : 0;
       const a = UP + (DOWN - UP) * down * down * (3 - 2 * down);
       const out = (HINGE + (Math.cos(a) * FLAP.d) / 2) * end;
       f.x = c.x + sin * out;
