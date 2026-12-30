@@ -25,4 +25,16 @@ Keep the dock gate and the low end of the ramp towards the water. Keep all footp
 
 For the yard centred at (1212, -130), use fence runs in local coordinates. Place five sections at x = -8, -4, 0, 4, 8 on each of z = ±6.2, omitting the middle section on +z. Turn the ends another 90° and place three sections each at x = ±10.2 and z = -4, 0, 4. Stock the yard with steelplates. Extend the base wall in 8 m steps away from the gate. Base pieces are generic scenery.
 
+## The old fortress in parts
+
+Three pieces follow the outline of the ruins. They stand on level ground and look outwards along their turn.
+
+| Piece | Size in metres | Where |
+| --- | --- | --- |
+| rampart | 10 × 6.4 × 7 | along an edge, its middle 3.1 m inside the outline |
+| rampartgap | 10 × 7.8 × 5.5 | in place of a rampart, about one in four |
+| rampartcorner | 8.2 × 8.2 × 9 | on an outer corner, its middle 4 m inside, turned between the two edges |
+
+Along an edge that is no multiple of ten metres the pieces may overlap a little. Leave no space between them. The bastion is for a loose ruin elsewhere.
+
 Anchors estimated from the [2013 regional orthophoto](https://map.sitr.regione.sicilia.it/gis/rest/services/ortofoto/ortofoto_2013_25cm_sicilia/MapServer) and the [OpenStreetMap contributors](https://www.openstreetmap.org/copyright) shoreline in the Messina data (ODbL 1.0). The marks use the repository coordinates. No imagery is included.
