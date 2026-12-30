@@ -284,8 +284,9 @@ const rows = {
   tramlight: ['rail', 0.5, 3.5, 0.5, { need: 0.6 }],
   // Messina
   straitbus: ['vehicles', 2.6, 3.1, 9.6],
-  straittramcab: ['rail', 2.7, 3.3, 6.8, { worth: 1.3 }],
-  straittramcar: ['rail', 2.7, 5.2, 6.4, { worth: 1.2 }],
+  straittramcab: ['rail', 2.7, 3.3, 5.4, { worth: 1.3 }],
+  straittrammid: ['rail', 2.7, 5.2, 5.4, { worth: 1.2 }],
+  straittramlink: ['rail', 2.7, 3.3, 2.4, { worth: 1.2 }],
   straittramshelter: ['rail', 5.4, 2.9, 1.1],
   straittramdeck: ['rail', 3.9, 0.15, 2.05],
   stairs: ['rail', 3.8, 3.6, 2.1, { need: 1.6 }],

@@ -22,12 +22,13 @@ export function lineLetter(line: string, slot: number): number {
 }
 
 /** One draw with the vehicle, even when each bus in the pool serves a different line. */
-export function lineBoard(g: Geo, y: number, z: number): void {
-  g.box(0, y - 0.39, z - 0.12, 1.94, 0.78, 0.24, 0x152934);
+export function lineBoard(g: Geo, y: number, z: number, s = 1): void {
+  g.box(0, y - 0.39 * s, z - 0.12, 1.94 * s, 0.78 * s, 0.24, 0x152934);
   for (let n = 0; n < 45; n++) {
-    const x = (Math.floor(n / 15) - 1) * 0.61 + (n % 3 - 1) * 0.16;
-    const h = y + (2 - Math.floor((n % 15) / 3)) * 0.13;
-    g.quad([x - 0.08, h - 0.065, z + 0.01], [x + 0.08, h - 0.065, z + 0.01],
-      [x + 0.08, h + 0.065, z + 0.01], [x - 0.08, h + 0.065, z + 0.01], 0xffc957, FIRST_LIGHT + n, ALWAYS);
+    const x = s * ((Math.floor(n / 15) - 1) * 0.61 + (n % 3 - 1) * 0.16);
+    const h = y + s * (2 - Math.floor((n % 15) / 3)) * 0.13;
+    const [a, b] = [0.08 * s, 0.065 * s];
+    g.quad([x - a, h - b, z + 0.01], [x + a, h - b, z + 0.01],
+      [x + a, h + b, z + 0.01], [x - a, h + b, z + 0.01], 0xffc957, FIRST_LIGHT + n, ALWAYS);
   }
 }

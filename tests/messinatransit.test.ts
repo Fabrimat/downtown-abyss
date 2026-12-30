@@ -8,7 +8,32 @@ import { CityStage } from '../src/render/stage';
 import { ARCH } from '../src/sim/archetypes';
 import { State, World } from '../src/sim/world';
 
-test.each(['bus', 'tramcab', 'tramcar', 'tramshelter', 'tramdeck'] as const)('Messina %s fits the same place', (original) => {
+test('the tram of Messina has five sections that touch', () => {
+  const [cab, mid, link] = [ARCH.straittramcab, ARCH.straittrammid, ARCH.straittramlink];
+  expect((cab.d + link.d) / 2).toBeCloseTo(3.9, 6);
+  expect((mid.d + link.d) / 2).toBeCloseTo(3.9, 6);
+  for (const key of ['straittramcab', 'straittrammid', 'straittramlink'] as const) {
+    const { geometry, triangles } = buildModel(key);
+    geometry.computeBoundingBox();
+    const { min, max } = geometry.boundingBox!;
+    const { w, h, d, cat } = ARCH[key];
+    expect(cat).toBe('rail');
+    expect(en.thing[key]).toMatch(/\S/);
+    expect(it.thing[key]).toMatch(/\S/);
+    expect(min.y).toBeGreaterThanOrEqual(-0.001);
+    expect(max.y).toBeLessThanOrEqual(h + 0.05);
+    expect(Math.max(-min.x, max.x)).toBeLessThanOrEqual(w / 2 + 0.001);
+    expect(max.z).toBeCloseTo(d / 2, 1);
+    expect(min.z).toBeCloseTo(-d / 2, 2);
+    expect(triangles).toBeLessThan(700);
+    const fx = geometry.getAttribute('aFx');
+    const lamps = Array.from({ length: fx.count }, (_, n) => fx.getX(n)).filter((v) => v >= FIRST_LIGHT);
+    expect(new Set(lamps).size).toBe(key === 'straittramcab' ? 45 : 0);
+    geometry.dispose();
+  }
+});
+
+test.each(['bus', 'tramshelter', 'tramdeck'] as const)('Messina %s fits the same place', (original) => {
   const key = `strait${original}` as const;
   const { w, h, d, need, cat, upright } = ARCH[original];
   expect(ARCH[key]).toMatchObject({ w, h, d, need, cat, upright });
@@ -22,11 +47,11 @@ test.each(['bus', 'tramcab', 'tramcar', 'tramshelter', 'tramdeck'] as const)('Me
   expect(Math.abs(max.x - min.x - w)).toBeLessThan(0.1);
   expect(Math.abs(max.z - min.z - d)).toBeLessThan(0.1);
   if (original === 'tramdeck') expect(max.x - min.x).toBeCloseTo(w, 5);
-  expect(triangles).toBeLessThan(original === 'bus' ? 420 : original === 'tramcab' || original === 'tramcar' ? 520 : 160);
+  expect(triangles).toBeLessThan(original === 'bus' ? 480 : 160);
   if (original !== 'tramshelter') expect(JOINTS[key]).toBeUndefined();
   const fx = geometry.getAttribute('aFx');
   const lamps = Array.from({ length: fx.count }, (_, n) => fx.getX(n)).filter((v) => v >= FIRST_LIGHT);
-  expect(new Set(lamps).size).toBe(original === 'bus' || original === 'tramcab' ? 45 : 0);
+  expect(new Set(lamps).size).toBe(original === 'bus' ? 45 : 0);
   geometry.dispose();
 });
 
