@@ -62,6 +62,14 @@ export const PAINT: Partial<Record<ArchKey, number>> = {
   saleboard: RED,
   palmpot: GREEN,
   clothesrack: 0x6a4c93,
+  // The stadium
+  stand: 0xd9483b,
+  stadiumwall: 0xd9483b,
+  matchboard: YELLOW,
+  stadiumgate: 0xd9483b,
+  padwall: 0x2f6f5a,
+  hallwall: 0xd9483b,
+  icemachine: 0xd9483b,
   // Homes
   trampoline: BLUE,
   swing: 0xe4574c,

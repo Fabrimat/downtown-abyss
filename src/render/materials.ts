@@ -13,7 +13,7 @@ import { MOST } from './curtain';
 import { TIER } from './drape';
 import { GAPS, GAP_CITY, GAP_GROUND, GAP_WATER, gapUniforms } from './openings';
 import { MOVES } from './models/parts';
-import { RIDE_HEAD, rideUniforms } from './rides';
+import { FLOOD, RIDE_HEAD, rideUniforms } from './rides';
 import { FALL, LEAF_HEAD, NOISE, SHAPE_BODY, SHAPE_HEAD, SNOW_AT, TINT, climate, glsl } from './season';
 import { STREET, STREET_HEAD, STREET_VERTEX, STREET_VERTEX_HEAD, street } from './street';
 
@@ -401,6 +401,7 @@ vSeed = 0.;
 ${NOISE}
 ${GAPS}
 ${LEAF_HEAD}
+${FLOOD}
 ${POWER}
 flat varying float vSnow;
 uniform vec4 uHole;
@@ -483,6 +484,7 @@ if (leafGone()) discard;
   // Baked-looking occlusion where things meet the ground.
   float ao = mix(.66, 1., smoothstep(-.1, 2.4, vHigh));
   diffuseColor.rgb *= ao;
+  diffuseColor.rgb *= 1. + FLOODED * floodAt(vWPos.xz);
   if (vHigh < 0. && hollow > 0.) {
     float k = clamp(-vHigh / (hollow * .62), 0., 1.);
     diffuseColor.rgb = mix(diffuseColor.rgb, uAbyss, sqrt(k));
@@ -745,6 +747,7 @@ ${NOISE}
 ${RIM}
 ${GAPS}
 ${SNOW_AT}
+${FLOOD}
 ${FALL}
 ${SCATTER}
 ${TIDE}
@@ -778,6 +781,9 @@ vec3 glowOut = vec3(0.);
   float fine = 1. - smoothstep(.12, .5, px);
   float broad = vnoise(p * .13);
   vec3 c = diffuseColor.rgb;
+  // The grass of a stadium is like any other, but somebody clears it.
+  bool kept = k == 9;
+  if (kept) k = 2;
   if (vKind > ${THAW}. - .5) {
     // That snow runs out: grass in patches, more and more of them. In between one sees the snow below, which is never cut off.
     k = 2;
@@ -786,9 +792,10 @@ vec3 glowOut = vec3(0.);
     if (snowed > .2 + .95 * (vnoise(mat2(.8, .6, -.6, .8) * p * .45) * .62 + vnoise(mat2(.28, .96, -.96, .28) * p * 1.6 + 11.) * .38)) discard;
   }
   // How well snow lies on this kind of ground: well on grass, badly where people and cars go.
-  float lies = k == 2 ? 1.05 : k == 5 ? .62 : k == 3 ? .1 : k == 0 || k == 9 ? 0. : .75;
+  float lies = k == 2 ? 1.05 : k == 5 ? .62 : k == 3 ? .1 : k == 0 || k == 10 ? 0. : .75;
+  if (kept) lies = 0.;
   float high = vWPos.y;
-  if (k == 9) {
+  if (k == 10) {
     // Heaps of slush along the kerbs. Without snow there is nothing here.
     float n = vnoise(p * 1.1) * .6 + vnoise(p * 3.7) * .4;
     float heap = vTake * 1.15 * max(snowed, snowAt(vWPos)) - n * .72;
@@ -899,6 +906,7 @@ vec3 glowOut = vec3(0.);
     c = mix(c, vec3(.2, .13, .09), smoothstep(.05 + .05 * n, .0, edge) * .85);
     c *= mix(.72, 1., smoothstep(0., .34, edge));
   }
+  c *= 1. + FLOODED * floodAt(vWPos.xz);
   diffuseColor.rgb = c;
 }`,
     '',

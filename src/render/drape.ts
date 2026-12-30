@@ -14,7 +14,7 @@ import { NODE, NODES, type Terrain } from '../sim/terrain';
 /** Right above the block, below all that is laid out on it. */
 const THAW_LAYER = 1;
 /** The kind of slush comes after those of `SURFACE`. */
-export const SLUSH = 9;
+export const SLUSH = 10;
 /** Steps of the coordinates along and across a piece with a frame, for each metre. */
 export const GRAIN = 100;
 /**

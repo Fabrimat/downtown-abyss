@@ -17,5 +17,10 @@
     { "src": "./icon-512.png", "sizes": "512x512", "type": "image/png" },
     { "src": "./icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" },
     { "src": "./icon.svg", "sizes": "any", "type": "image/svg+xml" }
+  ],
+  "screenshots": [
+    { "src": "./store/it/1.jpg", "sizes": "720x1280", "type": "image/jpeg", "form_factor": "narrow", "label": "Un grande abisso inghiotte i grattacieli del centro" },
+    { "src": "./store/it/2.jpg", "sizes": "720x1280", "type": "image/jpeg", "form_factor": "narrow", "label": "Un piccolo abisso nelle strade della città vecchia" },
+    { "src": "./store/it/3.jpg", "sizes": "720x1280", "type": "image/jpeg", "form_factor": "narrow", "label": "La città al tramonto" }
   ]
 }

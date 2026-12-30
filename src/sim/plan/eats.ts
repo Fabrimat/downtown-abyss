@@ -3,6 +3,7 @@ import type { Rng } from '../../core/rng';
 import { ARCH, type ArchKey } from '../archetypes';
 import { FIGURE } from '../eateries';
 import { Act } from '../folk';
+import { carpark } from './carparks';
 import type { Area } from './face';
 import { CLOTHES, type Item, type Lot } from './fill';
 import { centroid } from './shape';
@@ -59,6 +60,7 @@ export function figure(l: Lot): void {
 /** Street after street of kitchens with tables in front, and a garden with long tables behind them. */
 export function food(l: Lot): void {
   const { rng } = l;
+  carpark(l);
   let deck: ArchKey[] = [];
   const next = (w: number): ArchKey | null => {
     if (deck.length === 0) deck = shuffled(rng);
