@@ -8,7 +8,7 @@ import { Act } from '../folk';
 import { ranks } from './crowds';
 import type { Item, Lot } from './fill';
 import { SURFACE } from './ground';
-import { BACK, BOARD, BROAD, DEEP, EAVES, FIELD, FIELDS, FOUNTAIN, HALF, HALL, LANES, POST, POSTS, REACH, SHELL, SHOP, SHOPS, WAY, YARD, type Mall } from './mall';
+import { BACK, BOARD, BROAD, DEEP, EAVES, FIELD, FIELDS, FOUNTAIN, FRONT, GATE, HALF, HALL, LANES, POST, POSTS, REACH, SHELL, SHOP, SHOPS, WAY, YARD, type Mall } from './mall';
 import { Plot } from './plot';
 import { siteOf, yawAt } from './site';
 
@@ -98,6 +98,9 @@ export function layMall(l: Lot, q: Mall): void {
   for (const a of [-41.6, -18, 18]) p.put('lamp', a, 28.6, 0, -1, WHITE, 1, 0.02);
   for (const a of [4.4, 5.4]) p.put('bike', a, 31.4, 0, 1, rng.pick(BRANDS), 1, 0.02);
   p.put('pylon', 5.4, 0.55, 0, -1, BRANDS[0], 1, 0.02);
+
+  // The one way in from the car park is between the towers, where one is out of sight a few steps further in.
+  p.door(FIELDS[GATE], FRONT - ARCH.mallgate.d / 2 - 0.5, 0, 1, 4);
 
   // The building: shops, the way in, both ends, and the glass on its posts.
   const inner = [HALL - BROAD, HALL + BROAD] as const;

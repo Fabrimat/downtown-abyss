@@ -510,7 +510,7 @@ export class Deliveries {
     const n = Math.ceil(l / 0.35);
     for (let k = 0; k <= n; k++) {
       const [px, pz] = [x + ((d.x - x) * k) / n, z + ((d.z - z) * k) / n];
-      if (solids.hit(px, pz, 0.33) || cutter.onRoad(px, pz) || (land.ground(px, pz) < WATER && !land.deck(px, pz))) return false;
+      if (solids.bars(px, pz, 0.33) || cutter.onRoad(px, pz) || (land.ground(px, pz) < WATER && !land.deck(px, pz))) return false;
       if (cars) for (const c of this.traffic.cars) if (c.active && sunk(c.box, px, pz, 0.3) > 0) return false;
     }
     return true;
