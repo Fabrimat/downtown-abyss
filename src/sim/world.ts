@@ -581,6 +581,18 @@ export class World {
     }
   }
 
+  private glanced = 0;
+
+  /** Measures the ground of one more chunk around a new place: `stream` wants to know it of all of them at once. False when there is none left. */
+  glance(x: number, z: number, radius: number): boolean {
+    const n = Math.ceil(radius / CH) + 2;
+    const side = 2 * n + 1;
+    if (this.glanced >= side * side) return false;
+    this.land.level(Math.floor(x / CH) - n + (this.glanced % side), Math.floor(z / CH) - n + Math.floor(this.glanced / side));
+    this.glanced++;
+    return true;
+  }
+
   /** Fills one block for the chunks that are waiting. False when there is none. */
   warm(): boolean {
     return this.cutter.warm(this.queue);

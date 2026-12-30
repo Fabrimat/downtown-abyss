@@ -1153,13 +1153,10 @@ async function boot(): Promise<void> {
 
   /** The last picture of the city before, while it fades. */
   let still: HTMLElement | null = null;
-  const fade = (): void => {
+  const fade = (picture: ImageBitmap): void => {
     still?.remove();
     const old = document.createElement('canvas');
-    // Drawn once more, because a picture can only be copied in the moment in which it was made.
-    view.render(game, 0);
-    [old.width, old.height] = [canvas.clientWidth, canvas.clientHeight];
-    old.getContext('2d')?.drawImage(canvas, 0, 0, old.width, old.height);
+    old.getContext('bitmaprenderer')?.transferFromImageBitmap(picture);
     old.className = 'city-before';
     old.setAttribute('aria-hidden', 'true');
     canvas.after(old);
@@ -1168,8 +1165,7 @@ async function boot(): Promise<void> {
   };
 
   /** Another city takes the place of the one behind the title. */
-  const swap = (next: Next): void => {
-    if (!ui.reduced) fade();
+  const show = (next: Next): void => {
     visit(next.real);
     shown = next.season;
     game = next.game;
@@ -1185,6 +1181,24 @@ async function boot(): Promise<void> {
     applySettings();
   };
 
+  /** Counts the cities that were to be shown. Only the last one is, and only while nothing else has begun. */
+  let turn = 0;
+  const swap = (next: Next): void => {
+    const mine = ++turn;
+    if (ui.reduced) return show(next);
+    // Drawn once more, because a picture can only be copied in the moment in which it was made. This kind of copy does
+    // not wait for the graphics card: that can take seconds where it is slow.
+    view.render(game, 0);
+    void createImageBitmap(canvas).then(
+      (picture) => {
+        if (mine !== turn) return picture.close();
+        fade(picture);
+        show(next);
+      },
+      () => void (mine === turn && show(next)),
+    );
+  };
+
   /** The hole behind the title goes its way by itself. */
   const roam = (): void => {
     auto = new Autoplayer(game, Math.random() * 6);
@@ -1196,6 +1210,7 @@ async function boot(): Promise<void> {
   /** The city behind the title. When it has to begin again, whatever page is open stays open. */
   const attract = (again = false): void => {
     mode = 'title';
+    turn++;
     ledger = null;
     coach = null;
     if (again) surprise = anySeed();
@@ -1312,6 +1327,7 @@ async function boot(): Promise<void> {
     storeSave(shelf, save);
     lockUp();
     backdrop.drop();
+    turn++;
     still?.remove();
     mode = 'play';
     if (__ONLINE__) ui.online?.playing();
@@ -2026,7 +2042,7 @@ async function boot(): Promise<void> {
     const spare = clamp(real * 180, 2.5, 10);
     if (mode === 'title' && !ui.hides && backdrop.busy) {
       // Somebody waits for this one.
-      const next = backdrop.work(clamp(real * 400, 6, 100));
+      const next = backdrop.work(clamp(real * 400, 6, 250));
       if (next) swap(next);
     } else if ((mode !== 'title' && mode !== 'over') || planAhead(spare)) game.world.prepare(game.hole.x, game.hole.z, 2.5, clock);
     ambience(dt);

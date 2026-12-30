@@ -924,6 +924,14 @@ export class Game {
       lens.follow(this.hole, 0, aspect, orbit);
       this.range = lens.range;
     }
+    // Whoever looks around asks for the plan as far as anything can be seen. A part that is not there yet would be made in one go.
+    const { plan } = this;
+    const { x, z } = this.hole;
+    const far = Math.max(this.range, lens.near) + CH * 4;
+    const box = [x - far, z - far, x + far, z + far] as const;
+    // What of a large city is still on its way comes later, like in a run.
+    if (!plan.prepare(x, z, far, 0, () => 0) && (plan.here(...box) || !plan.arrived(...box))) return false;
+    if (world.glance(x, z - Math.min(this.range, lens.near) * 0.12, this.range)) return false;
     this.surround(0);
     if (world.warm()) return false;
     this.surround(1);
