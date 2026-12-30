@@ -9,6 +9,7 @@ import { Plan } from '../src/sim/plan/plan';
 import { SQUARES } from '../src/cities/names';
 import { RealPlan, type CityMap } from '../src/sim/plan/real';
 import { World, type Chunk, type Obj, type Stage } from '../src/sim/world';
+import { messina, parts } from './cities';
 
 const outlook = (key: string): Outlook => ({ key, seed: 1, real: null });
 
@@ -144,9 +145,10 @@ class Listed implements Stage {
 }
 
 const real = (name: string): CityMap => JSON.parse(readFileSync(new URL(`../src/cities/${name}.json`, import.meta.url), 'utf8')) as CityMap;
+const made = (name: string): RealPlan => (name === 'messina' ? new RealPlan(messina, 5, false, parts()) : new RealPlan(real(name), 5));
 type Case = [name: string, make: () => Plan, near?: readonly [number, number]];
 const REAL = Object.entries(SQUARES);
-const CITIES: Case[] = [...[1, 7, 4242].map((seed): Case => [`city ${seed}`, () => new Plan(seed)]), ...REAL.map(([name, near]): Case => [name, () => new RealPlan(real(name), 5), near])];
+const CITIES: Case[] = [...[1, 7, 4242].map((seed): Case => [`city ${seed}`, () => new Plan(seed)]), ...REAL.map(([name, near]): Case => [name, () => made(name), near])];
 
 describe.each(CITIES)('%s', (_, make, near) => {
   /** How a run in it begins, and what is there after a few seconds. */
@@ -211,7 +213,7 @@ describe.each(CITIES)('%s', (_, make, near) => {
 });
 
 test.each(REAL)('the title begins on the best known square of %s', (name, near) => {
-  const { hole, world } = new Game({ seed: 5, plan: new RealPlan(real(name), 5), square: near, mass: 30 });
+  const { hole, world } = new Game({ seed: 5, plan: made(name), square: near, mass: 30 });
   expect(Math.hypot(hole.x - near[0], hole.z - near[1])).toBeLessThan(20);
   expect(world.land.firm(hole.x, hole.z)).toBe(true);
   expect(real(name).landmarks.filter(([, x, z]) => Math.hypot(x - hole.x, z - hole.z) < 45).length).toBeGreaterThan(2);
