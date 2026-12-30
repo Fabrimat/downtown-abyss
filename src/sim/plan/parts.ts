@@ -22,8 +22,8 @@ export interface Sheet {
   numbers?: { nodes: number[]; lines: number[]; blocks: number[] };
   /** Lines with the rails of trams, by their place in `lines`: on a strip of their own, in the lane of the cars, or in a street for people on foot. */
   rails?: [line: number, way: Way][];
-  /** Where they stop: 1 on the right of the line, for those who drive along it, and -1 on the left. Metres from its beginning. */
-  halts?: [line: number, side: number, s: number, name: string][];
+  /** Where they stop: 1 on the right of the line, for those who drive along it, and -1 on the left. Metres from its beginning, and 1 at the end if the stop has no shelter. */
+  halts?: [line: number, side: number, s: number, name: string, open?: 1][];
   /** Whose work it is, and under which licence. */
   notice?: string;
   /** Heights in the square of the sheet, see `CityMap.land`. */

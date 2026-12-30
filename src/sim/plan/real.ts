@@ -242,7 +242,7 @@ export class RealPlan extends Plan {
       if (profile) l.profile = profile;
       if (way) {
         l.lanes = 1;
-        l.halts = (sheet.halts ?? []).filter(([q]) => q === k).map(([, side, s, name]) => ({ side, s, name }));
+        l.halts = (sheet.halts ?? []).filter(([q]) => q === k).map(([, side, s, name, open]) => ({ side, s, name, open: open === 1 }));
       }
       if (!laneFor(l, 'cycle')) l.bare = true;
       if (sheet.foot?.includes(k)) l.foot = true;

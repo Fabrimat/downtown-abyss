@@ -1194,6 +1194,8 @@ export interface Shelter {
   s: number;
   tint: number;
   tram?: boolean;
+  /** Only a bench, under the open sky. */
+  open?: boolean;
 }
 
 /** Metres from the kerb to the middle of a row of cones, on the pavement: cars pull over to the kerb. */
@@ -1394,7 +1396,7 @@ export function fillLine(l: Line, seed: number, areaOf: (b: Block | null) => Are
       const b = bays.find((q) => q.side === side && q.island);
       // A real city has its own.
       const [stand, deck] = l.halts ? (['straittramshelter', 'straittramdeck'] as const) : (['tramshelter', 'tramdeck'] as const);
-      const shelter = h.tram ? stand : 'busstop';
+      const shelter = h.open ? 'bench' : h.tram ? stand : 'busstop';
       if (b?.deck) {
         // Beside the track, with its back to the cars. Slabs lie from behind the crossing to the other end.
         const long = ARCH[deck].w;

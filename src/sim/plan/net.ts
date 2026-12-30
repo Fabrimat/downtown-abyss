@@ -64,6 +64,8 @@ export interface Stop {
   readonly side: number;
   readonly s: number;
   readonly name: string;
+  /** Without a shelter. */
+  readonly open?: boolean;
 }
 
 export interface Side {
