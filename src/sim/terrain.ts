@@ -62,7 +62,7 @@ export interface Yard {
 }
 
 /** Is this place in the yard, or closer to it than `reach`? */
-export function inYard({ pts }: Yard, x: number, z: number, reach = 0): boolean {
+export function inYard({ pts }: Pick<Yard, 'pts'>, x: number, z: number, reach = 0): boolean {
   let [ax, az] = [pts[pts.length - 2]!, pts[pts.length - 1]!];
   for (let k = 0; k < pts.length; k += 2) {
     const [bx, bz] = [pts[k]!, pts[k + 1]!];
@@ -73,10 +73,37 @@ export function inYard({ pts }: Yard, x: number, z: number, reach = 0): boolean 
   return true;
 }
 
+/**
+ * A flat triangle of a street that has upright walls beside it, because the land falls or rises too much from one of its sides
+ * to the other. Its corners lie clockwise as seen from above, each with a height, and `walls` says along which of its three
+ * sides there is a wall: 1 from the first corner to the second, 2 from there to the third, and 4 back again.
+ */
+export interface Strip {
+  readonly pts: readonly number[];
+  /** Height of the first corner, and metres up per metre east and south. */
+  readonly floor: number;
+  readonly gx: number;
+  readonly gz: number;
+  readonly walls: number;
+}
+
+/** Reads a strip from the numbers of a map: its walls, then x, z and height of each corner. */
+export function stripOf([walls, ax, az, a, bx, bz, b, cx, cz, c]: readonly number[]): Strip {
+  const [ux, uz, u, vx, vz, v] = [bx! - ax!, bz! - az!, b! - a!, cx! - ax!, cz! - az!, c! - a!];
+  const all = ux * vz - uz * vx;
+  return { pts: [ax!, az!, bx!, bz!, cx!, cz!], floor: a!, gx: (u * vz - v * uz) / all, gz: (v * ux - u * vx) / all, walls: walls! };
+}
+
+/** Height of a strip at a place. */
+export const onStrip = (s: Strip, x: number, z: number): number => s.floor + s.gx * (x - s.pts[0]!) + s.gz * (z - s.pts[1]!);
+
+/** Two strips that touch leave no gap between them. */
+const SEAM = 1e-4;
+
 /** Remembered nodes and chunks along each axis. Powers of two. */
 const MEMO = 256;
 const CHUNK_MEMO = 64;
-const NONE: readonly Yard[] = [];
+const NO_STRIPS: readonly Strip[] = [];
 
 export abstract class Terrain {
   private readonly nodes = new Float32Array(MEMO * MEMO);
@@ -93,6 +120,9 @@ export abstract class Terrain {
   steepest = STEEPEST;
   /** Yards below the streets and terraces above them. There are few of them, and most land has none. */
   yards: readonly Yard[] = [];
+  /** All strips, and those in each chunk. */
+  strips: readonly Strip[] = [];
+  private readonly stripsIn = new Map<number, Strip[]>();
   /** The dam nearby, if there is one. */
   pool: Pool | null = null;
 
@@ -141,12 +171,45 @@ export abstract class Terrain {
     return null;
   }
 
-  /** Height of the land that is drawn. */
-  ground(x: number, z: number): number {
-    return (this.yards.length > 0 ? this.yard(x, z)?.floor : undefined) ?? this.streets(x, z);
+  /** Lays strips on the land. */
+  protected pave(strips: readonly Strip[]): void {
+    this.strips = strips;
+    this.stripsIn.clear();
+    for (const s of strips) {
+      const [xs, zs] = [s.pts.filter((_, k) => k % 2 === 0), s.pts.filter((_, k) => k % 2 === 1)];
+      for (let cx = Math.floor(Math.min(...xs) / CH); cx <= Math.floor(Math.max(...xs) / CH); cx++) {
+        for (let cz = Math.floor(Math.min(...zs) / CH); cz <= Math.floor(Math.max(...zs) / CH); cz++) {
+          const key = cx * 67108864 + cz;
+          const all = this.stripsIn.get(key);
+          if (all) all.push(s);
+          else this.stripsIn.set(key, [s]);
+        }
+      }
+    }
   }
 
-  /** The same without the yards. Squares are split from their north west to their south east corner. */
+  /** The strips that may reach into a chunk. */
+  stripsAt(cx: number, cz: number): readonly Strip[] {
+    return this.stripsIn.get(cx * 67108864 + cz) ?? NO_STRIPS;
+  }
+
+  /** The strip at a place, if there is one. */
+  strip(x: number, z: number): Strip | null {
+    if (this.strips.length > 0) for (const s of this.stripsAt(Math.floor(x / CH), Math.floor(z / CH))) if (inYard(s, x, z, SEAM)) return s;
+    return null;
+  }
+
+  /** Height of the land that is drawn. */
+  ground(x: number, z: number): number {
+    if (this.yards.length > 0) {
+      const y = this.yard(x, z);
+      if (y) return y.floor;
+    }
+    const s = this.strip(x, z);
+    return s ? onStrip(s, x, z) : this.streets(x, z);
+  }
+
+  /** The same without the yards and the strips. Squares are split from their north west to their south east corner. */
   streets(x: number, z: number): number {
     const u = x / NODE;
     const v = z / NODE;
@@ -178,16 +241,24 @@ export abstract class Terrain {
   /** Sets `gx` and `gz` to the slope of the surface here, averaged over a node so that it changes smoothly. */
   slope(x: number, z: number): void {
     const h = NODE / 2;
-    const { yards } = this;
-    if (yards.length > 0) {
+    if (this.yards.length > 0 && this.yard(x, z)) {
       this.gx = this.gz = 0;
-      if (this.yard(x, z)) return;
-      // The edge is a wall, and not a slope.
-      this.yards = NONE;
+      return;
     }
-    this.gx = (this.surface(x + h, z) - this.surface(x - h, z)) / NODE;
-    this.gz = (this.surface(x, z + h) - this.surface(x, z - h)) / NODE;
-    this.yards = yards;
+    const s = this.strip(x, z);
+    if (s) {
+      this.gx = s.gx;
+      this.gz = s.gz;
+      return;
+    }
+    // The edge of a yard or a strip is a wall, and not a slope.
+    this.gx = (this.beside(x + h, z) - this.beside(x - h, z)) / NODE;
+    this.gz = (this.beside(x, z + h) - this.beside(x, z - h)) / NODE;
+  }
+
+  /** The surface as if there were neither yards nor strips. */
+  private beside(x: number, z: number): number {
+    return Math.max(this.streets(x, z), this.tide(x, z));
   }
 
   /** May a part of the yard lie in this chunk? */
@@ -220,6 +291,13 @@ export abstract class Terrain {
       if (!this.touches(y, cx, cz)) continue;
       lo = Math.min(lo, y.floor);
       hi = Math.max(hi, y.floor);
+    }
+    for (const s of this.stripsAt(cx, cz)) {
+      for (let k = 0; k < 6; k += 2) {
+        const y = onStrip(s, s.pts[k]!, s.pts[k + 1]!);
+        lo = Math.min(lo, y);
+        hi = Math.max(hi, y);
+      }
     }
     this.chunkKeys[at] = key;
     this.lows[at] = lo;
