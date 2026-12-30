@@ -28,7 +28,7 @@ export function lineBoard(g: Geo, y: number, z: number, s = 1): void {
     const x = s * ((Math.floor(n / 15) - 1) * 0.61 + (n % 3 - 1) * 0.16);
     const h = y + s * (2 - Math.floor((n % 15) / 3)) * 0.13;
     const [a, b] = [0.08 * s, 0.065 * s];
-    g.quad([x - a, h - b, z + 0.01], [x + a, h - b, z + 0.01],
-      [x + a, h + b, z + 0.01], [x - a, h + b, z + 0.01], 0xffc957, FIRST_LIGHT + n, ALWAYS);
+    g.quad([x - a, h - b, z + 0.025], [x + a, h - b, z + 0.025],
+      [x + a, h + b, z + 0.025], [x - a, h + b, z + 0.025], 0xffc957, FIRST_LIGHT + n, ALWAYS);
   }
 }

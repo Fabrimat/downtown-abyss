@@ -59,7 +59,7 @@ function nose(g: Geo): void {
     for (let k = 0; k < n; k++) {
       const off = Math.abs(k - (n - 1) / 2);
       // The screen reaches far down between two red corners, and the bumper is grey.
-      const hex = level === 0 ? (off < 3 ? BUMPER : BODY) : level === 1 ? (off < 3 ? NIGHT : BODY) : level < 4 ? NIGHT : COAL;
+      const hex = level === 0 ? (off < 2 ? BUMPER : BODY) : level === 1 ? (off < 2 ? NIGHT : BODY) : level < 4 ? NIGHT : COAL;
       g.quad(at(level, k + 1), at(level, k), at(level + 1, k), at(level + 1, k + 1), hex, 0, hex === NIGHT ? LAMP : 0);
     }
   }
@@ -73,7 +73,7 @@ export const MESSINA_TRANSIT: Record<Key, (g: Geo) => void> = {
     g.box(0, 0.4, 0, 2.5, 0.2, 9.4, COAL).box(0, 0.55, 0, 2.55, 0.85, 9.5, BODY);
     g.box(0, 1.4, 0, 2.5, 1.15, 9.4, NIGHT, 0, LAMP).box(0, 2.55, 0, 2.55, 0.34, 9.5, BODY).box(0, 2.89, 0, 2.3, 0.05, 9.2, CREAM);
     g.box(0, 2.94, -0.9, 1.7, 0.16, 5.6, CREAM).box(0, 2.94, 2.9, 1.3, 0.1, 1.1, STEEL);
-    for (const z of [-3.6, -1.8, 0, 1.8, 3.6]) g.box(0, 1.4, z, 2.53, 1.15, 0.1, COAL);
+    for (const z of [-3.6, -1.8, 0, 1.8, 3.6]) g.box(0, 1.4, z, 2.55, 1.15, 0.1, COAL);
     for (const z of [-3.1, 3.1]) for (const s of [-1, 1]) g.roll(s * 1.18, 0.48, z, 0.48, 0.24, 8, TYRE, 0, true);
     for (const z of [-0.6, 3.75]) {
       g.box(-1.27, 0.46, z, 0.06, 2.06, 1.34, COAL);
@@ -88,7 +88,7 @@ export const MESSINA_TRANSIT: Record<Key, (g: Geo) => void> = {
     nose(g);
     doors(g, 0.4);
     folds(g, -2.3, -2.7, 3);
-    lineBoard(g, 2.6, 2.5, 0.72);
+    lineBoard(g, 2.6, 2.52, 0.72);
     for (const s of [-1, 1]) {
       g.box(s * 0.82, 0.86, 2.4, 0.34, 0.16, 0.24, LIGHT, 0, LAMP).box(s * 1.06, 0.86, 2.18, 0.16, 0.16, 0.2, 0xe23b30, 0, LAMP);
       g.box(s * 1.24, 2.05, 2.2, 0.2, 0.5, 0.16, FOLD).box(s * 1.18, 2.5, 2.1, 0.12, 0.08, 0.3, FOLD);
