@@ -13,7 +13,7 @@ export interface Knot {
   fixed: number;
 }
 
-export type Kind = 'street' | 'edge' | 'shore' | 'open';
+export type Kind = 'street' | 'edge' | 'shore' | 'open' | 'rail';
 
 export interface Edge {
   a: Knot;
