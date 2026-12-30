@@ -5,6 +5,7 @@ import type { Drive } from '../src/sim/plan/drives';
 import type { Area } from '../src/sim/plan/face';
 import { Land } from '../src/sim/plan/land';
 import type { Block, Line } from '../src/sim/plan/net';
+import { SIZES } from '../src/sim/plan/oddities';
 import { Plan } from '../src/sim/plan/plan';
 import type { Yard } from '../src/sim/plan/stands';
 import { CH } from '../src/sim/terrain';
@@ -19,8 +20,10 @@ export interface Ground {
   cutter: Cutter;
 }
 
+/** Does the yard belong to the odd thing in its block? There may be a small car park beside that, and a row of dominoes has none. */
+const odd = ({ yard, block: { odd: q } }: Pick<Ground, 'yard' | 'block'>): string | null => (q && q.kind !== 'domino' && Math.hypot(yard.x - q.x, yard.z - q.z) < SIZES[q.kind].deep ? q.kind : null);
 /** What kind of yard it is: the odd thing or the errand of its block, or the kind of quarter around a small car park. */
-export const kindOf = (g: Pick<Ground, 'yard' | 'block' | 'area'>): string => (g.block.mall ? 'mall' : (g.block.odd?.kind ?? (g.yard.needs.length > 0 ? g.block.use! : g.yard.stands[0]!.kind === 'coach' ? 'coach' : g.area)));
+export const kindOf = (g: Pick<Ground, 'yard' | 'block' | 'area'>): string => (g.block.mall ? 'mall' : (odd(g) ?? (g.yard.needs.length > 0 ? g.block.use! : g.yard.stands[0]!.kind === 'coach' ? 'coach' : g.area)));
 /** Metres around the middle of a yard in which everything matters. */
 export const reachOf = (y: Yard): number => Math.max(45, Math.hypot(y.hw, y.hd) + 2);
 export const nameOf = (g: Ground): string => `${kindOf(g)} of city ${g.seed}, block ${g.block.id}`;
