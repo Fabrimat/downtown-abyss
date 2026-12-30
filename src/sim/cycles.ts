@@ -663,9 +663,11 @@ export class Cycles {
       // Never into somebody who stands or drives next to it.
       const b = this.probe;
       this.pose(c, 0, b);
+      // Nor into another cyclist, who may stand very close.
+      const touches = this.list.some((q) => q !== c && q.active && depth(b, q.box) > Math.max(0, depth(box, q.box)));
       b.hw += 0.1;
       // Nor in front of the next one, for whom it would have to brake: then rather past that one as well.
-      if (this.near.some((q) => depth(b, q) > Math.max(0, depth(box, q))) || this.cuts(c, was)) c.off = was;
+      if (touches || this.near.some((q) => depth(b, q) > Math.max(0, depth(box, q))) || this.cuts(c, was)) c.off = was;
       else this.trace(c);
     }
 
