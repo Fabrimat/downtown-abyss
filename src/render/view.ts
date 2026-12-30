@@ -58,6 +58,7 @@ import { Beams } from './beams';
 import { Diggers } from './diggers';
 import { Drift } from './drift';
 import { Eyes, type Mood } from './eyes';
+import { Flyby } from './flyby';
 import { carrier, CARRIER_ROTORS, craft, Geo } from './geometry';
 import { Curtain } from './curtain';
 import { applyLook, cityMaterial, DECAL, decalMaterial, depthStep, markMaterial, placePool, ringMaterial, shaftMaterial, shared, type LookColours, wallUniforms } from './materials';
@@ -123,6 +124,8 @@ const SHOWS: Partial<Record<MutationId, readonly [colour: number, bits: 0 | 1 | 
 };
 
 const MAX_PUFFS = 220;
+/** How many small lights are in the air of the Long Night, from none to as many as there can be. */
+const LIGHTS = 0.9;
 /** What has a ring around it to be found, and its colour. */
 const TRACKED: Readonly<Partial<Record<ArchKey, number>>> = { puck: 0x18a35a, baseball: 0xffffff, gridball: 0xffffff, courtball: 0xffe08a, tennisball: 0xe9f25a };
 /** Where smoke comes out: to the side, up and forward from the middle of the thing, and how large the puffs are. */
@@ -203,6 +206,8 @@ export class View {
   private readonly fill = new AmbientLight(0xffffff, 0);
   readonly fog = new Fog(0xffffff, 10, 100);
   private readonly hole = new Group();
+  /** What crosses the picture in April and in July. */
+  private readonly flyby = new Flyby();
   private readonly shaft: Mesh;
   private readonly ring: Mesh;
   private readonly eyes = new Eyes();
@@ -313,7 +318,7 @@ export class View {
     this.hole.add(this.ring);
 
     this.hole.add(this.eyes);
-    this.scene.add(this.hole, this.fx.mesh, this.wide.mesh, this.water.mesh, this.torrent.mesh, this.drift.mesh, this.openings.mesh, this.charms.group, this.bolt.mesh, this.beams.mesh);
+    this.scene.add(this.hole, this.fx.mesh, this.wide.mesh, this.water.mesh, this.torrent.mesh, this.drift.mesh, this.openings.mesh, this.charms.group, this.bolt.mesh, this.beams.mesh, this.flyby.group);
 
     this.puffMesh = new InstancedMesh(new IcosahedronGeometry(0.5, 0), new MeshLambertMaterial(), MAX_PUFFS);
     this.puffMesh.instanceMatrix.setUsage(DynamicDrawUsage);
@@ -613,6 +618,7 @@ export class View {
     for (const p of this.pulses) p.t = p.time;
     this.rebaseTo(game.hole.x, game.hole.z);
     this.aim(game, 0);
+    this.flyby.ready(game.feast);
     // Compile everything now, also what is still hidden, instead of in the middle of a run.
     this.lustre?.pause();
     if (this.lustre?.on) this.lustre.compile();
@@ -651,6 +657,9 @@ export class View {
   private readonly tint = new Color();
 
   /** Height of the land or the water in the scene. Every y in this file is above it, until it is drawn. */
+  private readonly level = (x: number, z: number): number => this.ground(x, z);
+  private readonly fume = (...of: Parameters<View['puff']>): void => this.puff(...of);
+
   private ground(x: number, z: number): number {
     return this.stage.land.surface(x, z);
   }
@@ -937,7 +946,7 @@ export class View {
   /** At night the lamp of every watchtower wanders over the yard in front of it, as long as there is power. */
   private sweep(game: Game): void {
     const { dark } = game.world;
-    const night = clamp((game.night - 0.2) * 1.6, 0, 1);
+    const night = clamp((game.skyNight - 0.2) * 1.6, 0, 1);
     this.beams.begin(night);
     if (night === 0) return;
     for (const o of this.stage.pools[ARCH.watchpost.id]!.objs) {
@@ -1114,7 +1123,7 @@ export class View {
     shared.uTime.value = this.clock % 1000;
     applyWeather(game.weather, origin.x, origin.z);
     this.stage.season(game.weather);
-    this.drift.update(game.weather, dt, game.lens, this.camera.aspect, origin.x, origin.z, this.quality.effects, this.reducedMotion);
+    this.drift.update(game.weather, game.feast === 'night' ? game.skyNight * LIGHTS : 0, dt, game.lens, this.camera.aspect, origin.x, origin.z, this.quality.effects, this.reducedMotion);
     // Clouds move with the wind, not with the origin of the scene.
     shared.uAir.value.set((origin.x + this.clock * 3.1) % 90000, (origin.z + this.clock * 1.3) % 90000, game.lens.lift, game.lens.climb);
     this.light(game, dt, hx, hz);
@@ -1131,7 +1140,7 @@ export class View {
     this.stage.flush(h.r, this.renderer.shadowMap.enabled, game.lens.climb);
     this.moment.seed = game.seed;
     this.moment.time = game.time;
-    this.moment.phase = game.dayPhase;
+    this.moment.phase = game.skyPhase;
     const { storm } = game.occasions;
     this.moment.storm = storm.gloom * (1 - this.alarm);
     this.moment.damp = storm.damp;
@@ -1153,7 +1162,7 @@ export class View {
   private readonly b = new Color();
 
   private light(game: Game, dt: number, hx: number, hz: number): void {
-    const p = game.dayPhase;
+    const p = game.skyPhase;
     let i = 0;
     while (i < SKY.length - 2 && SKY[i + 1]!.t < p) i++;
     const k0 = SKY[i]!;
@@ -1167,6 +1176,14 @@ export class View {
     const season = this.seasonLight.set(game.weather.year);
     this.fog.color.multiply(season.sky);
     this.sun.color.multiply(season.sun);
+    if (game.feast === 'night') {
+      // The Long Night has a violet sky of its own, and a warm moon.
+      const k = game.skyNight * 0.55;
+      this.fog.color.lerp(this.a.setHex(0x4a2f7d), k);
+      this.sun.color.lerp(this.a.setHex(0xffc58a), k * 0.8);
+      this.hemi.color.lerp(this.a.setHex(0xa88ae0), k);
+      this.hemi.groundColor.lerp(this.a.setHex(0x6a4470), k);
+    }
     if (this.alarm > 0.001) {
       // Emergency lighting: the whole sky turns, slowly enough not to flash.
       const k = this.alarm * (this.reducedMotion ? 0.68 : 0.64 + 0.08 * Math.sin(this.clock * 1.6));
@@ -1179,7 +1196,7 @@ export class View {
     const { storm } = game.occasions;
     const gloom = storm.gloom * (1 - this.alarm);
     if (gloom > 0.001) {
-      const k = gloom * (this.lit ? 0.3 : 0.6) * (1 - 0.6 * game.night);
+      const k = gloom * (this.lit ? 0.3 : 0.6) * (1 - 0.6 * game.skyNight);
       this.fog.color.lerp(this.a.setHex(0x4d5a72), k);
       this.sun.color.lerp(this.a.setHex(0xa9b8d2), k);
       this.hemi.color.lerp(this.a.setHex(0x8fa0bd), k);
@@ -1188,10 +1205,10 @@ export class View {
     this.sun.intensity = lerp(k0.sunPower, k1.sunPower, t) * season.power * (this.lit ? 1 : 1 - 0.55 * gloom);
     // Lightning lights up the clouds: up and down over several pictures, and not at all with less motion. The rich light takes a part of it away again, most of all at night.
     const glow = this.reducedMotion ? 0 : glowOf(storm.since);
-    this.hemi.intensity = lerp(k0.fill, k1.fill, t) + (this.lit ? 1.7 * (1 + 0.3 * game.night) : 1.4 * (1 - 0.3 * game.night)) * glow;
+    this.hemi.intensity = lerp(k0.fill, k1.fill, t) + (this.lit ? 1.7 * (1 + 0.3 * game.skyNight) : 1.4 * (1 - 0.3 * game.skyNight)) * glow;
     if (glow > 0) this.hemi.color.lerp(this.a.setHex(0xdde6ff), 0.6 * glow);
     // Lamps and windows go on when it gets dark.
-    shared.uNight.value = Math.max(game.night, 0.4 * gloom);
+    shared.uNight.value = Math.max(game.skyNight, 0.4 * gloom);
     // The lights go down and come back in a moment, but never flicker.
     const { dark } = game.world;
     const out = shared.uDark.value;
@@ -1338,6 +1355,7 @@ export class View {
     this.vehicles(g, dt);
     this.aircraft(g, dt);
     this.visitors(g);
+    this.flyby.update(g, this.camera.aspect, origin.x, origin.z, this.reducedMotion, this.quality.effects, this.level, this.fume);
     this.survey(g, dt);
     this.tender(g);
     this.tether(g);
@@ -1871,7 +1889,7 @@ export class View {
         wide.set(i, boat.obj.x + Math.sin(a) * plug.chain, boat.obj.z + Math.cos(a) * plug.chain, plug.r, plug.r, 0, 1, DECAL.target, 0, 1, 0.32, 0.26, t);
       }
     }
-    if (game.night > 0.2) {
+    if (game.skyNight > 0.2) {
       for (const c of game.traffic.cars) {
         if (!c.active || !c.duty) continue;
         const i = fx.add(null);
@@ -1910,6 +1928,7 @@ export class View {
         fx.set(i, game.hole.x + Math.cos(a) * far, game.hole.z + Math.sin(a) * far, q, q, 0, 1, DECAL.beam, 0, 0, 0, 0, this.alarm * 1.3);
       }
     }
+    if (this.flyby.on) this.under(this.flyby.x, this.flyby.z, this.flyby.r, this.flyby.y - this.ground(this.flyby.x, this.flyby.z));
     const { craft, beam, size } = game.ufo;
     if (craft) {
       if (craft.y > 0.4) this.under(craft.x, craft.z, 3.2 * size, craft.y);
@@ -2025,6 +2044,8 @@ export class View {
       this.markScore.length = 0;
       const reach = h.r * 2.6 + 6;
       const consider = (o: Obj): void => {
+        // The signs are for what feeds the hole.
+        if (o.keepsake) return;
         // What is left of a ship, once the water is over its decks.
         if (o.whole && o.y + o.arch.h * o.sy * 0.7 < 0) return;
         const ratio = o.need / (h.r * game.bite);

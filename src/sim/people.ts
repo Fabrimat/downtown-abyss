@@ -1234,6 +1234,8 @@ export class People {
 
   /** Someone who was standing around becomes a runner. */
   startle(o: Obj, must = false, calm = false): Walker | null {
+    // Whoever came for an event looks at the sky, and takes nobody else's place among those who walk.
+    if (o.keepsake) return null;
     // Whoever fell into the water does not run on it: they swim. On wheels nobody can, so out they go if it ends close by.
     const wet = this.wet(o.x, o.z);
     const shore = wet && wheeled(o) ? this.landing(o.x, o.z) : null;

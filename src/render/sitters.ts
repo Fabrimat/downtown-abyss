@@ -359,6 +359,13 @@ export const PAINT: Partial<Record<ArchKey, number>> = {
   spyglass: 0x3f8f9d,
   // Visitors from far away
   alien: 0xf2b07c,
+  // The events of the year
+  wokdish: 0x9fd8b8,
+  starpost: 0xf2b07c,
+  cardrocket: 0xd9574a,
+  stargazer: 0x3a7ca5,
+  moonlantern: 0xf0a030,
+  broomrack: 0x8a5aa8,
 };
 
 /** The colour of a thing on its pedestal. What a run paints always has a colour of the run: from the list above, or else the first one. */
