@@ -22,9 +22,13 @@ interface Scene {
   /** Takes away the closest pier, and looks this many seconds later. */
   falls?: number;
   /** Not at a junction, but where a motorway has this. */
-  at?: 'viaduct' | 'tunnel' | 'service' | 'toll' | 'sign' | 'rail' | 'route';
+  at?: 'viaduct' | 'tunnel' | 'grand' | 'small' | 'toll' | 'sign' | 'rail' | 'route';
   /** Waits until so many vehicles are beside the hole, wherever the crossing is. */
   busy?: number;
+  /** Waits until so many people have got out of their vehicles. */
+  guests?: number;
+  /** The hole goes over that thing and comes back. */
+  passes?: boolean;
   /** The hole stands this many metres below the nearest thing of this kind, as one sees it. */
   below?: readonly [string, number];
 }
@@ -45,8 +49,16 @@ const SCENES: Scene[] = [
   { name: 'bridgerail', along: 0, aside: 20, mass: 900, size: WIDE, at: 'rail', below: ['abutment', 12] },
   { name: 'bridgeroute', along: 0, aside: 20, mass: 900, size: WIDE, at: 'route', below: ['abutment', 12] },
   { name: 'tunnel', along: 0, aside: 4, mass: 6000, size: WIDE, at: 'tunnel', below: ['gallery', 16] },
-  { name: 'service', along: 100, aside: 26, mass: 9000, size: WIDE, at: 'service', below: ['pump', 15] },
-  { name: 'servicephone', along: 112, aside: 24, mass: 1500, at: 'service', below: ['pump', 9] },
+  { name: 'grand', along: 132, aside: 26, mass: 9000, size: WIDE, at: 'grand', below: ['grillhall', 19], guests: 4 },
+  { name: 'grandfar', along: 132, aside: 26, mass: 60000, size: WIDE, at: 'grand', below: ['grillhall', 24], guests: 4 },
+  { name: 'grandnight', along: 132, aside: 26, mass: 9000, size: WIDE, at: 'grand', below: ['grillhall', 19], guests: 3, clock: 135 },
+  { name: 'grandphone', along: 132, aside: 26, mass: 4000, at: 'grand', below: ['grillwing', 16], guests: 4 },
+  { name: 'small', along: 132, aside: 26, mass: 4000, size: WIDE, at: 'small', below: ['servicehouse', 15], guests: 4 },
+  { name: 'smallnight', along: 132, aside: 26, mass: 4000, size: WIDE, at: 'small', below: ['servicehouse', 15], guests: 3, clock: 135 },
+  { name: 'smallphone', along: 132, aside: 26, mass: 2500, at: 'small', below: ['servicehouse', 13], guests: 4 },
+  { name: 'pumps', along: 132, aside: 26, mass: 4000, size: WIDE, at: 'grand', below: ['fuelroof', 14], guests: 2 },
+  { name: 'tunnelbefore', along: 0, aside: 4, mass: 300000, size: WIDE, at: 'tunnel', below: ['gallery', 34] },
+  { name: 'tunnelafter', along: 0, aside: 4, mass: 300000, size: WIDE, at: 'tunnel', below: ['gallery', 34], passes: true },
   { name: 'toll', along: 40, aside: 9, mass: 2500, size: WIDE, at: 'toll', below: ['tollgate', 11] },
   { name: 'sign', along: 150, aside: 10, mass: 2500, size: WIDE, at: 'sign', below: ['signbridge', 10] },
   { name: 'tunnelphone', along: 0, aside: 2, mass: 2500, at: 'tunnel', below: ['gallery', 15] },
@@ -56,12 +68,14 @@ const SCENES: Scene[] = [
 interface Obj {
   x: number;
   z: number;
+  qy: number;
   arch: { key: string };
 }
 interface Line {
   kind: string;
   tunnel?: boolean;
   service?: boolean;
+  grand?: boolean;
   pts: number[];
   a: Node;
   b: Node;
@@ -78,7 +92,7 @@ interface Hook {
     rush: number;
     hole: { x: number; z: number };
     bodies: { add(o: Obj): void };
-    highway: { list: { active: boolean; high: boolean; obj: Obj }[] };
+    highway: { list: { active: boolean; high: boolean; obj: Obj }[]; stopovers: { guests: { who: object | null }[] } };
     world: {
       prepare(x: number, z: number, budget: number, now: () => number): void;
       chunks: Map<number, { objs: (Obj | null)[] }>;
@@ -134,7 +148,7 @@ const special = (page: Page, what: NonNullable<Scene['at']>): Promise<[number, n
           if (Math.max(Math.abs(i), Math.abs(j)) !== r) continue;
           for (const l of plan.face(i, j).net.lines) {
             const other = (q: Line): boolean => (kind === 'tunnel' ? q.kind === 'fast' && !q.tunnel : kind === 'viaduct' ? q.kind === 'river' : kind === 'rail' || kind === 'route' ? q.kind === kind : kind === 'toll' ? q.kind === 'link' : kind === 'sign' ? q.kind === 'ramp' : q.kind === 'fast');
-            if (l.kind !== (kind === 'toll' ? 'ramp' : 'fast') || (kind === 'tunnel') !== (l.tunnel === true) || (kind === 'service') !== (l.service === true)) continue;
+            if (l.kind !== (kind === 'toll' ? 'ramp' : 'fast') || (kind === 'tunnel') !== (l.tunnel === true) || (kind === 'grand' || kind === 'small') !== (l.service === true) || (l.service && (kind === 'grand') !== (l.grand === true))) continue;
             for (const n of [l.a, l.b]) {
               if (!n.lines.some((q) => q !== l && other(q))) continue;
               const [x, z] = l.a === n ? [l.pts[2]!, l.pts[3]!] : [l.pts.at(-4)!, l.pts.at(-3)!];
@@ -170,7 +184,7 @@ for (const s of SCENES) {
         const a = (window as never as { abyss: Hook }).abyss;
         const { game } = a;
         a.advance(1, 1 / 30, false);
-        const all = [...game.world.chunks.values()].flatMap((c) => c.objs).filter((o): o is Obj => o?.arch.key === key);
+        const all = [...game.world.chunks.values()].flatMap((c) => c.objs).filter((o): o is Obj => o?.arch.key === key && (!/^(grill|service|fuel)/.test(key) || 1 - 2 * o.qy * o.qy > 0));
         all.sort((p, q) => Math.hypot(p.x - px, p.z - pz) - Math.hypot(q.x - px, q.z - pz));
         if (!all[0]) throw new Error(`no ${key}`);
         return [all[0].x, all[0].z] as [number, number];
@@ -179,7 +193,7 @@ for (const s of SCENES) {
     }
     await load(page, `&at=${px.toFixed(0)},${pz.toFixed(0)}&mass=${s.mass}&season=summer`);
     await page.getByRole('button', { name: t('title.start') }).click();
-    const seen = await page.evaluate(({ clock, x, z, falls, busy }) => {
+    const seen = await page.evaluate(({ clock, x, z, falls, busy, guests, passes }) => {
       const a = (window as never as { abyss: Hook }).abyss;
       const { game } = a;
       if (clock !== undefined) game.time = clock;
@@ -192,6 +206,10 @@ for (const s of SCENES) {
         game.hunger = 90;
         // The full motorway is the one at rush hour.
         if (busy) game.rush = 20;
+        if (guests) {
+          if (k > 60 && game.highway.stopovers.guests.filter((q) => q.who).length >= guests) break;
+          continue;
+        }
         if (k > 60 && near(falls ? 9 : busy ? 35 : 45) >= (falls ? 1 : busy ?? 2)) break;
       }
       if (falls) {
@@ -200,9 +218,17 @@ for (const s of SCENES) {
         for (const p of piers.slice(0, 2)) game.bodies.add(p);
         a.advance(falls, 1 / 60, false);
       }
+      if (passes) {
+        const from = game.hole.z;
+        for (let k = 0; k <= 80; k++) {
+          game.hole.z = from - 60 * (1 - Math.abs(k - 40) / 40);
+          a.advance(0.1, 1 / 30, false);
+        }
+        a.advance(4, 1 / 30, false);
+      }
       a.advance(0.05, 1 / 30, true);
       return game.highway.list.filter((c) => c.active).length;
-    }, { clock: s.clock, x: s.busy ? x + dx * s.along : s.falls && s.below ? px : x, z: s.busy ? z + dz * s.along : s.falls && s.below ? pz : z, falls: s.falls, busy: s.busy });
+    }, { clock: s.clock, x: s.busy ? x + dx * s.along : s.falls && s.below ? px : x, z: s.busy ? z + dz * s.along : s.falls && s.below ? pz : z, falls: s.falls, busy: s.busy, guests: s.guests, passes: s.passes });
     expect(seen, 'there is traffic').toBeGreaterThan(0);
     await page.waitForTimeout(400);
     await page.screenshot({ path: `shots/motorways-${s.name}.png` });
