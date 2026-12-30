@@ -1,6 +1,9 @@
 /** The Department in a shared city: each hole has a file and pursuers of its own. */
 import { expect, test } from 'vitest';
+import type { Welcome } from '../src/net/company';
+import type { Own } from '../src/net/protocol';
 import { REOPEN } from '../src/net/session';
+import { ASLEEP, LONGEST } from '../src/net/street';
 import { BUDGET, REINFORCED } from '../src/sim/airlift';
 import { ARCH } from '../src/sim/archetypes';
 import { CORDON_TIME } from '../src/sim/cordon';
@@ -176,6 +179,17 @@ test('a hole that closes, or whose page is away, is not hunted', () => {
   expect(after(table, a.id)).toBe(0);
 });
 
+/** Puts a hole somewhere else, for its page and for the session. */
+function place(table: Table, p: Table['pages'][0], x: number, z: number): void {
+  const to = { x, z, r: p.game.hole.r, vx: 0, vz: 0 };
+  Object.assign(p.game.hole, to);
+  p.game.prepare();
+  // Nobody may jump, so the referee has to be told.
+  const { players } = table.referee as unknown as { players: Map<number, { spot: object }> };
+  players.get(p.id)!.spot = { ...to };
+  table.referee.street.put(p.id, to);
+}
+
 /** Both stand still, `metres` from each other. */
 function pair(metres: number): { table: Table; a: Table['pages'][0]; b: Table['pages'][0]; hot(seconds: number): void } {
   const { table, a, b } = wanted(0);
@@ -184,13 +198,7 @@ function pair(metres: number): { table: Table; a: Table['pages'][0]; b: Table['p
     p.game.mass = massForRadius(4);
   }
   const { hole } = a.game;
-  const to = { x: hole.x + metres, z: hole.z, r: b.game.hole.r, vx: 0, vz: 0 };
-  Object.assign(b.game.hole, to);
-  b.game.prepare();
-  // Nobody may jump, so the referee has to be told.
-  const { players } = table.referee as unknown as { players: Map<number, { spot: object }> };
-  players.get(b.id)!.spot = { ...to };
-  table.referee.street.put(b.id, to);
+  place(table, b, hole.x + metres, hole.z);
   const hot = (seconds: number): void => {
     for (let k = 0; k < seconds * 2; k++) {
       for (const p of [a, b]) {
@@ -240,8 +248,17 @@ test('apart from each other the Department has to divide itself', () => {
   hot(2);
   expect(a.company.joint).toEqual({ ids: [a.id, b.id], close: false });
   expect(b.game.crews.air.pace).toBeLessThan(1);
-  hot(20);
-  for (const p of [a, b]) expect(after(table, p.id)).toBeLessThanOrEqual(2);
+  const both = (): number[] => [a, b].map((p) => after(table, p.id));
+  for (let k = 0; k < 40 && both().some((n) => n < 2); k++) hot(1);
+  expect(both()).toEqual([2, 2]);
+  hot(5);
+  for (const n of both()) expect(n).toBeLessThanOrEqual(2);
+  // Each of them has its own mixers around it, and not those of the other one.
+  for (const [p, o] of [[a, b], [b, a]] as const) {
+    const near = (q: typeof a, c: Car): number => Math.hypot(c.obj.x - q.game.hole.x, c.obj.z - q.game.hole.z);
+    const mine = table.referee.street.game.traffic.cars.filter((c) => c.active && c.hunter && c.prey === table.referee.street.eye(p.id));
+    expect(mine.some((c) => near(p, c) < near(o, c))).toBe(true);
+  }
   // One is through with it: for the other one it goes on, and there is somebody to help.
   expect(a.company.shares).toBe(true);
   b.game.crews.air.abandon();
@@ -269,4 +286,137 @@ test('an operation that is on already gets reinforcements, once', () => {
   // The same word again, as after a lost connection.
   air.call();
   expect(air.siege.need).toBe(need + REINFORCED);
+});
+
+test('a truck that is eaten holds the cork up, whatever it is doing just then', () => {
+  /** Seconds from the end of one cork until the next one is aimed. */
+  const pause = (seconds: number): number => {
+    const { a, table } = besieged();
+    // Trucks drive into the friend beside it as well. Here those do not count.
+    table.referee.street.game.chase.eaten = () => null;
+    const { air } = a.game.crews;
+    const until = (holds: () => boolean): number => {
+      const from = table.time;
+      for (let k = 0; k < 1200 && !holds(); k++) {
+        a.game.hunger = 90;
+        table.play(1 / 30);
+      }
+      expect(holds()).toBe(true);
+      return table.time - from;
+    };
+    // The next cork misses, and while it lies there somebody eats a truck.
+    until(() => air.lid.big && air.lid.phase === 'fall');
+    a.game.hole.x += 30;
+    until(() => air.lid.phase === 'rest');
+    air.siege.t = 60;
+    air.hinder(seconds);
+    return until(() => air.lid.phase === 'aim');
+  };
+  const more = pause(10) - pause(0);
+  expect(more).toBeGreaterThan(9.5);
+  expect(more).toBeLessThan(10.5);
+});
+
+test('nobody can call back an operation that a friend has ended', () => {
+  const { a } = besieged();
+  const { air } = a.game.crews;
+  for (let k = 0; k < 40 && !air.lid.big; k++) a.game.update(0.25, 0, 0);
+  const { need } = air.siege;
+  air.abandon();
+  air.call();
+  expect(air.siege.need).toBe(need);
+  expect(air.siege.t).toBeLessThanOrEqual(0);
+});
+
+test('close to each other more mixers come, and some drive home when the holes part', () => {
+  const { table, a, b, hot } = pair(20);
+  const count = (): number[] => [a, b].map((p) => after(table, p.id));
+  for (let k = 0; k < 60 && count().some((n) => n < 4); k++) hot(1);
+  expect(count()).toEqual([4, 4]);
+  place(table, b, a.game.hole.x + 150, a.game.hole.z);
+  hot(1);
+  expect(a.company.joint).toEqual({ ids: [a.id, b.id], close: false });
+  expect(count()).toEqual([2, 2]);
+});
+
+test('a page in the background is not hunted, and its friend is left alone', () => {
+  const { table, a, b, play } = besieged();
+  play(1);
+  expect(b.game.site).not.toBeNull();
+  a.game.update = () => undefined;
+  a.company.update = () => undefined;
+  table.play(ASLEEP + 1);
+  expect(table.referee.street.eye(a.id)!.siege).toBe(false);
+  expect(b.game.site).toBeNull();
+  expect(after(table, a.id)).toBe(0);
+});
+
+test('a page cannot flood the others with operations, nor have one for ever', () => {
+  const { table, a, b } = wanted(0);
+  const { street } = table.referee;
+  const seat = street.eye(a.id)!;
+  const own = (siege: boolean): Own => ({ spot: { ...a.game.hole }, bites: [], caught: [], aspect: 1.6, zoom: 1, wanted: 3, siege, high: siege });
+  a.company.update = () => undefined;
+  const said = (): number => table.said.get(b.line)!.filter((n) => n.t === 'siege' && n.on).length;
+  for (let k = 0; k < 100; k++) {
+    street.look(a.id, own(k % 2 === 0));
+    table.play(0.1);
+  }
+  expect(said()).toBeGreaterThan(0);
+  expect(said()).toBeLessThanOrEqual(2);
+  let on = 0;
+  for (let k = 0; k < LONGEST + 60; k++) {
+    street.look(a.id, own(true));
+    if (seat.siege) on++;
+    street.game.time++;
+  }
+  expect(on).toBeGreaterThan(LONGEST - 20);
+  expect(on).toBeLessThanOrEqual(LONGEST + 2);
+});
+
+test('after a lost connection the site is the same one', () => {
+  const { table, a, b, play } = besieged();
+  const site = (): Car[] => trucks(table, a.id);
+  for (let k = 0; k < 40 && site().length < 3; k++) play(1);
+  eat(table, b.id, site()[0]!);
+  play(0.5);
+  table.session.lost(a.line);
+  const { line, news } = table.enter(a.company.welcome.token);
+  table.pages.splice(table.pages.indexOf(a), 1);
+  table.sitDown(line, news as Welcome, 0);
+  const back = table.pages.at(-1)!;
+  for (const p of [back, b]) p.auto.update = () => void ([p.auto.ix, p.auto.iz] = [0, 0]);
+  let most = 0;
+  let on = false;
+  for (let k = 0; k < 50; k++) {
+    back.game.hunger = b.game.hunger = 90;
+    back.game.attention = 5;
+    b.game.attention = 0;
+    table.play(0.5);
+    most = Math.max(most, site().length);
+    on ||= back.game.crews.air.siege.phase === 'on';
+  }
+  expect(on).toBe(true);
+  expect(most).toBe(2);
+});
+
+test('during the operation the vans put up fences in front of a friend who is further away', () => {
+  const { table, a, b } = pair(90);
+  let up = false;
+  for (let k = 0; k < 120 && !up; k++) {
+    for (const p of [a, b]) p.game.hunger = 90;
+    a.game.attention = 5;
+    b.game.attention = 0;
+    table.play(0.5);
+    up = b.game.cordon!.phase === 'up';
+  }
+  expect(up).toBe(true);
+  expect(b.game.world.strays.some((o) => o.arch === ARCH.fence)).toBe(true);
+  // It drives at them, and does not get through at once.
+  const { cordon, hole } = b.game;
+  const from = { x: hole.x, z: hole.z };
+  Object.assign(hole, { x: cordon!.x - cordon!.fx * hole.r * 0.7, z: cordon!.z - cordon!.fz * hole.r * 0.7 });
+  const held = cordon!.hold(hole, cordon!.fx * 5, cordon!.fz * 5);
+  expect(Math.hypot(...held)).toBeLessThan(5);
+  Object.assign(hole, from);
 });

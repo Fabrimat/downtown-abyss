@@ -25,11 +25,11 @@ SESSION=1 npm run dev -- --host 127.0.0.1
 - There are four signs and no other way to talk: here, help, thanks, look.
 - Whoever loses the connection has two minutes to come back. The hole stands still and is safe. A page that is loaded again finds its place as well. For the rules somebody who is away still counts as open.
 - Nothing stops the city: it goes on behind the map and the pause.
-- Each hole has a file of its own and pursuers of its own. Whoever hides is lost only for themselves. A hole that is closed, or whose page is away, is not hunted.
-- When the big operation begins around one hole, three orange trucks come to it. Each one that a friend eats holds the cork up for ten seconds, and with the last one the operation is over. Those that the hunted hole eats itself are replaced.
+- Each hole has a file of its own and pursuers of its own. Whoever hides is lost only for themselves. A hole that is closed, or whose page is away or in the background, is not hunted.
+- When the big operation begins around one hole, three orange trucks come to it. Each one that a friend eats holds the cork up for ten seconds, and with the last one the operation is over. Those that the hunted hole eats itself are replaced. The trucks are smaller when the friend is small, but never less than 0.6 of their size.
 - Meanwhile vans drive to the friend and put fences across the way there. A fence holds a hole back until it is eaten, or one goes round.
-- When two are highly wanted at once (4 of 5), the Department opens one file for both and wants to close them together: the big operation begins around each of them. Nobody is kept away then. As long as they are less than 40 metres apart, everything comes at them: four mixers each, and corks that follow each other quickly. Further apart than 60 metres it has to divide itself: two mixers each, and slower corks. A truck that one eats around the other holds up both corks, and with the last truck it is over for both.
-- If the operation was on around one of them already, it gets reinforcements: all of its time again, and a cork that takes two more bites.
+- When two are highly wanted at once (4 of 5), the Department opens one file for both and wants to close them together: the big operation begins around each of them. None of them is kept away then. As long as they are less than 40 metres apart, everything comes at them: four mixers each, and corks that follow each other quickly. Further apart than 60 metres it has to divide itself: two mixers each, and slower corks. A truck that one eats around the other holds up both corks, and with the last truck it is over for both.
+- If the operation was on around one of them already, it gets reinforcements: all of its time again, and a cork that takes two more bites. It does not get new trucks.
 - Whoever brings down the helicopter or holds out is through with it. If only one is left, that is a big operation like any other, and the friend can help.
 - There are no cards yet. Points, permits and records are those of playing alone and stay as they are. Only the museum gets what was eaten.
 
@@ -99,6 +99,8 @@ These were measured with thirty steps a second. A step usually takes 2 ms. The l
 
 The page keeps the file of its hole and works out what is thrown at it: cement, lids, the cork, the crawler, fences. So a friend does not see the helicopter over somebody else. Only the vehicles are in the streets of the session. A page says in each report how many mixers it should have and whether the big operation is on, and the session sends them. It decides as well whether a truck of a site was eaten, and by whom.
 
+What a page says about its file is taken with care: a new operation at most every ten seconds, and none that lasts longer than five minutes. After a lost connection the site has as many trucks as before.
+
 The common file is kept by the session (`Chase.joint`): it alone knows that both are highly wanted, and how far they are from each other. It tells all pages who is in it. Those pages begin the operation at once, each with a helicopter of its own.
 
 The police and the harbour tender do not come in a shared city.
@@ -107,7 +109,7 @@ The police and the harbour tender do not come in a shared city.
 
 - Fires, ambulances and the police do not come. Dams, amusement parks, rockets, matches and the shopping centre are still a matter of each page: what falls over there is gone for all, but each page sees it happen by itself.
 - Long things do not break up. They go down whole, or not at all.
-- There are no real cities: a shared one is always made up from its seed.
+- There are no real cities: a shared one is always made up from its seed. For a real one the first page would have to name it, and the session would have to pass the name on and build its streets from the same map, which it does not have today. The page of the friend would have to load that map before it goes in, and both sides would have to refuse a map of another version.
 - Things that were knocked over by a page lie around only there.
 - Railway signals stay red, and the bright doors of trains are not shown. Animals do not beat their wings.
 - When two eat the same thing at once, both get the points on their own page. The referee knows who was first.

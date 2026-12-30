@@ -11,9 +11,11 @@
  * against all of them. Then nobody is kept away. As long as they are close to each other everything
  * comes at them, otherwise the Department has to divide itself.
  */
+import { clamp } from '../core/math';
 import type { Eye } from './around';
-import type { ArchKey } from './archetypes';
+import { ARCH, type ArchKey } from './archetypes';
 import { mixerScale, sending } from './crews';
+import { DEPARTMENT } from './department';
 import type { Car, Traffic, TrafficEnv } from './traffic';
 
 /** Seconds until the first one comes after a file was opened, and until the next try when there was no place for it. */
@@ -32,6 +34,13 @@ const VANS = 9;
 const SLACK = 10;
 /** Seconds that one tries to get there. */
 const TRYING = 40;
+/** Seconds for which a site is kept that nobody hears of: after a lost connection it is the same one. */
+const KEPT = 20;
+/** Seconds in which the operation has to begin where a common file was opened. */
+const BEGINS = 30;
+/** A truck fits into the largest friend who can help, as long as it does not get smaller than this. */
+const FITS = 0.9;
+const SMALLEST = 0.6;
 /** Mixers for each hole of a joint operation, when they are close to each other and when they are not. */
 const TOGETHER = 4;
 const DIVIDED = 2;
@@ -39,8 +48,8 @@ const DIVIDED = 2;
 export const NEAR = 40;
 export const FAR = 60;
 const LOOKS = {
-  site: { key: 'truck', tint: 0xf2a03a, riders: 2 },
-  guard: { key: 'van', tint: 0xf2703a, riders: 2 },
+  site: { key: 'truck', tint: DEPARTMENT.site, riders: 2 },
+  guard: { key: 'van', tint: DEPARTMENT.guard, riders: 2 },
 } as const satisfies Record<string, { key: ArchKey; tint: number; riders: number }>;
 
 interface Sent {
@@ -53,36 +62,51 @@ interface Sent {
 
 export class Chase {
   private readonly waits = new Map<Eye, number>();
-  /** How many trucks each site has left. */
-  private readonly sites = new Map<Eye, number>();
+  /** How many trucks each site has left, and for how long nothing has been heard of the operation. */
+  private readonly sites = new Map<Eye, { left: number; t: number }>();
   private readonly out: Sent[] = [];
   /** Seconds until the next of each kind. */
   private readonly next = { site: 0, guard: 0 };
-  /** The holes with one common file. The value is true as soon as the operation has begun there. */
-  readonly joint = new Map<Eye, boolean>();
+  /** Everybody gets a try in turn. */
+  private turn = 0;
+  /** The holes with one common file. The value is the seconds until the operation has begun there, or null when it has. */
+  readonly joint = new Map<Eye, number | null>();
+  /** Those around whom it did not begin. They get another file when they have been less wanted. */
+  private readonly idle = new Set<Eye>();
   /** Is everybody of the joint operation close to somebody else of it? */
   close = false;
 
   constructor(private readonly traffic: Traffic) {}
 
   update(dt: number, all: readonly TrafficEnv[]): void {
-    this.share(all);
+    this.share(dt, all);
     this.mixers(dt, all);
     this.operation(dt, all);
   }
 
   /** Opens one file for all who are highly wanted at once, and takes out those who are through with it. */
-  private share(all: readonly TrafficEnv[]): void {
-    const { joint, sites } = this;
+  private share(dt: number, all: readonly TrafficEnv[]): void {
+    const { joint, sites, idle } = this;
     const hot = all.filter((e) => e.eye && e.r > 0 && (e.eye.siege || e.eye.high)).map((e) => e.eye!);
-    for (const [e, begun] of joint) {
-      if (!hot.includes(e) || (begun && !e.siege)) joint.delete(e);
-      else if (e.siege) joint.set(e, true);
+    for (const e of idle) if (e.siege || !hot.includes(e)) idle.delete(e);
+    for (const [e, wait] of joint) {
+      if (!hot.includes(e) || (wait === null && !e.siege)) joint.delete(e);
+      else if (e.siege) joint.set(e, null);
+      else if (wait! < BEGINS) joint.set(e, wait! + dt);
+      else {
+        joint.delete(e);
+        idle.add(e);
+      }
     }
-    if (hot.length > 1) for (const e of hot) if (!joint.has(e)) joint.set(e, false);
+    // An operation that a friend has ended only looks as if it was still on, until the last cork is out of the way.
+    const fit = hot.filter((e) => joint.has(e) || (!idle.has(e) && sites.get(e)?.left !== 0));
+    if (fit.length > 1) for (const e of fit) if (!joint.has(e)) joint.set(e, e.siege ? null : 0);
     if (joint.size < 2) {
       // Whoever is left can still be helped.
-      for (const e of joint.keys()) if (sites.get(e) === 0) sites.set(e, 1);
+      for (const e of joint.keys()) {
+        const site = sites.get(e);
+        if (site) site.left = Math.max(1, site.left);
+      }
       joint.clear();
       this.close = false;
       return;
@@ -111,7 +135,13 @@ export class Chase {
       const wanted = env.r > 0 ? this.mixing(eye) : 0;
       const wait = Math.max(0, (waits.get(eye) ?? FIRST) - dt);
       waits.set(eye, wait);
-      if (wait > 0 || traffic.cars.filter((c) => c.active && c.hunter && c.prey === eye).length >= wanted) continue;
+      const out = traffic.cars.filter((c) => c.active && c.hunter && c.prey === eye);
+      if (this.joint.has(eye) && out.length > wanted) {
+        // They are needed around somebody else. Those who are furthest away go first.
+        const far = (c: Car): number => Math.hypot(c.obj.x - eye.x, c.obj.z - eye.z);
+        for (const c of out.sort((a, b) => far(b) - far(a)).slice(0, out.length - wanted)) this.dismiss(c);
+      }
+      if (wait > 0 || out.length >= wanted) continue;
       const c = traffic.spawn(env, 0.8, true, mixerScale(env.r));
       if (c) c.prey = eye;
       waits.set(eye, c ? sending(wanted) : AGAIN);
@@ -127,13 +157,22 @@ export class Chase {
 
   private operation(dt: number, all: readonly TrafficEnv[]): void {
     const { sites, out } = this;
-    const open = all.filter((e) => e.eye && e.r > 0);
+    for (const [e, site] of sites) {
+      if (!all.some((o) => o.eye === e)) sites.delete(e);
+      else if (!e.siege) {
+        if ((site.t += dt) > KEPT) sites.delete(e);
+      } else {
+        // The page did not hear that it was over.
+        if (site.t > 0) site.left = Math.max(1, site.left);
+        site.t = 0;
+      }
+    }
+    const open = all.filter((e) => e.eye && e.r > 0 && !e.eye.away);
     // Alone there is nobody to be kept away, and nobody who could help.
     const shut = open.length > 1 ? open.filter((e) => e.eye!.siege) : [];
-    for (const e of sites.keys()) if (!shut.some((s) => s.eye === e)) sites.delete(e);
-    for (const s of shut) if (!sites.has(s.eye!)) sites.set(s.eye!, SITE);
+    for (const s of shut) if (!sites.has(s.eye!)) sites.set(s.eye!, { left: SITE, t: 0 });
     const wanted = (e: TrafficEnv, what: Sent['what']): number => {
-      if (what === 'site') return sites.get(e.eye!) ?? 0;
+      if (what === 'site') return shut.includes(e) ? sites.get(e.eye!)!.left : 0;
       return !this.joint.has(e.eye!) && shut.some((s) => s !== e) ? GUARDS : 0;
     };
     for (let k = out.length - 1; k >= 0; k--) {
@@ -148,15 +187,19 @@ export class Chase {
       this.next[what] -= dt;
       if (this.next[what] > 0) continue;
       this.next[what] = AGAIN;
-      const env = open.find((e) => out.filter((o) => o.eye === e.eye && o.what === what).length < wanted(e, what));
-      if (env && this.send(env, what)) this.next[what] = NEXT;
+      const lack = open.filter((e) => out.filter((o) => o.eye === e.eye && o.what === what).length < wanted(e, what));
+      // There may be no road around the first one.
+      const env = lack[this.turn++ % Math.max(1, lack.length)];
+      if (!env) continue;
+      const largest = Math.max(...open.filter((e) => e !== env).map((e) => e.r));
+      if (this.send(env, what, what === 'site' ? clamp((largest * FITS) / ARCH.truck.need, SMALLEST, 1) : 1)) this.next[what] = NEXT;
     }
   }
 
-  private send(env: TrafficEnv, what: Sent['what']): boolean {
+  private send(env: TrafficEnv, what: Sent['what'], scale: number): boolean {
     const duty = { x: env.x, z: env.z, near: env.r + (what === 'site' ? TRUCKS : VANS), there: false };
     for (let k = 0; k < TRIES; k++) {
-      const car = this.traffic.spawn(env, 0.7, false, 1, { ...LOOKS[what], duty });
+      const car = this.traffic.spawn(env, 0.7, false, scale, { ...LOOKS[what], duty });
       if (!car) continue;
       car.prey = env.eye!;
       car.top = 13;
@@ -186,12 +229,12 @@ export class Chase {
    */
   eaten(c: Car, by: Eye): { of: Eye[]; left: number } | null {
     const s = this.out.find((o) => o.car === c);
-    const left = s && this.sites.get(s.eye);
-    if (s?.what !== 'site' || s.eye === by || !left) return null;
-    this.sites.set(s.eye, left - 1);
-    if (!this.joint.has(s.eye)) return { of: [s.eye], left: left - 1 };
+    const site = s && this.sites.get(s.eye);
+    if (s?.what !== 'site' || s.eye === by || !site?.left) return null;
+    site.left--;
+    if (!this.joint.has(s.eye)) return { of: [s.eye], left: site.left };
     const of = [...this.joint.keys()];
     // Where they have not arrived yet they are still to come.
-    return { of, left: of.reduce((n, e) => n + (this.sites.get(e) ?? SITE), 0) };
+    return { of, left: of.reduce((n, e) => n + (this.sites.get(e)?.left ?? SITE), 0) };
   }
 }

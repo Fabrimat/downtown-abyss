@@ -5,6 +5,7 @@
  */
 import type { Target } from './airlift';
 import { ARCH } from './archetypes';
+import { DEPARTMENT } from './department';
 import type { Car } from './traffic';
 import { State, type Obj, type World } from './world';
 
@@ -20,7 +21,6 @@ const ROW = 5;
 const REACH = 26;
 const AHEAD = 6;
 const LATE = 22;
-const ORANGE = 0xf2703a;
 
 export class Cordon {
   phase: 'none' | 'mark' | 'up' = 'none';
@@ -88,7 +88,7 @@ export class Cordon {
     fences.length = 0;
     for (const [x, z] of this.places()) {
       if (!world.chunkAt(x, z) || world.land.ground(x, z) < world.land.tide(x, z) || Math.hypot(x - h.x, z - h.z) < h.r) continue;
-      const o = world.spawn(ARCH.fence, x, z, Math.atan2(this.fx, this.fz), k, k, k, ORANGE, State.Still);
+      const o = world.spawn(ARCH.fence, x, z, Math.atan2(this.fx, this.fz), k, k, k, DEPARTMENT.guard, State.Still);
       world.abandon(o);
       fences.push(o);
     }

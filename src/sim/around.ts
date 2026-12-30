@@ -32,6 +32,8 @@ export interface Eye {
   siege?: boolean;
   /** Highly wanted, and not left alone just now. */
   high?: boolean;
+  /** Nothing is heard of its page. */
+  away?: boolean;
 }
 
 /** The one whose rim is closest to a place. */

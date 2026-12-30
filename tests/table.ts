@@ -60,10 +60,11 @@ export class Table {
     const { line } = this.enter();
     // The first one does not wait for a friend.
     if (this.said.get(line)!.at(-1)!.t === 'waiting') this.say(line, { t: 'begin' });
-    this.play_(line, this.said.get(line)!.at(-1) as Welcome, heading);
+    this.sitDown(line, this.said.get(line)!.at(-1) as Welcome, heading);
   }
 
-  private play_(line: number, welcome: Welcome, heading: number): void {
+  /** Somebody who has been let in begins to play. */
+  sitDown(line: number, welcome: Welcome, heading: number): void {
     expect(welcome.t).toBe('welcome');
     const socket: Line = { readyState: 1, onmessage: null, onclose: null, send: (m) => void expect(this.session.hear(line, m)).toBe(true) };
     this.lines.set(line, socket);

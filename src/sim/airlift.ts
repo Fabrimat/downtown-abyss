@@ -123,6 +123,8 @@ export class Airlift {
   private pending = false;
   /** `call` has been heard already, for this operation. */
   private called = false;
+  /** Seconds that they still lose because somebody is in their way. */
+  private held = 0;
   /** Hits of an operation that was on when the run was put away. */
   private carried = 0;
   private readonly from = { x: 0, y: 0, z: 0 };
@@ -154,6 +156,8 @@ export class Airlift {
     this.siege.wave = s.wave;
     this.pending = s.siege;
     this.carried = s.hits;
+    // One that comes back has had its reinforcements.
+    this.called = s.siege;
     this.grounded = WELCOME;
   }
 
@@ -162,7 +166,7 @@ export class Airlift {
     const { lid, siege } = this;
     siege.phase = 'none';
     this.pending = false;
-    this.carried = this.strain = 0;
+    this.carried = this.strain = this.held = 0;
     this.truce = Math.max(this.truce, TRUCE_HELD);
     this.obj = null;
     if (lid.phase !== 'idle') this.rewind(REPLACEMENT, false);
@@ -185,14 +189,16 @@ export class Airlift {
 
   /** Somebody else gets in their way: the next cork takes longer. */
   hinder(seconds: number): void {
-    const { siege, heli } = this;
+    const { siege } = this;
     if (siege.phase === 'warn') siege.t += seconds;
-    else if (siege.phase === 'on') heli.cooldown += seconds;
+    else if (siege.phase === 'on') this.held += seconds;
   }
 
   /** They have nothing left to go on with. What is on its way already still comes down. */
   abandon(): void {
     const { siege } = this;
+    // Nobody can call them back.
+    this.called = true;
     if (siege.phase === 'on') siege.t = 0;
     else if (siege.phase === 'warn') {
       siege.phase = 'none';
@@ -254,6 +260,7 @@ export class Airlift {
       siege.hits = Math.min(this.carried, Math.max(0, siege.limit - 1));
       this.carried = 0;
       siege.wave++;
+      this.held = 0;
       this.hooks.siege('warn');
     } else if (siege.phase === 'warn') {
       siege.t -= dt;
@@ -374,6 +381,8 @@ export class Airlift {
       lid.ready = Math.min(1, lid.ready + dt * 0.7);
       lid.r = this.size(h);
       this.hang();
+      // What they lose they lose in full, whatever they were doing when it happened.
+      if (this.held > 0 && lid.big && lid.ready >= 1 && !leaving) return void (this.held -= dt);
       heli.cooldown -= dt * this.pace;
       if (heli.cooldown > 0 || leaving || lid.ready < 1) return;
       lid.phase = 'aim';

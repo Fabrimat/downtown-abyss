@@ -4,4 +4,7 @@ export const DEPARTMENT = {
   lid: 0xf0b63c,
   crawler: 0xf2a03a,
   stake: 0xf2703a,
+  /** In a shared city: the trucks of a site, the vans that keep friends away, and their fences. */
+  site: 0xf2a03a,
+  guard: 0xf2703a,
 } as const;

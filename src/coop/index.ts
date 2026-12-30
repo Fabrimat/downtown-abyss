@@ -140,6 +140,8 @@ export class Together {
   private since = 0;
   /** What was last said about a common file. */
   private file: 'close' | 'apart' | null = null;
+  /** Those whose operation has been ended by eating, until it is. */
+  private readonly ending = new Set<number>();
   private trying = false;
   private done = false;
   private readonly bar = el('div', 'team');
@@ -253,6 +255,8 @@ export class Together {
     const { kept } = this;
     this.company = company;
     this.trying = false;
+    this.file = null;
+    this.ending.clear();
     const run = kept?.token === welcome.token ? kept.run : null;
     this.kept = { code: welcome.code, token: welcome.token, run, closed: false };
     this.code = welcome.code;
@@ -267,6 +271,7 @@ export class Together {
     }
     this.bar.hidden = false;
     this.keep();
+    if (!company.shares) for (const { id, siege } of welcome.mates) if (siege) this.needed(id);
   }
 
   /** The run stands still until the connection is there again. */
@@ -335,6 +340,7 @@ export class Together {
     if (n.t === 'over') return this.finish();
     if (n.t === 'joint') return this.shared();
     if (n.t === 'helped') {
+      if (n.left === 0) for (const id of n.ids) this.ending.add(id);
       const by = n.by === c.welcome.id ? say('you_helped') : say('helped', { who: this.name(n.by) });
       return stage.notice(by, n.left > 0 ? say('helped_note', { n: n.left }) : say('helped_all'));
     }
@@ -355,6 +361,7 @@ export class Together {
     } else if (n.t === 'away') stage.notice(say('away', { who }), say('away_note'));
     else if (n.t === 'siege') {
       // With one common file they are after all of us.
+      this.ending.delete(n.id);
       if (n.on && !c.shares) this.needed(n.id);
     } else if (n.t === 'closed') stage.notice(say('closed', { who }), say('closed_note', { n: Math.round(n.wait) }));
     else if (n.t === 'sign') {
@@ -378,7 +385,7 @@ export class Together {
     if (this.file === was) return;
     if (this.file) this.stage.notice(say(was ? this.file : 'joint'), say(`${this.file}_note`));
     // Whoever is through with it can still help the others.
-    else if (!c.opens) for (const [id, f] of c.friends) if (f.siege) this.needed(id);
+    else if (!c.opens) for (const [id, f] of c.friends) if (f.siege && !this.ending.has(id)) this.needed(id);
   }
 
   /** The Department puts fences on the way to a friend. */
