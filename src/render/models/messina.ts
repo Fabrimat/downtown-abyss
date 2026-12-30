@@ -119,12 +119,54 @@ function hallWindows(g: Geo, side: 'front' | 'back' | 'right' | 'left', out: num
   }
 }
 
+type Joint = readonly [side: number, up: number, ahead: number];
+interface Pose {
+  /** Where the feet are, left and right: to the side and ahead. */
+  feet: readonly [readonly [number, number], readonly [number, number]];
+  /** Elbow and hand of both arms. */
+  arms: readonly [readonly [Joint, Joint], readonly [Joint, Joint]];
+  cloak?: boolean;
+}
+
+/** Somebody of metal, `h` metres high, with shoulders, a waist, and knees that bend. All of the pose is in shares of the height. */
+function bronze(g: Geo, x: number, y: number, z: number, h: number, turn: number, pose: Pose, hex: number): void {
+  const [c, s] = [Math.cos(turn), Math.sin(turn)];
+  const p = ([u, v, w]: Joint): [number, number, number] => [x + (u * c + w * s) * h, y + v * h, z + (w * c - u * s) * h];
+  const bone = (a: Joint, b: Joint, r0: number, r1: number): void => void g.limb(...p(a), ...p(b), r0 * h, hex, r1 * h);
+  const lump = (a: Joint, rx: number, ry: number, rz: number): void => void g.ball(...p(a), rx * h, ry * h, rz * h, hex);
+  for (const k of [0, 1] as const) {
+    const e = k ? 1 : -1;
+    const [u, w] = pose.feet[k];
+    const [hip, knee]: Joint[] = [[e * 0.055, 0.5, 0], [(e * 0.055 + u) / 2, 0.27, w / 2 + 0.05]];
+    bone(hip!, knee!, 0.066, 0.05);
+    bone(knee!, [u, 0.04, w], 0.052, 0.034);
+    lump([u, 0.03, w + 0.03], 0.04, 0.032, 0.065);
+    const [elbow, hand] = pose.arms[k];
+    lump([e * 0.135, 0.785, 0.01], 0.055, 0.05, 0.052);
+    bone([e * 0.14, 0.785, 0.01], elbow, 0.045, 0.036);
+    bone(elbow, hand, 0.037, 0.026);
+    lump(hand, 0.03, 0.034, 0.03);
+  }
+  // Coat, waist and chest.
+  bone([0, 0.42, 0], [0, 0.55, 0], 0.115, 0.082);
+  bone([0, 0.55, 0], [0, 0.76, 0.015], 0.08, 0.118);
+  lump([0, 0.765, 0.015], 0.135, 0.075, 0.085);
+  bone([0, 0.81, 0.01], [0, 0.88, 0.025], 0.04, 0.034);
+  lump([0, 0.925, 0.035], 0.048, 0.062, 0.055);
+  lump([0, 0.95, 0.012], 0.055, 0.045, 0.058);
+  if (pose.cloak) {
+    bone([-0.13, 0.82, 0], [0.12, 0.6, 0.06], 0.045, 0.05);
+    lump([0.02, 0.62, -0.09], 0.15, 0.21, 0.05);
+    bone([0.05, 0.6, -0.1], [0.12, 0.3, -0.16], 0.1, 0.05);
+  }
+}
+
 /** A stretch of the harbour front, `w` metres long, without its openings: foot, shops, the coloured wall, gallery and flat roof. */
 function quayBody(g: Geo, w: number): void {
   g.box(0, 0, 0, w, 5.3, 16.7, PALE).box(0, 0, 0, w - 0.05, 0.9, 16.9, SMOKE).box(0, 5.3, 0, w, 0.4, 17.1, MARBLE).box(0, 5.7, 0, w, 10, 16.6, WHITE, T);
   g.box(0, 15.7, 0, w, 0.5, 17.1, MARBLE).box(0, 16.2, 0, w, 3, 16.7, PALE).box(0, 19.2, 0, w, 0.5, 17.3, MARBLE).box(0, 19.7, 0, w, 0.3, 15.6, 0xb9b0a0);
   // What shows at the ends of a block.
-  for (const z of [-5, 0, 5]) for (const y of [6.4, 9.8, 13.2]) for (const s of [-1, 1]) g.box(s * (w / 2 - 0.05), y, z, 0.12, 1.8, 1.3, GLASS, 0, LAMP);
+  for (const z of [-5, 0, 5]) for (const y of [6.4, 9.8, 13.2]) for (const s of [-1, 1]) g.box(s * (w / 2 - 0.03), y, z, 0.12, 1.8, 1.3, GLASS, 0, LAMP);
 }
 
 export const MESSINA: Record<Key, (g: Geo) => void> = {
@@ -418,11 +460,11 @@ export const MESSINA: Record<Key, (g: Geo) => void> = {
     }
     g.box(0, 2.45, -1.2, 3.4, 2.9, 2, warm).box(0, 5.35, -1.2, 2.5, 5.6, 1.5, warm, 0, 0, 0.97).box(0, 7.9, -1.2, 2.56, 0.1, 1.56, ASHLAR);
     g.box(0, 2.45, 0.6, 3.6, 3, 2, warm).cyl(0, 2.45, 1.3, 1.7, 1.7, 3, 10, warm).cyl(0, 5.45, 1.2, 1.85, 1.85, 0.25, 10, ASHLAR);
-    for (const [x, z, h, lean] of [[-0.95, 0.9, 3.5, -0.16], [0.95, 1, 3.4, 0.14], [0, 1.6, 3.9, 0.06]] as const) {
-      g.limb(x - 0.24, 5.7, z - 0.16, x - 0.1, 5.7 + h * 0.46, z, 0.2, BRONZE, 0.24).limb(x + 0.26, 5.7, z + 0.24, x + 0.1, 5.7 + h * 0.46, z, 0.2, BRONZE, 0.24);
-      g.box(x + lean, 5.7 + h * 0.3, z - 0.08, h * 0.27, h * 0.52, h * 0.2, BRONZE, 0, 0, 0.8).ball(x + lean * 1.4, 5.7 + h * 0.92, z, h * 0.075, h * 0.09, h * 0.08, BRONZE);
-      for (const s of [-1, 1]) g.limb(x + lean + s * h * 0.12, 5.7 + h * 0.77, z, x + lean + s * h * 0.17, 5.7 + h * 0.42, z + 0.2, 0.14, BRONZE, 0.1);
-    }
+    // Three who walk on together: one looks out for the way, one leans on a staff, one carries the coat.
+    bronze(g, -0.98, 5.7, 0.75, 3.5, -0.35, { feet: [[-0.09, -0.16], [0.08, 0.16]], arms: [[[-0.27, 0.66, 0.05], [-0.23, 0.55, 0.22]], [[0.24, 0.86, 0.1], [0.07, 0.95, 0.13]]] }, BRONZE);
+    bronze(g, 1, 5.7, 0.7, 3.4, 0.4, { feet: [[-0.07, 0.14], [0.1, -0.14]], arms: [[[-0.22, 0.64, -0.06], [-0.13, 0.52, 0.06]], [[0.25, 0.68, 0.08], [0.24, 0.72, 0.26]]] }, BRONZE);
+    g.limb(2.02, 5.7, 1.3, 2.02, 9, 1.05, 0.07, BRONZE, 0.055);
+    bronze(g, 0, 5.7, 1.65, 3.9, 0.05, { feet: [[-0.08, 0.15], [0.09, -0.17]], arms: [[[-0.25, 0.63, 0], [-0.15, 0.53, 0.1]], [[0.27, 0.66, -0.05], [0.31, 0.5, 0.05]]], cloak: true }, BRONZE);
   },
   // Two steps, a round basin with a thick edge, a bowl on a foot, and a pine cone.
   senatefountain: (g) => {
@@ -570,7 +612,7 @@ export const MESSINA: Record<Key, (g: Geo) => void> = {
   quaydoor: (g) => {
     quayBody(g, 6.625);
     for (const s of [-1, 1]) {
-      g.box(0, 0, s * 8.36, 5, 7.2, 0.3, PALE).box(0, 0.4, s * 8.48, 3.2, 5.8, 0.14, DARK, 0, LAMP).box(0, 4, s * 8.52, 3.2, 0.25, 0.14, PALE);
+      g.box(0, 0, s * 8.44, 5, 7.2, 0.3, PALE).box(0, 0.4, s * 8.56, 3.2, 5.8, 0.12, DARK, 0, LAMP).box(0, 4, s * 8.59, 3.2, 0.25, 0.12, PALE);
       g.box(0, 8.2, s * 8.36, 3, 6.8, 0.2, PALE).box(0, 8.5, s * 8.4, 2.4, 6.2, 0.2, GLASS, 0, LAMP);
       for (const y of [10.4, 12.5]) g.box(0, y, s * 8.46, 2.4, 0.22, 0.14, PALE);
       for (const x of [-1.5, 1.5]) g.box(x, 16.8, s * 8.36, 1.9, 1.9, 0.14, 0x5a5048);
