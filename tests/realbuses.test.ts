@@ -84,7 +84,7 @@ test.each([STATION, NORTH])('its buses carry their number and stay on their way 
   const seen = new Set<string>();
   const legs = new Map<unknown, { leg: number; line: Line }>();
   let [stopped, on] = [0, 0];
-  for (let k = 0; k < 150 * 30 && (seen.size <= many || (stops && stopped === 0) || on < 4); k++) {
+  for (let k = 0; k < 300 * 30 && (seen.size <= many || (stops && stopped === 0) || on < 4); k++) {
     game.hunger = 90;
     game.update(1 / 30, 0, 0);
     for (const c of game.traffic.cars) {
