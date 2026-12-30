@@ -1,3 +1,4 @@
+import { tuning, type Difficulty } from './difficulty';
 /** One run of the game. Knows nothing about drawing, sound or input devices. */
 import { cos, hypot, sin } from '../core/exact';
 import { TAU, clamp, damp, smoothstep } from '../core/math';
@@ -273,6 +274,7 @@ export const NO_HOOKS: GameHooks = {
 };
 
 export interface GameOptions {
+  difficulty?: Difficulty;
   seed: number;
   stage?: Stage;
   /** The plan of the city, when somebody has begun with it already. */
@@ -372,6 +374,8 @@ export interface Beacon {
 }
 
 export class Game {
+  difficulty: Difficulty;
+  get tuning() { return tuning[this.difficulty]; }
   readonly seed: number;
   readonly mode: ModeId;
   readonly rules: Rules;
@@ -541,6 +545,7 @@ export class Game {
 
   constructor(given: GameOptions) {
     const { from } = given;
+    this.difficulty = given.difficulty ?? "normal";
     const opts = from ? { ...given, seed: from.seed, mode: from.mode, cards: from.cards, christmas: from.christmas, feast: from.feast ?? null, x: from.x, z: from.z, mass: from.mass } : given;
     this.seed = opts.seed;
     this.mode = opts.mode ?? 'hungry';
@@ -1059,14 +1064,14 @@ export class Game {
 
   /** Points for something else than eating. Returns how many it were. */
   reward(points: number): number {
-    const n = Math.round(points * this.traits.score);
+    const n = Math.round(points * this.traits.score * this.tuning.score);
     this.score += n;
     return n;
   }
 
   /** The same for a piece of something. */
   private credit(whole: Whole, share: number): number {
-    const n = whole.pay(share, this.shopping.factor * this.traits.score);
+    const n = whole.pay(share, this.shopping.factor * this.traits.score * this.tuning.score);
     this.score += n;
     return n;
   }
@@ -1605,7 +1610,7 @@ export class Game {
     const { hole: h, organs } = this;
     const worth = o.arch.worth * organs.worth(o);
     const points = this.credit(whole, o.share);
-    this.mass += massOf(o.need, worth) * o.share * this.traits.growth;
+    this.mass += massOf(o.need, worth) * o.share * this.traits.growth * this.tuning.growth;
     this.feed(feedOf(organs.size(o), h.r, worth) * o.share);
     this.hooks.morsel(o, points, o.need / h.r);
     this.checkLevel();
@@ -1643,7 +1648,7 @@ export class Game {
     if (o.whole) o.whole.points = score;
     // Nobody is inside of something that breaks.
     const points = o.whole ? this.credit(o.whole, o.share) : this.reward((score + people * scoreFor(ARCH.person.need, each, mult) + this.deliveries.eaten(o) * LOADED * this.level) * this.shopping.factor);
-    this.mass += (massOf(o.need, worth) * o.share + people * massOf(ARCH.person.need, each)) * this.traits.growth;
+    this.mass += (massOf(o.need, worth) * o.share + people * massOf(ARCH.person.need, each)) * this.traits.growth * this.tuning.growth;
     this.counts[a.cat]++;
     if (a.cat === 'people') people = 1;
     else {
@@ -1678,7 +1683,7 @@ export class Game {
       const bonus = this.reward(250 * this.level);
       // A part of what is there already, but never enough to feed on itself.
       const step = massForLevel(this.level + 1) - massForLevel(this.level);
-      this.mass += (6 + Math.min(this.mass * 0.018, step * 0.1)) * this.traits.growth;
+      this.mass += (6 + Math.min(this.mass * 0.018, step * 0.1)) * this.traits.growth * this.tuning.growth;
       this.feed(20);
       organs.meal();
       const kinds = this.chain.variety;
@@ -1734,7 +1739,7 @@ export class Game {
 
   feed(points: number): void {
     this.filled = Math.max(0, this.filled - Math.max(points * DIG, this.sought > 0 ? DIG_LEAST : 0));
-    const full = Math.max(0, this.hunger) + points;
+    const full = Math.max(0, this.hunger) + points * this.tuning.food;
     this.hunger = Math.min(100, full);
     if (full > 100) this.organs.surplus(full - 100);
   }
@@ -1774,7 +1779,7 @@ export class Game {
     if (!this.rules.hunger) this.hunger = 100;
     else if (!this.fasting) {
       const least = this.gentle && time < SHELTER ? Math.min(this.hunger, SPARED) : 0;
-      this.hunger = Math.max(least, this.hunger - dt * (drainRate(time, this.traits.drain * steady(this.without), this.night, this.larder.plenty) + this.stuck * 2.2 + (this.field.taped ? 1.2 : 0)));
+      this.hunger = Math.max(least, this.hunger - dt * this.tuning.drain * (drainRate(time, this.traits.drain * steady(this.without), this.night, this.larder.plenty) + this.stuck * 2.2 + (this.field.taped ? 1.2 : 0)));
     }
     if (this.hunger <= 0) this.hunger = this.organs.reserve();
     if (this.hunger <= 0) {
