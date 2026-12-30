@@ -82,9 +82,11 @@ export function t<K extends Key>(key: K, ...given: Given<K>): string {
   const slots = given[0] as Record<string, string | number> | undefined;
   const text = typeof entry === 'string' ? entry : (entry[plural().select(Number(slots?.['n']))] ?? entry.other);
   if (!slots) return text;
-  return text.replace(/\{(\w+)\}/g, (_, k: string) => {
+  return text.replace(/\{(\w+)\}(\.?)/g, (_, k: string, stop: string) => {
     const v = slots[k];
-    return typeof v === 'number' ? number(v) : (v ?? '');
+    const said = typeof v === 'number' ? number(v) : (v ?? '');
+    // A question needs no full stop after it.
+    return /[.!?…]$/.test(said) ? said : said + stop;
   });
 }
 

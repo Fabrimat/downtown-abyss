@@ -284,6 +284,8 @@ describe('speaking', () => {
     expect(t('hud.people', { n: 1 })).toBe('1 persona');
     expect(t('hud.people', { n: 12_345 })).toBe('12.345 persone');
     expect(t('hud.said', { title: 'a', note: '{title}' })).toBe('a. {title}');
+    for (const [title, whole] of [['a?', 'a? b'], ['a!', 'a! b'], ['a.', 'a. b'], ['a…', 'a… b'], ['a?)', 'a?). b'], ['a', 'a. b']] as const) expect(t('hud.said', { title, note: 'b' })).toBe(whole);
+    expect(t('hud.earned', { note: 'Hai fame?', points: 500 })).toBe('Hai fame? +500');
   });
 
   test('writes numbers, lengths, times and days', async () => {
