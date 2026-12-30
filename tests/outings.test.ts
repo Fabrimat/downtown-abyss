@@ -346,6 +346,18 @@ describe('at a shop', () => {
     expect(car.obj.riders).toBe(0);
   });
 
+  test.each(['on the way there', 'inside'])('hurries back to the car when an alarm rings, %s', { timeout: 240_000 }, (where) => {
+    const q = arrival('supermarket');
+    const { game, v, step, w, g } = q;
+    w.outing!.rest = 1e4;
+    if (where === 'inside') expect(until(step, () => w.indoors, 150)).toBe(true);
+    else for (let t = 0; t < 1; t += DT) step();
+    expect(until(() => {
+      game.traffic.visits.alarmed = g.yard.block;
+      step();
+    }, () => v.phase === 'go', 200)).toBe(true);
+  });
+
   test('walks on when the shop goes before they are there', { timeout: 240_000 }, () => {
     const q = arrival('supermarket');
     const { step, w, game, v } = q;

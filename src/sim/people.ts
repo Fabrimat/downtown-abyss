@@ -222,6 +222,7 @@ const CORNER = 10;
 const REST = 4;
 /** The same inside a shop, how many come out with something in a bag, and how many metres further than running distance the hole has to be from its door for them to come out. */
 const SHOPPING = 6;
+const HURRIED = 2;
 const LADEN = 0.8;
 const CLEAR_OF = 4;
 /** Whoever has given up so many times within so many metres is walled in. */
@@ -668,6 +669,14 @@ export class People {
     const way = [...points, door.x + door.dx * door.deep, door.z + door.dz * door.deep];
     this.setForth(w, car, way, time, SHOPPING, { door, needs });
     return w;
+  }
+
+  /** An alarm rings: whoever is in the shop, or on the way there, does not stay. */
+  hasten(w: Walker): void {
+    const t = w.outing;
+    if (!t?.shop) return;
+    t.rest = Math.min(t.rest, HURRIED);
+    if (w.indoors) w.timer = Math.min(w.timer, HURRIED);
   }
 
   /** Somebody gets out beside a car in order to walk somewhere. */

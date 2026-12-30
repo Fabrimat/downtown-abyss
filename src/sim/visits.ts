@@ -394,6 +394,7 @@ export class Visits {
         v.looks = LOOKS + 1;
         return 0;
       }
+      if (v.driver && v.yard.block === this.alarmed) this.people!.hasten(v.driver);
       // Nobody drives off without the one who has the key.
       if (v.driver?.outing ? v.driver.outing.leg !== 'home' : v.timer > 0) return 0;
       if (v.driver) {
