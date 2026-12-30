@@ -41,7 +41,7 @@ export class Postings {
     if (next[0] === this.zone[0] && next[1] === this.zone[1]) return;
     const distance = (zone: Zone): number => {
       const [a, b] = macro.anchor(...zone);
-      return Math.sqrt((x - a) ** 2 + (z - b) ** 2);
+      return Math.sqrt((x - a) * (x - a) + (z - b) * (z - b));
     };
     if (distance(next) + 250 >= distance(this.zone)) return;
     this.zone = next;

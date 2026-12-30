@@ -10,7 +10,7 @@ export function zoneAt(u: number, v: number): Zone {
     const shift = (r & 1) * 8;
     const i = Math.round((u - shift) / 16) * 16 + shift;
     const j = r * 14;
-    const d = (i - u) ** 2 + (j - v) ** 2;
+    const d = (i - u) * (i - u) + (j - v) * (j - v);
     if (d < best) {
       best = d;
       zone = [i, j];
