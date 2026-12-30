@@ -279,9 +279,12 @@ describe('the hole at the docks', () => {
     const claimed = (): boolean => (visits as unknown as { claimed(s: Visit['stand']): boolean }).claimed(v.stand);
     expect(claimed()).toBe(true);
     // The ground opens under it, and nothing of its visit stays behind.
+    const { serial } = obj;
     feast(game, box.x, box.z, 9, 4);
-    expect(obj.state).toBe(State.Gone);
-    expect(car.active && car.obj === obj).toBe(false);
+    // Its place in memory may be somebody else by now.
+    const there = obj.state !== State.Gone && obj.serial === serial;
+    expect(there).toBe(false);
+    expect(car.active && car.obj === obj && there).toBe(false);
     expect(visits.list).not.toContain(v);
     expect(claimed()).toBe(false);
   });

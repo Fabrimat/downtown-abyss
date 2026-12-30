@@ -24,6 +24,8 @@ const TRIES = 16;
 /** Metres from the trunk of a tree. Open ground without one may be a pitch or a field. */
 const FROM = 3;
 const TO = 7;
+/** So many metres in front of a house stay free: somebody may bring something to its door. */
+export const DOORSTEP = 14;
 /** From one of two things to the other, and from there to those who watch. */
 const BESIDE = 3.4;
 const WATCH = [2.5, 3.1] as const;
@@ -31,6 +33,15 @@ const WATCH = [2.5, 3.1] as const;
 /** The two things of each event. The second one is not always there. */
 const THINGS: Readonly<Record<Feast, readonly [ArchKey, ArchKey]>> = { visits: ['wokdish', 'starpost'], launches: ['cardrocket', 'stargazer'], night: ['moonlantern', 'broomrack'] };
 const TINTS: Readonly<Record<Feast, readonly number[]>> = { visits: [0x9fd8b8, 0xf2b07c, 0xb9a7e0], launches: [0xd9574a, 0x3a7ca5, 0xf0b63c], night: [0xf0a030, 0x8a5aa8, 0x3f8f86] };
+
+/** Is it in front of this house, where the doors are? */
+export function onDoorstep(it: Item, x: number, z: number, r: number): boolean {
+  if (it.arch.cat !== 'buildings') return false;
+  const [dx, dz, sin, cos] = [x - it.x, z - it.z, Math.sin(it.yaw), Math.cos(it.yaw)];
+  const across = Math.abs(dx * cos - dz * sin) - (it.arch.w * it.sx) / 2 - r;
+  const along = dx * sin + dz * cos;
+  return across < 0 && along > 0 && along < (it.arch.d * it.sz) / 2 + DOORSTEP + r;
+}
 
 /** What the event adds to one chunk. `season`: what the season has put there. */
 export function furnishFeast(data: Tile, cutter: Cutter, feast: Feast, season: readonly Item[]): Item[] {
@@ -45,6 +56,7 @@ export function furnishFeast(data: Tile, cutter: Cutter, feast: Feast, season: r
     const [u, v] = [x - cx * CH, z - cz * CH];
     if (u < INSET || v < INSET || u > CH - INSET || v > CH - INSET) return false;
     if (!clear(data.items, season, x, z, r)) return false;
+    if (data.items.some((it) => onDoorstep(it, x, z, r))) return false;
     // Animals walk about, and machines need all of their ground.
     if (data.items.some((it) => it.roam !== undefined && Math.hypot(it.x - x, it.z - z) < it.roam + r + 2)) return false;
     if (cutter.onPath(x, z) > 0) return false;

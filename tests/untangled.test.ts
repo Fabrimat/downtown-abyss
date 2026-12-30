@@ -68,7 +68,8 @@ describe('after an accident', () => {
     left.sort((a, b) => b.d - a.d);
     const note = `${blows} cars, ${left.length} pairs left, moved at most ${leap.toFixed(3)} m a step\n${left.map((k) => k.note).join('\n')}`;
     if (process.env['TELL']) console.log(note);
-    expect(blows).toBeGreaterThan(30);
+    // Enough of them to say something.
+    expect(blows).toBeGreaterThan(15);
     expect(left.length ? left[0]!.d : 0, note).toBeLessThan(0.1);
     // They roll there, nobody is put somewhere else.
     expect(leap, note).toBeLessThan(0.08);

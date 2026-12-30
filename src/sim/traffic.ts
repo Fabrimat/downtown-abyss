@@ -3064,10 +3064,25 @@ export class Traffic {
   /** Is there no room for this car on the road behind the junction, also when everybody who is on the way there gets their place? */
   private full(c: Car, next: Line, out: number): boolean {
     const last = this.lastIn(next, c.nextDir, c.nextLane, c);
-    if (!last) return false;
     let need = c.span + 1.5;
-    if (last.v < SLOW) for (const o of this.cars) if (o !== c && o.active && (o.turn >= 0 || o.over) && o.next === next && o.nextDir === c.nextDir && o.nextLane === c.nextLane) need += o.span + 1.5;
-    return last.s - last.tail < out + need;
+    if (last && last.s - last.tail < out + need) return true;
+    const alone = need;
+    // Those who still drive come to rest one behind the other, behind the first one that stands or at the next line.
+    let end = this.endOf(next, c.nextDir);
+    for (const o of this.cars) if (o !== c && Traffic.on(o, next, c.nextDir, c.nextLane) && o.v < SLOW) end = Math.min(end, o.s - o.tail);
+    for (const o of this.cars) {
+      if (o === c || !o.active) continue;
+      if (o.turn >= 0 || o.over ? o.next === next && o.nextDir === c.nextDir && o.nextLane === c.nextLane : Traffic.on(o, next, c.nextDir, c.nextLane) && o.v >= SLOW && o.s - o.tail < end) need += o.span + 1.5;
+    }
+    // Whoever is the only one goes there, also when the road is shorter than they are.
+    return need > alone && end < out + need;
+  }
+
+  /** Metres from the start of a road to where the first one stops at its other end, or no end where it simply goes on. */
+  private endOf(line: Line, dir: number): number {
+    const j = this.world.cutter.junction(dir > 0 ? line.b : line.a);
+    if (j.through && !j.rail) return Infinity;
+    return line.length - this.clear(line, dir, true) - 1 - Math.max(this.back(line, dir), boxAt(line, dir < 0));
   }
 
   /**
