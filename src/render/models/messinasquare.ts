@@ -71,10 +71,16 @@ export const MESSINASQUARE = {
   stonelion(g: Geo) {
     g.box(0, 0, 0, 1.3, 0.2, 1.9, POST).box(0, 0.2, 0, 1.1, 0.9, 1.7, IRON).box(0, 1.1, 0, 1.24, 0.14, 1.84, POST);
     g.box(0, 1.24, -0.25, 0.62, 0.55, 1.05, MARBLE, 0, 0, 0.8).ball(0, 1.62, -0.5, 0.38, 0.34, 0.36, MARBLE);
-    // The mane, the face in it, and the paws in front.
-    g.ball(0, 1.86, 0.28, 0.48, 0.5, 0.36, 0xe9e0cd).box(0, 1.68, 0.56, 0.38, 0.42, 0.3, MARBLE, 0, 0, 0.85).box(0, 1.7, 0.72, 0.26, 0.18, 0.18, MARBLE);
-    for (const s of [-1, 1]) g.box(s * 0.24, 1.24, 0.5, 0.2, 0.2, 0.7, MARBLE).ball(s * 0.3, 2.24, 0.3, 0.11, 0.13, 0.08, MARBLE).box(s * 0.11, 1.92, 0.7, 0.07, 0.07, 0.06, DARK);
-    g.box(0, 1.82, 0.8, 0.1, 0.08, 0.06, DARK).limb(0.3, 1.32, -0.7, 0.44, 1.32, 0.1, 0.07, MARBLE, 0.09);
+    // The mane in locks of darker stone all around the face and down the chest, the ears low in it, and the paws in front.
+    g.ball(0, 1.84, 0.2, 0.42, 0.46, 0.34, 0xcdbd9c);
+    for (let k = 0; k < 9; k++) {
+      const a = (k / 9) * Math.PI * 2 + Math.PI / 2;
+      g.ball(Math.cos(a) * 0.4, 1.86 + Math.sin(a) * 0.42, 0.36, 0.2, 0.2, 0.17, k % 2 ? 0xd8c9a8 : 0xc2b08d);
+    }
+    g.ball(0, 1.42, 0.42, 0.26, 0.3, 0.18, 0xc2b08d);
+    g.box(0, 1.66, 0.56, 0.4, 0.44, 0.3, MARBLE, 0, 0, 0.8).box(0, 1.66, 0.76, 0.24, 0.2, 0.24, MARBLE).box(0, 1.6, 0.72, 0.2, 0.07, 0.2, 0xcdbd9c);
+    for (const s of [-1, 1]) g.box(s * 0.24, 1.24, 0.5, 0.2, 0.2, 0.7, MARBLE).ball(s * 0.24, 2.1, 0.52, 0.08, 0.08, 0.06, MARBLE).box(s * 0.11, 1.93, 0.7, 0.07, 0.06, 0.06, DARK);
+    g.box(0, 1.8, 0.86, 0.12, 0.08, 0.06, DARK).limb(0.3, 1.32, -0.7, 0.44, 1.32, 0.1, 0.07, MARBLE, 0.09).ball(0.45, 1.33, 0.16, 0.1, 0.1, 0.13, 0xc2b08d);
   },
   // Dark iron with two white globes.
   globelamp(g: Geo) {
