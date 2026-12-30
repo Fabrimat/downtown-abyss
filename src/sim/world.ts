@@ -71,6 +71,8 @@ export class Obj {
   reach = 0;
   /** People inside a vehicle. They go down with it. */
   riders = 0;
+  /** Up to three characters on the front of a public transport vehicle. */
+  line = '';
   /** Parked with its engine and its lamps off, also when somebody sits in it. */
   idle = false;
   /** Stands there only for a moment: somebody comes back for it, so nobody may push it out of the way. */
@@ -278,6 +280,7 @@ export class World {
     o.index = -1;
     o.chunk = null;
     o.riders = 0;
+    o.line = '';
     o.idle = o.awaited = o.keepsake = false;
     o.serial = ++this.spawned;
     o.look = o.job = o.aid = o.held = 0;

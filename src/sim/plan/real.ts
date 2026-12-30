@@ -81,6 +81,8 @@ export interface CityMap extends Sheet {
   land: { x: number; z: number; step: number; wide: number; high?: number; heights: number[] };
   /** The rest of a large city. */
   sheets?: Index;
+  /** The number of the tram line. */
+  tram?: string;
   /** Where a run can begin, besides the middle. */
   places?: Record<string, [x: number, z: number]>;
 }
@@ -193,10 +195,12 @@ export class RealPlan extends Plan {
   private taken = 0;
   override readonly fence: Fence;
   override readonly canals: boolean;
+  override readonly tram: string;
 
   constructor(readonly map: CityMap, seed: number, christmas = false, readonly parts = new Parts(map.sheets)) {
     super(seed, christmas, new Alone(seed, map.bounds, map.calm ?? false));
     this.canals = map.calm ?? false;
+    this.tram = map.tram ?? '';
     this.count = map.sheets?.count ?? [map.nodes.length / 2, map.lines.length, map.blocks.length];
     this.home = { i: 0, j: 0, net: new Net(FIRST), area: new Map(), room: null, bounds: map.bounds, failed: [] };
     this.fixed = tilesOf(map).map((tile) => ({ tile, face: this.make(tile) }));

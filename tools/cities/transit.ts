@@ -27,6 +27,7 @@ const STRIP = 7;
 
 type Way = 'own' | 'shared' | 'foot';
 interface Sheet {
+  tram?: string;
   nodes: number[];
   lines: [kind: string, a: number, b: number, half: number, ...between: number[]][];
   numbers?: { nodes: number[]; lines: number[] };
@@ -194,6 +195,7 @@ routes.forEach((r, k) => {
 });
 
 const laid = new Map(chain.map(({ street }) => [street.n, street.way]));
+sheets[0]!.tram = routes[0]!.tags?.['ref'] ?? '';
 sheets.forEach((s, k) => {
   delete s.rails;
   delete s.halts;

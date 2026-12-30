@@ -481,6 +481,7 @@ export class Trams {
     cars.forEach((k, n) => {
       const o = this.world.spawn(ARCH[k], 0, 0, 0, 1, 1, 1, tint, State.Driven);
       o.riders = calls ? 3 + this.rng.int(9) : 1;
+      if (calls) o.line = this.world.plan.tram;
       t.coaches.push(new Coach(t, o, n > 0 && n === cars.length - 1 ? -1 : 1));
     });
     this.measure(t);

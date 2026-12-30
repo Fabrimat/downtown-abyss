@@ -37,6 +37,8 @@ export class Plan {
 
   /** Where the city ends. Null if it never does. */
   readonly fence: Fence | null = null;
+  /** The number of the tram line. A city that is made up has none. */
+  readonly tram: string = '';
   /** Do roads run close to its quays, and over the water between them? */
   readonly canals: boolean = false;
 
