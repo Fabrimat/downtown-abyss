@@ -640,6 +640,17 @@ async function boot(): Promise<void> {
         ui.shout(title, note);
       } else ui.notice(title, note, e === 'alarm' || e === 'creak' ? 'pink' : 'yellow', e === 'alarm' || e === 'creak');
     },
+    zoo(e, x, z, n, beast) {
+      if (mode !== 'play') return;
+      ledger?.zoo(e);
+      if (e === 'empty') return;
+      const [title, note] = news(e === 'out' ? `zoo_${beast}` : `zoo_${e}`);
+      sound.play('people-many', from(x, z));
+      if (e === 'all') sound.play('win', from(x, z));
+      ui.hush();
+      ui.shout(title, t('hud.earned', { note, points: n }));
+      buzz([40, 30, 40]);
+    },
     match(e, x, z, n) {
       if (e === 'panic') view.shake(0.6);
       if (mode !== 'play') return;

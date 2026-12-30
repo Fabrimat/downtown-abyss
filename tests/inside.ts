@@ -208,7 +208,8 @@ export function meant(a: Being, b: Being): boolean {
   if (both((x) => x === 'platform', (x) => x === 'stairs') || both((x) => x === 'gantry', (x) => x === 'freighter') || (k === 'railing' && l === 'railing')) return true;
   // A wall is made of pieces that meet in its towers and gates, and a crane holds its load above the house that it builds.
   const walls = (x: ArchKey): boolean => x === 'townwall' || x === 'walltower' || x === 'towngate';
-  if ((walls(k) && walls(l)) || (k === 'prisonwall' && l === 'prisonwall') || both((x) => x === 'towercrane', (x) => x === 'shellhouse')) return true;
+  const zoo = (x: ArchKey): boolean => x === 'zoowall' || x === 'zoomural' || x === 'zooservice' || x === 'zoogate';
+  if ((walls(k) && walls(l)) || (zoo(k) && zoo(l)) || (k === 'prisonwall' && l === 'prisonwall') || (k === 'zoofence' && l === 'zoofence') || both((x) => x === 'towercrane', (x) => x === 'shellhouse')) return true;
   // The track of a coaster lies on its posts and its cars run on it. Arms and hoses hold on to the rocket.
   if (both((x) => x === 'coaster', (x) => x === 'coasterpost' || x === 'coastercar') || both((x) => x === 'launcharm', (x) => x === 'launchtower' || x === 'rocket') || both((x) => x === 'fuelhose', (x) => x === 'rocket')) return true;
   // Wires hang from their masts, and run together where two lines meet.

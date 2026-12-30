@@ -73,6 +73,8 @@ export interface Block {
   arena?: Site;
   /** What stands in it, if it is a block of a real city, see real.ts. */
   given?: Given;
+  /** The zoo in it, see zoo.ts. */
+  zoo?: Site;
   /** One of its restaurants may have a large sign on the roof. No two such blocks are close to each other. */
   figure?: boolean;
   /** Belongs to a village that keeps Christmas, whatever the date. See villages.ts. */

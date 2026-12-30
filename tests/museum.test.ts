@@ -196,9 +196,9 @@ describe('the count', () => {
 
   test('kinds of a newer version stay, although this one does not show them', () => {
     const save = defaultSave();
-    const m = parseMuseum({ v: 1, opened: DAY, late: false, kinds: { giraffe: [4, DAY, 'X', 1] } }, save)!;
+    const m = parseMuseum({ v: 1, opened: DAY, late: false, kinds: { unicorn: [4, DAY, 'X', 1] } }, save)!;
     expect(found(m)).toBe(0);
-    expect(parseMuseum(JSON.parse(JSON.stringify(dump(m))), save)!.kinds['giraffe']).toEqual({ n: 4, day: DAY, city: 'X', fresh: true });
+    expect(parseMuseum(JSON.parse(JSON.stringify(dump(m))), save)!.kinds['unicorn']).toEqual({ n: 4, day: DAY, city: 'X', fresh: true });
   });
 
   test.each(['', 'null', '[]', '{', '{"kinds":3}', '{"kinds":[1]}'])('starts anew from %j', (text) => {

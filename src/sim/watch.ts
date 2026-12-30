@@ -15,6 +15,7 @@ import type { Services } from './services';
 import type { Solids, Wall } from './solids';
 import type { Tender } from './tender';
 import type { Traffic } from './traffic';
+import type { Zoo } from './zoo';
 
 /** The most dangerous first. */
 export const WATCHERS = ['helicopter', 'tender', 'crawler', 'mixer', 'patrol', 'driver', 'passer'] as const;
@@ -104,6 +105,7 @@ export interface Scene {
   readonly people: People;
   readonly traffic: Traffic;
   readonly world: World;
+  readonly zoo: Zoo;
   /** A mutation can see to it that nobody in the street notices the hole. */
   readonly organs: { readonly hushed: boolean };
 }
@@ -122,7 +124,7 @@ export class Witnesses {
     this.wait -= dt;
     if (this.wait > 0) return false;
     this.wait = GLANCE;
-    const { hole, night, people, traffic, world } = scene;
+    const { hole, night, people, traffic, world, zoo } = scene;
     if (scene.organs.hushed) {
       this.list = [];
       return true;
@@ -143,6 +145,8 @@ export class Witnesses {
     for (const c of traffic.cars) if (c.active && c.obj.riders > 0) add(c.obj, 'driver');
     // Whoever sits on two wheels, in the open.
     for (const o of traffic.saddles.riders) add(o, 'passer');
+    // A keeper on the run has eyes for the hole as well. Animals tell nobody.
+    for (const w of zoo.out) if (w.keeper) add(w.obj, 'passer');
     near.sort((a, b) => a.d - b.d);
     const before = this.list;
     this.list = [];

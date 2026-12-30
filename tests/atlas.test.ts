@@ -203,6 +203,18 @@ function lowland(): void {
         return 'fields';
       };
       const here = new Map<Area, number>();
+      // Many cities have no zoo, so every square of the few there are is looked at.
+      const zoos = plan.around(-48 * CH, -48 * CH, 48 * CH, 48 * CH).flatMap((f) => f.net.blocks.filter((b) => b.zoo).map((b) => b.pts));
+      for (const pts of zoos) {
+        const [xs, zs] = [0, 1].map((k) => pts.filter((_, i) => i % 2 === k).map((v) => Math.floor(v / CH))) as [number[], number[]];
+        for (let cx = Math.min(...xs); cx <= Math.max(...xs); cx++) {
+          for (let cz = Math.min(...zs); cz <= Math.max(...zs); cz++) {
+            if ((cx + cz) % 2 === 0 || (here.get('zoo') ?? 0) >= SHARE || (chunks.get('zoo') ?? 0) >= ENOUGH || at((cx + 0.5) * CH, (cz + 0.5) * CH) !== 'zoo') continue;
+            here.set('zoo', (here.get('zoo') ?? 0) + 1);
+            count(cutter.cut(cx, cz));
+          }
+        }
+      }
       for (let cx = -48; cx < 48; cx++) {
         for (let cz = -48; cz < 48; cz++) {
           // Spread out, except for the narrow and the rare ones.

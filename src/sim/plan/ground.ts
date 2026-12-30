@@ -110,6 +110,7 @@ const GROUND: Record<Area, readonly [Surface, readonly number[]]> = {
   launch: [SURFACE.grass, [0x9ab865, 0xa2be6b]],
   mall: [SURFACE.grass, [0x93b866, 0x9bbf6c]],
   stadium: [SURFACE.grass, [0x86bd5c, 0x8fc264]],
+  zoo: [SURFACE.grass, [0x86bd5c, 0x8fc264]],
 };
 
 export class Painter {

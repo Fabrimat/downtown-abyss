@@ -15,6 +15,7 @@ import { layFair } from './fairground';
 import { layPad } from './launchyard';
 import { layMall } from './mallyard';
 import { layStadium } from './stadiumyard';
+import { layZoo } from './zooyard';
 import type { Berth, Drive } from './drives';
 import type { Area } from './face';
 import { eatery, figure, food } from './eats';
@@ -163,6 +164,8 @@ export class Lot {
   figures: number;
   readonly rng: Rng;
   readonly walls: readonly number[];
+  /** Animals in enclosures, see zooyard.ts. */
+  readonly fenced = new Set<Item>();
   readonly limits: { pts: Pts; keep: number; shore?: boolean }[];
   readonly x0: number;
   readonly z0: number;
@@ -884,6 +887,9 @@ export function fillBlock(b: Block, area: Area, seed: number, grand: number, obs
     } else if (area === 'stadium') {
       if (b.arena) layStadium(l, b.arena);
       meadow(l);
+    } else if (area === 'zoo') {
+      if (b.zoo) layZoo(l, b.zoo);
+      meadow(l);
     } else if (area === 'walled' || area === 'alpine' || area === 'yule') {
       square(l);
       row(l, () => home(l), () => l.rng.range(0.5, 2.4), () => l.rng.range(1.4, 5.5));
@@ -926,6 +932,7 @@ export function wild(area: Area, seed: number, i: number, j: number, high = 0, s
     case 'launch':
     case 'mall':
     case 'stadium':
+    case 'zoo':
     case 'meadow':
       if (r < 0.03) return ['bigtree', 0.9 + 0.3 * s, tint(LEAVES)];
       if (r < 0.06) return ['rock', 0.6 + 0.8 * s, 0xb9b4aa];

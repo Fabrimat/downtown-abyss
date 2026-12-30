@@ -59,6 +59,7 @@ const AIR: Readonly<Record<Area, readonly [green: number, water: number, height:
   launch: [0.1, 0.7, 0.5],
   mall: [0.2, 0, 0],
   stadium: [0.3, 0, 0],
+  zoo: [0.3, 0, 0],
 };
 
 /** Seconds between two looks at the city. */

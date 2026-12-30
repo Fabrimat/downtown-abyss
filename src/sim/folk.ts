@@ -7,7 +7,7 @@ import type { ArchKey } from './archetypes';
 import type { Area } from './plan/face';
 import type { Obj } from './world';
 
-export const ROLES = ['casual', 'shopper', 'office', 'tourist', 'builder', 'farmer', 'fisher', 'nurse', 'police', 'pupil', 'sport', 'cleaner', 'courier', 'smart', 'waiter', 'cook', 'biker', 'racer', 'prisoner', 'home', 'guest', 'keeper', 'referee', 'skater', 'skaterguest', 'goalie', 'fielder', 'fielderguest', 'batter', 'batterguest'] as const;
+export const ROLES = ['casual', 'shopper', 'office', 'tourist', 'builder', 'farmer', 'fisher', 'nurse', 'police', 'pupil', 'sport', 'cleaner', 'courier', 'smart', 'waiter', 'cook', 'biker', 'racer', 'prisoner', 'home', 'guest', 'keeper', 'referee', 'skater', 'skaterguest', 'goalie', 'fielder', 'fielderguest', 'batter', 'batterguest', 'zookeeper'] as const;
 export type Role = (typeof ROLES)[number];
 export type Age = 'child' | 'adult' | 'old';
 export const AIDS = ['none', 'stick', 'wheelchair', 'pram', 'dog'] as const;
@@ -157,6 +157,7 @@ const LOCALS: Readonly<Record<Area, readonly Role[]>> = {
   launch: ['tourist', 'tourist', 'builder', 'office', 'pupil', 'casual'],
   mall: ['shopper', 'shopper', 'shopper', 'pupil', 'casual', 'smart'],
   stadium: ['casual', 'casual', 'pupil', 'sport', 'tourist', 'casual', 'shopper'],
+  zoo: ['casual', 'casual', 'pupil', 'pupil', 'tourist', 'shopper', 'tourist'],
 };
 const LATE: readonly Role[] = ['smart', 'smart', 'casual', 'casual', 'nurse', 'police', 'courier', 'cleaner'];
 
@@ -167,8 +168,8 @@ export const FREE: ReadonlySet<Role> = new Set<Role>(['casual', 'shopper', 'smar
 export const ELDERS = 0.22;
 /**
  * Who is also seen in a wheelchair, and what one can be busy with in it. Not on building sites and
- * fields, nor on a motorcycle or a racing bicycle, nor in this kind of match. A broom takes both hands, and whoever sits
- * on a bench has left the chair.
+ * fields or in the pens of a zoo, nor on a motorcycle or a racing bicycle, nor in this kind of match.
+ * A broom takes both hands, and whoever sits on a bench has left the chair.
  */
 export const WHEELS: ReadonlySet<Role> = new Set<Role>(['casual', 'shopper', 'smart', 'tourist', 'office', 'nurse', 'pupil', 'police', 'courier', 'sport', 'fisher', 'waiter', 'cook', 'prisoner']);
 export const CHAIRED: ReadonlySet<Act> = new Set<Act>([Act.Free, Act.Talk, Act.Chat, Act.Rest, Act.Use, Act.Dance, Act.Fish]);

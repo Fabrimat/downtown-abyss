@@ -348,6 +348,8 @@ export class Car {
 /** Something that moves and is no car: the crawler, or what slides over the road. */
 export interface Guest {
   obj: Obj;
+  /** It never throws a car about, however heavy it is. */
+  gentle?: boolean;
   vx: number;
   vz: number;
 }
@@ -1904,7 +1906,7 @@ export class Traffic {
     const weight = t.obj.need / c.obj.need;
     if (weight < 0.3) return false;
     if (c.crash <= 0) this.crashed((c.obj.x + t.obj.x) / 2, (c.obj.z + t.obj.z) / 2, v);
-    if (v < HURLED || weight < 0.6) {
+    if (v < HURLED || weight < 0.6 || t.from?.gentle) {
       if (c.crash <= 0) this.dent(c, this.rng.range(6, 9));
       if (t.from) t.from.vx = t.from.vz = 0;
       return !c.active;
