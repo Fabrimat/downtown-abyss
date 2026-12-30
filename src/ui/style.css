@@ -837,7 +837,7 @@ input[type='range']::-moz-range-thumb {
 }
 
 input[type='text'] {
-  height: 2.7rem;
+  height: var(--touch);
   width: 11rem;
   padding: 0 0.7rem;
   /* At least 16px, or iOS zooms in on focus. */
