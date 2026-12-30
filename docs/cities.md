@@ -63,6 +63,7 @@ In the recipe:
 - A street that a tram of the map runs along is wide enough for two tracks. `trams` are ways that carry it in the game where the real one has a way of its own.
 - `levels` give a place heights of its own, in metres of the game, where the measured ones are too coarse: boxes, light paving, and stairs that are painted on the ramp between two boxes.
 - `yards` lie below the streets around them, with upright walls: ruins and old churches on the ground of an older city. The recipe has the height of the floor and of the street at each corner. There is a rail along the edge, and the hole goes down and out again as it likes.
+- `walls` are places on streets that would lean from one side to the other, because a street beside them is much lower or higher and the net of heights is too coarse for that. As far as it leans the street becomes a strip of its own, level from side to side, with upright walls and a rail where it is deep. At its ends it meets the ground beside it.
 - `raised` are terraces above the streets around them, the same as `yards` the other way up: with upright walls, a rail along the edge, and the ground at their foot as high as it was measured. On the sides in `open` one walks in on the level.
 - `gardens` have the beds and trees of a garden that the map only has as an outline, and which ways they stand for.
 - `own` are streets for people alone that the map does not have, like the way of a tram across a square.
@@ -87,7 +88,7 @@ For Gent the terrain is the [1 m model of Flanders](https://www.vlaanderen.be/da
 
 The game needs clean streets: at most four at a junction, no sharp corners, no dead ends, no short stumps. `graph.ts` makes them so, joins the two carriageways of a wide street, and prints what it had to leave out. On a hill, a block of which less than 28 % is built on becomes green instead of paved. A coast has to run from north to south with the land in the west.
 
-The game itself can do more than that (`Line.free`, see `streets.ts` and `paving.ts`): streets of a map may meet at any angle down to about 9 degrees, five and more of them at one place, and a street may simply end, only as wide as it is (`round`). With more than four streets, or four that do not form a cross, those that point the same way or the opposite way share a green light. `tests/stars.test.ts` has maps with such junctions.
+The game itself can do more than that (`Line.free`, see `streets.ts` and `paving.ts`): streets of a map may meet at any angle down to about 9 degrees, five and more of them at one place, and a street may simply end, only as wide as it is (`round`). With more than four streets, or four that do not form a cross, those that point the same way or the opposite way share a green light. Places that lie so close together that fewer than 8 metres of open road are left between their lines are one junction: a small ring, or two streets that meet a third one almost at the same spot. They share one light, stop lines and crossings are only where a street comes in from outside (`Arm.inner` marks the others), and the middle is one surface. `tests/stars.test.ts` has maps with such junctions.
 
 ## The tram
 

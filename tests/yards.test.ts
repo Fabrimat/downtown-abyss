@@ -116,7 +116,7 @@ describe('a yard below the streets', () => {
     const items = [0, 1, 2, 3].flatMap((i) => [-1, 0, 1, 2].flatMap((j) => cutter.cut(i, j).items));
     const rails = items.filter((it) => it.arch === ARCH.yardrail);
     expect(rails.length).toBeGreaterThan(40);
-    for (const r of rails.filter((r) => !raised.some((y) => inYard(y, r.x, r.z)))) expect(yards.some((y) => inYard(y, r.x, r.z, 0.6)) && !yards.some((y) => inYard(y, r.x, r.z))).toBe(true);
+    for (const r of rails.filter((r) => ![...raised, ...land.strips].some((y) => inYard(y, r.x, r.z, 1)))) expect(yards.some((y) => inYard(y, r.x, r.z, 0.6)) && !yards.some((y) => inYard(y, r.x, r.z))).toBe(true);
     const church = items.find((it) => it.arch === ARCH.catalani)!;
     expect(land.ground(church.x, church.z)).toBe(yards[1]!.floor);
     const [w, d] = [church.arch.w / 2, church.arch.d / 2];
