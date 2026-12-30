@@ -3,6 +3,7 @@
  * a star of streets, as they were measured in the middle of Messina, with a border around their far ends.
  */
 import { describe, expect, test } from 'vitest';
+import { Box, cover, depth } from '../src/sim/boxes';
 import { Game } from '../src/sim/game';
 import { Cutter, type Tile } from '../src/sim/plan/chunk';
 import { LAYER } from '../src/sim/plan/ground';
@@ -308,6 +309,21 @@ describe('a ring', () => {
     expect(marks).toEqual([]);
   });
 
+  test('is the same whichever part of it is seen first', () => {
+    // Somebody comes from the far end of one street, so the chunks around a node of the ring are made before those of its middle.
+    for (const from of [[3, 0], [-3, -3], [0, 3]] as const) {
+      const other = new RealPlan(map, 7);
+      const late = new Cutter(other, other.land());
+      const order = tiles.map((q) => [q.cx, q.cz] as const).sort((a, b) => Math.hypot(a[0] - from[0], a[1] - from[1]) - Math.hypot(b[0] - from[0], b[1] - from[1]));
+      late.cut(from[0], from[1]);
+      for (const [cx, cz] of order) {
+        const [a, b] = [late.cut(cx, cz), tiles.find((q) => q.cx === cx && q.cz === cz)!];
+        expect(a.polys, `ground of ${cx},${cz}`).toEqual(b.polys);
+        expect(a.items.length, `things in ${cx},${cz}`).toBe(b.items.length);
+      }
+    }
+  });
+
   test('has one surface', () => {
     const seen = new Map<number, number>();
     const plain: string[] = [];
@@ -336,6 +352,9 @@ describe('a ring', () => {
     const from = new Map<number, number>();
     const came = new Map<object, number>();
     let [long, out] = [0, 0];
+    const boxes = [new Box(), new Box()] as const;
+    /** How deep a car was ever in somebody else in the ring, and who. Cyclists see each other in their own way. */
+    const touches = new Map<string, number>();
     for (let t = 0; t < 150; t += 1 / 30) {
       game.hunger = 100;
       if (game.choice) game.choose(game.choice[0]!);
@@ -355,11 +374,25 @@ describe('a ring', () => {
           came.set(c, c.line.id);
         }
       }
+      const near = (c: { active: boolean; obj: { x: number; z: number } }): boolean => c.active && Math.hypot(c.obj.x - X, c.obj.z - Z) < RING + 12;
+      const cars = game.traffic.cars.filter(near);
+      const here = [...cars, ...game.cycles.list.filter(near)];
+      for (let a = 0; a < cars.length; a++) {
+        for (let b = a + 1; b < here.length; b++) {
+          const [p, q] = [here[a]!.obj, here[b]!.obj];
+          if (Math.hypot(p.x - q.x, p.z - q.z) > 14) continue;
+          const d = depth(cover(p, boxes[0]), cover(q, boxes[1]));
+          const who = `${p.arch.key} and ${q.arch.key}`;
+          if (d > 0.35) touches.set(who, Math.max(touches.get(who) ?? 0, d));
+        }
+      }
     }
     console.info(`ring: ${out} cars got to another street, from each ${[...from.values()].join(', ')}, nobody waited longer than ${long.toFixed(0)} s`);
     expect(game.over).toBe(false);
+    expect([...touches].map(([who, d]) => `${who}, ${d.toFixed(2)} m deep`)).toEqual([]);
     expect(from.size).toBe(4);
     expect(out).toBeGreaterThan(15);
-    expect(long).toBeLessThan(60);
+    // Less than four rounds of the lights, 25.8 s each: whoever misses a green because the ring is full waits for the next.
+    expect(long).toBeLessThan(100);
   });
 });
