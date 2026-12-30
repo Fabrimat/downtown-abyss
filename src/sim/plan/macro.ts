@@ -557,7 +557,7 @@ export class Macro {
   }
 
   private ridden(l: Link): boolean {
-    return l.road && !l.quiet && l.coast < 0 && (l.avenue || !l.state) && this.rides(l.i, l.j) && this.rides(l.south ? l.i : l.i + 1, l.south ? l.j + 1 : l.j);
+    return l.road && !l.quiet && l.coast < 0 && this.rides(l.i, l.j) && this.rides(l.south ? l.i : l.i + 1, l.south ? l.j + 1 : l.j);
   }
 
   /** What the road along a link is used for. Everybody who asks gets the same answer. */
@@ -566,7 +566,8 @@ export class Macro {
     if (this.railed(l)) return 'tram';
     // A path that leads nowhere is no use to anybody.
     const goes = this.ridden(l) && [...this.around(i, j), ...(south ? this.around(i, j + 1) : this.around(i + 1, j))].some((q) => q !== l && (this.ridden(q) || this.railed(q)));
-    if (!l.avenue) return l.state ? 'state' : goes ? 'road' : 'provincial';
+    // Between two such places a state road leaves its room to the cycles.
+    if (!l.avenue) return goes ? 'road' : l.state ? 'state' : 'provincial';
     if (goes) return 'cycle';
     return hash01(this.seed, i, j, south ? 833 : 832) < 0.6 ? 'bus' : 'avenue';
   }
