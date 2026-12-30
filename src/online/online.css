@@ -118,7 +118,8 @@
 }
 
 .account-page .choice label {
-  box-sizing: content-box;
+  width: calc(var(--touch) + 2 * var(--line));
+  height: calc(var(--touch) + 2 * var(--line));
   margin: 0 calc(-1 * var(--line)) calc(-1 * var(--line)) 0;
   border: var(--line) solid var(--ink);
 }
