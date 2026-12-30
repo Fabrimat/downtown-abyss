@@ -420,8 +420,10 @@ function paintFast(g: Painter, l: Line): void {
 /** One lane. It comes out of the hard shoulder of the motorway, so it ends where that begins. */
 function paintRamp(g: Painter, l: Line): void {
   g.ribbon(l.pts, -RAMP_LANE, RAMP_LANE, LAYER.lane, SURFACE.asphalt, ASPHALT);
-  const far = l.a.lines.some((q) => q.kind === 'fast');
-  const p = far ? slice(l.pts, RAMP_TAPER, l.length - 6) : slice(l.pts, 6, l.length - RAMP_TAPER);
+  // The border of a field may cut it in two. There the lines go on.
+  const [from, to] = [l.a, l.b].map((n) => (n.lines.some((q) => q.kind === 'fast') ? RAMP_TAPER : n.lines.some((q) => q.kind === 'link') ? 6 : 0)) as [number, number];
+  if (l.length - from - to < 1) return;
+  const p = slice(l.pts, from, l.length - to);
   for (const side of [-1, 1]) g.ribbon(p, side * (RAMP_LANE - 0.35), side * (RAMP_LANE - 0.2), LAYER.mark, SURFACE.plain, MARKING);
 }
 /** Half of the asphalt of a ramp, and the metres at the motorway where it has no lines of its own. */

@@ -52,6 +52,9 @@ const BRINK = 5;
 /** Seconds between two looks at the bridges, and between two arrivals out of sight. */
 const LOOK = 0.4;
 const ARRIVAL = 0.35;
+const TRIES = 4;
+/** Metres from one place where somebody may arrive to the next. */
+const STEP = 20;
 
 export class Driver {
   active = false;
@@ -100,8 +103,10 @@ export class Highway {
   /** Falls with the speed it had. */
   fall: (o: Obj, vx: number, vz: number) => void = () => {};
   private arrival = 0;
-  /** Metres of carriageway around, more or less. */
+  /** Metres of motorway around, more or less. */
   private metres = 0;
+  /** Places on it, one every `STEP` metres. */
+  private readonly spots: { line: Line; s: number }[] = [];
   private readonly probe = new Box();
   private readonly bridges = new WeakMap<Line, readonly [number, number]>();
 
@@ -131,19 +136,24 @@ export class Highway {
     if (this.arrival <= 0) {
       this.arrival = ARRIVAL;
       this.measure(env);
-      if (this.count < this.target) this.spawn(env, 0.8);
+      // Most places are in sight, or too close to somebody.
+      for (let k = 0; k < TRIES && this.count < this.target; k++) this.spawn(env, 0.8);
       if (this.metres > 0) this.takeIn();
     }
     for (const c of this.list) if (c.active) this.drive(c, dt, env);
   }
 
   private measure(env: TrafficEnv): void {
-    this.metres = 0;
-    const step = 40;
-    for (const l of this.around(env.x, env.z, env.range)) for (let s = step / 2; s < l.length; s += step) {
-      const [x, z] = along(l.pts, s);
-      if (Math.hypot(x - env.x, z - env.z) < env.range) this.metres += step;
+    this.spots.length = 0;
+    for (const line of this.around(env.x, env.z, env.range)) {
+      const n = Math.max(1, Math.round(line.length / STEP));
+      for (let k = 0; k < n; k++) {
+        const s = ((k + 0.5) * line.length) / n;
+        const [x, z] = along(line.pts, s);
+        if (Math.hypot(x - env.x, z - env.z) < env.range) this.spots.push({ line, s });
+      }
     }
+    this.metres = this.spots.length * STEP;
   }
 
   /** The motorways close to a place, as far as the city is planned there. */
@@ -157,11 +167,10 @@ export class Highway {
   private spawn(env: TrafficEnv, from: number): void {
     const { rng, world } = this;
     const c = this.list.find((k) => !k.active);
-    const all = this.around(env.x, env.z, env.range);
-    if (!c || all.length === 0) return;
-    const line = rng.pick(all);
+    if (!c || this.spots.length === 0) return;
+    const { line, s: mid } = rng.pick(this.spots);
     const dir = rng.chance(0.5) ? 1 : -1;
-    const s = rng.range(0, line.length);
+    const s = Math.max(0, Math.min(line.length, (dir > 0 ? mid : line.length - mid) + rng.range(-STEP / 2, STEP / 2)));
     let left = rng.range(0, TOTAL);
     const [key, , top] = FLEET.find(([, share]) => (left -= share) < 0) ?? FLEET[0]!;
     const lane = LORRIES.has(key) || rng.chance(0.65) ? 1 : 0;
@@ -251,6 +260,8 @@ export class Highway {
     probe.hd = 4;
     if (!c.bend && c.line.kind === 'fast') {
       for (let d = 6; d < 40; d += 8) {
+        // Whatever stands below a bridge is in nobody's way.
+        if (this.high(c.line, Math.min(c.line.length, c.s + d), c.dir)) continue;
         probe.x = box.x + box.fx * d - box.fz * (off - c.off);
         probe.z = box.z + box.fz * d + box.fx * (off - c.off);
         if (!this.traffic.stands(probe)) continue;
@@ -519,7 +530,10 @@ export class Highway {
     if (!e) return false;
     const [x, z, dx, dz] = this.traffic.lane({ line: e.line, dir: e.dir, s: e.s + c.len / 2 }, c.obj.arch.w * c.obj.sx);
     const { probe } = this;
-    Object.assign(probe, { x: x - dx * 6, z: z - dz * 6, fx: dx, fz: dz, hw: 1.6, hd: c.len / 2 + 13 });
+    // Whoever has waited for long takes a smaller gap, and those who come have to brake.
+    const behind = Math.max(4, 14 - Math.max(0, c.waits - 5));
+    const by = (behind - 3) / 2;
+    Object.assign(probe, { x: x - dx * by, z: z - dz * by, fx: dx, fz: dz, hw: 1.6, hd: (c.len + behind + 3) / 2 });
     if (this.traffic.touching(probe) > 0) return false;
     c.bend = curve(c.box.x, c.box.z, c.box.fx, c.box.fz, x, z, dx, dz, 1);
     c.bent = 0;

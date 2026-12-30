@@ -157,6 +157,7 @@ test('traffic flows on it: apart from each other, on the right, and with nothing
   let seconds = 0;
   let lorries = 0;
   let longest = 0;
+  let queued = 0;
   let deepest = 0;
   const seen = new Set<Obj>();
   for (let t = 0; t < 90; t += DT) {
@@ -165,7 +166,9 @@ test('traffic flows on it: apart from each other, on the right, and with nothing
     for (const c of on) {
       metres += c.v * DT;
       seconds += DT;
-      longest = Math.max(longest, c.waits);
+      // At the end of a ramp one gives way. On the motorway itself there is nothing to wait for.
+      if (c.line.kind === 'ramp') queued = Math.max(queued, c.waits);
+      else longest = Math.max(longest, c.waits);
       if (!seen.has(c.obj)) {
         seen.add(c.obj);
         expect(two.has(c.obj.arch.key), c.obj.arch.key).toBe(false);
@@ -175,12 +178,33 @@ test('traffic flows on it: apart from each other, on the right, and with nothing
       for (const o of on) if (o !== c && o.high === c.high) deepest = Math.max(deepest, depth(c.box, o.box));
     }
   }
-  if (process.env.TELL) console.log(`${seen.size} vehicles, ${lorries} lorries, ${((metres / seconds) * 3.6).toFixed(0)} km/h, longest wait ${longest.toFixed(1)} s, deepest ${deepest.toFixed(2)} m`);
+  if (process.env.TELL) console.log(`${seen.size} vehicles, ${lorries} lorries, ${((metres / seconds) * 3.6).toFixed(0)} km/h, longest wait ${longest.toFixed(1)} s, on a ramp ${queued.toFixed(1)} s, deepest ${deepest.toFixed(2)} m`);
   expect(seen.size).toBeGreaterThan(8);
   expect(lorries).toBeGreaterThan(1);
   expect(metres / seconds).toBeGreaterThan(12);
-  expect(longest).toBeLessThan(20);
+  expect(longest).toBeLessThan(5);
+  expect(queued).toBeLessThan(40);
   expect(deepest).toBeLessThan(0.4);
+});
+
+test('over the ramps vehicles leave for the road, and come from it', { timeout: 120_000 }, () => {
+  const { g } = beside(7, 24, 30);
+  g.range = 260;
+  let left = 0;
+  let came = 0;
+  const known = new Set<Obj>(g.highway.list.filter((c) => c.active).map((c) => c.obj));
+  for (let t = 0; t < 150 && (left < 1 || came < 1); t += DT) {
+    const road = new Set(g.traffic.cars.filter((c) => c.active).map((c) => c.obj));
+    g.update(DT, 0, 0);
+    for (const c of g.highway.list) {
+      if (!c.active || known.has(c.obj)) continue;
+      known.add(c.obj);
+      if (road.has(c.obj)) came++;
+    }
+    for (const c of g.traffic.cars) if (c.active && known.has(c.obj) && !road.has(c.obj)) left++;
+  }
+  expect(came).toBeGreaterThan(0);
+  expect(left).toBeGreaterThan(0);
 });
 
 test('nobody walks or cycles on it', { timeout: 120_000 }, () => {

@@ -1,0 +1,143 @@
+/**
+ * Pictures of motorways and expressways in the running game: the road, a bridge, a junction, and a bridge that falls.
+ * Output goes to shots/motorways-*.png. SCENE=over,ramp picks some of them, SEED=3 another city.
+ */
+import { expect, test, type Page } from '@playwright/test';
+import { t } from './words';
+
+const SEED = Number(process.env['SEED'] ?? 7);
+const only = process.env['SCENE']?.split(',');
+const WIDE = { width: 1280, height: 800 };
+
+interface Scene {
+  name: string;
+  /** Metres from the middle of the crossing: along the motorway, and to its right. */
+  along: number;
+  aside: number;
+  mass: number;
+  rank?: 'motorway' | 'expressway';
+  size?: { width: number; height: number };
+  /** Seconds of the day. */
+  clock?: number;
+  /** Takes away the closest pier, and looks this many seconds later. */
+  falls?: number;
+}
+const SCENES: Scene[] = [
+  { name: 'over', along: 0, aside: 22, mass: 2500, size: WIDE },
+  { name: 'phone', along: 6, aside: 20, mass: 900 },
+  { name: 'open', along: 150, aside: 20, mass: 2500, size: WIDE },
+  { name: 'ramp', along: 60, aside: 34, mass: 6000, size: WIDE },
+  { name: 'far', along: 0, aside: 40, mass: 40000, size: WIDE },
+  { name: 'falls', along: 0, aside: 22, mass: 2500, size: WIDE, falls: 0.7 },
+  { name: 'fallen', along: 0, aside: 22, mass: 2500, size: WIDE, falls: 6 },
+  { name: 'night', along: 0, aside: 22, mass: 2500, size: WIDE, clock: 135 },
+  { name: 'expressway', along: 0, aside: 22, mass: 2500, size: WIDE, rank: 'expressway' },
+];
+
+interface Obj {
+  x: number;
+  z: number;
+  arch: { key: string };
+}
+interface Line {
+  kind: string;
+  pts: number[];
+  a: Node;
+}
+interface Node {
+  x: number;
+  z: number;
+  lines: Line[];
+}
+interface Hook {
+  game: {
+    time: number;
+    hunger: number;
+    bodies: { add(o: Obj): void };
+    highway: { list: { active: boolean; high: boolean; obj: Obj }[] };
+    world: {
+      chunks: Map<number, { objs: (Obj | null)[] }>;
+      cutter: {
+        plan: {
+          macro: { link(i: number, j: number, south: boolean): { fast?: { rank: string; ends: boolean; joined: boolean }; slots: { what: string }[] } };
+          border(i: number, j: number, south: boolean): { nodes: Node[] };
+          face(i: number, j: number): unknown;
+        };
+      };
+    };
+  };
+  advance(s: number, dt?: number, draw?: boolean): void;
+}
+
+const load = async (page: Page, more = ''): Promise<void> => {
+  await page.goto(`./?debug&nosw&fixed&relaxed&seed=${SEED}${more}`);
+  await page.waitForFunction(() => 'abyss' in window);
+};
+
+/** The nearest crossing with ramps: its middle, and the direction of the motorway there. */
+const find = (page: Page, rank: string): Promise<[number, number, number, number]> =>
+  page.evaluate((what) => {
+    const { plan } = (window as never as { abyss: Hook }).abyss.game.world.cutter;
+    for (let r = 1; r < 10; r++) {
+      for (let j = -r; j <= r; j++) {
+        for (let i = -r; i <= r; i++) {
+          if (Math.max(Math.abs(i), Math.abs(j)) !== r) continue;
+          for (const south of [false, true]) {
+            const l = plan.macro.link(i, j, south);
+            if (l.fast?.rank !== what || !l.fast.joined || l.fast.ends) continue;
+            for (const [di, dj] of south ? [[0, 0], [-1, 0]] : [[0, 0], [0, -1]]) plan.face(i + di!, j + dj!);
+            const n = plan.border(i, j, south).nodes[l.slots.findIndex((s) => s.what === 'fast') + 1]!;
+            const f = n.lines.find((q) => q.kind === 'fast');
+            if (!f) continue;
+            const [x, z] = f.a === n ? [f.pts[2]!, f.pts[3]!] : [f.pts.at(-4)!, f.pts.at(-3)!];
+            const d = Math.hypot(x - n.x, z - n.z);
+            return [n.x, n.z, (x - n.x) / d, (z - n.z) / d] as [number, number, number, number];
+          }
+        }
+      }
+    }
+    throw new Error(`no ${what}`);
+  }, rank);
+
+for (const s of SCENES) {
+  if (only && !only.includes(s.name)) continue;
+  test(`motorways ${s.name}`, async ({ browser }) => {
+    test.setTimeout(240_000);
+    const context = await browser.newContext({ viewport: s.size ?? { width: 390, height: 844 }, deviceScaleFactor: s.size ? 1 : 2, hasTouch: !s.size, isMobile: !s.size });
+    const page = await context.newPage();
+    const errors: string[] = [];
+    page.on('pageerror', (e) => errors.push(e.message));
+    page.on('console', (m) => {
+      if (m.type() === 'error' || m.type() === 'warning') errors.push(m.text());
+    });
+    await load(page);
+    const [x, z, dx, dz] = await find(page, s.rank ?? 'motorway');
+    await load(page, `&at=${(x + dx * s.along - dz * s.aside).toFixed(0)},${(z + dz * s.along + dx * s.aside).toFixed(0)}&mass=${s.mass}&season=summer`);
+    await page.getByRole('button', { name: t('title.start') }).click();
+    const seen = await page.evaluate(({ clock, x, z, falls }) => {
+      const a = (window as never as { abyss: Hook }).abyss;
+      const { game } = a;
+      if (clock !== undefined) game.time = clock;
+      const near = (reach: number): number => game.highway.list.filter((c) => c.active && Math.hypot(c.obj.x - x, c.obj.z - z) < reach).length;
+      // Wait until some traffic is close by.
+      for (let k = 0; k < 600; k++) {
+        a.advance(0.1, 1 / 30, false);
+        game.hunger = 90;
+        if (k > 60 && near(falls ? 9 : 45) > (falls ? 0 : 1)) break;
+      }
+      if (falls) {
+        const piers = [...game.world.chunks.values()].flatMap((c) => c.objs).filter((o): o is Obj => o?.arch.key === 'roadpier');
+        piers.sort((p, q) => Math.hypot(p.x - x, p.z - z) - Math.hypot(q.x - x, q.z - z));
+        for (const p of piers.slice(0, 2)) game.bodies.add(p);
+        a.advance(falls, 1 / 60, false);
+      }
+      a.advance(0.05, 1 / 30, true);
+      return game.highway.list.filter((c) => c.active).length;
+    }, { clock: s.clock, x, z, falls: s.falls });
+    expect(seen, 'there is traffic').toBeGreaterThan(0);
+    await page.waitForTimeout(400);
+    await page.screenshot({ path: `shots/motorways-${s.name}.png` });
+    expect(errors).toEqual([]);
+    await context.close();
+  });
+}
