@@ -231,6 +231,28 @@ export function tightest(p: Pts): number {
   return best;
 }
 
+/** A closed outline (positive order) that lies so many metres further inside on every side. Null if a corner would turn over. */
+export function inset(p: Pts, by: number): Pts | null {
+  const n = p.length;
+  const out: Pts = [];
+  for (let k = 0; k < n; k += 2) {
+    const [ax, az, bx, bz, cx, cz] = [p[(k + n - 2) % n]!, p[(k + n - 1) % n]!, p[k]!, p[k + 1]!, p[(k + 2) % n]!, p[(k + 3) % n]!];
+    const [ux, uz, vx, vz] = [bx - ax, bz - az, cx - bx, cz - bz];
+    const [u, v] = [Math.sqrt(ux * ux + uz * uz), Math.sqrt(vx * vx + vz * vz)];
+    const den = (ux * vz - uz * vx) / (u * v);
+    // Nearly straight on, or a needle.
+    const [mx, mz] = [-uz / u - vz / v, ux / u + vx / v];
+    const m = (mx * -uz + mz * ux) / u;
+    if (!(u > 0 && v > 0) || m < 0.2 || Math.abs(den) > 1) return null;
+    out.push(bx + (mx / m) * by, bz + (mz / m) * by);
+  }
+  for (let k = 0; k < n; k += 2) {
+    const j = (k + 2) % n;
+    if ((out[j]! - out[k]!) * (p[j]! - p[k]!) + (out[j + 1]! - out[k + 1]!) * (p[j + 1]! - p[k + 1]!) <= 0) return null;
+  }
+  return out;
+}
+
 /** Cuts a simple polygon (positive order) into triangles. Returns point numbers. */
 export function triangles(p: Pts): number[] {
   const out = ears(p, false);

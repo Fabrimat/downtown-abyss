@@ -38,15 +38,15 @@ import { pitches } from './pitches';
 import { OVER_SHIPS, REACH_OUT, STRIP, wharf, type Port } from './port';
 import { ROADS, type Block, type Line } from './net';
 import { laneFor } from './profile';
-import { along, away, centroid, inside, lengthOf, locate, reversed, triangles, type Pts } from './shape';
-import { LAWN, SURFACE, paved } from './ground';
+import { along, area2, away, centroid, inside, inset, lengthOf, locate, reversed, triangles, type Pts } from './shape';
+import { LAWN, SURFACE, paved, type Surface } from './ground';
 import { reach } from './routes';
 import { SLOPE, docks } from './land';
 import type { junction } from './streets';
 import { SHOPFRONTS, TRADES, chance, choose, type Front } from '../trades';
 import { WALK, clearance, round, turning } from './streets';
 import { terraces, type Part, type Terrace } from './terraces';
-import { THINGS, type Given } from './real';
+import { FLOORS, THINGS, type Given } from './real';
 import { gardens, home, square, type Heart } from './villages';
 
 export interface Item {
@@ -823,11 +823,17 @@ const STYLED: readonly (readonly [ArchKey, number])[] = [
 /** Colours of what the map puts on a square. */
 const FITTED: Readonly<Record<(typeof THINGS)[number], number>> = { bench: 0xffffff, bin: 0x46597a, lamp: 0xffffff, kiosk: 0x3f8f86, postbox: 0xd9483b };
 
+/** Light stone, the shadow of a step, and the kerb of a bed with its width. */
+const PALE = 0xe2dccd;
+const RISER = 0xa9a294;
+const KERBSTONE = 0xf0ece2;
+const KERB = 0.35;
+
 /**
  * A block of a real city: what stands there is given, and only what people leave about is not. Some have hundreds of
  * houses, so it stops after every few things. Whoever has time goes on.
  */
-function* real(l: Lot, { houses, trees, marks, cars, things, lawns = [], terraces: joined }: Given): Generator<undefined, void> {
+function* real(l: Lot, { houses, trees, marks, cars, things, floors = [], terraces: joined }: Given): Generator<undefined, void> {
   const { rng, block } = l;
   l.crowd = new Nearby(l.boxes);
   for (const [key, x, z, turn, wide, high, tint] of marks) {
@@ -837,10 +843,19 @@ function* real(l: Lot, { houses, trees, marks, cars, things, lawns = [], terrace
     const { w, d, need } = ARCH[key];
     if (need > 7 && !AFLOAT.has(key)) l.hold(x + sin(yaw) * (d / 2 + 5), z + cos(yaw) * (d / 2 + 5), cos(yaw), -sin(yaw), w * 0.45, 5);
   }
-  for (const lawn of lawns) {
-    const p = [...lawn];
-    const t = triangles(p);
-    for (let k = 0; k < t.length; k += 3) l.pads.push({ layer: 1, pts: [0, 1, 2].flatMap((n) => [p[t[k + n]! * 2]!, p[t[k + n]! * 2 + 1]!]), surface: SURFACE.grass, colour: LAWN });
+  for (const [what, ...p] of floors) {
+    const cover = (q: Pts, layer: 0 | 1 | 2, surface: Surface, colour: number): void => {
+      const t = triangles(q);
+      for (let k = 0; k < t.length; k += 3) l.pads.push({ layer, pts: [0, 1, 2].flatMap((n) => [q[t[k + n]! * 2]!, q[t[k + n]! * 2 + 1]!]), surface, colour });
+    };
+    if (FLOORS[what!] === 'stone') cover(p, 0, SURFACE.paving, PALE);
+    else if (FLOORS[what!] === 'step') cover(p, 1, SURFACE.plain, RISER);
+    else {
+      // Narrow ones have no kerb.
+      const inner = area2(p) > lengthOf([...p, p[0]!, p[1]!]) * KERB * 4 ? inset(p, KERB) : null;
+      if (inner) cover(p, 1, SURFACE.plain, KERBSTONE);
+      cover(inner ?? p, 2, SURFACE.grass, LAWN);
+    }
   }
   let built = 0;
   const parts: (Part & { k: number })[] = [];

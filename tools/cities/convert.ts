@@ -23,8 +23,14 @@ interface Recipe {
   around: [number, number][];
   /** Outlines in which the streets stay exactly as they are: dead ends, both carriageways, the blocks between them. */
   exact?: [number, number][][];
-  /** Gardens that the map has only as an outline, see `instead`: their beds, and the trees that one sees from above. */
-  gardens?: { why: string; instead: number[]; beds: [number, number][][]; trees: [number, number][] }[];
+  /** Gardens that the map has only as an outline, see `instead`: their beds, and the trees with their kind and height. */
+  gardens?: { why: string; instead: number[]; beds: [number, number][][]; trees: [lat: number, lon: number, kind: string, high: number][] }[];
+  /**
+   * Ground with levels of its own, all in metres of the game, because its ground has a height every 7 metres: each level
+   * is a box with its height above the sea in the west and in the east, `stone` is light paving, and `stairs` lie on the
+   * ramp between two levels, so many steps going down to the east.
+   */
+  levels?: { why: string; boxes: number[][]; stone?: number[]; stairs?: { box: number[]; steps: number }[] }[];
   /** Streets for people alone that the map does not have, like the way of a tram across a square. */
   own?: { why: string; along: [number, number][] }[];
   /** Ways that carry the trams of the game where the real ones have a way of their own. */
@@ -609,7 +615,7 @@ const lawns = [...osm.elements.filter((q) => q.type === 'way' && !recipe.gardens
 const trees: XZ[] = [];
 for (const q of osm.elements) {
   if (q.tags?.natural === 'tree' && q.type === 'node') trees.push(local(q.lat!, q.lon!));
-  if (q.tags?.natural !== 'tree_row') continue;
+  if (q.tags?.natural !== 'tree_row' || recipe.gardens?.some((h) => h.instead.includes(q.id))) continue;
   const p = line(q.geometry);
   for (let k = 1; k < p.length; k++) {
     const n = Math.max(1, Math.round(dist(p[k - 1]!, p[k]!) / 8));
@@ -617,8 +623,6 @@ for (const q of osm.elements) {
   }
 }
 
-// Where the map has one already it stays.
-for (const p of (recipe.gardens ?? []).flatMap((h) => h.trees)) if (!trees.some((q) => dist(q, local(...p)) < 5)) trees.push(local(...p));
 for (const { every, along } of recipe.rows ?? []) {
   const p = along.map((q) => local(...q));
   for (let k = 1; k < p.length; k++) {
@@ -633,6 +637,8 @@ const keep = (e: Edge): number => (e.kind === 'street' ? halfOf.get(e)! + WALK :
 /** x, z, direction in degrees, width, depth, floors, colour. */
 type Piece = [number, number, number, number, number, number, number];
 
+/** Trees with a model of their own, and how high it is. */
+const TREES: Record<string, number> = { magnolia: 6.2, ficus: 8.7, datepalm: 9.4, fanpalm: 2.7, jacaranda: 6.4 };
 const landmarks = recipe.landmarks.map((l) => ({ ...l, xz: local(...l.at) }));
 /** Does a landmark need this place? */
 const taken = (x: number, z: number): boolean => landmarks.some(({ xz, turn, room }) => {
@@ -859,9 +865,20 @@ function thingsIn(ring: Ring, pts: XZ[]): number[] {
   return out;
 }
 
-/** The lawns whose middle lies in a block: x and z of their corners in turn. */
-function lawnsIn(pts: XZ[]): number[][] {
-  return lawns.filter((p) => inside(pts, ...middle(p))).map((p) => p.flat().map((v) => round(v)));
+const box = ([w, n, e, s]: readonly number[]): XZ[] => [[w!, n!], [e!, n!], [e!, s!], [w!, s!]];
+/** What is painted on the ground of a block, see `FLOORS` in real.ts: what has its middle there. */
+function floorsIn(pts: XZ[]): number[][] {
+  const own = [
+    ...(recipe.levels ?? []).flatMap((l) => [
+      ...(l.stone ? [{ what: 1, p: Array.from({ length: l.stone.length / 2 }, (_, k): XZ => [l.stone![k * 2]!, l.stone![k * 2 + 1]!]) }] : []),
+      ...(l.stairs ?? []).flatMap(({ box: [w, n, e, s], steps }) => Array.from({ length: steps }, (_, k) => {
+        const x = w! + ((e! - w!) * (k + 1)) / steps;
+        return { what: 2, p: box([x - 0.17, n!, x, s!]) };
+      })),
+    ]),
+    ...lawns.map((p) => ({ what: 0, p })),
+  ];
+  return own.filter(({ p }) => inside(pts, ...middle(p))).map(({ what, p }) => [what, ...p.flat().map((v) => Math.round(v * 100) / 100)]);
 }
 
 const chosen = new Set<Ring>();
@@ -885,7 +902,7 @@ const blocks = sorted.map(({ ring, pts }) => {
     ring: ring.map(({ e, ahead }) => (ahead ? 1 : -1) * (g.edges.indexOf(e) + 1)),
     // Where the streets are exact there is only what the source has. The quay keeps its own.
     ...(strict && !ring.some(({ e }) => e.kind === 'shore') ? { cars: Math.min(4, lots.filter((p) => inside(pts, ...p)).length), things: thingsIn(ring, pts) } : {}),
-    ...(strict && lawnsIn(pts).length > 0 ? { lawns: lawnsIn(pts) } : {}),
+    ...(strict && floorsIn(pts).length > 0 ? { floors: floorsIn(pts) } : {}),
     ...(houseIn.length > 0 ? { houses: houseIn.flat() } : {}),
     ...(real ? { trees: planted.filter(([x, z]) => inside(pts, x, z) && !taken(x, z)).flatMap((p) => p.map((v) => round(v))) } : {}),
   };
@@ -1074,7 +1091,12 @@ const map = {
   ...(recipe.terraces ? { terraces: true } : {}),
   bounds: [F.w, F.n, F.e, F.s].map((v) => round(v)),
   ...(recipe.sheets ? part(always) : { nodes: nodes.flatMap((n) => [round(n.x), round(n.z)]), lines: lines.map((l) => [l.kind, l.a, l.b, l.half, ...l.pts.slice(2, -2)]), ...(foot.size > 0 ? { foot: [...foot] } : {}), blocks }),
-  landmarks: [...monuments, ...landmarks.flatMap(({ what, xz: [x, z], turn, tint = 'ffffff', parts = [] }) => {
+  landmarks: [...monuments, ...(recipe.gardens ?? []).flatMap((h) => h.trees).map(([lat, lon, kind, high], k) => {
+    const [x, z] = local(lat, lon);
+    if (!(kind in TREES)) throw new Error(`no tree is called ${kind}`);
+    const size = Math.min(1.4, Math.max(0.7, high / TREES[kind]!));
+    return [kind, round(x), round(z), (k * 137) % 360, Math.round(size * 100) / 100, Math.round(size * 100) / 100, 0xffffff];
+  }), ...landmarks.flatMap(({ what, xz: [x, z], turn, tint = 'ffffff', parts = [] }) => {
     const [c, s] = [Math.cos((turn * Math.PI) / 180), Math.sin((turn * Math.PI) / 180)];
     const whole = what ? [[what, 0, 0, 0] as (typeof parts)[number]] : [];
     return [...whole, ...parts].map(([key, right, behind, more, wide = 1, high = 1]) => [key, round(x + c * right - s * behind), round(z - s * right - c * behind), (turn + more) % 360, wide, high, parseInt(tint, 16)]);
@@ -1083,6 +1105,7 @@ const map = {
   ...(lanes.length > 0 ? { lanes } : {}),
   fence: fence.flatMap((p) => p.map((v) => round(v))),
   wet: [0, shoreParts],
+  ...(recipe.levels ? { levels: recipe.levels.flatMap((l) => l.boxes.map(([w, n, e, s, a, b]) => [w!, n!, e!, s!, round(a! - recipe.quay), round(b! - recipe.quay)])) } : {}),
   land: recipe.sheets ? { x: x0, z: z0, step: GRID, wide: nx, high: nz, heights: [] } : { x: round(x0), z: round(z0), step: GRID, wide: nx, heights },
   ...(recipe.sheets ? { sheets: { size: SHEET, count: [nodes.length, lines.length, blocks.length], list: sheets.map(({ at, bounds }) => ({ at, bounds: bounds.map((v) => round(v)) })) } } : {}),
 };
