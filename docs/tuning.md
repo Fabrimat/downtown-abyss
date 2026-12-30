@@ -675,3 +675,30 @@ still standing, as before.
 | Wheel | 4.50 |
 | Launch | 13.50 |
 | Shopping centre | 3.60 |
+
+### Ten minutes in eight cities
+
+Run `DIFFICULTY_RUNS=1 npx vitest run tests/difficulty.test.ts --silent=false`.
+The automatic player steers and gulps at 10 Hz in cities 1 to 8. Stop at
+600 seconds or when the run ends. Seconds, lid and harbour plug hits,
+attention (time average per run) and final radius in metres are means.
+Wins count Operation Cork victories across the eight runs. The last column
+counts runs still open at ten minutes. There is no final win condition in
+an endless city.
+
+| Mode | Level | Seconds | Hits | Attention | Radius | Wins | Open |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Bottomless | calm | 600.0 | 0.00 | 2.04 | 14.59 | 1 | 8 |
+| Bottomless | normal | 600.0 | 0.00 | 2.34 | 13.93 | 13 | 8 |
+| Bottomless | hard | 577.6 | 0.00 | 2.53 | 13.50 | 15 | 7 |
+| Bottomless | merciless | 389.4 | 0.25 | 2.36 | 7.99 | 8 | 3 |
+| Between Meals | calm | 600.0 | 0.00 | 1.88 | 14.08 | 3 | 8 |
+| Between Meals | normal | 600.0 | 0.00 | 2.37 | 14.60 | 14 | 8 |
+| Between Meals | hard | 600.0 | 0.25 | 2.46 | 13.82 | 17 | 8 |
+| Between Meals | merciless | 600.0 | 0.00 | 2.78 | 13.65 | 19 | 8 |
+
+The player sidesteps on sight. In Between Meals it survived every city,
+including Merciless. The difference there is how often it has to fight
+and the radius it reaches. On Merciless the truce and replacement clocks
+run at 1.8 times their normal rate. In Bottomless five Merciless runs
+ended early, which also cut short the time for attention to build.
