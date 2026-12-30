@@ -1,5 +1,6 @@
 /** What stands along the roads between the towns. All of it looks at +z, at those who arrive. */
 import type { ArchKey } from '../../sim/archetypes';
+import { ASPHALT } from '../../sim/plan/ground';
 import { GLOW, type Geo } from '../geometry';
 import { TAU } from '../../core/math';
 import { CREAM, DARK, GLASS, LIGHT, RED, STEEL, STONE, T, WHITE, WOOD } from './parts';
@@ -8,7 +9,8 @@ type Key = Extract<ArchKey, 'roadpost' | 'routesign' | 'roadpier' | 'roadspan' |
 
 const CONCRETE = 0xbcb6aa;
 const SHADED = 0xa39c8f;
-const ROAD = 0x5c606c;
+/** As the roads on the ground, so that nobody sees where the slab begins. */
+const ROAD = ASPHALT;
 const GRASS = 0x6f8f4e;
 const MEADOW = 0x789856;
 const CLIFF = 0xaaa294;
