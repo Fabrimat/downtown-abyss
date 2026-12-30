@@ -309,6 +309,8 @@ const ROLLING = 0.14;
 /** While a run is gentle, waiting makes nobody hungrier than this in its first seconds. */
 const SPARED = 35;
 const SHELTER = 120;
+/** Metres at which those who look for the hole are close, and three radii of the hole more. */
+const CLOSE_BY = 45;
 /** Attention just below the first stamp. */
 const UNNOTICED = 0.9;
 /** Most chunks remembered as visited. */
@@ -847,6 +849,17 @@ export class Game {
   /** From how many metres away one sees all of what goes on around the hole: a dam that breaks, a wheel that rolls, a rocket. 0 when there is nothing. */
   get spectacle(): number {
     return Math.max(this.reservoir.show(this.hole), this.funfair.show(this.hole), this.launch.show(this.hole), this.match.show(this.hole), this.zoo.show(this.hole), this.occasions.show(this.hole), this.ufo.show(this.hole));
+  }
+
+  /** Is somebody of the Department close, or something of theirs on its way to the hole? */
+  get pressed(): boolean {
+    const { crews, department, field, inspection, lookout, services, hole } = this;
+    const { heli, lid, siege } = crews.air;
+    if (siege.phase !== 'none' || lid.phase !== 'idle' || department.stand > 0 || this.struck || inspection.warning || inspection.closed) return true;
+    if ((heli.active && !crews.air.away) || lookout.sees) return true;
+    const near = (o: { x: number; z: number }): boolean => Math.hypot(o.x - hole.x, o.z - hole.z) < CLOSE_BY + hole.r * 3;
+    if (field.rover.obj && !field.rover.leaving && near(field.rover.obj)) return true;
+    return this.traffic.cars.some((c) => c.active && c.hunter && near(c.obj)) || services.lookingOn().some(near);
   }
 
   /** Does something large go on that the hole has begun itself? Also while there is nothing to see of it yet, or no longer. */
