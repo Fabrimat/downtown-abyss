@@ -304,6 +304,8 @@ export class Car {
   scouted: Line | null = null;
   /** Has only just come: whoever sends out deliveries has not looked at it yet. */
   fresh = false;
+  /** Is on a round: whoever gets out has something to bring, and no time for anything else. */
+  errand = false;
   /** Where on this road it stops at the kerb, and how far beside its lane that is. See deliveries.ts. */
   stop = Infinity;
   berth = 0;
@@ -725,7 +727,7 @@ export class Traffic {
     c.visit = c.scouted = null;
     this.visits.fresh(c);
     c.tow = null;
-    c.fresh = false;
+    c.fresh = c.errand = false;
     c.stop = Infinity;
     c.aside = false;
     c.side = c.gave = c.deaf = c.dodge = c.retreat = c.since = c.vain = 0;

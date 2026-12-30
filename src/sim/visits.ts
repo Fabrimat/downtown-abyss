@@ -478,7 +478,7 @@ export class Visits {
     }
     // In a space everybody gets out. At a pump only one of them does, and the others wait in the car.
     if (!need) {
-      if (v.yard.needs.length === 0) this.park(v);
+      if (v.yard.needs.length === 0 && !v.car.errand) this.park(v);
       v.aside = obj.riders;
       obj.riders = 0;
     }

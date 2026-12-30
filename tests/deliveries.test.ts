@@ -9,7 +9,8 @@ import { INSIDE, Round } from '../src/sim/deliveries';
 import { Game } from '../src/sim/game';
 import { HOLD } from '../src/sim/folk';
 import { DROPPED, type Walker } from '../src/sim/people';
-import { locate, type TrafficEnv } from '../src/sim/traffic';
+import { locate, type Car, type TrafficEnv } from '../src/sim/traffic';
+import type { Visit } from '../src/sim/visits';
 import { State, type Obj } from '../src/sim/world';
 import { massFor } from './places';
 import { yardsOf } from './yards';
@@ -404,6 +405,8 @@ describe('a car park', () => {
   test('whoever stands in a space close to a door walks there and back, and the car waits for them', { timeout: 240_000 }, () => {
     const places = [1, 2].flatMap((seed) => yardsOf(seed).filter((k) => k.block.use === 'retail' && k.drives.length > 0).slice(0, 4).map((g) => ({ seed, g })));
     let one: Round | null = null;
+    let visit: Visit | null = null;
+    let riders = 0;
     const phases: string[] = [];
     let tried = 0;
     // Not every space has a free way to a door, so it may take more than one car park.
@@ -419,11 +422,14 @@ describe('a car park', () => {
       game.prepare();
       for (let k = 0; k < 150 * 30 && !(one && one.done > 0 && !one.away); k++) {
         game.update(DT, 0, 0);
-        const c = game.traffic.cars.find((q) => q.active && q.visit?.phase === 'stay' && q.visit.stand?.kind === 'space');
         const { rounds } = game.deliveries;
-        // That one had no time for a door.
-        if (one?.phase === 'ride' && one.done === 0 && one.ride !== c) one = null;
-        if (c && !one && !rounds.some((r) => r.ride === c)) {
+        // That one had no time for a door, or no way to one, or has not got in at all.
+        if (one?.phase === 'ride' && one.done === 0 && (one.been || (one.ride as Car).visit !== visit)) one = null;
+        const c = game.traffic.cars.find((q) => q.active && q.visit?.phase === 'in' && q.visit.stand?.kind === 'space' && !rounds.some((r) => r.ride === q));
+        if (c && !one) {
+          visit = c.visit;
+          riders = c.obj.riders;
+          c.errand = true;
           one = new Round(c, c.obj, 'pizza', 2, c.top, true);
           one.line = c.line;
           rounds.push(one);
@@ -435,12 +441,18 @@ describe('a car park', () => {
         if (one.away) {
           expect(one.yard).toBe(true);
           expect(one.ride.active && one.ride.v === 0).toBe(true);
+          // Nobody else gets out for a stroll, and the car waits for the one with the box.
+          expect(visit!.driver).toBeNull();
+          expect(visit!.phase).toBe('stay');
+          expect(visit!.aside).toBe(Math.max(0, riders - 1));
         }
       }
     }
     if (TELL) console.log('car parks tried', tried, 'of', places.length);
     expect(phases).toEqual(['ride', 'off', 'go', 'door', 'back', 'wait', 'on', 'ride']);
     expect(one!.load).toBe(1);
+    // As many as have come.
+    expect(visit!.aside + one!.obj.riders).toBe(Math.max(1, riders));
   });
 });
 
