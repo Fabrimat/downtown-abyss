@@ -20,6 +20,7 @@
     "lint": "eslint .",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
+    "engines": "node scripts/engines.js",
     "e2e": "playwright test --project=smoke",
     "e2e:long": "playwright test --project=long",
     "shots": "playwright test --project=shots",

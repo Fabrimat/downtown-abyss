@@ -78,6 +78,7 @@ export const JOINTS: Readonly<Partial<Record<ArchKey, readonly Joint[]>>> = {
   // Fences, roofs on posts and other frames
   fence: [right(0, CUT)],
   railing: [right(0, CUT)],
+  zoofence: [right(0.12, CUT)],
   // One field after the other
   scaffold: [right(1.7, CUT), { x: [-MAX, -1.7], cut: true }, over(3.77, CUT)],
   fuelroof: wide(4.29, right(0)),

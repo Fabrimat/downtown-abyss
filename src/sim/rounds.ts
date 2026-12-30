@@ -2,6 +2,7 @@
  * The way of a machine on a field: up one row, round at its end, down another one and round again, always forwards.
  * The plan clears this way of crops, and `animals.ts` drives it. Pure.
  */
+import { cos, sin } from '../core/exact';
 import { ARCH, type ArchKey } from './archetypes';
 
 /** One round: `half` of the straight in metres, and how far to the side the way back is. Negative is to the left. */
@@ -41,20 +42,20 @@ export function onRound(out: Spot, key: ArchKey, r: Round, x: number, z: number,
   if (d < 2 * half) [u, v, turned] = [d - half, 0, 0];
   else if (d < 2 * half + bow) {
     turned = (d - 2 * half) / radius;
-    [u, v] = [half + radius * Math.sin(turned), radius * (1 - Math.cos(turned))];
+    [u, v] = [half + radius * sin(turned), radius * (1 - cos(turned))];
   } else if (d < 4 * half + bow) [u, v, turned] = [3 * half + bow - d, 2 * radius, Math.PI];
   else {
     const t = (d - 4 * half - bow) / radius;
     turned = Math.PI + t;
-    [u, v] = [-half - radius * Math.sin(t), radius * (1 + Math.cos(t))];
+    [u, v] = [-half - radius * sin(t), radius * (1 + cos(t))];
   }
-  const sin = Math.sin(yaw);
-  const cos = Math.cos(yaw);
+  const fx = sin(yaw);
+  const fz = cos(yaw);
   const now = yaw + side * turned;
   // The fixed axle follows the way, and the body follows the axle.
   const a = axleOf(key);
-  out.x = x + (u - a) * sin + v * side * cos + a * Math.sin(now);
-  out.z = z + (u - a) * cos - v * side * sin + a * Math.cos(now);
+  out.x = x + (u - a) * fx + v * side * fz + a * sin(now);
+  out.z = z + (u - a) * fz - v * side * fx + a * cos(now);
   out.yaw = now;
   out.bend = turned !== 0 && turned !== Math.PI;
   return out;

@@ -9,7 +9,7 @@ import { t } from './words';
 interface Hook {
   mode: string;
   advance(seconds: number, dt?: number, draw?: boolean): void;
-  game: { score: number; hunger: number; hole: { x: number; z: number } };
+  game: { score: number; hunger: number; hole: { x: number; z: number }; chain: { count: number; mask: number; timer: number; span: number } };
 }
 interface Win {
   abyss: Hook;
@@ -143,6 +143,35 @@ test('drawn keys go down with those of the player', async ({ page }) => {
   await page.evaluate(() => (window as never as Win).abyss.advance(4, 1 / 30, false));
   await expect(page.locator('.acting')).toBeHidden();
   await page.keyboard.up('w');
+});
+
+test('the chain waits while the drawn keys are in its place', async ({ page }) => {
+  await page.setViewportSize({ width: 844, height: 390 });
+  await begin(page);
+  // The next real bite gives it the usual few seconds again.
+  const eat = () =>
+    page.evaluate(() => {
+      const { chain } = (window as never as Win).abyss.game;
+      chain.count = 4;
+      chain.mask = 7;
+      chain.timer = chain.span = 600;
+    });
+  await eat();
+  const chain = page.locator('.diet');
+  await expect(chain).toHaveClass(/\bon\b/);
+  await expect(page.locator('.acting')).toBeVisible();
+  await expect(chain).toHaveCSS('opacity', '0');
+  if (shots) await page.screenshot({ path: 'shots/acting-chain-waits.png' });
+  // The player steers, the step is done, and the chain is there again.
+  await page.keyboard.down('w');
+  await expect(page.locator('.cap.pressed')).toHaveText(['W']);
+  await expect(chain).toHaveClass(/\baside\b/);
+  await page.evaluate(() => (window as never as Win).abyss.advance(4, 1 / 30, false));
+  await page.keyboard.up('w');
+  await expect(page.locator('.acting')).toBeHidden();
+  await eat();
+  await expect(chain).toHaveCSS('opacity', '1');
+  if (shots) await page.screenshot({ path: 'shots/acting-chain-back.png' });
 });
 
 if (shots)

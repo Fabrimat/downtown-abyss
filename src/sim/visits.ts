@@ -9,6 +9,7 @@
  */
 import { Rng, hash } from '../core/rng';
 import { Box, depth } from './boxes';
+import { DOOR, wayOut } from './outings';
 import type { People, Walker } from './people';
 import { atEnd, type Drive } from './plan/drives';
 import type { Line, Node } from './plan/net';
@@ -125,7 +126,7 @@ export class Visit {
   off = false;
   /** Something has pushed it off its way. */
   astray = false;
-  /** Who stands beside the car while it fills up, and who that was when they got out. */
+  /** Who stands beside the car while it fills up, or has gone for a walk while it is parked, and who that was when they got out. */
   driver: Walker | null = null;
   who = 0;
   /** How many got out in a space, and get in again before it leaves. */
@@ -201,6 +202,8 @@ export class Visits {
   private readonly spot = new Box();
   private env!: TrafficEnv;
   private most = 0;
+  /** Those who have been in a yard, or have thought better of it, and the road on which that was. */
+  private readonly past = new WeakMap<Car, Line>();
   private readonly known = new Map<string, Memory>();
   /** The last step in which somebody searched for a way, and whether another one had to wait then. */
   private searched = -1;
@@ -225,10 +228,13 @@ export class Visits {
       // Eaten, pushed away, given up, or somebody else by now.
       if (v.car.active && v.car.visit === v) continue;
       // Whoever filled it up walks home.
-      if (v.driver && this.waits(v)) v.driver.timer = 0;
+      if (v.driver && this.waits(v)) this.people!.forget(v.driver);
       list[k] = list[list.length - 1]!;
       list.pop();
     }
+    // One after the other they look again: a yard further on may have come into the picture since they came into this road.
+    const c = this.cars[env.tick % this.cars.length];
+    if (c?.active && c.turn < 0 && !c.visit && c.scouted === c.line && c.crash <= 0 && c.stop === Infinity && this.past.get(c) !== c.line) this.scout(c, env, true);
     // Whoever stands and waits for a way comes first.
     const { waiting } = this;
     this.waiting = false;
@@ -256,8 +262,8 @@ export class Visits {
     return 0;
   }
 
-  /** Somebody has just come into this road. Is there a yard to turn into? */
-  scout(c: Car, env: TrafficEnv): void {
+  /** Somebody has just come into this road. Is there a yard to turn into? With `seen` only one that can be seen counts. */
+  scout(c: Car, env: TrafficEnv, seen = false): void {
     if (!this.willing(c) || c.lane !== c.line.lanes - 1) return;
     const drives = this.world.cutter.drives(c.line);
     for (const d of drives) {
@@ -267,7 +273,7 @@ export class Visits {
       const yard = this.world.cutter.yard(d);
       const free = yard && this.vacant(yard, c);
       if (!yard || !free) continue;
-      if (this.world.hidden(yard.x, yard.z, CLOSE, 1) && (this.list.length >= this.most || !this.rng.chance(KINDS[free.kind].share))) continue;
+      if (this.world.hidden(yard.x, yard.z, CLOSE, 1) && (seen || this.list.length >= this.most || !this.rng.chance(KINDS[free.kind].share))) continue;
       const out = drives.find((o) => o.block === d.block && o.way !== 'in' && o.side === c.dir && !atEnd(o) && yard.drives.some((q) => q.s === o.s && q.line.id === o.line.id));
       if (!out || this.near(yard.x, yard.z, WARY, env) || !this.stands(yard.needs)) continue;
       const v: Visit = new Visit(c, yard, d, out, at, (b) => this.blocked(b, c));
@@ -439,8 +445,10 @@ export class Visits {
         v.looks = LOOKS + 1;
         return 0;
       }
-      if (v.timer > 0) return 0;
+      // Nobody drives off without the one who has the key.
+      if (v.driver?.outing ? v.driver.outing.leg !== 'home' : v.timer > 0) return 0;
       if (v.driver) {
+        v.timer = 0;
         this.people!.mount(v.driver, c.obj);
         v.driver = null;
         this.board(v);
@@ -558,11 +566,26 @@ export class Visits {
     }
     // In a space everybody gets out. At a pump only one of them does, and the others wait in the car.
     if (!need) {
+      // A lorry is unloaded by others, and its driver stays close.
+      if (v.yard.needs.length === 0 && v.stand!.kind === 'space' && !v.car.errand) this.park(v);
       v.aside = obj.riders;
       obj.riders = 0;
     }
     obj.idle = true;
     this.world.stage.moved(obj);
+  }
+
+  /** Whoever has driven to a small car park gets out where there is room, on the side of the wheel if possible, and has something to do nearby. */
+  private park(v: Visit): void {
+    const { box, wide, len, obj } = v.car;
+    for (const side of [1, -1]) {
+      const by = side * (wide / 2 + DOOR);
+      const door = [box.x + box.fz * by, box.z - box.fx * by] as const;
+      v.driver = this.people?.stretch(obj, wayOut(v.yard, v.stand!, v.into, door, len), v.into, v.timer) ?? null;
+      if (!v.driver) continue;
+      v.who = v.driver.n;
+      return;
+    }
   }
 
   /** Everybody is back in the car, and somebody is at the wheel. */
@@ -574,14 +597,20 @@ export class Visits {
     this.world.stage.moved(obj);
   }
 
-  /** Is the driver still there and busy with the pump? */
+  /** Is the driver still there and busy with the pump, or going to come back? */
   private waits(v: Visit): boolean {
     const w = v.driver!;
-    return w.active && w.n === v.who && w.mode === 'busy';
+    return w.active && w.n === v.who && (v.stand?.need ? w.mode === 'busy' : w.outing !== null);
+  }
+
+  /** Another car takes the place of this one, and has been in no yard yet. */
+  fresh(c: Car): void {
+    this.past.delete(c);
   }
 
   /** Back to what it was doing. */
   drop(v: Visit): number {
+    this.past.set(v.car, v.into.line);
     if (v.car.visit === v) v.car.visit = null;
     return Infinity;
   }
@@ -669,8 +698,10 @@ export class Visits {
     const at = side > 0 ? by : line.length - by;
     const to = at + v.end + 1;
     for (const o of this.cars) {
-      if (!o.active || o === v.car || o.line !== line || o.dir !== side || o.turn >= 0 || o.lane !== line.lanes - 1 || o.v > CREEP) continue;
-      if (o.s - o.tail < to && o.s + o.len / 2 > at - HOLDS + 0.5) return true;
+      if (!o.active || o === v.car || o.line !== line || o.dir !== side || o.lane !== line.lanes - 1 || o.v > CREEP) continue;
+      // Whoever has begun to turn off may still have a caravan in the road.
+      const s = o.s + Math.max(0, o.turn);
+      if (s - o.tail < to && s + o.len / 2 > at - HOLDS + 0.5) return true;
     }
     return false;
   }
@@ -690,7 +721,7 @@ export class Visits {
       if (o.rushing && Math.hypot(o.box.x - c.box.x, o.box.z - c.box.z) < 60) return false;
       let s: number;
       let dir: number;
-      if (o.line === line && o.turn < 0) ({ s, dir } = o);
+      if (o.line === line) [s, dir] = [o.s + Math.max(0, o.turn), o.dir];
       else if (o.next === line && (o.turn >= 0 || o.over)) [s, dir] = [o.turn >= 0 ? o.turn - o.turnLen : -o.turnLen, o.nextDir];
       else continue;
       if (dir !== side) {

@@ -8,6 +8,7 @@
  *
  * Distances to the side are positive on the right hand when looking from a to b.
  */
+import { atan2 } from '../../core/exact';
 import { smoothstep } from '../../core/math';
 import { hash } from '../../core/rng';
 import { ARCH, type Archetype } from '../archetypes';
@@ -241,7 +242,7 @@ export function furnish(line: Line, seed: number): Item[] {
     const [x, z, dx, dz] = along(line.pts, s);
     // `turn`: 1 looks along the line, -1 against it, 2 to its right, -2 to its left.
     const [fx, fz] = turn === 2 ? [-dz, dx] : turn === -2 ? [dz, -dx] : [dx * turn, dz * turn];
-    out.push({ arch, x: x - dz * off, z: z + dx * off, yaw: Math.atan2(fx, fz), sx: 1, sy: 1, sz: 1, tint });
+    out.push({ arch, x: x - dz * off, z: z + dx * off, yaw: atan2(fx, fz), sx: 1, sy: 1, sz: 1, tint });
   };
   const hall = [0xd9a86c, 0xc8745a, 0xe2cfa4][roll % 3]!;
   if (y.end !== 0) {
@@ -256,7 +257,7 @@ export function furnish(line: Line, seed: number): Item[] {
       if (!d.waits) continue;
       const [x, z, dx, dz] = along(line.pts, d.s);
       // The way in looks at the middle of the platform.
-      out.push({ arch: ARCH.stairs, x: x - dz * d.off + dx * d.way, z: z + dx * d.off + dz * d.way, yaw: Math.atan2(dz, -dx) + (d.way > 0 ? 0 : Math.PI), sx: 1, sy: 1, sz: 1, tint: hall });
+      out.push({ arch: ARCH.stairs, x: x - dz * d.off + dx * d.way, z: z + dx * d.off + dz * d.way, yaw: atan2(dz, -dx) + (d.way > 0 ? 0 : Math.PI), sx: 1, sy: 1, sz: 1, tint: hall });
     }
   }
   for (const l of y.lanes) {

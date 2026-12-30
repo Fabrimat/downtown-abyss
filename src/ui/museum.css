@@ -1,69 +1,131 @@
 /*
-  The museum: a binder with pictures, see museum.ts. What it shares with the other files is in
-  pages.css. Measures and colours are in tokens.css.
+  The museum, see museum.ts: halls at the entrance, long lists of things in them, and a sheet about
+  whatever was tapped. Measures and colours are in tokens.css.
 */
+
+/* Only the list scrolls. Upright, its name and the rooms are above it, and what a thumb needs is below. */
 .museum-page {
-  grid-template-rows: max-content max-content max-content minmax(max-content, 1fr) max-content;
+  overflow: hidden;
+  grid-template-rows: max-content max-content minmax(0, 1fr) max-content;
+  grid-template-columns: auto minmax(0, 1fr) auto var(--touch);
+  align-content: stretch;
+  justify-content: stretch;
+  gap: var(--gap-2);
 }
 
-/* More rooms than fit side by side: as many as have room for their word. On a phone that is five rows of four, or four of five. */
-:root .museum-page .binder-tabs {
-  grid-template-columns: repeat(auto-fit, minmax(calc(4.25rem * var(--grow)), 1fr));
+.museum-page .finding,
+.museum-page header {
+  display: contents;
 }
 
-/* Too many for their signs alone, so each says what it is. */
-.museum-page .binder-tabs .tab {
-  padding-inline: 0;
+.museum-page h2 {
+  grid-area: 1 / 1 / 2 / 3;
+  align-self: center;
 }
 
-.museum-page .binder-tabs .tab b {
-  position: static;
-  width: auto;
-  height: auto;
-  clip-path: none;
+.museum-page .count {
+  grid-area: 1 / 3 / 2 / 5;
+  align-self: center;
+  min-height: 1.5rem;
+  align-content: center;
+}
+
+.museum-page .names,
+.museum-page .finder {
+  grid-area: 2 / 1 / 3 / -1;
+}
+
+.museum-page .list {
+  grid-area: 3 / 1 / 4 / -1;
+}
+
+.museum-page .back {
+  grid-area: 4 / 1 / 5 / 2;
+}
+
+.museum-page .walk,
+.museum-page .choice {
+  grid-area: 4 / 2 / 5 / 4;
+}
+
+.museum-page .seek {
+  grid-area: 4 / 4 / 5 / 5;
+}
+
+/* With its padding there is room for the ring around whatever has the focus. */
+.museum-page .list {
+  position: relative;
+  overflow: hidden auto;
+  overscroll-behavior: contain;
+  margin-inline: calc(-1 * var(--gap-3));
+  padding: var(--gap-1) var(--gap-3) var(--gap-3);
+  scroll-padding-block: var(--gap-3);
+}
+
+.museum-page .walk {
+  background: var(--yellow);
+}
+
+.museum-page .choice {
+  --side: var(--gap-1);
+
+  flex-wrap: nowrap;
+  width: 100%;
+}
+
+/* Never narrower than its longest word, nor than a finger. */
+.museum-page .choice .word {
+  align-content: center;
+  min-width: min-content;
+  padding-inline: var(--side);
   font-size: var(--text-s);
-  line-height: 1.2;
-  white-space: nowrap;
+  line-height: 1.15;
 }
 
-/* The name of the room stays in sight while its cards go by. What gets the focus stops below it. */
-.museum-page {
-  scroll-padding-top: 3.5rem;
-}
-
-.museum-page .leaf {
-  position: sticky;
-  z-index: 1;
-  top: 0;
-  padding-block: var(--gap-1);
-  background: var(--ledger);
-}
-
-/* Nor does a card show between it and the edge of the screen. */
-.museum-page .leaf::before {
+.museum-page .choice .word::before {
   content: '';
-  position: absolute;
-  right: 0;
-  bottom: 100%;
-  left: 0;
-  height: var(--top);
-  background: inherit;
+  width: calc(var(--touch) - 2 * var(--side));
 }
 
-/* Before anything has been scrolled, that lies behind the tabs. */
-.museum-page .binder-tabs {
-  position: relative;
-  z-index: 2;
+/* The rooms of a hall. The one that somebody looks at is underlined, and nothing moves for it.
+   What is new may come from all of them: then the row goes by sideways. */
+.names {
+  display: flex;
+  overflow: auto hidden;
+  flex-wrap: wrap;
+  border-bottom: var(--line) solid var(--ink);
+  scrollbar-width: none;
 }
 
-.binder-tabs .tab {
+.names.many {
+  flex-wrap: nowrap;
+}
+
+.way {
   position: relative;
+  flex: 1 0 auto;
+  min-width: var(--touch);
+  min-height: var(--touch);
+  padding: var(--gap-1);
+  color: var(--ink);
+  font-size: var(--text-s);
+  font-weight: 600;
+  line-height: 1.15;
+}
+
+.way[aria-current='true'] {
+  box-shadow: inset 0 -5px 0 var(--ink);
+}
+
+.way:focus-visible {
+  outline: 3px solid var(--ring);
+  outline-offset: -3px;
 }
 
 .fresh-mark {
   position: absolute;
-  top: 0.35rem;
-  right: 0.35rem;
+  top: 0.2rem;
+  right: 0.1rem;
   width: 0.7rem;
   height: 0.7rem;
   border: var(--line) solid var(--ink);
@@ -71,32 +133,540 @@
   background: var(--yellow);
 }
 
+/* The ring around the field needs its room. */
+.finder {
+  display: grid;
+  gap: var(--gap-3);
+  padding-top: var(--gap-1);
+}
+
+.finder .find {
+  width: 100%;
+  height: var(--touch);
+}
+
+/* The entrance: six halls that fill the screen, if it is high enough. */
+.halls {
+  display: grid;
+  min-height: 100%;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-auto-rows: minmax(9rem, 1fr);
+  gap: var(--gap-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.halls li {
+  display: grid;
+}
+
+.halls + .aside {
+  margin-top: var(--gap-3);
+}
+
+.hall {
+  position: relative;
+  display: grid;
+  overflow: hidden;
+  grid-template-rows: minmax(0, 1fr) auto auto;
+  grid-template-columns: minmax(0, 1fr);
+  padding: var(--gap-2) var(--gap-3) var(--gap-3);
+  border-radius: var(--corner);
+  background: var(--sheet);
+  color: var(--ink);
+  line-height: 1.2;
+  text-align: left;
+}
+
+.hall b {
+  font-weight: var(--strong);
+  hyphens: auto;
+  overflow-wrap: anywhere;
+}
+
+.hall small {
+  font-size: var(--text-s);
+  line-height: 1.6;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Beside the count, where no picture is. */
+.hall .tag {
+  position: absolute;
+  right: var(--gap-2);
+  bottom: calc(var(--gap-3) - 0.1rem);
+  line-height: 1.2;
+}
+
+:root.huge-text .hall .tag {
+  position: static;
+}
+
+/* Three things, each of them whole: side by side, or one behind two others if the door is high. */
+.trio {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  container-type: size;
+}
+
+.trio .exhibit {
+  --one: min(40cqw, 100cqh, 9rem);
+
+  flex: none;
+  width: var(--one);
+}
+
+.trio .exhibit + .exhibit {
+  margin-left: calc(-0.25 * var(--one));
+}
+
+@container (max-aspect-ratio: 5 / 4) {
+  .trio .exhibit {
+    --one: min(51cqw, 57cqh, 10rem);
+
+    position: absolute;
+    top: calc(50cqh - 0.15 * var(--one));
+    left: calc(50cqw - 0.98 * var(--one));
+  }
+
+  .trio .exhibit:nth-child(2) {
+    top: calc(50cqh - 0.87 * var(--one));
+    left: calc(50cqw - 0.5 * var(--one));
+  }
+
+  .trio .exhibit:nth-child(3) {
+    left: calc(50cqw - 0.02 * var(--one));
+  }
+
+  .trio .exhibit + .exhibit {
+    margin: 0;
+  }
+}
+
+.share {
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  width: var(--share);
+  height: 0.4rem;
+  background: var(--ink);
+}
+
+.hall:focus-visible {
+  outline: 3px solid var(--ring);
+  outline-offset: 3px;
+  box-shadow: 0 0 0 3px var(--yellow), 0 0 0 9px var(--yellow);
+}
+
+/* The things of a room. */
+.museum-page .leaf {
+  padding-block: var(--gap-3) var(--gap-2);
+}
+
+.museum-page .leaf:first-child {
+  padding-top: 0;
+}
+
+.museum-page .leaf:focus {
+  outline: none;
+}
+
+.museum-page .leaf + .aside {
+  padding-bottom: var(--gap-2);
+}
+
 .museum-page ul.cards {
   grid-template-columns: repeat(auto-fill, minmax(min(100%, 6.75rem), 1fr));
 }
 
 .card.piece {
+  position: relative;
   grid-template-columns: minmax(0, 1fr);
   align-content: start;
   justify-items: center;
+  gap: 0;
+  min-height: 7.4rem;
+  padding: var(--gap-1);
   text-align: center;
+}
+
+.card.piece .tag {
+  position: absolute;
+  top: var(--gap-1);
+  right: var(--gap-1);
+  background: var(--sheet);
+}
+
+.card.piece[aria-current] {
+  border: var(--line) solid var(--ink);
+  box-shadow: 0 0 0 2px var(--ink);
 }
 
 .exhibit {
   display: block;
-  width: 4.5rem;
+  width: 4.75rem;
 }
 
 /* Not over everything and deaf to scrolling, as the canvas of the city is, see style.css. */
 .exhibit canvas {
   position: static;
+  display: block;
   width: 100%;
   height: auto;
   touch-action: auto;
 }
 
+/* A shape without colours: dark on paper, and pale in the dark theme, see dark.css. The edges, windows and doors stay as faint relief, as a shop, a kiosk and a box are all the same from their outline alone. */
+.shape canvas {
+  filter: grayscale(1) contrast(0.35) brightness(0.5) opacity(0.85);
+}
+
+.tag {
+  justify-self: start;
+  padding: 0 var(--gap-2);
+  border: var(--line) solid var(--ink);
+  border-radius: var(--corner);
+  font-size: var(--text-s);
+}
+
+.museum-page .tag.new {
+  background: var(--yellow);
+}
+
+/* What was tapped tells about itself on a sheet that is always of the same size, so its buttons stay where they are. */
+.veil {
+  position: absolute;
+  z-index: 2;
+  background: rgb(24 15 43 / 0.45);
+  inset: 0;
+}
+
+.placard {
+  position: absolute;
+  z-index: 3;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  display: grid;
+  height: min(35rem, 84%);
+  grid-template-rows: auto auto minmax(0, 1fr) auto;
+  grid-template-columns: var(--touch) minmax(0, 1fr);
+  gap: var(--gap-2);
+  padding: var(--gap-3) var(--right) var(--bottom) var(--left);
+  border-top: 4px solid var(--ink);
+  border-radius: 0.875rem 0.875rem 0 0;
+  background: var(--yellow);
+  color: var(--ink);
+}
+
+.placard:focus {
+  outline: none;
+}
+
+/* What closes it is where the way back is without it: close to the thumb. */
+.placard .where,
+.placard .stage,
+.placard .telling {
+  grid-column: 1 / -1;
+}
+
+.placard .where {
+  align-self: center;
+  font-size: var(--text-s);
+  font-weight: var(--strong);
+}
+
+.placard .where small {
+  padding-left: var(--gap-2);
+  font-size: inherit;
+  font-weight: 600;
+}
+
+.placard .shut {
+  border-color: var(--ink);
+  background: var(--ink);
+  color: var(--chalk);
+}
+
+.stage {
+  position: relative;
+  display: grid;
+  justify-items: center;
+  gap: var(--gap-1);
+}
+
+/* What the museum has written down about a thing is drawn: a stamp and a pinned label beside it, and its size below. See labels.ts. */
+.eaten-stamp {
+  position: absolute;
+  top: 0;
+  right: 0;
+  display: grid;
+  place-items: center;
+  width: 4.5rem;
+  height: 4.5rem;
+  padding: 0.6rem;
+  border: 4px solid currentColor;
+  border-radius: 50%;
+  outline: 2px solid currentColor;
+  outline-offset: -9px;
+  background: var(--sheet);
+  color: var(--rust);
+  transform: rotate(-11deg);
+  animation: eaten-falls var(--thud) var(--ease);
+  pointer-events: none;
+}
+
+.eaten-stamp .lettering {
+  width: 100%;
+  max-height: 1.35rem;
+}
+
+@keyframes eaten-falls {
+  0% {
+    opacity: 0;
+    transform: scale(2.2) rotate(12deg);
+  }
+  55% {
+    opacity: 1;
+    transform: scale(0.9) rotate(-14deg);
+  }
+}
+
+.find-label {
+  position: absolute;
+  top: 0.4rem;
+  left: 0;
+  display: grid;
+  width: 6rem;
+  padding: 0.7rem 0.4rem 0.35rem;
+  border: var(--line) solid var(--ink);
+  border-radius: var(--corner);
+  background: var(--sheet);
+  font-size: var(--text-s);
+  line-height: 1.15;
+  overflow-wrap: anywhere;
+  transform: rotate(3deg);
+  pointer-events: none;
+}
+
+.find-label small {
+  font-size: inherit;
+}
+
+.find-label b {
+  white-space: nowrap;
+}
+
+/* A city can have any name. */
+.find-label > span {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+.find-label.none {
+  visibility: hidden;
+}
+
+/* The pin. */
+.find-label::before {
+  content: '';
+  position: absolute;
+  top: -0.4rem;
+  left: calc(50% - 0.45rem);
+  width: 0.9rem;
+  height: 0.9rem;
+  border: var(--line) solid var(--ink);
+  border-radius: 50%;
+  background: var(--hazard);
+}
+
+.measured {
+  display: grid;
+  width: 100%;
+  grid-template-rows: auto calc(1rem + 1.05rem * var(--grow));
+  grid-template-columns: calc(3.9rem * var(--grow)) minmax(0, 1fr);
+}
+
+.drawing {
+  position: relative;
+  aspect-ratio: 112 / 52;
+}
+
+.drawing > svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  fill: none;
+  stroke: var(--ink);
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.drawing .span {
+  stroke-width: 1.7;
+}
+
+.drawing .ground {
+  stroke-width: 1.1;
+}
+
+.aside-view {
+  position: absolute;
+  aspect-ratio: 1;
+}
+
+.aside-view canvas {
+  position: static;
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+/* What everybody knows has no colours: it is not what this is about. */
+.aside-view.known canvas {
+  filter: grayscale(1) contrast(0.45) brightness(0.8) opacity(0.7);
+}
+
+.aside-view.known.living canvas {
+  filter: brightness(0) opacity(0.45);
+}
+
+.metres {
+  position: relative;
+  z-index: 1;
+  display: grid;
+  place-items: center;
+  padding: 0.3rem;
+  border: 3px solid var(--ink);
+  border-radius: 0.5rem 0.35rem 0.6rem 0.4rem;
+  background: var(--sheet);
+}
+
+.metres span {
+  display: flex;
+  align-items: baseline;
+  gap: 0.15rem;
+  line-height: 1;
+}
+
+.metres .lettering {
+  height: calc(1.05rem * var(--grow));
+}
+
+.metres b {
+  font-size: var(--text-m);
+}
+
+.metres.tall {
+  position: absolute;
+  justify-self: start;
+  transform: translateY(-50%) rotate(-3deg);
+}
+
+.beside {
+  position: relative;
+}
+
+.metres.long {
+  grid-area: 2 / 2 / 3 / 3;
+  justify-self: start;
+  margin-left: 10.7%;
+  transform: rotate(1.5deg);
+}
+
+.metres.none {
+  visibility: hidden;
+}
+
+/* People have no length, so what shows another one stands in its place, and no name stands lower than others. */
+.sizes {
+  position: relative;
+  width: 100%;
+  /* On a tablet it would push the words off the sheet. */
+  max-width: 23rem;
+}
+
+/* A finger that turns the thing goes through what lies over it. */
+.measured {
+  pointer-events: none;
+}
+
+.metres b:only-child {
+  padding-inline: 0.5rem;
+  font-size: calc(1.05rem * var(--grow));
+}
+
+.sizes .other {
+  position: absolute;
+  z-index: 1;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  display: grid;
+  justify-items: center;
+}
+
+.metres .point {
+  align-self: flex-end;
+  width: calc(0.27rem * var(--grow));
+  height: calc(0.27rem * var(--grow));
+  background: currentColor;
+}
+
+.metres .comma {
+  height: calc(0.45rem * var(--grow));
+  margin-bottom: calc(-0.2rem * var(--grow));
+  transform: skewX(-18deg);
+}
+
+.eaten-stamp.long {
+  align-content: center;
+  gap: 0.2rem;
+  padding: 0.2rem;
+  outline: 0;
+}
+
+/* Inside the ring, which is narrower above its middle. */
+.eaten-stamp.long .lettering {
+  width: 86%;
+}
+
+.eaten-stamp.long .lettering + .lettering {
+  height: 0.6rem;
+}
+
+/* On the smallest phones there is room for the thing between label and stamp, and for nothing else. */
+@media (orientation: portrait) and (max-width: 359px) {
+  :root:not(.huge-text) .eaten-stamp {
+    width: 3.75rem;
+    height: 3.75rem;
+    padding: 0.45rem;
+    outline-offset: -8px;
+  }
+
+  :root:not(.huge-text) .eaten-stamp.long {
+    padding: 0.1rem;
+  }
+
+  :root:not(.huge-text) .find-label {
+    width: 5.6rem;
+    padding-inline: 0.25rem;
+  }
+
+  :root:not(.huge-text) .find-label small {
+    display: none;
+  }
+}
+
 .exhibit.large {
-  width: 8.5rem;
+  width: min(100%, 11.5rem);
   border-radius: var(--corner);
   cursor: grab;
   /* Up and down still scrolls the page. */
@@ -104,11 +674,11 @@
   user-select: none;
 }
 
-.exhibit.large:not([role]) {
+.exhibit.large.shape {
   cursor: auto;
 }
 
-.exhibit.large:active {
+.exhibit.large:not(.shape):active {
   cursor: grabbing;
 }
 
@@ -118,102 +688,528 @@
   box-shadow: 0 0 0 3px var(--day-chalk);
 }
 
-/* A shape without colours: dark on paper, and pale in the dark theme, see dark.css. The edges, windows and doors stay as faint relief, as a shop, a kiosk and a box are all the same from their outline alone. */
-.card.unknown canvas,
-.exhibit.large:not([role]) canvas {
-  filter: grayscale(1) contrast(0.35) brightness(0.5) opacity(0.85);
+.telling {
+  display: grid;
+  overflow: hidden auto;
+  align-content: start;
+  gap: var(--gap-1);
+  line-height: 1.3;
 }
 
-.tag {
-  justify-self: center;
-  padding: 0 var(--gap-2);
-  border: var(--line) solid var(--ink);
-  border-radius: var(--corner);
+.telling strong {
+  font-size: var(--text-l);
+  font-weight: var(--strong);
+}
+
+.telling .data {
   font-size: var(--text-s);
 }
 
-.card .below {
-  display: contents;
+.leaves {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--gap-2);
 }
 
-.more .tag {
-  justify-self: start;
+.leaves .btn {
+  padding-inline: var(--gap-2);
 }
 
-.tag.new {
-  background: var(--yellow);
-}
-
-.museum-page li.empty {
-  grid-column: 1 / -1;
-}
-
-/* A phone on its side, or a wide screen: the slip goes beside the cards, as in the other files. */
-@media (orientation: landscape) and (min-width: 640px) {
-  .museum-page {
-    grid-template-columns: minmax(0, 40rem) minmax(11rem, 17rem);
-    grid-template-rows: max-content max-content max-content minmax(max-content, 1fr);
-  }
-
-  .museum-page > header,
-  .museum-page > .choice {
-    grid-column: 1 / -1;
-  }
-
-  .museum-page .exhibit.large {
-    justify-self: center;
-    width: min(100%, 15rem);
-  }
-}
-
-/* The slip has to fit on a phone on its side: the filter goes beside the name, and the thing beside its words. */
-@media (orientation: landscape) and (max-height: 560px) {
-  .museum-page .exhibit.large {
-    width: 6.5rem;
-  }
-
-  :root:not(.huge-text) .museum-page {
-    grid-template-columns: minmax(0, 1fr) minmax(11rem, min(21rem, 44%));
-    grid-template-rows: max-content max-content minmax(max-content, 1fr);
-  }
-
-  :root:not(.huge-text) .museum-page > header {
-    grid-column: 1;
-  }
-
-  :root:not(.huge-text) .museum-page > .choice {
-    grid-row: 1;
-    grid-column: 2;
-    align-self: center;
-  }
-
-  :root:not(.huge-text) .museum-page .more {
-    grid-template-columns: auto minmax(0, 1fr);
-    align-items: start;
+/* Between label and stamp. */
+@media (orientation: portrait) {
+  .exhibit.large {
+    margin-left: 1.5rem;
   }
 }
 
 @media (orientation: portrait) and (max-height: 700px) {
-  .exhibit.large {
-    width: 6.5rem;
+  .placard .exhibit.large {
+    width: 8.75rem;
+    margin-left: 1.75rem;
   }
 }
 
-:root.huge-text .exhibit.large {
-  width: 5.5rem;
+/* A phone on its side, or a wide screen: the way finder is a column on the left. */
+@media (orientation: landscape) and (min-width: 640px) {
+  .museum-page {
+    grid-template-rows: minmax(0, 1fr);
+    grid-template-columns: 13rem minmax(0, 1fr);
+    gap: var(--gap-4);
+  }
+
+  .museum-page .finding {
+    display: grid;
+    overflow: hidden auto;
+    align-content: start;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    gap: var(--gap-2);
+    margin: calc(-1 * var(--gap-2));
+    padding: var(--gap-2);
+  }
+
+  .museum-page .back {
+    grid-area: 1 / 1 / 2 / 2;
+  }
+
+  .museum-page .count {
+    grid-area: 1 / 2 / 2 / 3;
+    justify-items: start;
+  }
+
+  .museum-page .seek {
+    grid-area: 1 / 3 / 2 / 4;
+  }
+
+  .museum-page h2 {
+    grid-area: 2 / 1 / 3 / -1;
+  }
+
+  .museum-page .walk,
+  .museum-page .choice {
+    grid-area: 3 / 1 / 4 / -1;
+  }
+
+  .museum-page .names {
+    grid-area: 4 / 1 / 5 / -1;
+  }
+
+  .museum-page .finder {
+    grid-area: 3 / 1 / 4 / -1;
+  }
+
+  .museum-page .list {
+    grid-area: 1 / 2 / 2 / 3;
+  }
+
+  .names,
+  .ways {
+    display: grid;
+    overflow: visible;
+    border: 0;
+  }
+
+  .way {
+    text-align: left;
+    padding-inline: var(--gap-3);
+  }
+
+  .way[aria-current='true'] {
+    box-shadow: inset 5px 0 0 var(--ink);
+  }
+
+  .fresh-mark {
+    top: calc(50% - 0.35rem);
+    right: var(--gap-2);
+  }
+
+  .halls {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+/* The sheet comes from the side, with the thing beside its words. */
+@media (orientation: landscape) {
+  .placard {
+    top: 0;
+    left: auto;
+    width: min(32rem, 100%, max(62%, 25rem));
+    height: auto;
+    grid-template-rows: auto minmax(0, 1fr) auto;
+    grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+    padding-block: var(--top) var(--bottom);
+    padding-left: var(--gap-4);
+    border-top: 0;
+    border-left: 4px solid var(--ink);
+    border-radius: 0.875rem 0 0 0.875rem;
+  }
+
+  .placard .where {
+    grid-area: 1 / 1 / 2 / 2;
+  }
+
+  .placard .shut {
+    grid-area: 1 / 2 / 2 / 3;
+    justify-self: end;
+  }
+
+  .placard .stage {
+    grid-area: 2 / 1 / 3 / 2;
+  }
+
+  .placard .telling {
+    grid-area: 2 / 2 / 3 / 3;
+  }
+
+  .placard .leaves {
+    grid-area: 3 / 1 / 4 / -1;
+  }
+
+  .stage {
+    align-content: center;
+  }
+
+  /* Stamp and label stand below the words, which scroll above them. */
+  .placard .telling {
+    margin-bottom: 7.5rem;
+  }
+
+  .find-label,
+  .eaten-stamp {
+    top: auto;
+    bottom: var(--gap-2);
+    left: calc(100% + var(--gap-4));
+  }
+
+  .eaten-stamp {
+    right: auto;
+    margin-left: 7rem;
+  }
+
+  /* There is no room for them with letters twice as large: the plain sentences say it. */
+  :root.huge-text .placard .telling {
+    margin-bottom: 0;
+  }
+
+  :root.huge-text :is(.find-label, .eaten-stamp) {
+    display: none;
+  }
+
+  /* The name of the room has the whole width, or it would take three lines. */
+  :root.huge-text .placard .where {
+    grid-column: 1 / -1;
+    padding-right: calc(var(--touch) + var(--gap-2));
+  }
+
+  :root.huge-text .telling .said {
+    position: static;
+    width: auto;
+    height: auto;
+    overflow: visible;
+    clip-path: none;
+    font-size: var(--text-s);
+  }
+}
+
+@media (orientation: landscape) and (max-height: 560px) {
+  .placard .exhibit.large {
+    width: 9rem;
+  }
+
+  /* What is left above a button for the others with two lines. */
+  :root.big-text .placard .exhibit.large {
+    width: clamp(3rem, 100dvh - 13rem, 6.5rem);
+  }
+
+  /* The button for the others only exists for people, and must not move the picture. */
+  :root.big-text .placard .stage {
+    align-content: start;
+  }
+
+  /* In two lines it would cover the number for the height. */
+  :root:not(.big-text) .sizes .other .btn {
+    padding-inline: var(--gap-2);
+    white-space: nowrap;
+  }
+
+  /* Any larger letters leave no room for label, stamp and drawing: the plain sentences say it. */
+  :root.big-text .placard .telling {
+    margin-bottom: 0;
+  }
+
+  :root.big-text .placard .where {
+    grid-column: 1 / -1;
+    padding-right: calc(var(--touch) + var(--gap-2));
+  }
+
+  :root.big-text :is(.find-label, .eaten-stamp),
+  :root.big-text .measured {
+    display: none;
+  }
+
+  :root.big-text .sizes .other {
+    position: static;
+  }
+
+  :root.big-text .telling :is(.said, .large-as) {
+    position: static;
+    width: auto;
+    height: auto;
+    overflow: visible;
+    clip-path: none;
+    font-size: var(--text-s);
+  }
+}
+
+@media (orientation: landscape) and (max-height: 380px) {
+  .placard .exhibit.large {
+    width: 8.25rem;
+  }
+
+  /* For the button below the number. */
+  :root:not(.big-text) .sizes {
+    padding-bottom: 0.7rem;
+  }
+}
+
+@media (orientation: landscape) and (max-height: 340px) {
+  .placard .exhibit.large {
+    width: 6.25rem;
+  }
+}
+
+/* Room for everything at once: the halls, the list and the sheet. The same numbers are in museum.ts. */
+@media (orientation: landscape) and (min-width: 1000px) and (min-height: 560px) {
+  .museum-page {
+    grid-template-columns: 17rem minmax(0, 1fr) 20rem;
+  }
+
+  .museum-page .names {
+    gap: var(--gap-1);
+  }
+
+  .way.of-hall {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--gap-2);
+    border-radius: var(--corner);
+    background: var(--sheet);
+    font-size: var(--text-m);
+  }
+
+  .way.of-hall small {
+    flex: none;
+    font-size: var(--text-s);
+    font-variant-numeric: tabular-nums;
+  }
+
+  .way.of-hall[aria-current] {
+    background: var(--ink);
+    color: var(--chalk);
+  }
+
+  /* Below all the halls, so that none of them moves when another one is chosen. */
+  .ways {
+    margin-top: var(--gap-3);
+    border-top: var(--line) solid var(--ink);
+    padding-top: var(--gap-2);
+  }
+
+  /* At the entrance nothing has been tapped yet. */
+  .museum-page .list:last-child {
+    grid-column: 2 / -1;
+  }
+
+  .placard {
+    position: static;
+    width: auto;
+    height: min(100%, 43rem);
+    grid-area: 1 / 3 / 2 / 4;
+    grid-template-rows: auto auto minmax(0, 1fr) auto;
+    grid-template-columns: minmax(0, 1fr);
+    padding: var(--gap-3);
+    border: 3px solid var(--ink);
+    border-radius: var(--corner);
+  }
+
+  .placard .shut {
+    display: none;
+  }
+
+  .placard :is(.where, .stage, .telling, .leaves) {
+    grid-area: auto;
+  }
+
+  /* Label and stamp have a row of their own above the thing. */
+  .placard .stage {
+    padding-top: 4.75rem;
+  }
+
+  /* Without them that row is not needed. */
+  :root.huge-text .placard .stage {
+    padding-top: 0;
+  }
+
+  :root.huge-text .placard .where {
+    grid-column: auto;
+    min-height: 2.4em;
+    padding-right: 0;
+    align-content: center;
+    line-height: 1.2;
+  }
+
+  .placard .exhibit.large {
+    width: min(100%, 14rem);
+  }
+
+  .placard .telling {
+    margin-bottom: 0;
+  }
+
+  .find-label,
+  .eaten-stamp {
+    top: 0;
+    bottom: auto;
+    left: 0;
+  }
+
+  .find-label {
+    top: 0.4rem;
+  }
+
+  .eaten-stamp {
+    right: 0;
+    left: auto;
+    margin-left: 0;
+  }
+}
+
+/* On a low one they stand beside it, as on a small phone. */
+@media (orientation: landscape) and (min-width: 1000px) and (min-height: 560px) and (max-height: 740px) {
+  .placard .stage {
+    padding-top: 0;
+  }
+
+  .placard .exhibit.large {
+    width: 7.5rem;
+    margin-left: 2rem;
+  }
+
+  .eaten-stamp {
+    width: 3.75rem;
+    height: 3.75rem;
+    padding: 0.45rem;
+    outline-offset: -8px;
+  }
+
+  .eaten-stamp.long {
+    padding: 0.1rem;
+  }
+}
+
+/* Text up to twice as large: the filter needs a row of its own. */
+:root.huge-text .museum-page .choice {
+  flex-wrap: wrap;
+}
+
+@media (orientation: portrait) and (max-width: 359px) {
+  .museum-page .choice {
+    --side: 1px;
+  }
+}
+
+/* Between the way back and the search there is only room for words of ordinary size. */
+@media (orientation: portrait) and (max-width: 419px) {
+  :root.big-text .museum-page .choice {
+    grid-area: 5 / 1 / 6 / -1;
+  }
+}
+
+@media (orientation: portrait) {
+  :root.huge-text .museum-page .choice {
+    grid-area: 5 / 1 / 6 / -1;
+  }
+
+  :root.huge-text .placard {
+    height: 92%;
+    grid-template-columns: minmax(0, 1fr) var(--touch);
+  }
+
+  /* The words below need the whole width. */
+  :root.huge-text .placard .where {
+    grid-area: 1 / 1 / 2 / 2;
+  }
+
+  :root.huge-text .placard .shut {
+    grid-area: 1 / 2 / 2 / 3;
+  }
+
+  :root.huge-text .placard .leaves {
+    grid-column: 1 / -1;
+  }
+
+  :root.huge-text .placard .exhibit.large {
+    width: 6.5rem;
+    margin-left: 0;
+  }
+
+  /* A long name of a room takes two lines, and the thing below it stays where it is. */
+  :root.huge-text .placard .where {
+    min-height: 2.4em;
+    align-content: center;
+    line-height: 1.2;
+  }
+
+  /* A strip of its own below the drawing. */
+  :root.huge-text .find-label {
+    position: relative;
+    top: 0;
+    order: 1;
+    width: 100%;
+    margin-top: var(--gap-2);
+    transform: rotate(-0.6deg);
+  }
+
+  /* One line each, so that the name below is always at the same height. */
+  :root.huge-text .find-label > span {
+    -webkit-line-clamp: 1;
+  }
+}
+
+/* On a low phone there is no room for the strip, and the plain sentence says it. */
+@media (orientation: portrait) and (max-height: 700px) {
+  :root.huge-text .placard {
+    height: 97%;
+  }
+
+  :root.huge-text .placard .exhibit.large {
+    width: 4.5rem;
+  }
+
+  :root.huge-text .find-label {
+    display: none;
+  }
+
+  :root.huge-text .telling .said ~ .said {
+    position: static;
+    width: auto;
+    height: auto;
+    overflow: visible;
+    clip-path: none;
+    font-size: var(--text-s);
+  }
+}
+
+:root.huge-text .halls {
+  grid-auto-rows: minmax(12rem, auto);
+}
+
+/* However many lines the name of a hall takes, its things stay large enough. */
+:root.huge-text .trio {
+  min-height: 4.5rem;
 }
 
 /* A dark shape would be gone on the black of the system. */
 @media (forced-colors: active) and (prefers-color-scheme: dark) {
-  .card.unknown canvas,
-  .exhibit.large:not([role]) canvas {
-    filter: brightness(0) invert(0.8);
+  .shape canvas {
+    filter: grayscale(1) contrast(0.3) brightness(1.6);
   }
 }
 
 @media (forced-colors: active) {
-  .fresh-mark {
+  .fresh-mark,
+  .share {
     forced-color-adjust: none;
     background: Highlight;
+  }
+
+  .hall,
+  .placard {
+    border: var(--line) solid CanvasText;
+  }
+
+  .way[aria-current],
+  .card.piece[aria-current] {
+    border: 5px solid CanvasText;
   }
 }

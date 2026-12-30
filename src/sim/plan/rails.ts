@@ -3,6 +3,7 @@
  * become one before a buffer stop, and where the stations are. Works on the nodes of the plan,
  * whose faces have to be there.
  */
+import { hypot } from '../../core/exact';
 import { smoothstep } from '../../core/math';
 import { hash01 } from '../../core/rng';
 import type { Face } from './face';
@@ -115,7 +116,7 @@ function crowded(plan: Plan, line: Line, s: number): boolean {
   const [x, z, dx, dz] = along(line.pts, s);
   const wide = PLATFORM_AT + DEEP;
   // No bed is wider than that of a large station.
-  const far = Math.hypot(PLATFORM, wide) + 26;
+  const far = hypot(PLATFORM, wide) + 26;
   for (const f of plan.around(x - far, z - far, x + far, z + far)) {
     for (const o of f.net.lines) {
       if (o === line || o.id === line.id || o.kind !== 'rail') continue;
@@ -123,7 +124,7 @@ function crowded(plan: Plan, line: Line, s: number): boolean {
         const [px, pz] = along(o.pts, t);
         const u = Math.max(0, Math.abs((px - x) * dx + (pz - z) * dz) - PLATFORM);
         const v = Math.max(0, Math.abs((pz - z) * dx - (px - x) * dz) - wide);
-        if (Math.hypot(u, v) < o.half + 0.5) return true;
+        if (hypot(u, v) < o.half + 0.5) return true;
         if (t >= o.length) break;
       }
     }

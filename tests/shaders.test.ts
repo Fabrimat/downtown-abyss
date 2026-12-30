@@ -151,6 +151,7 @@ describe('shaders', () => {
 
   test.each([
     ['city', () => materials.cityMaterial()],
+    ['ground', () => materials.groundMaterial()],
     ['figure', () => figures.figureMaterial({} as never)],
     ['fall', () => new Torrent().mesh.material],
     ['front', () => frontMaterial()],

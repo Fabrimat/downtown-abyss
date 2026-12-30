@@ -1,6 +1,6 @@
 /**
  * All vehicles side by side, as the camera of the game sees them: every kind once, and what they carry.
- * By day, by night and with snow. In every other one somebody is at the wheel, and only those have their lamps on. Output goes to shots/fleet-*.png. FLEET=kinds,cars,kits picks some of the sheets.
+ * By day, by night and with snow. In every other one somebody is at the wheel, and only those have their lamps on. Output goes to shots/fleet-*.png. FLEET=kinds,cars,wheels,kits picks some of the sheets.
  */
 import { expect, test } from '@playwright/test';
 import { t } from './words';
@@ -45,6 +45,13 @@ const SHEETS: Record<string, { far: number; rows: Row[] }> = {
       [['van', 0xf2efe0], ['postvan', 0xe09828], ['pickup', 0xc84438], ['tractor', 0x3f8f48], ['suv', 0x5f7f68], ['estate', 0x7a3b48]],
       [['mini', 0xc84438], ['car', 0x3a7ca0], ['sedan', 0x2f3c48], ['taxi', 0xf6b820], ['electric', 0xf4f6f0], ['charger', 0xf4f6f0]],
       [['sports', 0xf4c218], ['sports', 0xd83528, 1], ['sports', 0xef7d18, 2], ['cabrio', 0x9ed0c0, 2], ['cabrio', 0xc84438, 1], ['classic', 0x2f5a48]],
+    ],
+  },
+  wheels: {
+    far: 0.75,
+    rows: [
+      [['scooter', 0x6fae98], ['delivery', 0xe45748], ['delivery', 0x4aa388], ['delivery', 0xf0b238], ['motorbike', 0xc84438]],
+      [['cycle', 0x3a7ca0], ['familybike', 0xc84438], ['cargobike', 0x4aa388], ['racer', 0xf0b238], ['cruiser', 0x2f3c48]],
     ],
   },
   kits: {
@@ -112,7 +119,7 @@ for (const [sheet, { far, rows }] of Object.entries(SHEETS)) {
         },
         [time, year, far, rows] as const,
       );
-      expect(n).toBeGreaterThan(10);
+      expect(n).toBeGreaterThan(9);
       await page.waitForTimeout(400);
       await page.screenshot({ path: `shots/fleet-${sheet}-${light}.png` });
     }

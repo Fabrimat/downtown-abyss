@@ -6,6 +6,7 @@ import { CATEGORIES, type Category } from './archetypes';
 import { parseClosed, type Closed } from './department';
 import { formerMode, isMode, type ModeId } from './modes';
 import type { FerryLog } from './ferries';
+import type { Fallen } from './oddities';
 
 /** Goes up when a kept run of the last version cannot be read any more. */
 export const RUN_FORMAT = 1;
@@ -80,6 +81,8 @@ export interface Frozen {
   matches?: string;
   /** The second at which somebody from far away comes, see ufo.ts. Below zero nobody does any more. Older runs do not know it. */
   ufo?: number;
+  /** Rows of dominoes of which something has fallen. The same holds for them. */
+  stones?: Fallen[];
 }
 
 const toText = (bytes: Uint8Array): string => {
@@ -202,6 +205,8 @@ export function parseFrozen(v: unknown, world: number): Frozen | null {
   if (typeof trail !== 'string' || typeof taken !== 'string' || typeof biggest !== 'string') return null;
   if (f['ferries'] !== undefined && !sunk(f['ferries'])) return null;
   if (f['ufo'] !== undefined && !(finite(f['ufo']) && Math.abs(f['ufo']) <= 1e6)) return null;
+  const { stones } = f;
+  if (stones !== undefined && !(Array.isArray(stones) && stones.length < 1000 && stones.every((s) => Array.isArray(s) && s.length === 3 && s.every(finite)))) return null;
   try {
     unpackPairs(trail);
     if (matches !== undefined) unpackPairs(matches as string);
