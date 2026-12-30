@@ -28,7 +28,8 @@ export const FILED = 40;
  * 23: a large shopping centre. 27: stops beside cycle paths, and boxes for cyclists at lights.
  * 41: every yard that vehicles stand in has a way in from the road. 43: goods trains, with a yard of
  * their own at a terminal. The car parks came out after all of these.
- * 19: a stadium. 26: other sports in it. 29: brown signs on the roads that lead to
+ * 19: a stadium. 26: other sports in it. 21: three kinds of power stations, full prisons, and one
+ * castle in a walled village. 29: brown signs on the roads that lead to
  * rare places. 40: the Department has three branch offices and its headquarters in every city.
  */
 export const WORLD = 40;

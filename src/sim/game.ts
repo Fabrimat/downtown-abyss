@@ -1191,6 +1191,8 @@ export class Game {
         for (const o of chunk.objs) {
           if (!o) continue;
           if (o.arch.cat === 'people') {
+            // Up on a tower there is no way to run. They come down with it.
+            if (o.base) continue;
             // Everybody runs. When the streets are too full for that, they go down where they stand.
             if (Math.hypot(o.x - h.x, o.z - h.z) < fear + alert * hash01(o.look, 61) && !(scary && this.people.startle(o)) && this.under(o, rim)) this.take(o, 0, 0);
             continue;
@@ -1440,6 +1442,8 @@ export class Game {
     // Nobody is left to open the file, or everybody is out looking for somebody else as well.
     if (what === 'police') this.attention = Math.max(0, this.attention - 1.2);
     else if (what === 'jailbreak') this.attention = Math.max(this.attention, 2.2);
+    // Somebody at the Department has a telephone only for this.
+    else if (what === 'reactor') this.attention = Math.max(this.attention, 3);
     this.hooks.aftermath(what, o.x, o.z);
   }
 

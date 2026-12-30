@@ -21,7 +21,7 @@ import { TURN, turning, WALK } from './streets';
 import { dressUp } from './villages';
 import { LOOP, TERMINAL, YARD_HALF, entrance, layout, straight, type Gate, type Kind } from './yards';
 
-export const AREAS = ['water', 'suburbs', 'oldtown', 'park', 'downtown', 'harbour', 'industrial', 'village', 'fields', 'forest', 'meadow', 'shore', 'mountain', 'fishing', 'beach', 'food', 'camping', 'power', 'landfill', 'site', 'hospital', 'precinct', 'firestation', 'prison', 'school', 'sports', 'cemetery', 'airfield', 'walled', 'alpine', 'yule', 'dam', 'funfair', 'launch', 'mall', 'bureau', 'branch', 'stadium'] as const;
+export const AREAS = ['water', 'suburbs', 'oldtown', 'park', 'downtown', 'harbour', 'industrial', 'village', 'fields', 'forest', 'meadow', 'shore', 'mountain', 'fishing', 'beach', 'food', 'camping', 'power', 'landfill', 'site', 'hospital', 'precinct', 'firestation', 'prison', 'school', 'sports', 'cemetery', 'airfield', 'walled', 'alpine', 'yule', 'dam', 'funfair', 'launch', 'mall', 'bureau', 'branch', 'wind', 'solar', 'stadium'] as const;
 export type Area = (typeof AREAS)[number];
 
 export const RAIL_WIDTH = 5.4;
@@ -89,6 +89,8 @@ const PATTERN: Record<Area, Pattern | null> = {
   camping: null,
   // And of these, see civic.ts and villages.ts.
   power: null,
+  wind: null,
+  solar: null,
   landfill: null,
   site: null,
   hospital: null,

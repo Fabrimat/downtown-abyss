@@ -38,7 +38,7 @@ import { along, away, centroid, inside, locate, offset, slice, type Pts } from '
 import { TURN, turning, WALK, forget, junction, type Junction } from './streets';
 import { railed, tramArms, tramStops, type TramStop } from './tracks';
 import { hang, hangOver } from './tramway';
-import { VILLAGES, hearts, type Heart } from './villages';
+import { VILLAGES, fair, hearts, type Heart } from './villages';
 
 export type { Item } from './fill';
 
@@ -229,8 +229,8 @@ export class Cutter {
   fill(b: Block, area: Area): Filled {
     return this.blocks.get(b.id, () => {
       const c = this.box(b.id, b.pts);
-      const heart = b.festive ? this.heart(b) : null;
-      return fillBlock(b, area, this.plan.seed, this.plan.macro.density((c.x0 + c.x1) / 2, (c.z0 + c.z1) / 2), this.bars(b), area === 'harbour' ? this.ports.around(c.x0, c.z0, c.x1, c.z1) : null, (l) => this.berths(l), { heart });
+      const heart = area === 'walled' || b.festive ? this.heart(b) : null;
+      return fillBlock(b, area, this.plan.seed, this.plan.macro.density((c.x0 + c.x1) / 2, (c.z0 + c.z1) / 2), this.bars(b), area === 'harbour' ? this.ports.around(c.x0, c.z0, c.x1, c.z1) : null, (l) => this.berths(l), { heart, town: (x, z) => this.plan.macro.towards(x, z) });
     });
   }
 
@@ -246,22 +246,25 @@ export class Cutter {
   }
 
   /**
-   * Whether this block has the one square of its village. A village lies across all faces that meet at its site,
-   * so all four are looked at, once, whichever block asks first.
+   * Whether this block has what its village has only once: the castle or the church behind old walls, or the square of
+   * the one that keeps Christmas. A village lies across all faces that meet at its site, so all four are looked at,
+   * once, whichever block asks first.
    */
   heart(b: Block): Heart | null {
-    const { plan } = this;
+    const { plan, land } = this;
     const [i, j] = plan.macro.nearest(...centroid(b.pts));
     return this.villages.get((i + 32768) * 65536 + (j + 32768), () => {
-      const blocks = [[i, j], [i - 1, j], [i, j - 1], [i - 1, j - 1]].flatMap(([u, v]) =>
-        plan.face(u!, v!).net.blocks.filter((q) => {
-          if (!q.festive) return false;
+      const blocks = [[i, j], [i - 1, j], [i, j - 1], [i - 1, j - 1]].flatMap(([u, v]) => {
+        const f = plan.face(u!, v!);
+        return f.net.blocks.filter((q) => {
+          if (!q.festive && f.area.get(q.id) !== 'walled') return false;
           const [a, c] = plan.macro.nearest(...centroid(q.pts));
           return a === i && c === j;
-        }),
-      );
+        });
+      });
       const site = plan.macro.site(i, j);
-      return hearts(site.x, site.z, blocks, (q) => new Lot(q, 'village', plan.seed, this.bars(q), (l) => this.berths(l)));
+      const lot = (area: Area) => (q: Block): Lot => new Lot(q, area, plan.seed, this.bars(q), (l) => this.berths(l));
+      return b.festive ? fair(site.x, site.z, blocks, lot('village')) : hearts(site.x, site.z, blocks, lot('walled'), (x, z) => land.crest(x, z));
     }).get(b.id) ?? null;
   }
 

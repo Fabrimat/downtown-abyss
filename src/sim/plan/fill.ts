@@ -8,7 +8,7 @@ import { ARCH, type Archetype, type ArchKey } from '../archetypes';
 import { paint, parked } from '../fleet';
 import { Act, type Held, type Role } from '../folk';
 import { ISLE, SHELTER, SIGN, SWING, edge, type Bay } from './bays';
-import { civic, isCivic } from './civic';
+import { civic, isCivic, isStation } from './civic';
 import type { Crowd } from './crowds';
 import { layDam } from './damyard';
 import { layFair } from './fairground';
@@ -53,6 +53,8 @@ export interface Item {
   tint: number;
   /** An animal strays this far from its place, and a machine gets no further than this. Without a `round` it drives this far to and fro. */
   roam?: number;
+  /** Somebody who walks round and round this point at so many metres per second, `roam` metres from it. */
+  ring?: readonly [x: number, z: number, pace: number];
   /** The way of a machine up one row and down another one. */
   round?: Round;
   /** Where it stands instead, if that is in the same chunk: the place above decides which chunk it belongs to. */
@@ -158,6 +160,8 @@ export class Lot {
   readonly drives: Drive[] = [];
   /** And where vehicles stand in there. */
   readonly yards: Yard[] = [];
+  /** The way to the nearest town, for whatever is connected to it. */
+  town: readonly [number, number] = [0, 0];
   /** What a whole village has only here. */
   heart: Heart | null = null;
   /** So many large signs may still go up. */
@@ -744,15 +748,17 @@ function beach(l: Lot): void {
   l.scatter('jogger', Math.round(0.6 * n), CLOTHES);
 }
 
-/** What a block has to know about the land around it: whether it has the square of its village. */
+/** What a block has to know about the land around it: whether it has what its village has only once, and the way to the nearest town. */
 interface Around {
   heart?: Heart | null;
+  town?: (x: number, z: number) => readonly [number, number];
 }
 
 /** Everything in a block that belongs to it as a whole. */
-export function fillBlock(b: Block, area: Area, seed: number, grand: number, obstacles: readonly Pts[], port: Port | null = null, berths?: (l: Line) => readonly Berth[], { heart = null }: Around = {}): { items: Item[]; boxes: readonly Box[]; doorsteps: readonly Doorstep[]; pads: readonly Pad[]; heaps: readonly Heap[]; drives: readonly Drive[]; yards: readonly Yard[] } {
+export function fillBlock(b: Block, area: Area, seed: number, grand: number, obstacles: readonly Pts[], port: Port | null = null, berths?: (l: Line) => readonly Berth[], { heart = null, town }: Around = {}): { items: Item[]; boxes: readonly Box[]; doorsteps: readonly Doorstep[]; pads: readonly Pad[]; heaps: readonly Heap[]; drives: readonly Drive[]; yards: readonly Yard[] } {
   const l = new Lot(b, area, seed, obstacles, berths);
   l.heart = heart;
+  if (town && isStation(area)) l.town = town(...centroid(b.pts));
   if (b.area > 500) {
     // Before anything is sown.
     if (area === 'forest' || area === 'meadow' || area === 'shore' || area === 'fields') camp(l, area === 'fields' ? 0.05 : 0.28);
@@ -775,8 +781,8 @@ export function fillBlock(b: Block, area: Area, seed: number, grand: number, obs
     else if (isCivic(area)) {
       civic(l);
       // What is left of the block looks like the ones around it.
-      if (area === 'prison' || area === 'airfield' || (grand < 0.14 && (area === 'power' || area === 'landfill'))) meadow(l);
-      else if (area === 'power' || area === 'landfill' || (area === 'site' && grand < 0.6)) yards(l, null);
+      if (area === 'prison' || area === 'airfield' || isStation(area) || (grand < 0.14 && area === 'landfill')) meadow(l);
+      else if (area === 'landfill' || (area === 'site' && grand < 0.6)) yards(l, null);
       else if (area === 'site') downtown(l, grand);
       else suburbs(l);
     } else if (area === 'dam') {
@@ -840,6 +846,8 @@ export function wild(area: Area, seed: number, i: number, j: number, high = 0, s
     case 'prison':
     case 'airfield':
     case 'power':
+    case 'wind':
+    case 'solar':
     case 'landfill':
     case 'dam':
     case 'funfair':

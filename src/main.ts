@@ -453,8 +453,9 @@ async function boot(): Promise<void> {
     },
     aftermath(what, x, z) {
       if (mode !== 'play') return;
-      ui.notice(...news(`lost_${what}`), what === 'jailbreak' ? 'pink' : 'yellow');
+      ui.notice(...news(`lost_${what}`), what === 'jailbreak' || what === 'reactor' ? 'pink' : 'yellow');
       sound.play('notice', from(x, z));
+      if (what === 'reactor') sound.play('siren', from(x, z));
     },
     field(e, x, z, points) {
       if (e === 'cut') view.pulse(x, z, game.hole.r * 3, 0xffe07a, 0.5);

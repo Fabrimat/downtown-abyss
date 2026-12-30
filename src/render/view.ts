@@ -53,6 +53,7 @@ import { AIM_TIME } from '../sim/tender';
 import { BUS_DOORS } from '../sim/traffic';
 import { State, type Obj } from '../sim/world';
 import { Bolt, glowOf } from './bolt';
+import { Beams } from './beams';
 import { Diggers } from './diggers';
 import { Drift } from './drift';
 import { Eyes, type Mood } from './eyes';
@@ -134,6 +135,7 @@ const FLUES: Readonly<Partial<Record<ArchKey, readonly [number, number, number, 
   inn: [3.6, 10.8, -1.6, 0.42],
   smokehouse: [0, 6.6, 0, 0.4],
   chimney: [0, 20.2, 0, 0.8],
+  coolingtower: [0, 17.8, 0, 2.6],
   chestnuts: [-0.32, 1.7, 0, 0.14],
   campfire: [0, 0.9, 0, 0.2],
   grill: [0, 1, 0, 0.14],
@@ -206,6 +208,7 @@ export class View {
   private readonly rehearsal = new Rehearsal();
   private wake = 0;
   /** Open doors of buses, and the hazard lights of those who had an accident. */
+  private readonly beams = new Beams();
   private readonly doorMesh: InstancedMesh;
   /** Doors of buses, and hazard lights. */
   private readonly vehicleMesh: InstancedMesh;
@@ -299,7 +302,7 @@ export class View {
     this.hole.add(this.ring);
 
     this.hole.add(this.eyes);
-    this.scene.add(this.hole, this.fx.mesh, this.wide.mesh, this.water.mesh, this.torrent.mesh, this.drift.mesh, this.openings.mesh, this.charms.group, this.bolt.mesh);
+    this.scene.add(this.hole, this.fx.mesh, this.wide.mesh, this.water.mesh, this.torrent.mesh, this.drift.mesh, this.openings.mesh, this.charms.group, this.bolt.mesh, this.beams.mesh);
 
     this.puffMesh = new InstancedMesh(new IcosahedronGeometry(0.5, 0), new MeshLambertMaterial(), MAX_PUFFS);
     this.puffMesh.instanceMatrix.setUsage(DynamicDrawUsage);
@@ -902,6 +905,30 @@ export class View {
     else if (wet) this.puff(x, 0.1, z, h.r * 0.1 + 0.08, 0xf2fbff, -organs.dx * 2, 2 + h.r * 0.3, -organs.dz * 2, 0.5, 9);
     else if (quick) this.puff(x, 0.15, z, h.r * 0.14 + 0.1, 0xeadfc8, 0, 0.8, 0, 0.5, 0, 2);
     else this.puff(x, 0.12, z, h.r * 0.07 + 0.05, 0xdff6ff, (Math.random() - 0.5) * 2, 1.6, (Math.random() - 0.5) * 2, 0.4, 6);
+  }
+
+  /** At night the lamp of every watchtower wanders over the yard in front of it, as long as there is power. */
+  private sweep(game: Game): void {
+    const { dark } = game.world;
+    const night = clamp((game.night - 0.2) * 1.6, 0, 1);
+    this.beams.begin(night);
+    if (night === 0) return;
+    for (const o of this.stage.pools[ARCH.watchpost.id]!.objs) {
+      if (o.state !== State.Still || Math.hypot(o.x - game.hole.x, o.z - game.hole.z) > game.range * 1.4 + 20) continue;
+      if (dark.t > 0 && Math.hypot(o.x - dark.x, o.z - dark.z) < dark.r) continue;
+      const i = this.fx.add(null);
+      if (i < 0) return;
+      // Each of them has a rhythm of its own, from where it stands.
+      const t = this.reducedMotion ? 0 : this.clock * 0.32;
+      const own = (o.x + o.z) * 0.7;
+      const a = 2 * Math.atan2(o.qy, o.qw) + Math.sin(t + own) * 0.75;
+      const far = 13 + Math.sin(t * 0.61 + own * 1.7) * 5;
+      const x = o.x + Math.sin(a) * far;
+      const z = o.z + Math.cos(a) * far;
+      // The same light as below a street lamp, and no brighter.
+      this.fx.set(i, x, z, 4.4, 4.4, 0, 1, DECAL.lamp, 0.4, 0, 0, 0, 1);
+      this.beams.add(o.x + Math.sin(a) * 1.7 - origin.x, this.ground(o.x, o.z) + 6.75, o.z + Math.cos(a) * 1.7 - origin.z, x - origin.x, this.ground(x, z), z - origin.z, 2.6);
+    }
   }
 
   /** Painted decoys, trapdoors about to open, the way a long throat reaches, and what the hole fancies. */
@@ -1824,6 +1851,8 @@ export class View {
         fx.set(i, c.obj.x, c.obj.z, 6, 6, 0, 1, DECAL.pulse, 0, 0.3, 0.6, 1, this.reducedMotion ? 0.4 : (game.time % 0.45) / 0.45);
       }
     }
+    // By day as well, or the beams of the last night would stay in the air of a new run.
+    this.sweep(game);
     const lid = game.crews.lid;
     const load = this.corkMesh.visible ? this.corkMesh : this.lidMesh;
     if (load.visible) this.under(lid.hx, lid.hz, load.scale.x, lid.hy);

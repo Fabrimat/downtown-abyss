@@ -41,6 +41,8 @@ const AIR: Readonly<Record<Area, readonly [green: number, water: number, height:
   food: [0.1, 0, 0],
   camping: [0.9, 0.1, 0.1],
   power: [0.2, 0, 0.1],
+  wind: [0.6, 0, 0.6],
+  solar: [0.8, 0, 0.1],
   landfill: [0.2, 0, 0.15],
   site: [0, 0, 0],
   hospital: [0.4, 0, 0],
@@ -370,7 +372,7 @@ export class Ears {
       if (Math.hypot((c.cx + 0.5) * CH - game.hole.x, (c.cz + 0.5) * CH - game.hole.z) > reach) continue;
       for (const i of c.herd) {
         const o = c.objs[i];
-        if (!o) continue;
+        if (!o || o.arch.cat === 'people') continue;
         const { far } = Ears.where(game, o.x, o.z);
         if (far > 1.2) continue;
         if (o.arch.cat === 'vehicles') near.mixer = Math.max(near.mixer ?? 0, 0.6 * strength(far));
