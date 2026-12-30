@@ -115,7 +115,7 @@ export function viewsPage(kit: Kit, h: Handle, { overlay, glass, camera, pulse }
 }
 
 const WAYS: Readonly<Record<Way, string>> = { road: 'On the road', walk: 'On foot', rail: 'On rails', water: 'On the water' };
-const RAIL: Readonly<Record<string, string>> = { passenger: 'Passenger train', freight: 'Freight train', gravy: 'Gravy train' };
+const RAIL: Readonly<Record<string, string>> = { passenger: 'Passenger train', freight: 'Freight train', gravy: 'Gravy train', golden: 'Golden train' };
 
 export function worldPage(kit: Kit, h: Handle, act: Actions, search: Search): Node[] {
   const next = (k: Place): string => {

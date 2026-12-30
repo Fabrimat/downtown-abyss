@@ -2,7 +2,8 @@
 import { USUAL_KEYS, actOf, type Act, type Keys } from './keys';
 import type { Hand } from './ui/steps';
 
-const REACH = 58;
+/** Pixels from the middle of the stick to its edge. */
+export const REACH = 58;
 const TAP_TIME = 230;
 const TAP_SLOP = 12;
 /** Milliseconds after steering in which every tap is a gulp. */
@@ -170,6 +171,14 @@ export class Input {
     if (this.going.delete(act)) return;
     this.going.delete(AGAINST[act]!);
     this.going.add(act);
+  }
+
+  /** Whether this key is down. */
+  readonly holds = (code: string): boolean => this.held.has(code);
+
+  /** Whether the player has a hand on it right now. */
+  get busy(): boolean {
+    return this.stick.active || this.held.size > 0 || this.going.size > 0 || this.x !== 0 || this.z !== 0;
   }
 
   /** Wanted direction, length at most 1. */

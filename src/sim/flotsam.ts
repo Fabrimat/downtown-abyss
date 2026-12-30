@@ -8,9 +8,11 @@
  */
 import { TAU } from '../core/math';
 import { hash01 } from '../core/rng';
-import { FLAT } from './archetypes';
+import { ARCH, FLAT } from './archetypes';
 import { MAX_BODIES, type Bodies } from './bodies';
 import { draught } from './buoyancy';
+import { shoals } from './founder';
+import { rounds } from './plan/rounds';
 import { CH } from './terrain';
 import { State, type Obj, type World } from './world';
 
@@ -152,11 +154,12 @@ export class Flotsam {
         if (!near) continue;
         for (const n of near.data.floats) {
           const q = near.objs[n];
-          if (q && q.state === State.Still && !FLAT.has(q.arch.key) && blocks(q, o, x, z, tx, tz)) return false;
+          if (q && q.state === State.Still && !FLAT.has(q.arch.key) && q.arch !== ARCH.containership && blocks(q, o, x, z, tx, tz)) return false;
         }
       }
     }
-    for (const q of world.strays) if (q !== o && q.y > -1.5 && blocks(q, o, x, z, tx, tz)) return false;
+    for (const q of world.strays) if (q !== o && (q.stands ? shoals(q) : q.y > -1.5) && blocks(q, o, x, z, tx, tz)) return false;
+    for (const q of world.liners) if (alongside(q, o, x, z)) return false;
     return true;
   }
 
@@ -207,6 +210,18 @@ function between(q: Obj, x: number, z: number, tx: number, tz: number): number {
     if (t >= 0 && t <= 1 && u >= 0 && u <= 1) return 0;
   }
   return Math.min(off(q.x, q.z, x, z, tx, tz), off(q.x + ax, q.z + az, x, z, tx, tz), off(x, z, q.x, q.z, ax, az), off(x + tx, z + tz, q.x, q.z, ax, az));
+}
+
+/** The same for a ship that is far longer than wide. */
+function alongside(q: Obj, o: Obj, x: number, z: number): boolean {
+  const [sin, cos] = [2 * q.qw * q.qy, 1 - 2 * q.qy * q.qy];
+  let hit = false;
+  rounds(q.arch.w * q.sx, q.arch.d * q.sz, (by, r) => {
+    const [px, pz] = [q.x + sin * by, q.z + cos * by];
+    const near = Math.hypot(px - x, pz - z);
+    if (near < r + o.reach && near < Math.hypot(px - o.x, pz - o.z)) hit = true;
+  });
+  return hit;
 }
 
 function blocks(q: Obj, o: Obj, x: number, z: number, tx: number, tz: number): boolean {

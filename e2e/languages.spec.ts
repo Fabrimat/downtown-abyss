@@ -165,6 +165,13 @@ for (const [width, height] of [[320, 568], [390, 844], [844, 390]] as const) {
       for (const [k, where] of ['permits', 'mutations', 'looks', 'records'].entries()) {
         await links.nth(k).tap();
         await look(where);
+        if (where === 'records') {
+          await page.locator('.records-page .line > .link').tap();
+          await expect(page.locator('.finds-page')).toBeVisible();
+          await look('finds');
+          await back.tap();
+          await expect(page.locator('.records-page')).toBeVisible();
+        }
         await back.tap();
       }
       await links.nth(5).tap();

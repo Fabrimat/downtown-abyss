@@ -605,4 +605,14 @@ test('a hole that is large enough takes the ship, and the route is closed', { ti
   expect(s.obj).toBeNull();
   expect(game.ferries.timetable.standing(s.crossing).ship).toBe(false);
   expect(s.flaps).toEqual([null, null]);
+  // What the hole has left goes down where it was, and nobody sails on with it.
+  const { wrecks } = game.founder;
+  expect(wrecks.map((w) => w.adrift)).toEqual([true, true]);
+  const depth = (): number => wrecks.reduce((sum, w) => sum + w.ends[0].sunk + w.ends[1].sunk, 0);
+  const before = depth();
+  const places = wrecks.map((w) => [w.x, w.z]);
+  for (let t = 0; t < 4; t += STEP) game.update(STEP, 0, 0);
+  expect(depth()).toBeGreaterThan(before);
+  expect(wrecks.map((w) => [w.x, w.z])).toEqual(places);
+  expect(s.obj).toBeNull();
 });
