@@ -40,8 +40,8 @@ export interface Given {
   floors?: readonly (readonly number[])[];
 }
 
-/** What may be painted on the ground of a block, in the order of the converter: a lawn with its kerb, light stone, the edge of a step, and light and dark slabs in turn. */
-export const FLOORS = ['lawn', 'stone', 'step', 'slabs'] as const;
+/** What may be painted on the ground of a block, in the order of the converter: a lawn with its kerb, light stone, the edge of a step, light and dark slabs in turn, and a street of steps, which has half its width, the number of its steps and its middle line instead of corners. */
+export const FLOORS = ['lawn', 'stone', 'step', 'slabs', 'flight'] as const;
 /** What a map may put on a square, in the order of the converter. */
 export const THINGS = ['bench', 'bin', 'lamp', 'kiosk', 'postbox'] as const satisfies readonly ArchKey[];
 
@@ -87,7 +87,7 @@ export interface CityMap extends Sheet {
   land: { x: number; z: number; step: number; wide: number; high?: number; heights: number[] };
   /** Ground on a level of its own: the west, north, east and south end, and how high it is in the west and in the east, in metres above the quays. */
   levels?: number[][];
-  /** Yards below the streets, see terrain.ts: the floor in metres above the quays, then the corners, x and z in turn. */
+  /** Yards below the streets and terraces above them, see terrain.ts: the floor in metres above the quays, then the corners, x and z in turn. */
   yards?: number[][];
   /** The rest of a large city. */
   sheets?: Index;

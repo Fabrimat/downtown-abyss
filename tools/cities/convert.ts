@@ -40,12 +40,13 @@ interface Recipe {
    * paving, `stone` one with light paving, `steps` flights against the wall: x, z, direction and how high. Nothing that
    * the map has as a house stands in there.
    */
-  yards?: { why: string; floor: number; rim: [x: number, z: number, high: number][]; open?: number[]; slabs?: number[]; stone?: number[]; steps?: [x: number, z: number, turn: number, high: number][] }[];
+  yards?: { why: string; floor: number; rim: [x: number, z: number, high: number][]; open?: number[]; slabs?: number[]; stone?: number[]; steps?: [x: number, z: number, turn: number][] }[];
   /**
-   * Terraces high above their surroundings keep their height, and the ground around them gives way: west, north, east and
-   * south in metres of the game.
+   * Terraces above the streets around them, with upright walls: the height of the ground on top above the sea, and the
+   * corners clockwise in metres of the game. No corner points inwards. On the sides in `open`, counted from 0, one walks
+   * in on the level. The ground at the foot of the others is as high as it was measured from the air. `stone` as above.
    */
-  keep?: { why: string; box: [number, number, number, number] }[];
+  raised?: { why: string; floor: number; rim: [x: number, z: number][]; open?: number[]; stone?: number[] }[];
   /** Streets for people alone that the map does not have, like the way of a tram across a square. */
   own?: { why: string; along: [number, number][] }[];
   /** Ways that carry the trams of the game where the real ones have a way of their own. */
@@ -760,26 +761,93 @@ const round2 = (v: number): number => Math.round(v * 100) / 100;
 /** Trees with a model of their own, and how high it is. */
 const TREES: Record<string, number> = { magnolia: 6.2, ficus: 8.7, datepalm: 9.4, fanpalm: 2.7, jacaranda: 6.4 };
 const yards = recipe.yards ?? [];
+const raised = recipe.raised ?? [];
 const rims = yards.map(({ rim }) => rim.map(([x, z]): XZ => [x, z]));
+const tops = raised.map(({ rim }) => rim.map(([x, z]): XZ => [x, z]));
 /** Along the edge of a yard: metres outwards from it to the middle of the rail, and how long a piece of it is. */
 const RAIL = { out: 0.25, long: 4 };
-const railings = yards.flatMap(({ rim, open = [], floor, steps = [] }) => [
-  ...rim.flatMap(([ax, az], k) => {
-    if (open.includes(k)) return [];
-    const [bx, bz] = rim[(k + 1) % rim.length]!;
-    const d = Math.hypot(bx - ax, bz - az);
-    const [ux, uz] = [(bx - ax) / d, (bz - az) / d];
-    const n = Math.max(1, Math.round(d / RAIL.long));
-    return Array.from({ length: n }, (_, q) => {
-      const s = (d * (q + 0.5)) / n;
-      return ['yardrail', round2(ax + ux * s + uz * RAIL.out), round2(az + uz * s - ux * RAIL.out), Math.round((Math.atan2(-uz, ux) * 1800) / Math.PI) / 10, Math.round((d / n / RAIL.long) * 1000) / 1000, 1, 0xffffff];
+/** The head of a flight of steps: so far from its middle it reaches the street, and so wide is the opening in the rail there. */
+const HEAD = { along: 3, wide: 1.1 };
+
+type Railing = [what: string, x: number, z: number, turn: number, wide: number, high: number, tint: number];
+
+/** Rails along the yards and the terraces, and the steps down into them. Only once the heights of the land are known. */
+function railings(): Railing[] {
+  const out: Railing[] = [];
+  for (const { rim, open = [], floor, steps = [], off } of [...yards.map((y) => ({ ...y, off: RAIL.out })), ...raised.map((y) => ({ ...y, off: -RAIL.out, steps: [] }))]) {
+    const heads = steps.map(([x, z, turn]): XZ => {
+      const t = (turn * Math.PI) / 180;
+      return [x + Math.cos(t) * HEAD.along, z - Math.sin(t) * HEAD.along];
     });
-  }),
-  ...steps.map(([x, z, turn, high]) => ['yardsteps', x, z, turn, 1, Math.round(((high - floor) / 3) * 100) / 100, 0xffffff]),
-]);
+    rim.forEach(([ax, az], k) => {
+      if (open.includes(k)) return;
+      const [bx, bz] = rim[(k + 1) % rim.length]!;
+      const d = Math.hypot(bx - ax, bz - az);
+      const [ux, uz] = [(bx - ax) / d, (bz - az) / d];
+      // Where one goes down.
+      const gaps = heads.filter(([x, z]) => away([[ax, az], [bx, bz]], x, z) < 1.2).map(([x, z]) => (x - ax) * ux + (z - az) * uz).sort((a, b) => a - b);
+      let from = 0;
+      for (const to of [...gaps.map((g) => g - HEAD.wide / 2), d]) {
+        const n = Math.max(1, Math.round((to - from) / RAIL.long));
+        const long = (to - from) / n;
+        for (let q = 0; q < n && long > 0.3; q++) {
+          const s = from + long * (q + 0.5);
+          out.push(['yardrail', round2(ax + ux * s + uz * off), round2(az + uz * s - ux * off), Math.round((Math.atan2(-uz, ux) * 1800) / Math.PI) / 10, Math.round((long / RAIL.long) * 1000) / 1000, 1, 0xffffff]);
+        }
+        from = to + HEAD.wide;
+      }
+    });
+    steps.forEach(([x, z, turn], k) => out.push(['yardsteps', x, z, turn, 1, Math.round(((level(...heads[k]!) - floor) / 3) * 100) / 100, 0xffffff]));
+  }
+  return out;
+}
+/** Streets of steps. They are none of the streets of the game, so nothing drives there: they lie in a block, and go up from the pavement of one street to that of another. */
+interface Flight { pts: XZ[]; half: number; /** So many steps, if somebody has counted them. */ count: number | null; name: string; box: [number, number, number, number] }
+const flights: Flight[] = [];
+for (const q of osm.elements) {
+  if (!recipe.sheets || q.type !== 'way' || q.tags?.highway !== 'steps') continue;
+  const t = q.tags;
+  if (t.covered === 'yes' || t.tunnel !== undefined || t.indoor === 'yes' || t.access === 'private' || recipe.absent?.some((r) => r.ways.includes(q.id))) continue;
+  const p = line(q.geometry);
+  const long = lengthOf(p);
+  // The names are of long and broad ones. Hardly any has its width in the map.
+  const half = t.width ? Math.min(6, Math.max(1.5, Number.parseFloat(t.width))) / 2 : t.name || long > 60 ? 2.2 : 1.5;
+  const free = ([x, z]: XZ): boolean =>
+    x > x0 && x < x1 && z > z0 && z < z1 && !g.edges.some((e) => away(e.pts, x, z) < (e.kind === 'street' ? halfOf.get(e)! + WALK - 0.2 : e.kind === 'shore' ? 6 : (railway.get(e)?.free ?? 1))) && !houses.some((h) => inside(h.outer, x, z)) && ![...rims, ...tops].some((r) => inside(r, x, z) || away([...r, r[0]!], x, z) < half);
+  const at = (s: number): XZ => {
+    let left = s;
+    for (let k = 1; k < p.length; k++) {
+      const d = dist(p[k - 1]!, p[k]!);
+      if (left <= d || k === p.length - 1) return [p[k - 1]![0] + ((p[k]![0] - p[k - 1]![0]) * Math.min(1, left / d)), p[k - 1]![1] + ((p[k]![1] - p[k - 1]![1]) * Math.min(1, left / d))];
+      left -= d;
+    }
+    return p[0]!;
+  };
+  const corners: number[] = [];
+  p.reduce((s, c, k) => {
+    const sum = k ? s + dist(p[k - 1]!, c) : 0;
+    corners.push(sum);
+    return sum;
+  }, 0);
+  const n = Math.max(1, Math.round(long / 0.5));
+  for (let k = 0, from = -1; k <= n + 1; k++) {
+    const open = k <= n && free(at((long * k) / n));
+    if (open && from < 0) from = k;
+    if (open || from < 0) continue;
+    const [s0, s1] = [(long * from) / n, (long * (k - 1)) / n];
+    from = -1;
+    // What is shorter is part of a pavement or a garden.
+    if (s1 - s0 < 4) continue;
+    const pts = [at(s0), ...p.filter((_, c) => corners[c]! > s0 + 0.3 && corners[c]! < s1 - 0.3), at(s1)];
+    const [xs, zs] = [pts.map((c) => c[0]), pts.map((c) => c[1])];
+    flights.push({ pts, half, count: t.step_count && s1 - s0 > long * 0.8 ? Number.parseInt(t.step_count, 10) || null : null, name: t.name ?? '', box: [Math.min(...xs) - 6, Math.min(...zs) - 6, Math.max(...xs) + 6, Math.max(...zs) + 6] });
+  }
+}
+const onSteps = (x: number, z: number): boolean => flights.some(({ box: [w, n, e, s], pts, half }) => x > w && x < e && z > n && z < s && away(pts, x, z) < half + 0.4);
+console.log(`${flights.length} streets of steps, ${Math.round(flights.reduce((n, f) => n + lengthOf(f.pts), 0))} m`);
 const landmarks = recipe.landmarks.map((l) => ({ ...l, xz: local(...l.at) }));
 /** Does a landmark need this place? */
-const taken = (x: number, z: number): boolean => rims.some((p) => inside(p, x, z) || away([...p, p[0]!], x, z) < 0.6) || landmarks.some(({ xz, turn, room }) => {
+const taken = (x: number, z: number): boolean => rims.some((p) => inside(p, x, z) || away([...p, p[0]!], x, z) < 0.6) || tops.some((p) => away([...p, p[0]!], x, z) < 0.6) || onSteps(x, z) || landmarks.some(({ xz, turn, room }) => {
   if (!room) return false;
   const [c, s] = [Math.cos((turn * Math.PI) / 180), Math.sin((turn * Math.PI) / 180)];
   const [dx, dz] = [x - xz[0], z - xz[1]];
@@ -1004,6 +1072,17 @@ function thingsIn(ring: Ring, pts: XZ[]): number[] {
 }
 
 const box = ([w, n, e, s]: readonly number[]): XZ[] => [[w!, n!], [e!, n!], [e!, s!], [w!, s!]];
+/** Streets of steps as they are in the map. How many steps they have is known once the heights are. */
+const rows: [row: number[], f: Flight][] = [];
+const halfway = (p: XZ[]): XZ => {
+  let left = lengthOf(p) / 2;
+  for (let k = 1; k < p.length; k++) {
+    const d = dist(p[k - 1]!, p[k]!);
+    if (left <= d) return [p[k - 1]![0] + ((p[k]![0] - p[k - 1]![0]) * left) / d, p[k - 1]![1] + ((p[k]![1] - p[k - 1]![1]) * left) / d];
+    left -= d;
+  }
+  return p[0]!;
+};
 /** What is painted on the ground of a block, see `FLOORS` in real.ts: what has its middle there. */
 function floorsIn(pts: XZ[]): number[][] {
   const own = [
@@ -1014,10 +1093,15 @@ function floorsIn(pts: XZ[]): number[][] {
         return { what: 2, p: box([x - 0.17, n!, x, s!]) };
       })),
     ]),
-    ...yards.flatMap(({ slabs, stone }) => [[1, stone], [3, slabs]] as const).flatMap(([what, p]) => (p ? [{ what, p: Array.from({ length: p.length / 2 }, (_, k): XZ => [p[k * 2]!, p[k * 2 + 1]!]) }] : [])),
+    ...[...yards, ...raised.map((r) => ({ slabs: undefined, stone: r.stone }))].flatMap(({ slabs, stone }) => [[1, stone], [3, slabs]] as const).flatMap(([what, p]) => (p ? [{ what, p: Array.from({ length: p.length / 2 }, (_, k): XZ => [p[k * 2]!, p[k * 2 + 1]!]) }] : [])),
     ...lawns.map((p) => ({ what: 0, p })),
   ];
-  return own.filter(({ p }) => inside(pts, ...middle(p))).map(({ what, p }) => [what, ...p.flat().map((v) => Math.round(v * 100) / 100)]);
+  const up = flights.filter(({ pts: p }) => inside(pts, ...halfway(p))).map((f) => {
+    const row = [4, f.half, 0, ...f.pts.flat().map(round2)];
+    rows.push([row, f]);
+    return row;
+  });
+  return [...own.filter(({ p }) => inside(pts, ...middle(p))).map(({ what, p }) => [what, ...p.flat().map(round2)]), ...up];
 }
 
 const chosen = new Set<Ring>();
@@ -1043,12 +1127,13 @@ const blocks = sorted.map(({ ring, pts }) => {
   const hill = recipe.sheets && built < Math.abs(area2(pts) / 2) * 0.28 && height(...at) > recipe.quay + HILL;
   const strict = real && exactly(...at);
   const park = real && !strict && (hill || (houseIn.length === 0 && greens.some((q) => inside(q, ...at))));
+  const floors = strict || recipe.sheets ? floorsIn(pts) : [];
   return {
     area: water ? 'water' : outside ? 'meadow' : ring.some(({ e }) => e.kind === 'shore') ? 'downtown' : park ? 'park' : 'oldtown',
     ring: ring.map(({ e, ahead }) => (ahead ? 1 : -1) * (g.edges.indexOf(e) + 1)),
     // Where the streets are exact there is only what the source has. The quay keeps its own.
     ...(strict && !ring.some(({ e }) => e.kind === 'shore') ? { cars: Math.min(4, lots.filter((p) => inside(pts, ...p)).length), things: thingsIn(ring, pts) } : ring.some(({ e }) => railway.get(e)?.station) ? { cars: 0 } : {}),
-    ...(strict && floorsIn(pts).length > 0 ? { floors: floorsIn(pts) } : {}),
+    ...(floors.length > 0 ? { floors } : {}),
     ...(houseIn.length > 0 ? { houses: houseIn.flat() } : {}),
     ...(shut.length > 0 ? { shut } : {}),
     ...(real ? { trees: planted.filter(([x, z]) => inside(pts, x, z) && !taken(x, z)).flatMap((p) => p.map((v) => round(v))) } : {}),
@@ -1144,7 +1229,28 @@ const SHORE = [24, 64] as const;
 /** Beyond the frame it goes on. */
 const FAR = 1000;
 const mainland: XZ[] = coast ? [[shore[0]![0], z0 - FAR], ...shore, [shore[shore.length - 1]![0], z1 + FAR], [x0 - FAR, z1 + FAR], [x0 - FAR, z0 - FAR]] : [];
-const ashore = (x: number, z: number): number => (coast ? (inside(mainland, x, z) ? 1 : 0) * Math.min(1, Math.max(0, (away(shore, x, z) - SHORE[0]) / (SHORE[1] - SHORE[0]))) : 1);
+const inland = (x: number, z: number): number => (coast ? (inside(mainland, x, z) ? 1 : 0) * Math.min(1, Math.max(0, (away(shore, x, z) - SHORE[0]) / (SHORE[1] - SHORE[0]))) : 1);
+
+/** The same without peaks: where the shore bends away for less than this many nodes, the street along it stays as low as before and after. */
+const BEND = 5;
+const calm = Float32Array.from({ length: coast ? nx * nz : 0 }, (_, k) => inland(x0 + (k % nx) * GRID, z0 + Math.floor(k / nx) * GRID));
+for (const pick of [Math.min, Math.max]) {
+  for (const [step, wide] of [[1, nx], [nx, nz]] as const) {
+    const was = calm.slice();
+    for (let k = 0; k < calm.length; k++) {
+      const at = step === 1 ? k % nx : Math.floor(k / nx);
+      for (let q = Math.max(-BEND, -at); q <= Math.min(BEND, wide - 1 - at); q++) calm[k] = pick(calm[k]!, was[k + q * step]!);
+    }
+  }
+}
+const ashore = (x: number, z: number): number => {
+  if (!coast) return 1;
+  const [u, v] = [Math.min(nx - 1.001, Math.max(0, (x - x0) / GRID)), Math.min(nz - 1.001, Math.max(0, (z - z0) / GRID))];
+  const [i, j] = [Math.floor(u), Math.floor(v)];
+  const at = j * nx + i;
+  const [north, south] = [calm[at]! + (calm[at + 1]! - calm[at]!) * (u - i), calm[at + nx]! + (calm[at + nx + 1]! - calm[at + nx]!) * (u - i)];
+  return north + (south - north) * (v - j);
+};
 
 const heights: number[] = [];
 if (!recipe.sheets) {
@@ -1170,6 +1276,41 @@ if (!recipe.sheets) {
   const known = apart.filter((v) => !Number.isNaN(v)).sort((a, b) => a - b);
   const higher = known[known.length >> 1] ?? 0;
   console.log(`the fine model of the ground lies ${higher.toFixed(2)} m higher than the other one, at ${known.length} places`);
+  /** The measured ground around a place, without what is small. */
+  const around = (x: number, z: number): number => {
+    let sum = 0;
+    for (let a = -2; a <= 2; a++) {
+      for (let b = -2; b <= 2; b++) {
+        const v = fine(x + a * 1.5, z + b * 1.5) - higher;
+        sum += Number.isNaN(v) ? height(x + a * 1.5, z + b * 1.5) : v;
+      }
+    }
+    return sum / 25;
+  };
+  /** Height above the sea at the foot of a terrace and below its edge, or null when there is none close by. */
+  const foot = (x: number, z: number): number | null => {
+    for (const [n, { floor, open = [] }] of raised.entries()) {
+      const edge = tops[n]!;
+      const within = inside(edge, x, z);
+      let best = { d: Infinity, k: 0, x: 0, z: 0 };
+      edge.forEach(([ax, az], k) => {
+        const [bx, bz] = edge[(k + 1) % edge.length]!;
+        const long = Math.hypot(bx - ax, bz - az);
+        const t = Math.min(1, Math.max(0, ((x - ax) * (bx - ax) + (z - az) * (bz - az)) / long ** 2));
+        const [px, pz] = [ax + (bx - ax) * t, az + (bz - az) * t];
+        const d = Math.hypot(px - x, pz - z);
+        // Outside, a little away from the wall.
+        if (d < best.d) best = { d, k, x: px + ((bz - az) / long) * 5, z: pz - ((bx - ax) / long) * 5 };
+      });
+      if (!within && best.d > AROUND[1]) continue;
+      if (open.includes(best.k)) {
+        const f = within ? 0 : Math.min(1, Math.max(0, (best.d - AROUND[0]) / (AROUND[1] - AROUND[0])));
+        return floor * (1 - f) + around(x, z) * f;
+      }
+      return within ? around(best.x, best.z) : around(x, z);
+    }
+    return null;
+  };
   const street = (x: number, z: number): number => {
     const v = fine(x, z) - higher;
     return landAt(x, z, Number.isNaN(v) ? height(x, z) : v) * ashore(x, z);
@@ -1180,22 +1321,35 @@ if (!recipe.sheets) {
     const rail = l.kind === 'rail';
     return [{ a: l.a, b: l.b, pts: e.pts, road: l.half, half: l.half + (rail ? 1 : WALK), most: rail ? 0.018 : e.rank >= 4 ? 0.1 : 0.2, ...(rail ? { strict: true } : {}) }];
   });
+  // Nobody drives up steps, so they may be as steep as they are.
+  flights.forEach(({ pts, half }, k) => ways.push({ a: -1 - 2 * k, b: -2 - 2 * k, pts, road: half, half: half + 0.6, most: 0.6 }));
   const beds = profiles(ways, street);
   const net = { x: x0, z: z0, step: GRID, wide: nx, high: nz };
   const now = new Float64Array(nx * nz);
   const fixed = new Uint8Array(nx * nz);
+  const loose = new Uint8Array(nx * nz);
   for (let j = 0; j < nz; j++) {
     for (let i = 0; i < nx; i++) {
       const [x, z, k] = [x0 + i * GRID, z0 + j * GRID, j * nx + i];
       let sum = 0;
       for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) sum += height(x + a * 3, z + b * 3);
       const f = ashore(x, z);
-      now[k] = landAt(x, z, sum / 9) * f;
-      const held = [...(recipe.levels ?? []).flatMap((l) => l.boxes), ...(recipe.keep ?? []).map((q) => q.box)].some(([w, n, e, s]) => x >= w! && x <= e! && z >= n! && z <= s!);
-      if (f === 0 || held) fixed[k] = 1;
+      now[k] = landAt(x, z, foot(x, z) ?? sum / 9) * f;
+      const held = (recipe.levels ?? []).flatMap((l) => l.boxes).some(([w, n, e, s]) => x >= w! && x <= e! && z >= n! && z <= s!);
+      // Where one walks onto a terrace the ground beside it is as high as the terrace.
+      const level = raised.findIndex(({ open = [] }, n) => open.some((c) => {
+        const [[ax, az], [bx, bz]] = [tops[n]![c]!, tops[n]![(c + 1) % tops[n]!.length]!];
+        const long = Math.hypot(bx - ax, bz - az);
+        const t = ((x - ax) * (bx - ax) + (z - az) * (bz - az)) / long;
+        return t >= 0 && t <= long && Math.abs((x - ax) * (bz - az) - (z - az) * (bx - ax)) / long < AROUND[0];
+      }));
+      if (level >= 0) now[k] = raised[level]!.floor - recipe.quay;
+      if (f === 0 || held || level >= 0) fixed[k] = 1;
+      // Below a terrace, but not where one walks in.
+      if (tops.some((p, n) => inside(p, x, z) && !(raised[n]!.open ?? []).some((c) => away([p[c]!, p[(c + 1) % p.length]!], x, z) < AROUND[1] / 2))) loose[k] = 1;
     }
   }
-  lay(net, now, fixed, beds, SLOPE);
+  lay(net, now, fixed, beds, SLOPE, loose);
   for (const v of now) heights.push(Math.max(0, Math.round(v * 10)));
   // Whatever is still too steep becomes a slope that one can walk down.
   const lower = (k: number, from: number): void => {
@@ -1214,33 +1368,35 @@ if (!recipe.sheets) {
     if (k + nx < heights.length) lower(k, k + nx);
   }
   if (lowered > 0) console.log(`ground that was still too steep: lowered by at most ${(lowered / 10).toFixed(1)} m`);
-  tellBeds(beds, net);
+  tellBeds(beds);
+}
+
+/** Height of the finished land, on the same triangles as in the game. */
+function level(x: number, z: number): number {
+  const [u, v] = [(x - x0) / GRID, (z - z0) / GRID];
+  const [i, j] = [Math.floor(u), Math.floor(v)];
+  const [a, d] = [heights[j * nx + i]!, heights[(j + 1) * nx + i + 1]!];
+  const [fx, fz] = [u - i, v - j];
+  const c = fx > fz ? heights[j * nx + i + 1]! : heights[(j + 1) * nx + i]!;
+  return (fx > fz ? a + (c - a) * fx + (d - c) * fz : a + (d - c) * fx + (c - a) * fz) / 10;
 }
 
 /** Says how level the streets have become. */
-function tellBeds(beds: readonly Profile[], { x, z, step, wide }: { x: number; z: number; step: number; wide: number }): void {
-  const at = (px: number, pz: number): number => {
-    const [u, v] = [(px - x) / step, (pz - z) / step];
-    const [i, j] = [Math.floor(u), Math.floor(v)];
-    const [a, d] = [heights[j * wide + i]!, heights[(j + 1) * wide + i + 1]!];
-    const [fx, fz] = [u - i, v - j];
-    const c = fx > fz ? heights[j * wide + i + 1]! : heights[(j + 1) * wide + i]!;
-    return (fx > fz ? a + (c - a) * fx + (d - c) * fz : a + (d - c) * fx + (c - a) * fz) / 10;
-  };
+function tellBeds(beds: readonly Profile[]): void {
   let [all, over, much, off] = [0, 0, 0, 0];
   const worst: [number, string][] = [];
   for (const p of beds) {
     for (let s = 6; s < p.length - 6; s += 6) {
       const [px, pz, dx, dz] = p.at(s);
       const h = p.way.half - WALK;
-      const g = Math.abs(at(px - dz * h, pz + dx * h) - at(px + dz * h, pz - dx * h)) / h / 2;
+      const g = Math.abs(level(px - dz * h, pz + dx * h) - level(px + dz * h, pz - dx * h)) / h / 2;
       all++;
       if (g > 0.03) over++;
       if (g > 0.1) {
         much++;
         worst.push([g, `${Math.round(px)},${Math.round(pz)}`]);
       }
-      if (Math.abs(at(px, pz) - p.height(s)) > 0.3) off++;
+      if (Math.abs(level(px, pz) - p.height(s)) > 0.3) off++;
     }
   }
   worst.sort((a, b) => b[0] - a[0]);
@@ -1312,6 +1468,17 @@ if (recipe.sheets) {
   }
 }
 const sheets = [...squares.values()].sort((a, b) => a.at[1] - b.at[1] || a.at[0] - b.at[0]);
+for (const [row, { pts, count }] of rows) {
+  const long = lengthOf(pts);
+  const up = Math.abs(level(...pts[pts.length - 1]!) - level(...pts[0]!));
+  // As high as steps are here, but not too narrow for a foot and not broader than a pace or two.
+  row[2] = count ?? Math.round(Math.max(long / 1.6, Math.min(long / 0.34, up / 0.16)));
+}
+{
+  const named = [...new Set(flights.filter((f) => f.name).map((f) => f.name))];
+  console.log(`steps with a name: ${named.join(', ')}`);
+}
+
 /** The heights in a square, and those of the closest place where there are none. */
 const ACROSS = SHEET / GRID;
 const inSquare = ([u, v]: [number, number]): number[] => Array.from({ length: ACROSS * ACROSS }, (_, k) => {
@@ -1373,13 +1540,13 @@ const map = {
     const [c, s] = [Math.cos((turn * Math.PI) / 180), Math.sin((turn * Math.PI) / 180)];
     const whole = what ? [[what, 0, 0, 0] as (typeof parts)[number]] : [];
     return [...whole, ...parts].map(([key, right, behind, more, wide = 1, high = 1]) => [key, round(x + c * right - s * behind), round(z - s * right - c * behind), (turn + more) % 360, wide, high, parseInt(tint, 16)]);
-  }), ...railings],
+  }), ...railings()],
   ...(berths.length > 0 ? { berths } : {}),
   ...(lanes.length > 0 ? { lanes } : {}),
   fence: fence.flatMap((p) => p.map((v) => round(v))),
   wet: [0, shoreParts],
   ...(recipe.levels ? { levels: recipe.levels.flatMap((l) => l.boxes.map(([w, n, e, s, a, b]) => [w!, n!, e!, s!, round(a! - recipe.quay), round(b! - recipe.quay)])) } : {}),
-  ...(yards.length > 0 ? { yards: yards.map(({ floor, rim }) => [Math.round((floor - recipe.quay) * 100) / 100, ...rim.flatMap(([x, z]) => [x, z])]) } : {}),
+  ...(yards.length + raised.length > 0 ? { yards: [...yards, ...raised].map(({ floor, rim }) => [Math.round((floor - recipe.quay) * 100) / 100, ...rim.flatMap(([x, z]) => [x, z])]) } : {}),
   land: recipe.sheets ? { x: x0, z: z0, step: GRID, wide: nx, high: nz, heights: [] } : { x: round(x0), z: round(z0), step: GRID, wide: nx, heights },
   ...(recipe.sheets ? { sheets: { size: SHEET, step: GRID, count: [nodes.length, lines.length, blocks.length], list: sheets.map(({ at, bounds }) => ({ at, bounds: bounds.map((v) => round(v)) })) } } : {}),
 };

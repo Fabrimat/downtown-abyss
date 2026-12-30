@@ -852,6 +852,48 @@ function slabs(p: Pts, lay: (q: number[]) => void): void {
   }
 }
 
+/** So many steps, and then room to stand. */
+const FLIGHT = 12;
+const REST = 1.3;
+const TREAD = 0xc4bbab;
+const CHEEK = 0x9b9488;
+
+/** A street of steps: its stones from one side to the other, the edge of every step, and a rail beside it. */
+function flight(l: Lot, [half, count, ...pts]: Pts, cover: (q: Pts, layer: 0 | 1 | 2, surface: Surface, colour: number) => void): void {
+  const long = lengthOf(pts);
+  const strip = (s0: number, s1: number, from: number, to: number): number[] => {
+    const [ax, az, ux, uz] = along(pts, s0);
+    const [bx, bz, vx, vz] = along(pts, s1);
+    return [ax - uz * from, az + ux * from, bx - vz * from, bz + vx * from, bx - vz * to, bz + vx * to, ax - uz * to, az + ux * to];
+  };
+  for (let k = 2; k < pts.length; k += 2) {
+    const d = hypot(pts[k]! - pts[k - 2]!, pts[k + 1]! - pts[k - 1]!);
+    if (d < 0.1) continue;
+    const [ux, uz] = [(pts[k]! - pts[k - 2]!) / d, (pts[k + 1]! - pts[k - 1]!) / d];
+    // A little longer at a bend, so that no gap is left at its outer side.
+    const [e0, e1] = [k === 2 ? 0 : half! * 0.5, k === pts.length - 2 ? 0 : half! * 0.5];
+    const at = (a: number, b: number): [number, number] => [pts[k - 2]! + ux * a - uz * b, pts[k - 1]! + uz * a + ux * b];
+    const box = (b0: number, b1: number): number[] => [...at(-e0, b0), ...at(d + e1, b0), ...at(d + e1, b1), ...at(-e0, b1)];
+    cover(box(-half!, half!), 0, SURFACE.paving, TREAD);
+    for (const side of [-1, 1]) cover(box(side * half! - 0.12, side * half! + 0.12), 1, SURFACE.plain, CHEEK);
+    const [mx, mz] = at(d / 2, 0);
+    l.hold(mx, mz, ux, uz, d / 2, half! + 0.3);
+  }
+  const landings = Math.max(0, Math.ceil(count! / FLIGHT) - 1);
+  const room = Math.min(REST, (long * 0.3) / Math.max(1, landings));
+  const tread = (long - landings * room) / count!;
+  for (let k = 0; k < count!; k++) {
+    const s = k * tread + Math.floor(k / FLIGHT) * room;
+    cover(strip(s, Math.min(long, s + Math.min(0.14, tread * 0.35)), -half! + 0.1, half! - 0.1), 1, SURFACE.plain, RISER);
+  }
+  const wide = ARCH.railing.w;
+  const n = Math.floor(long / wide);
+  for (let k = 0; k < n && half! > 2; k++) {
+    const [x, z, dx, dz] = along(pts, (long * (k + 0.5)) / n);
+    l.put('railing', x - dz * (half! - 0.05), z + dx * (half! - 0.05), atan2(-dz, dx), 0x4b4e52);
+  }
+}
+
 /**
  * A block of a real city: what stands there is given, and only what people leave about is not. Some have hundreds of
  * houses, so it stops after every few things. Whoever has time goes on.
@@ -876,7 +918,7 @@ function* real(l: Lot, { houses, shut, trees, marks, cars, things, floors = [], 
     else if (FLOORS[what!] === 'slabs') {
       cover(p, 0, SURFACE.paving, PALE);
       slabs(p, (q) => cover(q, 1, SURFACE.plain, DARK_SLAB));
-    }
+    } else if (FLOORS[what!] === 'flight') flight(l, p, cover);
     else {
       // Narrow ones have no kerb.
       const inner = area2(p) > lengthOf([...p, p[0]!, p[1]!]) * KERB * 4 ? inset(p, KERB) : null;

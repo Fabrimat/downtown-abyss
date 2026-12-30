@@ -162,11 +162,12 @@ function limit(h: Float64Array, wide: number, most: number, side: 1 | -1): Float
 
 /**
  * Heights for a net of places, between which the ground is flat triangles, split from north west to south east as in the
- * game. `heights` is what was measured, and becomes what is to be built. Where `fixed` says so nothing moves. Nothing gets
+ * game. `heights` is what was measured, and becomes what is to be built. Where `fixed` says so nothing moves, and where
+ * `loose` says so nobody sees the ground, so it only follows what is beside it. Nothing gets
  * steeper than `slope` along each axis. First come the beds, then the ground between them as close to its own height as that
  * allows. Where two beds are too close to each other for what lies between them, both give way.
  */
-export function lay(net: Net, heights: Float64Array, fixed: Uint8Array, beds: readonly Profile[], slope: number, rounds = 12): void {
+export function lay(net: Net, heights: Float64Array, fixed: Uint8Array, beds: readonly Profile[], slope: number, loose = new Uint8Array(heights.length), rounds = 12): void {
   const { x: x0, z: z0, step, wide, high } = net;
   const wished = Float64Array.from(heights);
   /** Three corners, how much each of them counts, and the height that should be there. */
@@ -224,6 +225,6 @@ export function lay(net: Net, heights: Float64Array, fixed: Uint8Array, beds: re
   // What is left lies between what the beds allow.
   const held = (k: number): boolean => onBed[k] === 1 || fixed[k] === 1;
   const [up, low] = ([1, -1] as const).map((side) => bound(held, side)) as [Float64Array, Float64Array];
-  const [top, bottom] = ([1, -1] as const).map((side) => limit(Float64Array.from(wished), wide, most, side)) as [Float64Array, Float64Array];
+  const [top, bottom] = ([1, -1] as const).map((side) => limit(Float64Array.from(wished, (h, k) => (loose[k] ? side * Infinity : h)), wide, most, side)) as [Float64Array, Float64Array];
   for (let k = 0; k < heights.length; k++) if (!held(k)) heights[k] = Math.min(up[k]!, Math.max(low[k]!, (top[k]! + bottom[k]!) / 2));
 }
