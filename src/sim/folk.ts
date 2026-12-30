@@ -225,7 +225,7 @@ export function chill(o: Obj, cold: number): void {
  * `still` is for those of the plan, who are busy with `act` where they are, and `steep` for places
  * that nobody gets to on wheels: stairs and banks.
  */
-export function cast(o: Obj, area: Area, night: number, role?: Role, still = false, cold = 0, act = Act.Free, steep = false): void {
+export function cast(o: Pick<Obj, 'look' | 'arch' | 'job' | 'aid' | 'held'>, area: Area, night: number, role?: Role, still = false, cold = 0, act = Act.Free, steep = false): void {
   const seed = o.look;
   const { key } = o.arch;
   let job = role ?? (key === 'jogger' ? 'sport' : key === 'farmer' ? 'farmer' : hash01(seed, 21) < night * 0.85 ? from(LATE, hash01(seed, 22)) : from(LOCALS[area], hash01(seed, 22)));

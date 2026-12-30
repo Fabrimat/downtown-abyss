@@ -104,6 +104,7 @@ export const ICON = {
   /** Round the year, to whatever comes next. */
   next: svg('<path d="M19.500 12a7.500 7.500 0 1 1-2.400-5.500M17.500 2.500v4.300h-4.300"/>'),
   minus: svg('<path d="M5 12h14"/>'),
+  search: svg('<circle cx="10.500" cy="10.500" r="6"/><path d="M15 15l5.500 5.500"/>'),
   /** A folded sheet. */
   map: svg('<path d="M3 6l6-2 6 2 6-2v14l-6 2-6-2-6 2zM9 4v14M15 6v14"/>'),
   legend: svg('<path d="M4 6h2M4 12h2M4 18h2M10 6h10M10 12h10M10 18h10"/>'),
@@ -118,8 +119,6 @@ export const ICON = {
   looks: svg('<ellipse cx="12" cy="12" rx="9.500" ry="6.500"/><path d="M9 11.300v1.500M15 11.300v1.500"/>'),
   /** Columns below a gable. */
   museum: svg('<path d="M3 9.500L12 4l9 5.500zM5.500 9.500V17M10 9.500V17M14 9.500V17M18.500 9.500V17M3.500 17h17M2.500 20.500h19"/>'),
-  bag: svg('<path d="M4.500 8.500h15L18 20.500H6zM8.500 8.500V7a3.500 3.500 0 0 1 7 0v1.500"/>'),
-  lorry: svg('<path d="M2.500 16V6H14v10zM14 9.500h4l3.500 3.500v3H14"/><circle cx="7" cy="17.500" r="2"/><circle cx="17.500" cy="17.500" r="2"/>'),
   records: svg('<path d="M7 4h10v6a5 5 0 0 1-10 0zM7 6H3.500c0 3 1 5 4 5M17 6h3.500c0 3-1 5-4 5M12 15v4M8 20h8"/>'),
   police: svg('<path d="M3 17v-4l3-1 2-3.500h8L18 12l3 1v4zM10 5.500h4M12 2.500v1M7.500 4l.700.800M16.500 4l-.700.800"/><circle cx="7.500" cy="17.500" r="2"/><circle cx="16.500" cy="17.500" r="2"/>'),
   /** Knife and fork: how full the hole is. */

@@ -49,7 +49,7 @@ import { SEASONS, nextSeason, yearOf, type Season } from './sim/seasons';
 import { el } from './ui/dom';
 import { Lost, noPicture } from './ui/gone';
 import { CityMap, type Goal } from './ui/map';
-import { forget } from './ui/museum';
+import { forget } from './ui/pictures';
 import { stepNote, type Hand } from './ui/steps';
 import { areaName, areaNews, epitaph, news, seasonNews, signText } from './ui/texts';
 import { Ui } from './ui/ui';
@@ -1382,7 +1382,8 @@ async function boot(): Promise<void> {
       },
       live: () => (ledger ? game : null),
       museum,
-      exhibit: (key, on, turn, bare) => (exhibits ??= new Exhibits(view.renderer)).draw(key, on, turn, bare),
+      exhibit: (key, on, turn, bare, guest) => (exhibits ??= new Exhibits(view.renderer)).draw(key, on, turn, bare, guest),
+      aside: (key, on) => (exhibits ??= new Exhibits(view.renderer)).side(key, on),
       looked: (key) => {
         const known = museum.kinds[key];
         if (!known?.fresh || !upToDate()) return;
