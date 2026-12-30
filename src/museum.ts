@@ -361,6 +361,7 @@ const PLACES = {
   roadspan: ['street', 'country'],
   crashrail: ['street', 'country'],
   jersey: ['street', 'country'],
+  abutment: null,
   gallery: null,
   flowerkiosk: ['shops', 'downtown'],
   marketstall: ['shops', 'market'],

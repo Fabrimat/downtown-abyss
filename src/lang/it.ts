@@ -2400,6 +2400,7 @@ export const it: Words = {
     roadspan: 'Campata di cavalcavia',
     crashrail: 'Guardrail',
     jersey: 'Barriera di cemento',
+    abutment: 'Spalla del viadotto',
     gallery: 'Galleria autostradale',
     duomofront: 'Facciata del Duomo',
     duomonave: 'Navata del Duomo',

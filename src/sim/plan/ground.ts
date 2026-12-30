@@ -484,8 +484,11 @@ function paintFast(g: Painter, l: Line): void {
     g.ribbon(wide, side * TARMAC[0], side * TARMAC[1], LAYER.road, SURFACE.asphalt, ASPHALT);
     for (const o of EDGES) g.ribbon(p, side * (o - 0.1), side * (o + 0.1), LAYER.mark, SURFACE.plain, MARKING);
   }
-  for (let s = a + 3; s + 4 < l.length - b; s += 12) {
-    const [x, z, dx, dz] = along(l.pts, s);
+  // As far apart as on a bridge, more or less: so many that the last one is as far from the end as the first.
+  const open = l.length - a - b;
+  const dashes = Math.max(1, Math.round(open / 10));
+  for (let k = 0; k < dashes && open > 5; k++) {
+    const [x, z, dx, dz] = along(l.pts, a + ((k + 0.5) * open) / dashes - 2);
     for (const side of [-1, 1]) bar(g, x, z, dx, dz, 0, 4, side * BETWEEN - 0.08, side * BETWEEN + 0.08);
   }
 }

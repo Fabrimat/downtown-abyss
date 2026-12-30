@@ -113,6 +113,8 @@ interface Crossing {
   /** Metres along the line where it begins and ends, in the direction of travel. */
   from: number;
   to: number;
+  /** The slab of an abutment, which belongs to the land. */
+  firm: boolean;
 }
 
 const meets = (n: Node, kind: Line['kind']): boolean => n.lines.some((q) => q.kind === kind);
@@ -278,8 +280,12 @@ export class Highway {
             const at = (d: number): number => (first ? d : line.length - d);
             const [x, z] = ride(line, way, at((p.from + p.to) / 2), CARRIAGE);
             const [px, pz] = ride(line, way, at(p.pier), CARRIAGE);
-            out.push({ x, z, px, pz, from: Math.min(at(p.from), at(p.to)), to: Math.max(at(p.from), at(p.to)) });
+            out.push({ x, z, px, pz, from: Math.min(at(p.from), at(p.to)), to: Math.max(at(p.from), at(p.to)), firm: false });
           }
+          if (!h || h.end === h.deck) continue;
+          const at = (d: number): number => (first ? d : line.length - d);
+          const [x, z] = ride(line, way, at((h.deck + h.end) / 2), CARRIAGE);
+          out.push({ x, z, px: x, pz: z, from: Math.min(at(h.deck), at(h.end)), to: Math.max(at(h.deck), at(h.end)), firm: true });
         }
         return out.sort((u, v) => u.from - v.from);
       };
@@ -323,6 +329,7 @@ export class Highway {
 
   /** Does this span still lie there? Out of sight all of them do. It belongs to the square of its pier. */
   private stands(c: Crossing): boolean {
+    if (c.firm) return true;
     const chunk = this.world.chunkAt(c.px, c.pz);
     if (!chunk) return true;
     const { items } = chunk.data;

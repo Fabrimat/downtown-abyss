@@ -336,7 +336,7 @@ export class Cutter {
     if (s.foot) it.y = this.land.ground(...s.foot) - ground;
     if (s.y !== undefined) {
       it.y = s.y - Math.max(ground, this.land.surface(s.x, s.z));
-      it.on = true;
+      it.on = s.on;
     }
     return it;
   }

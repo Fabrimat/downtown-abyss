@@ -3,7 +3,7 @@ import type { ArchKey } from '../../sim/archetypes';
 import { GLOW, type Geo } from '../geometry';
 import { DARK, RED, STEEL, STONE, T, WHITE } from './parts';
 
-type Key = Extract<ArchKey, 'roadpost' | 'routesign' | 'roadpier' | 'roadspan' | 'crashrail' | 'jersey' | 'gallery'>;
+type Key = Extract<ArchKey, 'roadpost' | 'routesign' | 'roadpier' | 'roadspan' | 'abutment' | 'crashrail' | 'jersey' | 'gallery'>;
 
 const CONCRETE = 0xbcb6aa;
 const SHADED = 0xa39c8f;
@@ -13,6 +13,10 @@ const MEADOW = 0x789856;
 const CLIFF = 0xaaa294;
 const SCREE = 0x978f82;
 const BUSH = 0x5f8a4c;
+const PITCHED = 0x9c968a;
+const MEDIAN = 0xcfc9bb;
+const LINES = 0xf3efe2;
+const GAP = 0x3a3d46;
 const YELLOW = 0xf0b63c;
 const NIGHT = 0x120d1c;
 
@@ -54,6 +58,13 @@ function hillside(g: Geo): void {
   }
 }
 
+/** A low wall at the edge of a bridge, with the rail of the road running on along it. The road lies on the side of the middle. */
+function parapet(g: Geo, x: number, y: number, z: number, h: number, d: number): void {
+  const f = x > 0 ? -1 : 1;
+  const top = y + h;
+  g.box(x, y, z, 0.32, h, d, SHADED).box(x + f * 0.2, top - 0.46, z, 0.08, 0.34, d, WHITE).box(x + f * 0.27, top - 0.34, z, 0.06, 0.1, d, STEEL);
+}
+
 export const HIGHWAY: Record<Key, (g: Geo) => void> = {
   // White, with a dark band near the top and something in it that shines back.
   roadpost: (g) => {
@@ -73,12 +84,37 @@ export const HIGHWAY: Record<Key, (g: Geo) => void> = {
   roadpier: (g) => {
     g.box(0, 0, 0, 3.4, 4.5, 1.3, CONCRETE).box(0, 3.7, 0, 6.2, 0.8, 1.4, SHADED).box(0, 4.45, 0, 9.6, 0.85, 1.5, CONCRETE);
   },
-  // The deck of one carriageway, with a wall at both edges and the lines that go on from the dam. +x is the outer edge.
+  // The deck of one carriageway, as wide as the road on the dam and with the same lines. +x is the outer edge, and the
+  // other one lies in the middle of the motorway, with its half of the barrier there.
   roadspan: (g) => {
-    g.box(0, 0, 0, 10.88, 0.9, 20, CONCRETE).box(0, 0.9, 0, 10.88, 0.03, 20, ROAD);
-    for (const x of [-5.6, 5.6]) g.box(x, 0, 0, 0.32, 1.75, 20, SHADED);
-    for (const x of [-5.2, 2.2]) g.box(x, 0.93, 0, 0.2, 0.03, 20, WHITE);
-    for (const z of [-6, 6]) g.box(-1.55, 0.93, z, 0.16, 0.03, 4, WHITE);
+    g.box(-0.29, 0, 0, 12.58, 0.9, 20, CONCRETE);
+    // The joints. They reach below the next deck, so that no gap opens in a bend.
+    g.box(-0.29, 0.9, 0, 12.5, 0.03, 20.9, GAP);
+    g.box(0, 0.93, 0, 11.4, 0.03, 19.8, ROAD).box(-6.14, 0.93, 0, 0.88, 0.03, 19.8, MEDIAN);
+    for (const x of [-5.35, 2.15]) g.box(x, 0.96, 0, 0.2, 0.02, 19.8, LINES);
+    for (const z of [-5, 5]) g.box(-1.55, 0.96, z, 0.16, 0.02, 4, LINES);
+    parapet(g, 5.86, 0, 0, 1.84, 20);
+    g.box(-6.44, 0.96, 0, 0.28, 0.28, 20, SHADED).box(-6.51, 1.24, 0, 0.14, 0.62, 20, CONCRETE);
+  },
+  // The end of a dam: a wall with a seat for the decks, a slab behind it that carries the road, and paved slopes on both
+  // sides. +z is where the bridge is.
+  abutment: (g) => {
+    g.box(0, 0, 4.5, 25.3, 4.05, 3.4, CONCRETE).box(0, 0, -1.7, 26, 5, 9, SHADED);
+    for (const f of [-1, 1]) {
+      g.box(f * 12.825, 0, 4.5, 0.35, 5, 3.4, CONCRETE);
+      const [x, o, a, b] = [f * 13, f * 17.5, 6.2, -6.2];
+      const face = (p: number[], q: number[], r: number[], s: number[], hex: number): void => void (f > 0 ? g.quad(p, q, r, s, hex) : g.quad(s, r, q, p, hex));
+      face([x, 5, a], [o, 2.75, a], [o, 2.75, b], [x, 5, b], PITCHED);
+      face([x, 0, a], [o, 0, a], [o, 2.75, a], [x, 5, a], CONCRETE);
+      face([o, 0, a], [o, 0, b], [o, 2.75, b], [o, 2.75, a], SHADED);
+      face([o, 0, b], [x, 0, b], [x, 5, b], [o, 2.75, b], SHADED);
+      // The road, its lines, and the rail that goes over into the parapet.
+      g.box(f * 6.6, 5, -1.75, 11.4, 0.06, 8.9, ROAD);
+      for (const [o, z, w, d] of [[1.25, -1.8, 0.2, 8.8], [8.75, -1.8, 0.2, 8.8], [5.05, -2.2, 0.16, 4]] as const) g.box(f * o, 5.06, z, w, 0.02, d, LINES);
+      parapet(g, f * 12.46, 5, -1.7, 0.94, 9);
+    }
+    g.box(0, 5, -1.75, 1.8, 0.06, 8.9, MEDIAN).box(0, 5, 2.75, 24.6, 0.04, 0.1, GAP);
+    g.box(0, 5.06, -1.7, 0.6, 0.28, 9, SHADED).box(0, 5.34, -1.7, 0.3, 0.62, 9, CONCRETE);
   },
   // A steel rail on posts. It looks at the road.
   crashrail: (g) => {

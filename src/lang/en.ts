@@ -2440,6 +2440,7 @@ export const en = {
     roadspan: 'Bridge deck',
     crashrail: 'Crash barrier',
     jersey: 'Concrete barrier',
+    abutment: 'Bridge abutment',
     gallery: 'Motorway tunnel',
     duomofront: 'Cathedral front',
     duomonave: 'Cathedral nave',
