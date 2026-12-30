@@ -89,7 +89,9 @@ These were measured with thirty steps a second. A step usually takes 2 ms. The l
 
 ## What is missing on purpose
 
-- Fires, ambulances and the police do not come. Dams, amusement parks, rockets and the shopping centre are still a matter of each page: what falls over there is gone for all, but each page sees it happen by itself.
+- Fires, ambulances and the police do not come. Dams, amusement parks, rockets, matches and the shopping centre are still a matter of each page: what falls over there is gone for all, but each page sees it happen by itself.
+- Long things do not break up. They go down whole, or not at all.
+- There are no real cities: a shared one is always made up from its seed.
 - Things that were knocked over by a page lie around only there.
 - Railway signals stay red, and the bright doors of trains are not shown. Animals do not beat their wings.
 - When two eat the same thing at once, both get the points on their own page. The referee knows who was first.

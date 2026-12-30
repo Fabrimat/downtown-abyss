@@ -63,22 +63,29 @@ import { Field, type FieldEvent } from './field';
 import { Funfair, type FairEvent } from './funfair';
 import { Launch, type LaunchEvent } from './launch';
 import { Shopping, type MallEvent } from './mall';
+import { Match, type MatchEvent } from './stadium';
 import { Services, type Fire, type Service } from './services';
 import { Tender, type PlugEvent } from './tender';
 import { Trains, type Train } from './trains';
 import { UNSEEN, Witnesses, loud, watchers } from './watch';
 import { Trams } from './trams';
+import { COARSE, Whole, slicesOf } from './slices';
+import { WIRE } from './wires';
 import { DAWN_OFFSET, State, World, type Obj, type Stage } from './world';
 
 /** Seconds that something slides on a wet floor before it lies still again. */
 const SLIDING = 1.6;
 
-export type CityEvent = 'rush' | 'party' | 'gravy';
+export type CityEvent = 'rush' | 'party' | 'gravy' | 'border';
 
 /** Everything the outside world may react to. */
 export interface GameHooks {
   /** `people` is how many of them went down: the object itself, or everybody inside it. `unseen` when nobody will report it. */
   swallowed(o: Obj, points: number, multiplier: number, ratio: number, people: number, unseen: boolean): void;
+  /** Another piece of something that has been counted already. */
+  morsel(o: Obj, points: number, ratio: number): void;
+  /** Something long breaks here, that many metres above the ground. */
+  snap(x: number, y: number, z: number, size: number): void;
   squareMeal(bonus: number): void;
   levelUp(level: number): void;
   /** Something new fits. */
@@ -131,6 +138,8 @@ export interface GameHooks {
   launch(e: LaunchEvent, x: number, z: number, n: number): void;
   /** The large shopping centre, its alarm and its sale. */
   mall(e: MallEvent, x: number, z: number, points: number): void;
+  /** Something has happened in the stadium. `n` is what it was worth. */
+  match(e: MatchEvent, x: number, z: number, n: number): void;
   /** Something large has broken to pieces here: `size` is about how wide. */
   wrecked(x: number, z: number, size: number): void;
   /** Something heavy meets the water: `r` is about how wide. */
@@ -149,9 +158,15 @@ export interface GameHooks {
 /** Where a run may begin. */
 const BUSY: ReadonlySet<Area> = new Set<Area>(['suburbs', 'oldtown', 'downtown']);
 
+/** Something that stands upright. */
+const FLATLY = { qx: 0, qz: 0 } as const;
+type Footprint = Pick<Obj, 'arch' | 'x' | 'z' | 'qx' | 'qy' | 'qz' | 'qw' | 'sx' | 'sz' | 'reach'>;
+
 const noop = (): void => undefined;
 export const NO_HOOKS: GameHooks = {
   swallowed: noop,
+  morsel: noop,
+  snap: noop,
   squareMeal: noop,
   levelUp: noop,
   menu: noop,
@@ -188,6 +203,7 @@ export const NO_HOOKS: GameHooks = {
   fair: noop,
   launch: noop,
   mall: noop,
+  match: noop,
   wrecked: noop,
   splash: noop,
   bubbles: noop,
@@ -346,6 +362,8 @@ export class Game {
   readonly launch: Launch;
   /** The large shopping centre nearby. */
   readonly shopping: Shopping;
+  /** The match in the stadium nearby. */
+  readonly match: Match;
   /** What the mutations do. */
   readonly organs: Organs;
   /** What there is to eat around. */
@@ -444,6 +462,8 @@ export class Game {
   /** Where the run began. */
   startX: number;
   startZ: number;
+  /** It has been told where the city ends. */
+  private fenced = false;
   private readonly rng: Rng;
   /** Deals the cards and nothing else, so that a run that is taken up again gets the same ones. */
   private readonly dealer: Rng;
@@ -545,6 +565,7 @@ export class Game {
     const calm = !this.rules.hunger;
     this.funfair = new Funfair(this.world, this.people, { fair: (e, x, z) => this.amused(e, x, z), thrown: (o, vx, vy, vz) => void this.claim(o, vx, vz, null, 0, vy), crushed: (o) => this.crushed(o) }, calm);
     this.launch = new Launch(this.world, this.people, { launch: (e, x, z) => this.launched(e, x, z), crushed: (o) => this.crushed(o) }, calm);
+    this.match = new Match(this.world, this.people, { match: (e, x, z) => this.played(e, x, z) });
     this.reservoir = new Reservoir(this.world, this.people, { dam: (e, x, z) => this.dammed(e, x, z), swept: (o, vx, vz) => this.swept(o, vx, vz) }, calm);
     // Slowly at first: the water does the rest.
     const slid = (o: Obj, dx: number, dz: number): boolean => this.bodies.count < MAX_BODIES / 3 && this.claim(o, dx * 2, dz * 2, null, SLIDING);
@@ -628,6 +649,7 @@ export class Game {
       trail: packPairs(this.trail),
       taken: packTaken(this.world.missing()),
       ferries: this.ferries.timetable.save(),
+      matches: packPairs(this.match.ended),
     };
   }
 
@@ -679,6 +701,7 @@ export class Game {
     for (const [cx, cz] of unpackPairs(f.trail)) this.trail.mark(cx, cz);
     this.world.miss(unpackTaken(f.taken));
     if (f.ferries) this.ferries.timetable.load(f.ferries);
+    this.match.ended.push(...unpackPairs(f.matches ?? ''));
     this.dealer.state = f.dice[0];
     this.organs.rng.state = f.dice[1];
     this.gulpWait = f.waits[0];
@@ -699,7 +722,7 @@ export class Game {
           if (j.rail || j.arms.length < 3) continue;
           const spot = corner(j, 0);
           const area = cutter.areaAt(spot[0] + (spot[0] - l.a.x) * 0.8, spot[1] + (spot[1] - l.a.z) * 0.8);
-          if (!area || !BUSY.has(area) || Math.abs(land.height(spot[0], spot[1])) > 0.5) continue;
+          if (!area || !BUSY.has(area) || !land.firm(spot[0], spot[1])) continue;
           best = spot;
           break;
         }
@@ -736,7 +759,7 @@ export class Game {
 
   /** From how many metres away one sees all of what goes on around the hole: a dam that breaks, a wheel that rolls, a rocket. 0 when there is nothing. */
   get spectacle(): number {
-    return Math.max(this.reservoir.show(this.hole), this.funfair.show(this.hole), this.launch.show(this.hole));
+    return Math.max(this.reservoir.show(this.hole), this.funfair.show(this.hole), this.launch.show(this.hole), this.match.show(this.hole));
   }
 
   /** The picture has changed at once, for example because the phone was turned. */
@@ -866,7 +889,7 @@ export class Game {
     // Roughly constant density: the living area grows with the camera.
     const of = (by: number, least: number, most: number): number => wide.reduce((n, [range, own]) => n + clamp(by * (range / 62) ** 2, least, most) * own, 0);
     const { night } = this;
-    this.traffic.target = Math.round(of(20, 14, 62) * this.density * (1 - 0.35 * night) * (this.rush > 0 ? 1.7 : 1));
+    this.traffic.target = Math.round(of(20, 14, 62) * this.density * (1 - 0.35 * night) * (this.rush > 0 ? 1.7 : this.match.busy > 0 ? 1.5 : 1));
     this.boats.density = this.density * (1 - 0.35 * night);
     this.trams.density = Math.min(1, this.density) * (1 - 0.5 * night);
     this.cycles.target = Math.round(of(9, 7, 26) * this.density * (1 - 0.6 * night) * (1 - 0.75 * this.weather.cold));
@@ -898,6 +921,13 @@ export class Game {
   /** Points for something else than eating. Returns how many it were. */
   reward(points: number): number {
     const n = Math.round(points * this.traits.score);
+    this.score += n;
+    return n;
+  }
+
+  /** The same for a piece of something. */
+  private credit(whole: Whole, share: number): number {
+    const n = whole.pay(share, this.shopping.factor * this.traits.score);
     this.score += n;
     return n;
   }
@@ -1015,6 +1045,7 @@ export class Game {
     this.launch.update(dt, this.hole);
     this.shopping.update(dt, this.hole);
     this.traffic.visits.alarmed =this.shopping.shut;
+    this.match.update(dt, this.hole);
     this.capture();
     if (this.people.screams > 0) this.hooks.scream(this.people.screams);
     if (this.animals.scared > 0) this.hooks.startled(this.animals.scaredKey, this.animals.scaredX, this.animals.scaredZ);
@@ -1201,6 +1232,10 @@ export class Game {
     h.z += h.vz * dt;
     this.launch.hold(h, dt);
     this.reservoir.hold(h);
+    if (this.plan.fence?.hold(h) && !this.fenced) {
+      this.fenced = true;
+      this.hooks.cityEvent('border');
+    }
     this.farthest = Math.max(this.farthest, Math.hypot(h.x - this.startX, h.z - this.startZ));
     const cx = Math.floor(h.x / CH);
     const cz = Math.floor(h.z / CH);
@@ -1215,7 +1250,7 @@ export class Game {
   }
 
   /** Does an opening overlap the footprint of an object by at least a little? The hole does, if no place is given. */
-  under(o: Obj, r: number, x = this.hole.x, z = this.hole.z): boolean {
+  under(o: Footprint, r: number, x = this.hole.x, z = this.hole.z): boolean {
     const dx = x - o.x;
     const dz = z - o.z;
     const lim = r + o.reach;
@@ -1230,12 +1265,15 @@ export class Game {
     return ex * ex + ez * ez < r * r;
   }
 
+  /** How far from its middle the hole takes things, as of the last time it looked. */
+  private rim = 0;
+
   private capture(): void {
     const h = this.hole;
     const bite = this.reach;
     const gulping = this.gulpTime > 0;
     const { scary, breadth } = this.organs;
-    const rim = h.r * 0.93 + (gulping ? (h.r * 1.3 + 3) * breadth : 0);
+    const rim = (this.rim = h.r * 0.93 + (gulping ? (h.r * 1.3 + 3) * breadth : 0));
     const crumb = h.r * CRUMB;
     const fear = scary ? h.r * 1.5 + 4.5 : rim;
     // Those who sit, stand and talk notice it sooner or later than others, so a group does not jump up as one.
@@ -1269,6 +1307,7 @@ export class Game {
       const o = strays[k];
       if (!o) continue;
       if (o === this.crews.air.tethered && !gulping && Math.hypot(o.x - h.x, o.z - h.z) > h.r * 0.75) continue;
+      if (o.stands && this.world.wires.draw(o, h.x, h.z, rim)) continue;
       if (canSwallow(o.need, h.r, bite) && this.under(o, rim)) this.take(o, 0, 0);
       // Whoever escaped from the rim gets up and runs.
       else if (o.arch.cat === 'people') this.people.startle(o);
@@ -1312,6 +1351,15 @@ export class Game {
     for (let k = boarding.movers.length - 1; k >= 0; k--) {
       const m = boarding.movers[k]!;
       if (canSwallow(m.obj.need, h.r, bite) && this.under(m.obj, rim) && this.take(m.obj, 0, 0)) boarding.lose(m);
+    }
+    // Those on the pitch, and the ball. With the last ball the match ends, and most of them are not on the list any more.
+    const { near } = this.match;
+    for (let k = near.length - 1; k >= 0; k--) {
+      const o = near[k];
+      if (!o || !canSwallow(o.need, h.r, bite) || !this.under(o, rim)) continue;
+      if (o.need < crumb) this.world.destroy(o);
+      else if (!this.take(o, 0, 0)) continue;
+      this.match.eaten(o);
     }
     for (const w of this.people.list) {
       if (!w.active || !this.under(w.obj, rim)) continue;
@@ -1382,13 +1430,17 @@ export class Game {
     if (mine) tender.release(true);
   }
 
-  private take(o: Obj, vx: number, vz: number): boolean {
+  /** Lets something go that the opening has caught. Returns false when there is no room. */
+  private fell(o: Obj, vx = 0, vz = 0): boolean {
     const b = this.bodies.add(o, vx, vz);
-    if (b) {
-      // The solver pulls as far as an ordinary gulp goes. Whatever a wider one has caught needs a hand.
-      if (this.gulpTime > 0 && this.organs.breadth > 1) b.tow = Math.max(b.tow, GULP);
-      return true;
-    }
+    // The solver pulls as far as an ordinary gulp goes. Whatever a wider one has caught needs a hand.
+    if (b && this.gulpTime > 0 && this.organs.breadth > 1) b.tow = Math.max(b.tow, GULP);
+    return b !== null;
+  }
+
+  private take(o: Obj, vx: number, vz: number): boolean {
+    if (this.split(o)) return true;
+    if (this.fell(o, vx, vz)) return true;
     // Solver is full: small fry over the opening goes down without ceremony, the rest waits its turn.
     if (o.need > this.hole.r * 0.35 || Math.hypot(o.x - this.hole.x, o.z - this.hole.z) > this.hole.r * 0.9) return false;
     this.swallow(o);
@@ -1408,12 +1460,66 @@ export class Game {
     return true;
   }
 
+  /** Something long falls apart where the opening is below it. The rest stays, and is taken when the hole gets there. */
+  private split(o: Obj): boolean {
+    // In a shared city the others would not have the pieces.
+    if (this.guest) return false;
+    if (o.whole || o.state !== State.Still || o.need < this.hole.r * COARSE || this.bodies.count >= MAX_BODIES - 1) return false;
+    const { world, rim, hole } = this;
+    if (o.arch === ARCH.tramwire) {
+      const over = world.wires.tear(o, hole.x, hole.z, rim);
+      if (!over) return false;
+      this.hooks.snap(over.x, WIRE, over.z, 0.3);
+      this.fell(over);
+      return true;
+    }
+    const slices = slicesOf(o.arch);
+    // What has been knocked over is taken as it lies.
+    if (!slices || Math.abs(o.qx) + Math.abs(o.qz) > 0.01) return false;
+    const sin = 2 * o.qw * o.qy;
+    const cos = 1 - 2 * o.qy * o.qy;
+    const places = slices.map((arch) => {
+      const by = ((arch.from + arch.to) / 2) * (arch.axis === 'x' ? o.sx : o.sz);
+      const [x, z] = arch.axis === 'x' ? [o.x + cos * by, o.z - sin * by] : [o.x + sin * by, o.z + cos * by];
+      return { ...FLATLY, qy: o.qy, qw: o.qw, arch, x, z, sx: o.sx, sz: o.sz, reach: Math.hypot(arch.w * o.sx, arch.d * o.sz) / 2 };
+    });
+    const falls = places.map((p) => this.under(p, rim));
+    if (!falls.includes(true) || !falls.includes(false)) return false;
+    const { sx, sy, sz, tint, need, y } = o;
+    const yaw = 2 * Math.atan2(o.qy, o.qw);
+    const whole = new Whole();
+    world.destroy(o);
+    const pieces = places.map(({ arch, x, z }) => {
+      const q = world.spawn(arch, x, z, yaw, sx, sy, sz, tint, State.Still);
+      q.y = y;
+      world.stage.moved(q);
+      return world.leave(q, whole, arch.part, need);
+    });
+    pieces.forEach((q, k) => {
+      if (k > 0 && falls[k] !== falls[k - 1]) this.hooks.snap((q.x + pieces[k - 1]!.x) / 2, (q.arch.h * sy) / 2, (q.z + pieces[k - 1]!.z) / 2, 1);
+      if (falls[k]) this.fell(q);
+    });
+    return true;
+  }
+
+  /** Another piece of something that has been counted already: only what it is worth. */
+  private morsel(o: Obj, whole: Whole): void {
+    const { hole: h, organs } = this;
+    const worth = o.arch.worth * organs.worth(o);
+    const points = this.credit(whole, o.share);
+    this.mass += massOf(o.need, worth) * o.share * this.traits.growth;
+    this.feed(feedOf(organs.size(o), h.r, worth) * o.share);
+    this.hooks.morsel(o, points, o.need / h.r);
+    this.checkLevel();
+  }
+
   /** Does anybody see this go down who would report it? What goes down itself does not. */
   private reported(o: Obj): boolean {
     return this.witnesses.sees(o) || watchers(this).some((w) => w.who !== 'driver' && w.who !== 'passer' && Math.hypot(w.x - o.x, w.z - o.z) > 0.01);
   }
 
   private swallow(o: Obj): void {
+    if (o.whole?.bitten) return this.morsel(o, o.whole);
     const a = o.arch;
     const h = this.hole;
     const { organs } = this;
@@ -1427,12 +1533,15 @@ export class Game {
     const each = organs.riderWorth;
     if (people > 0) meal = this.chain.bite('people', ARCH.person.need, h.r, window) || meal;
     const mult = this.chain.multiplier;
-    const points = this.reward((scoreFor(o.need, worth, mult) + people * scoreFor(ARCH.person.need, each, mult)) * this.shopping.factor);
-    this.mass += (massOf(o.need, worth) + people * massOf(ARCH.person.need, each)) * this.traits.growth;
+    const score = scoreFor(o.need, worth, mult);
+    if (o.whole) o.whole.points = score;
+    // Nobody is inside of something that breaks.
+    const points = o.whole ? this.credit(o.whole, o.share) : this.reward((score + people * scoreFor(ARCH.person.need, each, mult)) * this.shopping.factor);
+    this.mass += (massOf(o.need, worth) * o.share + people * massOf(ARCH.person.need, each)) * this.traits.growth;
     this.counts[a.cat]++;
     if (a.cat === 'people') people = 1;
     else {
-      this.feed(feedOf(need, h.r, worth));
+      this.feed(feedOf(need, h.r, worth) * o.share);
       this.counts.people += people;
       this.aboard += people;
     }
@@ -1792,6 +1901,16 @@ export class Game {
     else if (e === 'down') points = this.reward(2500 + 500 * this.level);
     if (e === 'alarm' || e === 'down') this.attention = Math.min(5, this.attention + 0.5);
     this.hooks.mall(e, x, z, points);
+  }
+
+  /** The stadium reports. */
+  private played(e: MatchEvent, x: number, z: number): void {
+    let n = 0;
+    if (e === 'ball') n = this.reward(900 + 200 * this.level);
+    else if (e === 'won') n = this.reward(3000 + 600 * this.level);
+    else if (e === 'panic') n = this.reward(1500 + 300 * this.level);
+    if (e === 'won' || e === 'panic') this.attention = Math.min(5, this.attention + 0.6);
+    this.hooks.match(e, x, z, n);
   }
 
   /** Water takes something along: what is small tumbles on, what is large breaks. */

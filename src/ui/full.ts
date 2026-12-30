@@ -1,7 +1,8 @@
-/** The whole screen: a tile in the pause menu, a line in the settings, and a slip for where a page cannot have it. */
+/** The whole screen: a tile in the pause menu, a line in the settings, and slips that say how to get the game onto the home screen by hand. */
 import type { Fullscreen } from '../fullscreen';
 import { t } from '../lang';
-import { el } from './dom';
+import { browserOf } from '../offline';
+import { el, icon } from './dom';
 import { ICON } from './icons';
 import { button, tile } from './parts';
 import { door, signature } from './slips';
@@ -52,3 +53,17 @@ export const homeSlip = (back: () => void): HTMLElement =>
     el('p', 'aside', t('full.home_note')),
     el('div', 'go', signature(t('full.home_done'), back)),
   );
+
+/** On Android, where the browser has no window for it. Every browser has its own sign and its own words. */
+export function installSlip(back: () => void): HTMLElement {
+  const by = browserOf(navigator.userAgent);
+  const [sign, menu] = by === 'samsung' ? ([ICON.menuLines, 'offline.install_menu_samsung'] as const) : ([ICON.menuDots, 'offline.install_menu'] as const);
+  const step = (picture: string, text: string): HTMLElement => el('li', '', icon(picture, 'icon drawn'), el('span', '', text));
+  return el(
+    'div',
+    'paper slip question',
+    el('h2', '', lettering(t('offline.install'))),
+    el('ol', 'steps drawn-steps', step(sign, t(menu)), step(ICON.toHome, t(`offline.install_${by}`))),
+    el('div', 'go', signature(t('full.home_done'), back)),
+  );
+}

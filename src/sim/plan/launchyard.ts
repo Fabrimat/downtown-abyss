@@ -58,9 +58,9 @@ export function layPad(l: Lot, q: Launchpad): void {
     p.pad(a0, a1, b - BAY / 2, b + BAY / 2, SURFACE.asphalt, ASPHALT);
     for (let a = a0 + 0.2; a < a1; a += 3) {
       p.pad(a - 0.06, a + 0.06, b - BAY / 2 + 0.3, b + BAY / 2 - 0.3, SURFACE.asphalt, LINE, 2);
-      if (a + 3 < a1 && rng.chance(0.45)) {
+      if (a + 3 < a1) {
         const [key, tint] = rng.chance(0.2) ? (['campervan', rng.pick(PAINT)] as const) : parked(rng, 'visit');
-        p.put(key, a + 1.5, b, 0, rng.chance(0.7) ? look : -look, tint);
+        p.car('leisure', rng.next(), key, a + 1.5, b, rng.chance(0.7) ? look : -look, tint);
       }
     }
   }

@@ -83,14 +83,14 @@ interface Ride {
 }
 
 const BRIGHT = [0xc8443c, 0x3a7ca5, 0xf0b23a, 0x4aa38a, 0x2f3c4f, 0xe9e6de, 0xe98a6b] as const;
-const TOWN: readonly Ride[] = [
+export const TOWN: readonly Ride[] = [
   { key: 'cycle', share: 6, top: 4.6, tints: BRIGHT },
   { key: 'familybike', share: 1.6, top: 4.1, tints: BRIGHT },
   { key: 'cargobike', share: 1.2, top: 3.7, tints: [0x4aa38a, 0xf0b23a, 0x3a7ca5, 0xd97f52] },
   { key: 'racer', share: 0.8, top: 7, tints: BRIGHT },
 ];
 /** Out of town they are on their way for fun. */
-const COUNTRY: readonly Ride[] = [
+export const COUNTRY: readonly Ride[] = [
   { key: 'racer', share: 5, top: 8.6, tints: BRIGHT },
   { key: 'cycle', share: 2.4, top: 4.2, tints: BRIGHT },
 ];

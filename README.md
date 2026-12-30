@@ -53,7 +53,8 @@ Text size, contrast, keys, game speed and more are in the settings under *Access
 
 Open the link once and wait until the settings say *Ready to play offline*. That is a download of about 3.7 MB, most of it sound. From then on the whole game starts and plays without a connection, in the browser or installed.
 
-- **Android, and Chrome or Edge on a computer:** *Install* in the settings, or browser menu, then *Install app* or *Add to home screen*.
+- **Android:** *Install* on the title screen or in the settings, or browser menu, then *Install app* or *Add to home screen*.
+- **Chrome or Edge on a computer:** *Install* in the settings, or browser menu, then *Install app* or *Add to home screen*.
 - **iPhone and iPad:** open it in Safari, tap *Share*, then *Add to Home Screen*. Safari deletes the records and the run of a page that was not used for a week, but not those of a game on the home screen. The two do not share them: *Progress* in the settings takes them along.
 
 New versions arrive by themselves and start on the title screen, never in the middle of a run. Records and settings stay on your device.
@@ -92,7 +93,7 @@ Every push to `main` that passes all checks is published to GitHub Pages by [thi
 | `npm run e2e:long` | Two long automatic runs far from the start |
 | `npm run shots` | Pictures of many situations, written to `shots/` |
 
-The browser tests need a build first, and `npx playwright install chromium` once.
+The browser tests need a build first, and `npx playwright install chromium` once. On GitHub twelve machines share them, divided by the measured times in `e2e/times.json`. When one of them takes much longer than the others, measure again: the top of `scripts/parts.ts` says how.
 
 - [docs/architecture.md](docs/architecture.md): how it works
 - [docs/tuning.md](docs/tuning.md): the numbers behind the game
@@ -101,6 +102,7 @@ The browser tests need a build first, and `npx playwright install chromium` once
 - [docs/tools.md](docs/tools.md): changing them while playing, with `?dev`
 - [docs/accessibility.md](docs/accessibility.md): aids for seeing, hearing and moving, and what does not work yet
 - [docs/languages.md](docs/languages.md): texts, and how to add a language
+- [docs/cities.md](docs/cities.md): real cities, and how a map becomes one
 - [docs/roadmap.md](docs/roadmap.md): what comes next
 - [CONTRIBUTING.md](CONTRIBUTING.md): how to help
 

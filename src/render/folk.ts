@@ -12,7 +12,7 @@ import { State, type Obj } from '../sim/world';
 import { Crowd, loose, type Figure, type Person } from './figures';
 import { PERCH, euler, rotate, type ClipName, type Turn, type Vec } from './gait';
 import { DYE, PIECES, STEP, make } from './tailor';
-import { HABITS, dressApart, type Climate, type Habit, type Look } from './wardrobe';
+import { dress, dressApart, HABITS, suit, type Climate, type Habit, type Look } from './wardrobe';
 
 /** How somebody lies on the land: filled by whoever knows the slopes, see `lay` in stage.ts. */
 export interface Bed {
@@ -42,6 +42,8 @@ class Puppet {
   yaw = 0;
   pace = 0;
   held = -1;
+  /** What it is dressed for. */
+  job = -1;
   habit: Habit | null = null;
   /** Seconds until the hands do something else. */
   mind = 0;
@@ -96,6 +98,8 @@ export class Folk {
   private readonly puppets: Puppet[] = [];
   private readonly of = new Map<Obj, Puppet>();
   private readonly worn = new Map<number, Look>();
+  /** Who somebody turned out to be. Whoever changes for another job stays the same person. */
+  private readonly bodies = new Map<number, number>();
   /** Fewer arms in the air, and nobody dances. */
   calm = false;
 
@@ -125,6 +129,7 @@ export class Folk {
     this.of.clear();
     // The next run may be in another season.
     this.worn.clear();
+    this.bodies.clear();
     this.puppets.length = 0;
     this.crowd.people.length = this.crowd.things.length = 0;
   }
@@ -133,12 +138,7 @@ export class Folk {
   change(): void {
     this.worn.clear();
     for (const p of this.puppets) {
-      if (!p.person) continue;
-      this.crowd.remove(p.person);
-      p.person = null;
-      // The new one has empty hands and has not found the ground yet.
-      p.held = -1;
-      p.pace = 0;
+      if (p.person) this.strip(p);
     }
   }
 
@@ -153,6 +153,7 @@ export class Folk {
     for (const p of this.puppets) {
       const { obj: o } = p;
       if (o.arch.cat === 'people') {
+        if (p.person && p.job !== o.job) this.strip(p);
         const person = p.person ?? this.enter(p);
         person.fade = fade(o);
         if (person.fade > 0) this.act(p, person, dt, hx, hz, r, land);
@@ -164,6 +165,15 @@ export class Folk {
     }
   }
 
+  /** Off with the old clothes. The new ones are put on with the next picture. */
+  private strip(p: Puppet): void {
+    this.crowd.remove(p.person!);
+    p.person = null;
+    // The new one has empty hands and has not found the ground yet.
+    p.held = -1;
+    p.pace = 0;
+  }
+
   draw(camera: Camera, pixels: number, ox: number, oz: number): void {
     this.crowd.flush(camera, pixels, ox, oz);
   }
@@ -172,6 +182,7 @@ export class Folk {
     const o = p.obj;
     const person = this.crowd.add(this.wear(o));
     p.person = person;
+    p.job = o.job;
     p.nerve = hash01(o.look, 6);
     p.motor = hash01(o.look, 8) < 0.4;
     p.mind = 2 + 6 * hash01(o.look, 5);
@@ -190,9 +201,14 @@ export class Folk {
     const key = o.look * 512 + o.job * 8 + o.aid;
     let look = this.worn.get(key);
     if (look) return look;
-    const near: Look[] = [];
-    for (const q of this.puppets) if (q.person && Math.abs(q.obj.x - o.x) < NEXT && Math.abs(q.obj.z - o.z) < NEXT) near.push(q.person.look);
-    look = dressApart(o.look, near, ROLES[o.job], AIDS[o.aid], this.climate);
+    const body = this.bodies.get(o.look);
+    if (body === undefined) {
+      const near: Look[] = [];
+      for (const q of this.puppets) if (q.person && Math.abs(q.obj.x - o.x) < NEXT && Math.abs(q.obj.z - o.z) < NEXT) near.push(q.person.look);
+      look = dressApart(o.look, near, ROLES[o.job], AIDS[o.aid], this.climate);
+      this.bodies.set(o.look, look.seed);
+      if (this.bodies.size > WARDROBE) this.bodies.delete(this.bodies.keys().next().value!);
+    } else look = suit(dress(body, ROLES[o.job], AIDS[o.aid]), this.climate);
     this.worn.set(key, look);
     // The one from longest ago has long been out of the picture.
     if (this.worn.size > WARDROBE) this.worn.delete(this.worn.keys().next().value!);
