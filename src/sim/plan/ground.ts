@@ -690,7 +690,10 @@ function marks(g: Painter, l: Line, bays: readonly Bay[]): void {
         const c = (s: number, v: number): [number, number] => [sx + sdx * f * s - sdz * right * v, sz + sdz * f * s + sdx * right * v];
         g.piece([...c(0, o - 0.26), ...c(0, o + 0.26), ...c(0.75, o)], LAYER.mark, SURFACE.plain, MARKING);
       }
-    } else bar(g, sx, sz, sdx, sdz, 0, 0.4, right > 0 ? 0.2 : -l.half + 0.1, right > 0 ? l.half - 0.1 : -0.2);
+    } else if (!j.arms.some((q) => q.gives)) {
+      // Whoever has the right of way needs no line to stop at.
+      bar(g, sx, sz, sdx, sdz, 0, 0.4, right > 0 ? 0.2 : -l.half + 0.1, right > 0 ? l.half - 0.1 : -0.2);
+    }
   }
   /** Metres that the marks along the road end earlier on one side, because there is a box for cyclists. */
   const [atA, atB] = [boxAt(l, true), boxAt(l, false)].map((d) => (d > 0 ? d - 0.8 : 0)) as [number, number];
@@ -720,8 +723,9 @@ function marks(g: Painter, l: Line, bays: readonly Bay[]): void {
   if (track) return;
   for (let s = a + 2.5; s + 2 < l.length - b - 1; s += 4) {
     const [x, z, dx, dz] = along(l.pts, s);
-    if (l.lanes > 1) for (const o of [-LINE, LINE]) if (o < 0 ? s > a + 2 + atA : s + 2.2 < l.length - b - 2 - atB) bar(g, x, z, dx, dz, 0, 2.2, o - 0.09, o + 0.09);
-    else bar(g, x, z, dx, dz, 0, 2.2, -0.09, 0.09);
+    if (l.lanes > 1) {
+      for (const o of [-LINE, LINE]) if (o < 0 ? s > a + 2 + atA : s + 2.2 < l.length - b - 2 - atB) bar(g, x, z, dx, dz, 0, 2.2, o - 0.09, o + 0.09);
+    } else bar(g, x, z, dx, dz, 0, 2.2, -0.09, 0.09);
   }
 }
 const LINE = 3.5;

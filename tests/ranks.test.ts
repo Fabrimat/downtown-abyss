@@ -1,5 +1,7 @@
 /** The order of the roads: where each kind runs, who goes first where two of them meet, and that none ends in nothing. */
 import { describe, expect, test } from 'vitest';
+import type { Painter } from '../src/sim/plan/ground';
+import { paintLine } from '../src/sim/plan/ground';
 import { Macro } from '../src/sim/plan/macro';
 import type { Line, Node } from '../src/sim/plan/net';
 import { ROADS } from '../src/sim/plan/net';
@@ -76,6 +78,28 @@ describe.each(SEEDS)('roads of world %i', (seed) => {
       }
     }
   });
+});
+
+test('a road with one lane each way has a line in the middle, and a wide one has none there', () => {
+  const middle = (half: number, lanes: number): number => {
+    let n = 0;
+    const g = {
+      ribbon: () => {},
+      slush: () => {},
+      piece: (p: number[]) => {
+        const xs = p.filter((_, k) => k % 2 === 0);
+        if (Math.max(...xs.map(Math.abs)) < 0.2) n++;
+      },
+    } as unknown as Painter;
+    const node = (z: number): Node => ({ id: z, x: 0, z, lines: [] });
+    const line: Line = { id: 1, a: node(0), b: node(100), pts: [0, 0, 0, 100], length: 100, kind: 'street', half, lanes, open: false, right: null, left: null };
+    line.a.lines.push(line);
+    line.b.lines.push(line);
+    paintLine(g, line, () => 'suburbs');
+    return n;
+  };
+  expect(middle(3.6, 1)).toBeGreaterThan(15);
+  expect(middle(7, 2)).toBe(0);
 });
 
 test('whoever comes from a small road lets those on a state road pass, and gets through in the end', () => {
