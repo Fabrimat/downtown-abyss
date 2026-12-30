@@ -51,6 +51,10 @@ interface Recipe {
    * it, degrees more, and how much higher and wider it is.
    */
   landmarks: { what?: string; at: [number, number]; turn: number; tint?: string; room?: [number, number]; parts?: [what: string, right: number, behind: number, turn: number, wide?: number, high?: number][] }[];
+  /** Where ships land: the middle of the edge where the ramp comes down, and the direction out to sea in degrees, as for landmarks. */
+  berths?: { id: number; at: [number, number]; turn: number; kind: 'ferry' | 'ship' }[];
+  /** Ways over the water from one berth to another, or out to sea and back. */
+  lanes?: { from: number; to: number | null; over: [number, number][] }[];
 }
 
 interface Place { lat: number; lon: number }
@@ -805,6 +809,34 @@ const inSquare = ([u, v]: [number, number]): number[] => Array.from({ length: 12
   return heights[j * nx + i]!;
 });
 
+/** Is this place on the water? */
+const afloat = (x: number, z: number): boolean => sorted.some(({ pts }, k) => blocks[k]!.area === 'water' && inside(pts, x, z));
+/** Metres from its edge within which a berth may still count as land, or as water. */
+const LANDING = 8;
+const berths = (recipe.berths ?? []).map(({ id, at, turn, kind }) => {
+  const [x, z] = local(...at);
+  const [s, c] = [Math.sin((turn * Math.PI) / 180), Math.cos((turn * Math.PI) / 180)];
+  if (!afloat(x + s * LANDING, z + c * LANDING) || afloat(x - s * LANDING, z - c * LANDING)) throw new Error(`berth ${id} is not at the edge of the water, or does not look out to sea`);
+  return { id, x: round(x), z: round(z), turn, kind };
+});
+if (new Set(berths.map((b) => b.id)).size < berths.length) throw new Error('two berths with the same id');
+const lanes = (recipe.lanes ?? []).map(({ from, to, over }) => {
+  const name = `the lane from ${from} to ${to ?? 'the open sea'}`;
+  const ends = [from, to].filter((id) => id !== null).map((id) => berths.find((b) => b.id === id));
+  if (ends.includes(undefined)) throw new Error(`${name} has no berth there`);
+  const way = over.map((p) => local(...p));
+  if (way.length < 2) throw new Error(`${name} needs two places at least`);
+  for (let k = 1; k < way.length; k++) {
+    const [a, b] = [way[k - 1]!, way[k]!];
+    const n = Math.ceil(dist(a, b) / 4) || 1;
+    for (let q = 0; q <= n; q++) {
+      const [x, z] = [a[0] + ((b[0] - a[0]) * q) / n, a[1] + ((b[1] - a[1]) * q) / n];
+      if (!afloat(x, z) && !ends.some((e) => Math.hypot(e!.x - x, e!.z - z) < LANDING)) throw new Error(`${name} crosses land at ${round(x)}, ${round(z)}`);
+    }
+  }
+  return { from, to, pts: way.flatMap((p) => p.map((v) => round(v))) };
+});
+
 const map = {
   notice: `Contains information from OpenStreetMap (${osm.osm3s.timestamp_osm_base.slice(0, 10)}), © OpenStreetMap contributors, made available under the Open Database License (ODbL) 1.0, openstreetmap.org/copyright. Heights: ${recipe.heights}, modified. This file is made available under the ODbL 1.0.`,
   name: recipe.name,
@@ -816,6 +848,8 @@ const map = {
     const whole = what ? [[what, 0, 0, 0] as (typeof parts)[number]] : [];
     return [...whole, ...parts].map(([key, right, behind, more, wide = 1, high = 1]) => [key, round(x + c * right - s * behind), round(z - s * right - c * behind), (turn + more) % 360, wide, high, parseInt(tint, 16)]);
   }),
+  ...(berths.length > 0 ? { berths } : {}),
+  ...(lanes.length > 0 ? { lanes } : {}),
   fence: fence.flatMap((p) => p.map((v) => round(v))),
   wet: [0, shoreParts],
   land: recipe.sheets ? { x: x0, z: z0, step: GRID, wide: nx, high: nz, heights: [] } : { x: round(x0), z: round(z0), step: GRID, wide: nx, heights },

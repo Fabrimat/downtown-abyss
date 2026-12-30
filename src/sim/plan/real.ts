@@ -31,6 +31,22 @@ export interface Given {
 /** What it is, x, z, direction in degrees, and how much wider and higher than usual. Then the colour. */
 export type Mark = [what: ArchKey, x: number, z: number, turn: number, wide: number, high: number, tint: number];
 
+/** Where a ship lands: the middle of the edge where its ramp comes down, and the direction out to sea in degrees. */
+export interface Mooring {
+  id: number;
+  x: number;
+  z: number;
+  turn: number;
+  kind: 'ferry' | 'ship';
+}
+
+/** A way over the water, x and z in turn. Without a berth at its other end it leads out to sea. */
+export interface Lane {
+  from: number;
+  to: number | null;
+  pts: number[];
+}
+
 /** The file. */
 export interface CityMap extends Sheet {
   /** Whose work it is, and under which licence. */
@@ -41,6 +57,8 @@ export interface CityMap extends Sheet {
   /** West, north, east, south. */
   bounds: [number, number, number, number];
   landmarks: Mark[];
+  berths?: Mooring[];
+  lanes?: Lane[];
   /** The border, with the city on its right. Its pieces from `wet[0]` to before `wet[1]` lie on the water. */
   fence: number[];
   wet: [number, number];
