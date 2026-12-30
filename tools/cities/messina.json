@@ -58,13 +58,12 @@
   "radius": 60,
   "lines": [
    {"along": [[210, 1590], [283, 1464], [312, 1414], [345, 1341], [395, 1232], [462, 1085], [556, 921]], "free": 7},
-   {"along": [[556, 921], [663, 738]], "free": 25, "station": {"name": "Messina Centrale", "house": -1, "street": [535.5, 759.7]}},
+   {"along": [[556, 921], [663, 738]], "free": 25, "station": {"name": "Messina Centrale", "house": -1, "yard": 56, "street": [535.5, 759.7]}},
    {"along": [[663, 738], [706, 697], [733, 650], [757, 560], [756, 458]], "free": 7}
   ]
  },
  "houses": [
   {"why": "the school between Via Ugo Bassi, Via Nino Bixio, Via Giuseppe Natoli and Via Maddalena: the map has only its ground, the outlines are those of the aerial photo of 2013", "building": "school", "outlines": [
-   [30.7, 1123.5, 148.1, 957.9, 159.2, 965.7, 41.7, 1131.3],
    [47.4, 1132.9, 111.6, 1042.3, 129.9, 1055.3, 65.7, 1145.9],
    [107.1, 1039.1, 121.0, 1019.6, 121.8, 1020.1, 117.2, 1026.7, 122.9, 1030.7, 127.5, 1024.2, 138.5, 1032.0, 124.6, 1051.6],
    [124.6, 1051.6, 133.3, 1039.3, 141.5, 1045.1, 146.7, 1037.8, 153.6, 1042.7, 139.7, 1062.3],
@@ -75,6 +74,10 @@
   ]}
  ],
  "absent": [
+  {
+   "why": "19 metres across the paving of Piazza Cairoli and over the tracks: shorter than a tram, which would wait between its two ends; the paving of the square is there instead",
+   "ways": [37054182]
+  },
   {
    "why": "a bridge with a car park over the platforms of the central station: the game has no street above a station",
    "ways": [27563836, 1108392883]
@@ -157,6 +160,44 @@
    "boxes": [[112, -231, 133, -133, 6.8, 6.8], [140, -231, 196, -133, 5, 3.9]],
    "stone": [140.5, -229.5, 194, -226.5, 189, -128.5, 140.5, -131.5],
    "stairs": [{"box": [133, -206, 140, -158], "steps": 12}]
+  }
+ ],
+ "yards": [
+  {
+   "why": "the ground of the old city behind the Duomo, 3.4 metres below the streets, measured from the air; the wall is in the map",
+   "floor": 1.75,
+   "rim": [[98, -31, 5], [105.1, -33.7, 5.1], [128.9, -25.6, 5], [138.5, 3.4, 4.7], [117.2, 11, 4.8], [109, 12, 4.9]],
+   "open": [4, 5],
+   "slabs": [118.5, -23.5, 128, -20.5, 135.5, 1.5, 118.5, 7.5],
+   "steps": [[132.9, -10.9, 288.3]]
+  },
+  {
+   "why": "the church of the Catalani stands on the ground of the old city, 1.7 to 2.7 metres below the streets, measured from the air",
+   "floor": 2.2,
+   "rim": [[139.5, 94.9, 4.8], [172, 99.2, 4.2], [171.3, 111.9, 4.1], [157, 128, 4.4], [149.5, 130.7, 4.6], [129.5, 112.5, 5]],
+   "stone": [139.5, 94.9, 172, 99.2, 171.3, 111.9, 157, 128, 149.5, 130.7, 129.5, 112.5],
+   "steps": [[135.2, 104, 60.4]]
+  },
+  {
+   "why": "the ruin of San Giacomo Apostolo, 3 metres below the streets, measured from the air",
+   "floor": 1.75,
+   "rim": [[147, -8, 4.7], [164.5, -8.5, 4.5], [166, -4, 4.5], [150, 1, 4.6]],
+   "stone": [148, -7, 158, -7.4, 158, -2.6, 151, -0.5]
+  }
+ ],
+ "raised": [
+  {
+   "why": "the terrace of the sanctuary of Montalto with its retaining walls, above the street that passes south of it; the walls are in the map, the heights were measured from the air",
+   "floor": 61.6,
+   "rim": [[-347, -156], [-343, -163], [-320.3, -166.4], [-305, -166.2], [-288.5, -162.8], [-280.3, -148.3], [-293.5, -127.5], [-304, -126.8], [-347, -136.6]],
+   "open": [8],
+   "stone": [-346, -155.5, -342.5, -162, -320.3, -165.4, -305, -165.2, -289, -161.9, -281.5, -148.3, -294, -128.4, -304, -127.8, -346, -137.3]
+  },
+  {
+   "why": "the terrace of Cristo Re, 5 to 15 metres above the ground around it, measured from the air",
+   "floor": 73,
+   "rim": [[-275, -463], [-267, -477], [-236, -478], [-227, -474], [-220.5, -463], [-220.5, -427], [-233, -426], [-268, -431], [-275, -441]],
+   "stone": [-274, -462.7, -266.5, -476, -236.2, -477, -227.6, -473.2, -221.5, -462.7, -221.5, -428, -233, -427, -267.6, -432, -274, -441.4]
   }
  ],
  "gardens": [
@@ -273,6 +314,12 @@
   }
  ],
  "landmarks": [
+  {
+   "at": [38.18286118, 15.55549816],
+   "turn": 234.67,
+   "room": [204, 26],
+   "parts": [["veronafront", -33.4, 4.2, 0], ["veronabrick", -57.3, 6.2, 0], ["veronabrick", -75.0, 6.2, 0], ["veronabrick", -92.7, 6.2, 0], ["veronawing", -8.4, 7.2, 0], ["veronawing", 11.6, 7.2, 0], ["veronawing", 31.6, 7.2, 0], ["veronawing", 51.6, 7.2, 0], ["veronawing", 71.6, 7.2, 0], ["veronawing", 91.6, 7.2, 0]]
+  },
   {"at": [38.193383, 15.555532], "turn": 342, "tint": "5f8f4a", "parts": [["hedge", 0, 0, 0, 1.47, 0.6]]},
   {"at": [38.193395, 15.555573], "turn": 71, "tint": "5f8f4a", "parts": [["hedge", 0, 0, 0, 1.16, 0.6]]},
   {"at": [38.193441, 15.55561], "turn": 42, "tint": "5f8f4a", "parts": [["hedge", 0, 0, 0, 0.93, 0.6]]},
@@ -614,13 +661,13 @@
   {
    "what": "catalani",
    "at": [
-    38.19125,
-    15.556249
+    38.191244,
+    15.556258
    ],
    "turn": 231,
    "room": [
-    18,
-    24
+    19,
+    27
    ]
   },
   {"at": [38.195977, 15.557412], "turn": 86, "tint": "ead9ba", "parts": [["quaybay", -26.04, 0, 0, 0.786], ["quaybay", -15.62, 0, 0, 0.786], ["quaybay", -5.21, 0, 0, 0.786], ["quaybay", 5.21, 0, 0, 0.786], ["quaybay", 15.62, 0, 0, 0.786], ["quaybay", 26.04, 0, 0, 0.786]]},
