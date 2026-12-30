@@ -58,6 +58,7 @@ export class Highways {
   private readonly ways = new Map<string, Stretch | null>();
   private readonly stretches = new Map<string, Stretch | null>();
   private readonly known = new Map<string, number>();
+  private readonly led = new Map<string, boolean>();
 
   constructor(private readonly land: Ground) {}
 
@@ -120,18 +121,11 @@ export class Highways {
   private stretch(rank: Fast, band: number, n: number): Stretch | null {
     return this.keep(this.stretches, `${rank} ${band} ${n}`, () => {
       const way = this.way(rank, band, n);
-      const before = this.way(rank, band, n - 1) !== null;
-      const after = this.way(rank, band, n + 1) !== null;
       if (!way) return null;
-      const [u0] = this.fixed(rank, band, n);
-      // Is there a state road along the western border of this column?
-      const grand = (k: number, v: number): boolean => (rank === 'motorway' ? this.land.trunk(u0 + k, v, true) : this.land.trunk(v, u0 + k, false));
-      // The road up a mountain would be in the way of the ramps.
-      const flat = (k: number, v: number): boolean => !(rank === 'motorway' ? this.land.lofty(u0 + k, v) : this.land.lofty(v, u0 + k));
-      let [first, last] = [0, way.length - 1];
-      if (!before) do first++;
-      while (first < way.length && !(grand(first, way[first]![0]) && flat(first - 1, way[first]![0])));
-      if (!after) while (last >= 0 && !(grand(last + 1, way[last]![1]) && flat(last, way[last]![1]))) last--;
+      // What goes on there has to come to an end of its own somewhere, or this is the end.
+      const before = this.leads(rank, band, n - 1, -1);
+      const after = this.leads(rank, band, n + 1, 1);
+      const [first, last] = [before ? 0 : this.first(rank, band, n, way), after ? way.length - 1 : this.last(rank, band, n, way)];
       if (first >= way.length || last < 0) return null;
       if (!before && !after) {
         let n = 0;
@@ -140,6 +134,39 @@ export class Highways {
       }
       return way.map((c, k) => (k > last || k < first - 1 ? null : !before && k === first - 1 ? [c![0], c![1], true] : c));
     });
+  }
+
+  /** Does this stretch, or one behind it in the same direction, come to a state road where it can end? */
+  private leads(rank: Fast, band: number, n: number, by: 1 | -1): boolean {
+    const key = `${rank} ${band} ${n} ${by}`;
+    const old = this.led.get(key);
+    if (old !== undefined) return old;
+    const way = this.way(rank, band, n);
+    const ends = way !== null && (by > 0 ? this.last(rank, band, n, way) >= 0 : this.first(rank, band, n, way) < way.length);
+    const leads = way !== null && (ends || this.leads(rank, band, n + by, by));
+    if (this.led.size > 400) this.led.clear();
+    this.led.set(key, leads);
+    return leads;
+  }
+
+  /** The first column behind a state road where a stretch can begin, or its length. */
+  private first(rank: Fast, band: number, n: number, way: Stretch): number {
+    let k = 1;
+    while (k < way.length && !this.ends(rank, band, n, k, way[k]![0], k - 1)) k++;
+    return k;
+  }
+
+  /** The last column before a state road where a stretch can end, or -1. */
+  private last(rank: Fast, band: number, n: number, way: Stretch): number {
+    let k = way.length - 1;
+    while (k >= 0 && !this.ends(rank, band, n, k + 1, way[k]![1], k)) k--;
+    return k;
+  }
+
+  /** Is there a state road along the western border of column k, and room for ramps in the one that they come to lie in? The road up a mountain would be in their way. */
+  private ends(rank: Fast, band: number, n: number, k: number, v: number, ramps: number): boolean {
+    const [u0] = this.fixed(rank, band, n);
+    return rank === 'motorway' ? this.land.trunk(u0 + k, v, true) && !this.land.lofty(u0 + ramps, v) : this.land.trunk(v, u0 + k, false) && !this.land.lofty(v, u0 + ramps);
   }
 
   /** The cheapest way from one fixed face to the next. */

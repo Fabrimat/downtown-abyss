@@ -96,6 +96,9 @@ function gap(ax: number, az: number, bx: number, bz: number, x: number, z: numbe
   return Math.sqrt(ex * ex + ez * ez);
 }
 
+/** What is left of a distance beside level ground that reaches `by` metres. All of it from VALLEY on, for no chunk knows what lies further away. */
+const beside = (d: number, by: number): number => Math.max(0, ((d - by) * VALLEY) / (VALLEY - by));
+
 /** Distance to the closest of many pieces, less half of its width. */
 function closest(p: readonly number[], x: number, z: number): number {
   let best = VALLEY;

@@ -755,8 +755,8 @@ export class FaceBuilder {
       // Its ramps are on the same side of the last road, or in its tail on the other side of the field.
       const total = lengthOf(path);
       const at = Math.min(RAMP, total * 0.42);
-      if (p.link.fast.ends) this.stop(this.slot(p, 'fast')!, along(path, p.link.fast.joined ? at - TAIL : total - at - TAIL));
-      if (q.link.fast.ends) this.stop(this.slot(q, 'fast')!, along(path, q.link.fast.joined ? total - at + TAIL : at + TAIL));
+      if (p.link.fast.ends) this.stop(rank, this.slot(p, 'fast')!, along(path, p.link.fast.joined ? at - TAIL : total - at - TAIL));
+      if (q.link.fast.ends) this.stop(rank, this.slot(q, 'fast')!, along(path, q.link.fast.joined ? total - at + TAIL : at + TAIL));
     }
     this.tunnels();
     // Nothing else ever joins them on their way.
@@ -844,13 +844,13 @@ export class FaceBuilder {
   }
 
   /** Ends a motorway at a place, and gives up what lies between there and the border. */
-  private stop(from: Node, [x, z]: readonly number[]): void {
-    const all = this.net.lines.filter((l) => l.kind === 'fast');
+  private stop(rank: Line['fast'], from: Node, [x, z]: readonly number[]): void {
+    const all = this.net.lines.filter((l) => l.kind === 'fast' && l.fast === rank);
     const l = all.reduce((u, q) => (away(q.pts, x!, z!) < away(u.pts, x!, z!) ? q : u));
     const s = nearest(l, x!, z!);
     const end = s < 12 ? l.a : s > l.length - 12 ? l.b : this.net.insert(l, s);
     for (let n = from; n !== end; ) {
-      const q = n.lines.find((k) => k.kind === 'fast');
+      const q = n.lines.find((k) => k.kind === 'fast' && k.fast === rank);
       if (!q) return void this.failed.push('stop');
       q.kind = 'edge';
       q.half = 0;
@@ -859,8 +859,8 @@ export class FaceBuilder {
     }
     // From here back to its ramps.
     for (let n = end; !n.lines.some((k) => k.kind === 'ramp'); ) {
-      const q = n.lines.find((k) => k.kind === 'fast' && !k.last);
-      if (!q) return void this.failed.push('stop');
+      const q = n.lines.find((k) => k.kind === 'fast' && k.fast === rank && !k.last);
+      if (!q || !this.own.has(q)) return void this.failed.push('stop');
       q.last = true;
       n = q.a === n ? q.b : q.a;
     }
@@ -902,7 +902,11 @@ export class FaceBuilder {
         const e = Math.sqrt(ex * ex + ez * ez);
         return curve(x, z, ix, iz, px, pz, ex / e, ez / e, pull);
       }).find((c) => this.passable(c));
-      if (!ramp) continue;
+      if (!ramp) {
+        // Where a motorway ends nobody can do without them.
+        if (this.borders.some((q) => q.link.fast?.ends)) this.failed.push('no ramp');
+        continue;
+      }
       const end = there ?? this.net.insert(near, s);
       if (!this.net.draw(ramp, slot, end, 'ramp', RAMP_HALF)) this.failed.push(`ramp: ${this.net.why}`);
     }

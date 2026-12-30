@@ -4,12 +4,14 @@ import { ARCH } from '../src/sim/archetypes';
 import { depth } from '../src/sim/boxes';
 import { Game } from '../src/sim/game';
 import { HIGH, PLATFORM, SPAN, crosser, opens, valley } from '../src/sim/plan/earth';
+import { Land } from '../src/sim/plan/land';
 import type { Line, Node } from '../src/sim/plan/net';
 import { ROADS, rampEnd } from '../src/sim/plan/net';
 import { Plan } from '../src/sim/plan/plan';
 import { rankOf } from '../src/sim/plan/ranks';
 import { along, away } from '../src/sim/plan/shape';
 import { DECK, bridged, half } from '../src/sim/plan/spans';
+import { CH } from '../src/sim/terrain';
 import { State, type Obj } from '../src/sim/world';
 import { massFor } from './places';
 
@@ -34,6 +36,21 @@ function overpass(seed: number): Node {
     }
   }
   throw new Error('no motorway');
+}
+
+/** The highest step of the land at the borders of the chunks around a place, in metres. */
+function steps(n: Node): number {
+  const land = new Land(new Plan(4));
+  let most = 0;
+  const from = (v: number): number => Math.floor(v / CH) * CH;
+  for (let a = -308; a <= 308; a += CH) {
+    for (let b = -308; b <= 308; b += 14) {
+      for (const [x, z, dx, dz] of [[from(n.x) + a, n.z + b, 1e-6, 0], [n.x + b, from(n.z) + a, 0, 1e-6]] as const) {
+        most = Math.max(most, Math.abs(land.height(x - dx, z - dz) - land.height(x + dx, z + dz)));
+      }
+    }
+  }
+  return most;
 }
 
 /** A game beside a crossing, with the hole `dx`, `dz` metres from its middle. */
@@ -71,6 +88,8 @@ function around(n: Node, aside: number, r = 0.85): Game {
 
 const standing = (g: Game, key: 'roadpier' | 'roadspan' | 'gallery'): Obj[] => [...g.world.chunks.values()].flatMap((c) => c.objs).filter((o): o is Obj => o?.arch === ARCH[key]);
 
+const ends = new Set<string>();
+
 describe.each(SEEDS)('motorways of world %i', (seed) => {
   const nodes = new Set<Node>();
   const lines = new Set<Line>();
@@ -83,7 +102,7 @@ describe.each(SEEDS)('motorways of world %i', (seed) => {
       for (let i = -R; i < R; i++) {
         const f = plan.face(i, j);
         for (const l of plan.lines(f)) if (l.kind === 'fast' || l.kind === 'ramp') lines.add(l);
-        bad.push(...f.failed.filter((w) => /motorway|expressway|ramp/.test(w)).map((w) => `${i},${j}: ${w}`));
+        bad.push(...f.failed.filter((w) => /motorway|expressway|ramp|stop/.test(w)).map((w) => `${i},${j}: ${w}`));
       }
     }
     for (const l of lines) nodes.add(l.a).add(l.b);
@@ -120,6 +139,7 @@ describe.each(SEEDS)('motorways of world %i', (seed) => {
       if (fast.length !== 1 || rim.has(n) || !(fast[0]!.last || inner(n))) continue;
       const [l] = fast as [Line];
       expect(l.last, `${n.x} ${n.z}`).toBe(true);
+      ends.add(`${seed} ${n.x} ${n.z}`);
       // Back to the ramps, a border of a field may cross in between.
       let [from, length, on] = [n, 0, l as Line | undefined];
       while (on) {
@@ -183,6 +203,10 @@ describe.each(SEEDS)('motorways of world %i', (seed) => {
     }
     expect(on).toBeGreaterThan(1);
   });
+});
+
+test('some of them do end where these tests look', () => {
+  if (!process.env.SEEDS) expect(ends.size).toBeGreaterThan(0);
 });
 
 describe('a bridge of a motorway', () => {
