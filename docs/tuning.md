@@ -323,6 +323,21 @@ Pictures of people: `npx playwright test --project=shots people.spec.ts folk.spe
 
 `tests/zoo.test.ts` looks at the zoos of several cities, opens every enclosure and crosses the place with holes of several sizes. `npx playwright test --project=shots zoo.spec.ts` takes pictures. In the developer tools there is the place "Zoo" and the event "A gap in a fence of the zoo".
 
+## What a small town is proud of
+
+| What | Where | Now |
+| --- | --- | --- |
+| How many there are | `TILE`, `BEGIN`, `FAR` in `plan/oddities.ts` | one of each kind at most in four by four regions, and the first such tile lies around the beginning. Only there they are the largest in the world |
+| Where | `GROUND`, `DENSE`, `EDGE`, `STROLL` in `plan/oddities.ts` | wool at the edge of a town, up to 260 m from its houses, the clock at a main road, the dominoes in a village or the old town |
+| When the ball rolls, and how fast | `SHY`, `FASTEST`, `LEISURE`, `PUSH`, `CRAWL`, `DRAG`, `TRACKS` in `sim/oddities.ts` | 5 m from the edge of the hole, 10 m/s at most, 7.5 in a relaxed run, and 2 even through a traffic jam. It stops 14 m before a level crossing |
+| The thread | `THREAD`, `CORE`, `ENOUGH`, `LONG` in `sim/oddities.ts` | 160 m in pieces of 3.9 m. The ball ends with 0.15 of its size, and nine of ten pieces are all of it |
+| How often the bird calls | `CALLS`, `NERVOUS`, `LATEST` in `sim/oddities.ts` | every 26 s, every 0.42 s with the edge of the hole within 12 m of its middle, up to 25 o'clock |
+| The row | `STONES`, `LOW`, `HIGH`, `APART` in `plan/oddities.ts` | 22 stones from 0.9 to 8 m |
+| How they fall | `WEIGHT`, `MEET`, `LEAN` in `sim/oddities.ts` | the larger the slower |
+| Points | `marvelled` in `game.ts` | more for each level of the hole, most for the whole thread and the whole row |
+
+`tests/oddities.test.ts` looks at all of them in several cities and lets each have its moment. In the developer tools there are the places "Ball of wool", "Cuckoo clock" and "Row of dominoes", and the events "Ball of wool rolls away" and "Dominoes fall".
+
 ## Mutations (`src/sim/mutations.ts`)
 
 The table in that file is the source of every number below. Each level of a mutation has one number, its dose, and the card shows exactly that number. What it does is in `organs.ts`, how it looks on the rim in `render/charms.ts`, its icon in `ui/mutations.ts` and its sound in `audio/changes.ts`. The compiler complains if one of them is missing.

@@ -109,7 +109,11 @@ const TURNS: Readonly<Record<string, readonly [into: string, by: number]>> = {
   loosewheel: ['wheelwreck', 12],
   rocket: ['fallenrocket', 14],
   stagedrop: ['rocketstage', 0.5],
+  woolball: ['woolball', 0.5],
 };
+
+/** What comes out of something that is in view already: the thread of a ball of wool, and the bird of a clock. */
+const OUT_OF: ReadonlySet<string> = new Set(['yarn', 'cuckoobird']);
 
 /** Stands for the usual distance, with events. */
 const EVENT = -1;
@@ -273,12 +277,12 @@ describe.each(PLACES)('city %i at %s',(seed, _place, atX, atZ) => {
           if (!o.chunk && Object.values(SPILL).includes(o.arch.key)) continue;
           // The next ball comes out of the hands of somebody in the stands.
           if (o.arch.key === 'matchball') continue;
-          if (['lid', 'chopper', 'carrier', 'stake', ...Object.values(DISH)].includes(o.arch.key) || (o.arch.cat === 'people' && (hatched(o.x, o.z) || indoors(o.x, o.z)))) continue;
+          if (OUT_OF.has(o.arch.key) || ['lid', 'chopper', 'carrier', 'stake', ...Object.values(DISH)].includes(o.arch.key) || (o.arch.cat === 'people' && (hatched(o.x, o.z) || indoors(o.x, o.z)))) continue;
           if (lens.sees(o.x, o.z, o.reach, o.arch.h * o.sy)) fail(`${o.chunk ? 'scenery' : o.arch.cat} appeared`, o.arch.key, o.x, o.z);
         }
         for (const k of removed) {
           // Down the hole, or too small to be drawn at all.
-          if (k.y < -0.3 || Math.hypot(k.x - game.hole.x, k.z - game.hole.z) < game.hole.r || k.need < game.hole.r * CRUMB) continue;
+          if (k.kind === 'cuckoobird' || k.y < -0.3 || Math.hypot(k.x - game.hole.x, k.z - game.hole.z) < game.hole.r || k.need < game.hole.r * CRUMB) continue;
           if (k.cat === 'people' && (hatched(k.x, k.z) || indoors(k.x, k.z))) continue;
           if (lens.sees(k.x, k.z, k.reach, k.h)) fail(`${k.cat} vanished`, k.kind, k.x, k.z);
         }

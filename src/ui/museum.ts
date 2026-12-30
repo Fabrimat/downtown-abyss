@@ -38,6 +38,8 @@ const ROOM_SIGN: Record<Room, string> = {
   public: path(DISTRICT_PATH.power),
   fair: path(DISTRICT_PATH.funfair),
   launch: path(DISTRICT_PATH.launch),
+  // A ball of wool, with its thread.
+  odd: path('M11 4a7.500 7.500 0 0 1 0 15a7.500 7.500 0 0 1 0-15M5 7.500c5 0 10 3.500 11.500 9M8 4.700c4.500 1 8.500 4 10 8M4 13.500c3.500 0 6 2 7.500 5.400M15 18c2 2.500 4 2.500 6.500 1.500'),
   office: CATEGORY_ICON.civic,
 };
 

@@ -64,6 +64,7 @@ import { Shopping, type MallEvent } from './mall';
 import { Match, type MatchEvent } from './stadium';
 import { Zoo, type ZooEvent } from './zoo';
 import type { Beast } from './plan/zoo';
+import { Oddities, type OddEvent } from './oddities';
 import { Services, type Fire, type Service } from './services';
 import { Tender, type PlugEvent } from './tender';
 import { Trains, type Train } from './trains';
@@ -142,6 +143,8 @@ export interface GameHooks {
   match(e: MatchEvent, x: number, z: number, n: number): void;
   /** Something has happened at the zoo. `beast` is who lived in an enclosure that is open now. */
   zoo(e: ZooEvent, x: number, z: number, n: number, beast: Beast): void;
+  /** Something odd that a town was proud of. For a call of the bird and a stone that falls `n` is its number, otherwise the points. */
+  odd(e: OddEvent, x: number, z: number, n: number): void;
   /** Something large has broken to pieces here: `size` is about how wide. */
   wrecked(x: number, z: number, size: number): void;
   /** Something heavy meets the water: `r` is about how wide. */
@@ -207,6 +210,7 @@ export const NO_HOOKS: GameHooks = {
   mall: noop,
   match: noop,
   zoo: noop,
+  odd: noop,
   wrecked: noop,
   splash: noop,
   bubbles: noop,
@@ -332,6 +336,8 @@ export class Game {
   readonly funfair: Funfair;
   /** The launch site nearby. */
   readonly launch: Launch;
+  /** The odd things that the towns nearby are proud of. */
+  readonly oddities: Oddities;
   /** The large shopping centre nearby. */
   readonly shopping: Shopping;
   /** The match in the stadium nearby. */
@@ -499,6 +505,8 @@ export class Game {
     this.crews.air.plugging = this.rules.plug;
     this.organs = new Organs(this, new Rng(hash(opts.seed, 97)));
     const shove = (o: Obj, vx: number, vz: number): void => {
+      // The ball of wool goes its own way, however small it is by now.
+      if (o === this.oddities.guest?.obj) return;
       if (this.bodies.add(o, vx, vz)) return;
       // No room in the solver. Cargo has to come down now, anything else can wait for the next push.
       if (o.y > 0.3 && !this.world.strays.includes(o)) {
@@ -536,6 +544,7 @@ export class Game {
     // Slowly at first: the water does the rest.
     const slid = (o: Obj, dx: number, dz: number): boolean => this.bodies.count < MAX_BODIES / 3 && this.claim(o, dx * 2, dz * 2, null, SLIDING);
     this.shopping = new Shopping(this.world, this.people, { mall: (e, x, z) => this.shopped(e, x, z), crushed: (o) => this.crushed(o), slid }, calm);
+    this.oddities = new Oddities(this.world, this.people, { odd: (e, x, z, n) => this.marvelled(e, x, z, n), crushed: (o) => this.crushed(o), thrown: (o, vx, vz) => void this.claim(o, vx, vz) }, calm);
     this.animals = new Animals(this.world);
     this.people.rover = this.field.rover;
     this.people.rushing = (x, z) => this.traffic.rushing(x, z) || this.trams.rushing(x, z);
@@ -611,6 +620,7 @@ export class Game {
       taken: packTaken(this.world.missing()),
       ferries: this.ferries.timetable.save(),
       matches: packPairs(this.match.ended),
+      stones: this.oddities.save(),
     };
   }
 
@@ -663,6 +673,7 @@ export class Game {
     this.world.miss(unpackTaken(f.taken));
     if (f.ferries) this.ferries.timetable.load(f.ferries);
     this.match.ended.push(...unpackPairs(f.matches ?? ''));
+    if (f.stones) this.oddities.load(f.stones);
     this.dealer.state = f.dice[0];
     this.organs.rng.state = f.dice[1];
     this.gulpWait = f.waits[0];
@@ -991,6 +1002,8 @@ export class Game {
     this.funfair.update(dt, this.hole);
     this.launch.update(dt, this.hole);
     this.shopping.update(dt, this.hole);
+    this.oddities.update(dt, this.hole);
+    this.bodies.steady = this.oddities.guest?.obj ?? null;
     this.traffic.visits.alarmed =this.shopping.shut;
     this.match.update(dt, this.hole);
     this.zoo.update(dt, this.hole, this.range);
@@ -1019,7 +1032,7 @@ export class Game {
       const { strays } = this.world;
       for (let k = strays.length - 1; k >= 0; k--) {
         const o = strays[k]!;
-        if (Math.hypot(o.x - this.hole.x, o.z - this.hole.z) > this.range * 1.3 + 30 && this.world.hidden(o.x, o.z, o.reach, o.arch.h * o.sy)) this.world.destroy(o);
+        if (Math.hypot(o.x - this.hole.x, o.z - this.hole.z) > Math.max(this.range * 1.3 + 30, this.oddities.reach(o)) && this.world.hidden(o.x, o.z, o.reach, o.arch.h * o.sy)) this.world.destroy(o);
       }
     }
   }
@@ -1029,6 +1042,8 @@ export class Game {
     const { guests } = this.traffic;
     guests.length = 0;
     if (this.field.rover.obj) guests.push(this.field.guest);
+    const ball = this.oddities.guest;
+    if (ball) guests.push(ball);
     for (const c of this.cycles.list) if (c.active) guests.push(c);
     for (const m of this.ferries.boarding.movers) if (m.exit?.side === 0 && !m.ship) guests.push(m);
     for (const w of this.zoo.out) guests.push(w);
@@ -1395,6 +1410,7 @@ export class Game {
     if (dish) this.serve(ARCH[dish], h.x, h.z, h.r);
     if (a === ARCH.gasbottle) this.pop(o.x, o.z);
     meal = organs.swallowed(o, ratio, people) || meal;
+    this.oddities.swallowed(o);
     this.hooks.swallowed(o, points, mult, ratio, people, unseen);
     if (meal) {
       this.meals++;
@@ -1726,6 +1742,15 @@ export class Game {
     else if (e === 'panic') n = this.reward(1500 + 300 * this.level);
     if (e === 'won' || e === 'panic') this.attention = Math.min(5, this.attention + 0.6);
     this.hooks.match(e, x, z, n);
+  /** One of the odd things that a town is proud of reports. */
+  private marvelled(e: OddEvent, x: number, z: number, n: number): void {
+    let points = n;
+    if (e === 'roll' || e === 'push') points = this.reward(300 + 100 * this.level);
+    else if (e === 'slam') points = this.reward(800 + 200 * this.level);
+    else if (e === 'caught' || e === 'swansong') points = this.reward(1500 + 300 * this.level);
+    else if (e === 'thread' || e === 'row') points = this.reward(2500 + 500 * this.level);
+    if (e === 'roll' || e === 'row' || e === 'slam') this.attention = Math.min(5, this.attention + 0.4);
+    this.hooks.odd(e, x, z, points);
   }
 
   /** Water takes something along: what is small tumbles on, what is large breaks. */

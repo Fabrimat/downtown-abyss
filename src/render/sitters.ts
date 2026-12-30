@@ -83,6 +83,12 @@ export const PAINT: Partial<Record<ArchKey, number>> = {
   padwall: 0x2f6f5a,
   hallwall: 0xd9483b,
   icemachine: 0xd9483b,
+  // What a small town is proud of
+  woolball: 0xd9484f,
+  woolroof: 0x9a5b3c,
+  yarn: 0xd9484f,
+  cuckoohouse: 0x9a5b3c,
+  prideboard: YELLOW,
   // Homes
   trampoline: BLUE,
   swing: 0xe4574c,

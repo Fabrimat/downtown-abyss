@@ -12,6 +12,7 @@ import { pads } from './launch';
 import { malls } from './mall';
 import { grounds } from './stadium';
 import { zoos } from './zoo';
+import { odds } from './oddities';
 import { Net, ROADS, ringLength, type Block, type Line, type LineKind, type Node, type Side } from './net';
 import { assign } from './places';
 import { GOODS, GOODS_HALF } from './goods';
@@ -234,6 +235,7 @@ export class FaceBuilder {
       if (arena) taken.add(arena);
       const zoo = yield* zoos(this.macro, this.i, this.j, this.net.blocks, this.area, taken);
       if (zoo) taken.add(zoo);
+      for (const b of yield* odds(this.macro, this.i, this.j, this.net.blocks, this.area, taken)) taken.add(b);
       assign(this.macro, this.i, this.j, this.net.blocks, this.area, taken);
       yield* found(this.macro, this.i, this.j, this.net.blocks, this.area, taken);
       dressUp(this.macro, this.net.blocks, this.area, taken, this.christmas);

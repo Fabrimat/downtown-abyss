@@ -44,7 +44,8 @@ export const SHOWN: Record<Side, readonly PieceKey[]> = {
     stand stadiummast matchboard stadiumgate matchball
     puck finisharch cauldron highbar padwall foulpole dugout rinkboard hockeygoal hallroof hallcorner
     penguin parrot zoofence zoosign zoowall zoomural zooservice zoogate birdhouse
-    fashionshop toyshop soundshop gardenshop stockroom mallgate mallend glassroof glasspost mallfountain saleboard podium palmpot clothesrack`),
+    fashionshop toyshop soundshop gardenshop stockroom mallgate mallend glassroof glasspost mallfountain saleboard podium palmpot clothesrack
+    woolball woolroof cuckoohouse domino prideboard`),
   side: words(`
     gazer farmer
     crimson crimsoncar escalator
@@ -57,7 +58,7 @@ export const SHOWN: Record<Side, readonly PieceKey[]> = {
     boat barge jetty rowboat pedalo sailboat tug trawler ferry freighter gantry shipbow quaycrane yardcrane carferry cradle pontoon yacht canoe
     church onionchurch sleigh tent
     towercrane coastercar swingship fuelhose
-    javelin baseball icemachine
+    javelin baseball icemachine yarn
     elephant giraffe lion zebra kangaroo flamingo
     mixer chopper carrier crawler tender`),
   back: words('phone stadiumwall hallwall'),

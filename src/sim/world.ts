@@ -16,6 +16,7 @@ import type { Area } from './plan/face';
 import type { Site } from './plan/site';
 import type { Land } from './plan/land';
 import type { Node } from './plan/net';
+import type { Odd, OddKey } from './plan/oddities';
 import { Plan } from './plan/plan';
 import { along } from './plan/shape';
 import { WALK } from './plan/streets';
@@ -208,6 +209,8 @@ export class World {
   mall: Site | null = null;
   arena: Site | null = null;
   zoo: Site | null = null;
+  /** And of the odd things that a town is proud of the closest one of each kind. */
+  readonly odds: Partial<Record<OddKey, Odd>> = {};
   /** 0 by day, 1 in the middle of the night. */
   night = 0;
   /** Time of day, see `dayPhase` of the game. The game keeps it up to date. */
@@ -406,7 +409,7 @@ export class World {
     if (!this.open(o.x, o.z)) this.solids.add(o);
     if (o.y < 0.5 && o.arch.key !== 'stake' && this.solids.of(o) && this.solids.sunk(o)) this.easing.set(o, EASED);
     if (this.strays.length <= LITTER) return;
-    const old = this.strays.find((k) => k !== o && this.hidden(k.x, k.z, k.reach, k.arch.h * k.sy));
+    const old = this.strays.find((k) => k !== o && k.arch !== ARCH.woolball && this.hidden(k.x, k.z, k.reach, k.arch.h * k.sy));
     if (old) this.destroy(old);
   }
 
@@ -518,6 +521,7 @@ export class World {
     this.mall = this.land.mallsAt(cx, cz)[0] ?? this.mall;
     this.arena = this.land.arenasAt(cx, cz)[0] ?? this.arena;
     this.zoo = this.land.zoosAt(cx, cz)[0] ?? this.zoo;
+    for (const q of this.land.oddsAt(cx, cz)) this.odds[q.kind] = q;
     const wanted: [number, number, number][] = [];
     const want = radius + CH * 0.8;
     for (let i = cx - n; i <= cx + n; i++) {
@@ -539,6 +543,10 @@ export class World {
     for (const q of this.land.mallsAt(cx, cz)) if (this.mall?.id !== q.id && !(this.mall && this.nearer(this.mall, q))) this.mall = q;
     for (const q of this.land.arenasAt(cx, cz)) if (this.arena?.id !== q.id && !(this.arena && this.nearer(this.arena, q))) this.arena = q;
     for (const q of this.land.zoosAt(cx, cz)) if (this.zoo?.id !== q.id && !(this.zoo && this.nearer(this.zoo, q))) this.zoo = q;
+    for (const q of this.land.oddsAt(cx, cz)) {
+      const old = this.odds[q.kind];
+      if (old?.id !== q.id && !(old && this.nearer(old, q))) this.odds[q.kind] = q;
+    }
     const key = chunkKey(cx, cz);
     const data = this.kept.get(key) ?? this.cutter.cut(cx, cz);
     this.kept.delete(key);

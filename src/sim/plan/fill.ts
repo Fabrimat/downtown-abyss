@@ -16,6 +16,7 @@ import { layPad } from './launchyard';
 import { layMall } from './mallyard';
 import { layStadium } from './stadiumyard';
 import { layZoo } from './zooyard';
+import { layOdd } from './oddyard';
 import type { Berth, Drive } from './drives';
 import type { Area } from './face';
 import { eatery, figure, food } from './eats';
@@ -847,6 +848,8 @@ export function fillBlock(b: Block, area: Area, seed: number, grand: number, obs
     real(l, b.given);
     settleIn(l.out, area, seed, (x, z) => l.yards.every((y) => clearOf(y, x, z, 0.4)));
   } else if (b.area > 500) {
+    // Before anything else: it has the only place that is large enough.
+    if (b.odd) layOdd(l, b.odd);
     // Before anything is sown.
     if (area === 'forest' || area === 'meadow' || area === 'shore' || area === 'fields') camp(l, area === 'fields' ? 0.05 : 0.28);
     // What is laid out as a whole comes before the rows of houses, which then keep off it.

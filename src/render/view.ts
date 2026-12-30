@@ -1243,6 +1243,7 @@ export class View {
     rideUniforms.uRide.value.set(funfair.wheel, funfair.table, funfair.swing, funfair.lift);
     rideUniforms.uRoll.value = funfair.roll;
     this.stands(g);
+    rideUniforms.uBall.value = g.oddities.wool.roll;
     this.rocket(g, dt);
     this.sprinklers(g, dt);
     this.fires(g, dt);
