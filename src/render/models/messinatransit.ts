@@ -34,7 +34,7 @@ function folds(g: Geo, z0: number, out: number, n: number): void {
 
 /** A pair of doors on both sides, dark from top to bottom in a yellow frame. */
 function doors(g: Geo, z: number): void {
-  g.box(0, 0.3, z, 2.5, 2.16, 1.5, YELLOW).box(0, 0.32, z, 2.54, 2.06, 1.34, COAL);
+  g.box(0, 0.3, z, 2.5, 2.16, 1.5, YELLOW).box(0, 0.39, z, 2.54, 1.98, 1.32, COAL);
   for (const s of [-0.32, 0.32]) g.box(0, 0.56, z + s, 2.58, 1.7, 0.5, NIGHT, 0, LAMP);
 }
 
@@ -64,7 +64,10 @@ function nose(g: Geo): void {
     }
   }
   const top = NOSE.length - 1;
-  for (let k = 0; k < n; k++) g.tri3([0, NOSE[top]![0], NOSE_BACK], at(top, k + 1), at(top, k), COAL, 0);
+  for (let k = 0; k < n; k++) {
+    g.tri3([0, NOSE[top]![0], NOSE_BACK], at(top, k + 1), at(top, k), COAL, 0);
+    g.tri3([0, NOSE[0][0], NOSE_BACK], at(0, k), at(0, k + 1), FOLD, 0);
+  }
 }
 
 export const MESSINA_TRANSIT: Record<Key, (g: Geo) => void> = {
@@ -74,7 +77,7 @@ export const MESSINA_TRANSIT: Record<Key, (g: Geo) => void> = {
     g.box(0, 1.4, 0, 2.5, 1.15, 9.4, NIGHT, 0, LAMP).box(0, 2.55, 0, 2.55, 0.34, 9.5, BODY).box(0, 2.89, 0, 2.3, 0.05, 9.2, CREAM);
     g.box(0, 2.94, -0.9, 1.7, 0.16, 5.6, CREAM).box(0, 2.94, 2.9, 1.3, 0.1, 1.1, STEEL);
     for (const z of [-3.6, -1.8, 0, 1.8, 3.6]) g.box(0, 1.4, z, 2.55, 1.15, 0.1, COAL);
-    for (const z of [-3.1, 3.1]) for (const s of [-1, 1]) g.roll(s * 1.18, 0.48, z, 0.48, 0.24, 8, TYRE, 0, true);
+    for (const z of [-3.1, 2.55]) for (const s of [-1, 1]) g.roll(s * 1.18, 0.48, z, 0.48, 0.24, 8, TYRE, 0, true);
     for (const z of [-0.6, 3.75]) {
       g.box(-1.27, 0.46, z, 0.06, 2.06, 1.34, COAL);
       for (const d of [-0.32, 0.32]) g.box(-1.29, 0.7, z + d, 0.06, 1.72, 0.52, NIGHT, 0, LAMP);
