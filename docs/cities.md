@@ -28,6 +28,10 @@ The width of a street says what it has: only those with a lane for cycles in the
 
 `Fence` is the end of the city. The rim of the hole does not cross it, whether by street or by water: it slides along. One can see it as a red and white line with barriers, and as a row of buoys. The city behind it is only looked at.
 
+A block with hundreds of houses would stop the picture for a third of a second. So `real` in `fill.ts` stops after every few things, and `Cutter.advance` does one such piece at a time: ahead of the hole while there is time, and a few in each step for the chunks that come next. Only what is closer than half of the way to the edge of the view has to be there at once. The block ends up the same, however it was filled.
+
+On its map the city lies in grey surroundings. `src/ui/around.ts` lays them over the painted tiles: the colours go over into greys along the border, whatever its shape, and further out the greys go over into the paper. How far one may look depends on the size of the city (`Rim`), and the view comes back when it is pulled further. A tap out there only says that the works have not got there yet. The shapes are in one small file for each city, `messina_around.json`. It is fetched when the map is opened for the first time. Without it there is paper around the city. It covers all of Messina up to the coast of Calabria, so nothing has to be made again when more of the city can be played in.
+
 ## Making a map
 
 ```
@@ -37,6 +41,12 @@ node tools/cities/convert.ts tools/cities/messina.json osm.json terrain.tif src/
 - `messina.json` is the recipe: where the run begins, which part can be played in, how much scenery is around it, and what is placed by hand (see below).
 - `osm.json` is an answer of the [Overpass API](https://wiki.openstreetmap.org/wiki/Overpass_API) for the area with `out geom`: ways and relations with `building`, ways with `highway`, `natural`, `leisure` and `landuse`, nodes with `natural`.
 - `terrain.tif` are heights in metres, in UTM or in degrees. Those of Messina are from the [map services of the Region of Sicily](https://map.sitr.regione.sicilia.it/gis/rest/services) (`modelli_digitali/mdt_2013`, `exportImage` with `format=tiff` and `pixelType=F32`).
+
+```
+node tools/cities/around.ts tools/cities/messina.json osm-around.json terrain-around.tif src/cities/messina_around.json
+```
+
+makes the surroundings, out of files of the same kind for a wider area. Of the ways only the coast, main roads (`motorway` to `tertiary`), `railway=rail`, `landuse`, `natural` and `leisure=park` are needed there, and heights every 40 metres are enough. For Gent the files of the city itself will do. `surroundings` in the recipe has two corners of that area, what a number in the file stands for in metres (`unit`), how large the squares are in which woods and houses are counted (`cell`), and the metres between two lines of the same height (`rise`, 0 for none).
 
 In the recipe:
 
