@@ -7,6 +7,7 @@
 import { atan2, cos, hypot, sin } from '../../core/exact';
 import { clamp } from '../../core/math';
 import { AFLOAT, ARCH, type ArchKey } from '../archetypes';
+import { OFFICES } from '../../cities/offices';
 import { CH } from '../terrain';
 import type { Area, Border, Face } from './face';
 import type { Berth, Route } from './ferries';
@@ -18,6 +19,8 @@ import { Parts, tilesOf, type Index, type Sheet, type Tile } from './parts';
 import { Plan } from './plan';
 import { HALF, laneFor } from './profile';
 import { along, away, inside, type Pts } from './shape';
+import type { Posted } from './offices';
+import { Levels, postedAt, settle, without } from './realoffices';
 import { forget } from './streets';
 
 /** What stands in a block of a real city. All sizes in metres. */
@@ -188,12 +191,15 @@ export class RealPlan extends Plan {
   private readonly area = new Map<number, Area>();
   private readonly count: readonly [nodes: number, lines: number, blocks: number];
   private taken = 0;
+  /** Where the Department has its offices here. */
+  readonly offices: readonly Posted[];
   override readonly fence: Fence;
   override readonly canals: boolean;
 
   constructor(readonly map: CityMap, seed: number, christmas = false, readonly parts = new Parts(map.sheets)) {
     super(seed, christmas, new Alone(seed, map.bounds, map.calm ?? false));
     this.canals = map.calm ?? false;
+    this.offices = postedAt(OFFICES[map.name] ?? []);
     this.count = map.sheets?.count ?? [map.nodes.length / 2, map.lines.length, map.blocks.length];
     this.home = { i: 0, j: 0, net: new Net(FIRST), area: new Map(), room: null, bounds: map.bounds, failed: [] };
     this.fixed = tilesOf(map).map((tile) => ({ tile, face: this.make(tile) }));
@@ -250,6 +256,11 @@ export class RealPlan extends Plan {
       this.area.set(b.id, q.area);
       face.area.set(b.id, q.area);
       b.given = { houses: q.houses ?? [], trees: q.trees ?? [], marks: marks.filter((m) => inside(b.pts, m[1], m[2])), terraces: this.map.terraces ?? false, ...(q.cars === undefined ? {} : { cars: q.cars }), ...(q.things ? { things: q.things } : {}) };
+      const office = settle(b, this.offices);
+      if (office) {
+        b.office = office;
+        b.given = without(b.given, office);
+      }
     }
     // Also those that a neighbour has made.
     const own = new Set(net.blocks.flatMap((b) => b.ring.map((s) => s.line)));
@@ -310,7 +321,11 @@ export class RealPlan extends Plan {
     return this.around(x, z, x, z).find((f) => f.net.blocks.some((b) => inside(b.pts, x, z))) ?? this.home;
   }
 
-  /** No real city has any offices of the Department yet. */
+  override settled(): readonly Posted[] {
+    return this.offices;
+  }
+
+  /** Nobody has to look for them. */
   override posts(): [i: number, j: number][] {
     return [];
   }
@@ -515,9 +530,15 @@ export class Fence {
 
 /** Land with measured heights. At the water it is like anywhere else. */
 class RealLand extends Land {
+  private readonly levels: Levels;
+
   constructor(private readonly city: RealPlan) {
     super(city);
+    this.levels = new Levels(city.offices, (x, z) => city.parts.here(x, z, x, z));
   }
+
+  /** The ground as it was before anybody built an office. Quays and the roads along them are level. */
+  private readonly bare = (x: number, z: number): number => this.measured(x, z) * clamp((this.offshore(x, z) - 24) / 40, 0, 1);
 
   override rise(): number {
     return 0;
@@ -539,8 +560,7 @@ class RealLand extends Land {
 
   override height(x: number, z: number): number {
     const y = super.height(x, z);
-    // Quays and the roads along them are level.
-    return y < 0 ? y : this.measured(x, z) * clamp((this.offshore(x, z) - 24) / 40, 0, 1);
+    return y < 0 ? y : this.levels.at(x, z, this.bare);
   }
 
   /** The run begins on a square, wherever that is. */

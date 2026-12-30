@@ -16,6 +16,27 @@ const settled = (page: Page): Promise<unknown> => page.waitForFunction('!window.
 const signs = (page: Page): Promise<Sign[]> =>
   page.evaluate(() => (window as never as { abyss: Hook }).abyss.chart.plaques.map(({ post, at, extent }) => ({ post: { x: post.x, z: post.z, name: post.name, left: post.left, office: { branch: post.office.branch } }, at, extent })));
 
+test('in a real city the map shows them as well, before their streets have arrived', async ({ browser }) => {
+  const context = await browser.newContext({ viewport: { width: 360, height: 740 }, hasTouch: true });
+  const page = await context.newPage();
+  await page.addInitScript(() => localStorage.setItem('downtown-abyss', JSON.stringify({ version: 1, settings: {}, taught: true })));
+  await page.goto('./?debug&nosw&fixed&seed=7&lang=en&place=messina');
+  await page.getByRole('button', { name: t('title.start') }).click();
+  // Its map comes first.
+  await page.waitForFunction("window.abyss.stats().mode === 'play'", undefined, { timeout: 60_000 });
+  await page.evaluate(() => document.querySelector<HTMLElement>('.chart')!.click());
+  await settled(page);
+  expect((await signs(page)).map((s) => s.post.office.branch).sort()).toEqual(['foundry', 'heliport', 'motorpool', null].sort());
+  await page.screenshot({ path: 'shots/posts-messina.png' });
+  // The ground under it belongs to an ordinary block, and the card still speaks of the office.
+  await page.getByRole('button', { name: t('map.legend'), exact: true }).click();
+  await page.getByRole('button', { name: t('area.bureau') }).click();
+  await settled(page);
+  await expect(page.locator('.map-card')).toContainText(t('area.bureau'));
+  await expect(page.locator('.map-card')).toContainText('4');
+  await context.close();
+});
+
 for (const [name, size, settings] of [
   ['phone', { width: 360, height: 740 }, {}],
   ['small', { width: 320, height: 568 }, { bigText: true, theme: 'dark' }],

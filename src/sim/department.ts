@@ -85,7 +85,7 @@ export class Department {
   }
 
   /** The buildings of an office that still have to go. */
-  standingAt(q: Office): ArchKey[] {
+  standingAt(q: Pick<Office, 'branch'>): ArchKey[] {
     if (q.branch) return this.lost.has(q.branch) ? [] : [KEYS[q.branch]];
     return PARTS.bureau.flatMap(([key], k) => (this.parts & (1 << k) ? [] : [key]));
   }

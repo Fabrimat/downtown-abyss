@@ -3,12 +3,12 @@ import { distance, metres, t } from '../lang';
 import { ARCH } from '../sim/archetypes';
 import { heading } from '../sim/atlas';
 import type { Game } from '../sim/game';
-import { PARTS, sizeOf, type Office } from '../sim/plan/offices';
+import { PARTS, sizeOf, type Posted } from '../sim/plan/offices';
 import { siteOf } from '../sim/plan/site';
 import { DISTRICT_PATH, MAP_PATH } from './icons';
 
 export interface Post {
-  office: Office;
+  office: Posted;
   /** The middle of its ground. */
   x: number;
   z: number;

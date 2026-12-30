@@ -21,8 +21,8 @@ describe('where the Department is', () => {
       while (!plan.postings.work(1000, now));
       expect(names(plan), `city ${seed}`).toEqual(ALL);
       const other = new Plan(seed);
-      const built = other.posts().flatMap(([i, j]) => other.face(i, j).net.blocks.flatMap((b) => (b.office ? [[b.id, b.office.branch, b.office.x, b.office.z]] : [])));
-      expect(plan.postings.offices.map((q) => [q.id, q.branch, q.x, q.z]).sort()).toEqual(built.sort());
+      const built = other.posts().flatMap(([i, j]) => other.face(i, j).net.blocks.flatMap((b) => (b.office ? [[b.office.branch, b.office.x, b.office.z]] : [])));
+      expect(plan.postings.offices.map((q) => [q.branch, q.x, q.z]).sort()).toEqual(built.sort());
     }
   });
 

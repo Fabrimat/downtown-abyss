@@ -4,10 +4,12 @@
  * planned at the start anyway, and the others follow a little at a time.
  */
 import type { Face } from './face';
-import type { Office } from './offices';
+import type { Posted } from './offices';
 
 /** The part of a plan that this needs. */
 export interface Postable {
+  /** The offices of a real city, which are always known. */
+  settled(): readonly Posted[];
   /** The regions that have an office. */
   posts(): [i: number, j: number][];
   /** The plan of a region if there is one already. */
@@ -17,13 +19,13 @@ export interface Postable {
 }
 
 export class Postings {
-  private readonly known: Office[] = [];
+  private readonly known: Posted[] = [];
   private left: [number, number][] | null = null;
 
   constructor(private readonly plan: Postable) {}
 
   /** The offices that are known by now. What is found once stays known, however far away its region is. */
-  get offices(): readonly Office[] {
+  get offices(): readonly Posted[] {
     this.look();
     return this.known;
   }
@@ -45,7 +47,11 @@ export class Postings {
 
   /** Takes note of all regions that are planned by now, and returns the others. */
   private look(): readonly [number, number][] {
-    const left = (this.left ??= this.plan.posts());
+    if (!this.left) {
+      this.left = this.plan.posts();
+      this.known.push(...this.plan.settled());
+    }
+    const { left } = this;
     for (let k = left.length - 1; k >= 0; k--) {
       const f = this.plan.planned(...left[k]!);
       if (!f) continue;
