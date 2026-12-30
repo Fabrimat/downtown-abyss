@@ -526,8 +526,8 @@ export type Climate = 'mild' | 'hot' | 'cool' | 'cold';
 /** What a day like this asks for. */
 export const climateOf = (cold: number, heat: number): Climate => (cold > 0.75 ? 'cold' : cold > 0.3 ? 'cool' : heat > 0.5 ? 'hot' : 'mild');
 
-/** Those who have something harder on their head than a scarf. */
-const HELMETS: ReadonlySet<Role> = new Set<Role>(['builder', 'police', 'biker', 'racer', 'skater', 'skaterguest', 'goalie', 'batter', 'batterguest']);
+/** Those whose head belongs to their job: a helmet, a tall white hat, a cap with stripes. */
+const HELMETS: ReadonlySet<Role> = new Set<Role>(['builder', 'police', 'cook', 'biker', 'racer', 'skater', 'skaterguest', 'goalie', 'batter', 'batterguest']);
 
 /** Clothes that go with a job and are not left at home because of the weather. */
 const UNIFORM: ReadonlySet<Role> = new Set<Role>(['office', 'builder', 'farmer', 'fisher', 'nurse', 'police', 'cleaner', 'courier', 'waiter', 'cook', 'prisoner', 'biker', 'racer', 'home', 'guest', 'keeper', 'referee', 'skater', 'skaterguest', 'goalie', 'fielder', 'fielderguest', 'batter', 'batterguest']);

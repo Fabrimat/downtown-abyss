@@ -1,4 +1,5 @@
 /** A rectangle beside a road with a frame of its own, for places that are laid out as a whole. */
+import { atan2, hypot } from '../../core/exact';
 import type { ArchKey } from '../archetypes';
 import { crowdMost, type Crowd } from './crowds';
 import { always, room, type Berth, type Drive } from './drives';
@@ -80,7 +81,7 @@ export class Plot {
   /** The same without asking for room: under a roof, or somebody who needs hardly any. */
   under(key: ArchKey, a: number, b: number, fa: number, fb: number, tint = 0xffffff, folk?: Item['folk']): void {
     const [x, z] = this.at(a, b);
-    this.lot.put(key, x, z, Math.atan2(this.ux * fa - this.uz * fb, this.uz * fa + this.ux * fb), tint, 1, 1, 1, false);
+    this.lot.put(key, x, z, atan2(this.ux * fa - this.uz * fb, this.uz * fa + this.ux * fb), tint, 1, 1, 1, false);
     if (folk) this.lot.out[this.lot.out.length - 1]!.folk = folk;
   }
 
@@ -98,7 +99,7 @@ export class Plot {
   /** One of a crowd, whose place came by chance. Nobody stands there if something or somebody already does. */
   linger(a: number, b: number, fa: number, fb: number, tint: number, folk: Item['folk']): void {
     const [x, z] = this.at(a, b);
-    if (this.lot.free(x, z, 0.45) && !this.lot.out.some((it) => it.arch.key === 'person' && Math.hypot(it.x - x, it.z - z) < 0.9)) this.someone(a, b, fa, fb, tint, folk);
+    if (this.lot.free(x, z, 0.45) && !this.lot.out.some((it) => it.arch.key === 'person' && hypot(it.x - x, it.z - z) < 0.9)) this.someone(a, b, fa, fb, tint, folk);
   }
 
   /** Lets vehicles in from the road, `a` metres from the middle. The aisle inside is given in pairs of (a, b). */

@@ -28,9 +28,10 @@ export const FILED = 40;
  * 23: a large shopping centre. 27: stops beside cycle paths, and boxes for cyclists at lights.
  * 41: every yard that vehicles stand in has a way in from the road. 43: goods trains, with a yard of
  * their own at a terminal. The car parks came out after all of these.
- * 19: a stadium. 26: other sports in it.
+ * 19: a stadium. 26: other sports in it. 56: all of these in one city, and the real cities.
+ * 60: the scooters in front of a pizzeria are longer, and take other room, and all browsers build the same city.
  */
-export const WORLD = 26;
+export const WORLD = 60;
 
 export const TEXT_SIZES = [1, 1.25, 1.5, 2] as const;
 export type TextSize = (typeof TEXT_SIZES)[number];

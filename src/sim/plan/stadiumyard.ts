@@ -3,6 +3,7 @@
  * sector by sector, each with its piece of the wall behind it. The place is in stadium.ts. Whoever plays comes later,
  * see `sim/stadium.ts`.
  */
+import { cos, sin } from '../../core/exact';
 import { TAU } from '../../core/math';
 import type { ArchKey } from '../archetypes';
 import { parked } from '../fleet';
@@ -56,7 +57,7 @@ function flat(p: Plot, l: Lot, pts: readonly (readonly [number, number])[], surf
 function ring(p: Plot, l: Lot, at: readonly [number, number], r0: number, r1: number, from: number, to: number, n: number, surface: Pad['surface'], colour: number, layer: Pad['layer'] = 1): void {
   const on = (k: number, r: number): [number, number] => {
     const t = from + ((to - from) * k) / n;
-    return [at[0] + Math.cos(t) * r, at[1] + Math.sin(t) * r];
+    return [at[0] + cos(t) * r, at[1] + sin(t) * r];
   };
   for (let k = 0; k < n; k++) flat(p, l, r0 > 0 ? [on(k, r0), on(k, r1), on(k + 1, r1), on(k + 1, r0)] : [at, on(k, r1), on(k + 1, r1)], surface, colour, layer);
 }
@@ -184,12 +185,12 @@ const FLOORS: Readonly<Record<Sport, (p: Plot, l: Lot, put: Put) => void>> = {
     // The grass between the bases, around the mound.
     const [c, half] = [BASE * R2, BASE / 2 - 1.5];
     const to = (t: number): [number, number] => {
-      const [u, v] = [Math.cos(t), Math.sin(t)];
+      const [u, v] = [cos(t), sin(t)];
       const k = half / Math.max(Math.abs(u), Math.abs(v));
       // The square stands on its corner.
       return [(u - v) * R2 * k, HOME_BASE - c + (u + v) * R2 * k];
     };
-    const from = (t: number): [number, number] => [(Math.cos(t) - Math.sin(t)) * R2 * 2.3, HOME_BASE - c + (Math.cos(t) + Math.sin(t)) * R2 * 2.3];
+    const from = (t: number): [number, number] => [(cos(t) - sin(t)) * R2 * 2.3, HOME_BASE - c + (cos(t) + sin(t)) * R2 * 2.3];
     for (let k = 0; k < 16; k++) flat(p, l, [from((k / 16) * TAU + TAU / 32), to((k / 16) * TAU + TAU / 32), to(((k + 1) / 16) * TAU + TAU / 32), from(((k + 1) / 16) * TAU + TAU / 32)], SURFACE.turf, MOWN[1], 2);
     // The lines, the bases, and the plate of who throws.
     for (const s of [-1, 1]) flat(p, l, [beside(s, 1, -0.09), beside(s, FENCE, -0.09), beside(s, FENCE, 0.09), beside(s, 1, 0.09)], SURFACE.turf, LINE, 2);
@@ -228,7 +229,7 @@ const FLOORS: Readonly<Record<Sport, (p: Plot, l: Lot, put: Put) => void>> = {
     const [ra, rb] = RINK;
     const [oa, ob] = [OUTSIDE[0] + 1.6, OUTSIDE[1] + 1.6];
     // The ice with its round corners, and concrete around it, below the seats.
-    const bend = (s: number, e: number, k: number, r = BEND): [number, number] => [s * (ra - BEND + Math.sin((k / 6) * (TAU / 4)) * r), MID + e * (rb - BEND + Math.cos((k / 6) * (TAU / 4)) * r)];
+    const bend = (s: number, e: number, k: number, r = BEND): [number, number] => [s * (ra - BEND + sin((k / 6) * (TAU / 4)) * r), MID + e * (rb - BEND + cos((k / 6) * (TAU / 4)) * r)];
     p.pad(-ra + BEND, ra - BEND, MID - rb, MID + rb, SURFACE.plain, ICE);
     for (const s of [-1, 1]) {
       p.pad(Math.min(s * ra, s * (ra - BEND)), Math.max(s * ra, s * (ra - BEND)), MID - rb + BEND, MID + rb - BEND, SURFACE.plain, ICE);
@@ -244,7 +245,7 @@ const FLOORS: Readonly<Record<Sport, (p: Plot, l: Lot, put: Put) => void>> = {
         for (let k = 0; k < 3; k++) {
           if (k === 1 && e < 0) continue;
           const t = ((k + 0.5) / 3) * (TAU / 4);
-          put('rinkboard', { a: s * (ra - BEND + Math.sin(t) * (BEND + 0.12)), b: MID + e * (rb - BEND + Math.cos(t) * (BEND + 0.12)), fa: -s * Math.sin(t), fb: -e * Math.cos(t) }, WHITE, { sx: 0.65 });
+          put('rinkboard', { a: s * (ra - BEND + sin(t) * (BEND + 0.12)), b: MID + e * (rb - BEND + cos(t) * (BEND + 0.12)), fa: -s * sin(t), fb: -e * cos(t) }, WHITE, { sx: 0.65 });
         }
       }
       for (let k = 0; k < 8; k++) put('rinkboard', { a: (k - 3.5) * ((ra - BEND) / 4), b: MID + s * (rb + 0.12), fa: 0, fb: -s }, WHITE, { sx: (ra - BEND) / 16 - 0.02 });

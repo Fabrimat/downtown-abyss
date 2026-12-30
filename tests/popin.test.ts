@@ -10,11 +10,13 @@ import { Rng } from '../src/core/rng';
 import { SPILL } from '../src/sim/aftermath';
 import { craftScale } from '../src/sim/airlift';
 import { Box, cover, sunk } from '../src/sim/boxes';
+import { INSIDE } from '../src/sim/deliveries';
 import { DISH } from '../src/sim/eateries';
 import { CRUMB, Game } from '../src/sim/game';
 import { Lens, ZOOM } from '../src/sim/lens';
 import { CH } from '../src/sim/terrain';
-import type { Chunk, Obj, Stage } from '../src/sim/world';
+import { State, type Chunk, type Obj, type Stage } from '../src/sim/world';
+import { WIRE } from '../src/sim/wires';
 import { herds, hillTown, kickOff, massFor, mountain, shore, waters } from './places';
 
 const SECONDS = Number(process.env['SECONDS'] ?? 45);
@@ -129,7 +131,7 @@ describe.each(PLACES)('city %i at %s',(seed, _place, atX, atZ) => {
   for (const [size, r, screen, aspect, zoom, dress] of [...cases, ...dressed]) {
     test(`${size}, ${screen}`, { timeout: 300_000 }, () => {
       const added = new Set<Obj>();
-      const removed: { o: Obj; kind: string; cat: string; need: number; x: number; y: number; z: number; reach: number; h: number }[] = [];
+      const removed: { o: Obj; kind: string; cat: string; need: number; x: number; y: number; z: number; reach: number; h: number; whole: unknown; share: number }[] = [];
       const last = new Map<Obj, { x: number; z: number; tick: number }>();
       const moved = new Set<Obj>();
       let step = 0;
@@ -146,7 +148,7 @@ describe.each(PLACES)('city %i at %s',(seed, _place, atX, atZ) => {
         removed: (o) => {
           // Never seen by anybody: added and removed in the same step.
           if (added.delete(o)) return;
-          removed.push({ o, kind: o.arch.key, cat: o.arch.cat, need: o.need, x: o.x, y: o.y, z: o.z, reach: o.reach, h: o.arch.h * o.sy });
+          removed.push({ o, kind: o.arch.key, cat: o.arch.cat, need: o.need, x: o.x, y: o.y, z: o.z, reach: o.reach, h: o.arch.h * o.sy, whole: o.whole, share: o.share });
         },
       };
       const game = new Game({ seed, stage, x: atX, z: atZ, mass: massFor(r), mode: 'sated' });
@@ -174,6 +176,9 @@ describe.each(PLACES)('city %i at %s',(seed, _place, atX, atZ) => {
       const doors: [number, number][] = [];
       const spaces: [number, number][] = [];
       const shops: [number, number][] = [];
+      // Where somebody gets out of a car with a delivery, or opens the door of a house for it, and the boxes that can break open.
+      const steps: [number, number][] = [];
+      const boxes: [number, number][] = [];
       let heli = false;
       let cars = 0;
       let people = 0;
@@ -195,7 +200,7 @@ describe.each(PLACES)('city %i at %s',(seed, _place, atX, atZ) => {
         added.clear();
         moved.clear();
         removed.length = ground.length = 0;
-        doors.length = spaces.length = shops.length = 0;
+        doors.length = spaces.length = shops.length = steps.length = boxes.length = 0;
         // The largest reach: whatever is pulled in must still go down through the opening.
         game.gulp();
         // Stakes land where they were seen flying to, see view.dart.
@@ -204,7 +209,7 @@ describe.each(PLACES)('city %i at %s',(seed, _place, atX, atZ) => {
           for (const c of game.world.chunks.values()) for (const h of c.halts) if (h.openAt >= game.tick - 1) for (let k = 0; k < h.doors; k++) doors.push([h.doorX[k]!, h.doorZ[k]!]);
           // Large stations have stairs, or a hall, that people come from and go to.
           for (const c of game.world.chunks.values()) for (const h of c.halts) if (h.way !== 0) doors.push([h.x + h.ux * (h.way - Math.sign(h.way) * 1.2), h.z + h.uz * (h.way - Math.sign(h.way) * 1.2)]);
-          for (const o of game.world.strays) if (o.arch.cat === 'rail') doors.push([o.x, o.z]);
+          for (const o of game.world.strays) if (o.arch.cat === 'rail' && !o.stands) doors.push([o.x, o.z]);
           for (const q of game.trains.list) if (q.active) for (const o of q.cars) if (q.v < 0.5) doors.push([o.x, o.z]);
           // Whoever parks or fills up gets out of the car, and in again.
           for (const v of game.traffic.visits.list) if (v.phase === 'stay') spaces.push([v.car.obj.x, v.car.obj.z]);
@@ -215,6 +220,17 @@ describe.each(PLACES)('city %i at %s',(seed, _place, atX, atZ) => {
             if (d) shops.push([d.x + d.dx * d.deep, d.z + d.dz * d.deep]);
           }
         };
+        const deliver = (): void => {
+          const { rounds, hosts } = game.deliveries;
+          for (const r of rounds) {
+            if (!r.open && r.door) steps.push([r.x, r.z]);
+            boxes.push([r.obj.x, r.obj.z]);
+            if (r.who) boxes.push([r.who.obj.x, r.who.obj.z]);
+          }
+          for (const { door: d } of hosts) steps.push([d.x - d.nx * 1.95, d.z - d.nz * 1.95]);
+          for (const o of (game.deliveries as unknown as { full: Map<Obj, unknown> }).full.keys()) boxes.push([o.x, o.z]);
+        };
+        deliver();
         if (typeof (game as { aboard?: number }).aboard === 'number') collect();
         const coupled = game.trams.list.flatMap((q) => q.coaches.map((k) => k.obj));
         game.update(DT, ix, iz);
@@ -227,16 +243,30 @@ describe.each(PLACES)('city %i at %s',(seed, _place, atX, atZ) => {
         lens.follow(game.hole, DT, aspect);
         game.range += (lens.range - game.range) * 0.05;
         if (typeof (game as { aboard?: number }).aboard === 'number') collect();
+        deliver();
         // A kitchen that goes down throws its dishes out of the hole.
         // What somebody drops starts in the hand of a person who has been there before.
         for (const o of added) if (o.held > 0 && o.arch.cat !== 'people') {
           // Whoever stood still until now has not moved yet, so only the list of those who walk knows them.
           for (const q of [...last.keys(), ...game.people.list.filter((w) => w.active).map((w) => w.obj)]) if (q.arch.cat === 'people' && q.look === o.look && q.held === 0 && !added.has(q) && Math.hypot(q.x - o.x, q.z - o.z) < 1.5) added.delete(o);
         }
+        // Something long comes apart: all of its pieces are there at once, within the place where it was, and together they are all of it.
+        const pieces = new Map<unknown, Obj[]>();
+        for (const o of added) if (o.whole) pieces.set(o.whole, [...(pieces.get(o.whole) ?? []), o]);
+        for (const list of pieces.values()) {
+          if (Math.abs(list.reduce((n, o) => n + o.share, 0) - 1) > 0.01) continue;
+          const k = removed.findIndex((q) => list.every((o) => q.kind === o.arch.key && Math.hypot(q.x - o.x, q.y - o.y, q.z - o.z) + Math.max(o.arch.w * o.sx, o.arch.d * o.sz) / 2 < q.reach + 0.5));
+          if (k < 0) continue;
+          for (const o of list) added.delete(o);
+          removed.splice(k, 1);
+        }
         // A wire that has come down lies there from now on: another shape of the same thing, but only once it is down.
         for (const o of added) {
           if (!WIRES.has(o.arch.key)) continue;
-          const k = removed.findIndex((q) => WIRES.has(q.kind) && Math.hypot(q.x - o.x, q.z - o.z) < o.reach && (o.arch.key === 'wirehang' || q.y < -4));
+          // The end of a torn one is the same piece of the same wire. It is short, and has swung down around its mast.
+          const down = removed.map((q) => WIRES.has(q.kind) && (o.arch.key === 'wirehang' || q.y < -4));
+          const same = o.whole ? removed.findIndex((q, n) => down[n] && q.whole === o.whole && q.share === o.share && Math.hypot(q.x - o.x, q.z - o.z) < o.reach + WIRE) : -1;
+          const k = same >= 0 ? same : removed.findIndex((q, n) => down[n] && Math.hypot(q.x - o.x, q.z - o.z) < o.reach);
           if (k < 0) continue;
           added.delete(o);
           removed.splice(k, 1);
@@ -262,10 +292,12 @@ describe.each(PLACES)('city %i at %s',(seed, _place, atX, atZ) => {
           const along = h.way - Math.sign(h.way) * 1.2;
           return [h.x + h.ux * along, h.z + h.uz * along] as const;
         }));
-        const hatched = (x: number, z: number): boolean => doors.some((d) => Math.hypot(d[0] - x, d[1] - z) < 9) || spaces.some((d) => Math.hypot(d[0] - x, d[1] - z) < 2) || shops.some((d) => Math.hypot(d[0] - x, d[1] - z) < 1) || ways.some((d) => Math.hypot(d[0] - x, d[1] - z) < 1.5);
+        const hatched = (x: number, z: number): boolean => doors.some((d) => Math.hypot(d[0] - x, d[1] - z) < 9) || spaces.some((d) => Math.hypot(d[0] - x, d[1] - z) < 2) || shops.some((d) => Math.hypot(d[0] - x, d[1] - z) < 1) || steps.some((d) => Math.hypot(d[0] - x, d[1] - z) < 1) || ways.some((d) => Math.hypot(d[0] - x, d[1] - z) < 1.5);
         for (const o of added) {
           // So do a cart full of pretzels and a pile of presents. Only what flies: those that stand somewhere belong to a chunk.
           if (!o.chunk && Object.values(SPILL).includes(o.arch.key)) continue;
+          // What was in the box of somebody who fell flies out of it, 0.7 m from its middle. When too much is on the move already it lies on the ground at once, 1.5 m further on.
+          if (!o.chunk && Object.values(INSIDE).includes(o.arch.key) && boxes.some((d) => Math.hypot(d[0] - o.x, d[1] - o.z) < (o.state === State.Still ? 2.4 : 1.5))) continue;
           // The next ball comes out of the hands of somebody in the stands.
           if (o.arch.key === 'matchball') continue;
           if (['lid', 'chopper', 'carrier', 'stake', ...Object.values(DISH)].includes(o.arch.key) || (o.arch.cat === 'people' && (hatched(o.x, o.z) || indoors(o.x, o.z)))) continue;

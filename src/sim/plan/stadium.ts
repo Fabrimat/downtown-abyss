@@ -5,6 +5,7 @@
  * All of them have the same site, the same car park and the same gates, and a way out at both corners towards the road.
  * What is between the square and the back wall is up to the sport, see GROUNDS.
  */
+import { cos, sin } from '../../core/exact';
 import { hash } from '../../core/rng';
 import type { ArchKey } from '../archetypes';
 import type { Area } from './face';
@@ -169,7 +170,7 @@ function vee(out: number, behind: number): Spot[] {
 }
 /** Pieces of the fence between the two poles, as chords of their circle. */
 const PIECES = 14;
-export const PIECE = (2 * FENCE * Math.sin(Math.PI / 4 / PIECES)) / 4;
+export const PIECE = (2 * FENCE * sin(Math.PI / 4 / PIECES)) / 4;
 
 const BASEBALL: Ground = {
   stands: vee(ASIDE + SECTOR[1] / 2, 2.6 + SECTOR[1] / 2),
@@ -182,7 +183,7 @@ const BASEBALL: Ground = {
   gear: [
     ...Array.from({ length: PIECES }, (_, k): Gear => {
       const t = -Math.PI / 4 + ((k + 0.5) / PIECES) * (Math.PI / 2);
-      return { key: 'padwall', a: Math.sin(t) * FENCE, b: HOME_BASE - Math.cos(t) * FENCE, fa: Math.sin(t), fb: -Math.cos(t) };
+      return { key: 'padwall', a: sin(t) * FENCE, b: HOME_BASE - cos(t) * FENCE, fa: sin(t), fb: -cos(t) };
     }),
     ...[-1, 1].map((s): Gear => ({ key: 'foulpole', a: s * R2 * (FENCE + 0.6), b: HOME_BASE - R2 * (FENCE + 0.6), fa: 0, fb: -1 })),
     ...[-1, 1].map((s): Gear => {
@@ -229,8 +230,8 @@ const HOCKEY: Ground = {
   ],
   field: RINK,
   bright: [RINK[0] + 3, RINK[1] + 3],
-  // Through the gap in the boards at the corner, and along between the seats.
-  doors: both((s) => ({ off: [[s * 19.2, MID - 7.8], [s * 22.2, MID - 10.3], [s * 25.4, MID - 10.6]], from: s < 0 ? 0 : 2, at: [s * 24.4, MID - 15.3], way: [[s * 28.4, MID - 16], [s * 30, MID - OUTSIDE[1] - 3]] })),
+  // Through the gap in the boards at the corner, and along between the seats. The door is just inside the end of a stand: the corner of the hall is open at the bottom.
+  doors: both((s) => ({ off: [[s * 19.2, MID - 7.8], [s * 22.2, MID - 10.3], [s * 25.4, MID - 10.6]], from: s < 0 ? 0 : 2, at: [s * 23.6, MID - 15.3], way: [[s * 28.4, MID - 16], [s * 30, MID - OUTSIDE[1] - 3]] })),
 };
 
 export const GROUNDS: Readonly<Record<Sport, Ground>> = { football: FOOTBALL, athletics: ATHLETICS, baseball: BASEBALL, hockey: HOCKEY };

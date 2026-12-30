@@ -14,7 +14,7 @@ import { crowdAt } from './plan/crowds';
 import { DRY, partsOf, poolOf, spotOf, type Dam } from './plan/dam';
 import type { Area } from './plan/face';
 import type { Site } from './plan/site';
-import { Land } from './plan/land';
+import type { Land } from './plan/land';
 import type { Node } from './plan/net';
 import type { Need } from './plan/stands';
 import { Plan } from './plan/plan';
@@ -22,6 +22,7 @@ import { along } from './plan/shape';
 import { WALK } from './plan/streets';
 import { dress } from './seasonal';
 import { Solids } from './solids';
+import type { Whole } from './slices';
 import { FROZEN, iceAt, newWeather, seasonAt, snowAt } from './seasons';
 import { CH, WATER } from './terrain';
 import type { Front } from './trades';
@@ -67,6 +68,10 @@ export class Obj {
   riders = 0;
   /** Parked with its engine and its lamps off, also when somebody sits in it. */
   idle = false;
+  /** Stands there only for a moment: somebody comes back for it, so nobody may push it out of the way. */
+  awaited = false;
+  /** Another number each time that this object becomes something new, for whoever remembers it for longer than a step. */
+  serial = 0;
   /** People only, see folk.ts: the number that decides how they look, their job, what goes along, what they hold and do. */
   look = 0;
   job = 0;
@@ -85,6 +90,10 @@ export class Obj {
   /** What carries this load, and how far in front of the middle of it. */
   carrier: Obj | null = null;
   offset = 0;
+  /** What this is a piece of, how much of it that is, and whether it still stands or hangs where the whole thing did. */
+  whole: Whole | null = null;
+  share = 1;
+  stands = false;
   /** Index inside its chunk, or -1. */
   index = -1;
   chunk: Chunk | null = null;
@@ -209,6 +218,8 @@ export class World {
   hour = DAWN_OFFSET;
   /** Objects ever allocated, to verify pooling. */
   allocated = 0;
+  /** Things made since the beginning: each has its own number, see Obj.serial. */
+  private spawned = 0;
 
   constructor(
     readonly seed: number,
@@ -216,7 +227,7 @@ export class World {
     plan = new Plan(seed),
   ) {
     this.plan = plan;
-    this.land = new Land(this.plan);
+    this.land = this.plan.land();
     this.cutter = new Cutter(this.plan, this.land);
     this.lens = new Lens(this.land);
     stage.begin(this.land);
@@ -243,12 +254,15 @@ export class World {
     o.index = -1;
     o.chunk = null;
     o.riders = 0;
-    o.idle = false;
+    o.idle = o.awaited = false;
+    o.serial = ++this.spawned;
     o.look = o.job = o.aid = o.held = 0;
     o.act = Act.Free;
     o.fronts = fronts;
     o.sign = signOf(arch.key, x, z);
-    o.carrier = o.base = o.top = o.pair = null;
+    o.carrier = o.base = o.top = o.pair = o.whole = null;
+    o.share = 1;
+    o.stands = false;
     o.lean = arch.upright ? 0 : 1;
     this.stage.added(o);
     return o;
@@ -342,10 +356,12 @@ export class World {
     this.solids.remove(o);
     this.easing.delete(o);
     if (o.chunk) {
+      // Not everything that is there comes from the plan.
+      const it = o.chunk.data.items[o.index];
       this.forfeit(this.lend(o));
       if (SEATS.has(o.arch.key)) this.unseat(o.x, o.z);
       if (o.arch === ARCH.trammast) this.wires.lost(o.x, o.z);
-      else if (o.arch === ARCH.tramwire) this.wires.version++;
+      else if (it?.hung) this.wires.parted(it);
       return;
     }
     const s = this.strays.indexOf(o);
@@ -422,6 +438,25 @@ export class World {
     if (this.strays.length <= LITTER) return;
     const old = this.strays.find((k) => k !== o && this.hidden(k.x, k.z, k.reach, k.arch.h * k.sy));
     if (old) this.destroy(old);
+  }
+
+  /** Leaves a piece of something where it was. It is in nobody's way there, no more than the whole thing. */
+  leave(o: Obj, whole: Whole, share: number, need: number): Obj {
+    Object.assign(o, { whole, share, need });
+    this.abandon(o);
+    this.easing.delete(o);
+    o.stands = true;
+    return o;
+  }
+
+  /** Is there a piece of a platform left below this place? */
+  ledge(x: number, z: number): boolean {
+    return this.strays.some((q) => {
+      if (!q.stands || q.arch.key !== 'platform') return false;
+      const [sin, cos] = [2 * q.qw * q.qy, 1 - 2 * q.qy * q.qy];
+      const [dx, dz] = [x - q.x, z - q.z];
+      return Math.abs(dx * cos - dz * sin) < (q.arch.w * q.sx) / 2 && Math.abs(dx * sin + dz * cos) < (q.arch.d * q.sz) / 2;
+    });
   }
 
   /** What has come to rest inside something else slides out of it, by the shortest way. */

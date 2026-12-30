@@ -8,6 +8,7 @@
  * The rest of the simulation works in ground space: `y` is always the height above the land
  * right there. Only what is drawn, or seen by the camera, is lifted.
  */
+import { hypot } from '../core/exact';
 import { clamp, mod } from '../core/math';
 
 /** Side of a chunk in metres. */
@@ -83,6 +84,11 @@ export abstract class Terrain {
 
   /** The land as designed. Use `ground` for anything that is drawn or stands on it. */
   abstract height(x: number, z: number): number;
+
+  /** Is this level ground where a run may begin? */
+  firm(x: number, z: number): boolean {
+    return Math.abs(this.height(x, z)) <= 0.5;
+  }
 
   /** Height of node (i, j), which lies at (i * NODE, j * NODE). */
   node(i: number, j: number): number {
@@ -170,7 +176,7 @@ export abstract class Terrain {
   /** The steepest way up at a place, as metres per metre. */
   steepness(x: number, z: number): number {
     this.slope(x, z);
-    return clamp(Math.hypot(this.gx, this.gz), 0, 9);
+    return clamp(hypot(this.gx, this.gz), 0, 9);
   }
 }
 

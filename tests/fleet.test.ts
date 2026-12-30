@@ -99,7 +99,7 @@ describe('the mix', () => {
 const MODELS: readonly ArchKey[] = [...KINDS, 'charger'];
 const LARGE: ReadonlySet<ArchKey> = new Set<ArchKey>(['coach', 'minibus', 'schoolbus', 'mover', 'tipper', 'tanker', 'transporter', 'refuse', 'sweeper', 'plough', 'towtruck', 'tourer', 'icevan']);
 /** Models that are older than this file or from cycles.ts, and were made to other measures. */
-const BEFORE: ReadonlySet<ArchKey> = new Set<ArchKey>(['taxi', 'van', 'foodtruck', 'bus', 'truck', 'tractor', 'scooter', 'motorbike', 'cruiser']);
+const BEFORE: ReadonlySet<ArchKey> = new Set<ArchKey>(['taxi', 'van', 'foodtruck', 'bus', 'truck', 'tractor', 'scooter', 'delivery', 'motorbike', 'cruiser']);
 
 interface Shape {
   /** Corners of the plain model, without any kit. */

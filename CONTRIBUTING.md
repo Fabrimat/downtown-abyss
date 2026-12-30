@@ -31,6 +31,7 @@ For anything visible, run `npm run shots` and look at the pictures in `shots/`. 
 - `src/sim` stays free of drawing, DOM and wall clock time. The same seed must always give the same city: take random numbers from `src/core/rng.ts` in the city generator, never from `Math.random`.
 - The hole can eat anything at any moment. Whatever waits in the simulation needs a limit or a condition that expires by itself.
 - No allocations in code that runs every frame for every object.
+- Whatever decides where something stands takes sine, cosine, angle and distance from `src/core/exact.ts` and not from `Math`, because browsers do not agree about the last digit. The linter knows the files. `npm run engines` compares whole cities.
 - Everything you see is drawn and modelled in code. Please do not add images, models or fonts. The only asset files are the three sound packs in `src/audio/packs`, written by the scripts in `tools/sound`; do not add others or change them by hand.
 - Everything the game needs is in the offline copy. Do not load anything from elsewhere, or anything the build does not know about.
 - No accounts, tracking, adverts or network requests.

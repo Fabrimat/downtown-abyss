@@ -5,6 +5,7 @@
  * Across the open sea run fairways, a bent lattice of free lanes with buoys on both sides. Ships that
  * are too long to find a way between all of this keep to them, see boats.ts.
  */
+import { atan2, hypot } from '../../core/exact';
 import { hash, hash01 } from '../../core/rng';
 import { ARCH, type ArchKey } from '../archetypes';
 import { CH, WATER } from '../terrain';
@@ -146,7 +147,7 @@ export function fillWater(out: Item[], cx: number, cz: number, plan: Plan, land:
   const deep = (x: number, z: number): number => WATER - land.ground(x, z);
   let n = 0;
   const put = (key: ArchKey, x: number, z: number, yaw: number, tint: number, scale = 1, more: Partial<Item> = {}): void => {
-    if (!here(x, z)) return;
+    if (!here(x, z) || (plan.fence && (key === 'lilies' || !plan.fence.clear(x, z)))) return;
     out.push({ arch: ARCH[key], x, z, yaw, sx: scale, sy: scale, sz: scale, tint, ...more });
     n++;
   };
@@ -161,8 +162,8 @@ export function fillWater(out: Item[], cx: number, cz: number, plan: Plan, land:
         for (const s of port.afloat.get((cx + a) * 67108864 + cz + b) ?? []) {
           if (!berth(s)) continue;
           const { w, d } = ARCH[s.key];
-          berths.push({ x: s.x, z: s.z, r: (Math.hypot(w, d) * s.scale) / 2 });
-          put(s.key, s.x, s.z, Math.atan2(s.fx, s.fz), s.tint, s.scale, s.riders ? { riders: s.riders } : {});
+          berths.push({ x: s.x, z: s.z, r: (hypot(w, d) * s.scale) / 2 });
+          put(s.key, s.x, s.z, atan2(s.fx, s.fz), s.tint, s.scale, s.riders ? { riders: s.riders } : {});
         }
       }
     }
@@ -205,7 +206,7 @@ export function fillWater(out: Item[], cx: number, cz: number, plan: Plan, land:
       const d = deep(x, z);
       if (d < 1.4) continue;
       const kind = kindAt(wet, x, z);
-      if (kind === 'river' || close(x, z) < MARGIN + 1.5 || moored(x, z, 5)) continue;
+      if (kind === 'river' || close(x, z) < MARGIN + 1.5 || moored(x, z, 5) || (plan.canals && bridged(x, z))) continue;
       const h = hash(seed, i, j, 922);
       spare.push([x, z, h, kind]);
       let roll = hash01(seed, i, j, 923);
@@ -222,6 +223,11 @@ export function fillWater(out: Item[], cx: number, cz: number, plan: Plan, land:
     flock(kind === 'lake' ? 'swan' : 'gull', x, z, h);
   }
 
+  /** Would a mast stick up through a bridge here? */
+  function bridged(x: number, z: number): boolean {
+    return near.some((l) => l.kind === 'street' && away(l.pts, x, z) < l.half + 8);
+  }
+
   /** Is there a ship or a pontoon of the port within `by` metres? */
   function moored(x: number, z: number, by: number): boolean {
     return berths.some((b) => dist(b.x, b.z, x, z) < b.r + by) || (port !== null && crossing(port.berth, x, z, by));
@@ -229,7 +235,7 @@ export function fillWater(out: Item[], cx: number, cz: number, plan: Plan, land:
 
   /** Would any part of this be in the way of a ferry? */
   function ferried(key: ArchKey, x: number, z: number): boolean {
-    const by = FERRYWAY + Math.hypot(ARCH[key].w, ARCH[key].d) / 2;
+    const by = FERRYWAY + hypot(ARCH[key].w, ARCH[key].d) / 2;
     return courses.some((r) => away(r.pts, x, z) < by);
   }
 
@@ -242,7 +248,7 @@ export function fillWater(out: Item[], cx: number, cz: number, plan: Plan, land:
       const z = s.z + ((-s.fx * a * w + s.fz * b * d) * s.scale) / 2;
       if (deep(x, z) < need * (a === 0 ? 1 : 0.6) || kindAt(wet, x, z) !== 'sea') return false;
     }
-    return land.offshore(s.x, s.z) < 14 || ways.gap(s.x, s.z) > FAIRWAY + (Math.hypot(w, d) * s.scale) / 2 + 1;
+    return land.offshore(s.x, s.z) < 14 || ways.gap(s.x, s.z) > FAIRWAY + (hypot(w, d) * s.scale) / 2 + 1;
   }
 
   /** Metres to the closest shore, as far as that matters here. */
@@ -325,7 +331,7 @@ export function fillWater(out: Item[], cx: number, cz: number, plan: Plan, land:
       for (const [a, b] of [[0, 0], [-3, 4], [3, 4], [-3, -3.4], [3, -3.4]] as const) if (deep(x + dx * a + nx * b, z + dz * a + nz * b) < 0.25) return;
       if (standing(l).some((o) => dist(o.x, o.z, x, z) < 5 + o.arch.d * 0.5)) return;
       // The door looks back at the bank.
-      put('stilthouse', x, z, Math.atan2(-nx, -nz), HOUSES[(h >> k) % HOUSES.length]!, 1);
+      put('stilthouse', x, z, atan2(-nx, -nz), HOUSES[(h >> k) % HOUSES.length]!, 1);
     });
   }
 
@@ -359,7 +365,7 @@ export function fillWater(out: Item[], cx: number, cz: number, plan: Plan, land:
       if (spot(-5, 0) > -0.1 || spot(13, 0) < 1.6 || spot(20, 0) < 1.6 || spot(9, 5) < 1 || spot(9, -5) < 1 || spot(4, 4) < 0.3 || spot(4, -4) < 0.3) continue;
       if (items.some((o) => dist(o.x, o.z, x, z) < 7.5 + o.arch.d * 0.5)) continue;
       jetties.push(s);
-      const yaw = Math.atan2(nx, nz);
+      const yaw = atan2(nx, nz);
       put('jetty', x, z, yaw, 0xffffff);
       for (const t of [-1, 1]) {
         const g = h >> (t > 0 ? 7 : 9);

@@ -1,4 +1,5 @@
 /** Restaurants, their terraces and the people on them. */
+import { atan2, cos, sin } from '../../core/exact';
 import type { Rng } from '../../core/rng';
 import { ARCH, type ArchKey } from '../archetypes';
 import { FIGURE } from '../eateries';
@@ -52,7 +53,7 @@ export function figure(l: Lot): void {
   // Hardly any pizzeria has one: only some of those among many other kitchens.
   if (f.key === 'pizzasign' && (l.area !== 'food' || l.block.id % 5 > 1)) return;
   l.figures--;
-  const [s, c] = [Math.sin(host.yaw), Math.cos(host.yaw)];
+  const [s, c] = [sin(host.yaw), cos(host.yaw)];
   l.put(f.key, host.x + c * f.x + s * f.z, host.z - s * f.x + c * f.z, host.yaw, WHITE, 1, 1, 1, false);
   Object.assign(l.out[l.out.length - 1]!, { y: f.y, on: true });
 }
@@ -71,7 +72,7 @@ export function food(l: Lot): void {
     // At night one half goes home, the other half has another one.
     const day = rng.chance(0.4);
     // Whoever stands needs room of their own: around a corner there may be the tables of somebody else.
-    if (what?.act === Act.Sit) l.put('person', x, z, Math.atan2(fx, fz), tint, 1, 1, 1, false);
+    if (what?.act === Act.Sit) l.put('person', x, z, atan2(fx, fz), tint, 1, 1, 1, false);
     else if (!l.place('person', x, z, fx, fz, tint, 1, 1, 1, 0.02)) return;
     l.out[l.out.length - 1]!.folk = { ...what, ...(day ? { day: true } : {}) };
   };
@@ -136,7 +137,7 @@ export function food(l: Lot): void {
   // The garden behind the houses.
   const [cx, cz] = centroid(l.block.pts);
   const turn = rng.range(0, 3.14);
-  const [fx, fz] = [Math.sin(turn), Math.cos(turn)];
+  const [fx, fz] = [sin(turn), cos(turn)];
   l.place(rng.chance(0.5) ? 'brewery' : 'fountain', cx, cz, fx, fz, rng.pick(l.walls));
   // A few old trees for the shade: the tables go around them.
   l.scatter('bigtree', 3, [0x6fa04c, 0x88ad55], 0.7, 0.85);

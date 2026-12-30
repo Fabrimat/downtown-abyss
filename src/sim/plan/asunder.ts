@@ -5,6 +5,7 @@
  *
  * Pure, and only small things move: trees, stones and the furniture of the street.
  */
+import { cos, sin } from '../../core/exact';
 import { ARCH, type ArchKey } from '../archetypes';
 import type { Item } from './fill';
 import { CH } from '../terrain';
@@ -78,7 +79,7 @@ function body(it: Item): Body {
   }
   let reach = 0;
   for (const p of parts) reach = Math.max(reach, Math.sqrt(p.hw * p.hw + p.hd * p.hd) + p.off);
-  return { it, ux: Math.cos(it.yaw), uz: -Math.sin(it.yaw), parts, reach };
+  return { it, ux: cos(it.yaw), uz: -sin(it.yaw), parts, reach };
 }
 
 /** Are two bodies inside each other when the first one stands at (x, z)? */

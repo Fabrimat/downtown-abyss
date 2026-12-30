@@ -5,6 +5,7 @@
  * It asks only the plan, with the things of every season in it, and never what happens to be there right now. So a
  * city has one such place, whatever the time of the year and however often it is started.
  */
+import { cos, hypot, sin } from '../core/exact';
 import type { Taken } from './frozen';
 import type { Cutter, Item, Tile } from './plan/chunk';
 import { away } from './plan/shape';
@@ -52,9 +53,9 @@ interface Standing {
 function apart(it: Item, x: number, z: number): number {
   const dx = x - it.x;
   const dz = z - it.z;
-  const s = Math.sin(it.yaw);
-  const c = Math.cos(it.yaw);
-  return Math.hypot(Math.max(0, Math.abs(dx * c - dz * s) - (it.arch.w * it.sx) / 2), Math.max(0, Math.abs(dx * s + dz * c) - (it.arch.d * it.sz) / 2));
+  const s = sin(it.yaw);
+  const c = cos(it.yaw);
+  return hypot(Math.max(0, Math.abs(dx * c - dz * s) - (it.arch.w * it.sx) / 2), Math.max(0, Math.abs(dx * s + dz * c) - (it.arch.d * it.sz) / 2));
 }
 
 const small = (it: Item): boolean => it.arch.need < SMALL;
@@ -80,7 +81,7 @@ export function cradle(cutter: Cutter, x: number, z: number): Cradle {
   };
   /** Off the road, on level ground, and not behind the houses. */
   const firm = (px: number, pz: number): boolean => {
-    if (cutter.areaAt(px, pz) === null || Math.abs(land.height(px, pz)) > 0.5) return false;
+    if (cutter.areaAt(px, pz) === null || !land.firm(px, pz)) return false;
     let road = Infinity;
     for (const l of cutter.lines(px, pz)) {
       const d = away(l.pts, px, pz) - l.half;
@@ -110,8 +111,8 @@ export function cradle(cutter: Cutter, x: number, z: number): Cradle {
     const n = Math.max(1, Math.round(r * 5));
     for (let k = 0; k < n; k++) {
       const a = (k / n) * Math.PI * 2;
-      const px = x + Math.cos(a) * r;
-      const pz = z + Math.sin(a) * r;
+      const px = x + cos(a) * r;
+      const pz = z + sin(a) * r;
       if (!firm(px, pz)) continue;
       const out = inTheWay(px, pz);
       if (!out || (best && out.length >= best.out.length)) continue;
