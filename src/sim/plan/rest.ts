@@ -225,15 +225,8 @@ function length(p: Pts): number {
   return n;
 }
 
-/** The middle of the lane that leads through, and of the one behind the spaces. */
+/** The middle of the lane that leads through. */
 export const lane = (l: Line, side: number, from: number): Pts => visit(l, side, OUT[0], from, from, null)[0];
-export function second(l: Line, side: number): Pts {
-  const p: Pts = [];
-  bend(p, l, side, [FORK[0], THROUGH, 1, 0], [FORK[1], LEAVES, 1, 0], 1);
-  on(p, l, side, FORK[1], JOIN[0], LEAVES);
-  bend(p, l, side, [JOIN[0], LEAVES, 1, 0], [JOIN[1], THROUGH, 1, 0], 1);
-  return p;
-}
 
 /** Metres along a ramp to its toll gate, or -1. Only motorways have them, and there is one for each ramp, on its piece beside the road. */
 export function toll(l: Line): number {
