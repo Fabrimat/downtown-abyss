@@ -14,7 +14,7 @@ import { crowdAt } from './plan/crowds';
 import { DRY, partsOf, poolOf, spotOf, type Dam } from './plan/dam';
 import type { Area } from './plan/face';
 import type { Site } from './plan/site';
-import { Land } from './plan/land';
+import type { Land } from './plan/land';
 import type { Node } from './plan/net';
 import { Plan } from './plan/plan';
 import { along } from './plan/shape';
@@ -220,7 +220,7 @@ export class World {
     plan = new Plan(seed),
   ) {
     this.plan = plan;
-    this.land = new Land(this.plan);
+    this.land = this.plan.land();
     this.cutter = new Cutter(this.plan, this.land);
     this.lens = new Lens(this.land);
     stage.begin(this.land);

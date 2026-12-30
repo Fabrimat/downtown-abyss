@@ -14,6 +14,8 @@ import { Sound } from './audio/sound';
 import { CHANGE } from './audio/changes';
 import { Coach } from './coach';
 import { clamp } from './core/math';
+import { Maps, type NoMap } from './cities/maps';
+import { realCityOf, type RealName } from './cities/names';
 import { seedOfCity } from './core/rng';
 import { Input } from './input';
 import { actOf, isOwn, onMap, readKeyboard } from './keys';
@@ -41,6 +43,7 @@ import type { MutationId } from './sim/mutations';
 import { Plan } from './sim/plan/plan';
 import { christmasOn, monthAndDay } from './sim/calendar';
 import { SEASONS, nextSeason, yearOf, type Season } from './sim/seasons';
+import { el } from './ui/dom';
 import { Lost, noPicture } from './ui/gone';
 import { CityMap, type Goal } from './ui/map';
 import { forget } from './ui/museum';
@@ -49,6 +52,7 @@ import { areaName, areaNews, epitaph, news, seasonNews, signText } from './ui/te
 import { Ui } from './ui/ui';
 import { loadMuseum, openMuseum, storeMuseum, swallow } from './museum';
 import { Exhibits } from './render/exhibit';
+import { RealPlan } from './sim/plan/real';
 import { launch, tools } from './tools';
 import { FILE_NAME, pack, replace, unpack, wipe } from './transfer';
 import { Updater } from './update';
@@ -100,6 +104,10 @@ function greet(): Promise<unknown> {
   return asked === 'xx' ? pretend() : speak(wanted(asked ?? save.settings.lang));
 }
 
+/** The real city that the address asks for with `place`, see docs/cities.md. */
+const place = realCityOf(params.get('place') ?? '');
+const maps = new Maps();
+
 /** What the page says about itself. */
 function introduce(): void {
   const tag = spoken();
@@ -121,6 +129,8 @@ async function begin(): Promise<void> {
 }
 
 async function boot(): Promise<void> {
+  // Then it is behind the title as well. Without its map there is another one.
+  const missing = place && (await maps.load(place));
   let view: View;
   const phone = matchMedia('(pointer: coarse)').matches;
   const log = new PictureLog(tools?.storage ?? siteStorage());
@@ -360,7 +370,7 @@ async function boot(): Promise<void> {
       if (mode !== 'play') return;
       sound.play('fall', from(l.x, l.z));
       // Whoever sees one for the first time is told by the tutorial, and by nobody else.
-      if (!l.big && coach?.tells('lid')) return ui.hush();
+      if (!l.big && coach?.tells('lid')) return ui.hush(true);
       const [title, note] = news(l.big ? 'cork' : 'lid');
       ui.notice(title, l.big && game.rules.plug ? t('hud.do_dodge') : note, 'pink', true);
     },
@@ -374,9 +384,9 @@ async function boot(): Promise<void> {
       sound.play(how === 'hit' ? 'lid-hit' : 'lid-miss', from(l.x, l.z));
       if (how === 'hit') {
         const { hits, limit } = game.crews.air.siege;
-        if (!l.big || limit === 0) ui.shout(t(l.big ? 'news.cork_hit' : 'news.lid_hit'));
+        if (!l.big || limit === 0) ui.shout(t(l.big ? 'news.cork_hit' : 'news.lid_hit'), '', 'now');
         // The last one is for the report.
-        else if (hits < limit) ui.shout(...news('cork_hit', { n: limit - hits }));
+        else if (hits < limit) ui.shout(...news('cork_hit', { n: limit - hits }), 'now');
         buzz([60, 30, 90]);
       } else ui.notice(...news(l.big ? 'cork_missed' : 'lid_missed'), 'yellow', true);
     },
@@ -387,7 +397,7 @@ async function boot(): Promise<void> {
       ledger?.hooked(big);
       sound.play('hooked');
       ui.hush();
-      ui.shout(t('news.hooked'), t(big ? 'news.hooked_big' : 'news.hooked_note'));
+      ui.shout(t('news.hooked'), t(big ? 'news.hooked_big' : 'news.hooked_note'), 'now');
       buzz([20, 30, 20]);
     },
     snapped() {
@@ -416,7 +426,7 @@ async function boot(): Promise<void> {
       if (mode !== 'play') return;
       sound.play('crunch');
       buzz(30);
-      if (left > 0) ui.shout(...news('crunch', { n: left }));
+      if (left > 0) ui.shout(...news('crunch', { n: left }), 'now');
     },
     siege(e, points) {
       if (mode !== 'play') return;
@@ -426,12 +436,12 @@ async function boot(): Promise<void> {
       const [title, note] = news(`siege_${e}`);
       if (e === 'warn') {
         sound.play('siren');
-        ui.shout(title, note);
+        ui.shout(title, note, 'now');
         buzz([100, 60, 100, 60, 100]);
       } else if (e === 'start') ui.notice(title, limit > 0 ? t('news.siege_plug_note', { n: limit - hits }) : note, 'pink', true);
       else {
         sound.play('win');
-        ui.shout(title, points > 0 ? t('hud.earned_after', { note, points }) : note);
+        ui.shout(title, points > 0 ? t('hud.earned_after', { note, points }) : note, 'lead');
       }
     },
     scream(n) {
@@ -473,7 +483,7 @@ async function boot(): Promise<void> {
       ledger?.field(e);
       const [title, note] = news(`field_${e}`);
       if (e === 'taped') {
-        ui.shout(title, note);
+        ui.shout(title, note, 'now');
         sound.play('strain');
         buzz([40, 30, 40]);
         return;
@@ -481,7 +491,7 @@ async function boot(): Promise<void> {
       if (e === 'cut' || e === 'torn') sound.play('snap');
       else if (e === 'mark') sound.play('fall', from(x, z));
       else sound.play('notice');
-      if (e === 'mark' && coach?.tells('crawler')) return ui.hush();
+      if (e === 'mark' && coach?.tells('crawler')) return ui.hush(true);
       ui.notice(title, points > 0 ? t('hud.earned', { note, points }) : note, e === 'come' || e === 'mark' ? 'pink' : 'yellow', e === 'mark' || e === 'cut');
     },
     shot(x, z, tx, tz, time) {
@@ -506,14 +516,14 @@ async function boot(): Promise<void> {
       const [title, note] = news(`plug_${e}`);
       if (e === 'come' || e === 'aim') {
         sound.play(e === 'come' ? 'ship' : 'fall', from(x, z));
-        if (e === 'aim' && coach?.tells('tender')) ui.hush();
+        if (e === 'aim' && coach?.tells('tender')) ui.hush(true);
         else ui.notice(title, note, 'pink', e === 'aim');
         return;
       }
       sound.play(e === 'sunk' ? 'crash' : 'plop');
       if (e === 'caught') sound.play('links');
       ui.hush();
-      ui.shout(title, points > 0 ? t('hud.earned', { note, points }) : note);
+      ui.shout(title, points > 0 ? t('hud.earned', { note, points }) : note, e === 'hit' ? 'now' : 'news');
       buzz(e === 'hit' ? [60, 30, 90] : [30, 30, 60]);
     },
     dam(e, x, z, points) {
@@ -588,7 +598,7 @@ async function boot(): Promise<void> {
       }
       if (e === 'tick') {
         sound.play('click');
-        if (n > 0 && n <= 5) ui.shout(String(n));
+        if (n > 0 && n <= 5) ui.shout(String(n), '', 'now');
         return;
       }
       const [title, note] = news(`launch_${e}`);
@@ -684,7 +694,7 @@ async function boot(): Promise<void> {
     },
     season(s) {
       if (mode !== 'play') return;
-      save.season = s;
+      if (!visiting) save.season = s;
       ui.notice(...seasonNews(s), 'yellow');
       sound.play('dawn');
     },
@@ -717,12 +727,27 @@ async function boot(): Promise<void> {
   const plans = new Map<string, Plan>();
   const planOf = (seed: number, festive: boolean): string => `${seed}/${festive}`;
 
-  const newGame = (opts: Pick<GameOptions, 'seed' | 'mode' | 'x' | 'z' | 'mass' | 'from'>): void => {
+  /** Is this run in a real city? It ends with the page: it is not kept, and does not count for the records. */
+  let visiting: RealName | null = null;
+  /** Whose map it is: there for as long as the city is. */
+  const source = el('p', 'source');
+  source.hidden = true;
+  const cite = (): void => void (source.textContent = visiting ? t(`hud.source_${visiting}`) : '');
+  app.append(source);
+
+  const newGame = (asked: Pick<GameOptions, 'seed' | 'mode' | 'x' | 'z' | 'mass' | 'from'>, real: RealName | null): void => {
+    const map = real && maps.get(real);
+    visiting = map ? real : null;
+    // Nothing that is eaten there goes into the books under this name: it may be one that was made up before.
+    if (visiting) city = '';
+    source.hidden = !visiting;
+    cite();
+    const opts = visiting ? { ...asked, seed: seedOfCity(visiting) } : asked;
     view.stage.clear();
     shown = planned();
     const shuffle = debug ? 0 : (Math.random() * 0x7fffffff) | 0;
     const key = planOf(opts.seed, opts.from?.christmas ?? christmas());
-    const plan = plans.get(key);
+    const plan = map ? new RealPlan(map, opts.seed, christmas()) : plans.get(key);
     plans.delete(key);
     game = new Game({ ...opts, plan, stage: view.stage, hooks, season: shown, christmas: christmas(), cards: save.settings.cards, shuffle, density: level().density });
     game.crowd = level().crowd;
@@ -756,6 +781,9 @@ async function boot(): Promise<void> {
     return seed;
   };
 
+  /** The real city where the next run begins, if its name or the address asks for one. */
+  const called = (): RealName | null => (debug && params.has('seed') ? null : realCityOf(save.settings.city)) ?? place;
+
   /** Works on the plan of the next run for a moment, so that its start need not wait for it. True when there is nothing left to do. */
   const planAhead = (budget: number): boolean => {
     // The numbers that shape a city can still be changed with these, up to its start.
@@ -770,7 +798,7 @@ async function boot(): Promise<void> {
       }
       return plan.prepare(x, z, PLANNED, end - clock(), clock);
     };
-    return (!left || ready(left.run.seed, left.run.christmas, left.run.x, left.run.z)) && ready(nextSeed(), christmas());
+    return (!left || ready(left.run.seed, left.run.christmas, left.run.x, left.run.z)) && (called() !== null || ready(nextSeed(), christmas()));
   };
 
   /** The play view has been drawn once. */
@@ -780,7 +808,7 @@ async function boot(): Promise<void> {
     mode = 'title';
     ledger = null;
     coach = null;
-    newGame({ seed: debug && params.has('seed') ? Number(params.get('seed')) : (Math.random() * 0x7fffffff) | 0, mass: 30 });
+    newGame({ seed: debug && params.has('seed') ? Number(params.get('seed')) : (Math.random() * 0x7fffffff) | 0, mass: 30 }, place);
     auto = new Autoplayer(game, Math.random() * 6);
     auto.rest = CALM_TITLE;
     view.orbit = 0.12;
@@ -815,27 +843,53 @@ async function boot(): Promise<void> {
     return false;
   };
 
+  /** Brings the map of a real city and begins there, unless somebody has gone back to the title in the meantime. */
+  const fetchMap = async (name: RealName, failed: NoMap | null = null): Promise<void> => {
+    let gone = false;
+    const back = (): void => {
+      gone = true;
+      if (mode === 'title') ui.title();
+      else attract();
+    };
+    const again = (): void => {
+      gone = true;
+      start();
+    };
+    ui.waitForMap(name, failed, back, again);
+    if (failed) return;
+    const map = await maps.load(name);
+    if (gone) return;
+    if (typeof map === 'string') void fetchMap(name, map);
+    else start();
+  };
+
   /** Begins a run, or goes on with the one that was left. A new one counts the old one as it is. */
   const start = (from: Kept | null = null): void => {
     if (lost || !upToDate()) return;
     if (updater.ready) return void updater.apply();
     // First of all, while the browser still remembers the tap.
     if (save.settings.fullscreen) full.set(true);
-    save.world = WORLD;
     sound.unlock();
+    // A run that was left goes on in its own city, also when that has the name of a real one.
+    const real = from ? null : called();
+    if (real && !maps.get(real)) return void fetchMap(real);
+    // Nothing of a visit to a real city is kept.
+    if (!real) save.world = WORLD;
     if (from) {
       city = from.city;
-      newGame({ seed: from.run.seed, from: from.run });
+      newGame({ seed: from.run.seed, from: from.run }, null);
       running = { id: from.id, n: from.n, since: 0 };
     } else {
-      fileOpen(save);
-      left = null;
-      shelf.remove(RUN_KEY);
-      settle(save);
-      newGame({ seed: seedFor(), mode: save.settings.mode, ...debugStart(), ...tools?.opening() });
+      if (!real) {
+        fileOpen(save);
+        left = null;
+        shelf.remove(RUN_KEY);
+        settle(save);
+      }
+      newGame({ seed: seedFor(), mode: save.settings.mode, ...debugStart(), ...tools?.opening() }, real);
       running = { id: runId(), n: 0, since: 0 };
     }
-    save.season = game.season;
+    if (!visiting) save.season = game.season;
     storeSave(shelf, save);
     lockUp();
     mode = 'play';
@@ -858,7 +912,7 @@ async function boot(): Promise<void> {
       },
       from?.books,
     );
-    if (tools?.marked) ledger = null;
+    if (tools?.marked || visiting) ledger = null;
     view.orbit = 0;
     view.seat = null;
     view.marksOn = save.settings.marks;
@@ -872,6 +926,8 @@ async function boot(): Promise<void> {
     if (coach?.guide.finished) coach = null;
     if (save.taught) ui.notice(...seasonNews(game.season));
     if (save.taught) ui.notice(...(game.rules.hunger ? areaNews(game.district, game.seed) : news('endless')));
+    // The last one stays the longest.
+    if (visiting) ui.notice(...news(visiting));
     // The cards that were on the table still are.
     if (game.choice && !auto) {
       input.release();
@@ -962,13 +1018,13 @@ async function boot(): Promise<void> {
     ledger?.close();
     ledger = null;
     coach = null;
-    save.open = left = null;
-    const { rank } = tools?.marked ? { rank: 0 } : recordRun(save, run);
+    if (!visiting) save.open = left = null;
+    const { rank } = tools?.marked || visiting ? { rank: 0 } : recordRun(save, run);
     const unlocked = LOOKS.filter((l) => l.unlocked(save) && !wardrobe.has(l.id));
     // First it counts, then it goes. The other way round it could be lost in between.
     storeSave(shelf, save);
     storeMuseum(shelf, museum);
-    shelf.remove(RUN_KEY);
+    if (!visiting) shelf.remove(RUN_KEY);
     // From now on there is something to lose.
     if (run.score > 0) void persist();
     mode = 'over';
@@ -1180,6 +1236,7 @@ async function boot(): Promise<void> {
     introduce();
     ui.words();
     chart.words();
+    cite();
     explain();
   });
 
@@ -1507,6 +1564,7 @@ async function boot(): Promise<void> {
 
   view.setLook(lookById(save.look));
   attract();
+  if (place && typeof missing === 'string') void fetchMap(place, missing);
   applySettings();
   if (autoplay) start();
   requestAnimationFrame(frame);
