@@ -34,6 +34,7 @@ import { laneFor } from './profile';
 import { along, away, centroid, inside, lengthOf, locate, reversed, type Pts } from './shape';
 import { paved } from './ground';
 import { reach } from './routes';
+import { POLE, type Poles } from './tramway';
 import { SLOPE, docks } from './land';
 import type { junction } from './streets';
 import { SHOPFRONTS, TRADES, chance, choose, type Front } from '../trades';
@@ -70,6 +71,8 @@ export interface Item {
   fronts?: readonly Front[];
   /** A wire: the places at both ends where a mast holds it, as x and z in turn. */
   hung?: readonly [number, number, number, number];
+  /** A mast beside the track: the place at the end of its arm, where it holds the wire. */
+  holds?: readonly [number, number];
 }
 
 /** Where a business opens onto a street. */
@@ -1032,7 +1035,7 @@ const SLAB = 0.65;
 const SLABS = 4;
 
 /** Lamps, bins, trees and parked cars along a line, and what floats beside a shore. */
-export function fillLine(l: Line, seed: number, areaOf: (b: Block | null) => Area, halts: readonly Shelter[] = [], planned: (x: number, z: number) => boolean = () => false, doorsteps: readonly Doorstep[] = [], drives: readonly Drive[] = [], bays: readonly Bay[] = []): LineItems {
+export function fillLine(l: Line, seed: number, areaOf: (b: Block | null) => Area, halts: readonly Shelter[] = [], planned: (x: number, z: number) => boolean = () => false, doorsteps: readonly Doorstep[] = [], drives: readonly Drive[] = [], bays: readonly Bay[] = [], poles: Poles | null = null): LineItems {
   const out: LineItems = { items: [], stops: [] };
   const rng = new Rng(hash(seed, l.id % 4294967296, Math.floor(l.id / 4294967296), 720));
   const { items } = out;
@@ -1060,6 +1063,13 @@ export function fillLine(l: Line, seed: number, areaOf: (b: Block | null) => Are
   for (const d of drives) {
     const [x, z, ux, uz] = spot(d.s, d.side * (l.half + WALK / 2));
     taken.push({ x, z, ux, uz, hw: d.wide / 2 + 1, hd: WALK / 2 + 1 });
+  }
+  // Nor where a mast of the trams stands on the pavement, see tramway.ts.
+  for (const side of [1, -1]) {
+    for (const s of poles?.[side > 0 ? 0 : 1] ?? []) {
+      const [x, z, ux, uz] = spot(s, side * POLE);
+      taken.push({ x, z, ux, uz, hw: ARCH.wirepole.w / 2 + 0.1, hd: ARCH.wirepole.d / 2 + 0.1 });
+    }
   }
   // Nor on a way for cycles that crosses the pavement at one of its ends, however slanted.
   if (paved(l)) {
@@ -1146,6 +1156,14 @@ export function fillLine(l: Line, seed: number, areaOf: (b: Block | null) => Are
     // Country lanes: trees here and there.
     for (let s = a + 4; s < b - 4; s += rng.range(9, 22)) for (const side of [-1, 1]) if (rng.chance(0.35)) drop(rng.chance(0.4) ? 'poplar' : 'tree', s, side * (l.half + 2.4), 0, 1, rng.pick(LEAVES), rng.range(0.8, 1.2));
     return out;
+  }
+  // At both ends of a street that belongs to the bicycles a sign says so to whoever drives in.
+  if (l.guests) {
+    for (const [side, s, n] of [[1, a + 1.5, l.a], [-1, b - 1.5, l.b]] as const) {
+      if (n.lines.some((q) => q !== l && q.guests)) continue;
+      const [, , dx, dz] = spot(s, 0);
+      drop('cyclesign', s, side * (l.half + 0.6), -dx * side, -dz * side);
+    }
   }
   for (const side of [1, -1]) {
     const area = areaOf(side > 0 ? l.right : l.left);

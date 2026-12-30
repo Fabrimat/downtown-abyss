@@ -7,8 +7,12 @@
  */
 import type { Line } from './net';
 
-/** avenue, bus, cycle and tram are wide roads between large places, road is a narrow one with room for cycles, path is a way through a park, and route one for cycles alone. */
-export type Profile = 'avenue' | 'bus' | 'cycle' | 'tram' | 'road' | 'path' | 'route';
+/**
+ * avenue, bus, cycle and tram are wide roads between large places, road is a narrow one with room for cycles, path is a way through a park, and route one for cycles alone.
+ * In the middle of a town a tram has no ground of its own: `shared` is a street where the rails lie in the lane of the cars, beside a path for cycles,
+ * and `setts` a narrow one in an old town, where everybody uses that lane.
+ */
+export type Profile = 'avenue' | 'bus' | 'cycle' | 'tram' | 'shared' | 'setts' | 'road' | 'path' | 'route';
 export type Use = 'car' | 'bus' | 'cycle' | 'tram';
 
 export interface Lane {
@@ -31,13 +35,15 @@ const LANES: Readonly<Record<Profile, readonly Lane[]>> = {
   bus: [INNER, { use: 'bus', at: 5.2, wide: LANE }],
   cycle: [INNER, OUTER, { use: 'cycle', at: 7.95, wide: CYCLE }],
   tram: [{ use: 'tram', at: 1.8, wide: TRACK }, OUTER, { use: 'cycle', at: 7.95, wide: CYCLE }],
+  shared: [{ use: 'tram', at: 1.8, wide: TRACK }, INNER, { use: 'cycle', at: 4.55, wide: CYCLE }],
+  setts: [{ use: 'tram', at: 1.8, wide: TRACK }, { use: 'car', at: 1.8, wide: 3.6 }],
   road: [INNER, { use: 'cycle', at: 4.55, wide: CYCLE }],
   path: [{ use: 'cycle', at: 1.2, wide: 2.2 }],
   route: [{ use: 'cycle', at: 0.95, wide: 1.9 }],
 };
 
 /** Metres from the middle to the kerb. A path keeps the width of the lane it is made of. */
-export const HALF: Readonly<Record<Exclude<Profile, 'path'>, number>> = { avenue: 7, bus: 7, cycle: 8.9, tram: 8.9, road: 5.5, route: 1.9 };
+export const HALF: Readonly<Record<Exclude<Profile, 'path'>, number>> = { avenue: 7, bus: 7, cycle: 8.9, tram: 8.9, shared: 5.5, setts: 3.6, road: 5.5, route: 1.9 };
 
 /** Streets without a profile have one lane each way, by their width. */
 const PLAIN = new Map<number, readonly Lane[]>();
@@ -48,6 +54,11 @@ export function lanesOf(line: Line): readonly Lane[] {
   let l = PLAIN.get(line.half);
   if (!l) PLAIN.set(line.half, (l = [{ use: 'car', at: line.half / 2, wide: line.half }]));
   return l;
+}
+
+/** Is there a lane or a path for cycles, or does the whole street belong to them? */
+export function cyclable(line: Line): boolean {
+  return line.guests === true || laneFor(line, 'cycle') !== null;
 }
 
 /** The lane for one use, or null. Of several the one closest to the kerb. */
@@ -77,7 +88,12 @@ export function motorLanes(profile: Profile): number {
   return Math.max(1, LANES[profile].filter(motor).length);
 }
 
-/** One of the wide roads between large places. */
+/** Do the rails of the trams lie in the lane of everybody else? */
+export function mixed(line: Line): boolean {
+  return line.profile === 'shared' || line.profile === 'setts';
+}
+
+/** One of the main roads between large places. */
 export function broad(line: Line): boolean {
   return line.profile !== undefined && line.profile !== 'road' && line.profile !== 'path' && line.profile !== 'route';
 }

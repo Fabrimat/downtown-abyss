@@ -30,9 +30,10 @@ export const FILED = 40;
  * their own at a terminal. The car parks came out after all of these.
  * 19: a stadium. 26: other sports in it. 56: all of these in one city, and the real cities.
  * 59: cycle routes of their own between the districts, boxes for cyclists only where a path or a lane
- * leads into them, and platforms beside the track where trams stop.
+ * leads into them, and platforms beside the track where trams stop. 49: after that one, streets in the
+ * middle of a town where the tram shares its lane with the cars or the bicycles.
  */
-export const WORLD = 59;
+export const WORLD = 49;
 
 export const TEXT_SIZES = [1, 1.25, 1.5, 2] as const;
 export type TextSize = (typeof TEXT_SIZES)[number];

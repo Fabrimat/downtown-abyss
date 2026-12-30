@@ -5,7 +5,8 @@
 import { Rng, hash, hash01 } from '../../core/rng';
 import { found } from './civic';
 import { dams } from './dam';
-import { M, RAIL_OFF, RURAL, TERMINAL as WHARF, type Link, type Macro, type Site } from './macro';
+import { cycleStreets } from './cyclestreets';
+import { DOWNTOWN, M, OLDTOWN, QUAINT, RAIL_OFF, RURAL, TERMINAL as WHARF, type Link, type Macro, type Site } from './macro';
 import { LANDING, STRAIGHT, type Jetty } from './ferries';
 import { fairs } from './funfair';
 import { pads } from './launch';
@@ -234,6 +235,7 @@ export class FaceBuilder {
       assign(this.macro, this.i, this.j, this.net.blocks, this.area, taken);
       yield* found(this.macro, this.i, this.j, this.net.blocks, this.area, taken);
       dressUp(this.macro, this.net.blocks, this.area, taken, this.christmas);
+      cycleStreets([...new Set([...this.net.lines, ...this.borders.flatMap((b) => b.lines)])], this.area);
     }
     return { i: this.i, j: this.j, net: this.net, area: this.area, bounds: [x0, z0, x1, z1], room: this.room, failed: this.failed };
   }
@@ -1154,8 +1156,8 @@ export class FaceBuilder {
       if (quay < 330) return 'harbour';
       if (rail && d < 0.8 && d > 0.2 && (quay < 1300 || m > 0.25)) return 'industrial';
       if (d > 0.36 && hash01(macro.seed, this.i, this.j, b.id % 16384) < 0.09) return 'park';
-      if (d > 0.76) return 'downtown';
-      if (d > 0.44) return m > -0.1 ? 'oldtown' : d > 0.6 ? 'downtown' : 'suburbs';
+      if (d > DOWNTOWN) return 'downtown';
+      if (d > OLDTOWN) return m > QUAINT ? 'oldtown' : d > 0.6 ? 'downtown' : 'suburbs';
       return macro.site(a, c).pop > VILLAGE ? 'suburbs' : 'village';
     }
     if (g > 0.25) return 'forest';

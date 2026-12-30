@@ -47,7 +47,7 @@ const colour = new Color();
 /** Part of the way up from the middle to the highest corner of its plot that a building is raised. */
 const RAISE = 0.7;
 /** Things with next to no ground under them. */
-const THIN: ReadonlySet<ArchKey> = new Set<ArchKey>(['bike', 'fence', 'railing', 'sign', 'stopsign', 'washline', 'netrack']);
+const THIN: ReadonlySet<ArchKey> = new Set<ArchKey>(['bike', 'fence', 'railing', 'sign', 'stopsign', 'cyclesign', 'washline', 'netrack']);
 /** Shadow slots from here on belong to the decals that bend. */
 export const BENT = 65536;
 /** Deepest foundation in metres. */
