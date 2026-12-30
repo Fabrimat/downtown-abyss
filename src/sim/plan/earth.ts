@@ -25,10 +25,9 @@ const SIDE = 0.5;
 const FACE = 0.6;
 /**
  * The land is measured every few metres and flat in between, so the slope beside the road begins further out than the
- * road ends: else its edges would hang down. It ends where it would have without that.
+ * road ends: else its edges would hang down.
  */
-const SHELF = PLATFORM + 4;
-const BANK = HIGH / (PLATFORM + HIGH / SIDE - SHELF);
+const SHELF = PLATFORM + 3.5;
 /** Free ground beside a road, a track, water or a way for cycles, from its edge to the foot of the dam. */
 const CLEAR = 4.2;
 /** An expressway goes on level ground where a motorway passes over it: so far, and back up over so many metres. */
@@ -49,7 +48,7 @@ const MOST = 3;
 /** So much of a motorway stays on the ground between a viaduct and the ramps at the other end of a line. */
 const MERGE = 130;
 /** From the middle of a motorway and of a ramp to where the land is as it was, wherever that is. */
-export const TOE = PLATFORM + HIGH / SIDE;
+export const TOE = SHELF + HIGH / SIDE;
 export const RAMP_TOE = RAMPED + LOW / SIDE;
 
 /** What there is around a chunk. */
@@ -219,7 +218,7 @@ export function lift(e: Earth, x: number, z: number): number {
   }
   // Beside a service area the level ground goes on.
   for (let k = 0; k < e.wide.length; k += 4) motorway = Math.min(motorway, Math.max(0, off(e.wide[k]!, e.wide[k + 1]!, e.wide[k + 2]!, e.wide[k + 3]!, x, z) - BROAD + PLATFORM));
-  if (Math.min(motorway, expressway) < PLATFORM + HIGH / SIDE) {
+  if (Math.min(motorway, expressway) < TOE) {
     // How far it is to a place where something goes through, and to one where a motorway passes above.
     let high = 0;
     let under = UNDER + BACK;
@@ -234,8 +233,8 @@ export function lift(e: Earth, x: number, z: number): number {
       if (e.over[k + 2]) under = Math.min(under, d);
     }
     const top = LOW + (HIGH - LOW) * high;
-    if (motorway < Infinity) y = Math.max(y, top - Math.max(0, motorway - SHELF) * BANK);
-    if (expressway < Infinity) y = Math.max(y, top * Math.min(1, Math.max(0, (under - UNDER) / BACK)) - Math.max(0, expressway - SHELF) * BANK);
+    if (motorway < Infinity) y = Math.max(y, top - Math.max(0, motorway - SHELF) * SIDE);
+    if (expressway < Infinity) y = Math.max(y, top * Math.min(1, Math.max(0, (under - UNDER) / BACK)) - Math.max(0, expressway - SHELF) * SIDE);
     y = Math.min(y, open);
     const b = e.below;
     for (let k = 0; k < b.length && y > 0; k += 5) y = Math.min(y, Math.max(0, off(b[k]!, b[k + 1]!, b[k + 2]!, b[k + 3]!, x, z) - b[k + 4]!) * FACE);
