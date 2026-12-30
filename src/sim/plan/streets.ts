@@ -113,8 +113,10 @@ function arm(line: Line, node: Node): Arm {
 /** How far the junction at the far end of a street reaches into it, if nothing stops it. */
 function reaches({ line, start }: Arm): number {
   const node = start ? line.b : line.a;
+  // A dead end has its own place at the end of the street, and so has a railway.
+  if (turning(node)) return round(node) + 1;
   const own = arm(line, node);
-  let far = 0;
+  let far = node.lines.some((l) => l.kind === 'rail') ? 7.6 : 0;
   for (const l of node.lines) if (l !== line && ROADS[l.kind]) far = Math.max(far, off(own, arm(l, node), 1) + WALK);
   return far;
 }
@@ -389,9 +391,10 @@ function alone(node: Node): Junction {
         // Streets that go side by side and bend part later than their first metres tell. Nobody may wait on the other one.
         for (const b of arms) if (b !== a && a.dx * b.dx + a.dz * b.dz > 0) a.clear = Math.max(a.clear, off(a, b, a.clear));
         if (a.clear > most && a.line.length <= INSIDE * 2) {
-          // More than its half, as long as the junction at the other end has its own.
+          // More than its half, as long as the junction at the other end has its own, and a car room to wait between them. A short street between two junctions becomes the inside of both, see `tight`.
           const end = a.start ? a.line.b : a.line.a;
-          most = Math.max(most, a.line.length - 2 - reaches(a));
+          const joins = a.line.length <= INSIDE && !rail && n >= 3 && end.lines.filter((l) => ROADS[l.kind]).length >= 3 && !end.lines.some((l) => l.kind === 'rail');
+          most = Math.max(most, a.line.length - (joins ? 2 : ROOM) - reaches(a));
           ends.push(end);
         }
       }

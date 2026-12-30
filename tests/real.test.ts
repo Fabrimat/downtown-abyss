@@ -12,7 +12,7 @@ import { Painter, paintFence } from '../src/sim/plan/ground';
 import { ROADS, type Block, type Line } from '../src/sim/plan/net';
 import { laneFor } from '../src/sim/plan/profile';
 import { along, away, inside, triangles } from '../src/sim/plan/shape';
-import { junction } from '../src/sim/plan/streets';
+import { clearance, inner, junction } from '../src/sim/plan/streets';
 import { Parts } from '../src/sim/plan/parts';
 import { FIRST, Fence, RealPlan } from '../src/sim/plan/real';
 import { boxAt } from '../src/sim/plan/waiting';
@@ -60,8 +60,34 @@ describe('the map of Messina', () => {
       }
     }
     expect(looked).toBeGreaterThan(2000);
-    // Three arms at two junctions stay: an avenue and a street that run side by side for 77 m, and one that is too short.
-    expect(over.length, over.join('; ')).toBeLessThan(4);
+    // A few stay: an avenue and a street that run side by side for 77 m, and those so short that a car would have no room before the next line.
+    expect(over.length, over.join('; ')).toBeLessThan(6);
+  });
+
+  it('has room for a car between two lines, or both junctions are one', () => {
+    const none: string[] = [];
+    for (const l of whole.net.lines) {
+      if (!ROADS[l.kind] || inner(l)) continue;
+      const [a, b] = [clearance(l, true), clearance(l, false)];
+      // The very short ones that end somewhere never had it.
+      if (l.length > 20 && l.length - a - b < 6) none.push(`${l.a.x.toFixed(0)},${l.a.z.toFixed(0)}: ${l.length.toFixed(1)} m, lines at ${a.toFixed(1)} and ${b.toFixed(1)}`);
+      if (l.length < a + b) none.push(`over each other at ${l.a.x.toFixed(0)},${l.a.z.toFixed(0)}`);
+    }
+    expect(none).toEqual([]);
+  });
+
+  it('has the same junctions in whatever order its sheets arrive', { timeout: 120_000 }, () => {
+    const some = parts([]);
+    const late = city(SEED, some);
+    const [one, other] = [new Cutter(plan, plan.land()), new Cutter(late, late.land())];
+    const lines = (c: Cutter, nodes: typeof whole.net.nodes): string[] =>
+      nodes.filter((n) => n.lines.some((l) => ROADS[l.kind])).map((n) => `${n.x.toFixed(1)},${n.z.toFixed(1)}: ${c.junction(n).arms.map((a) => `${a.clear.toFixed(2)} ${a.group} ${a.inner ?? false}`).sort().join('; ')}`).sort();
+    // Somebody looks at all junctions while only the first sheets are there, from the last one on.
+    [...sheets.keys()].reverse().forEach((k, i) => {
+      some.take(k, sheets[k]!);
+      if (i === 1) lines(other, everything(late).net.nodes);
+    });
+    expect(lines(other, everything(late).net.nodes)).toEqual(lines(one, whole.net.nodes));
   });
 
   it('has every street of the source in the centre, or a reason why not', () => {
