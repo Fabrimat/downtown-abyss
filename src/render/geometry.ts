@@ -38,7 +38,8 @@ import { RIDES, visible, type Foot, type Solid } from './underside';
 import { measureVeil, type Veil } from './veil';
 
 /** Glow kinds understood by the city shader. */
-export const GLOW = { none: 0, windows: 1, glass: 2, lamp: 3, always: 4, shop: 5 } as const;
+/** `road` does not shine at all: it is a piece of road that goes on from the ground, so it is not darker close to it either. */
+export const GLOW = { none: 0, windows: 1, glass: 2, lamp: 3, always: 4, shop: 5, road: 6 } as const;
 /**
  * The same number also says which kit a part belongs to, in steps of this. `SHAPE_BODY` in season.ts reads it.
  * There are seven kits. From `RIDES` on they are the parts of rides, which `RIDE_HEAD` in rides.ts reads.
