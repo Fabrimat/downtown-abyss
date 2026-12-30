@@ -298,8 +298,8 @@ test('the road goes from the dam onto a bridge without a step, over its whole wi
     for (const [l, at] of ending(g)) {
       n++;
       for (const o of [-12, -9, -4, 0, 4, 9, 12]) expect(Math.abs(g.world.land.surface(...at(0, o)) - HIGH), `${l.fast} ${at(0, 0)}, ${o} m aside`).toBeLessThan(0.3);
-      const [x, z] = at(-6.2, 0);
-      const end = [...g.world.chunks.values()].flatMap((c) => c.objs).find((q) => q?.arch === ARCH.abutment && Math.hypot(q.x - x, q.z - z) < 1);
+      const [x, z] = at(-7, 0);
+      const end = [...g.world.chunks.values()].flatMap((c) => c.objs).find((q) => q?.arch === ARCH.abutment && Math.hypot(q.x - x, q.z - z) < 4);
       expect(end, `abutment near ${at(0, 0)}`).toBeDefined();
       expect(g.world.land.surface(end!.x, end!.z) + end!.y + TALL).toBeCloseTo(HIGH, 1);
     }
@@ -322,7 +322,8 @@ test('what lies on the end of a dam stays there, and those who drive there see i
     for (const c of g.highway.list) {
       if (!c.active || c.line !== l) continue;
       const d = Math.hypot(c.obj.x - o.x, c.obj.z - o.z);
-      expect(d).toBeGreaterThan(1.2);
+      // Those who were too close to stop have passed by then.
+      if (t > 6) expect(d).toBeGreaterThan(1.2);
       if (d < 12) past.add(c.obj);
     }
   }

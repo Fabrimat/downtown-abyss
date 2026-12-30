@@ -47,7 +47,9 @@ export interface Half {
  * The dam ends in an abutment. The land is only measured every few metres, so it has its full height a little further
  * back than the dam, and a slab carries the road as far as that. The dam cannot be eaten, and neither can its end.
  */
-const SLAB = 9;
+const SLAB = 11;
+/** The same in the model. */
+const BUILT = 9;
 /** Not worth it where two bridges almost touch. */
 const LEAST = 4;
 /** In the model: from its middle to where the deck ends, and from its foot to the road. */
@@ -169,7 +171,7 @@ export function spans(l: Line): Stand[] {
     }
     if (h.end > h.deck) {
       // One for both carriageways. Its front looks at what is crossed.
-      const long = (h.end - h.deck) / SLAB;
+      const long = (h.end - h.deck) / BUILT;
       const [x, z, dx, dz] = along(l.pts, at(h.deck + SEAT * long));
       const f = start ? -1 : 1;
       out.push({ key: 'abutment', x, z, dx: dx * f, dz: dz * f, long, y: HIGH - TALL });
