@@ -716,6 +716,11 @@ export class People {
   private within(w: Walker, dt: number, env: PeopleEnv): boolean {
     const t = w.outing!;
     const { door, needs } = t.shop!;
+    const was = w.timer;
+    w.timer -= dt;
+    const ready = w.timer <= 0 && Math.hypot(env.x - door.x, env.z - door.z) > env.r * 1.5 + 4.5 + CLEAR_OF;
+    // Once a second is enough, but nobody comes out of a wall that is not there any more.
+    if (!ready && Math.floor(was) === Math.floor(w.timer)) return true;
     for (const n of needs) {
       if (this.world.stands(n)) continue;
       w.indoors = false;
@@ -724,7 +729,7 @@ export class People {
       return false;
     }
     // While the hole is close to the door they stay where they are.
-    if ((w.timer -= dt) <= 0 && Math.hypot(env.x - door.x, env.z - door.z) > env.r * 1.5 + 4.5 + CLEAR_OF) this.comeOutAgain(w, t);
+    if (ready) this.comeOutAgain(w, t);
     return true;
   }
 
@@ -2176,7 +2181,7 @@ export class People {
       const gz = (last ? w.tz : w.via[n - 1]!) - o.z;
       const g = Math.hypot(gx, gz);
       // Something stands right where they wanted to go: beside it is close enough.
-      if (g < 0.4 || (w.bend !== 0 && w.mode !== 'board' && !w.under && g < 1.5 && !this.doorway(w) &&this.world.solids.hit(o.x + gx, o.z + gz, BODY + 0.1))) {
+      if (g < 0.4 || (w.bend !== 0 && w.mode !== 'board' && !w.under && g < 1.5 && !this.doorway(w) && this.world.solids.hit(o.x + gx, o.z + gz, BODY + 0.1))) {
         if (!last) {
           w.via.length = n - 2;
           return;

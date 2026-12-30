@@ -517,7 +517,7 @@ export class Visits {
   /** Is the driver still there and busy with the pump, or going to come back? Also from inside a shop. */
   private waits(v: Visit): boolean {
     const w = v.driver!;
-    return (w.active || w.indoors) && w.n === v.who &&(v.stand?.need ? w.mode === 'busy' : w.outing !== null);
+    return (w.active || w.indoors) && w.n === v.who && (v.stand?.need ? w.mode === 'busy' : w.outing !== null);
   }
 
   /** Back to what it was doing. */
