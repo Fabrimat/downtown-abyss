@@ -198,6 +198,7 @@ export class Cycles {
     traffic.crossing = (c) => this.crossing(c);
     traffic.cycling = this.passing;
     traffic.across = (c) => this.across(c);
+    traffic.riders = (line, dir) => this.rear(line, dir, WALKING);
   }
 
   /** The junction at a node, with the ways for cycles that end there. */
@@ -701,9 +702,9 @@ export class Cycles {
   }
 
   /** Metres from the beginning of a road to the back of the last of them on it. */
-  rear(line: Line, dir: number): number {
+  rear(line: Line, dir: number, slower = Infinity): number {
     let rear = Infinity;
-    for (const o of this.list) if (o.active && o.line === line && o.dir === dir && o.turn < 0) rear = Math.min(rear, o.s - o.box.hd);
+    for (const o of this.list) if (o.active && o.line === line && o.dir === dir && o.turn < 0 && o.v < slower) rear = Math.min(rear, o.s - o.box.hd);
     return rear;
   }
 

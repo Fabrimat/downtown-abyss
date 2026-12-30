@@ -484,6 +484,8 @@ export class Traffic {
   cycling: (line: Line, b: Bay) => boolean = () => false;
   /** Metres to the place where a car waits for those who ride over the road on a way of their own. */
   across: (c: Car) => number = () => Infinity;
+  /** Metres from the beginning of a street to the back of the last bicycle that waits on it. */
+  riders: (line: Line, dir: number) => number = () => Infinity;
   /** What burns: nobody turns into a road beside it who can take another one. */
   fires: readonly Blaze[] = [];
   /** Accidents so far. */
@@ -3014,12 +3016,19 @@ export class Traffic {
 
   /** Is there no room for this car on the road behind the junction, also when everybody who is on the way there gets their place? */
   private full(c: Car, next: Line, out: number): boolean {
-    if (this.trams && mixed(next) && this.trams.rear(next, c.nextDir) < out + c.span + 1.5) return true;
     const last = this.lastIn(next, c.nextDir, c.nextLane, c);
-    if (!last) return false;
+    let rear = last ? last.s - last.tail : Infinity;
+    let slow = !!last && last.v < SLOW;
+    // In some streets trams and bicycles stand in the same lane.
+    const other = Math.min(mixed(next) ? this.trams?.rear(next, c.nextDir) ?? Infinity : Infinity, mixed(next) || next.guests ? this.riders(next, c.nextDir) : Infinity);
+    if (other < rear) {
+      rear = other;
+      slow = true;
+    }
+    if (rear === Infinity) return false;
     let need = c.span + 1.5;
-    if (last.v < SLOW) for (const o of this.cars) if (o !== c && o.active && (o.turn >= 0 || o.over) && o.next === next && o.nextDir === c.nextDir && o.nextLane === c.nextLane) need += o.span + 1.5;
-    return last.s - last.tail < out + need;
+    if (slow) for (const o of this.cars) if (o !== c && o.active && (o.turn >= 0 || o.over) && o.next === next && o.nextDir === c.nextDir && o.nextLane === c.nextLane) need += o.span + 1.5;
+    return rear < out + need;
   }
 
   /**

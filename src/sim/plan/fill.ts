@@ -1207,6 +1207,14 @@ export function fillLine(l: Line, seed: number, areaOf: (b: Block | null) => Are
   if (!ROADS[l.kind]) return out;
   const a = clearance(l, true) + 1;
   const b = l.length - clearance(l, false) - 1;
+  // At both ends of a street that belongs to the bicycles a sign says so to whoever drives in.
+  if (l.guests && b > a) {
+    for (const [side, s, n] of [[1, Math.min(a + 1.5, (a + b) / 2), l.a], [-1, Math.max(b - 1.5, (a + b) / 2), l.b]] as const) {
+      if (n.lines.some((q) => q !== l && q.guests)) continue;
+      const [, , dx, dz] = spot(s, 0);
+      drop('cyclesign', s, side * (l.half + 0.6), -dx * side, -dz * side);
+    }
+  }
   if (b - a < 8) return out;
   // The road up a mountain has things of its own beside it.
   if (l.climb) return out;
@@ -1215,14 +1223,6 @@ export function fillLine(l: Line, seed: number, areaOf: (b: Block | null) => Are
     for (let s = a + 4; s < b - 4; s += rng.range(9, 22)) for (const side of [-1, 1]) if (rng.chance(0.35)) drop(rng.chance(0.4) ? 'poplar' : 'tree', s, side * (l.half + 2.4), 0, 1, rng.pick(LEAVES), rng.range(0.8, 1.2));
     signpost(1.3, a + 2, b - 2);
     return out;
-  }
-  // At both ends of a street that belongs to the bicycles a sign says so to whoever drives in.
-  if (l.guests) {
-    for (const [side, s, n] of [[1, a + 1.5, l.a], [-1, b - 1.5, l.b]] as const) {
-      if (n.lines.some((q) => q !== l && q.guests)) continue;
-      const [, , dx, dz] = spot(s, 0);
-      drop('cyclesign', s, side * (l.half + 0.6), -dx * side, -dz * side);
-    }
   }
   for (const side of [1, -1]) {
     const area = areaOf(side > 0 ? l.right : l.left);

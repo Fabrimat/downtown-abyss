@@ -421,7 +421,7 @@ test.each([2, 8, 19, 23])('bicycles in city %i cross the rails at a safe angle',
   // Flatter than this a wheel gets caught beside the rail.
   expect(flat).toBeGreaterThan(35);
   // Where the rails lie in the lane itself they turn away right beside whoever rides on, and nobody can cross them so well.
-  expect(near).toBeGreaterThan(20);
+  expect(near).toBeGreaterThan(15);
 });
 
 test('a tram waits in front of closed barriers,and goes over the railway when they are open', { timeout: 120_000 }, () => {

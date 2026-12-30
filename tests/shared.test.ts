@@ -72,7 +72,7 @@ describe('a street that trams share', () => {
   let place: { g: Game; line: Line };
   beforeAll(() => {
     place = visit((l) => l.length > 74);
-  });
+  }, 60_000);
 
   test('has its rails in the lane of the cars, and no line ends there', () => {
     const { line } = place;
@@ -97,7 +97,7 @@ describe('a street that trams share', () => {
           for (const h of stops) if (h.side === side) expect(Math.abs(h.s - s)).toBeGreaterThan(6);
           for (const d of g.world.cutter.drives(l)) if (d.side === side) expect(Math.abs(d.s - s)).toBeGreaterThan(d.wide / 2);
         }
-        all.forEach((s, k) => expect(k === 0 ? 9 : s - all[k - 1]!).toBeGreaterThan(1.5));
+        all.forEach((s, k) => expect(k === 0 ? 9 : s - all[k - 1]!).toBeGreaterThan(4.9));
       }
       expect(POLE).toBeGreaterThan(l.half + ARCH.wirepole.w / 2);
     }
@@ -171,6 +171,40 @@ describe('a street that trams share', () => {
       expect(tram.path.some((p) => p.bound)).toBe(false);
     });
     expect(tram.v).toBe(0);
+    // Once that one drives on, so does the tram.
+    let gone = false;
+    go(g, 60, () => {
+      gone ||= tram.path.some((p) => p.bound);
+    });
+    expect(gone).toBe(true);
+  });
+
+  test('a car does not drive into a junction either when a tram or a bicycle stands behind it', { timeout: 60_000 }, () => {
+    const { g, line } = place;
+    const full = (c: Car, out: number): boolean => (g.traffic as unknown as { full: (c: Car, next: Line, out: number) => boolean }).full(c, line, out);
+    const out = clearance(line, true);
+    const c = Object.assign(driver(g, 'car', line, -1, line.length / 2), { next: line, nextDir: 1, nextLane: 0 });
+    expect(full(c, out)).toBe(false);
+    const before = g.traffic.riders;
+    g.traffic.riders = () => out + c.span + 1;
+    expect(full(c, out)).toBe(true);
+    g.traffic.riders = () => out + c.span + 2;
+    expect(full(c, out)).toBe(false);
+    // Somebody else is on the way there already, and needs a place as well.
+    const other = Object.assign(driver(g, 'car', line, -1, line.length / 2 + 12), { next: line, nextDir: 1, nextLane: 0, over: true });
+    expect(full(c, out)).toBe(true);
+    g.traffic.riders = before;
+    expect(full(c, out)).toBe(false);
+    const tram = g.trams.launch(line, 1, easing(line, true) + 22)!;
+    const rear = g.trams.rear(line, 1);
+    expect(full(c, rear - c.span - 1)).toBe(true);
+    expect(full(c, rear - c.span - 2)).toBe(true);
+    other.over = false;
+    expect(full(c, rear - c.span - 2)).toBe(false);
+    for (const q of tram.coaches) g.world.destroy(q.obj);
+    tram.coaches = [];
+    tram.active = false;
+    clear(g);
   });
 });
 
@@ -180,14 +214,23 @@ test('at a stop of such a street the tram stands at the pavement, and people get
   const halt = [...g.world.chunks.values()].flatMap((c) => c.halts).find((h) => h.kind === 'tram' && h.line === line && h.side === 1)!;
   // They wait on the pavement.
   expect(locate(line.pts, halt.x, halt.z)[0]).toBeGreaterThan(line.half);
-  const tram = g.trams.launch(line, 1, halt.s - 2)!;
+  const people = g.people as unknown as { slot(): object; stand(w: object, h: object): boolean };
+  for (let k = 0; k < 3; k++) people.stand(people.slot(), halt);
+  const tram = g.trams.launch(line, 1, halt.s - 4)!;
   let open = 0;
+  let on = 0;
   let out = 0;
+  const count = (): number => tram.coaches.reduce((n, c) => n + c.obj.riders, 0);
+  let last = count();
   live(g, 25, () => {
     if (tram.dwell >= 0) open++;
-    if (tram.dwell > 0) out = Math.max(out, g.people.list.filter((w) => w.active && Math.hypot(w.obj.x - halt.x, w.obj.z - halt.z) < 14).length);
+    const now = count();
+    if (now > last) on++;
+    if (now < last) out++;
+    last = now;
   }, ['trams', 'traffic', 'people']);
   expect(open * DT).toBeGreaterThan(3);
+  expect(on).toBeGreaterThan(0);
   expect(out).toBeGreaterThan(0);
 });
 

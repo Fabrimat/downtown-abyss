@@ -780,6 +780,11 @@ function marks(g: Painter, l: Line, bays: readonly Bay[]): void {
   const a = clearance(l, true);
   const b = clearance(l, false);
   const open = l.length - a - b;
+  if (l.guests) {
+    // Red from kerb to kerb, however short the piece is. What lies in front of it belongs to the junctions.
+    const [from, to] = [Math.min(a, l.length / 2), l.length - Math.min(b, l.length / 2)];
+    if (to - from > 0.05) g.ribbon(slice(l.pts, from, to), -l.half + 0.02, l.half - 0.02, LAYER.strip, SURFACE.asphalt, CYCLING);
+  }
   if (open < 6) return;
   // Zebra crossings and stop lines at real junctions.
   for (const [node, start, c] of [
@@ -818,8 +823,7 @@ function marks(g: Painter, l: Line, bays: readonly Bay[]): void {
   // Where the rails lie in the lane of everybody there is no green between them.
   const track = mixed(l) ? null : laneFor(l, 'tram');
   if (l.guests) {
-    // Red from kerb to kerb, with the sign of a bicycle at both ends for those who drive in.
-    g.ribbon(slice(l.pts, a, l.length - b), -l.half + 0.02, l.half - 0.02, LAYER.strip, SURFACE.asphalt, CYCLING);
+    // The sign of a bicycle at both ends, for those who drive in.
     for (const [start, s] of [[true, a + 5], [false, l.length - b - 5]] as const) {
       const [x, z, dx, dz] = along(l.pts, s);
       const f = start ? -1 : 1;
