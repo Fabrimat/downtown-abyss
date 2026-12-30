@@ -104,6 +104,8 @@ const WAY = 40;
 const BESIDE = 3;
 /** Metres per second from which on a cyclist, or whatever else moves there, is one who comes past. */
 const ROLLS = 1.5;
+/** Half the width of the widest of them. */
+const SLIM = 0.6;
 /** Seconds after a crash until a car that still cannot move is given up and becomes a wreck. */
 const WRITTEN_OFF = 7;
 /** Metres in front of and behind a new car that nobody may be in. */
@@ -1452,8 +1454,12 @@ export class Traffic {
       const { box, from, vx, vz } = this.things[k]!;
       if (c.tow && from === c.tow) continue;
       const v = k < this.littered ? 0 : Math.hypot(vx, vz);
-      // What slides sideways is where it is: only those who go where they look are longer by their way.
-      if (v < ROLLS || Math.abs(vx * box.fx + vz * box.fz) < v * 0.94) {
+      this.reach(BESIDE, b);
+      const [rx, rz] = [c.box.fz, -c.box.fx];
+      const nearer = ((b.x - c.box.x) * rx + (b.z - c.box.z) * rz) * ((box.x - c.box.x) * rx + (box.z - c.box.z) * rz) > 0;
+      // Only cyclists, who go where they look, are longer by their way, and only for those who come closer to them:
+      // moving away from one is never wrong, and a tram has its own track.
+      if (v < ROLLS || box.hw > SLIM || !nearer || Math.abs(vx * box.fx + vz * box.fz) < v * 0.94) {
         const now = depth(c.box, box);
         this.reach(1, b);
         const d = depth(b, box);
