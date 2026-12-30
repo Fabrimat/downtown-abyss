@@ -96,6 +96,7 @@ test('a road with one lane each way has a line in the middle, and a wide one has
   const middle = (half: number, lanes: number): number => {
     let n = 0;
     const g = {
+      near: () => true,
       ribbon: () => {},
       slush: () => {},
       piece: (p: number[]) => {
