@@ -11,7 +11,7 @@ import { NODE } from '../terrain';
 import { EDGE } from './goods';
 import { SLOPE, docks, type Deck } from './land';
 import { ROADS, type Block, type Line, type Node } from './net';
-import { along, away, offset, reversed, slice, triangles, type Pts } from './shape';
+import { along, away, lengthOf, offset, reversed, slice, triangles, type Pts } from './shape';
 import { BOARDS, LOOK, detail, duct, knot, look, makeOf, pave, ramps, ruts, signs, stamp, type Frame } from './paving';
 import { laneFor, type Lane as Strip } from './profile';
 import { aside, courses, type Course, type Gate } from './yards';
@@ -49,6 +49,9 @@ const KERB = 0.15;
 const ASPHALT = 0x5c606c;
 const MARKING = 0xf3efe2;
 const YELLOW = 0xf0c04a;
+const WARNING = 0xd9483b;
+/** Length of one piece of the line around a city. */
+const DASH = 2.5;
 const PAVING = 0xd8d0c0;
 const WATER = 0x2f94a3;
 const SAND = 0xead9a8;
@@ -1201,6 +1204,19 @@ function mouth(g: Painter, n: Node, a: Arm, half: number): void {
 function boards(g: Painter, x: number, z: number, dx: number, dz: number, lean: number, half: number): void {
   const c = (s: number, o: number): [number, number] => [x + dx * s - dz * o, z + dz * s + dx * o];
   g.piece([...c(lean * half, half), ...c(BOARDS, half), ...c(BOARDS, -half), ...c(-lean * half, -half)], LAYER.mark, SURFACE.plain, 0x7b6f66, { x, z, ux: dx, uz: dz, u: 0, side: 1, wide: half, look: LOOK.boards });
+}
+
+/** The line where a city ends, in red and white, over whatever lies there. */
+export function paintFence(g: Painter, parts: readonly Pts[]): void {
+  g.deck = false;
+  for (const p of parts) {
+    const length = lengthOf(p);
+    const n = Math.max(1, Math.round(length / DASH));
+    for (let k = 0; k < n; k++) {
+      const [x, z] = along(p, ((k + 0.5) * length) / n);
+      if (g.near(x, z, DASH)) g.ribbon(slice(p, (k * length) / n, ((k + 1) * length) / n), -0.3, 0.3, LAYER.rail, SURFACE.plain, k % 2 ? MARKING : WARNING);
+    }
+  }
 }
 
 /** What is seen of quays and bridges from the side. */

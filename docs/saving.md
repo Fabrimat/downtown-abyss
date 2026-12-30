@@ -40,7 +40,7 @@ The city is only its seed. Kept is what is different:
 
 Not kept, and set again: people, vehicles, trains, trams, boats and birds, mixers, helicopters and lids, wrecks and things that were pushed around, and a chain of bites. Cement, tape and a hit by a lid are over too. After coming back there is no helicopter for 8 seconds, or, if an operation was on, for the 6 seconds of its warning.
 
-Overhead wires need nothing of their own. They hang on poles, and which poles are gone is in the save, so a stretch without power is still without power after coming back.
+Overhead wires need nothing of their own. They hang on poles, and which poles are gone is in the save, so a stretch without power is still without power after coming back. The loose ends of a torn wire, and what the hole has left of a long thing such as a platform, are not saved: the whole thing is gone then.
 
 `RUN_FORMAT` in `frozen.ts` goes up when a kept run cannot be read any more, `WORLD` in `save.ts` when the same seed builds another city. **Whoever changes the order or the number of the things in a chunk has to raise `WORLD`**: the bits count them. A run that does not fit is dropped, its score goes to the records, and the title says so.
 
