@@ -7,7 +7,7 @@ import { clamp, smoothstep } from '../../core/math';
 import { hash } from '../../core/rng';
 import { CH, STEEPEST, Terrain, WATER } from '../terrain';
 import { BASIN, REALM, beyond, frameOf, gorge, owner, type Dam } from './dam';
-import { bare, collect, hood, lift, type Earth } from './earth';
+import { PLAIN, bare, collect, hood, lift, type Earth } from './earth';
 import { DEEP as PARK_DEEP, HALF as PARK_HALF } from './funfair';
 import { DEEP as PAD_DEEP, HALF as PAD_HALF } from './launch';
 import { DEEP as ARENA_DEEP, HALF as ARENA_HALF } from './stadium';
@@ -368,6 +368,8 @@ export class Land extends Terrain {
     // Where a motorway passes over something the land is level, and all its bridges lie equally high.
     const { over } = a.earth;
     for (let k = 0; k < over.length; k += 4) level = Math.min(level, Math.max(0, gap(over[k]!, over[k + 1]!, over[k]!, over[k + 1]!, x, z) - Math.max(LEVEL, over[k + 3]! + 10)));
+    const { flat } = a.earth;
+    for (let k = 0; k < flat.length; k += 2) level = Math.min(level, Math.max(0, gap(flat[k]!, flat[k + 1]!, flat[k]!, flat[k + 1]!, x, z) - PLAIN));
     const off = Math.min(d, level + BANK);
     let y = 0;
     if (off > BANK) {

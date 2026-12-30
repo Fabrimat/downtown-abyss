@@ -37,7 +37,7 @@ import { TURN, turning, WALK, forget, junction, type Junction } from './streets'
 import { railed, tramArms, tramStops, type TramStop } from './tracks';
 import { hang, hangOver } from './tramway';
 import { HIGH, PLATFORM as TOP, RAMPED } from './earth';
-import { DECK, spans, type Stand } from './spans';
+import { DECK, extras, spans, type Stand } from './spans';
 import { VILLAGES, hearts, type Heart } from './villages';
 
 export type { Item } from './fill';
@@ -276,8 +276,8 @@ export class Cutter {
   }
 
   private beside(l: Line): LineItems {
-    if (l.kind === 'ramp') return { items: [], stops: [] };
-    if (l.kind === 'fast') return { items: spans(l).map((s) => this.span(s)), stops: [] };
+    if (l.kind === 'ramp') return { items: extras(l).map((s) => this.span(s)), stops: [] };
+    if (l.kind === 'fast') return { items: [...spans(l), ...extras(l)].map((s) => this.span(s)), stops: [] };
     // What stands along a line depends on its ends, which have to be known first.
     this.junction(l.a);
     this.junction(l.b);
@@ -302,7 +302,7 @@ export class Cutter {
 
   /** A pier is as high as it has to be, and what lies on it is at the height of the deck, whatever the ground does below. */
   private span(s: Stand): Item {
-    const it: Item = { arch: ARCH[s.key], x: s.x, z: s.z, yaw: Math.atan2(s.dx, s.dz), sx: 1, sy: 1, sz: s.long, tint: 0xffffff };
+    const it: Item = { arch: ARCH[s.key], x: s.x, z: s.z, yaw: Math.atan2(s.dx, s.dz), sx: 1, sy: 1, sz: s.long, tint: s.tint ?? 0xffffff };
     const ground = this.land.ground(s.x, s.z);
     if (s.key === 'roadpier') it.sy = (HIGH - DECK - ground) / ARCH.roadpier.h;
     if (s.foot) it.y = this.land.ground(...s.foot) - ground;

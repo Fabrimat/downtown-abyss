@@ -12,6 +12,7 @@ import { Box, cover } from './boxes';
 import { aboard, paint, type Kind } from './fleet';
 import { HIGH, PLATFORM, opens } from './plan/earth';
 import { rampEnd, type Line, type Node } from './plan/net';
+import { BACK, FUEL, OUT, THROUGH, toll } from './plan/rest';
 import { along, away, curve, lengthOf, type Pts } from './plan/shape';
 import { CARRIAGE, GALLERY, LANES, SHOULDER, half } from './plan/spans';
 import { ride } from './plan/streets';
@@ -40,6 +41,7 @@ const HARD = 11;
 const SIDEWAYS = 1.7;
 const RAMP = 12;
 const WALKING = 5;
+const TOLL = 3;
 /** Metres along a ramp to where those who come from the road have turned into it. */
 const FOOT = 12;
 /** Metres from the end of a ramp to where its drivers are on the hard shoulder. */
@@ -90,6 +92,9 @@ export class Driver {
   /** Seconds that it has stood. */
   waits = 0;
   look = 0;
+  /** At a service area: on its way in, at the pumps, or out again. And seconds that it stays there. */
+  rest: 'no' | 'in' | 'fuel' | 'out' = 'no';
+  stays = 0;
   /** Stands or drives on a bridge. */
   high = false;
   /** The same speed as the ordinary traffic knows it. It takes some of it away from whoever it hits. */
@@ -128,6 +133,7 @@ export class Highway {
   /** The parts of bridges for those who drive along a line, and for those who come the other way. In the order in which they come. */
   private readonly bridges = new WeakMap<Line, readonly [Crossing[], Crossing[]]>();
   private readonly mouths = new WeakMap<Line, number>();
+  private readonly gates = new WeakMap<Line, number>();
   /** What lies on the motorways and their ramps. */
   private readonly litter: Box[] = [];
   private littered = 0;
@@ -239,7 +245,7 @@ export class Highway {
   }
 
   private start(c: Driver, line: Line, dir: number, s: number, off: number, o: Obj, top: number): void {
-    Object.assign(c, { active: true, obj: o, line, dir, s, off, want: off, top, len: o.arch.d * o.sz, bend: null, bent: 0, then: null, into: null, asked: null, exit: null, must: false, waits: 0, look: 0, high: false });
+    Object.assign(c, { active: true, obj: o, line, dir, s, off, want: off, top, len: o.arch.d * o.sz, bend: null, bent: 0, then: null, into: null, asked: null, exit: null, must: false, waits: 0, look: 0, high: false, rest: 'no', stays: 0 });
   }
 
   /** It is gone, for whatever reason. */
@@ -398,6 +404,7 @@ export class Highway {
       }
     }
     let cap = c.line.kind === 'fast' ? c.top : RAMP;
+    if (c.rest !== 'no') cap = this.stops(c, dt);
     // Slowly round the corner to and from the road, and at the pace of the ramp between it and the motorway.
     if (c.bend) cap = c.then === 'road' || (c.then === 'ramp' && c.s <= FOOT) ? WALKING : RAMP;
     this.ahead(c, env, c.off);
@@ -422,6 +429,10 @@ export class Highway {
       const left = c.line.length - c.s;
       const down = meets(c.dir > 0 ? c.line.b : c.line.a, 'link');
       if (down) cap = Math.min(cap, WALKING + left * 0.16);
+      // Through a toll gate at a walk.
+      let gate = this.gates.get(c.line);
+      if (gate === undefined) this.gates.set(c.line, (gate = toll(c.line)));
+      if (gate >= 0) cap = Math.min(cap, TOLL + Math.max(0, Math.abs((c.dir > 0 ? gate : c.line.length - gate) - c.s) - 5) * 0.4);
     }
     // As fast as one may, as slow as one must.
     const room = far - GAP - c.v * TIME * 0.5;
@@ -442,6 +453,17 @@ export class Highway {
 
   /** Which lane? To the right again as soon as there is room, and to the left past whoever is slower. */
   private keep(c: Driver, env: TrafficEnv, far: number, pace: number): void {
+    if (c.line.service && c.rest === 'no' && c.asked !== c.line && !c.exit && c.s < OUT[0]) {
+      c.asked = c.line;
+      if (c.off === LANES[1] && this.rng.chance(LORRIES.has(c.obj.arch.key) ? 0.4 : 0.2) && this.list.filter((o) => o.active && o.line === c.line && o.dir === c.dir && o.rest !== 'no').length < 3) c.rest = 'in';
+    }
+    if (c.rest !== 'no') {
+      if (c.rest === 'in' && c.s > OUT[0]) c.want = THROUGH;
+      // Back to the hard shoulder, and from there like whoever comes up a ramp.
+      if (c.rest === 'out' && c.s > BACK[0]) c.want = SHOULDER;
+      if (c.rest === 'out' && c.off === SHOULDER) c.rest = 'no';
+      return;
+    }
     if (c.exit) {
       // First to the right hand lane, then out of it.
       const lane = c.off < LANES[1] - 0.1 ? LANES[1] : c.line.length - c.s < 110 ? SHOULDER : c.off;
@@ -463,6 +485,21 @@ export class Highway {
     }
   }
 
+  /** How fast one drives through a service area. At the pumps one stands for a while. */
+  private stops(c: Driver, dt: number): number {
+    const left = FUEL - c.s;
+    if (c.rest === 'in' && left < 0.6) {
+      c.rest = 'fuel';
+      c.stays = this.rng.range(6, 14);
+    }
+    if (c.rest === 'fuel') {
+      c.waits = 0;
+      if ((c.stays -= dt) > 0) return 0;
+      c.rest = 'out';
+    }
+    return c.rest === 'in' ? Math.min(RAMP + Math.max(0, OUT[0] + 10 - c.s) * 0.4, Math.sqrt(EASY * Math.max(0.1, left))) : RAMP;
+  }
+
   /** Nobody beside, and nobody who comes from behind much faster. */
   private free(c: Driver, off: number): boolean {
     for (const o of this.list) {
@@ -478,7 +515,7 @@ export class Highway {
 
   private go(c: Driver, dt: number, env: TrafficEnv): void {
     const by = c.v * dt;
-    const side = Math.min(SIDEWAYS, 0.4 + c.v * 0.12) * dt;
+    const side = Math.min(c.rest === 'no' ? SIDEWAYS : SIDEWAYS * 2, 0.4 + c.v * (c.rest === 'no' ? 0.12 : 0.26)) * dt;
     c.off += Math.max(-side, Math.min(side, c.want - c.off));
     if (c.bend) {
       c.bent += by;

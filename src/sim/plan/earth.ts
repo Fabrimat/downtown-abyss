@@ -10,6 +10,8 @@ import { along } from './shape';
 
 /** Half of the level ground on top: two carriageways with their hard shoulders. The slopes begin there. */
 export const PLATFORM = 13;
+/** The same where there is a service area. */
+export const BROAD = 41;
 /** The same of a ramp. */
 export const RAMPED = 4;
 /** Metres above the land out in the open, and over whatever it crosses. The wire of a tram fits below. */
@@ -51,9 +53,16 @@ export interface Earth {
   below: number[];
   /** x, z, and the way in: mouths of tunnels. */
   mouths: number[];
+  /** ax, az, bx, bz: pieces of motorways with service areas. */
+  wide: number[];
+  /** x, z: the middles of those. */
+  flat: number[];
 }
 
-export const bare = (): Earth => ({ fast: [], ramps: [], over: [], below: [], mouths: [] });
+export const bare = (): Earth => ({ fast: [], ramps: [], over: [], below: [], mouths: [], wide: [], flat: [] });
+
+/** So far around the middle of a service area the land is level. */
+export const PLAIN = 122;
 
 /** The earth over the mouth of a tunnel: where it begins to rise behind it, how high it gets, and how far it reaches. */
 const RISES = 10;
@@ -125,6 +134,11 @@ export function collect(l: Line, to: Earth, seen: Set<Node>): void {
     }
     return;
   }
+  if (l.service) {
+    for (let k = 2; k < p.length; k += 2) to.wide.push(p[k - 2]!, p[k - 1]!, p[k]!, p[k + 1]!);
+    const [x, z] = along(p, l.length / 2);
+    to.flat.push(x, z);
+  }
   for (let k = 2; k < p.length; k += 2) to.fast.push(p[k - 2]!, p[k - 1]!, p[k]!, p[k + 1]!, l.fast === 'expressway' ? 1 : 0);
   for (const n of [l.a, l.b]) {
     if (seen.has(n)) continue;
@@ -171,6 +185,8 @@ export function lift(e: Earth, x: number, z: number): number {
     if (f[k + 4]) expressway = Math.min(expressway, d);
     else motorway = Math.min(motorway, d);
   }
+  // Beside a service area the level ground goes on.
+  for (let k = 0; k < e.wide.length; k += 4) motorway = Math.min(motorway, Math.max(0, off(e.wide[k]!, e.wide[k + 1]!, e.wide[k + 2]!, e.wide[k + 3]!, x, z) - BROAD + PLATFORM));
   if (Math.min(motorway, expressway) < PLATFORM + HIGH / SIDE) {
     // How far it is to a place where something goes through, and to one where a motorway passes above.
     let high = 0;

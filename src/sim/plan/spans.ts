@@ -5,8 +5,9 @@
  * so it comes down when the pier goes, and the next one stays. Hills keep away from crossings (see land.ts), so every
  * deck lies `HIGH` metres above level ground.
  */
-import { FOOT, HIGH, PLATFORM, SPAN, crosser, gapOf, opens, valley } from './earth';
+import { BROAD, FOOT, HIGH, PLATFORM, SPAN, crosser, gapOf, opens, valley } from './earth';
 import type { Line, Node } from './net';
+import { BACK, FUEL, LOT, OUT, THROUGH, gantry, toll } from './rest';
 import { along, type Pts } from './shape';
 import { WALK } from './streets';
 
@@ -73,7 +74,8 @@ export function bridged(l: Line, s: number): boolean {
 }
 
 export interface Stand {
-  key: 'roadpier' | 'roadspan' | 'crashrail' | 'jersey' | 'gallery';
+  key: 'roadpier' | 'roadspan' | 'crashrail' | 'jersey' | 'gallery' | 'gantry' | 'tollgate' | 'servicehouse' | 'fuelroof' | 'pump' | 'priceboard' | 'truck' | 'tanker' | 'car' | 'estate' | 'van' | 'lamp';
+  tint?: number;
   x: number;
   z: number;
   /** Direction of travel there. */
@@ -136,6 +138,7 @@ export function spans(l: Line): Stand[] {
   for (let k = 0; k < n; k++) {
     const s = from + ((k + 0.5) * (to - from)) / n;
     put('jersey', l.pts, s, 0, (to - from) / n / RAIL);
+    if (l.service && s > OUT[0] - 4 && s < BACK[1] + 4) continue;
     for (const side of [-1, 1]) if (!mouth(l, s, side)) put('crashrail', l.pts, s, side * EDGE, (to - from) / n / RAIL);
   }
   // Where a motorway ends, concrete stands across it.
@@ -146,6 +149,51 @@ export function spans(l: Line): Stand[] {
   }
   return out;
 }
+
+/** Signs, toll gates and service areas. */
+export function extras(l: Line): Stand[] {
+  const out: Stand[] = [];
+  const put = (key: Stand['key'], s: number, o: number, turn: 'on' | 'back' | 'in' | 'out', tint?: number): void => {
+    const [x, z, dx, dz] = along(l.pts, s);
+    const f = o < 0 ? -1 : 1;
+    // On: as one drives on that side. In: it looks at the motorway.
+    const [tx, tz] = turn === 'on' ? [dx * f, dz * f] : turn === 'back' ? [-dx * f, -dz * f] : turn === 'in' ? [dz * f, -dx * f] : [-dz * f, dx * f];
+    out.push({ key, x: x - dz * o, z: z + dx * o, dx: tx, dz: tz, long: 1, ...(tint === undefined ? {} : { tint }) });
+  };
+  if (l.kind === 'ramp') {
+    const s = toll(l);
+    if (s >= 0) put('tollgate', s, 0.001, 'on');
+    return out;
+  }
+  for (const dir of [1, -1]) {
+    const s = gantry(l, dir);
+    if (s >= 0) put('gantry', s, dir * CARRIAGE, 'back', l.fast === 'motorway' ? GREEN : BLUE);
+  }
+  if (!l.service) return out;
+  // By the place, so that every chunk finds the same.
+  const roll = Math.abs(Math.floor(l.a.x) * 31 + Math.floor(l.a.z) * 17);
+  for (const side of [1, -1]) {
+    // As one drives on this side.
+    const at = (s: number): number => (side > 0 ? s : l.length - s);
+    const brand = BRANDS[(roll + (side > 0 ? 0 : 2)) % BRANDS.length]!;
+    put('fuelroof', at(FUEL), side * (THROUGH + 3.1), 'in', brand);
+    for (const d of [-3.4, 3.4]) put('pump', at(FUEL + d), side * (THROUGH + 3.1), 'in', brand);
+    put('priceboard', at(OUT[1] - 22), side * (EDGE + 1.6), 'back', brand);
+    put('servicehouse', at(FUEL + 6), side * (BROAD - 6.6), 'in');
+    // Cars before the house, lorries behind it, and never the same ones.
+    for (let k = 0; k < 4; k++) if ((roll >> k) & 1) put((['car', 'estate', 'van', 'car'] as const)[k]!, at(LOT[0] + 4 + k * 3.4), side * (BROAD - 6), 'in', PAINTS[(roll >> (k + 2)) % PAINTS.length]!);
+    for (let k = 0; k < 2; k++) if ((roll >> (k + 4)) & 1) put(k ? 'tanker' : 'truck', at(LOT[1] - 6 - k * 4.4), side * (BROAD - 7.5), 'in', PAINTS[(roll >> (k + 5)) % PAINTS.length]!);
+    for (const s of [LOT[0] + 2, LOT[1] - 2]) put('lamp', at(s), side * (EDGE + 1.9), 'out');
+    // Concrete between the lane and the hard shoulder.
+    for (const s of [FUEL - 16, FUEL - 8, FUEL, FUEL + 8, FUEL + 16]) put('jersey', at(s), side * (EDGE + 1), 'on');
+  }
+  return out;
+}
+
+const GREEN = 0x2f7d4f;
+const BLUE = 0x2f62a8;
+const BRANDS = [0xd9574a, 0x3f8f86, 0xf0b63c, 0x4a74c9] as const;
+const PAINTS = [0xf4efe2, 0xc9443a, 0x3f6f9a, 0x8a929c, 0x2f343d, 0xe0a83c] as const;
 
 const ramped = (n: Node): boolean => n.lines.some((q) => q.kind === 'ramp');
 

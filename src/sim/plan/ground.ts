@@ -16,6 +16,7 @@ import { rankOf } from './ranks';
 import { first, reach } from './routes';
 import { aside, courses, type Gate } from './yards';
 import { opens } from './earth';
+import { BACK, LOT, OUT, lane as through } from './rest';
 import { half } from './spans';
 import { TURN, turning, WALK, clearance, junction, type Arm, type Junction } from './streets';
 import { GAUGE, bends, crossover, railed, terminus, trackAt, tracks, type TramStop } from './tracks';
@@ -421,6 +422,7 @@ function paintFast(g: Painter, l: Line): void {
   }
   const [a, b] = [half(l, true)?.end ?? 0, half(l, false)?.end ?? 0];
   if (l.length - a - b < 1) return;
+  if (l.service) paintService(g, l);
   const p = slice(l.pts, a, l.length - b);
   // A little longer where the next piece begins, which may point another way.
   const wide = p.slice();
@@ -439,6 +441,33 @@ function paintFast(g: Painter, l: Line): void {
   for (let s = a + 3; s + 4 < l.length - b; s += 12) {
     const [x, z, dx, dz] = along(l.pts, s);
     for (const side of [-1, 1]) bar(g, x, z, dx, dz, 0, 4, side * BETWEEN - 0.08, side * BETWEEN + 0.08);
+  }
+}
+
+/** A service area on each side: the lane that leads through, and the ground for all that stands there. */
+function paintService(g: Painter, l: Line): void {
+  const [s0, s1, o0, o1] = LOT;
+  for (const side of [-1, 1]) {
+    const p = through(l, side, TARMAC[1] - 1.8);
+    g.ribbon(p, -2.4, 2.4, LAYER.lane, SURFACE.asphalt, ASPHALT);
+    g.ribbon(slice(l.pts, s0, s1), side * o0, side * o1, LAYER.lane, SURFACE.asphalt, ASPHALT);
+    const at = (s: number): number => (side > 0 ? s : l.length - s);
+    // Places for cars beside the house, and for lorries on its other side.
+    for (const [from, step, n, deep] of [[s0 + 2.3, 3.4, 5, 5], [s1 - 3.8, -4.4, 3, 9.5]] as const) {
+      for (let k = 0; k < n; k++) {
+        const [x, z, dx, dz] = along(l.pts, at(from + k * step));
+        bar(g, x, z, dx, dz, -0.07, 0.07, side * (o1 - 1 - deep), side * (o1 - 1));
+      }
+    }
+  }
+  // The edge of the road is broken where one leaves it and comes back.
+  for (const side of [-1, 1]) {
+    for (const [a, b] of [OUT, BACK]) {
+      for (let s = a + 2; s < b - 20; s += 6) {
+        const [x, z, dx, dz] = along(l.pts, side > 0 ? s : l.length - s);
+        bar(g, x, z, dx, dz, -1.2, 1.2, side * 12.1 - 0.1, side * 12.1 + 0.1);
+      }
+    }
   }
 }
 

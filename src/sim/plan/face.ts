@@ -5,7 +5,7 @@
 import { Rng, hash, hash01 } from '../../core/rng';
 import { found } from './civic';
 import { dams } from './dam';
-import { crosser } from './earth';
+import { BROAD, crosser } from './earth';
 import { M, RAIL_OFF, RURAL, TERMINAL as WHARF, type Link, type Macro, type Site } from './macro';
 import { LANDING, STRAIGHT, type Jetty } from './ferries';
 import { fairs } from './funfair';
@@ -17,6 +17,7 @@ import { assign } from './places';
 import { GOODS, GOODS_HALF } from './goods';
 import { HALF } from './profile';
 import { CURVE, onward } from './rails';
+import { LONG } from './rest';
 import { along, area2, away, centroid, cross, curve, dist, flank, inside, join, lengthOf, offset, quarter, reversed, slice, type Pts } from './shape';
 import { TURN, turning, WALK } from './streets';
 import { dressUp } from './villages';
@@ -44,6 +45,9 @@ const MERGES = 90;
 const APART = 70;
 /** So far behind its mouth a road above lies on the mountain itself. */
 const UNDER = 45;
+/** How many of the fields with a motorway may have a service area, and metres from there to the next ramps, bridges and tunnels. */
+const SERVICES = 0.35;
+const BEFORE = 125;
 /** A ramp ends at a place where the motorway is divided already if it is as close as this. */
 const MOUTH = 40;
 /** Where a motorway ends, metres that it goes on after its last ramps. They only leave its asphalt there. */
@@ -238,6 +242,7 @@ export class FaceBuilder {
       yield;
       yield* this.streets();
       this.finish();
+      this.services();
       yield;
       this.gates();
       const dam = yield* dams(this.macro, this.i, this.j, this.net.blocks, this.area, new Set(this.net.blocks.filter((b) => this.docks.has(b.id))));
@@ -830,6 +835,29 @@ export class FaceBuilder {
         }
         const before: Line = on;
         on = k.lines.find((q) => q !== before && q.kind === 'fast' && q.fast === before.fast && !part.includes(q));
+      }
+    }
+  }
+
+  /** Every now and then a motorway has a service area, where there is room on both sides of it. */
+  private services(): void {
+    if (hash01(this.macro.seed, this.i, this.j, 852) > SERVICES) return;
+    const m = this.macro.massif(this.i, this.j);
+    const others = this.net.lines.filter((l) => l.kind !== 'fast');
+    for (const l of this.net.lines.filter((q) => q.fast === 'motorway' && !q.last && !q.tunnel)) {
+      for (let mid = LONG / 2 + BEFORE; mid <= l.length - LONG / 2 - BEFORE; mid += 24) {
+        let free = true;
+        for (let s = mid - LONG / 2; s <= mid + LONG / 2 && free; s += 10) {
+          const [x, z] = along(l.pts, s);
+          free = !(m && dist(x, z, m.x, m.z) < m.r + BROAD) && others.every((q) => away(q.pts, x, z) > BROAD + 6 + q.half);
+        }
+        if (!free) continue;
+        this.net.insert(l, mid + LONG / 2);
+        const n = this.net.insert(l, mid - LONG / 2);
+        const piece = n.lines.find((q) => q.a === n)!;
+        piece.service = true;
+        piece.half = BROAD + 4;
+        return;
       }
     }
   }

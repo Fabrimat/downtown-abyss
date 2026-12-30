@@ -45,6 +45,8 @@ export interface Line {
   last?: boolean;
   /** A motorway inside a mountain. Whatever crosses it goes on high above. */
   tunnel?: boolean;
+  /** A piece of a motorway with a service area on both sides, see rest.ts. */
+  service?: boolean;
   /** Nobody has painted anything for cyclists at its lights. */
   bare?: boolean;
   /** Part of the road up a mountain. */
