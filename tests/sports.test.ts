@@ -6,7 +6,7 @@ import { fillBlock } from '../src/sim/plan/fill';
 import { Plan } from '../src/sim/plan/plan';
 import type { Pts } from '../src/sim/plan/shape';
 import { localOf, siteOf } from '../src/sim/plan/site';
-import { FENCE, GATES, GROUNDS, HOME_BASE, MID, SPORTS, sportOf, type Ground, type Sport, type Spot } from '../src/sim/plan/stadium';
+import { FENCE, GATES, GROUNDS, HOME_BASE, MID, SECTOR, SPORTS, sportOf, type Ground, type Sport, type Spot } from '../src/sim/plan/stadium';
 import { BALLS, ORDER, PANIC, PATIENCE, type MatchEvent } from '../src/sim/stadium';
 import type { Obj } from '../src/sim/world';
 import { DT, Visit, name, stadiums, things, type Found, type Placed } from './arena';
@@ -38,6 +38,17 @@ describe('the plan of the other stadiums', () => {
         const free = sportOf(f.seed) === 'baseball' ? Math.hypot(it.a, it.b - HOME_BASE) < FENCE - 1 && HOME_BASE - it.b > Math.abs(it.a) : Math.abs(it.a) < ground.field[0] - 2 && Math.abs(it.b - MID) < ground.field[1] - 1;
         const field = free && !own.has(it.arch.key) && it.arch.key !== 'rinkboard' && it.arch.key !== 'hallroof';
         expect(gate || field, `${name(f)}: ${it.arch.key} at ${it.a.toFixed(1)},${it.b.toFixed(1)}`).toBe(false);
+      }
+    }
+  });
+
+  test('whoever leaves the stands comes out from inside one, where nobody sees them appear', () => {
+    for (const s of SPORTS) {
+      for (const d of GROUNDS[s].doors) {
+        const o = GROUNDS[s].stands[d.from]!;
+        const [a, b] = [d.at[0] - o.a, d.at[1] - o.b];
+        expect(Math.abs(a * o.fb - b * o.fa), s).toBeLessThan(SECTOR[0] / 2 - 0.1);
+        expect(Math.abs(a * o.fa + b * o.fb), s).toBeLessThan(SECTOR[1] / 2 - 0.1);
       }
     }
   });

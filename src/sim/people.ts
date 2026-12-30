@@ -831,6 +831,7 @@ export class People {
     const [, s, side] = this.closest(line, x, z);
     this.stroll(w, line, side, this.rng.chance(0.5) ? 1 : -1, s);
     for (let k = way.length - 1; k >= 0; k--) w.via.push(...way[k]!);
+    w.led = true;
     w.mode = 'walk';
     o.act = Act.Free;
   }
@@ -845,7 +846,6 @@ export class People {
     // The wall they come out of does not hold them.
     w.seat = this.world.solids.hit(x, z, BODY);
     w.pinned = true;
-    w.led = true;
     if (hurry) {
       if (slow(w.obj)) w.obj.aid = AID.none;
       w.speed = this.rng.range(3.4, 4.6);
