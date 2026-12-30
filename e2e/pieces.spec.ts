@@ -1,8 +1,10 @@
 /**
- * Long things that go down piece by piece: a tram wire and the platform of a station, as a row of pictures each.
+ * Long things that go down piece by piece: a tram wire, the platform of a station and a container ship, as a row of
+ * pictures each. The ship sinks once a piece is gone, and a hole that is too small for it changes nothing.
  * Output goes to shots/pieces-*.png. SCENE=wire picks one of them, SEED=3 another city.
  */
 import { expect, test, type Page } from '@playwright/test';
+import { WORLD } from '../src/save';
 import { t } from './words';
 
 const only = process.env['SCENE']?.split(',');
@@ -29,6 +31,8 @@ const SCENES: Scene[] = [
   { name: 'wire-phone', key: 'tramwire', long: 18, seed: 15, r: 1.15, from: [0, 0.45], to: [0, 0], at: [0.6, 3] },
   { name: 'platform', key: 'platform', long: 20, seed: 2, r: 1.15, from: [0.95, 0.15], to: [0.45, 0], at: [0, 0.3, 0.7, 1.3, 3], size: WIDE },
   { name: 'platform-phone', key: 'platform', long: 20, seed: 2, r: 1.15, from: [0.95, 0.15], to: [0.45, 0], at: [0.7, 3] },
+  { name: 'ship-small', key: 'containership', long: 100, seed: 1, r: 0.5, from: [0.2, 0.25], to: [0.2, 0], at: [1], size: WIDE },
+  { name: 'ship', key: 'containership', long: 100, seed: 1, r: 1.08, from: [0.62, 0.1], to: [0.45, 0], at: [0, 1, 5, 12, 30], size: WIDE },
 ];
 
 interface Item {
@@ -82,6 +86,8 @@ for (const s of SCENES) {
     await page.setViewportSize(s.size ?? { width: 390, height: 844 });
     const errors: string[] = [];
     page.on('pageerror', (e) => errors.push(e.message));
+    // The hole of a new player eats nothing before it has been steered.
+    await page.addInitScript((world) => (localStorage['downtown-abyss'] ??= JSON.stringify({ version: 1, world, taught: true })), WORLD);
     await open(page, `&seed=${s.seed}`);
     const it = await find(page, s.key, s.long);
     expect(it, `no ${s.key} in city ${s.seed}`).not.toBeNull();

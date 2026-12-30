@@ -283,6 +283,12 @@ export class Person extends Figure {
     } else gear.motion.step(dt, way);
   }
 
+  /** Turned at once, and the dog as well. */
+  face(yaw: number): void {
+    this.setYaw(yaw);
+    this.trail = yaw;
+  }
+
   /** Whatever goes along stands in the same place. */
   settle(): void {
     const { gear } = this;

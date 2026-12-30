@@ -148,6 +148,23 @@ describe('the border', () => {
     expect(wet).toBe(true);
     expect(told).toBe(1);
   });
+
+  it('is respected by visitors, or the hole would not get there', { timeout: 120_000 }, () => {
+    const plan = new RealPlan(map, SEED);
+    const game = new Game({ seed: SEED, plan });
+    const { hole, ufo } = game;
+    let found = 0;
+    for (let k = 0; k < map.fence.length; k += 2) {
+      Object.assign(hole, { x: map.fence[k]!, z: map.fence[k + 1]!, vx: 0, vz: 0 });
+      plan.fence.hold(hole);
+      game.prepare();
+      const at = ufo['spot'](hole, false);
+      if (!at) continue;
+      found++;
+      expect(plan.fence.within(...at, ufo.r), at.join()).toBe(true);
+    }
+    expect(found).toBeGreaterThan(3);
+  });
 });
 
 describe('a run in Messina', () => {

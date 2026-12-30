@@ -5,6 +5,7 @@
  * Across the open sea run fairways, a bent lattice of free lanes with buoys on both sides. Ships that
  * are too long to find a way between all of this keep to them, see boats.ts.
  */
+import { atan2, hypot } from '../../core/exact';
 import { hash, hash01 } from '../../core/rng';
 import { ARCH, type ArchKey } from '../archetypes';
 import { CH, WATER } from '../terrain';
@@ -15,6 +16,7 @@ import type { Land } from './land';
 import type { Block, Line } from './net';
 import type { Plan } from './plan';
 import { crossing, type Ports, type Spot } from './port';
+import { rounds } from './rounds';
 import { along, away, dist, inside } from './shape';
 
 export type Wet = 'sea' | 'lake' | 'river';
@@ -156,13 +158,14 @@ export function fillWater(out: Item[], cx: number, cz: number, plan: Plan, land:
   const berths: { x: number; z: number; r: number }[] = [];
   const port = ports.around(cx * CH, cz * CH, (cx + 1) * CH, (cz + 1) * CH, 240);
   if (port) {
-    for (let a = -1; a <= 1; a++) {
-      for (let b = -1; b <= 1; b++) {
+    // A long ship reaches into the next chunk but one.
+    for (let a = -2; a <= 2; a++) {
+      for (let b = -2; b <= 2; b++) {
         for (const s of port.afloat.get((cx + a) * 67108864 + cz + b) ?? []) {
           if (!berth(s)) continue;
           const { w, d } = ARCH[s.key];
-          berths.push({ x: s.x, z: s.z, r: (Math.hypot(w, d) * s.scale) / 2 });
-          put(s.key, s.x, s.z, Math.atan2(s.fx, s.fz), s.tint, s.scale, s.riders ? { riders: s.riders } : {});
+          rounds(w * s.scale, d * s.scale, (by, r) => berths.push({ x: s.x + s.fx * by, z: s.z + s.fz * by, r }));
+          put(s.key, s.x, s.z, atan2(s.fx, s.fz), s.tint, s.scale, s.riders ? { riders: s.riders } : {});
         }
       }
     }
@@ -234,20 +237,20 @@ export function fillWater(out: Item[], cx: number, cz: number, plan: Plan, land:
 
   /** Would any part of this be in the way of a ferry? */
   function ferried(key: ArchKey, x: number, z: number): boolean {
-    const by = FERRYWAY + Math.hypot(ARCH[key].w, ARCH[key].d) / 2;
+    const by = FERRYWAY + hypot(ARCH[key].w, ARCH[key].d) / 2;
     return courses.some((r) => away(r.pts, x, z) < by);
   }
 
   /** Has this thing water below all of it, and is it out of the way of the ships? */
   function berth(s: Spot): boolean {
     const { w, d } = ARCH[s.key];
-    const need = s.key === 'shipbow' || s.key === 'shipmid' || s.key === 'shipstern' ? 5 : s.key === 'ferry' || s.key === 'freighter' ? 3 : 0.9;
+    const need = s.key === 'containership' ? 5 : s.key === 'ferry' || s.key === 'freighter' ? 3 : 0.9;
     for (const [a, b] of [[0, 0], [-1, -1], [1, -1], [1, 1], [-1, 1], [0, 1], [0, -1]] as const) {
       const x = s.x + ((s.fz * a * w + s.fx * b * d) * s.scale) / 2;
       const z = s.z + ((-s.fx * a * w + s.fz * b * d) * s.scale) / 2;
       if (deep(x, z) < need * (a === 0 ? 1 : 0.6) || kindAt(wet, x, z) !== 'sea') return false;
     }
-    return land.offshore(s.x, s.z) < 14 || ways.gap(s.x, s.z) > FAIRWAY + (Math.hypot(w, d) * s.scale) / 2 + 1;
+    return land.offshore(s.x, s.z) < 14 || ways.gap(s.x, s.z) > FAIRWAY + (hypot(w, d) * s.scale) / 2 + 1;
   }
 
   /** Metres to the closest shore, as far as that matters here. */
@@ -330,7 +333,7 @@ export function fillWater(out: Item[], cx: number, cz: number, plan: Plan, land:
       for (const [a, b] of [[0, 0], [-3, 4], [3, 4], [-3, -3.4], [3, -3.4]] as const) if (deep(x + dx * a + nx * b, z + dz * a + nz * b) < 0.25) return;
       if (standing(l).some((o) => dist(o.x, o.z, x, z) < 5 + o.arch.d * 0.5)) return;
       // The door looks back at the bank.
-      put('stilthouse', x, z, Math.atan2(-nx, -nz), HOUSES[(h >> k) % HOUSES.length]!, 1);
+      put('stilthouse', x, z, atan2(-nx, -nz), HOUSES[(h >> k) % HOUSES.length]!, 1);
     });
   }
 
@@ -364,7 +367,7 @@ export function fillWater(out: Item[], cx: number, cz: number, plan: Plan, land:
       if (spot(-5, 0) > -0.1 || spot(13, 0) < 1.6 || spot(20, 0) < 1.6 || spot(9, 5) < 1 || spot(9, -5) < 1 || spot(4, 4) < 0.3 || spot(4, -4) < 0.3) continue;
       if (items.some((o) => dist(o.x, o.z, x, z) < 7.5 + o.arch.d * 0.5)) continue;
       jetties.push(s);
-      const yaw = Math.atan2(nx, nz);
+      const yaw = atan2(nx, nz);
       put('jetty', x, z, yaw, 0xffffff);
       for (const t of [-1, 1]) {
         const g = h >> (t > 0 ? 7 : 9);

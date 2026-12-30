@@ -2,6 +2,7 @@
  * What stands at a dam: a car park with a view beside the road, the way down into the gorge, the turbine house at the
  * foot of the wall, and the wall with everything that holds it up. The place itself is in dam.ts.
  */
+import { atan2 } from '../../core/exact';
 import { ARCH, type ArchKey } from '../archetypes';
 import { parked } from '../fleet';
 import { Act } from '../folk';
@@ -39,7 +40,7 @@ export function layDam(l: Lot, q: Dam): void {
   /** Puts something down at a place in the frame of the dam. Everything has its own place here, so nobody asks for room. */
   const put = (key: ArchKey, a: number, d: number, fa: number, fd: number, tint: number = WHITE, y = 0, scale = 1): Item => {
     const [x, z] = spotOf(q, a, d);
-    l.put(key, x, z, Math.atan2(q.dx * fa - q.dz * fd, q.dz * fa + q.dx * fd), tint, scale);
+    l.put(key, x, z, atan2(q.dx * fa - q.dz * fd, q.dz * fa + q.dx * fd), tint, scale);
     const it = l.out[l.out.length - 1]!;
     if (y !== 0) it.y = y;
     return it;

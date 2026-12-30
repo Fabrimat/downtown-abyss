@@ -1,19 +1,20 @@
 /** The museum: every kind has its place, and what was eaten is counted and never lost. */
 import { readFileSync, readdirSync } from 'node:fs';
-import { describe, expect, test } from 'vitest';
+import { describe, expect, test, vi } from 'vitest';
 import { en } from '../src/lang/en';
 import { it as italian } from '../src/lang/it';
-import { COUNTED, HINTS, MUSEUM_KEY, PIECES, ROOMS, SAME, dump, found, loadMuseum, openMuseum, parseMuseum, storeMuseum, swallow, today, type Museum } from '../src/museum';
+import { COUNTED, HALLS, HINTS, KIN, MUSEUM_KEY, PIECES, ROOMS, SAME, UNASKED, YEARLY, dump, found, loadMuseum, openMuseum, parseMuseum, storeMuseum, swallow, today, type Museum } from '../src/museum';
 import { calmed } from '../src/render/exhibit';
 import { shared } from '../src/render/materials';
-import { FLAT, SHOWN, TURN, above, facing } from '../src/render/facing';
-import { PAINT, PEOPLE, colourOf, sitter } from '../src/render/sitters';
+import { FLAT, SHOWN, TURN, above, aslant, facing } from '../src/render/facing';
+import { PEOPLE, guest } from '../src/render/guests';
+import { PAINT, colourOf, sitter } from '../src/render/sitters';
 import { DYE } from '../src/render/tailor';
-import { dress } from '../src/render/wardrobe';
+import { alike, dress } from '../src/render/wardrobe';
 import { defaultSave, storeSave } from '../src/save';
 import type { Shelf } from '../src/shelf';
 import { ARCH, ARCHETYPES, type ArchKey } from '../src/sim/archetypes';
-import { CHRISTMAS_ONLY } from '../src/sim/calendar';
+import { CHRISTMAS_ONLY, FEASTS, FEAST_ONLY } from '../src/sim/calendar';
 import { DEPARTMENT } from '../src/sim/department';
 import { HELD, dropOf } from '../src/sim/folk';
 import { KINDS } from '../src/sim/fleet';
@@ -65,7 +66,7 @@ describe('every kind of thing', () => {
     expect(names.filter((name, k) => names.indexOf(name) !== k)).toEqual([]);
   });
 
-  test.each([['English', en], ['Italian', italian]] as const)('stands in a room whose tab has a word of its own in %s', (_, words) => {
+  test.each([['English', en], ['Italian', italian]] as const)('stands in a room that has a short name of its own in %s', (_, words) => {
     const museum: Record<string, unknown> = words.museum;
     const tabs = ROOMS.map((room) => String(museum[`tab_${room}`] ?? ''));
     expect(new Set(tabs).size).toBe(ROOMS.length);
@@ -81,9 +82,18 @@ describe('every kind of thing', () => {
   test('from Christmas is there and says so, but nobody needs it', () => {
     expect(PIECES.filter((p) => p.hint === 'christmas').map((p) => p.key as string).sort()).toEqual([...CHRISTMAS_ONLY].sort());
     expect(COUNTED.filter((p) => CHRISTMAS_ONLY.includes(p.key))).toEqual([]);
-    expect(COUNTED.length).toBe(PIECES.length - CHRISTMAS_ONLY.length);
+    // The same for the events of the year.
+    for (const [feast, hint] of [['visits', 'april'], ['launches', 'july'], ['night', 'longnight']] as const) {
+      expect(PIECES.filter((p) => p.hint === hint).map((p) => p.key as string).sort(), hint).toEqual([...FEAST_ONLY[feast]].sort());
+    }
+    expect(FEASTS.length).toBe(3);
+    expect(COUNTED.filter((p) => YEARLY.includes(p.key))).toEqual([]);
+    expect(COUNTED.length).toBe(PIECES.length - YEARLY.length - UNASKED.length);
+    // Nor does anybody have to wait for a visit.
+    expect(PIECES.filter((p) => p.hint === 'visit').map((p) => p.key as string).sort()).toEqual([...UNASKED].sort());
+    expect(COUNTED.filter((p) => UNASKED.includes(p.key))).toEqual([]);
     const m = openMuseum(defaultSave(), DAY);
-    for (const key of CHRISTMAS_ONLY) swallow(m, key, 'Gravelton', DAY);
+    for (const key of YEARLY) swallow(m, key, 'Gravelton', DAY);
     expect(found(m)).toBe(0);
     for (const p of COUNTED) swallow(m, p.key, 'Gravelton', DAY);
     expect(found(m)).toBe(COUNTED.length);
@@ -101,6 +111,8 @@ describe('the side that every thing shows', () => {
     expect(facing('phone')).toBe(TURN.back);
     expect(FLAT.filter((key) => !keys.includes(key)), 'flat, but not in the museum').toEqual([]);
     expect(above('pizza')).toBeGreaterThan(above('car'));
+    expect(aslant('pizza')).toBe(0);
+    expect(aslant('car')).not.toBe(0);
   });
 });
 
@@ -108,6 +120,9 @@ describe('whoever stands for a kind of people', () => {
   test('wears plain hair and nothing that says something else', () => {
     const keys = PIECES.map((p) => p.key).filter((key) => ARCH[key].cat === 'people');
     expect(Object.keys(PEOPLE).sort()).toEqual([...keys].sort());
+    expect([...KIN].sort()).toEqual([...keys].sort());
+    // Without the heading of the museum the Italian names need their noun.
+    for (const key of KIN) expect(italian.over[`biggest_${key}`]).toBe(`Persona ${String(italian.thing[key]).toLowerCase()}`);
     for (const [key, who] of Object.entries(PEOPLE)) {
       expect(['crop', 'buzz', 'bob', 'long', 'tail'], key).toContain(who.mane);
       const look = dress(who.seed, who.role);
@@ -121,6 +136,59 @@ describe('whoever stands for a kind of people', () => {
     expect(new Set(looks.map((l) => l.dyes[DYE.skin])).size).toBe(looks.length);
     expect(new Set(looks.map((l) => l.expression)).size).toBe(3);
     expect(looks.some((l) => l.age === 'old')).toBe(true);
+  });
+});
+
+describe('whoever else is of a kind', () => {
+  const some = Array.from({ length: 24 }, (_, n) => n + 1);
+
+  test('is never alike the one before, and always the same for the same number', () => {
+    for (const key of Object.keys(PEOPLE) as ArchKey[])
+      for (const n of some) {
+        const [a, b] = [guest(key, n)!, guest(key, n - 1)!];
+        expect(alike(a.look, b.look), `${key} ${n}`).toBeLessThan(0.75);
+        expect(guest(key, n), `${key} ${n}`).toBe(a);
+      }
+    expect(guest('pine')).toBeNull();
+  });
+
+  test('is the same in the next visit, whoever was met first', async () => {
+    vi.resetModules();
+    const later = await import('../src/render/guests');
+    for (const key of Object.keys(PEOPLE).reverse() as ArchKey[]) for (const n of [7, 2]) expect(later.guest(key, n), `${key} ${n}`).toEqual(guest(key, n));
+  });
+
+  test('is of every age, and some have a stick, a wheelchair, a pram or a dog', () => {
+    const all = some.map((n) => guest('person', n)!.look);
+    expect([...new Set(all.map((l) => l.age))].sort()).toEqual(['adult', 'child', 'old']);
+    expect([...new Set(all.map((l) => l.aid))].sort()).toEqual(['dog', 'none', 'pram', 'stick', 'wheelchair']);
+    // Everybody on foot who looks at a phone does so, and a farmer is known by the hoe.
+    for (const n of some) expect([guest('gazer', n)!.item, guest('farmer', n)!.item], String(n)).toEqual(['phone', 'hoe']);
+  });
+});
+
+describe('the halls', () => {
+  test('are styled by names that nothing else on the screen has', () => {
+    // All sheets are there at once: a rule for one page would change every other part with the same name.
+    const read = (file: string): string => readFileSync(`src/ui/${file}`, 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+    const selectors = [...read('museum.css').matchAll(/([^{}]+)\{/g)].flatMap((m) => m[1]!.split(',')).map((s) => s.trim().replace(/^:root\S* /, ''));
+    const own = new Set(selectors.flatMap((s) => /^\.([\w-]+)/.exec(s)?.[1] ?? []));
+    // A card looks like all cards, and is only changed as `.card.piece`.
+    own.delete('card');
+    expect(own.size).toBeGreaterThan(10);
+    const others = readdirSync('src/ui').filter((f) => f.endsWith('.css') && f !== 'museum.css' && f !== 'dark.css').map(read).join('\n');
+    expect([...own].filter((name) => new RegExp(`\\.${name}(?![\\w-])`).test(others))).toEqual([]);
+  });
+
+  test('lead to every room once', () => {
+    const all = Object.values(HALLS);
+    expect(all.flatMap((h) => h.rooms).sort()).toEqual([...ROOMS].sort());
+    // One row of names has to do on a phone.
+    for (const { rooms, door } of all) {
+      expect(rooms.length).toBeLessThan(5);
+      expect(door.length).toBe(3);
+      for (const key of door) expect(rooms, key).toContain(PIECES.find((p) => p.key === key)?.room);
+    }
   });
 });
 
@@ -196,9 +264,9 @@ describe('the count', () => {
 
   test('kinds of a newer version stay, although this one does not show them', () => {
     const save = defaultSave();
-    const m = parseMuseum({ v: 1, opened: DAY, late: false, kinds: { giraffe: [4, DAY, 'X', 1] } }, save)!;
+    const m = parseMuseum({ v: 1, opened: DAY, late: false, kinds: { unicorn: [4, DAY, 'X', 1] } }, save)!;
     expect(found(m)).toBe(0);
-    expect(parseMuseum(JSON.parse(JSON.stringify(dump(m))), save)!.kinds['giraffe']).toEqual({ n: 4, day: DAY, city: 'X', fresh: true });
+    expect(parseMuseum(JSON.parse(JSON.stringify(dump(m))), save)!.kinds['unicorn']).toEqual({ n: 4, day: DAY, city: 'X', fresh: true });
   });
 
   test.each(['', 'null', '[]', '{', '{"kinds":3}', '{"kinds":[1]}'])('starts anew from %j', (text) => {
@@ -220,6 +288,16 @@ describe('an older save', () => {
     expect(m.late).toBe(true);
     expect(Object.fromEntries(Object.entries(m.kinds).map(([k, v]) => [k, v.n]))).toEqual({ freighter: 1, snowman: 7, ambulance: 1, police: 1, engine: 1 });
     expect(Object.values(m.kinds).every((k) => k.day === '' && !k.fresh)).toBe(true);
+  });
+
+  test('a container ship that was eaten in pieces is one ship', () => {
+    const save = defaultSave();
+    const kinds = { shipstern: [2, DAY, 'X', 0], shipmid: [6, DAY, 'X', 0], shipbow: [1, DAY, 'Y', 0] };
+    const m = parseMuseum({ v: 1, opened: DAY, late: false, kinds }, save)!;
+    expect(m.kinds['containership']).toEqual({ n: 2, day: DAY, city: 'X', fresh: false });
+    // Only once, however often it is read.
+    swallow(m, 'containership', 'X');
+    expect(parseMuseum(JSON.parse(JSON.stringify(dump(m))), save)!.kinds['containership']!.n).toBe(3);
   });
 
   test('an older version that was opened in between leaves the museum alone, and its permits still count', () => {

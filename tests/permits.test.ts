@@ -106,8 +106,19 @@ const EARN: Record<string, (d: Desk) => void> = {
   thrust: (d) => d.ledger.launch('thrust'),
   malls: (d) => times(5, () => d.ledger.mall('down')),
   bargain: (d) => d.ledger.mall('sale'),
+  giant: (d) => void (d.game.hole.r = 18),
+  century: (d) => void (d.game.time = 180 * 100),
+  fortune: (d) => void (d.game.score = 60_000_000),
+  offices: (d) => times(10, () => d.ledger.department('branch')),
+  closed: (d) => times(5, () => d.ledger.department('closed')),
+  meteors: (d) => d.eat('meteorite', 10),
+  bullseye: (d) => d.ledger.meteor('caught'),
+  goldtrain: (d) => d.ledger.gold('all'),
+  bolts: (d) => times(10, () => d.ledger.storm('charged')),
   matches: (d) => times(5, () => d.ledger.match('won')),
   sector: (d) => d.eat('stand', 1, 40),
+  pens: (d) => times(30, () => d.ledger.zoo('out')),
+  aviary: (d) => d.ledger.zoo('birds'),
   farm: (d) => d.eat('wheat', 100),
   camp: (d) => {
     d.game.time = NIGHT;
@@ -199,6 +210,7 @@ const EARN: Record<string, (d: Desk) => void> = {
   fires: (d) => times(50, () => d.ledger.doused('hole')),
   stakes: (d) => times(50, () => d.ledger.field('cut')),
   plug: (d) => times(40, () => d.ledger.plug('sunk')),
+  inspector: (d) => times(40, () => d.ledger.inspection('caught')),
   witness: (d) => {
     d.game.services.witness = () => true;
     d.eat('police');
@@ -291,6 +303,7 @@ describe('permits', () => {
     not('fires', (d) => (['engine', 'none'] as const).forEach((by) => d.ledger.doused(by)));
     not('stakes', (d) => (['torn', 'taped', 'empty'] as const).forEach((e) => d.ledger.field(e)));
     not('plug', (d) => (['caught', 'miss', 'hit'] as const).forEach((e) => d.ledger.plug(e)));
+    not('inspector', (d) => (['come', 'open', 'forced', 'leave'] as const).forEach((e) => d.ledger.inspection(e)));
     not('witness', (d) => d.eat('police'));
     not('clean', (d) => {
       d.ledger.attention(5);

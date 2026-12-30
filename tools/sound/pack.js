@@ -1,9 +1,12 @@
 // Squeezes the finished sounds into the three files the game loads, src/audio/packs, with a list of what is where.
 // Needs ffmpeg with libmp3lame in the path.
 //
-// usage: node tools/sound/pack.js EFFECTS MUSIC
+// usage: node tools/sound/pack.js EFFECTS [MUSIC]
+//
+// What is not in EFFECTS, and the music when it is left out, stays as it is in the files of now. So one new sound does
+// not need the recordings of all the others.
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { runnerImport } from 'vite';
 
 const here = (p) => new URL(p, import.meta.url).pathname;
@@ -12,6 +15,13 @@ const [, , fx, music] = process.argv;
 const effects = JSON.parse(readFileSync(`${fx}/effects.json`, 'utf8'));
 const out = here('../../src/audio/packs');
 mkdirSync(out, { recursive: true });
+const old = existsSync(`${out}/index.json`) ? JSON.parse(readFileSync(`${out}/index.json`, 'utf8')) : {};
+/** The takes of a sound as they were packed last time. */
+function kept(pack, key) {
+  if (!old[pack]?.[key]) throw new Error(`nobody has made ${key} yet`);
+  const all = readFileSync(`${out}/${pack}.bin`);
+  return [key, old[pack][key].map(([at, length, seconds]) => ({ ready: all.subarray(at, at + length), seconds }))];
+}
 
 /** Loops carry this much of their own end in front and of their beginning behind, so it does not matter where exactly a decoder starts. */
 const PAD = 0.15;
@@ -43,8 +53,8 @@ function pack(name, items) {
   const list = {};
   let at = 0;
   for (const [key, takes] of items) {
-    list[key] = takes.map(({ pcm, seconds, kind }) => {
-      const b = squeeze(pcm, kind);
+    list[key] = takes.map(({ pcm, seconds, kind, ready }) => {
+      const b = ready ?? squeeze(pcm, kind);
       parts.push(b);
       at += b.length;
       return [at - b.length, b.length, Number(seconds.toFixed(6))];
@@ -57,14 +67,14 @@ function pack(name, items) {
 }
 
 const single = (key) => {
-  if (!effects[key]) throw new Error(`effects.py makes no ${key}`);
+  if (!effects[key]) return kept('effects', key);
   return [key, Array.from({ length: effects[key].takes }, (_, i) => samples(`${fx}/${key}-${i}.wav`)).map((pcm) => ({ pcm, seconds: pcm.length / 96000, kind: 'effects' }))];
 };
-const around = (key) => [key, [{ ...loop(`${fx}/${key}-0.wav`), kind: 'loops' }]];
+const around = (key) => !effects[key] ? kept('places', key) : [key, [{ ...loop(`${fx}/${key}-0.wav`), kind: 'loops' }]];
 
 pack('effects', Object.keys(CUES).map(single));
 pack('places', [...Object.keys(BEDS), ...Object.keys(NEAR)].map(around));
-pack('music', LAYERS.map((k) => [k, [{ ...loop(`${music}/music-${k}.wav`), kind: 'loops' }]]));
+pack('music', LAYERS.map((k) => !music ? kept('music', k) : [k, [{ ...loop(`${music}/music-${k}.wav`), kind: 'loops' }]]));
 // One line per sound keeps changes readable.
 const text = Object.entries(index).map(([p, l]) => `  "${p}": {\n${Object.entries(l).map(([k, v]) => `    "${k}": ${JSON.stringify(v)}`).join(',\n')}\n  }`);
 writeFileSync(`${out}/index.json`, `{\n  "pad": ${PAD},\n${text.join(',\n')}\n}\n`);

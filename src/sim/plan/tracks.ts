@@ -19,8 +19,10 @@ const EASE = 3;
 /** Length of the longest tram, and of the switch between both tracks. */
 export const TRAM = 21;
 const SWITCH = 14;
-/** Metres from the crossing to the buffers, and what a tram keeps free in front of them. */
+/** Metres from the crossing to the buffers: at least, and where the street is long enough so many that a platform fits beside the last stop. */
 const APRON = 6;
+const WIDE_APRON = 10.7;
+/** What a tram keeps free in front of them. */
 export const SPARE = 1.5;
 /** Metres between two masts, at most. */
 const SPAN = 30;
@@ -73,7 +75,11 @@ export function terminus(l: Line, start: boolean): Terminus | null {
   if (!railed(l)) return null;
   const n: Node = start ? l.a : l.b;
   if (n.lines.some((o) => o !== l && railed(o))) return null;
-  const buffers = clearance(l, start) + APRON;
+  const other = start ? l.b : l.a;
+  // The switch behind the stop has to end before the curve at the other end of the street, with some straight track between them.
+  const spare = l.length - clearance(l, true) - clearance(l, false) - (SPARE + TRAM + 1 + SWITCH + EASE + 2.5);
+  const on = other.lines.some((o) => o !== l && railed(o));
+  const buffers = clearance(l, start) + (on ? Math.min(WIDE_APRON, Math.max(APRON, spare)) : APRON);
   const near = buffers + SPARE + TRAM + 1;
   return { start, buffers, near, far: near + SWITCH };
 }
@@ -149,8 +155,8 @@ export function tramStops(plan: Plan, l: Line): TramStop[] {
 export function masts(l: Line): number[] {
   const a = terminus(l, true);
   const b = terminus(l, false);
-  const fixed: number[] = a ? [a.buffers - 1, a.near - 1, a.far + 1] : [easing(l, true)];
-  if (b) fixed.push(l.length - b.far - 1, l.length - b.near + 1, l.length - b.buffers + 1);
+  const fixed: number[] = a ? [a.buffers - 1, a.near - 1, a.far + 0.5] : [easing(l, true)];
+  if (b) fixed.push(l.length - b.far - 0.5, l.length - b.near + 1, l.length - b.buffers + 1);
   else fixed.push(l.length - easing(l, false));
   const out: number[] = [fixed[0]!];
   for (let k = 1; k < fixed.length; k++) {

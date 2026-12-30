@@ -9,22 +9,20 @@
  */
 import { Rng, hash } from '../core/rng';
 import { Box, depth } from './boxes';
+import { DOOR, wayIn, wayOut } from './outings';
 import type { People, Walker } from './people';
 import { atEnd, type Drive } from './plan/drives';
 import type { Line, Node } from './plan/net';
-import { places, type Need, type Stand, type Yard } from './plan/stands';
+import { KINDS, places, type Need, type Stand, type Yard } from './plan/stands';
 import { laneAt, ride } from './plan/streets';
 import { saddled } from './saddles';
 import type { Car, Guest, TrafficEnv } from './traffic';
-import { Pilot, Traveller, gateOf, type Gate, type Way } from './ways';
+import { Pilot, Traveller, gateOf, reach, type Gate, type Way } from './ways';
 import type { Pose } from './steering';
 import type { Trams } from './trams';
-import type { World } from './world';
+import { State, type Obj, type World } from './world';
 
-/** Longest vehicle that turns in: vans and lorries have no room in a space. */
-const LONGEST = 4.7;
-/** How many of those who come past turn in, if there is a place, and how much of the traffic may be in the yards. */
-const SHARE = 0.7;
+/** How much of the traffic may be in the yards. */
 const PART = 0.16;
 /** Everybody turns in where it can be seen, so many metres around the picture count as well, and so many more may be in yards for that. */
 const CLOSE = 20;
@@ -41,11 +39,20 @@ const TURNING = 2.6;
 const INSIDE = 2.6;
 const REVERSE = 1.6;
 const HURRY = 4;
+/** The same for a lorry where it is a long way straight on to its dock, and how it slows down before the bend. A pier would take it most of a minute. */
+const BRISK = 5;
+const BRAKES = 1.5;
+/** Metres from the road before it drives like that: all of it has left the pavement by then. */
+const THROUGH = 12;
 /** Seconds that somebody stops on the road for people in front of the way in. After that it drives on. */
 const PATIENT = 6;
-/** Half the width of the pavement that a car needs in a way in, and the seconds from now in which it crosses it. */
-const ACROSS = 2.1;
+/** Seconds after which people on a full pavement let it in, see people.ts. From then on it only counts who is in front of it, or will be so soon. */
+const POLITE = 2.5;
+const ABOUT = 0.6;
+/** Metres that stay free on both sides of a vehicle that crosses the pavement, and the seconds from now in which one as long as this crosses it. */
+const BESIDE = 1.2;
 const SOON = [0.6, 3.4] as const;
+const USUAL = 4.5;
 /** The same for the path of those on bicycles, who are faster than anybody on foot, and the metres that a bicycle needs beside the car. */
 const CYCLING = [0.2, 3.8] as const;
 const BICYCLE = 1.1;
@@ -57,13 +64,20 @@ const LETS = 40;
 const ROUND = 60;
 /** Metres before a way out at which they stop for that. */
 const HOLDS = 7;
+/** Half the width of whatever comes along another lane, and the seconds and metres to it that a driver wants who swings out into that lane. */
+const HALF = 1;
+const SEEN = 3.2;
+const SPARE = 4;
+/** The same for somebody who stands and waits. */
+const HELD = 0.5;
 /** Below this speed those on the road are a queue. */
 const CREEP = 5;
-/** Seconds in a space and at a pump, from and to. */
-const PARKED = [25, 80] as const;
-const FILLING = [14, 26] as const;
 /** Seconds between two looks for a way out, and how many there are before the car simply stays. */
 const AGAIN = 4;
+/** Metres past the line where it waits, from and to, where a car that has to stand looks again. */
+const STEPS = [0.3, 1.4] as const;
+/** Metres per second at which a bicycle that lies in the way is pulled aside, as on the road. */
+const PULL = 3.4;
 const LOOKS = 20;
 /** Metres around the hole in which nobody turns in, and in which those inside want to get out, besides half of its radius: more than people run at. */
 const WARY = 17;
@@ -71,6 +85,8 @@ const FRIGHT = 13;
 /** How far the car may be from where it was expected, in metres and in radians, before the way is worked out again. */
 const EXACT = 0.01;
 const STRAIGHT = 0.002;
+/** Metres that somebody who goes into a shop keeps their middle away from whatever stands. */
+const CLEAR = 0.3;
 /** Ways that are remembered, and the seconds for which nobody looks again after something stood in every one of them. */
 const KNOWN = 600;
 const SHUT = 10;
@@ -112,7 +128,7 @@ export class Visit {
   off = false;
   /** Something has pushed it off its way. */
   astray = false;
-  /** Who stands beside the car while it fills up, and who that was when they got out. */
+  /** Who stands beside the car while it fills up, or has gone for a walk while it is parked, and who that was when they got out. */
   driver: Walker | null = null;
   who = 0;
   /** How many got out in a space, and get in again before it leaves. */
@@ -124,6 +140,10 @@ export class Visit {
   readonly pilot: Pilot;
   readonly gateIn: Gate;
   readonly gateOut: Gate;
+  /** Metres along the road from the way out to its nose when it is back in the lane. */
+  readonly end: number;
+  /** How far it swings out onto the road: metres from the middle, and less than nothing on the side of those who come the other way. */
+  readonly edge: number;
 
   constructor(
     readonly car: Car,
@@ -134,9 +154,13 @@ export class Visit {
     readonly at: number,
     blocked: (b: Box) => boolean,
   ) {
-    this.pilot = new Pilot(yard, { body: car.body, wide: car.wide, long: car.len }, blocked);
+    const { body, wide, len: long } = car;
+    this.pilot = new Pilot(yard, { body, wide, long }, blocked);
     this.gateIn = gateOf(into);
     this.gateOut = gateOf(out);
+    // Where it is back in its lane, with its whole length. Two wheels need less than four, and a lorry all of it.
+    this.end = (long > USUAL + 0.2 ? Pilot.behind(body) + 0.25 : Math.min(6, Pilot.behind(body))) + long / 2;
+    this.edge = out.line.half - reach(out, { body, wide, long });
   }
 
   /** Off the road. */
@@ -146,6 +170,22 @@ export class Visit {
 
   get moving(): boolean {
     return this.phase === 'in' || this.phase === 'go';
+  }
+
+  /** Where it crosses the pavement on the way that it is on now. */
+  get over(): Gate | null {
+    if (this.phase === 'in' || this.asks) return this.gateIn;
+    return this.phase === 'go' ? this.gateOut : null;
+  }
+
+  /** It has waited at the way in for a while, and people let it in. It drives on soon if they do not. */
+  get asks(): boolean {
+    return this.phase === 'come' && this.waits > POLITE;
+  }
+
+  /** It goes on across the pavement, and does not come to a halt before it. */
+  get bound(): boolean {
+    return this.phase === 'in' || this.off;
   }
 }
 
@@ -164,6 +204,8 @@ export class Visits {
   private readonly spot = new Box();
   private env!: TrafficEnv;
   private most = 0;
+  /** Those who have been in a yard, or have thought better of it, and the road on which that was. */
+  private readonly past = new WeakMap<Car, Line>();
   private readonly known = new Map<string, Memory>();
   /** The last step in which somebody searched for a way, and whether another one had to wait then. */
   private searched = -1;
@@ -173,6 +215,7 @@ export class Visits {
     private readonly world: World,
     private readonly cars: readonly Car[],
     private readonly sinks: (b: Box, env: TrafficEnv) => boolean,
+    private readonly shove: (o: Obj, vx: number, vz: number) => void,
   ) {
     this.rng = new Rng(hash(world.seed, 4711));
   }
@@ -187,10 +230,13 @@ export class Visits {
       // Eaten, pushed away, given up, or somebody else by now.
       if (v.car.active && v.car.visit === v) continue;
       // Whoever filled it up walks home.
-      if (v.driver && this.waits(v)) v.driver.timer = 0;
+      if (v.driver && this.waits(v)) this.people!.forget(v.driver);
       list[k] = list[list.length - 1]!;
       list.pop();
     }
+    // One after the other they look again: a yard further on may have come into the picture since they came into this road.
+    const c = this.cars[env.tick % this.cars.length];
+    if (c?.active && c.turn < 0 && !c.visit && c.scouted === c.line && c.crash <= 0 && c.stop === Infinity && this.past.get(c) !== c.line) this.scout(c, env, true);
     // Whoever stands and waits for a way comes first.
     const { waiting } = this;
     this.waiting = false;
@@ -204,7 +250,7 @@ export class Visits {
 
   /** Does this car ever turn in, and may one more of them do it now? Nobody gets out of a yard again with something behind them. */
   private willing(c: Car): boolean {
-    return this.list.length < this.most + MORE && c.len <= LONGEST && !c.tow && !c.hunter && !c.duty && !c.route;
+    return this.list.length < this.most + MORE && !c.tow && !c.hunter && !c.duty && !c.route;
   }
 
   /** How much better a road looks to somebody who chooses between two at a junction: is there a yard that can be seen? */
@@ -213,13 +259,13 @@ export class Visits {
     for (const d of this.world.cutter.drives(line)) {
       if (d.way === 'out' || d.side !== dir || atEnd(d) || d.block === this.alarmed) continue;
       const yard = this.world.cutter.yard(d);
-      if (yard && !this.world.hidden(yard.x, yard.z, CLOSE, 1) && !this.near(yard.x, yard.z, WARY, this.env) && this.vacant(yard)) return LURE;
+      if (yard && !this.world.hidden(yard.x, yard.z, CLOSE, 1) && !this.near(yard.x, yard.z, WARY, this.env) && this.vacant(yard, c)) return LURE;
     }
     return 0;
   }
 
-  /** Somebody has just come into this road. Is there a yard to turn into? */
-  scout(c: Car, env: TrafficEnv): void {
+  /** Somebody has just come into this road. Is there a yard to turn into? With `seen` only one that can be seen counts. */
+  scout(c: Car, env: TrafficEnv, seen = false): void {
     if (!this.willing(c) || c.lane !== c.line.lanes - 1) return;
     const drives = this.world.cutter.drives(c.line);
     for (const d of drives) {
@@ -227,9 +273,11 @@ export class Visits {
       const at = (d.side > 0 ? d.s : c.line.length - d.s) - Pilot.before(c.body);
       if (at - c.s < latest(c.v) + c.v * MULL || d.block === this.alarmed) continue;
       const yard = this.world.cutter.yard(d);
-      if (yard && this.world.hidden(yard.x, yard.z, CLOSE, 1) && (this.list.length >= this.most || !this.rng.chance(SHARE))) continue;
-      const out = yard && drives.find((o) => o.block === d.block && o.way !== 'in' && o.side === c.dir && !atEnd(o) && yard.drives.some((q) => q.s === o.s && q.line.id === o.line.id));
-      if (!yard || !out || this.near(yard.x, yard.z, WARY, env) || !this.stands(yard.needs) || !this.vacant(yard)) continue;
+      const free = yard && this.vacant(yard, c);
+      if (!yard || !free) continue;
+      if (this.world.hidden(yard.x, yard.z, CLOSE, 1) && (seen || this.list.length >= this.most || !this.rng.chance(KINDS[free.kind].share))) continue;
+      const out = drives.find((o) => o.block === d.block && o.way !== 'in' && o.side === c.dir && !atEnd(o) && yard.drives.some((q) => q.s === o.s && q.line.id === o.line.id));
+      if (!out || this.near(yard.x, yard.z, WARY, env) || !this.stands(yard.needs)) continue;
       const v: Visit = new Visit(c, yard, d, out, at, (b) => this.blocked(b, c));
       c.visit = v;
       this.list.push(v);
@@ -243,7 +291,7 @@ export class Visits {
     if (!v.stand) {
       v.stand = v.tried++ < TRIES ? this.choose(v) : null;
       v.way = null;
-      v.tail = false;
+      v.tail = v.stand !== null && KINDS[v.stand.kind].tail;
       if (!v.stand) this.drop(v);
       return;
     }
@@ -276,10 +324,10 @@ export class Visits {
    */
   private recall(v: Visit, kind: 'nose' | 'tail' | 'out' | 'ahead' | null, from: Pose, search: () => Way | null): Way | null | undefined {
     const { env, known } = this;
-    const { car: c, pilot } = v;
+    const { pilot } = v;
     const leaving = kind === 'out' || kind === 'ahead';
     const d = leaving ? v.out : v.into;
-    const key = kind && `${v.stand!.id} ${d.line.id} ${d.s} ${c.len} ${c.wide} ${kind}`;
+    const key = kind && this.name(v, kind);
     const m = key ? known.get(key) : undefined;
     if (m?.way && pilot.open(m.way, d, v.stand!, leaving)) return m.way;
     if (m && env.time < m.shut) return null;
@@ -309,9 +357,9 @@ export class Visits {
     return free.length > 0 ? this.rng.pick(free) : null;
   }
 
-  /** Has it a place for a car that nobody is on the way to? */
-  private vacant(y: Yard): boolean {
-    return y.stands.some((s) => s.kind !== 'coach' && !this.claimed(s));
+  /** A place for this one that nobody is on the way to, if there is any. */
+  private vacant(y: Yard, c: Car): Stand | undefined {
+    return places(y, c.len, c.wide).find((s) => s.kind !== 'coach' && !this.claimed(s));
   }
 
   private claimed(s: Stand): boolean {
@@ -321,16 +369,24 @@ export class Visits {
 
   /** Metres until somebody on the road stops to let a car out of a yard. Not at once, and not for ever. */
   lets(c: Car, front: number): number {
+    let gap = Infinity;
     for (const v of this.list) {
-      if (v.phase !== 'go' || c.line !== v.out.line || c.dir !== v.out.side) continue;
-      // Somebody came along while the car was already on its way out, or it has waited for long enough.
-      // In front of a queue that stands there anyway nobody loses anything by keeping the way out clear.
-      if (v.off ? v.car.lost < 1 : !v.shut && (v.waits < ASKS || v.lent % ROUND > LETS)) continue;
-      const left = (c.dir > 0 ? v.out.s : c.line.length - v.out.s) - HOLDS - front;
+      if (v.phase !== 'go' || c.line !== v.out.line) continue;
+      const against = c.dir !== v.out.side;
+      if (against && !this.sweeps(v, c)) continue;
+      // It needs the lane of those who come the other way until it is back in its own. The others only stop when somebody came along
+      // while it was already on its way out, or when it has waited for long enough.
+      if (v.off) {
+        if (!against && v.car.lost < 1) continue;
+      } else if (v.shut) {
+        // In front of a queue that stands there anyway nobody loses anything by keeping the way out clear. The other side need not wait for that.
+        if (against) continue;
+      } else if (v.waits < ASKS || v.lent % ROUND > LETS) continue;
+      const left = (c.dir > 0 ? v.out.s : c.line.length - v.out.s) - (against ? v.end + 1 : HOLDS) - front;
       // Whoever is past that place, or cannot stop any more, drives on.
-      if (left > (c.v * c.v) / 14 - 0.5) return Math.max(0, left);
+      if (left > (c.v * c.v) / 14 - 0.5) gap = Math.min(gap, Math.max(0, left));
     }
-    return Infinity;
+    return gap;
   }
 
   /** On the road before the way in: the speed for it, or 0 while it has to wait. Infinity when it simply drives on. */
@@ -339,7 +395,7 @@ export class Visits {
     if (c.line !== v.into.line || c.dir !== v.into.side || c.aside || c.crash > 0 || left < -0.01 || (!v.ready && left < latest(c.v))) return this.drop(v);
     if (left > 5) return Math.sqrt(TURNING * TURNING + 2 * 2.2 * (left - 0.5));
     if (v.yard.block === this.alarmed || this.near(v.yard.x, v.yard.z, FRIGHT, this.env) || !this.stands(v.yard.needs) || (v.stand?.need && !this.stand(v.stand.need))) return this.drop(v);
-    if (!this.busy(v) && this.cyclists(v.gateIn, c) && this.pavement(v.gateIn)) return TURNING;
+    if (!this.busy(v) && this.pavement(v, v.gateIn, v.asks) && this.cyclists(v, v.gateIn)) return TURNING;
     v.waits += dt;
     return v.waits > PATIENT ? this.drop(v) : Math.sqrt(2 * 4 * Math.max(0, left - 0.1));
   }
@@ -347,7 +403,7 @@ export class Visits {
   /** Right at the way in. Returns true when the car leaves the road here. */
   turnIn(c: Car, v: Visit): boolean {
     const { box } = c;
-    if (this.busy(v) || !this.cyclists(v.gateIn, c) || !this.pavement(v.gateIn)) return false;
+    if (this.busy(v) || !this.pavement(v, v.gateIn, v.asks) || !this.cyclists(v, v.gateIn)) return false;
     const from = v.way!.from;
     const off = Math.hypot(box.x - from.x, box.z - from.z) > EXACT || Math.abs(box.fx * from.fz - box.fz * from.fx) > STRAIGHT;
     if (off) {
@@ -391,8 +447,11 @@ export class Visits {
         v.looks = LOOKS + 1;
         return 0;
       }
-      if (v.timer > 0) return 0;
+      if (v.driver && v.yard.block === this.alarmed) this.people!.hasten(v.driver);
+      // Nobody drives off without the one who has the key.
+      if (v.driver?.outing ? v.driver.outing.leg !== 'home' : v.timer > 0) return 0;
       if (v.driver) {
+        v.timer = 0;
         this.people!.mount(v.driver, c.obj);
         v.driver = null;
         this.board(v);
@@ -410,16 +469,21 @@ export class Visits {
     // To a halt where it changes gear and in its place, but not when it is back in its lane.
     const left = road.ahead;
     const halt = road.gone + left > v.way!.long - 0.01 && v.phase === 'go' ? Infinity : left;
-    let cap = Math.min(top, 0.25 + Math.sqrt(2 * 2 * halt));
+    let fast = top;
+    if (road.gear > 0 && v.stand!.kind === 'dock' && (v.phase === 'go' || road.gone > THROUGH)) {
+      const on = Math.min(road.straight, v.phase === 'go' ? v.way!.brink - road.gone : Infinity);
+      if (on > 0) fast = Math.max(top, Math.min(BRISK, Math.sqrt(top * top + 2 * BRAKES * on)));
+    }
+    let cap = Math.min(fast, 0.25 + Math.sqrt(2 * 2 * halt));
     const by = v.way!.brink - road.gone;
-    // Something held it up at the edge or on the pavement after it had looked: by now somebody else may be coming.
-    if (v.off && c.v < 0.05 && by > 1 - v.gateOut.walk) v.off = false;
+    // Something held it up at the edge, on the pavement or before the lanes after it had looked: by now somebody else may be coming.
+    if (v.off && c.v < 0.05 && (by > 1 - v.gateOut.walk || (v.phase === 'go' && -by > STEPS[0] && -by < STEPS[1]))) v.off = false;
     if (v.phase === 'go' && !v.off) {
       if (by < 0.6) {
         v.waits += dt;
         v.shut = this.shut(v);
         if (!v.shut && v.waits > ASKS) v.lent += dt;
-        v.off = this.gap(v) && this.cyclists(v.gateOut, c) && (v.waits > PUSHY || v.afraid || this.pavement(v.gateOut));
+        v.off = this.gap(v) && this.cyclists(v, v.gateOut) && (v.waits > PUSHY || v.afraid || this.pavement(v, v.gateOut));
       }
       if (!v.off) cap = by < 0.05 ? 0 : Math.min(cap, Math.sqrt(2 * 2 * by));
     }
@@ -446,8 +510,43 @@ export class Visits {
       v.timer = AGAIN;
       v.refused = true;
       // As long as the hole is there it is no wonder.
-      if (!v.afraid) v.looks++;
+      if (!v.afraid) {
+        v.looks++;
+        this.haul(c, v);
+      }
     }
+  }
+
+  /** Pulls a bicycle that has come to lie in the way out to the side of it. Nobody else would come for it here. */
+  private haul(c: Car, v: Visit): void {
+    const s = v.stand!;
+    const m = this.known.get(this.name(v, c.box.fx * s.fx + c.box.fz * s.fz > 0 ? 'out' : 'ahead'));
+    if (!m?.way) return;
+    const { spot: b } = this;
+    const at = new Traveller();
+    at.start(m.way);
+    b.hw = c.wide / 2;
+    b.hd = c.len / 2;
+    while (!at.done) {
+      at.step(0.4, c.body);
+      [b.x, b.z, b.fx, b.fz] = [at.x, at.z, at.fx, at.fz];
+      for (const e of [-1, 0, 1]) {
+        const by = (b.hd - 0.9) * e;
+        for (const w of this.world.solids.at(b.x + b.fx * by, b.z + b.fz * by)) {
+          if (!saddled(w.o.arch.key) || w.o.state !== State.Still || w.o.index >= 0 || depth(b, w) <= 0.02) continue;
+          const side = (w.x - b.x) * -b.fz + (w.z - b.z) * b.fx < 0 ? -1 : 1;
+          this.shove(w.o, -b.fz * side * PULL, b.fx * side * PULL);
+          m.shut = 0;
+          return;
+        }
+      }
+    }
+  }
+
+  /** Under this name the way of a vehicle of this size into a place or out of it is remembered. */
+  private name(v: Visit, kind: 'nose' | 'tail' | 'out' | 'ahead'): string {
+    const d = kind === 'out' || kind === 'ahead' ? v.out : v.into;
+    return `${v.stand!.id} ${d.line.id} ${d.s} ${v.car.len} ${v.car.wide} ${kind}`;
   }
 
   /** No way out, however often the driver looks: from now on the car just stands there. */
@@ -457,7 +556,7 @@ export class Visits {
 
   /** It has reached the end of its way in. */
   settle(v: Visit): void {
-    const [lo, hi] = v.stand!.kind === 'pump' ? FILLING : PARKED;
+    const [lo, hi] = KINDS[v.stand!.kind].stay;
     v.phase = 'stay';
     v.timer = this.rng.range(lo, hi);
     v.looks = 0;
@@ -470,11 +569,35 @@ export class Visits {
     }
     // In a space everybody gets out. At a pump only one of them does, and the others wait in the car.
     if (!need) {
+      // A lorry is unloaded by others, and its driver stays close.
+      if (v.stand!.kind === 'space' && !v.car.errand) this.park(v);
       v.aside = obj.riders;
       obj.riders = 0;
     }
     obj.idle = true;
     this.world.stage.moved(obj);
+  }
+
+  /** Whoever has parked gets out where there is room, on the side of the wheel if possible, and goes into a shop or has something to do nearby. */
+  private park(v: Visit): void {
+    const { box, wide } = v.car;
+    for (const side of [1, -1]) {
+      const by = side * (wide / 2 + DOOR);
+      v.driver = this.stepOut(v, [box.x + box.fz * by, box.z - box.fx * by]);
+      if (!v.driver) continue;
+      v.who = v.driver.n;
+      return;
+    }
+  }
+
+  /** Somebody gets out at this side of the car. Null when there is no room for them, or no way. */
+  private stepOut(v: Visit, door: readonly [number, number]): Walker | null {
+    const { len, obj } = v.car;
+    const { yard, into, stand, timer } = v;
+    if (!this.people) return null;
+    if (yard.needs.length === 0) return this.people.stretch(obj, wayOut(yard, stand!, into, door, len), into, timer);
+    const way = wayIn(yard, stand!, into, door, len, (x, z) => this.world.solids.hit(x, z, CLEAR) !== null);
+    return way && this.people.shop(obj, way.points, way.door, yard.needs, timer);
   }
 
   /** Everybody is back in the car, and somebody is at the wheel. */
@@ -486,14 +609,20 @@ export class Visits {
     this.world.stage.moved(obj);
   }
 
-  /** Is the driver still there and busy with the pump? */
+  /** Is the driver still there and busy with the pump, or going to come back? Also from inside a shop. */
   private waits(v: Visit): boolean {
     const w = v.driver!;
-    return w.active && w.n === v.who && w.mode === 'busy';
+    return (w.active || w.indoors) && w.n === v.who && (v.stand?.need ? w.mode === 'busy' : w.outing !== null);
+  }
+
+  /** Another car takes the place of this one, and has been in no yard yet. */
+  fresh(c: Car): void {
+    this.past.delete(c);
   }
 
   /** Back to what it was doing. */
   drop(v: Visit): number {
+    this.past.set(v.car, v.into.line);
     if (v.car.visit === v) v.car.visit = null;
     return Infinity;
   }
@@ -516,13 +645,15 @@ export class Visits {
 
   /** Does somebody else move about in this yard? */
   private busy(v: Visit): boolean {
-    for (const o of this.list) if (o !== v && o.moving && o.yard.block === v.yard.block && o.car.active && o.car.visit === o) return true;
+    for (const o of this.list) if (o !== v && o.moving && o.yard.stands[0]!.id === v.yard.stands[0]!.id && o.car.active && o.car.visit === o) return true;
     return false;
   }
 
-  /** Is nobody on the pavement at a way in, or about to be? */
-  private pavement(g: Gate): boolean {
+  /** Is nobody on the pavement at a way in, or about to be? `full`: only the next moment counts. */
+  private pavement({ car: c }: Visit, g: Gate, full = false): boolean {
     if (!this.people) return true;
+    const by = c.wide / 2 + BESIDE;
+    const until = full ? ABOUT : SOON[1] + Math.max(0, c.len - USUAL) / TURNING;
     for (const w of this.people.list) {
       if (!w.active || w.mode === 'fly') continue;
       const dx = w.obj.x - g.x;
@@ -531,11 +662,13 @@ export class Visits {
       if (v < -1 || v > g.walk + 1) continue;
       const u = dx * g.ux + dz * g.uz;
       if (Math.abs(u) > 12) continue;
-      if (Math.abs(u) < ACROSS) return false;
+      if (Math.abs(u) < by) return false;
       // Where they are when it gets there, and when it is past.
-      const pace = (Math.sin(w.yaw) * g.ux + Math.cos(w.yaw) * g.uz) * w.v;
-      const [p, q] = [u + pace * SOON[0], u + pace * SOON[1]];
-      if (Math.min(p, q) < ACROSS && Math.max(p, q) > -ACROSS) return false;
+      // Whoever is only just setting out is soon as fast as everybody else.
+      const fast = w.mode === 'walk' ? Math.max(w.v, w.speed) : w.v;
+      const pace = (Math.sin(w.yaw) * g.ux + Math.cos(w.yaw) * g.uz) * fast;
+      const [p, q] = [u + pace * SOON[0], u + pace * until];
+      if (Math.min(p, q) < by && Math.max(p, q) > -by) return false;
     }
     return true;
   }
@@ -544,7 +677,9 @@ export class Visits {
    * Does nobody on a bicycle come past a way in, between the lane of the cars and the kerb? They go first, however long that takes.
    * Whoever stands there, in a queue at a red light, is only in the way when the car would touch them.
    */
-  private cyclists(g: Gate, c: Car): boolean {
+  private cyclists({ car: c }: Visit, g: Gate): boolean {
+    const by = c.wide / 2 + BESIDE + BICYCLE;
+    const until = CYCLING[1] + Math.max(0, c.len - USUAL) / TURNING;
     for (const o of this.guests) {
       if (!saddled(o.obj.arch.key)) continue;
       const dx = o.obj.x - g.x;
@@ -557,25 +692,28 @@ export class Visits {
         if (Math.abs(u) < c.wide / 2 + BICYCLE) return false;
         continue;
       }
-      const [p, q] = [u + pace * CYCLING[0], u + pace * CYCLING[1]];
-      if (Math.min(u, p, q) < ACROSS + BICYCLE && Math.max(p, q) > -ACROSS - BICYCLE && (Math.abs(u) < ACROSS + BICYCLE || u * pace < 0)) return false;
+      const [p, q] = [u + pace * CYCLING[0], u + pace * until];
+      if (Math.min(u, p, q) < by && Math.max(p, q) > -by && (Math.abs(u) < by || u * pace < 0)) return false;
     }
     return true;
   }
 
-  /** Metres behind a way out that a car needs until it is back in the lane. Two wheels need less than four. */
-  private static room(c: Car): number {
-    return Math.min(6, Pilot.behind(c.body)) + c.len / 2;
+  /** Does somebody who comes out swing into the lane of this one? */
+  private sweeps(v: Visit, o: Car): boolean {
+    const at = laneAt(o.line, o.lane) * (o.dir === v.out.side ? 1 : -1);
+    return at + HALF > v.edge;
   }
 
   /** Is there a queue on the road where this one wants to come out, whether it stands or creeps, past the place where others stop for it? */
   private shut(v: Visit): boolean {
     const { line, side, s: by } = v.out;
     const at = side > 0 ? by : line.length - by;
-    const to = at + Visits.room(v.car) + 1;
+    const to = at + v.end + 1;
     for (const o of this.cars) {
-      if (!o.active || o === v.car || o.line !== line || o.dir !== side || o.turn >= 0 || o.lane !== line.lanes - 1 || o.v > CREEP) continue;
-      if (o.s - o.tail < to && o.s + o.len / 2 > at - HOLDS + 0.5) return true;
+      if (!o.active || o === v.car || o.line !== line || o.dir !== side || o.lane !== line.lanes - 1 || o.v > CREEP) continue;
+      // Whoever has begun to turn off may still have a caravan in the road.
+      const s = o.s + Math.max(0, o.turn);
+      if (s - o.tail < to && s + o.len / 2 > at - HOLDS + 0.5) return true;
     }
     return false;
   }
@@ -586,17 +724,25 @@ export class Visits {
     const { line, side } = d;
     const lane = line.lanes - 1;
     const at = side > 0 ? d.s : line.length - d.s;
-    const to = at + Visits.room(c);
+    // Where it is going to be when it is back in the lane.
+    const to = at + v.end;
     // On its way into the lane it comes close to the rails, and a tram goes first.
     if (this.trams?.passes(line, side, at - c.wide / 2 - 1, to + 1)) return false;
     for (const o of this.cars) {
       if (!o.active || o === c) continue;
       if (o.rushing && Math.hypot(o.box.x - c.box.x, o.box.z - c.box.z) < 60) return false;
       let s: number;
-      if (o.line === line && o.dir === side && o.turn < 0) ({ s } = o);
-      else if (o.next === line && o.nextDir === side && (o.turn >= 0 || o.over)) s = o.turn >= 0 ? o.turn - o.turnLen : -o.turnLen;
+      let dir: number;
+      if (o.line === line) [s, dir] = [o.s + Math.max(0, o.turn), o.dir];
+      else if (o.next === line && (o.turn >= 0 || o.over)) [s, dir] = [o.turn >= 0 ? o.turn - o.turnLen : -o.turnLen, o.nextDir];
       else continue;
-      if (o.line === line && o.lane !== lane && Math.abs(o.pull) < 0.1) continue;
+      if (dir !== side) {
+        // Metres from where it is back in its lane to the nose of the one who comes the other way. Whoever has stopped there lets it out.
+        const left = line.length - s - o.len / 2 - to;
+        if (left + o.span > -v.end && left < (o.v < 0.3 ? HELD : SPARE + o.v * SEEN) && (o.line !== line || this.sweeps(v, o))) return false;
+        continue;
+      }
+      if (o.line === line && o.lane !== lane && Math.abs(o.pull) < 0.1 && !this.sweeps(v, o)) continue;
       if (s - o.tail > to + 1) continue;
       // Behind it, with enough room to see it and to brake.
       if (s + o.len / 2 < at - c.wide / 2 - 5 - o.v * (v.waits > 25 ? 1.3 : 2.4)) continue;
@@ -612,9 +758,7 @@ export class Visits {
   }
 
   private stand(n: Need): boolean {
-    const objs = this.world.chunkAt(n.x, n.z)?.objs;
-    if (objs) for (const o of objs) if (o && o.arch.key === n.key && Math.abs(o.x - n.x) < 0.5 && Math.abs(o.z - n.z) < 0.5) return true;
-    return false;
+    return this.world.stands(n);
   }
 
   private near(x: number, z: number, by: number, env: TrafficEnv): boolean {

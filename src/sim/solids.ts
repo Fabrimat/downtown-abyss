@@ -3,6 +3,7 @@
  * things down when they come and crosses them out when they go. Whoever walks, falls or appears asks one cell of the
  * grid, which knows everything within `NEAR` metres of any place in it, so asking costs next to nothing.
  */
+import { cos, sin } from '../core/exact';
 import { AFLOAT, type ArchKey, type Archetype } from './archetypes';
 import { depth, sunk, type Box } from './boxes';
 import type { Obj } from './world';
@@ -29,6 +30,8 @@ const FEET: Readonly<Partial<Record<ArchKey, readonly [number, number]>>> = {
   parasol: [1.1, 1.1],
   bike: [0.85, 0.25],
   house: [4.25, 4.45],
+  // The three legs. The rim is above everybody's head.
+  ufo: [2.4, 2.4],
 };
 const LOW = [0.6, 0.45] as const;
 /** What restaurants have in front of their wall, flower boxes and counters, in metres beyond the box in the catalogue. */
@@ -44,8 +47,8 @@ export const FRONT: Readonly<Partial<Record<ArchKey, number>>> = {
   brewery: 0.08,
   cabin: 0.2,
 };
-/** People walk through these, over them or up onto them. */
-const OPEN: ReadonlySet<ArchKey> = new Set<ArchKey>(['garland', 'stadiumgate', 'finisharch', 'hallcorner', 'fuelroof', 'bloom', 'flowers', 'wheat', 'corn', 'cabbage', 'sunflower', 'vine', 'pumpkin', 'bush', 'leafpile', 'busstop', 'platform', 'portal', 'jetty', 'pontoon', 'mole', 'linkspan', 'mallgate']);
+/** People walk through these, below them, over them or up onto them. */
+const OPEN: ReadonlySet<ArchKey> = new Set<ArchKey>(['garland', 'stadiumgate', 'finisharch', 'hallcorner', 'zoogate', 'fuelroof', 'bloom', 'flowers', 'wheat', 'corn', 'cabbage', 'sunflower', 'vine', 'pumpkin', 'bush', 'leafpile', 'busstop', 'platform', 'portal', 'jetty', 'pontoon', 'mole', 'linkspan', 'mallgate', 'woolroof', 'tramshelter', 'tramdeck']);
 
 /** So low and small that people step over it and cars drive over it. */
 export const trifle = (a: Archetype): boolean => a.h < 0.45 && a.w * a.d < 0.4;
@@ -210,6 +213,12 @@ export class Solids {
     return null;
   }
 
+  /** The same for whoever plans a way: what an event has brought does not count, or its days would change who goes where. */
+  bars(x: number, z: number, r: number): boolean {
+    for (const w of this.at(x, z)) if (!w.o.keepsake && sunk(w, x, z, r) > 0) return true;
+    return false;
+  }
+
   /** The closest place to (x, z) where a circle has room, no further than `most` metres. `may` can turn places down. */
   free(x: number, z: number, r: number, most: number, may: (x: number, z: number) => boolean = () => true): [number, number] | null {
     if (!this.hit(x, z, r) && may(x, z)) return [x, z];
@@ -217,7 +226,7 @@ export class Solids {
       const n = Math.min(24, Math.ceil(d * 9));
       for (let k = 0; k < n; k++) {
         const a = ((k + d) / n) * 6.2832;
-        const [px, pz] = [x + Math.cos(a) * d, z + Math.sin(a) * d];
+        const [px, pz] = [x + cos(a) * d, z + sin(a) * d];
         if (!this.hit(px, pz, r) && may(px, pz)) return [px, pz];
       }
     }
@@ -252,7 +261,7 @@ export class Solids {
   }
 
   /** The way out for something that is inside a wall. Zero metres when it is not. Good until the next question. */
-  out(box: Box, w: Wall): Readonly<Exit> {
+  out(box: Box, w: Box): Readonly<Exit> {
     const { exit } = this;
     exit.x = exit.z = exit.d = 0;
     if (depth(box, w) <= 0) return exit;

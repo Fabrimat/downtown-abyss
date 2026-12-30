@@ -109,7 +109,7 @@ describe('shaders', () => {
 
   test('the rich light finds every place in the plain shaders that it changes', () => {
     missing.length = 0;
-    const all = [materials.cityMaterial(), frontMaterial(), figures.figureMaterial({} as never), materials.groundMaterial(), materials.waterMaterial(), materials.decalMaterial(), materials.shaftMaterial(), materials.shaftMaterial(true), materials.ringMaterial(), materials.markMaterial()];
+    const all = [materials.cityMaterial(), frontMaterial(), figures.figureMaterial({} as never), materials.groundMaterial(), materials.waterMaterial(), materials.decalMaterial(), materials.shaftMaterial(), materials.shaftMaterial(true), materials.ringMaterial(), materials.markMaterial(), new Torrent().mesh.material];
     for (const m of all) {
       const before = built(m)[1];
       expect(built(rich(m))[1], m.customProgramCacheKey()).not.toBe(before);
@@ -151,12 +151,14 @@ describe('shaders', () => {
 
   test.each([
     ['city', () => materials.cityMaterial()],
+    ['ground', () => materials.groundMaterial()],
     ['figure', () => figures.figureMaterial({} as never)],
     ['fall', () => new Torrent().mesh.material],
     ['front', () => frontMaterial()],
     ['rich city', () => rich(materials.cityMaterial())],
     ['rich front', () => rich(frontMaterial())],
     ['rich figure', () => rich(figures.figureMaterial({} as never))],
+    ['rich fall', () => rich(new Torrent().mesh.material)],
   ] as const)('the pixels of the %s read nothing that was not written', (_, make) => {
     const [vertex, pixel] = built(make());
     const own = [...pixel.matchAll(/\bvarying\s+(\w+)\s+(v\w+)\s*;/g)].map((m) => [m[1]!, m[2]!] as const);

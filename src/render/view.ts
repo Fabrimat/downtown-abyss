@@ -31,9 +31,12 @@ import {
 } from 'three';
 import { TAU, clamp, damp, lerp, smoothstep } from '../core/math';
 import { CABLE_BIG, LID_AIM, LID_REST, REEL, craftScale, type Lid } from '../sim/airlift';
-import type { ArchKey } from '../sim/archetypes';
+import { ARCH, type ArchKey } from '../sim/archetypes';
 import { FLIGHT, MARK_TIME, STAKES } from '../sim/field';
+import { LARGE } from '../sim/founder';
 import type { Game } from '../sim/game';
+import { Lookout } from '../sim/lookout';
+import { GATES } from '../sim/quiet';
 import { porthole, type Port } from '../sim/lens';
 import { CH, WATER } from '../sim/terrain';
 import type { MutationId } from '../sim/mutations';
@@ -43,15 +46,19 @@ import { signalPhase } from '../sim/signals';
 import { GAP, RUN } from '../sim/dam';
 import { spotOf } from '../sim/plan/dam';
 import { ROCKET, TANKS } from '../sim/plan/launch';
+import { BEAM, FLOOR } from '../sim/ufo';
 import { BROAD, FIELD, FIELDS, HALL } from '../sim/plan/mall';
 import { localOf, siteOf } from '../sim/plan/site';
 import { MID } from '../sim/plan/stadium';
 import { AIM_TIME } from '../sim/tender';
 import { BUS_DOORS } from '../sim/traffic';
 import { State, type Obj } from '../sim/world';
+import { Bolt, glowOf } from './bolt';
+import { Beams } from './beams';
 import { Diggers } from './diggers';
 import { Drift } from './drift';
 import { Eyes, type Mood } from './eyes';
+import { Flyby } from './flyby';
 import { carrier, CARRIER_ROTORS, craft, Geo } from './geometry';
 import { Curtain } from './curtain';
 import { applyLook, cityMaterial, DECAL, decalMaterial, depthStep, markMaterial, placePool, ringMaterial, shaftMaterial, shared, type LookColours, wallUniforms } from './materials';
@@ -69,6 +76,7 @@ import { Openings } from './openings';
 import { Rehearsal } from './rehearsal';
 import { Sunlight } from './steady';
 import { LEAKS, Torrent, fan } from './torrent';
+import { sharpen } from './street';
 import { Water } from './water';
 
 const BALLOONS = [0xd9483b, 0x3f8f9d, 0xf0b63c, 0xf2a7b8, 0x6a4c93] as const;
@@ -116,8 +124,10 @@ const SHOWS: Partial<Record<MutationId, readonly [colour: number, bits: 0 | 1 | 
 };
 
 const MAX_PUFFS = 220;
+/** How many small lights are in the air of the Long Night, from none to as many as there can be. */
+const LIGHTS = 0.9;
 /** What has a ring around it to be found, and its colour. */
-const TRACKED: Readonly<Partial<Record<ArchKey, number>>> = { puck: 0x18a35a, baseball: 0xffffff };
+const TRACKED: Readonly<Partial<Record<ArchKey, number>>> = { puck: 0x18a35a, baseball: 0xffffff, gridball: 0xffffff, courtball: 0xffe08a, tennisball: 0xe9f25a };
 /** Where smoke comes out: to the side, up and forward from the middle of the thing, and how large the puffs are. */
 const FLUES: Readonly<Partial<Record<ArchKey, readonly [number, number, number, number]>>> = {
   pizzeria: [3, 6.9, -2.6, 0.42],
@@ -130,6 +140,7 @@ const FLUES: Readonly<Partial<Record<ArchKey, readonly [number, number, number, 
   inn: [3.6, 10.8, -1.6, 0.42],
   smokehouse: [0, 6.6, 0, 0.4],
   chimney: [0, 20.2, 0, 0.8],
+  coolingtower: [0, 17.8, 0, 2.6],
   chestnuts: [-0.32, 1.7, 0, 0.14],
   campfire: [0, 0.9, 0, 0.2],
   grill: [0, 1, 0, 0.14],
@@ -137,7 +148,7 @@ const FLUES: Readonly<Partial<Record<ArchKey, readonly [number, number, number, 
 /** Boxes for open doors, hazard lights and blue lights. */
 const DOORS = 60;
 /** Where the blue lights are: height, and metres from the middle to the front. */
-const BLUES: Partial<Record<ArchKey, readonly [number, number]>> = { ambulance: [2.65, 0.9], police: [1.66, -0.15], engine: [2.84, 2.9] };
+const BLUES: Partial<Record<ArchKey, readonly [number, number]>> = { ambulance: [2.65, 0.9], police: [1.66, -0.15], engine: [2.84, 2.9], official: [1.54, 0.3] };
 const AHEAD = new Vector3(0, 0, 1);
 /** Flames of one fire. */
 const FLAMES = 9;
@@ -155,6 +166,15 @@ interface Puff {
   grow: number;
   gravity: number;
   spin: number;
+}
+
+/** The place on something that a mark stands above: its middle, or for a large ship the part of it that is closest. */
+function above(o: Obj, x: number, z: number): [number, number] {
+  if (o.whole || !LARGE.has(o.arch.key)) return [o.x, o.z];
+  const [sin, cos] = [2 * o.qw * o.qy, 1 - 2 * o.qy * o.qy];
+  const end = (o.arch.d * o.sz) / 2 - 8;
+  const by = clamp((x - o.x) * sin + (z - o.z) * cos, -end, end);
+  return [o.x + sin * by, o.z + cos * by];
 }
 
 export class View {
@@ -186,6 +206,8 @@ export class View {
   private readonly fill = new AmbientLight(0xffffff, 0);
   readonly fog = new Fog(0xffffff, 10, 100);
   private readonly hole = new Group();
+  /** What crosses the picture in April and in July. */
+  private readonly flyby = new Flyby();
   private readonly shaft: Mesh;
   private readonly ring: Mesh;
   private readonly eyes = new Eyes();
@@ -196,11 +218,13 @@ export class View {
   private readonly wide = new Decals(30, decalMaterial(), 24);
   private readonly water = new Water();
   private readonly torrent = new Torrent();
+  private readonly bolt = new Bolt();
   private readonly charms = new Charms();
   private readonly openings = new Openings(shaftMaterial(true));
   private readonly rehearsal = new Rehearsal();
   private wake = 0;
   /** Open doors of buses, and the hazard lights of those who had an accident. */
+  private readonly beams = new Beams();
   private readonly doorMesh: InstancedMesh;
   /** Doors of buses, and hazard lights. */
   private readonly vehicleMesh: InstancedMesh;
@@ -217,6 +241,10 @@ export class View {
   private readonly lidMesh: Mesh;
   private readonly corkMesh: Mesh;
   private readonly cable: Mesh;
+  /** The one of the balloon. */
+  private readonly tetherMesh: Mesh;
+  /** The light below the craft of the visitors. */
+  private readonly beam: Mesh<CylinderGeometry, MeshBasicMaterial>;
   /** The plug of the harbour tender, and its chain. */
   private readonly plugMesh: Mesh;
   private readonly chainMesh: Mesh;
@@ -290,7 +318,7 @@ export class View {
     this.hole.add(this.ring);
 
     this.hole.add(this.eyes);
-    this.scene.add(this.hole, this.fx.mesh, this.wide.mesh, this.water.mesh, this.torrent.mesh, this.drift.mesh, this.openings.mesh, this.charms.group);
+    this.scene.add(this.hole, this.fx.mesh, this.wide.mesh, this.water.mesh, this.torrent.mesh, this.drift.mesh, this.openings.mesh, this.charms.group, this.bolt.mesh, this.beams.mesh, this.flyby.group);
 
     this.puffMesh = new InstancedMesh(new IcosahedronGeometry(0.5, 0), new MeshLambertMaterial(), MAX_PUFFS);
     this.puffMesh.instanceMatrix.setUsage(DynamicDrawUsage);
@@ -354,6 +382,13 @@ export class View {
     this.cable = new Mesh(new CylinderGeometry(0.5, 0.5, 1, 5, 1, true), new MeshLambertMaterial({ color: 0x2b2540 }));
     this.cable.visible = false;
     this.scene.add(this.cable);
+    this.tetherMesh = new Mesh(this.cable.geometry, this.cable.material);
+    this.tetherMesh.visible = false;
+    this.scene.add(this.tetherMesh);
+    // Hangs from its upper end, one metre long.
+    this.beam = new Mesh(new CylinderGeometry(0.6, 1, 1, 18, 1, true).translate(0, -0.5, 0), new MeshBasicMaterial({ color: 0xfff0b8, transparent: true, depthWrite: false, side: DoubleSide }));
+    this.beam.visible = false;
+    this.scene.add(this.beam);
 
     const plate = new Geo().cyl(0, 0, 0, 1, 1, 0.16, 24, DEPARTMENT.lid);
     for (let k = -2; k <= 2; k++) plate.box(k * 0.3, 0.16, 0, 0.09, 0.02, 1.5 - Math.abs(k) * 0.25, 0x3b4252);
@@ -380,7 +415,7 @@ export class View {
     this.chainMesh = new Mesh(new CylinderGeometry(0.5, 0.5, 1, 5, 1, true), new MeshLambertMaterial({ color: 0x8a8292 }));
     const tape = new Geo();
     for (let k = 0; k < 10; k++) tape.box(0.05 + k * 0.1, -0.5, 0, 0.1, 1, 1, k % 2 ? 0xe4574c : 0xfdf6e3);
-    this.tapeMesh = new InstancedMesh(tape.build(), new MeshLambertMaterial({ vertexColors: true }), STAKES);
+    this.tapeMesh = new InstancedMesh(tape.build(), new MeshLambertMaterial({ vertexColors: true }), STAKES + GATES);
     this.dartMesh = new InstancedMesh(new BoxGeometry(0.16, 0.16, 1.6), new MeshLambertMaterial({ color: 0xf2703a }), STAKES);
     this.flameMesh = new InstancedMesh(new ConeGeometry(0.5, 1, 5).translate(0, 0.5, 0), new MeshBasicMaterial(), FLAMES * 3);
     this.flameMesh.instanceColor = new InstancedBufferAttribute(new Float32Array(FLAMES * 9), 3);
@@ -434,6 +469,7 @@ export class View {
     this.water.detail(q.waves);
     this.torrent.detail(q.waves);
     this.stage.fine = q.pixelRatio > 1;
+    sharpen(q.name, this.stage.groundMat);
     const on = q.shadow > 0;
     if (this.renderer.shadowMap.enabled !== on) {
       this.renderer.shadowMap.enabled = on;
@@ -582,6 +618,7 @@ export class View {
     for (const p of this.pulses) p.t = p.time;
     this.rebaseTo(game.hole.x, game.hole.z);
     this.aim(game, 0);
+    this.flyby.ready(game.feast);
     // Compile everything now, also what is still hidden, instead of in the middle of a run.
     this.lustre?.pause();
     if (this.lustre?.on) this.lustre.compile();
@@ -620,6 +657,9 @@ export class View {
   private readonly tint = new Color();
 
   /** Height of the land or the water in the scene. Every y in this file is above it, until it is drawn. */
+  private readonly level = (x: number, z: number): number => this.ground(x, z);
+  private readonly fume = (...of: Parameters<View['puff']>): void => this.puff(...of);
+
   private ground(x: number, z: number): number {
     return this.stage.land.surface(x, z);
   }
@@ -640,6 +680,16 @@ export class View {
     p.spin = Math.random() * 6;
     this.tint.setHex(colour).toArray(this.puffMesh.instanceColor!.array as Float32Array, i * 3);
     this.puffMesh.instanceColor!.needsUpdate = true;
+  }
+
+  /** Makes the last puff shine by itself, or in the light of a fire, so that the night does not darken it. */
+  private ablaze(heat: number): void {
+    const colours = this.puffMesh.instanceColor!.array as Float32Array;
+    const at = ((this.puffAt - 1) % MAX_PUFFS) * 3;
+    const k = heat * shared.uNight.value;
+    colours[at]! *= 1 + k;
+    colours[at + 1]! *= 1 + 0.55 * k;
+    colours[at + 2]! *= 1 + 0.15 * k;
   }
 
   /** What the shader has to know about the people in a stadium, its lamps and its board. */
@@ -692,7 +742,24 @@ export class View {
     const y = Math.max(0.2, ship.y);
     // The flame below the engines, and the cloud that it blows across the ground.
     this.puff(ship.x + c * 0.6, y - 0.4, ship.z + s * 0.6, 0.9 + Math.random() * 0.8, Math.random() < 0.5 ? 0xffd25e : 0xf0803c, c * 1.2, -9 - Math.random() * 5, s * 1.2, 0.45);
-    if (y < 34) this.puff(px + c * 2.5, 0.7, pz + s * 2.5, 1.5 + Math.random() * 1.6, Math.random() < 0.75 ? 0xf4efe4 : 0xffcf8a, c * (9 + Math.random() * 7), 1 + Math.random() * 2, s * (9 + Math.random() * 7), 1.6);
+    this.ablaze(8);
+    if (y > 34) return;
+    this.puff(px + c * 2.5, 0.7, pz + s * 2.5, 1.5 + Math.random() * 1.6, Math.random() < 0.75 ? 0xf4efe4 : 0xffcf8a, c * (9 + Math.random() * 7), 1 + Math.random() * 2, s * (9 + Math.random() * 7), 1.6);
+    this.ablaze(3);
+  }
+
+  /** Fire and smoke behind what falls from the sky, and a little smoke where it lies. */
+  private meteor(g: Game, dt: number): void {
+    const { meteor } = g.occasions;
+    if (!meteor.on || (this.smoulder -= dt) > 0) return;
+    const { stone, r } = meteor;
+    this.smoulder = (this.reducedMotion ? 0.1 : 0.03) / Math.max(0.3, this.quality.effects);
+    const [a, b] = [Math.random() - 0.5, Math.random() - 0.5];
+    if (!stone) return this.puff(meteor.x + a * r * 2, r, meteor.z + b * r * 2, r * 0.4, 0xb9a9a0, a, 1.6, b, 1.2);
+    // So high up nobody can see it.
+    if (stone.y > 150) return;
+    this.puff(stone.x + a * r, stone.y + r * 1.4, stone.z + b * r, r * (0.7 + Math.random() * 0.5), Math.random() < 0.7 ? 0xffb347 : 0xf0703c, -meteor.dx * 5, 8, -meteor.dz * 5, 0.5);
+    this.puff(stone.x + a * r, stone.y + r * 2.4, stone.z + b * r, r * 0.8, 0xcbbcc4, a, 1, b, 1.5);
   }
 
   /** Rain from the ceiling of a shopping centre, around the hole, where one can see it. */
@@ -800,7 +867,9 @@ export class View {
     if (Math.random() > (this.reducedMotion ? 0.4 : 1) * this.quality.effects) return;
     const a = Math.random() * TAU;
     const d = Math.random() * r;
-    this.puff(x + Math.cos(a) * d, 0.05, z + Math.sin(a) * d, (0.1 + Math.min(r, 3) * 0.06) * (0.7 + Math.random() * 0.8), 0xdff6ff, 0, 0.5, 0, 0.6 + Math.random() * 0.4, 0, 1.7);
+    // From something large comes so much of it that the water foams.
+    const foam = r > 2;
+    this.puff(x + Math.cos(a) * d, 0.05, z + Math.sin(a) * d, (foam ? 0.55 : 0.1 + r * 0.06) * (0.7 + Math.random() * 0.8), foam ? 0xf2fbff : 0xdff6ff, 0, foam ? 0.9 : 0.5, 0, 0.6 + Math.random() * 0.4, 0, foam ? 2.2 : 1.7);
   }
 
   /** Stars around somebody who did not look. */
@@ -872,6 +941,30 @@ export class View {
     else if (wet) this.puff(x, 0.1, z, h.r * 0.1 + 0.08, 0xf2fbff, -organs.dx * 2, 2 + h.r * 0.3, -organs.dz * 2, 0.5, 9);
     else if (quick) this.puff(x, 0.15, z, h.r * 0.14 + 0.1, 0xeadfc8, 0, 0.8, 0, 0.5, 0, 2);
     else this.puff(x, 0.12, z, h.r * 0.07 + 0.05, 0xdff6ff, (Math.random() - 0.5) * 2, 1.6, (Math.random() - 0.5) * 2, 0.4, 6);
+  }
+
+  /** At night the lamp of every watchtower wanders over the yard in front of it, as long as there is power. */
+  private sweep(game: Game): void {
+    const { dark } = game.world;
+    const night = clamp((game.skyNight - 0.2) * 1.6, 0, 1);
+    this.beams.begin(night);
+    if (night === 0) return;
+    for (const o of this.stage.pools[ARCH.watchpost.id]!.objs) {
+      if (o.state !== State.Still || Math.hypot(o.x - game.hole.x, o.z - game.hole.z) > game.range * 1.4 + 20) continue;
+      if (dark.t > 0 && Math.hypot(o.x - dark.x, o.z - dark.z) < dark.r) continue;
+      const i = this.fx.add(null);
+      if (i < 0) return;
+      // Each of them has a rhythm of its own, from where it stands.
+      const t = this.reducedMotion ? 0 : this.clock * 0.32;
+      const own = (o.x + o.z) * 0.7;
+      const a = 2 * Math.atan2(o.qy, o.qw) + Math.sin(t + own) * 0.75;
+      const far = 13 + Math.sin(t * 0.61 + own * 1.7) * 5;
+      const x = o.x + Math.sin(a) * far;
+      const z = o.z + Math.cos(a) * far;
+      // The same light as below a street lamp, and no brighter.
+      this.fx.set(i, x, z, 4.4, 4.4, 0, 1, DECAL.lamp, 0.4, 0, 0, 0, 1);
+      this.beams.add(o.x + Math.sin(a) * 1.7 - origin.x, this.ground(o.x, o.z) + 6.75, o.z + Math.cos(a) * 1.7 - origin.z, x - origin.x, this.ground(x, z), z - origin.z, 2.6);
+    }
   }
 
   /** Painted decoys, trapdoors about to open, the way a long throat reaches, and what the hole fancies. */
@@ -997,8 +1090,8 @@ export class View {
   private span = 60;
   private dist = 20;
   private lived = 0;
-  /** Which city, the second of the run, and the part of the day that is over: the weather and the colours of the rich light follow from it. */
-  readonly moment = { seed: 0, time: 0, phase: 0 };
+  /** Which city, the second of the run, the part of the day that is over, and a thunderstorm and its wet streets: the weather and the colours of the rich light follow from it. */
+  readonly moment = { seed: 0, time: 0, phase: 0, storm: 0, damp: 0 };
 
   render(game: Game, dt: number): void {
     this.fit();
@@ -1030,7 +1123,7 @@ export class View {
     shared.uTime.value = this.clock % 1000;
     applyWeather(game.weather, origin.x, origin.z);
     this.stage.season(game.weather);
-    this.drift.update(game.weather, dt, game.lens, this.camera.aspect, origin.x, origin.z, this.quality.effects, this.reducedMotion);
+    this.drift.update(game.weather, game.feast === 'night' ? game.skyNight * LIGHTS : 0, dt, game.lens, this.camera.aspect, origin.x, origin.z, this.quality.effects, this.reducedMotion);
     // Clouds move with the wind, not with the origin of the scene.
     shared.uAir.value.set((origin.x + this.clock * 3.1) % 90000, (origin.z + this.clock * 1.3) % 90000, game.lens.lift, game.lens.climb);
     this.light(game, dt, hx, hz);
@@ -1047,7 +1140,12 @@ export class View {
     this.stage.flush(h.r, this.renderer.shadowMap.enabled, game.lens.climb);
     this.moment.seed = game.seed;
     this.moment.time = game.time;
-    this.moment.phase = game.dayPhase;
+    this.moment.phase = game.skyPhase;
+    const { storm } = game.occasions;
+    this.moment.storm = storm.gloom * (1 - this.alarm);
+    this.moment.damp = storm.damp;
+    const [bx, bz] = [storm.hitX - origin.x, storm.hitZ - origin.z];
+    this.bolt.show(storm.since, bx, storm.since < 1 ? this.ground(storm.hitX, storm.hitZ) : 0, bz, storm.r);
     this.diggers.update(game, lived);
     this.stage.people(lived, h, this.camera, this.renderer.domElement.height / (2 * Math.tan((this.camera.fov * Math.PI) / 360)));
     this.rehearsal.step(this.scene, this.draw);
@@ -1064,7 +1162,7 @@ export class View {
   private readonly b = new Color();
 
   private light(game: Game, dt: number, hx: number, hz: number): void {
-    const p = game.dayPhase;
+    const p = game.skyPhase;
     let i = 0;
     while (i < SKY.length - 2 && SKY[i + 1]!.t < p) i++;
     const k0 = SKY[i]!;
@@ -1078,6 +1176,14 @@ export class View {
     const season = this.seasonLight.set(game.weather.year);
     this.fog.color.multiply(season.sky);
     this.sun.color.multiply(season.sun);
+    if (game.feast === 'night') {
+      // The Long Night has a violet sky of its own, and a warm moon.
+      const k = game.skyNight * 0.55;
+      this.fog.color.lerp(this.a.setHex(0x4a2f7d), k);
+      this.sun.color.lerp(this.a.setHex(0xffc58a), k * 0.8);
+      this.hemi.color.lerp(this.a.setHex(0xa88ae0), k);
+      this.hemi.groundColor.lerp(this.a.setHex(0x6a4470), k);
+    }
     if (this.alarm > 0.001) {
       // Emergency lighting: the whole sky turns, slowly enough not to flash.
       const k = this.alarm * (this.reducedMotion ? 0.68 : 0.64 + 0.08 * Math.sin(this.clock * 1.6));
@@ -1086,9 +1192,23 @@ export class View {
       this.hemi.color.lerp(this.a.setHex(0xe98a94), k * 0.8);
       this.hemi.groundColor.lerp(this.a.setHex(0x5a2a5e), k);
     }
-    this.sun.intensity = lerp(k0.sunPower, k1.sunPower, t) * season.power;
-    this.hemi.intensity = lerp(k0.fill, k1.fill, t);
-    shared.uNight.value = game.night;
+    // A thunderstorm: blue grey, unless the Department has turned the sky red. The rich light does half of it by itself, with its clouds.
+    const { storm } = game.occasions;
+    const gloom = storm.gloom * (1 - this.alarm);
+    if (gloom > 0.001) {
+      const k = gloom * (this.lit ? 0.3 : 0.6) * (1 - 0.6 * game.skyNight);
+      this.fog.color.lerp(this.a.setHex(0x4d5a72), k);
+      this.sun.color.lerp(this.a.setHex(0xa9b8d2), k);
+      this.hemi.color.lerp(this.a.setHex(0x8fa0bd), k);
+      this.hemi.groundColor.lerp(this.a.setHex(0x3c4254), k);
+    }
+    this.sun.intensity = lerp(k0.sunPower, k1.sunPower, t) * season.power * (this.lit ? 1 : 1 - 0.55 * gloom);
+    // Lightning lights up the clouds: up and down over several pictures, and not at all with less motion. The rich light takes a part of it away again, most of all at night.
+    const glow = this.reducedMotion ? 0 : glowOf(storm.since);
+    this.hemi.intensity = lerp(k0.fill, k1.fill, t) + (this.lit ? 1.7 * (1 + 0.3 * game.skyNight) : 1.4 * (1 - 0.3 * game.skyNight)) * glow;
+    if (glow > 0) this.hemi.color.lerp(this.a.setHex(0xdde6ff), 0.6 * glow);
+    // Lamps and windows go on when it gets dark.
+    shared.uNight.value = Math.max(game.skyNight, 0.4 * gloom);
     // The lights go down and come back in a moment, but never flicker.
     const { dark } = game.world;
     const out = shared.uDark.value;
@@ -1234,15 +1354,20 @@ export class View {
 
     this.vehicles(g, dt);
     this.aircraft(g, dt);
+    this.visitors(g);
+    this.flyby.update(g, this.camera.aspect, origin.x, origin.z, this.reducedMotion, this.quality.effects, this.level, this.fume);
     this.survey(g, dt);
     this.tender(g);
+    this.tether(g);
     this.dam(g, dt);
     const { funfair } = g;
     rideUniforms.uRide.value.set(funfair.wheel, funfair.table, funfair.swing, funfair.lift);
     rideUniforms.uRoll.value = funfair.roll;
     this.stands(g);
+    rideUniforms.uBall.value = g.oddities.wool.roll;
     this.rocket(g, dt);
     this.sprinklers(g, dt);
+    this.meteor(g, dt);
     this.fires(g, dt);
     for (const b of this.blobs) {
       if (!b.mesh.visible) continue;
@@ -1334,36 +1459,47 @@ export class View {
     this.vehicleMesh.instanceColor!.needsUpdate = true;
   }
 
-  /** Tape from stake to stake, and those stakes that are still in the air. */
+  /** Tape number `n` from a to b, `up` metres over the ground, with hardly any thickness. */
+  private strand(mat: Float32Array, n: number, a: { x: number; z: number }, b: { x: number; z: number }, up: number, wide: number): void {
+    const i = n * 16;
+    const y0 = this.ground(a.x, a.z) + up;
+    const y1 = this.ground(b.x, b.z) + up;
+    const dx = b.x - a.x;
+    const dz = b.z - a.z;
+    const len = Math.hypot(dx, dz) || 1;
+    mat[i] = dx;
+    mat[i + 1] = y1 - y0;
+    mat[i + 2] = dz;
+    mat[i + 5] = wide;
+    mat[i + 8] = (-dz / len) * 0.04;
+    mat[i + 10] = (dx / len) * 0.04;
+    mat[i + 12] = a.x - origin.x;
+    mat[i + 13] = y0;
+    mat[i + 14] = a.z - origin.z;
+    mat[i + 15] = 1;
+  }
+
+  /** Tape from stake to stake and over closed streets, and those stakes that are still in the air. */
   private survey(g: Game, dt: number): void {
     const { ring } = g.field;
     const tape = this.tapeMesh;
-    tape.visible = ring.phase === 'taped';
+    const { gates } = g.quiet;
+    tape.visible = ring.phase === 'taped' || gates.length > 0;
     if (tape.visible) {
       const mat = tape.instanceMatrix.array as Float32Array;
       mat.fill(0);
-      const high = ring.stakes[0]!.obj?.sy ?? 1;
-      ring.stakes.forEach((a, k) => {
-        const b = ring.stakes[(k + 1) % STAKES]!;
-        const i = k * 16;
-        const shake = this.reducedMotion ? 0 : Math.sin(this.clock * 30 + k) * Math.min(1, ring.tear) * 0.06;
-        const y0 = this.ground(a.x, a.z) + 1.15 * high + shake;
-        const y1 = this.ground(b.x, b.z) + 1.15 * high + shake;
-        const dx = b.x - a.x;
-        const dz = b.z - a.z;
-        const len = Math.hypot(dx, dz) || 1;
-        // Along x from stake to stake, a hand high, and hardly any thickness.
-        mat[i] = dx;
-        mat[i + 1] = y1 - y0;
-        mat[i + 2] = dz;
-        mat[i + 5] = 0.24 * high;
-        mat[i + 8] = (-dz / len) * 0.04;
-        mat[i + 10] = (dx / len) * 0.04;
-        mat[i + 12] = a.x - origin.x;
-        mat[i + 13] = y0;
-        mat[i + 14] = a.z - origin.z;
-        mat[i + 15] = 1;
-      });
+      if (ring.phase === 'taped') {
+        const high = ring.stakes[0]!.obj?.sy ?? 1;
+        for (let k = 0; k < STAKES; k++) {
+          const shake = this.reducedMotion ? 0 : Math.sin(this.clock * 30 + k) * Math.min(1, ring.tear) * 0.06;
+          this.strand(mat, k, ring.stakes[k]!, ring.stakes[(k + 1) % STAKES]!, 1.15 * high + shake, 0.24 * high);
+        }
+      }
+      // Over the street from mast to mast, as long as both of them stand.
+      for (let k = 0; k < gates.length; k++) {
+        const [a, b] = gates[k]!.masts;
+        if (a && b && g.quiet.stands(a) && g.quiet.stands(b)) this.strand(mat, STAKES + k, a, b, ARCH.zonepost.h * a.sy - 0.2, 0.34);
+      }
       tape.instanceMatrix.needsUpdate = true;
     }
     for (let k = this.darts.length - 1; k >= 0; k--) {
@@ -1395,12 +1531,28 @@ export class View {
   private readonly big = new Vector3();
   private readonly matrix = new Matrix4();
 
+  /** The cable from the crawler up to its balloon. Without the crawler the rest of it hangs from the basket. */
+  private tether(g: Game): void {
+    const { anchor, balloon } = g.lookout;
+    const o = balloon.obj;
+    this.tetherMesh.visible = o !== null && balloon.phase !== 'fall';
+    if (!o || !this.tetherMesh.visible) return;
+    const top = this.w.set(o.x - origin.x, this.ground(o.x, o.z) + o.y, o.z - origin.z);
+    const end = anchor ? this.v.set(anchor.x - origin.x, this.ground(anchor.x, anchor.z) + 1.4 * anchor.sy, anchor.z - origin.z) : this.v.copy(top).setY(top.y - 5);
+    this.tetherMesh.position.addVectors(end, top).multiplyScalar(0.5);
+    top.sub(end);
+    const width = 0.07 + g.hole.r * 0.01;
+    this.tetherMesh.scale.set(width, Math.max(0.01, top.length()), width);
+    this.tetherMesh.quaternion.setFromUnitVectors(UP, top.normalize());
+  }
+
   /** Seconds until the next drop of spray. */
   private spray = 0;
   /** The same for a rocket. */
   private plume = 0;
   /** And for the sprinklers. */
   private drops = 0;
+  private smoulder = 0;
 
   /** What leaks from a weak dam, and what runs out of a broken one. */
   private dam(g: Game, dt: number): void {
@@ -1518,6 +1670,17 @@ export class View {
   private hearth = 0;
   private readonly flues = new WeakMap<Tile, number[]>();
 
+  /** The beam of the visitors, from the floor of their craft to the ground. It never flickers. */
+  private visitors(g: Game): void {
+    const { craft, beam, size } = g.ufo;
+    this.beam.visible = craft !== null && beam > 0.01;
+    if (!craft || !this.beam.visible) return;
+    const r = BEAM * size;
+    this.beam.position.set(craft.x - origin.x, this.ground(craft.x, craft.z) + craft.y + FLOOR * size, craft.z - origin.z);
+    this.beam.scale.set(r, craft.y + FLOOR * size, r);
+    this.beam.material.opacity = 0.34 * beam;
+  }
+
   /** The helicopter or the carrier, its load, and the cable between them. */
   private aircraft(g: Game, dt: number): void {
     const { heli, lid } = g.crews;
@@ -1573,6 +1736,15 @@ export class View {
     top.sub(end);
     this.cable.scale.set(width, Math.max(0.01, top.length()), width);
     this.cable.quaternion.setFromUnitVectors(UP, top.normalize());
+  }
+
+  /** Dust that is blown away to all sides, from a circle of `r` metres. */
+  dust(x: number, z: number, r: number): void {
+    for (let k = 0; k < (this.reducedMotion ? 6 : 14) * this.quality.effects; k++) {
+      const a = Math.random() * TAU;
+      const [c, s] = [Math.cos(a), Math.sin(a)];
+      this.puff(x + c * r * 0.6, 0.4, z + s * r * 0.6, r * (0.12 + Math.random() * 0.12), 0xd9ccb0, c * r, 0.6, s * r, 1.1);
+    }
   }
 
   /** Something large came off, or down. */
@@ -1693,6 +1865,18 @@ export class View {
       const i = wide.add(null);
       if (i >= 0) wide.set(i, ring.x, ring.z, ring.r, ring.r, 0, 1, DECAL.target, 0, 1, 0.45, 0.16, ring.phase === 'mark' ? clamp(ring.t / MARK_TIME, 0, 1) : 0);
     }
+    const { balloon, sees } = game.lookout;
+    if (balloon.phase === 'watch') {
+      // What can be seen from up there. It fills while somebody looks, and stays full once they have the hole.
+      const i = wide.add(null);
+      const r = Lookout.wide(game.hole.r);
+      if (i >= 0) wide.set(i, balloon.x, balloon.z, r, r, 0, 1, DECAL.target, 0, 1, sees ? 0.45 : 0.82, sees ? 0.16 : 0.25, 1 - balloon.eye);
+    }
+    for (const b of game.inspection.blocks) {
+      if (b.phase !== 'mark' && b.phase !== 'rise') continue;
+      const i = wide.add(null);
+      if (i >= 0) wide.set(i, b.x, b.z, b.half, 0.9, b.ux, b.uz, DECAL.closing, 0, 1, 0.45, 0.16, b.phase === 'mark' ? clamp(b.t / b.notice, 0, 1) : 0);
+    }
     const { plug, boat } = game.tender;
     if (boat && (plug.phase === 'aim' || plug.phase === 'swing')) {
       // The way of the plug, in the order in which it comes by.
@@ -1705,7 +1889,7 @@ export class View {
         wide.set(i, boat.obj.x + Math.sin(a) * plug.chain, boat.obj.z + Math.cos(a) * plug.chain, plug.r, plug.r, 0, 1, DECAL.target, 0, 1, 0.32, 0.26, t);
       }
     }
-    if (game.night > 0.2) {
+    if (game.skyNight > 0.2) {
       for (const c of game.traffic.cars) {
         if (!c.active || !c.duty) continue;
         const i = fx.add(null);
@@ -1713,11 +1897,26 @@ export class View {
         fx.set(i, c.obj.x, c.obj.z, 6, 6, 0, 1, DECAL.pulse, 0, 0.3, 0.6, 1, this.reducedMotion ? 0.4 : (game.time % 0.45) / 0.45);
       }
     }
+    // By day as well, or the beams of the last night would stay in the air of a new run.
+    this.sweep(game);
     const lid = game.crews.lid;
     const load = this.corkMesh.visible ? this.corkMesh : this.lidMesh;
     if (load.visible) this.under(lid.hx, lid.hz, load.scale.x, lid.hy);
     if (this.plugMesh.visible) this.under(plug.x, plug.z, plug.r, 0.05);
     if (lid.phase === 'aim' || lid.phase === 'fall' || lid.phase === 'rest') this.lidMarker(lid);
+    const { meteor } = game.occasions;
+    if (meteor.phase === 'fall') {
+      // Yellow, like everything that is worth the way. Its shadow grows until it is there.
+      const i = this.wide.add(null);
+      if (i >= 0) this.wide.set(i, meteor.x, meteor.z, meteor.r * 1.7, meteor.r * 1.7, 0, 1, DECAL.target, 0, 1, 0.86, 0.3, 1 - meteor.near);
+      this.under(meteor.x, meteor.z, meteor.r * (0.25 + 0.75 * meteor.near), 0);
+    }
+    const { storm } = game.occasions;
+    if (storm.soon > 0) {
+      // The same yellow mark, much sooner there.
+      const i = this.wide.add(null);
+      if (i >= 0) this.wide.set(i, storm.x, storm.z, storm.r * 1.7, storm.r * 1.7, 0, 1, DECAL.target, 0, 1, 0.92, 0.45, 1 - storm.soon);
+    }
     if (this.alarm > 0.02) {
       // Searchlights.
       for (let k = 0; k < 3; k++) {
@@ -1728,6 +1927,13 @@ export class View {
         const q = 2.5 + game.hole.r * 0.9;
         fx.set(i, game.hole.x + Math.cos(a) * far, game.hole.z + Math.sin(a) * far, q, q, 0, 1, DECAL.beam, 0, 0, 0, 0, this.alarm * 1.3);
       }
+    }
+    if (this.flyby.on) this.under(this.flyby.x, this.flyby.z, this.flyby.r, this.flyby.y - this.ground(this.flyby.x, this.flyby.z));
+    const { craft, beam, size } = game.ufo;
+    if (craft) {
+      if (craft.y > 0.4) this.under(craft.x, craft.z, 3.2 * size, craft.y);
+      const i = beam > 0.01 ? fx.add(null) : -1;
+      if (i >= 0) fx.set(i, craft.x, craft.z, 2.3 * size, 2.3 * size, 0, 1, DECAL.beam, 0, 0, 0, 0, beam);
     }
     if (game.crews.heli.active) {
       const heli = game.crews.heli;
@@ -1838,11 +2044,23 @@ export class View {
       this.markScore.length = 0;
       const reach = h.r * 2.6 + 6;
       const consider = (o: Obj): void => {
+        // The signs are for what feeds the hole.
+        if (o.keepsake) return;
+        // What is left of a ship, once the water is over its decks.
+        if (o.whole && o.y + o.arch.h * o.sy * 0.7 < 0) return;
         const ratio = o.need / (h.r * game.bite);
         if (ratio < 0.5 || ratio > 1.7) return;
-        const d = Math.hypot(o.x - h.x, o.z - h.z) - o.reach;
+        const [x, z] = above(o, h.x, h.z);
+        const d = Math.hypot(x - h.x, z - h.z) - Math.min(o.reach, (o.arch.w * o.sx) / 2 + 6);
         if (d > reach) return;
         const score = (ratio <= 1 ? 1.2 : 0.7) - d / reach;
+        // One mark for all that is left of something that broke.
+        const twin = o.whole ? this.marked.findIndex((q) => q.whole === o.whole) : -1;
+        if (twin >= 0) {
+          if (this.markScore[twin]! >= score) return;
+          this.markScore.splice(twin, 1);
+          this.marked.splice(twin, 1);
+        }
         let at = this.markScore.length;
         while (at > 0 && this.markScore[at - 1]! < score) at--;
         if (at >= MAX) return;
@@ -1858,7 +2076,7 @@ export class View {
       for (let i = cx - 1; i <= cx + 1; i++) {
         for (let j = cz - 1; j <= cz + 1; j++) {
           const c = game.world.chunkAt((i + 0.5) * CH, (j + 0.5) * CH);
-          if (c) for (const o of c.objs) if (o && !o.base) consider(o);
+          if (c) for (const o of c.objs) if (o && !o.base && o.arch !== ARCH.containership) consider(o);
         }
       }
       for (const c of game.traffic.cars) {
@@ -1870,6 +2088,7 @@ export class View {
       if (game.field.rover.obj) consider(game.field.rover.obj);
       for (const t of game.trains.list) if (t.active) for (const o of t.loads) consider(o);
       for (const o of game.world.strays) consider(o);
+      for (const o of game.world.liners) consider(o);
     }
     const a = this.markAttr.array as Float32Array;
     const s = this.markSort.array as Float32Array;
@@ -1878,9 +2097,10 @@ export class View {
     for (const o of this.marked) {
       if (o.state === State.Gone || o.state === State.Loose) continue;
       const bob = this.reducedMotion ? 0 : Math.sin(this.clock * 4 + n) * size * 0.25;
-      a[n * 4] = o.x - origin.x;
-      a[n * 4 + 1] = this.ground(o.x, o.z) + Math.min(o.y + o.arch.h * o.sy, h.r * 2 + 6) + size * 1.8 + bob;
-      a[n * 4 + 2] = o.z - origin.z;
+      const [x, z] = above(o, h.x, h.z);
+      a[n * 4] = x - origin.x;
+      a[n * 4 + 1] = this.ground(x, z) + Math.min(o.y + o.arch.h * o.sy, h.r * 2 + 6) + size * 1.8 + bob;
+      a[n * 4 + 2] = z - origin.z;
       a[n * 4 + 3] = size;
       s[n] = o.need <= h.r * game.bite ? 0 : 1;
       n++;

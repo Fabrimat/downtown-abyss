@@ -44,6 +44,8 @@ export class Autoplayer {
       this.pick();
       return;
     }
+    // It never has enough.
+    if (g.verdict) g.settle(false);
     if (this.rest > 0) {
       this.rest -= dt;
       return;
@@ -118,6 +120,7 @@ export class Autoplayer {
     const { level, gaze, dish } = g.organs;
     const jaw = 1 + level.jaw * 0.1;
     const consider = (o: Obj): void => {
+      if (o.keepsake) return;
       const large = o.need > h.r * 0.98;
       if (large && (o === this.spurned || o.need > h.r * (level.rot && o.arch.cat === 'buildings' ? 1.38 : jaw * 0.98))) return;
       const d = Math.hypot(o.x - h.x, o.z - h.z);
@@ -146,5 +149,6 @@ export class Autoplayer {
     for (const t of g.trains.list) if (t.active) for (const o of t.loads) consider(o);
     for (const s of g.ferries.ships) if (s.obj) consider(s.obj);
     for (const o of g.world.strays) consider(o);
+    for (const o of g.world.liners) consider(o);
   }
 }

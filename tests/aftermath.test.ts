@@ -76,21 +76,84 @@ describe('the power', () => {
     expect(game.world.dark.r).toBe(330);
   });
 
+  test('goes out street by street, from the station towards the town', { timeout: 60_000 }, () => {
+    const { game, told, run } = city(7, 14);
+    const { dark, plan } = game.world;
+    feed(game, 'windturbine');
+    const { x, z } = game.hole;
+    let last = 0;
+    run(6, () => {
+      expect(dark.r).toBeGreaterThanOrEqual(last);
+      last = dark.r;
+    });
+    expect(told).toEqual(['windless']);
+    expect(dark.r).toBe(140);
+    const [dx, dz] = plan.macro.towards(x, z);
+    expect((dark.x - x) * dx + (dark.z - z) * dz).toBeGreaterThan(dx || dz ? 80 : -10);
+    // The station itself is dark as well, or nobody would know what has done it.
+    expect(game.world.dimmed(x, z)).toBe(true);
+    // The next turbine takes a few more streets with it, without another slip of paper.
+    feed(game, 'windturbine');
+    run(6);
+    expect(told).toEqual(['windless']);
+    expect(dark.r).toBe(175);
+    run(40);
+    expect(dark.t).toBe(0);
+  });
+
+  test('a mast or a transformer that went first does not hide whose lights they are', { timeout: 60_000 }, () => {
+    for (const [first, then, what, reach] of [['powerpylon', 'windturbine', 'windless', 205], ['inverter', 'solarrow', 'sunless', 138]] as const) {
+      const { game, told, run } = city(7, 14);
+      feed(game, first);
+      run(5);
+      feed(game, then);
+      run(5);
+      expect(told).toEqual(['blackout', what]);
+      expect(game.world.dark.r).toBe(reach);
+      feed(game, then);
+      run(1);
+      expect(told).toEqual(['blackout', what]);
+    }
+  });
+
+  test('a reactor empties everything around it, wakes up the Department, and ends as well', { timeout: 60_000 }, () => {
+    const { game, told, run } = city(7, 14);
+    run(1);
+    feed(game, 'reactor');
+    let runs = 0;
+    let watched = 0;
+    run(6, () => {
+      runs = Math.max(runs, game.people.list.filter((w) => w.active && w.mode === 'flee').length);
+      watched = Math.max(watched, game.attention);
+    });
+    expect(told).toEqual(['reactor']);
+    expect(runs).toBeGreaterThan(5);
+    expect(watched).toBeGreaterThan(2.9);
+    expect(game.world.dark.r).toBe(480);
+    run(95);
+    expect(game.world.dark.t).toBe(0);
+  });
+
   test.each([7, 21, 11, 5])('without lights nobody in city %i is stuck for good', { timeout: 120_000 }, (seed) => {
     const { game, run } = city(seed, 0.85);
     const still = new Map<object, number>();
     let worst = 0;
+    let where = '';
     run(110, () => {
       game.attention = 0;
       // For much longer than it ever takes.
       Object.assign(game.world.dark, { x: game.hole.x, z: game.hole.z, r: 330, t: 5 });
       for (const c of game.traffic.cars) {
-        if (!c.active || c.v > 0.05 || c.hunter) still.delete(c);
+        // Whoever is parked may stay as long as they like, but not when they want to leave and find no way out.
+        if (!c.active || c.v > 0.05 || c.hunter || (c.visit?.phase === 'stay' && !c.visit.refused)) still.delete(c);
         else still.set(c, (still.get(c) ?? 0) + DT);
-        worst = Math.max(worst, still.get(c) ?? 0);
+        const now = still.get(c) ?? 0;
+        if (now <= worst) continue;
+        worst = now;
+        where = `${c.obj.arch.key} at ${c.obj.x.toFixed(0)},${c.obj.z.toFixed(0)}`;
       }
     });
-    expect(worst).toBeLessThan(85);
+    expect(worst, where).toBeLessThan(85);
   });
 });
 

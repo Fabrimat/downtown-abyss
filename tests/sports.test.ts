@@ -6,12 +6,12 @@ import { fillBlock } from '../src/sim/plan/fill';
 import { Plan } from '../src/sim/plan/plan';
 import type { Pts } from '../src/sim/plan/shape';
 import { localOf, siteOf } from '../src/sim/plan/site';
-import { FENCE, GATES, GROUNDS, HOME_BASE, MID, SPORTS, sportOf, type Ground, type Sport, type Spot } from '../src/sim/plan/stadium';
+import { FENCE, GATES, GROUNDS, HALF, HOME_BASE, LAWN, MID, SECTOR, SPORTS, sportOf, type Ground, type Sport, type Spot } from '../src/sim/plan/stadium';
 import { BALLS, ORDER, PANIC, PATIENCE, type MatchEvent } from '../src/sim/stadium';
 import type { Obj } from '../src/sim/world';
 import { DT, Visit, name, stadiums, things, type Found, type Placed } from './arena';
 
-const SEEDS = (process.env.SEEDS ?? '4,13,17,0,2,3,1,5,6').split(',').map(Number);
+const SEEDS = (process.env.SEEDS ?? '4,13,17,0,2,3,1,7,8,9').split(',').map(Number);
 const all = stadiums(SEEDS);
 const played = SPORTS.filter((s) => s !== 'football');
 
@@ -19,7 +19,7 @@ describe('the plan of the other stadiums', () => {
   test('every sport is played somewhere, and about as often as the others', () => {
     const count = new Map<Sport, number>();
     for (let seed = 0; seed < 4000; seed++) count.set(sportOf(seed), (count.get(sportOf(seed)) ?? 0) + 1);
-    for (const s of SPORTS) expect(count.get(s), s).toBeGreaterThan(850);
+    for (const s of SPORTS) expect(count.get(s), s).toBeGreaterThan(480);
     for (const s of played) expect(all.filter((f) => sportOf(f.seed) === s).length, s).toBeGreaterThan(0);
   });
 
@@ -30,7 +30,7 @@ describe('the plan of the other stadiums', () => {
       const at = (key: ArchKey, { a, b }: Pick<Spot, 'a' | 'b'>): number => list.filter((it) => it.arch.key === key && Math.hypot(it.a - a, it.b - b) < 0.1).length;
       const parts: [ArchKey, Spot][] = [...ground.stands.map((s) => ['stand', s] as [ArchKey, Spot]), ...ground.shells.map((s) => [ground.shell, s] as [ArchKey, Spot]), ...ground.masts.map((s) => ['stadiummast', s] as [ArchKey, Spot]), ...ground.boards.map((s) => ['matchboard', s] as [ArchKey, Spot]), ...ground.gear.map((s) => [s.key, s] as [ArchKey, Spot]), ...GATES.map((s) => ['stadiumgate', s] as [ArchKey, Spot])];
       for (const [key, s] of parts) expect(at(key, s), `${name(f)}: ${key} at ${s.a.toFixed(1)},${s.b.toFixed(1)}`).toBe(1);
-      for (const key of new Set(parts.map((p) => p[0]))) expect(list.filter((it) => it.arch.key === key).length, `${name(f)}: ${key}`).toBe(parts.filter((p) => p[0] === key).length);
+      for (const key of new Set(parts.map((p) => p[0]))) expect(list.filter((it) => it.arch.key === key && Math.abs(it.a) < (key === 'tennisnet' ? 30 : HALF)).length, `${name(f)}: ${key}`).toBe(parts.filter((p) => p[0] === key).length);
       expect(list.filter((it) => it.arch.cat === 'vehicles').length, `${name(f)}: parked cars`).toBeGreaterThan(20);
       const own = new Set(ground.gear.map((s) => s.key));
       for (const it of list) {
@@ -38,6 +38,17 @@ describe('the plan of the other stadiums', () => {
         const free = sportOf(f.seed) === 'baseball' ? Math.hypot(it.a, it.b - HOME_BASE) < FENCE - 1 && HOME_BASE - it.b > Math.abs(it.a) : Math.abs(it.a) < ground.field[0] - 2 && Math.abs(it.b - MID) < ground.field[1] - 1;
         const field = free && !own.has(it.arch.key) && it.arch.key !== 'rinkboard' && it.arch.key !== 'hallroof';
         expect(gate || field, `${name(f)}: ${it.arch.key} at ${it.a.toFixed(1)},${it.b.toFixed(1)}`).toBe(false);
+      }
+    }
+  });
+
+  test('whoever leaves the stands comes out from inside one, where nobody sees them appear', () => {
+    for (const s of SPORTS) {
+      for (const d of GROUNDS[s].doors) {
+        const o = GROUNDS[s].stands[d.from]!;
+        const [a, b] = [d.at[0] - o.a, d.at[1] - o.b];
+        expect(Math.abs(a * o.fb - b * o.fa), s).toBeLessThan(SECTOR[0] / 2 - 0.1);
+        expect(Math.abs(a * o.fa + b * o.fb), s).toBeLessThan(SECTOR[1] / 2 - 0.1);
       }
     }
   });
@@ -135,8 +146,11 @@ const REACH: Readonly<Record<Sport, (a: number, b: number) => boolean>> = {
   athletics: (a, b) => Math.abs(a) < 31 && Math.abs(b) < 17.5,
   baseball: (a, b) => Math.hypot(a, b - (HOME_BASE - MID)) < FENCE + 6,
   hockey: (a, b) => Math.abs(a) < 22.1 && Math.abs(b) < 10.7,
+  gridiron: (a, b) => Math.abs(a) < 32 && Math.abs(b) < 17,
+  basketball: (a, b) => Math.abs(a) < 16.1 && Math.abs(b) < 9.6,
+  tennis: (a, b) => Math.abs(a) < 20 && Math.abs(b) < 10.6,
 };
-const many: Readonly<Record<Sport, number>> = { football: 13, athletics: 10, baseball: 17, hockey: 11 };
+const many: Readonly<Record<Sport, number>> = { football: 13, athletics: 10, baseball: 17, hockey: 11, gridiron: 15, basketball: 11, tennis: 5 };
 
 const partsOf = (g: Ground): [ArchKey, Spot][] => [
   ...g.masts.map((s) => ['stadiummast', s] as [ArchKey, Spot]),
@@ -170,8 +184,8 @@ describe.each(cases)('%s', { timeout: 240_000 }, (sport: Sport, f: Found) => {
     const points = [0, 0];
     let [still, longest, high] = [0, 0, 0];
     let [pa, pb] = [0, 0];
-    // In baseball only one side can score at a time, and it takes a while until they change places.
-    v.wait(sport === 'baseball' ? 480 : 240, () => {
+    // A game of tennis takes about a minute. In baseball only one side can score at a time, and it takes a while until they change places.
+    v.wait(sport === 'tennis' || sport === 'baseball' ? 480 : 240, () => {
       const [a, b] = v.local(match.ball!);
       expect(REACH[sport](a, b), `the ball at ${a.toFixed(1)},${b.toFixed(1)}`).toBe(true);
       expect(match.ball!.y).toBeGreaterThanOrEqual(0);
@@ -184,6 +198,8 @@ describe.each(cases)('%s', { timeout: 240_000 }, (sport: Sport, f: Found) => {
         went[k]! += step;
         last[k] = [p.a, p.b];
       }
+      // A baseball is thrown back from wherever it was, and a glove reaches this far.
+      if (sport === 'baseball' && v.t > 1) expect(Math.hypot(a - pa, b - pb), `the ball jumps to ${a.toFixed(1)},${b.toFixed(1)}`).toBeLessThan(2.5);
       still = Math.hypot(a - pa, b - pb) < 0.01 ? still + DT : 0;
       longest = Math.max(longest, still);
       [pa, pb] = [a, b];
@@ -202,7 +218,7 @@ describe.each(cases)('%s', { timeout: 240_000 }, (sport: Sport, f: Found) => {
     expect(went.filter((d) => d > 30).length).toBeGreaterThan(match.players.length * 0.7);
   });
 
-  test('whoever needs a helmet has one, and the others have a cap', () => {
+  test.skipIf(!['hockey', 'gridiron', 'baseball'].includes(sport))('whoever needs a helmet has one, and the others have a cap', () => {
     const v = new Visit(f, 0.6, 0, 9);
     v.wait(0.5);
     const { match } = v.game;
@@ -210,6 +226,7 @@ describe.each(cases)('%s', { timeout: 240_000 }, (sport: Sport, f: Found) => {
     v.wait(60, () => {
       const worn = [0, 1].map((t) => match.players.filter((p) => p.team === t).map((p) => ROLES[p.obj.job]!));
       if (sport === 'hockey') for (const w of worn) expect(w.every((r) => r === 'goalie' || r.startsWith('skater'))).toBe(true);
+      if (sport === 'gridiron') for (const w of worn) expect(w.every((r) => r.startsWith('skater'))).toBe(true);
       if (sport !== 'baseball') return;
       const helmets = worn.map((w) => w.filter((r) => r.startsWith('batter')).length);
       for (const w of worn) expect(w.every((r) => r.startsWith('batter') || r.startsWith('fielder'))).toBe(true);
@@ -261,6 +278,84 @@ describe.each(cases)('%s', { timeout: 240_000 }, (sport: Sport, f: Found) => {
         if (ca > 0 && cb > 0) expect(Math.hypot(ca, cb), 'inside of the round corner').toBeLessThan(4.9);
       });
       expect(away, `from ${a},${b}`).toBeGreaterThan(3);
+    }
+  });
+
+  test.skipIf(sport !== 'gridiron')('a kick comes from the foot of somebody, and nobody waits long for the next try', () => {
+    interface Inside {
+      state: string;
+      a: number;
+      b: number;
+      own: number;
+    }
+    const v = new Visit(f, 0.4, 43, 3);
+    v.wait(0.5);
+    const { match } = v.game;
+    const r = (match as unknown as { rules: Inside }).rules;
+    let [kicks, before, waits, line, long] = [0, '', 0, 0, 0];
+    v.wait(400, () => {
+      if (r.state === 'kick' && before !== 'kick') {
+        kicks++;
+        expect(Math.min(...match.players.filter((p) => p.team === r.own).map((p) => Math.hypot(p.a - r.a, p.b - r.b))), 'from the ball to the one who kicks').toBeLessThan(2);
+      }
+      line = r.state === 'line' ? line + DT : 0;
+      if (r.state === 'still' && before === 'line') waits++;
+      if (line > 4.9 && line < 4.9 + DT) long++;
+      before = r.state;
+    });
+    console.info(`${kicks} kicks, ${waits} tries, ${long} of them after a long wait`);
+    expect(kicks).toBeGreaterThan(0);
+    expect(long).toBeLessThan(waits * 0.25);
+  });
+
+  test.skipIf(sport !== 'tennis')('the next ball does not come out where the hole waits, and nobody is pushed through the net', () => {
+    const waits = new Visit(f, 1.1, 0.6, MID - LAWN[1] - 2.2);
+    waits.wait(0.5);
+    // The first one may be gone before.
+    if (waits.game.match.ball) swallow(waits, waits.game.match.ball);
+    const lost = waits.game.match.score[2];
+    waits.wait(4.4);
+    expect(waits.game.match.score[2]).toBe(lost);
+    expect(waits.game.match.ball).not.toBeNull();
+    // Once behind each of the two teams.
+    for (const side of [1, -1]) {
+      const v = new Visit(f, 3, 4 * side, MID + 2.7 * side);
+      v.wait(60, () => {
+        for (const p of v.game.match.phase === 'play' ? v.game.match.players : []) if (p.team >= 0) expect(p.team ? p.a : -p.a, `team ${p.team}`).toBeGreaterThan(0.55);
+      });
+    }
+  });
+
+  test.skipIf(sport !== 'basketball')('nobody runs through the foot of a basket, also away from the hole', () => {
+    const v = new Visit(f, 2, 11.4, MID);
+    v.wait(60, () => {
+      const { match } = v.game;
+      for (const p of match.phase === 'play' ? match.players : []) expect(Math.abs(p.a) > 14.4 && Math.abs(p.b) < 0.8, `somebody at ${p.a.toFixed(1)},${p.b.toFixed(1)}`).toBe(false);
+    });
+  });
+
+  test.skipIf(sport !== 'gridiron')('the next try never begins in the hole', () => {
+    const v = new Visit(f, 3, 5, MID + 5);
+    v.wait(0.2);
+    const r = (v.game.match as unknown as { rules: { from: [number, number]; spot(a: number, b: number): void } }).rules;
+    for (const a of [-20, 2, 5, 8, 20]) {
+      for (const b of [-12.8, 0, 5, 12.8]) {
+        r.spot(a, b);
+        expect(Math.hypot(r.from[0] - 5, r.from[1] - 5), `from ${a},${b}`).toBeGreaterThan(5);
+      }
+    }
+  });
+
+  test.skipIf(!ground.gear.some((s) => s.vital))('what the match needs is there from the start, and without it nobody plays on', () => {
+    for (const s of ground.gear.filter((g) => g.vital)) {
+      const v = new Visit(f, 0.6, 43, 3);
+      v.wait(3);
+      expect(v.find(s.key, s), s.key).toBeDefined();
+      expect(v.game.match.phase).toBe('play');
+      v.take(s.key, s);
+      v.wait(0.5);
+      expect(v.news, s.key).toEqual(['off']);
+      expect(v.game.match.phase).toBe('order');
     }
   });
 

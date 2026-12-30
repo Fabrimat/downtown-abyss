@@ -22,7 +22,7 @@ export interface Progress {
 }
 
 /** Feats that add up. Of the others the best one counts, or which ones there were. */
-export const ADDED: ReadonlySet<Feat> = new Set<Feat>(['boats', 'dodged', 'saved', 'returned', 'cut', 'plugs', 'campers', 'fires', 'snowmen', 'cranes', 'towels', 'catch', 'dams', 'wheels', 'launches', 'malls', 'matches']);
+export const ADDED: ReadonlySet<Feat> = new Set<Feat>(['boats', 'dodged', 'saved', 'returned', 'cut', 'plugs', 'campers', 'inspectors', 'fires', 'snowmen', 'cranes', 'towels', 'catch', 'dams', 'wheels', 'launches', 'malls', 'meteors', 'bolts', 'offices', 'closings', 'matches', 'pens']);
 const BITS: ReadonlySet<Feat> = new Set<Feat>(['seasons', 'kitchens']);
 
 /** Settings that belong to the screen, the speaker or the hand on this device, and not to the player. They go nowhere. */
@@ -153,6 +153,8 @@ export function together(mine: Progress, theirs: Progress, { was, ended = [] }: 
       .filter(([, n]) => n > 0),
   );
   save.world = cityOf(x, y);
+  // Its name begins with the year and the month, so the last one is the latest. Nobody is told twice.
+  save.feast = x.feast > y.feast ? x.feast : y.feast;
   // The names begin with the time, so the last ones are the latest.
   save.filed = [...new Set([...x.filed, ...y.filed])].sort().slice(-FILED);
   save.open = null;

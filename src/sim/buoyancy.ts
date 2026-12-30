@@ -65,7 +65,8 @@ export const DRY = 0.6;
 /** The part below the water, or SUNK for what goes down. */
 export function draught(a: Archetype): number {
   if (HEAVY.has(a.key)) return SUNK;
-  if (AFLOAT.has(a.key) && FLOATS[a.key] === undefined) return HULL;
+  // A piece of a ship is open at its ends.
+  if (AFLOAT.has(a.key) && FLOATS[a.key] === undefined) return 'of' in a ? SUNK : HULL;
   if (a.cat === 'people' || a.cat === 'animals') return ALIVE;
   return FLOATS[a.key] ?? SUNK;
 }

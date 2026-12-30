@@ -3,6 +3,7 @@ import './ui/dark.css';
 import './ui/style.css';
 import './ui/parts.css';
 import './ui/hud.css';
+import './ui/acting.css';
 import './ui/folder.css';
 import './ui/pages.css';
 import './ui/museum.css';
@@ -17,6 +18,7 @@ import { clamp } from './core/math';
 import { Maps, type NoMap } from './cities/maps';
 import { realCityOf, type RealName } from './cities/names';
 import { seedOfCity } from './core/rng';
+import { Demo } from './demo';
 import { Input } from './input';
 import { actOf, isOwn, onMap, readKeyboard } from './keys';
 import { Pad } from './pad';
@@ -38,16 +40,17 @@ import type { Result, Ticket } from './online/client';
 import { shelf } from './shelf';
 import { arrival } from './sim/atlas';
 import { Autoplayer, CALM_TITLE } from './sim/autoplayer';
+import { BUILDINGS } from './sim/department';
 import { Game, type GameHooks, type GameOptions } from './sim/game';
 import { ZOOM } from './sim/lens';
 import type { MutationId } from './sim/mutations';
 import { Plan } from './sim/plan/plan';
-import { christmasOn, monthAndDay } from './sim/calendar';
+import { christmasOn, feastName, feastOn, monthAndDay } from './sim/calendar';
 import { SEASONS, nextSeason, yearOf, type Season } from './sim/seasons';
 import { el } from './ui/dom';
 import { Lost, noPicture } from './ui/gone';
 import { CityMap, type Goal } from './ui/map';
-import { forget } from './ui/museum';
+import { forget } from './ui/pictures';
 import { stepNote, type Hand } from './ui/steps';
 import { areaName, areaNews, epitaph, news, seasonNews, signText } from './ui/texts';
 import { Ui } from './ui/ui';
@@ -219,6 +222,8 @@ async function boot(): Promise<void> {
   /** Explains the game to those who are new, and the hand its last words were for. */
   let coach: Coach | null = null;
   let told: Hand = 'mouse';
+  /** Shows how to steer, until the player does it. */
+  const demo = new Demo();
   /** Destination picked on the map. */
   let goal: Goal | null = null;
 
@@ -280,6 +285,17 @@ async function boot(): Promise<void> {
       sound.swallow({ key: o.arch.key, cat: o.arch.cat, need: o.need * o.share, ratio: ratio * o.share, chain: game.chain.count, people: 0 }, from(o.x, o.z));
       if (ratio > 0.2 && points > 0 && view.project(x, r * 0.4, z, spot)) ui.pop(spot.x + (Math.random() - 0.5) * 70, spot.y - 20, `+${number(points)}`, false);
     },
+    kept(o, ratio) {
+      const { hole } = game;
+      view.crumble(hole.x, hole.z, o.arch.need * o.sx, o.tint === 0xffffff ? 0xb98556 : o.tint, hole.r);
+      view.bump(0.12);
+      if (mode !== 'play') return;
+      // People are in the museum for those of the city.
+      if (ledger && o.arch.cat !== 'people') swallow(museum, o.arch.key, city);
+      sound.swallow({ key: o.arch.key, cat: o.arch.cat, need: o.need, ratio, chain: game.chain.count, people: 0 }, from(o.x, o.z));
+      // Instead of points.
+      if (ratio > 0.2 && o.arch.cat !== 'people' && view.project(hole.x, hole.r * 0.4, hole.z, spot)) ui.pop(spot.x, spot.y - 20, t('hud.kept'), false);
+    },
     snap(x, y, z, size) {
       if (!view.reducedMotion) view.stage.breaking.crack(x, y, z, size);
     },
@@ -320,16 +336,18 @@ async function boot(): Promise<void> {
       ui.notice(t('news.menu', { what: t(`many.${key}`) }), t('news.menu_note'), 'yellow');
     },
     district(d) {
-      if (mode !== 'play') return;
+      // Not in the place of the first step: names of places can wait until somebody can go there.
+      if (mode !== 'play' || coach?.guide.step?.id === 'move') return;
       sound.play('paper');
       ui.notice(...areaNews(d, game.seed));
     },
     attention(n, up) {
-      if (mode !== 'play') return;
+      // There is no file any more, and that has an announcement of its own.
+      if (mode !== 'play' || game.department.closed) return;
       ledger?.attention(n);
       sound.play('stamp');
       // The last step has an announcement of its own.
-      if (up && n > 0 && n < 5) ui.notice(t('news.office'), t(`news.file_${n as 1 | 2 | 3 | 4}`), 'pink');
+      if (up && n > 0 && n < 5) ui.notice(t('news.office'), t(n === 3 && game.department.without('heliport') ? 'news.file_3_late' : `news.file_${n as 1 | 2 | 3 | 4}`), 'pink');
       else if (!up && n < 1) ui.notice(t('news.office'), t('news.file_lost'), 'pink');
     },
     cityEvent(e) {
@@ -477,8 +495,9 @@ async function boot(): Promise<void> {
     },
     aftermath(what, x, z) {
       if (mode !== 'play') return;
-      ui.notice(...news(`lost_${what}`), what === 'jailbreak' ? 'pink' : 'yellow');
+      ui.notice(...news(`lost_${what}`), what === 'jailbreak' || what === 'reactor' ? 'pink' : 'yellow');
       sound.play('notice', from(x, z));
+      if (what === 'reactor') sound.play('siren', from(x, z));
     },
     field(e, x, z, points) {
       if (e === 'cut') view.pulse(x, z, game.hole.r * 3, 0xffe07a, 0.5);
@@ -503,6 +522,44 @@ async function boot(): Promise<void> {
     staked(x, z) {
       view.puff(x, 0.2, z, 0.5, 0xd9c4a0, 0, 1.2, 0, 0.6, 0, 2);
       if (mode === 'play') sound.play('stake', from(x, z));
+    },
+    inspection(e, x, z, points) {
+      if (e === 'open') view.pulse(x, z, game.hole.r * 3, 0xffe07a, 0.5);
+      if (e === 'caught') {
+        view.shake(0.8);
+        view.confetti(x, z, game.hole.r);
+      }
+      if (mode !== 'play') return;
+      ledger?.inspection(e);
+      // Everybody can see it stand there.
+      if (e === 'shut') return sound.play('stake', from(x, z));
+      const [title, note] = news(`inspection_${e}`);
+      if (e === 'caught') {
+        sound.play('crash');
+        ui.hush();
+        ui.shout(title, t('hud.earned', { note, points }));
+        buzz([30, 30, 60]);
+        return;
+      }
+      if (e === 'mark') sound.play('fall', from(x, z));
+      else sound.play(e === 'open' || e === 'forced' ? 'snap' : 'notice');
+      ui.notice(title, points > 0 ? t('hud.earned', { note, points }) : note, e === 'come' || e === 'mark' ? 'pink' : 'yellow', e === 'mark' || e === 'open');
+    },
+    quiet(e, x, z) {
+      if (mode !== 'play') return;
+      // The loudspeaker, from where it stands.
+      sound.play(e === 'open' ? 'snap' : 'notice', from(x, z));
+      if (e === 'call') return;
+      const [title, note] = news(`quiet_${e}`);
+      ui.notice(title, note, 'yellow');
+    },
+    lookout(e, x, z, points) {
+      if (e === 'down') view.pulse(x, z, game.hole.r * 3, 0xffe07a, 0.5);
+      if (mode !== 'play') return;
+      const [title, note] = news(`lookout_${e}`);
+      if (e === 'seen') buzz([40, 30, 40]);
+      sound.play(e === 'down' || e === 'free' ? 'snap' : 'notice', from(x, z));
+      ui.notice(title, points > 0 ? t('hud.earned', { note, points }) : note, e === 'up' || e === 'seen' ? 'pink' : 'yellow', e === 'seen' || e === 'down');
     },
     plug(e, x, z, points) {
       if (e === 'hit') view.shake(0.8);
@@ -616,6 +673,63 @@ async function boot(): Promise<void> {
       ui.shout(title, t('hud.earned', { note, points: n }));
       buzz(e === 'thrust' ? [120, 30, 200] : [60, 30, 120]);
     },
+    meteor(e, x, z, points) {
+      if (e !== 'sign') {
+        view.shake(e === 'down' ? 0.9 : 0.4);
+        view.pulse(x, z, game.occasions.meteor.r * 5 + 6, 0xffcf8a, 0.8);
+      }
+      if (e === 'down') view.crumble(x, z, game.occasions.meteor.r * 2, 0x7d5a3c, game.occasions.meteor.r * 1.6);
+      if (mode !== 'play') return;
+      ledger?.meteor(e);
+      const [title, note] = news(`meteor_${e}`);
+      if (e !== 'caught') {
+        sound.play(e === 'sign' ? 'notice' : 'crash', from(x, z));
+        sound.play(e === 'sign' ? 'fall' : 'rumble', from(x, z));
+        ui.notice(title, note, 'yellow');
+        if (e === 'down') buzz([60, 30, 60]);
+        return;
+      }
+      sound.play('rumble', from(x, z));
+      sound.play('gulp', from(x, z));
+      ui.hush();
+      ui.shout(title, t('hud.earned', { note, points }));
+      buzz([60, 30, 120]);
+    },
+    gold(e, x, z, n, points) {
+      if (e === 'all') view.pulse(x, z, game.hole.r * 3 + 10, 0xffdc62, 0.9);
+      if (mode !== 'play') return;
+      ledger?.gold(e);
+      if (e === 'sign') sound.play('steam', from(x, z));
+      sound.play(e === 'all' ? 'win' : 'notice');
+      if (e !== 'all') {
+        const [title, note] = e === 'sign' ? news('gold_sign') : e === 'wagon' ? news('gold_wagon', { n }) : news('gold_missed', { n });
+        ui.notice(title, note, 'yellow');
+        return;
+      }
+      const [title, note] = news('gold_all');
+      ui.hush();
+      ui.shout(title, t('hud.earned', { note, points }));
+      buzz([60, 30, 120]);
+    },
+    storm(e, x, z, points) {
+      if (e === 'bolt' || e === 'charged') {
+        view.shake(0.35);
+        view.pulse(x, z, game.occasions.storm.r * 3 + 4, 0xf4f1ff, 0.6);
+      }
+      if (mode !== 'play') return;
+      ledger?.storm(e);
+      sound.play(e === 'over' ? 'notice' : 'rumble', from(x, z));
+      if (e === 'bolt') return void sound.play('crash', from(x, z));
+      const [title, note] = news(`storm_${e}`);
+      if (e !== 'charged') {
+        ui.notice(title, note, 'yellow');
+        return;
+      }
+      sound.play('win');
+      ui.hush();
+      ui.shout(title, t('hud.earned', { note, points }));
+      buzz([40, 20, 40, 20, 120]);
+    },
     mall(e, x, z, points) {
       if (e === 'glass') {
         view.crumble(x, z, 9, 0xcfe6ee, 9);
@@ -643,6 +757,67 @@ async function boot(): Promise<void> {
         ui.shout(title, note);
       } else ui.notice(title, note, e === 'alarm' || e === 'creak' ? 'pink' : 'yellow', e === 'alarm' || e === 'creak');
     },
+    zoo(e, x, z, n, beast) {
+      if (mode !== 'play') return;
+      ledger?.zoo(e);
+      if (e === 'empty') return;
+      const [title, note] = news(e === 'out' ? `zoo_${beast}` : `zoo_${e}`);
+      sound.play('people-many', from(x, z));
+      if (e === 'all') sound.play('win', from(x, z));
+      ui.hush();
+      ui.shout(title, t('hud.earned', { note, points: n }));
+      buzz([40, 30, 40]);
+    },
+    department(e, x, z, points, branch) {
+      // The archive was full. Now all of it is in the air.
+      if (e !== 'stand') {
+        view.shake(e === 'closed' ? 1 : 0.7);
+        view.crumble(x, z, e === 'branch' ? 14 : 20, 0xf4efe2, e === 'branch' ? 8 : 12);
+        view.debris(x, z, e === 'branch' ? 6 : 12, 0xffffff, e === 'closed' ? 60 : 30);
+      }
+      if (e === 'closed') view.confetti(x, z, game.hole.r * 1.6);
+      if (mode !== 'play') return;
+      ledger?.department(e);
+      if (e === 'stand') {
+        sound.play('siren');
+        ui.notice(...news(game.rules.hunger ? 'department_stand' : 'department_stand_mild'), 'pink', true);
+        buzz([100, 60, 100]);
+        return;
+      }
+      sound.play('crash', from(x, z));
+      if (e === 'part') {
+        const n = game.department.buildings;
+        ui.shout(t('news.department_part'), t('hud.earned', { note: t('news.department_part_note', { n: BUILDINGS - n }), points }));
+        return;
+      }
+      sound.play('win');
+      ui.hush();
+      const [title, usual] = news(branch ? `department_${branch}` : 'department_closed');
+      // An office that outlived its headquarters.
+      const note = branch && game.department.closed ? t('news.department_late') : usual;
+      ui.shout(title, t('hud.earned', { note, points }));
+      buzz(e === 'closed' ? [80, 40, 80, 40, 240] : [60, 30, 120]);
+      keep();
+    },
+    verdict() {
+      if (mode !== 'play' || auto) return;
+      sound.play('cards');
+      input.release();
+      ui.verdict(game);
+      keep();
+    },
+    ufo(e, x, z) {
+      // It may turn round in the air.
+      if (e === 'land' || (e === 'leave' && game.ufo.low)) view.dust(x, z, game.ufo.r);
+      if (mode !== 'play') return;
+      const at = from(x, z);
+      if (e === 'beam') return sound.play('grow', at);
+      // They come often in April. One slip at the beginning has told about it.
+      if (game.ufo.guest && e !== 'eaten') return sound.play(e === 'land' ? 'air' : 'steam', at);
+      const [title, note] = news(`ufo_${e}`);
+      sound.play(e === 'land' ? 'air' : e === 'eaten' ? 'crunch' : 'steam', at);
+      ui.notice(title, note, 'yellow');
+    },
     match(e, x, z, n) {
       if (e === 'panic') view.shake(0.6);
       if (mode !== 'play') return;
@@ -665,6 +840,30 @@ async function boot(): Promise<void> {
       ui.hush();
       ui.shout(title, t('hud.earned', { note, points: n }));
       buzz(e === 'ball' ? [30] : [60, 30, 120]);
+    },
+    odd(e, x, z, n) {
+      if (e === 'slam' || e === 'row') {
+        view.shake(0.7);
+        view.crumble(x, z, 12, 0xd8d0c0, 9);
+      }
+      if (mode !== 'play') return;
+      if (e === 'stone') return sound.play('stone-m', from(x, z));
+      if (e === 'call') {
+        sound.play('cuckoo', from(x, z));
+        // It is thirteen o'clock, and later all the time.
+        if (n > 12) ui.shout(String(n));
+        return;
+      }
+      const [title, note] = news(`odd_${e}`);
+      if (n === 0) {
+        sound.play('notice', e === 'rest' || e === 'chime' ? from(x, z) : undefined);
+        ui.notice(title, note, 'yellow', false);
+        return;
+      }
+      sound.play(e === 'roll' ? 'tumble' : e === 'push' ? 'stone-l' : e === 'caught' ? 'soft-s' : e === 'swansong' ? 'wood-l' : e === 'thread' ? 'win' : 'crash', from(x, z));
+      ui.hush();
+      ui.shout(title, t('hud.earned', { note, points: n }));
+      buzz(e === 'row' || e === 'slam' ? [60, 30, 120] : [40, 30, 80]);
     },
     wrecked(x, z, size) {
       view.crumble(x, z, size, 0xc9c5ba, size);
@@ -717,12 +916,13 @@ async function boot(): Promise<void> {
     return asked ?? (season === 'next' ? nextSeason(save.season) : season);
   };
 
-  /** Is it Christmas for a run that begins now? By the date of the device, or by the one asked for with `date`. */
-  const christmas = (): boolean => {
-    if (__ONLINE__ && given) return christmasOn(...given.on);
+  /** The date for a run that begins now: that of the device, the one that a run for the boards is given, or the one asked for with `date` or in the developer tools. */
+  const day = (): readonly [month: number, day: number] => {
+    if (__ONLINE__ && given) return given.on;
     const now = new Date();
-    return christmasOn(...((debug && monthAndDay(params.get('date') ?? '')) || ([now.getMonth() + 1, now.getDate()] as const)));
+    return monthAndDay(tools?.date ?? '') ?? (debug ? monthAndDay(params.get('date') ?? '') : null) ?? [now.getMonth() + 1, now.getDate()];
   };
+  const christmas = (): boolean => christmasOn(...day());
 
   /** The season that the city began with. */
   let shown: Season = 'spring';
@@ -756,9 +956,9 @@ async function boot(): Promise<void> {
     const key = planOf(opts.seed, opts.from?.christmas ?? christmas());
     const plan = map ? new RealPlan(map, opts.seed, christmas()) : plans.get(key);
     plans.delete(key);
-    game = new Game({ ...opts, plan, stage: view.stage, hooks, season: shown, christmas: christmas(), cards: save.settings.cards, shuffle, density: level().density });
+    game = new Game({ ...opts, plan, stage: view.stage, hooks, season: shown, christmas: christmas(), feast: feastOn(...day()), cards: save.settings.cards, shuffle, density: level().density });
     game.crowd = level().crowd;
-    game.birds.still = game.animals.still = view.reducedMotion;
+    game.birds.still = game.animals.still = game.ufo.still = view.reducedMotion;
     game.lens.wish = distance();
     view.reset(game);
     game.prepare();
@@ -900,6 +1100,8 @@ async function boot(): Promise<void> {
         city = '';
         newGame({ seed: given.seed, mode: 'hungry' }, null);
       } else newGame({ seed: seedFor(), mode: save.settings.mode, ...debugStart(), ...tools?.opening() }, real);
+      // To see it at once, without waiting for a run in which it comes.
+      if (debug && params.has('ufo')) game.ufo.due = 1;
       running = { id: runId(), n: 0, since: 0 };
     }
     if (!visiting) save.season = game.season;
@@ -939,14 +1141,28 @@ async function boot(): Promise<void> {
     coach = auto ? null : new Coach(game, save.learned, save.settings.marks);
     if (coach?.guide.finished) coach = null;
     if (save.taught) ui.notice(...seasonNews(game.season));
+    // Once, when an event is met for the first time in a year. Not when a run of another month goes on.
+    const event = game.feast && feastOn(...day()) === game.feast && feastName(new Date().getFullYear(), game.feast);
+    if (save.taught && game.feast && event && event !== save.feast) {
+      ui.notice(...news(`feast_${game.feast}`), 'yellow');
+      save.feast = event;
+      storeSave(shelf, save);
+    }
     if (save.taught) ui.notice(...(game.rules.hunger ? areaNews(game.district, game.seed) : news('endless')));
     // The last one stays the longest.
     if (visiting) ui.notice(...news(visiting));
     // The cards that were on the table still are.
-    if (game.choice && !auto) {
+    if (asking() && !auto) {
       input.release();
-      ui.choose(game);
+      ask();
     }
+  };
+
+  /** Does the run wait for an answer: for one of the cards, or for what comes after the Department? */
+  const asking = (): boolean => game.choice !== null || game.verdict;
+  const ask = (): void => {
+    if (game.choice) ui.choose(game);
+    else ui.verdict(game);
   };
 
   const pause = (): void => {
@@ -954,7 +1170,7 @@ async function boot(): Promise<void> {
     mode = 'paused';
     input.enable(false);
     sound.run(false);
-    if (!game.choice) ui.paused(game);
+    if (!asking()) ui.paused(game);
     keep();
   };
 
@@ -964,7 +1180,7 @@ async function boot(): Promise<void> {
     mode = 'play';
     sound.unlock();
     sound.run(true);
-    if (game.choice && !auto) ui.choose(game);
+    if (asking() && !auto) ask();
     else ui.close();
     input.enable(true);
     canvas.focus();
@@ -973,7 +1189,7 @@ async function boot(): Promise<void> {
 
   /** What the Department knows. Reading it stops the run. */
   const openCase = (): void => {
-    if (mode !== 'play' || game.choice || game.over) return;
+    if (mode !== 'play' || asking() || game.over) return;
     coach?.did('files');
     pause();
     sound.play('paper');
@@ -982,7 +1198,7 @@ async function boot(): Promise<void> {
 
   /** The run stands still while the map is open. */
   const openMap = (): void => {
-    if (mode !== 'play' || game.choice || game.over) return;
+    if (mode !== 'play' || asking() || game.over) return;
     coach?.did('maps');
     mode = 'map';
     input.enable(false);
@@ -1005,7 +1221,7 @@ async function boot(): Promise<void> {
     if (lost) pause();
   };
 
-  const summary = (): RunSummary => ({ id: running.id, score: game.score, time: game.time, radius: game.widest, city, world: WORLD, day: game.day, meals: game.meals, mode: game.mode, downs: game.downs, corks: game.corks, counts: { ...game.counts } });
+  const summary = (): RunSummary => ({ id: running.id, score: game.score, time: game.time, radius: game.widest, city, world: WORLD, day: game.day, meals: game.meals, mode: game.mode, downs: game.downs, corks: game.corks, counts: { ...game.counts }, ...(game.completed && { completed: true }) });
 
   /** The same for the boards. Of a build without them nothing is left of it. */
   const result = (): Result => {
@@ -1086,7 +1302,7 @@ async function boot(): Promise<void> {
   // Leaving it takes a gesture or a key that somebody may have pressed by accident: nothing goes on behind it.
   full.onLeft = () => {
     if (mode === 'map') closeMap();
-    if (!game.choice) pause();
+    if (!asking()) pause();
   };
   updater.copy.changed = installer.changed = () => ui.offlineChanged();
 
@@ -1096,7 +1312,7 @@ async function boot(): Promise<void> {
     if (input.stays) input.release();
     // The run may have been paused behind the cards, for example by a phone call.
     if (mode === 'paused') resume();
-    else if (game.choice) ui.choose(game);
+    else if (asking()) ask();
     else {
       ui.close();
       canvas.focus();
@@ -1162,6 +1378,15 @@ async function boot(): Promise<void> {
         sound.play('cards');
         ui.choose(game);
       },
+      settle: (done) => {
+        sound.play('stamp');
+        // The end of a run is only heard while it is played.
+        if (done && mode === 'paused') mode = 'play';
+        game.settle(done);
+        if (done) return;
+        keep();
+        answered();
+      },
       settings: () => {
         if (!upToDate()) return;
         storeSave(shelf, save);
@@ -1205,7 +1430,8 @@ async function boot(): Promise<void> {
       },
       live: () => (ledger ? game : null),
       museum,
-      exhibit: (key, on, turn, bare) => (exhibits ??= new Exhibits(view.renderer)).draw(key, on, turn, bare),
+      exhibit: (key, on, turn, bare, guest) => (exhibits ??= new Exhibits(view.renderer)).draw(key, on, turn, bare, guest),
+      aside: (key, on) => (exhibits ??= new Exhibits(view.renderer)).side(key, on),
       looked: (key) => {
         const known = museum.kinds[key];
         if (!known?.fresh || !upToDate()) return;
@@ -1256,6 +1482,7 @@ async function boot(): Promise<void> {
       goal = g;
     },
     click: () => sound.play('click'),
+    known: (a) => save.feats.areas.includes(a),
     key: (code) => onMap(code, save.settings.keys),
   });
   void readKeyboard();
@@ -1320,7 +1547,7 @@ async function boot(): Promise<void> {
     input.reach = s.reach;
     view.shakeOn = s.shake;
     view.charmsOn = s.charms;
-    view.reducedMotion = game.birds.still = game.animals.still = ui.reduced;
+    view.reducedMotion = game.birds.still = game.animals.still = game.ufo.still = ui.reduced;
     if (mode !== 'title') view.marksOn = s.marks;
     else if (shown !== planned()) {
       // Only when another one has been chosen: the title may have moved on by itself.
@@ -1349,18 +1576,18 @@ async function boot(): Promise<void> {
 
   window.addEventListener('keydown', (e) => {
     const act = actOf(e.code, save.settings.keys);
-    if (act === 'pause' && mode === 'play' && !game.choice) {
+    if (act === 'pause' && mode === 'play' && !asking()) {
       e.preventDefault();
       pause();
     } else if (e.repeat || e.metaKey || e.ctrlKey || e.altKey) return;
     else if (act === 'map') openMap();
     else if (act === 'case') openCase();
     else if (e.code === 'KeyF' && !(e.target instanceof HTMLInputElement && e.target.type === 'text') && !(e.target instanceof HTMLTextAreaElement)) full.set(!full.on);
-    else if (act === 'pause' && isOwn(e.code) && mode === 'paused' && !game.choice && !(e.target instanceof HTMLInputElement)) resume();
+    else if (act === 'pause' && isOwn(e.code) && mode === 'paused' && !asking() && !(e.target instanceof HTMLInputElement)) resume();
   });
   // Nobody plays in a window that is not in front.
   window.addEventListener('blur', () => {
-    if (!game.choice) pause();
+    if (!asking()) pause();
   });
 
   window.addEventListener('pointerdown', () => sound.wake(), { once: true, capture: true });
@@ -1445,13 +1672,19 @@ async function boot(): Promise<void> {
         auto.update(dt);
         want.x = auto.ix;
         want.z = auto.iz;
+        demo.stop();
       } else {
         input.read(want);
-        if (pad.x !== 0 || pad.z !== 0) {
+        const padded = pad.x !== 0 || pad.z !== 0;
+        if (padded) {
           input.by = 'pad';
           Object.assign(want, { x: pad.x, z: pad.z });
         }
+        // Not with the developer tools: there the picture has to stay where it is.
+        const due = !tools && mode === 'play' && coach?.guide.step?.id === 'move' && ui.guideSeen;
+        if (demo.update(dt, due, input.busy || padded, input.by, ui.reduced)) Object.assign(want, { x: demo.now!.x, z: demo.now!.z });
       }
+      game.fasting = demo.shows;
       game.update(dt, want.x, want.z);
       if (mode === 'play') {
         ledger?.update(dt);
@@ -1495,7 +1728,7 @@ async function boot(): Promise<void> {
       explain();
     }
     if (!coach) return;
-    if (coach.update(dt, ui.guideSeen) || told !== input.by) explain();
+    if (coach.update(dt, ui.guideSeen, demo.steers) || told !== input.by) explain();
     const at = coach.where();
     const low = at && at.x === game.hole.x && at.z === game.hole.z ? view.edge(at) : 0;
     if (!at || !view.project(at.x, low, at.z, spot)) ui.guideAt(null);
@@ -1507,7 +1740,7 @@ async function boot(): Promise<void> {
   };
 
   const ambience = (dt: number): void => {
-    if (mode === 'play' && !game.choice) ears.update(dt, game);
+    if (mode === 'play' && !asking()) ears.update(dt, game);
   };
 
   /** Screen position of a place on the ground, or above it. */
@@ -1516,7 +1749,7 @@ async function boot(): Promise<void> {
   const frame = (now: number): void => {
     requestAnimationFrame(frame);
     if (document.hidden) return;
-    pad.poll(clamp((now - polled) / 1000, 0, 0.1), mode === 'map' ? 'map' : mode === 'play' && !game.choice ? 'play' : 'page', mode === 'map' ? chart.root : ui.layer);
+    pad.poll(clamp((now - polled) / 1000, 0, 0.1), mode === 'map' ? 'map' : mode === 'play' && !asking() ? 'play' : 'page', mode === 'map' ? chart.root : ui.layer);
     polled = now;
     if (mode === 'map') chart.frame(now);
     if (lost || mode === 'map' || !pace.due(now, extras.pictures)) return;
@@ -1539,7 +1772,7 @@ async function boot(): Promise<void> {
       view.render(game, mode === 'paused' ? 0 : dt);
       if (metered) meter?.end();
     }
-    ui.dim(game.night);
+    ui.dim(game.skyNight);
     if (frames === 60) log.worked();
     if (seen && log.trial) {
       proven = view.lit ? proven + 1 : 0;
@@ -1548,9 +1781,11 @@ async function boot(): Promise<void> {
     if (mode === 'play') {
       log.played(dt);
       teach(dt);
+      ui.act(demo.now, demo.by, input);
       ui.update(game, input.stick, ground);
       if (goal && Math.hypot(goal.x - game.hole.x, goal.z - game.hole.z) < arrival(game.hole.r)) {
-        ui.notice(...news('arrived', { place: areaName(goal.area, game.seed) }), 'yellow');
+        // The map may have kept to itself what is really there.
+        ui.notice(...news('arrived', { place: areaName(game.world.cutter.areaAt(goal.x, goal.z) ?? goal.area, game.seed) }), 'yellow');
         sound.play('notice');
         goal = null;
       }

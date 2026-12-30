@@ -41,6 +41,8 @@ const AIR: Readonly<Record<Area, readonly [green: number, water: number, height:
   food: [0.1, 0, 0],
   camping: [0.9, 0.1, 0.1],
   power: [0.2, 0, 0.1],
+  wind: [0.6, 0, 0.6],
+  solar: [0.8, 0, 0.1],
   landfill: [0.2, 0, 0.15],
   site: [0, 0, 0],
   hospital: [0.4, 0, 0],
@@ -58,13 +60,19 @@ const AIR: Readonly<Record<Area, readonly [green: number, water: number, height:
   funfair: [0.4, 0, 0],
   launch: [0.1, 0.7, 0.5],
   mall: [0.2, 0, 0],
+  bureau: [0.2, 0, 0.05],
+  branch: [0.3, 0, 0.1],
   stadium: [0.3, 0, 0],
+  zoo: [0.3, 0, 0],
 };
 
 /** Seconds between two looks at the city. */
 const LOOK = 0.1;
 /** The sound of a passing car is loudest this long after it starts. */
 const PASSING = 1.4;
+/** Seconds behind somebody after which a tram rings its bell, and seconds without another one, at least and at most. */
+const RINGS = 1.5;
+const QUIET = [25, 60] as const;
 /** Boats with an engine that is worth hearing. */
 const ENGINES: ReadonlySet<ArchKey> = new Set<ArchKey>(['tender', 'tug', 'trawler', 'barge', 'ferry', 'freighter']);
 
@@ -89,7 +97,8 @@ export class Ears {
   private wait = 0;
   private cars = new WeakMap<Car, Seen>();
   private trains = new WeakMap<Train, { near: boolean; dwell: number }>();
-  private trams = new WeakMap<Tram, number>();
+  private trams = new WeakMap<Tram, { dwell: number; barred: boolean }>();
+  private bell = 0;
   private bodies = new WeakMap<Body,{ age: number; done: boolean }>();
   private ships = new WeakMap<Boat, Obj>();
   private folk = new WeakMap<Walker, { n: number; act: number; held: number }>();
@@ -119,7 +128,7 @@ export class Ears {
     this.bodies = new WeakMap();
     this.ships = new WeakMap();
     this.folk = new WeakMap();
-    this.wait = this.beat = this.growl = 0;
+    this.wait = this.beat = this.growl = this.bell = 0;
     this.sailings = this.blasts = 0;
     this.green = this.water = this.height = 0;
   }
@@ -154,6 +163,9 @@ export class Ears {
     if (match.middle) near.stands = match.noise * strength(Ears.where(game, ...match.middle).far * 0.6);
     const { heli, lid } = game.crews;
     if (heli.active) near.helicopter = strength(Ears.where(game, heli.x, heli.z).far * 0.8);
+    // It hums rather than roars, and hardly at all once it stands.
+    const { craft, phase } = game.ufo;
+    if (craft) near.engine = Math.max(near.engine ?? 0, strength(Ears.where(game, craft.x, craft.z).far) * (phase === 'stay' || phase === 'board' ? 0.2 : 0.7));
     if (lid.phase === 'tug') this.to.play('strain', { rate: 1 + 0.25 * game.crews.air.strain });
     this.rim(game);
     this.country(step, game, near);
@@ -306,7 +318,8 @@ export class Ears {
         seen.dwell = t.dwell;
       }
     }
-    // Trams roll more quietly than trains, and open their doors.
+    // Trams roll more quietly than trains, and open their doors. Now and then one rings: twice as it leaves, once at whoever is in its way.
+    this.bell -= LOOK;
     for (const t of game.trams.list) {
       if (!t.active || t.coaches.length === 0) {
         this.trams.delete(t);
@@ -318,9 +331,19 @@ export class Ears {
         if (at.far < best.far) best = at;
       }
       near.train = Math.max(near.train ?? 0, 0.45 * strength(best.far) * clamp(t.v / 7, 0, 1));
-      const before = this.trams.get(t) ?? t.dwell;
-      if (before < 0 !== t.dwell < 0) this.to.play('doors', best);
-      this.trams.set(t, t.dwell);
+      const barred = t.held > RINGS || t.blocked > RINGS;
+      const seen = this.trams.get(t);
+      if (!seen) this.trams.set(t, { dwell: t.dwell, barred });
+      else {
+        const leaves = seen.dwell >= 0 && t.dwell < 0;
+        if (seen.dwell < 0 !== t.dwell < 0) this.to.play('doors', best);
+        if (this.bell <= 0 && best.far < 1 && (leaves || (barred && !seen.barred))) {
+          this.to.play('tram-bell', { ...best, take: leaves ? 0 : 1 });
+          this.bell = QUIET[0] + this.random() * (QUIET[1] - QUIET[0]);
+        }
+        seen.dwell = t.dwell;
+        seen.barred = barred;
+      }
     }
     const reach = game.range * 0.8 + CH;
     for (const c of game.world.chunks.values()) {
@@ -365,7 +388,7 @@ export class Ears {
       if (Math.hypot((c.cx + 0.5) * CH - game.hole.x, (c.cz + 0.5) * CH - game.hole.z) > reach) continue;
       for (const i of c.herd) {
         const o = c.objs[i];
-        if (!o) continue;
+        if (!o || o.arch.cat === 'people') continue;
         const { far } = Ears.where(game, o.x, o.z);
         if (far > 1.2) continue;
         if (o.arch.cat === 'vehicles') near.mixer = Math.max(near.mixer ?? 0, 0.6 * strength(far));
@@ -406,7 +429,7 @@ export class Ears {
     return {
       size,
       danger: siege ? 1 : Math.max(clamp(game.attention / 5, 0, 1), game.hunger < 18 ? 0.65 : 0),
-      night: clamp(game.night, 0, 1),
+      night: clamp(game.skyNight, 0, 1),
       people: clamp(people / 28, 0, 1),
       green: this.green,
       water: this.water,
@@ -426,7 +449,7 @@ export class Ears {
       // Most of them sing in spring, and hardly any in winter.
       this.bird = (2.5 + this.random() * 6) * (1 - 0.4 * fresh);
       const r = this.random();
-      if (game.night > 0.5) {
+      if (game.skyNight > 0.5) {
         if (r < this.green * 0.45) this.to.play('owl', somewhere());
       } else if (r < this.water * 0.7) this.to.play('gull', somewhere());
       else if (r < this.water * 0.7 + this.green) {

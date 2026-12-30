@@ -29,16 +29,22 @@ The city is only its seed. Kept is what is different:
 - `trail`: the chunks the hole has been in
 - `ferries`: the numbers of the ferry berths and of the ferries that are gone, and how many seconds others are late; a run without it has lost none
 - `matches`: the chunks of the stadiums in which the match is over; runs from before there were stadiums do not have it
+- `stones`: for each row of dominoes that has begun to fall where it is, and one bit for every stone that did; a run without it has none
 - the hole itself: place, mass, level, hunger, score, mutations, cards on the table, what has been eaten
 - the Department: attention, truce and the number of operations; one that was on begins again, with the hits it had
 - `filled`: how much of the hole is shovelled full in the mode without hunger; runs from before have none, which is 0
 - time, position in the year, and the state of the dice that deal the cards, so that nobody gets other ones by coming back; every new run shuffles them anew, also in the same city
 - `christmas`: whether it was Christmas when the run began. The date of the device decides that once, see `calendar.ts`. The city of the run stays like that, also when it is taken up again in February, because what was eaten is counted by its place in the chunk. Runs without it are from builds where every day was Christmas
+- `feast`: the event of the year in which the run began, if there was one. It stays for the whole run, for the same reason
+- `ufo`: the second of the run at which the visitors from far away come, or -1 when they have been there or do not come at all. Whoever was in the city when the run was put away is gone after coming back, and what hung in the beam stands in its place
+- `golden`: whether the golden train has been there, because it comes once in a run
 - `waits`: the seconds until a gulp, the lip, the sights and the files work again
 - `books`: what counts towards permits within one run
 - `stamped`: what was stamped during it, for the report at the end
 
 Not kept, and set again: people, vehicles, trains, trams, boats and birds, mixers, helicopters and lids, wrecks and things that were pushed around, and a chain of bites. Cement, tape and a hit by a lid are over too. After coming back there is no helicopter for 8 seconds, or, if an operation was on, for the 6 seconds of its warning.
+
+A ball of wool that has begun to roll, and its thread, are not saved: both are gone when the run goes on, wherever they lay.
 
 Overhead wires need nothing of their own. They hang on poles, and which poles are gone is in the save, so a stretch without power is still without power after coming back. The loose ends of a torn wire, and what the hole has left of a long thing such as a platform, are not saved: the whole thing is gone then.
 
