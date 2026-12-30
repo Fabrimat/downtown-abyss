@@ -4,7 +4,7 @@
  */
 import type { NoMap } from '../cities/maps';
 import { realCityOf, type PlaceName, type RealName } from '../cities/names';
-import { list, metres, number, t } from '../lang';
+import { holeSize, list, number, t } from '../lang';
 import type { Kept } from '../kept';
 import type { Installer } from '../offline';
 import { LOOKS } from '../looks';
@@ -238,7 +238,7 @@ function press<T extends HTMLElement>(h: Host, b: T): T {
 
 /** The run that was left. Its mode is fixed, so there is nothing to choose. */
 function leftRun(h: Host, { run, city }: Kept): HTMLElement[] {
-  const facts = [t('title.left_points', { n: run.score }), metres(radiusForMass(run.mass)), t('over.reached_day', { n: dayAt(run.time) })];
+  const facts = [t('title.left_points', { n: run.score }), holeSize(radiusForMass(run.mass)), t('over.reached_day', { n: dayAt(run.time) })];
   if (city) facts.push(city);
   const about = el('div', 'left', el('span', 'tick', icon(MODE_ICON[run.mode])), el('span', 'words', el('b', '', t(`mode.${run.mode}`)), el('small', '', list(facts))));
   about.id = 'title-left';

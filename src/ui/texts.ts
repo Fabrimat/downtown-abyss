@@ -1,5 +1,6 @@
 /** Finds the words for what the game hands out: ids, numbers and states. The words themselves are in src/lang. */
-import { duration, length, list, number, t, type Given, type Key, type Name } from '../lang';
+import { duration, goalLength, goalWritten, list, number, reached, t, type Given, type Key, type Name } from '../lang';
+import type { Look } from '../looks';
 import type { OfflineState } from '../offline';
 import type { Permit } from '../permits';
 import type { Kitchen } from '../sim/eateries';
@@ -66,7 +67,9 @@ export function effectText(m: Mutation, level: number, hunger = true): string {
 }
 
 /** How far a permit is, as a number of whatever it counts. */
-export const amountText = (p: Permit, n: number): string => (p.unit === 'metres' ? length(n) : p.unit === 'time' ? duration(n) : number(Math.floor(n)));
+export const amountText = (p: Pick<Permit, 'unit'>, n: number): string => (p.unit === 'metres' ? reached(n) : p.unit === 'time' ? duration(n) : number(Math.floor(n)));
+/** How far it has to be. */
+export const wholeText = (p: Pick<Permit, 'unit'>, n: number): string => (p.unit === 'metres' ? goalLength(n) : amountText(p, n));
 
 /** Minutes and seconds, like on a stop watch. */
 export function clockText(seconds: number): string {
@@ -77,8 +80,11 @@ export function clockText(seconds: number): string {
 /** What the given step asks for. Steps count from 1. */
 export function goalText(p: Permit, step: number): string {
   const n = p.steps[Math.min(step, p.steps.length) - 1]!;
-  return t(`permit.${p.id}_goal`, { n, amount: amountText(p, n) });
+  return t(`permit.${p.id}_goal`, { n, amount: p.asks ? goalWritten(p.asks) : wholeText(p, n) });
 }
+
+/** How to earn a look. */
+export const lookGoal = (l: Look, need: number): string => t(`look.${l.id}_goal`, { amount: goalWritten(need) });
 
 /** Sounds that come together. */
 export type Sounds = readonly ('effects' | 'places' | 'music')[];
