@@ -2,7 +2,7 @@
 import { cos, hypot, sin } from '../core/exact';
 import { TAU, clamp, damp, smoothstep } from '../core/math';
 import { Rng, hash, hash01 } from '../core/rng';
-import { ARCH, MENU, type ArchKey, type Archetype, type Category, type Milestone } from './archetypes';
+import { ARCH, MENU, rooted, type ArchKey, type Archetype, type Category, type Milestone } from './archetypes';
 import { Consequences, SPILL, type Aftermath } from './aftermath';
 import { DISH } from './eateries';
 import { Birds } from './birds';
@@ -2061,7 +2061,7 @@ export class Game {
 
   /** Something breaks where it stands. A large ship holds out, see claim. */
   private crushed(o: Obj): void {
-    if (LARGE.has(o.arch.key) && !o.whole) return;
+    if ((LARGE.has(o.arch.key) && !o.whole) || rooted(o.arch)) return;
     this.hooks.wrecked(o.x, o.z, o.reach);
     this.world.destroy(o);
   }

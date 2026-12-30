@@ -22,7 +22,7 @@ interface Scene {
   /** Takes away the closest pier, and looks this many seconds later. */
   falls?: number;
   /** Not at a junction, but where a motorway has this. */
-  at?: 'viaduct' | 'tunnel' | 'service' | 'toll' | 'sign';
+  at?: 'viaduct' | 'tunnel' | 'service' | 'toll' | 'sign' | 'rail' | 'route';
   /** Waits until so many vehicles are beside the hole, wherever the crossing is. */
   busy?: number;
   /** The hole stands this many metres below the nearest thing of this kind, as one sees it. */
@@ -39,6 +39,11 @@ const SCENES: Scene[] = [
   { name: 'fallen', along: 0, aside: 22, mass: 2500, size: WIDE, falls: 6 },
   { name: 'night', along: 0, aside: 22, mass: 2500, size: WIDE, clock: 135 },
   { name: 'viaduct', along: 20, aside: 20, mass: 14000, size: WIDE, at: 'viaduct', below: ['roadspan', 17] },
+  { name: 'bridge', along: 20, aside: 20, mass: 900, size: WIDE, at: 'viaduct', below: ['abutment', 12] },
+  { name: 'bridgephone', along: 20, aside: 20, mass: 900, at: 'viaduct', below: ['abutment', 11] },
+  { name: 'bridgefallen', along: 20, aside: 20, mass: 2500, size: WIDE, at: 'viaduct', below: ['abutment', 14], falls: 5 },
+  { name: 'bridgerail', along: 0, aside: 20, mass: 900, size: WIDE, at: 'rail', below: ['abutment', 12] },
+  { name: 'bridgeroute', along: 0, aside: 20, mass: 900, size: WIDE, at: 'route', below: ['abutment', 12] },
   { name: 'tunnel', along: 0, aside: 4, mass: 6000, size: WIDE, at: 'tunnel', below: ['gallery', 16] },
   { name: 'service', along: 100, aside: 26, mass: 9000, size: WIDE, at: 'service', below: ['pump', 15] },
   { name: 'servicephone', along: 112, aside: 24, mass: 1500, at: 'service', below: ['pump', 9] },
@@ -128,7 +133,7 @@ const special = (page: Page, what: NonNullable<Scene['at']>): Promise<[number, n
         for (let i = -r; i <= r; i++) {
           if (Math.max(Math.abs(i), Math.abs(j)) !== r) continue;
           for (const l of plan.face(i, j).net.lines) {
-            const other = (q: Line): boolean => (kind === 'tunnel' ? q.kind === 'fast' && !q.tunnel : kind === 'viaduct' ? q.kind === 'river' : kind === 'toll' ? q.kind === 'link' : kind === 'sign' ? q.kind === 'ramp' : q.kind === 'fast');
+            const other = (q: Line): boolean => (kind === 'tunnel' ? q.kind === 'fast' && !q.tunnel : kind === 'viaduct' ? q.kind === 'river' : kind === 'rail' || kind === 'route' ? q.kind === kind : kind === 'toll' ? q.kind === 'link' : kind === 'sign' ? q.kind === 'ramp' : q.kind === 'fast');
             if (l.kind !== (kind === 'toll' ? 'ramp' : 'fast') || (kind === 'tunnel') !== (l.tunnel === true) || (kind === 'service') !== (l.service === true)) continue;
             for (const n of [l.a, l.b]) {
               if (!n.lines.some((q) => q !== l && other(q))) continue;
@@ -197,7 +202,7 @@ for (const s of SCENES) {
       }
       a.advance(0.05, 1 / 30, true);
       return game.highway.list.filter((c) => c.active).length;
-    }, { clock: s.clock, x: s.busy ? x + dx * s.along : x, z: s.busy ? z + dz * s.along : z, falls: s.falls, busy: s.busy });
+    }, { clock: s.clock, x: s.busy ? x + dx * s.along : s.falls && s.below ? px : x, z: s.busy ? z + dz * s.along : s.falls && s.below ? pz : z, falls: s.falls, busy: s.busy });
     expect(seen, 'there is traffic').toBeGreaterThan(0);
     await page.waitForTimeout(400);
     await page.screenshot({ path: `shots/motorways-${s.name}.png` });

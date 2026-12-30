@@ -23,6 +23,12 @@ const FALL = 116;
 /** Steepness of the slopes beside it, and of the end of the dam in front of a gap. */
 const SIDE = 0.5;
 const FACE = 0.6;
+/**
+ * The land is measured every few metres and flat in between, so the slope beside the road begins further out than the
+ * road ends: else its edges would hang down. It ends where it would have without that.
+ */
+const SHELF = PLATFORM + 4;
+const BANK = HIGH / (PLATFORM + HIGH / SIDE - SHELF);
 /** Free ground beside a road, a track, water or a way for cycles, from its edge to the foot of the dam. */
 const CLEAR = 4.2;
 /** An expressway goes on level ground where a motorway passes over it: so far, and back up over so many metres. */
@@ -228,8 +234,8 @@ export function lift(e: Earth, x: number, z: number): number {
       if (e.over[k + 2]) under = Math.min(under, d);
     }
     const top = LOW + (HIGH - LOW) * high;
-    if (motorway < Infinity) y = Math.max(y, top - Math.max(0, motorway - PLATFORM) * SIDE);
-    if (expressway < Infinity) y = Math.max(y, top * Math.min(1, Math.max(0, (under - UNDER) / BACK)) - Math.max(0, expressway - PLATFORM) * SIDE);
+    if (motorway < Infinity) y = Math.max(y, top - Math.max(0, motorway - SHELF) * BANK);
+    if (expressway < Infinity) y = Math.max(y, top * Math.min(1, Math.max(0, (under - UNDER) / BACK)) - Math.max(0, expressway - SHELF) * BANK);
     y = Math.min(y, open);
     const b = e.below;
     for (let k = 0; k < b.length && y > 0; k += 5) y = Math.min(y, Math.max(0, off(b[k]!, b[k + 1]!, b[k + 2]!, b[k + 3]!, x, z) - b[k + 4]!) * FACE);

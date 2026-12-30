@@ -32,13 +32,27 @@ export interface Part {
   to: number;
 }
 
-/** Half of a bridge, from what is crossed to the end of the dam. */
+/** Half of a bridge, from what is crossed to the road on the dam. */
 export interface Half {
   /** The first one stands beside what is crossed. A viaduct has more. */
   parts: readonly Part[];
-  /** Where the deck ends. */
+  /** Where the deck ends and the abutment begins, and where its slab goes over into the road. */
+  deck: number;
   end: number;
 }
+
+/**
+ * The dam ends in an abutment. The land is only measured every few metres, so it has its full height a little further
+ * back than the dam, and a slab carries the road as far as that. The dam cannot be eaten, and neither can its end.
+ */
+const SLAB = 9;
+/** Not worth it where two bridges almost touch. */
+const LEAST = 4;
+/** In the model: from its middle to where the deck ends, and from its foot to the road. */
+export const SEAT = 2.8;
+export const TALL = 5;
+
+const ended = (parts: readonly Part[], deck: number, most: number): Half => ({ parts, deck, end: deck + (most - deck < LEAST ? 0 : Math.min(SLAB, most - deck)) });
 
 /** The bridge at one end of a line, or null if nothing crosses there. */
 export function half(l: Line, start: boolean): Half | null {
@@ -58,11 +72,11 @@ export function half(l: Line, start: boolean): Half | null {
   const first = Math.min(Math.max(end, pier * 2), most);
   const parts: Part[] = [{ pier: Math.min(pier, most), from: 0, to: first }];
   const far = valley(n);
-  if (far <= first + 1) return { parts, end: first };
+  if (far <= first + 1) return ended(parts, first, most);
   const k = Math.max(1, Math.round((far - first) / SPAN));
   const long = (far - first) / k;
   for (let q = 0; q < k; q++) parts.push({ pier: first + (q + 0.5) * long, from: first + q * long, to: first + (q + 1) * long });
-  return { parts, end: far };
+  return ended(parts, far, most);
 }
 
 /** Is this place along a line on a bridge? */
@@ -86,7 +100,7 @@ const WILD: readonly (readonly ['crag' | 'rock' | 'pine', number, number, number
 ];
 
 export interface Stand {
-  key: 'roadpier' | 'roadspan' | 'crashrail' | 'jersey' | 'gallery' | 'signbridge' | 'tollgate' | 'servicehouse' | 'fuelroof' | 'pump' | 'priceboard' | 'truck' | 'tanker' | 'car' | 'estate' | 'van' | 'lamp' | 'crag' | 'rock' | 'pine';
+  key: 'roadpier' | 'roadspan' | 'abutment' | 'crashrail' | 'jersey' | 'gallery' | 'signbridge' | 'tollgate' | 'servicehouse' | 'fuelroof' | 'pump' | 'priceboard' | 'truck' | 'tanker' | 'car' | 'estate' | 'van' | 'lamp' | 'crag' | 'rock' | 'pine';
   tint?: number;
   /** How large it is, if not as usual. */
   size?: number;
@@ -148,6 +162,13 @@ export function spans(l: Line): Stand[] {
         put('roadpier', l.pts, at(pier), side * CARRIAGE, 1);
         put('roadspan', l.pts, at(mid), side * CARRIAGE, (to - from) / SPAN, HIGH - DECK);
       }
+    }
+    if (h.end > h.deck) {
+      // One for both carriageways. Its front looks at what is crossed.
+      const long = (h.end - h.deck) / SLAB;
+      const [x, z, dx, dz] = along(l.pts, at(h.deck + SEAT * long));
+      const f = start ? -1 : 1;
+      out.push({ key: 'abutment', x, z, dx: dx * f, dz: dz * f, long, y: HIGH - TALL });
     }
   }
   // Rails along both edges, and concrete in the middle. A gap is left where a ramp comes in.

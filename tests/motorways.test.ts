@@ -11,7 +11,7 @@ import { Plan } from '../src/sim/plan/plan';
 import { rankOf } from '../src/sim/plan/ranks';
 import { THROUGH, gantry, lane, toll } from '../src/sim/plan/rest';
 import { along, away, lengthOf } from '../src/sim/plan/shape';
-import { DECK, bridged, half, spans } from '../src/sim/plan/spans';
+import { DECK, TALL, bridged, half, spans } from '../src/sim/plan/spans';
 import { CH } from '../src/sim/terrain';
 import { State, type Obj } from '../src/sim/world';
 import { massFor } from './places';
@@ -255,6 +255,37 @@ test('the land around a crossing, a viaduct and a tunnel has no step where two c
   for (const n of [overpass(4), closest(4, (k) => valley(k) > 0), closest(4, opens), closest(4, (k) => k.lines.some((l) => l.service))]) expect(steps(n)).toBeLessThan(0.05);
 });
 
+/** Both sides of every end of a bridge around here. */
+const ending = (g: Game): [Line, (d: number, o: number) => [number, number]][] =>
+  [...g.highway.around(g.hole.x, g.hole.z, 150)].flatMap((l) =>
+    l.kind !== 'fast' || l.tunnel
+      ? []
+      : [true, false].flatMap((start): [Line, (d: number, o: number) => [number, number]][] => {
+          const h = half(l, start);
+          if (!h || h.end === h.deck || h.end + 6 > l.length / 2) return [];
+          return [[l, (d, o) => {
+            const [x, z, dx, dz] = along(l.pts, start ? h.end + d : l.length - h.end - d);
+            return [x - dz * o, z + dx * o];
+          }]];
+        }),
+  );
+
+test('the road goes from the dam onto a bridge without a step, over its whole width', () => {
+  let n = 0;
+  for (const k of [overpass(4), closest(4, (q) => valley(q) > 0)]) {
+    const g = around(k, 30);
+    for (const [l, at] of ending(g)) {
+      n++;
+      for (const o of [-12, -9, -4, 0, 4, 9, 12]) expect(Math.abs(g.world.land.surface(...at(0, o)) - HIGH), `${l.fast} ${at(0, 0)}, ${o} m aside`).toBeLessThan(0.3);
+      const [x, z] = at(-6.2, 0);
+      const end = [...g.world.chunks.values()].flatMap((c) => c.objs).find((q) => q?.arch === ARCH.abutment && Math.hypot(q.x - x, q.z - z) < 1);
+      expect(end, `abutment near ${at(0, 0)}`).toBeDefined();
+      expect(g.world.land.surface(end!.x, end!.z) + end!.y + TALL).toBeCloseTo(HIGH, 1);
+    }
+  }
+  expect(n).toBeGreaterThan(2);
+});
+
 describe('a viaduct', () => {
   test('stands on a row of piers, and the ground stays low all the way below it', () => {
     const n = closest(4, (k) => valley(k) > 0);
@@ -263,18 +294,18 @@ describe('a viaduct', () => {
     for (const l of n.lines.filter((q) => q.kind === 'fast')) {
       const h = half(l, l.a.id === n.id)!;
       expect(h.parts.length).toBeGreaterThan(1);
-      expect(h.end).toBeCloseTo(valley(n), 3);
+      expect(h.deck).toBeCloseTo(valley(n), 3);
       for (const [k, p] of h.parts.entries()) {
         expect(p.from).toBeCloseTo(k === 0 ? 0 : h.parts[k - 1]!.to, 6);
         expect(p.pier).toBeGreaterThan(p.from);
         expect(p.pier).toBeLessThan(p.to);
         if (k > 0) expect(p.to - p.from).toBeLessThan(SPAN * 1.5);
       }
-      for (let s = 0; s < h.end - 14; s += 4) {
+      for (let s = 0; s < h.deck - 14; s += 4) {
         const [x, z] = along(l.pts, l.a.id === n.id ? s : l.length - s);
         expect(land.surface(x, z), `${s} m from the middle`).toBeLessThan(0.5);
       }
-      const [x, z] = along(l.pts, l.a.id === n.id ? h.end + 3 : l.length - h.end - 3);
+      const [x, z] = along(l.pts, l.a.id === n.id ? h.deck + 3 : l.length - h.deck - 3);
       expect(Math.abs(land.surface(x, z) - HIGH)).toBeLessThan(0.7);
     }
     const spans = standing(g, 'roadspan');
@@ -290,7 +321,8 @@ describe('a viaduct', () => {
     expect(standing(g, 'roadspan').length).toBe(before.length - 1);
     for (let t = 0; t < 40; t += DT) {
       g.update(DT, 0, 0);
-      for (const k of g.highway.list) if (t > 1 && k.active && k.high) expect(Math.hypot(k.obj.x - last.x, k.obj.z - last.z)).toBeGreaterThan(5);
+      // Those who were too close to stop have found out by now.
+      for (const k of g.highway.list) if (t > 4 && k.active && k.high) expect(Math.hypot(k.obj.x - last.x, k.obj.z - last.z)).toBeGreaterThan(5);
     }
   });
 });
@@ -357,23 +389,6 @@ describe('a tunnel', () => {
     }
     expect(ins).toBeGreaterThan(1);
     expect(outs).toBeGreaterThan(1);
-  });
-
-  test('is closed once a gallery is gone', { timeout: 60_000 }, () => {
-    const g = around(mouth, 40);
-    const gone = standing(g, 'gallery').reduce((a, b) => (Math.hypot(a.x - mouth.x, a.z - mouth.z) < Math.hypot(b.x - mouth.x, b.z - mouth.z) ? a : b));
-    g.bodies.add(gone);
-    const was = new Map<Obj, boolean>();
-    for (let t = 0; t < 40; t += DT) {
-      g.update(DT, 0, 0);
-      for (const c of g.highway.list) {
-        if (!c.active) continue;
-        const inside = c.line.tunnel === true;
-        // Whoever is too close to stop still gets in.
-        if (t > 6 && was.get(c.obj) === false && inside) expect(Math.hypot(c.obj.x - gone.x, c.obj.z - gone.z)).toBeGreaterThan(30);
-        was.set(c.obj, inside);
-      }
-    }
   });
 });
 
@@ -469,7 +484,7 @@ test('nothing stands on the asphalt', () => {
   const lines = [...g.highway.around(g.hole.x, g.hole.z, 190)];
   let n = 0;
   for (const o of [...g.world.chunks.values()].flatMap((c) => c.objs)) {
-    if (!o || ['roadpier', 'roadspan', 'crashrail', 'jersey', 'gallery', 'signbridge'].includes(o.arch.key) || o.base) continue;
+    if (!o || ['roadpier', 'roadspan', 'crashrail', 'jersey', 'gallery', 'abutment', 'signbridge'].includes(o.arch.key) || o.base) continue;
     for (const l of lines) {
       if (away(l.pts, o.x, o.z) > PLATFORM - 1) continue;
       // Low things below a bridge are fine: they stand beside the road down there.

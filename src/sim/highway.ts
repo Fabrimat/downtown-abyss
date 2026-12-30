@@ -14,7 +14,7 @@ import { HIGH, PLATFORM, opens } from './plan/earth';
 import { rampEnd, type Line, type Node } from './plan/net';
 import { BACK, FUEL, OUT, THROUGH, toll } from './plan/rest';
 import { along, away, curve, lengthOf, type Pts } from './plan/shape';
-import { CARRIAGE, GALLERY, LANES, SHOULDER, half } from './plan/spans';
+import { CARRIAGE, LANES, SHOULDER, half } from './plan/spans';
 import { ride } from './plan/streets';
 import { HINDERS, type Traffic, type TrafficEnv } from './traffic';
 import { State, type Obj, type World } from './world';
@@ -118,12 +118,8 @@ interface Crossing {
   /** Metres along the line where it begins and ends, in the direction of travel. */
   from: number;
   to: number;
-}
-
-/** Where a tunnel opens, and its last piece there. */
-interface Mouth {
-  line: Line;
-  n: Node;
+  /** The slab of an abutment, which belongs to the land. */
+  firm: boolean;
 }
 
 const meets = (n: Node, kind: Line['kind']): boolean => n.lines.some((q) => q.kind === kind);
@@ -147,7 +143,6 @@ export class Highway {
   private readonly bridges = new WeakMap<Line, readonly [Crossing[], Crossing[]]>();
   private readonly mouths = new WeakMap<Line, number>();
   private readonly gates = new WeakMap<Line, number>();
-  private readonly tubes = new WeakMap<Line, readonly [Mouth, Mouth]>();
   /** What lies on the motorways and their ramps. */
   private readonly litter: Box[] = [];
   private littered = 0;
@@ -291,8 +286,12 @@ export class Highway {
             const at = (d: number): number => (first ? d : line.length - d);
             const [x, z] = ride(line, way, at((p.from + p.to) / 2), CARRIAGE);
             const [px, pz] = ride(line, way, at(p.pier), CARRIAGE);
-            out.push({ x, z, px, pz, from: Math.min(at(p.from), at(p.to)), to: Math.max(at(p.from), at(p.to)) });
+            out.push({ x, z, px, pz, from: Math.min(at(p.from), at(p.to)), to: Math.max(at(p.from), at(p.to)), firm: false });
           }
+          if (!h || h.end === h.deck) continue;
+          const at = (d: number): number => (first ? d : line.length - d);
+          const [x, z] = ride(line, way, at((h.deck + h.end) / 2), CARRIAGE);
+          out.push({ x, z, px: x, pz: z, from: Math.min(at(h.deck), at(h.end)), to: Math.max(at(h.deck), at(h.end)), firm: true });
         }
         return out.sort((u, v) => u.from - v.from);
       };
@@ -304,13 +303,6 @@ export class Highway {
 
   /** Metres along a line to where the first bridge that is gone begins, or Infinity if all of them stand. */
   private broken(line: Line, dir: number, s: number): number {
-    if (line.tunnel) {
-      // Nobody drives in if it is closed at either end. Whoever is inside already waits where it is dark.
-      const [near, far] = this.ways(line, dir);
-      const shut = this.shut(far.line, far.n);
-      if (s <= 0) return shut || (near.line === line && this.shut(line, near.n)) ? 0 : Infinity;
-      return shut ? Math.max(0, line.length - s - (far.line === line ? DARK + 6 : 0)) : Infinity;
-    }
     for (const c of this.crossings(line, dir)) if (c.to > s && !this.stands(c)) return Math.max(0, c.from - s);
     return Infinity;
   }
@@ -324,38 +316,6 @@ export class Highway {
   /** Not on the ground that everybody else sees: on a bridge or in a tunnel. */
   private high(line: Line, s: number, dir: number): boolean {
     return line.tunnel === true || this.crossing(line, s, dir) !== null;
-  }
-
-  /** Both ends of the tunnel that a line is part of: the one that lies behind a driver, and the one ahead. */
-  private ways(line: Line, dir: number): readonly [Mouth, Mouth] {
-    let both = this.tubes.get(line);
-    if (!both) {
-      const walk = (n: Node, l: Line): Mouth => {
-        while (!opens(n)) {
-          const on = onward(n, l);
-          if (!on?.tunnel) break;
-          l = on;
-          n = on.a === n ? on.b : on.a;
-        }
-        return { line: l, n };
-      };
-      this.tubes.set(line, (both = [walk(line.a, line), walk(line.b, line)]));
-    }
-    return dir > 0 ? both : [both[1], both[0]];
-  }
-
-  /** Is there a tunnel behind this end of a line, and has the hole taken one of its galleries? */
-  private shut(line: Line, n: Node): boolean {
-    if (!opens(n)) return false;
-    const [x, z] = along(line.pts, n === line.a ? GALLERY : line.length - GALLERY);
-    const chunk = this.world.chunkAt(x, z);
-    if (!chunk) return false;
-    const { items } = chunk.data;
-    for (let k = 0; k < items.length; k++) {
-      const it = items[k]!;
-      if (it.arch === ARCH.gallery && chunk.objs[k] === null && Math.abs(it.x - x) < 9 && Math.abs(it.z - z) < 9) return true;
-    }
-    return false;
   }
 
   /** Metres from the ground to the road inside a tunnel. Far inside nobody sees it. */
@@ -375,6 +335,7 @@ export class Highway {
 
   /** Does this span still lie there? Out of sight all of them do. It belongs to the square of its pier. */
   private stands(c: Crossing): boolean {
+    if (c.firm) return true;
     const chunk = this.world.chunkAt(c.px, c.pz);
     if (!chunk) return true;
     const { items } = chunk.data;
