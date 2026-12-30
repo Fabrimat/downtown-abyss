@@ -1101,6 +1101,7 @@ export class Game {
     this.flotsam.update(dt, this.crews.air.tethered);
     this.world.ease(dt);
     this.world.wires.update(dt);
+    this.world.tidy();
     const kinds = this.chain.variety;
     this.chain.linger = this.organs.linger;
     this.chain.tick(dt);
