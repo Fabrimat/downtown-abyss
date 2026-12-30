@@ -70,6 +70,8 @@ class Guest {
   tint = 0;
   tall = 1;
   held = 0;
+  /** Another vehicle may get the same object once theirs is gone. */
+  readonly serial: number;
 
   constructor(
     readonly half: Half,
@@ -78,7 +80,9 @@ class Guest {
     /** In front of their vehicle, where they come out between two of them, and beside its door. Along the road and away from it. */
     readonly front: readonly [number, number],
     readonly door: readonly [number, number],
-  ) {}
+  ) {
+    this.serial = car.serial;
+  }
 }
 
 export class Stopovers {
@@ -116,7 +120,7 @@ export class Stopovers {
 
   /** Is somebody of this vehicle still on the way? */
   away(car: Obj): boolean {
-    return this.guests.some((g) => g.car === car && g.phase !== 'lost');
+    return this.guests.some((g) => g.car === car && g.serial === car.serial && g.phase !== 'lost');
   }
 
   /** `there`: does this vehicle still stand at its place? */
@@ -124,7 +128,7 @@ export class Stopovers {
     for (let k = this.guests.length - 1; k >= 0; k--) {
       const g = this.guests[k]!;
       g.t += dt;
-      if (this.go(g, there(g.car))) continue;
+      if (this.go(g, g.serial === g.car.serial && there(g.car))) continue;
       this.forget(g);
       this.guests.splice(k, 1);
     }

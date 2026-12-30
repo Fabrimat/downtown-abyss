@@ -545,9 +545,10 @@ describe('a service area', () => {
     const c = g.highway.list.find((q) => q.active && q.obj === car)!;
     g.highway.release(c);
     g.world.destroy(car);
-    for (let t = 0; t < 3; t += DT) g.update(DT, 0, 0);
-    // They do not go back to where it stood.
-    expect(guests.some((q) => q.car === car && q.phase !== 'lost')).toBe(false);
+    const { serial } = car;
+    for (let t = 0; t < 8; t += DT) g.update(DT, 0, 0);
+    // They do not go back to where it stood, also those who were inside just then.
+    expect(guests.filter((q) => q.car === car && q.serial === serial && q.phase !== 'lost').map((q) => q.phase)).toEqual([]);
     for (let t = 0; t < 70; t += DT) {
       g.update(DT, 0, 0);
       expect(guests.some((q) => q.phase === 'shops' && q.t > 8)).toBe(false);
