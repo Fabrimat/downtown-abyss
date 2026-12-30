@@ -76,6 +76,22 @@ describe('the map of Messina', () => {
     expect(wrong.map(([id, name]) => `${id} ${name}`)).toEqual([]);
   });
 
+  it('has no house where a fountain or a statue stands', () => {
+    const marks = map.landmarks.filter(([what]) => what === 'fountain' || what === 'statue');
+    expect(marks.length).toBeGreaterThan(12);
+    const houses = sheets.flatMap((q) => q.blocks.flatMap((b) => b.houses ?? []));
+    const under: string[] = [];
+    for (const [what, x, z] of marks) {
+      for (let k = 0; k < houses.length; k += 7) {
+        const [hx, hz, turn, w, d] = houses.slice(k, k + 5) as [number, number, number, number, number];
+        const [c, q] = [Math.cos((turn * Math.PI) / 180), Math.sin((turn * Math.PI) / 180)];
+        const [dx, dz] = [x - hx, z - hz];
+        if (Math.abs(dx * c - dz * q) < w / 2 && Math.abs(dx * q + dz * c) < d / 2) under.push(`${what} at ${x.toFixed()},${z.toFixed()}`);
+      }
+    }
+    expect(under).toEqual([]);
+  });
+
   it('names its sources', () => {
     for (const word of ['OpenStreetMap contributors', 'ODbL', 'Regione Siciliana', 'CC BY 4.0']) expect(map.notice).toContain(word);
     for (const s of sheets) expect(s.notice).toBe(map.notice);
