@@ -600,7 +600,7 @@ const rows = {
   orion: ['street', 13.0, 11.7, 13.0, { need: 4.4, solid: true, worth: 2.4 }],
   pierstatue: ['street', 13.0, 11.0, 7.2, { need: 4.8, solid: true, worth: 2 }],
   senatefountain: ['street', 9.6, 4.1, 9.6, { need: 3.6, solid: true, worth: 1.6 }],
-  catalani: ['buildings', 17.8, 18.8, 23.8, { need: 8.5, solid: true, worth: 2 }],
+  catalani: ['buildings', 18.2, 16.8, 26.6, { need: 8.5, solid: true, worth: 2 }],
   palazzo: ['buildings', 12.0, 16.6, 10.0, S],
   palazzata: ['buildings', 12.0, 19.9, 10.0, S],
   zanca: ['buildings', 12.0, 18.2, 10.0, S],
