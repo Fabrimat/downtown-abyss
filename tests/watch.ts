@@ -51,6 +51,8 @@ export function watch(game: Game, seconds: number, each: (t: number) => void = (
   const seen: Seen = { visits: [], wrong, stood: 0, queued: 0, kerb: 0, given: 0 };
   const still = new Map<Car, number>();
   const queued = new Map<Car, number>();
+  // What touched a car in the last step. Somebody may lay down a bicycle beside one that stands, and it is moved out of the way in the next step.
+  const touched = new Map<Car, Set<unknown>>();
   const slid = slides();
   const slips = new Slips(game, slid);
   for (let t = 0; t < seconds && !enough(seen); t += DT) {
@@ -100,8 +102,13 @@ export function watch(game: Game, seconds: number, each: (t: number) => void = (
         seen.stood = Math.max(seen.stood, still.get(c) ?? 0);
         seen.queued = Math.max(seen.queued, queued.get(c) ?? 0);
       }
+      const before = touched.get(c);
+      const now = new Set<unknown>();
+      touched.set(c, now);
       for (const w of game.world.solids.at(c.box.x, c.box.z)) {
         if (w.o.arch.cat === 'people' || depth(c.box, w) <= 0.05) continue;
+        now.add(w.o);
+        if (c.v < 0.05 && !before?.has(w.o)) continue;
         wrong.add(`inside a ${w.o.arch.key}, ${v.phase}`);
         if (TELL) console.log(`=${t.toFixed(2)} ${c.obj.arch.key} at ${c.box.x.toFixed(2)},${c.box.z.toFixed(2)} nose ${c.box.fx.toFixed(2)},${c.box.fz.toFixed(2)} v ${c.v.toFixed(2)} ${depth(c.box, w).toFixed(3)} m in ${w.o.arch.key} at ${w.x.toFixed(2)},${w.z.toFixed(2)} state ${w.o.state} idle ${w.o.idle} stand ${v.stand?.x.toFixed(2)},${v.stand?.z.toFixed(2)}`);
       }
