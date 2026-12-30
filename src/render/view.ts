@@ -616,6 +616,7 @@ export class View {
     for (const p of this.pulses) p.t = p.time;
     this.rebaseTo(game.hole.x, game.hole.z);
     this.aim(game, 0);
+    this.flyby.ready(game.feast);
     // Compile everything now, also what is still hidden, instead of in the middle of a run.
     this.lustre?.pause();
     if (this.lustre?.on) this.lustre.compile();

@@ -98,11 +98,17 @@ export class Flyby {
     this.craft = new Mesh(craft.build(), material);
     this.rocket = new Mesh(rocket.build(), material);
     this.beam = new Mesh(new CylinderGeometry(0.5, 1, 1, 18, 1, true).translate(0, -0.5, 0), new MeshBasicMaterial({ color: 0xfff0b8, transparent: true, opacity: 0.2, depthWrite: false, side: DoubleSide }));
-    this.group.add(this.craft, this.rocket, this.beam);
-    for (const m of this.group.children) {
+    for (const m of [this.craft, this.rocket, this.beam]) {
       m.visible = false;
       m.frustumCulled = false;
     }
+  }
+
+  /** Only what this event needs is there, before the first picture: whatever waits hidden is drawn once, see rehearsal.ts. */
+  ready(feast: Game['feast']): void {
+    this.group.clear();
+    if (feast === 'visits') this.group.add(this.craft, this.beam);
+    if (feast === 'launches') this.group.add(this.rocket);
   }
 
   /** `ox`, `oz`: where scene space starts. `ground`: how high the land is there. */
@@ -111,6 +117,7 @@ export class Flyby {
     if (game !== this.run) {
       this.run = game;
       this.turn = -1;
+      this.ready(feast);
     }
     const which = feast === 'visits' || feast === 'launches' ? feast : null;
     this.craft.visible = this.rocket.visible = this.beam.visible = this.on = false;
