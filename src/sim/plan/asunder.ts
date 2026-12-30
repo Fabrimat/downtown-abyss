@@ -25,6 +25,9 @@ const CROWNS: Readonly<Partial<Record<ArchKey, readonly [trunk: number, crown: n
   pine: [0.2, 1.36, 0.95],
   poplar: [0.2, 0.84, 1.25],
   bigtree: [0.5, 2.5, 2.7],
+  magnolia: [0.4, 2.8, 1.5],
+  datepalm: [0.5, 3.2, 5],
+  jacaranda: [0.3, 2.7, 2.2],
   appletree: [0.2, 1.42, 1.0],
 };
 /** Restaurants: the awning, and below it pots, baskets and a counter this far in front of the wall. */
