@@ -95,15 +95,42 @@ describe('the tram of Messina', () => {
     expect(names[0]!.length).toBeGreaterThan(8);
     expect([...names[1]!].sort()).toEqual([...names[0]!].sort());
     expect(names[0]).toContain('Via La Farina');
+    expect(names[0]).toContain('Cairoli');
+  });
+
+  test('has no roof over its stop in Piazza Cairoli, but over the others', () => {
+    const cutter = new Cutter(plan, new Land(plan));
+    let roofs = 0;
+    for (const l of lines) {
+      for (const h of l.halts!) {
+        const [x, z] = along(l.pts, h.s);
+        const near = [-1, 0, 1].flatMap((i) => [-1, 0, 1].flatMap((j) => cutter.cut(Math.floor(x / CH) + i, Math.floor(z / CH) + j).items));
+        const roofed = near.some((it) => it.arch === ARCH.straittramshelter && hypot(it.x - x, it.z - z) < 14);
+        if (h.name === 'Cairoli') expect(roofed).toBe(false);
+        else if (roofed) roofs++;
+      }
+    }
+    expect(roofs).toBeGreaterThan(8);
+  });
+
+  test('waits for no light where only people on foot cross', () => {
+    const cutter = new Cutter(plan, new Land(plan));
+    let quiet = 0;
+    for (const n of nodes) {
+      const j = cutter.junction(n);
+      if (j.arms.filter((a) => !a.line.foot).length >= 2) continue;
+      expect(j.signal, `${n.x},${n.z}`).toBe(false);
+      quiet++;
+    }
+    expect(quiet).toBeGreaterThan(5);
   });
 
   test('turns in wide bends', () => {
-    // Radius in the middle of each bend, from three places on it. The one at Piazza Cairoli waits for the way across the square.
+    // Radius in the middle of each bend, from three places on it.
     const tight: string[] = [];
     const cutter = new Cutter(plan, new Land(plan));
     for (const n of nodes) cutter.junction(n);
     for (const n of nodes) {
-      if (hypot(n.x - 181, n.z - 647) < 5) continue;
       for (const p of bends(n)) {
         for (let k = 4; k < p.length - 4; k += 2) {
           const [ax, az, bx, bz] = [p[k]! - p[k - 4]!, p[k + 1]! - p[k - 3]!, p[k + 4]! - p[k]!, p[k + 5]! - p[k + 1]!];

@@ -23,6 +23,8 @@ const REACH = 60;
 const GAP = 60;
 /** Metres of straight street that a stop needs on each side of its middle, the junction included. */
 const ROOM = 22;
+/** The same among people on foot, where only other footways join: the tram itself has to fit. */
+const AFOOT = 14;
 /** Half of the width from which on a street has room for a strip of the tram, see `HALF.strip` in profile.ts. */
 const STRIP = 7;
 
@@ -39,7 +41,7 @@ interface Sheet {
   numbers?: { nodes: number[]; lines: number[] };
   foot?: number[];
   rails?: [line: number, way: Way][];
-  halts?: [line: number, side: number, s: number, name: string][];
+  halts?: [line: number, side: number, s: number, name: string, open?: 1][];
   stations?: [line: number, house: 1 | -1, street: number, s: number, name: string][];
   sheets?: { list: unknown[] };
 }
@@ -69,7 +71,9 @@ const read = <T>(file: string): T => JSON.parse(readFileSync(file, 'utf8')) as T
 const { local, line } = frame(read<{ origin: [number, number] }>(recipeFile).origin);
 const things = read<{ elements: Thing[] }>(tramFile).elements;
 
-const moved = correctionsFile ? read<{ stops: Moved[] }>(correctionsFile).stops : [];
+const { stops: moved, open } = correctionsFile ? read<{ stops: Moved[]; open: { stop: string }[] }>(correctionsFile) : { stops: [], open: [] };
+/** Stops without a shelter. */
+const bare = new Set(open.map((o) => o.stop));
 
 const files = [cityFile];
 const sheets = [read<Sheet>(cityFile)];
@@ -207,6 +211,7 @@ for (const { street } of chain) {
   street.length = street.pts.reduce((sum, p, q) => (q > 0 ? sum + dist(street.pts[q - 1]!, p) : 0), 0);
 }
 
+const room = (street: Street): number => (street.way === 'foot' ? AFOOT : ROOM);
 const halts = new Map<number, [side: number, s: number, name: string][]>();
 routes.forEach((r, k) => {
   // The first relation runs along the chain and the second one against it.
@@ -221,7 +226,7 @@ routes.forEach((r, k) => {
       continue;
     }
     // The closest street that is long enough. The stop moves along it until it is clear of the junctions.
-    const fits = close.filter(({ street }) => street.length >= ROOM * 2).sort((a, b) => away(a.street.pts, ...at) - away(b.street.pts, ...at) || a.street.n - b.street.n)[0];
+    const fits = close.filter(({ street }) => street.length >= room(street) * 2).sort((a, b) => away(a.street.pts, ...at) - away(b.street.pts, ...at) || a.street.n - b.street.n)[0];
     if (!fits) {
       console.warn(`no room for the stop ${name} at ${at.map(Math.round).join()}`);
       continue;
@@ -230,7 +235,7 @@ routes.forEach((r, k) => {
     const side = way * dir;
     const own = halts.get(street.n) ?? [];
     if (own.some(([q]) => q === side)) console.warn(`${name} would be a second stop on its side of street ${street.n}`);
-    else halts.set(street.n, [...own, [side, Math.round(10 * Math.min(street.length - ROOM, Math.max(ROOM, along(street.pts, at)))) / 10, name]]);
+    else halts.set(street.n, [...own, [side, Math.round(10 * Math.min(street.length - room(street), Math.max(room(street), along(street.pts, at)))) / 10, name]]);
   }
 });
 
@@ -247,7 +252,7 @@ sheets.forEach((s, k) => {
       const [kind, a, b, half] = s.lines[q]!;
       s.lines[q] = [kind, a, b, half, ...laid.get(number(q))!.pts.slice(1, -1).flat()];
     }
-    s.halts = own.flatMap((q) => (halts.get(number(q)) ?? []).map(([side, at, name]): [number, number, number, string] => [q, side, at, name]));
+    s.halts = own.flatMap((q) => (halts.get(number(q)) ?? []).map(([side, at, name]): NonNullable<Sheet['halts']>[number] => (bare.has(name) ? [q, side, at, name, 1] : [q, side, at, name])));
   }
   writeFileSync(files[k]!, JSON.stringify(s) + '\n');
 });

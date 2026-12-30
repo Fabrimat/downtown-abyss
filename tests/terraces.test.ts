@@ -1,6 +1,9 @@
 /** Houses wall to wall, see src/sim/plan/terraces.ts: pieces of one house look like one. */
 import { describe, expect, it } from 'vitest';
-import { OPEN, floorsOf, terraces, type Part } from '../src/sim/plan/terraces';
+import { finish } from '../src/sim/plan/fill';
+import { OPEN, floorsOf, terraces as look, type Part } from '../src/sim/plan/terraces';
+
+const terraces = (...of: Parameters<typeof look>): ReturnType<typeof look> extends Generator<undefined, infer T> ? T : never => finish(look(...of));
 
 const part = (x: number, z: number, more: Partial<Part> = {}): Part => ({ x, z, yaw: 0, w: 10, d: 10, high: 13, tint: 1, ...more });
 /** One street in the south at z = 5, and one in the east at `x`. */
