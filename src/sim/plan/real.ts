@@ -14,9 +14,9 @@ import type { Item } from './fill';
 import { Land } from './land';
 import { Macro, type Climb, type Flow, type Hub, type Link, type Massif, type Quay, type Site } from './macro';
 import { Net, type Block, type Line, type Node } from './net';
-import { Parts, tilesOf, type Index, type Sheet, type Tile } from './parts';
+import { Parts, tilesOf, type Index, type Sheet, type Tile, type Way } from './parts';
 import { Plan } from './plan';
-import { HALF, laneFor } from './profile';
+import { HALF, laneFor, type Profile } from './profile';
 import { along, away, inside, type Pts } from './shape';
 import { forget } from './streets';
 
@@ -102,6 +102,9 @@ const DRIFT = 0.06;
 
 /** What the width of a street says about it. Both of the ones for cycles have a lane for them on each side. */
 const PROFILES = ['avenue', 'cycle', 'road'] as const;
+
+/** What a street with rails is, by how wide it is. Where there is no room for a strip of its own the tram shares the lane. */
+const laid = (way: Way, half: number): Profile => (way !== 'own' || half < HALF.strip ? 'setts' : half < HALF.tram ? 'strip' : 'tram');
 
 const NOWHERE: Site = { i: 0, j: 0, x: 0, z: 0, ux: 1, uz: 0, sea: false, pop: 0, kind: 'core' };
 const NO_HUB: Hub = { x: 0, z: 0, ux: 1, uz: 0, arms: [false, false, false, false], count: 0, yard: -1, curves: [] };
@@ -229,7 +232,7 @@ export class RealPlan extends Plan {
       const l = net.line(a, b, [a.x, a.z, ...between, b.x, b.z], kind, half, half >= HALF.avenue ? 2 : 1, false);
       l.id = FIRST + this.count[0] + n;
       const way = sheet.rails?.find(([q]) => q === k)?.[1];
-      const profile = way ? (way === 'own' ? 'tram' : 'setts') : PROFILES.find((w) => HALF[w] === half);
+      const profile = way ? laid(way, half) : PROFILES.find((w) => HALF[w] === half);
       if (profile) l.profile = profile;
       if (way) {
         l.lanes = 1;

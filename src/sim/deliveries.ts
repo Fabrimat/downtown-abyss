@@ -448,7 +448,7 @@ export class Deliveries {
     const { line, dir } = ride;
     // Where the tram shares the lane everybody would wait behind whoever stops.
     if (mixed(line) || line.half < NARROW[r.open ? 0 : 1] || ride.turn >= 0 || ride.stop < Infinity) return;
-    if ('lane' in ride && (ride.lane !== line.lanes - 1 || ride.visit || line.profile === 'bus' || line.profile === 'cycle' || line.profile === 'tram' || line.profile === 'road')) return;
+    if ('lane' in ride && (ride.lane !== line.lanes - 1 || ride.visit || line.profile === 'bus' || line.profile === 'cycle' || line.profile === 'tram' || line.profile === 'strip' || line.profile === 'road')) return;
     const list = this.doorsOf(line);
     if (list.length === 0) return;
     r.fetches = r.load === 0;

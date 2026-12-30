@@ -36,6 +36,15 @@ describe('rails in the map of a real city', () => {
     expect(tramStops(plan, l!)).toEqual([{ side: 1, s: 25, last: false }, { side: -1, s: 32, last: false }]);
   });
 
+  test('have a strip of their own where there is room for it, and share the lane where there is none', () => {
+    const kind = (half: number, way: 'own' | 'shared' | 'foot'): string | undefined => {
+      const lines = sheet.lines.map((l, k): Sheet['lines'][number] => (k === at ? [l[0], l[1], l[2], half] : l));
+      return everything(city({ ...sheet, lines, rails: [[at, way]] })).net.lines.find(railed)!.profile;
+    };
+    expect([kind(8.9, 'own'), kind(7, 'own'), kind(5, 'own')]).toEqual(['tram', 'strip', 'setts']);
+    expect([kind(7, 'shared'), kind(3.6, 'foot')]).toEqual(['setts', 'setts']);
+  });
+
   test('are not made up where it has none', () => {
     expect(everything(city({ ...sheet, rails: [], halts: [] })).net.lines.some(railed)).toBe(false);
   });

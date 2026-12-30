@@ -68,6 +68,8 @@ const QUEUED = 100;
 const FOLLOWED = 7;
 /** Seconds behind somebody on foot until it starts to inch forward. */
 const CROWD = 6;
+/** Metres per second where only people are: not faster than they walk. */
+export const STROLL = 1.8;
 /** Seconds at a stop, at least and at most, and seconds in which the driver walks to the other cab. */
 const CALL = 4;
 const LONGEST_CALL = 15;
@@ -339,7 +341,7 @@ export class Trams {
     const ends = terminus(line, dir < 0);
     const lead = back ? back.buffers : easing(line, dir > 0);
     const to = line.length - (ends ? ends.buffers + SPARE : easing(line, dir < 0));
-    const top = Math.max(4, Math.sqrt(SIDEWAYS * 1.6 * radius(line)));
+    const top = line.foot ? STROLL : Math.max(4, Math.sqrt(SIDEWAYS * 1.6 * radius(line)));
     return { line, dir, from, length: Math.max(0.1, to - lead), lead, back, ends, node: null, pts: [], ways: NONE, marks: [], spots: new Float64Array(0), top, cuts: [], battery: mixed(line), claimed: false, bound: false, served: false };
   }
 
@@ -363,7 +365,7 @@ export class Trams {
     }
     // From one direction to the other, as on a part of a circle.
     const turn = Math.acos(clamp(-(a.dx * b.dx + a.dz * b.dz), -1, 1));
-    const top = turn < 0.12 ? 9 : clamp(Math.sqrt((SIDEWAYS * length) / turn), 3, 9);
+    const top = a.line.foot && b.line.foot ? STROLL : turn < 0.12 ? 9 : clamp(Math.sqrt((SIDEWAYS * length) / turn), 3, 9);
     return { line: a.line, dir: a.start ? -1 : 1, from, length, lead: 0, back: null, ends: null, node, pts, ways, marks, spots, top, cuts: [], battery: mixed(a.line) || mixed(b.line), claimed: false, bound: false, served: false };
   }
 

@@ -1,5 +1,5 @@
 /**
- * Tracks of the trams. They lie in the middle of the roads with the profile `tram`, and in the lanes of those with
+ * Tracks of the trams. They lie in the middle of the roads with the profile `tram` or `strip`, and in the lanes of those with
  * the profile `setts`, one for each direction, and trams keep right. At a junction every road with tracks is
  * joined to every other one by a curve. Where only one of them has tracks, both become one that ends at the buffers: the driver walks to the other cab
  * there. Everybody who shows or uses a track reads it here, so what is seen is what is driven on.
@@ -34,7 +34,7 @@ const ROADSIDE = 48;
 const ROOM = TRAM + 7;
 
 export function railed(l: Line): boolean {
-  return l.profile === 'tram' || mixed(l);
+  return l.profile === 'tram' || l.profile === 'strip' || mixed(l);
 }
 
 /** Metres from the middle of the road to the middle of a track. */
