@@ -7,9 +7,10 @@ import { GRAIN, drape } from '../src/render/drape';
 import { Cutter, type Tile } from '../src/sim/plan/chunk';
 import { LAYER, REPEAT } from '../src/sim/plan/ground';
 import { Land } from '../src/sim/plan/land';
-import { LOOK, LOOKS, makeOf, pave, type Frame } from '../src/sim/plan/paving';
+import { LOOK, LOOKS, makeOf, pave, surfaceOf, thresholds, topOf, type Frame } from '../src/sim/plan/paving';
 import { Plan } from '../src/sim/plan/plan';
-import type { Line } from '../src/sim/plan/net';
+import { WALK, clearance, junction, turning } from '../src/sim/plan/streets';
+import type { Line, Node } from '../src/sim/plan/net';
 import { along, away } from '../src/sim/plan/shape';
 import { CH } from '../src/sim/terrain';
 
@@ -140,6 +141,31 @@ describe.each(SEEDS)('streets of world %i', (seed) => {
     expect(bad).toEqual([]);
   });
 
+  test('there is asphalt all around the middle of every junction', () => {
+    const holes: string[] = [];
+    let n = 0;
+    for (const t of tiles) {
+      const all: Piece[] = [];
+      for (let q = 0; q < t.polys.length; q += 5 + t.polys[q]! * 2) if (t.polys[q + 1] === LAYER.road || t.polys[q + 1] === LAYER.top) all.push({ layer: t.polys[q + 1]!, look: 0, pts: t.polys.slice(q + 5, q + 5 + t.polys[q]! * 2) });
+      const [x0, z0] = [t.cx * CH, t.cz * CH];
+      const nodes = new Set(plan.around(x0, z0, x0 + CH, z0 + CH).flatMap((f) => plan.lines(f)).filter((l) => l.kind === 'street' || l.kind === 'link').flatMap((l) => [l.a, l.b]));
+      for (const node of nodes) {
+        const j = junction(node);
+        if (j.rail || j.arms.some((a) => a.line.kind === 'lane')) continue;
+        const r = Math.min(...j.arms.map((a) => a.half)) * 0.9;
+        for (let k = 0; k < 16; k++) {
+          const [x, z] = [node.x + Math.cos((k * Math.PI) / 8) * r - x0, node.z + Math.sin((k * Math.PI) / 8) * r - z0];
+          if (x < 0 || z < 0 || x > CH || z > CH) continue;
+          n++;
+          const spot = { layer: 0, look: 0, pts: [x - 0.05, z - 0.05, x - 0.05, z + 0.05, x + 0.05, z + 0.05, x + 0.05, z - 0.05] };
+          if (all.reduce((sum, p) => sum + shared(p, spot), 0) < 0.004) holes.push(`${(x + x0).toFixed(1)},${(z + z0).toFixed(1)} at the junction ${node.x.toFixed(0)},${node.z.toFixed(0)}`);
+        }
+      }
+    }
+    expect(n).toBeGreaterThan(500);
+    expect(holes).toEqual([]);
+  });
+
   test('there is a tree in every pit', () => {
     let n = 0;
     for (const t of tiles) {
@@ -182,9 +208,9 @@ test('cracks and slabs begin elsewhere on every road and never jump on their way
     for (const l of plan.lines(f)) {
       if ((l.kind !== 'street' && l.kind !== 'link') || l.length > 240) continue;
       const starts: number[] = [];
-      // The verge of a road in the open has no pattern.
+      // The verge of a road in the open has no pattern, nor has the tar of a joint.
       const note = (frame: unknown): void => void (frame && starts.push((frame as Frame).u));
-      const painter = { ribbon: (...a: unknown[]) => note(a[6]), piece: (...a: unknown[]) => note(a[4]) };
+      const painter = { near: () => true, ribbon: (...a: unknown[]) => note(a[6]), piece: (...a: unknown[]) => note(a[4]) };
       if (!pave(painter as never, l, plan.areaOf, () => undefined)) continue;
       n++;
       seen.add(Math.floor(starts[0]!));
@@ -194,6 +220,103 @@ test('cracks and slabs begin elsewhere on every road and never jump on their way
   }
   expect(n).toBeGreaterThan(40);
   expect(seen.size).toBeGreaterThan(100);
+});
+
+test('a junction has the surface of its most important road, and the others begin behind their stop line with a worn edge', () => {
+  const plan = new Plan(1);
+  let [n, joints, ranked] = [0, 0, 0];
+  const seen = new Set<Node>();
+  for (const f of plan.around(-1200, -1200, 1200, 1200)) for (const l of plan.lines(f)) if (l.kind === 'street' || l.kind === 'link') for (const node of [l.a, l.b]) seen.add(node);
+  for (const node of seen) {
+    const j = junction(node);
+    const roads = j.arms.filter((a) => a.line.kind !== 'lane');
+    if (j.rail || roads.length < 3) continue;
+    const top = topOf(j, plan.areaOf)!;
+    const makes = roads.map((a) => makeOf(a.line, plan.areaOf));
+    expect(makes).toContain(top);
+    if (new Set(makes).size === 1) continue;
+    n++;
+    const wide = Math.max(...roads.map((a) => a.line.half));
+    const alike = roads.every((a) => a.line.kind === roads[0]!.line.kind && a.line.half === wide);
+    // The surface of a country road never comes into town.
+    expect(top.look, `${node.x.toFixed(0)},${node.z.toFixed(0)}`).not.toBe(LOOK.country);
+    // It is that of a main road, if there is one, and of one of the widest.
+    const town = roads.filter((_, k) => makes[k]!.look !== LOOK.country).map((a) => a.line);
+    const main = town.filter((l) => l.kind === 'link');
+    const chief = main.length > 0 ? main : town;
+    const first = chief.filter((l) => l.half === Math.max(...chief.map((q) => q.half))).map((l) => makeOf(l, plan.areaOf));
+    expect(first).toContain(top);
+    if (first.length < town.length && town.some((l) => makeOf(l, plan.areaOf) !== top)) ranked++;
+    // Where all are equal, no other surface is there more often.
+    if (alike) for (const m of makes.filter((q) => q.look !== LOOK.country)) expect(makes.filter((q) => q === m).length).toBeLessThanOrEqual(makes.filter((q) => q === top).length);
+    for (const [k, a] of roads.entries()) {
+      const { line: l } = a;
+      if (makes[k] === top || l.length < 60) continue;
+      const own: number[] = [];
+      let teeth = 0;
+      const place = (x: number, z: number): number => Math.hypot(x - node.x, z - node.z);
+      const painter = {
+        near: () => true,
+        ribbon: (p: number[], _a: number, _b: number, layer: number, _s: number, colour: number) => layer === LAYER.top && colour === makes[k]!.colour && own.push(Math.min(place(p[0]!, p[1]!), place(p.at(-2)!, p.at(-1)!))),
+        piece: (p: number[], layer: number) => layer === LAYER.patch && place(p[0]!, p[1]!) < 40 && teeth++,
+      };
+      expect(pave(painter as never, l, plan.areaOf, () => undefined)).toBe(true);
+      // The stop line is up to a metre behind the crossing.
+      expect(Math.min(...own), `${node.x.toFixed(0)},${node.z.toFixed(0)}`).toBeGreaterThan(a.clear + 0.8);
+      expect(teeth).toBeGreaterThan(8);
+      joints++;
+    }
+  }
+  console.info(`${n} junctions of different roads, ${ranked} where one counts more, ${joints} joints`);
+  expect(ranked).toBeGreaterThan(5);
+  expect(n).toBeGreaterThan(30);
+  expect(joints).toBeGreaterThan(30);
+});
+
+test('a road that is too short for two joints has no straight cut either', () => {
+  const plan = new Plan(1);
+  let [n, short, cut, far] = [0, 0, 0, 0];
+  const lines = new Set(plan.around(-1200, -1200, 1200, 1200).flatMap((f) => plan.lines(f)).filter((l) => l.kind === 'street' || l.kind === 'link'));
+  for (const l of lines) {
+    const { make, joints } = surfaceOf(l, plan.areaOf);
+    if (junction(l.a).rail || junction(l.b).rail) continue;
+    const ends = [l.a, l.b].map((node) => (junction(node).arms.length < 2 || turning(node) ? null : topOf(junction(node), plan.areaOf)));
+    if (ends.every((top) => !top || top === makeOf(l, plan.areaOf))) continue;
+    n++;
+    if (make !== makeOf(l, plan.areaOf)) short++;
+    // What begins at each end is the surface of the junction there.
+    if (ends.some((top, k) => top && (joints[k]?.make ?? make) !== top)) cut++;
+    joints.forEach((j, k) => j && (far = Math.max(far, j.s - clearance(l, k === 0))));
+  }
+  console.info(`${n} roads that meet another surface, ${short} of them carry it on, ${cut} with a straight cut, joints up to ${far.toFixed(1)} m behind the crossing`);
+  expect(n).toBeGreaterThan(50);
+  expect(cut).toBeLessThan(n * 0.03);
+  expect(far).toBeLessThan(14);
+});
+
+test('where one kind of pavement ends at another one there is a row of stones, and none within one part of the city', () => {
+  const plan = new Plan(1);
+  const seen = new Set<Node>();
+  let [n, none] = [0, 0];
+  for (const f of plan.around(-1200, -1200, 1200, 1200)) for (const l of plan.lines(f)) if (l.kind === 'street' || l.kind === 'link') for (const node of [l.a, l.b]) seen.add(node);
+  for (const node of seen) {
+    const rows: number[][] = [];
+    thresholds({ piece: (p: number[]) => rows.push(p) } as never, junction(node), plan.areaOf);
+    if (rows.length === 0) none++;
+    else expect(new Set(junction(node).arms.flatMap((a) => [a.line.left, a.line.right]).map((b) => (b ? plan.areaOf(b) : 'fields'))).size).toBeGreaterThan(1);
+    for (const p of rows) {
+      n++;
+      expect(p.every(Number.isFinite)).toBe(true);
+      // Across the pavement, and close to the node.
+      const long = Math.hypot(p[2]! - p[0]!, p[3]! - p[1]!);
+      expect(long).toBeGreaterThan(WALK - 0.01);
+      expect(long).toBeLessThan(WALK * 2);
+      expect(Math.hypot(p[0]! - node.x, p[1]! - node.z)).toBeLessThan(25);
+    }
+  }
+  console.info(`${n} rows of stones, ${none} junctions without one`);
+  expect(n).toBeGreaterThan(5);
+  expect(none).toBeGreaterThan(n * 5);
 });
 
 test('there is more than one kind of street', () => {
