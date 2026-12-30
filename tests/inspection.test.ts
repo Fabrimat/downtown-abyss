@@ -296,6 +296,8 @@ describe('the inspection', () => {
       return v.count('leave') > 0;
     }, 100);
     expect(most).toBe(1);
-    expect(v.count('mark')).toBeLessThanOrEqual(4);
+    // A street that was marked but never closed, because somebody stood on the line, does not count as one of the four.
+    expect(v.count('shut')).toBeGreaterThan(0);
+    expect(v.count('shut')).toBeLessThanOrEqual(4);
   });
 });
