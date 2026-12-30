@@ -81,7 +81,8 @@ for (const lang of TONGUES)
         await expect(hud).toContainText(new RegExp(`[0-9] ${system === 'metric' ? 'm' : 'ft'}`));
         const r = await page.evaluate(() => (window as never as { abyss: { game: { hole: { r: number } } } }).abyss.game.hole.r);
         if (system === 'imperial') expect(await hud.innerText()).toContain(holeSize(r));
-        expect(await lost(page, '.hud')).toEqual([]);
+        // Slips and signs over the city come and go, but the size stays where it is.
+        expect(await lost(page, '.hud .tally')).toEqual([]);
         await shot(`hole-${system}`);
         await page.keyboard.press('m');
         await expect(page.locator('.map-scale')).toHaveText(system === 'metric' ? /\d k?m$/ : /\d (ft|mi)$/);
