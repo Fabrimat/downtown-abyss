@@ -18,7 +18,7 @@ import { World } from '../src/sim/world';
 import { driver, empty, linesAround, massFor } from './places';
 
 const TELL = process.env['TELL'];
-const SEEDS = (process.env['SEEDS'] ?? '1,9,21').split(',').map(Number);
+const SEEDS = (process.env['SEEDS'] ?? '1,7,21').split(',').map(Number);
 const DT = 1 / 30;
 
 describe.each(SEEDS)('stops beside cycle paths in city %i', (seed) => {
