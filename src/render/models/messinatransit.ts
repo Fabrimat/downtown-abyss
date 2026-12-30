@@ -5,12 +5,12 @@
 import type { ArchKey } from '../../sim/archetypes';
 import type { Geo } from '../geometry';
 import { lineBoard } from './lineboard';
-import { CREAM, DARK, LAMP, LIGHT, STEEL, TYRE, WOOD, YELLOW } from './parts';
+import { ALWAYS, CREAM, DARK, LAMP, LIGHT, STEEL, TYRE, WOOD, YELLOW } from './parts';
 import { arm } from './trams';
 
 type Key = Extract<ArchKey, 'straitbus' | 'straittramcab' | 'straittrammid' | 'straittramlink' | 'straittramdeck' | 'straittramshelter'>;
 
-const SEA = 0x167b80;
+const AMBER = 0xffb347;
 /** Red bodies below dark glass, as they drive in Messina today. */
 const BODY = 0xdc382f;
 const NIGHT = 0x29313d;
@@ -117,12 +117,14 @@ export const MESSINA_TRANSIT: Record<Key, (g: Geo) => void> = {
       g.box(0, 0, (from + to) / 2, 3.9, 0.15, to - from, colour);
     }
   },
+  // As the shelter of the game, flatter and in the dark grey of the tram.
   straittramshelter: (g) => {
-    for (const x of [-2.32, 2.32]) g.box(x, 0, -0.41, 0.14, 2.59, 0.16, SEA);
-    g.box(0, 0.35, -0.41, 4.5, 2.24, 0.06, 0xa5cdd0).box(0, 1.36, -0.37, 4.5, 0.12, 0.04, CREAM);
-    g.box(0, 2.59, 0, 5.4, 0.16, 1.1, SEA).box(0, 2.75, 0, 5.24, 0.15, 1.02, CREAM);
-    g.box(0, 2.54, 0.32, 3.8, 0.05, 0.14, LIGHT, 0, LAMP);
-    for (const x of [-1.4, 1.4]) g.box(x, 0, -0.08, 0.14, 0.43, 0.4, DARK);
-    for (const z of [-0.22, 0.05]) g.box(0, 0.43, z, 3.5, 0.08, 0.23, WOOD);
+    for (const x of [-1.95, 1.95]) g.box(x, 0, -0.36, 0.14, 2.56, 0.14, COAL).limb(x, 2.1, -0.36, x, 2.58, 0.36, 0.05, COAL, 0.05);
+    g.box(0, 2.56, 0, 5.3, 0.14, 1.04, COAL).box(0, 2.7, 0, 5.4, 0.12, 1.1, CREAM).box(0, 2.82, 0, 4.7, 0.08, 0.6, 0xc9c4ba);
+    g.box(0, 0.35, -0.45, 4.9, 1.75, 0.05, 0xa9cfd6).box(0, 2.1, -0.45, 5.0, 0.08, 0.09, COAL).box(0, 0.28, -0.45, 5.0, 0.08, 0.09, COAL);
+    g.box(-0.9, 0.42, -0.2, 2.2, 0.08, 0.38, WOOD);
+    for (const x of [-1.8, 0]) g.box(x, 0, -0.2, 0.08, 0.42, 0.3, DARK);
+    g.box(1.3, 2.14, 0.2, 1.2, 0.34, 0.12, DARK).box(1.3, 2.19, 0.2, 1.06, 0.24, 0.16, AMBER, 0, ALWAYS);
+    g.box(0, 2.52, 0.1, 3.6, 0.04, 0.12, LIGHT, 0, LAMP);
   },
 };
