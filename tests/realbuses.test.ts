@@ -73,7 +73,7 @@ test('a bus finds its own way again, not another one with the same number on the
 });
 
 /** Several lines meet near the station, and further north there are stops on the way. */
-const STATION = [420, 860] as const;
+const STATION = [460, 760] as const;
 const NORTH = [-100, -600] as const;
 
 test.each([STATION, NORTH])('its buses carry their number and stay on their way around %i, %i', { timeout: 60_000 }, (...near) => {
