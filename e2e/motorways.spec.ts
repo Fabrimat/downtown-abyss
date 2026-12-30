@@ -21,6 +21,8 @@ interface Scene {
   clock?: number;
   /** Takes away the closest pier, and looks this many seconds later. */
   falls?: number;
+  /** Not at a junction, but where a motorway has this. */
+  at?: 'viaduct' | 'tunnel';
   /** Waits until so many vehicles are beside the hole, wherever the crossing is. */
   busy?: number;
 }
@@ -34,6 +36,9 @@ const SCENES: Scene[] = [
   { name: 'falls', along: 0, aside: 22, mass: 2500, size: WIDE, falls: 0.7 },
   { name: 'fallen', along: 0, aside: 22, mass: 2500, size: WIDE, falls: 6 },
   { name: 'night', along: 0, aside: 22, mass: 2500, size: WIDE, clock: 135 },
+  { name: 'viaduct', along: 20, aside: 42, mass: 14000, size: WIDE, at: 'viaduct' },
+  { name: 'tunnel', along: -34, aside: 4, mass: 6000, size: WIDE, at: 'tunnel' },
+  { name: 'tunnelphone', along: -26, aside: 2, mass: 2500, at: 'tunnel' },
   { name: 'expressway', along: 0, aside: 22, mass: 2500, size: WIDE, rank: 'expressway' },
 ];
 
@@ -44,8 +49,10 @@ interface Obj {
 }
 interface Line {
   kind: string;
+  tunnel?: boolean;
   pts: number[];
   a: Node;
+  b: Node;
 }
 interface Node {
   x: number;
@@ -64,7 +71,7 @@ interface Hook {
         plan: {
           macro: { link(i: number, j: number, south: boolean): { fast?: { rank: string; ends: boolean; joined: boolean }; slots: { what: string }[] } };
           border(i: number, j: number, south: boolean): { nodes: Node[] };
-          face(i: number, j: number): unknown;
+          face(i: number, j: number): { net: { lines: Line[] } };
         };
       };
     };
@@ -102,6 +109,29 @@ const find = (page: Page, rank: string): Promise<[number, number, number, number
     throw new Error(`no ${what}`);
   }, rank);
 
+/** The nearest viaduct over a river, or the nearest mouth of a tunnel with the way into it. */
+const special = (page: Page, what: 'viaduct' | 'tunnel'): Promise<[number, number, number, number]> =>
+  page.evaluate((kind) => {
+    const { plan } = (window as never as { abyss: Hook }).abyss.game.world.cutter;
+    for (let r = 1; r < 10; r++) {
+      for (let j = -r; j <= r; j++) {
+        for (let i = -r; i <= r; i++) {
+          if (Math.max(Math.abs(i), Math.abs(j)) !== r) continue;
+          for (const l of plan.face(i, j).net.lines) {
+            if (l.kind !== 'fast' || (kind === 'tunnel') !== (l.tunnel === true)) continue;
+            for (const n of [l.a, l.b]) {
+              if (!n.lines.some((q) => (kind === 'tunnel' ? q.kind === 'fast' && !q.tunnel : q.kind === 'river'))) continue;
+              const [x, z] = l.a === n ? [l.pts[2]!, l.pts[3]!] : [l.pts.at(-4)!, l.pts.at(-3)!];
+              const d = Math.hypot(x - n.x, z - n.z);
+              return [n.x, n.z, (x - n.x) / d, (z - n.z) / d] as [number, number, number, number];
+            }
+          }
+        }
+      }
+    }
+    throw new Error(`no ${kind}`);
+  }, what);
+
 for (const s of SCENES) {
   if (only && !only.includes(s.name)) continue;
   test(`motorways ${s.name}`, async ({ browser }) => {
@@ -114,7 +144,7 @@ for (const s of SCENES) {
       if (m.type() === 'error' || m.type() === 'warning') errors.push(m.text());
     });
     await load(page);
-    const [x, z, dx, dz] = await find(page, s.rank ?? 'motorway');
+    const [x, z, dx, dz] = s.at ? await special(page, s.at) : await find(page, s.rank ?? 'motorway');
     await load(page, `&at=${(x + dx * s.along - dz * s.aside).toFixed(0)},${(z + dz * s.along + dx * s.aside).toFixed(0)}&mass=${s.mass}&season=summer`);
     await page.getByRole('button', { name: t('title.start') }).click();
     const seen = await page.evaluate(({ clock, x, z, falls, busy }) => {

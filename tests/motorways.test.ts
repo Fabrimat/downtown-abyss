@@ -3,13 +3,13 @@ import { beforeAll, describe, expect, test } from 'vitest';
 import { ARCH } from '../src/sim/archetypes';
 import { depth } from '../src/sim/boxes';
 import { Game } from '../src/sim/game';
-import { HIGH, PLATFORM, crosser } from '../src/sim/plan/earth';
+import { HIGH, PLATFORM, crosser, opens, valley } from '../src/sim/plan/earth';
 import type { Line, Node } from '../src/sim/plan/net';
 import { ROADS, rampEnd } from '../src/sim/plan/net';
 import { Plan } from '../src/sim/plan/plan';
 import { rankOf } from '../src/sim/plan/ranks';
 import { along, away } from '../src/sim/plan/shape';
-import { DECK, bridged } from '../src/sim/plan/spans';
+import { DECK, SPAN, bridged, half } from '../src/sim/plan/spans';
 import { State, type Obj } from '../src/sim/world';
 import { massFor } from './places';
 
@@ -45,7 +45,31 @@ function beside(seed: number, dx: number, dz: number, r = 0.85): { g: Game; n: N
   return { g, n };
 }
 
-const standing = (g: Game, key: 'roadpier' | 'roadspan'): Obj[] => [...g.world.chunks.values()].flatMap((c) => c.objs).filter((o): o is Obj => o?.arch === ARCH[key]);
+/** The closest node of a motorway that is what one looks for. */
+function closest(seed: number, is: (n: Node) => boolean): Node {
+  const plan = new Plan(seed);
+  for (let r = 1; r < 9; r++) {
+    for (let j = -r; j <= r; j++) {
+      for (let i = -r; i <= r; i++) {
+        if (Math.max(Math.abs(i), Math.abs(j)) !== r || plan.macro.highways.passes(i, j).length === 0) continue;
+        for (const l of plan.face(i, j).net.lines) if (l.kind === 'fast') for (const n of [l.a, l.b]) if (is(n)) return n;
+      }
+    }
+  }
+  throw new Error('none');
+}
+
+/** A game beside such a place. */
+function around(n: Node, aside: number, r = 0.85): Game {
+  const l = n.lines.find((q) => q.kind === 'fast')!;
+  const [, , dx, dz] = along(l.pts, n === l.a ? 0 : l.length);
+  const g = new Game({ seed: 4, x: n.x - dz * aside, z: n.z + dx * aside, mass: massFor(r), mode: 'sated' });
+  g.range = 220;
+  g.prepare();
+  return g;
+}
+
+const standing = (g: Game, key: 'roadpier' | 'roadspan' | 'gallery'): Obj[] => [...g.world.chunks.values()].flatMap((c) => c.objs).filter((o): o is Obj => o?.arch === ARCH[key]);
 
 describe.each(SEEDS)('motorways of world %i', (seed) => {
   const nodes = new Set<Node>();
@@ -201,12 +225,108 @@ describe('a bridge of a motorway', () => {
   });
 });
 
+describe('a viaduct', () => {
+  test('stands on a row of piers, and the ground stays low all the way below it', () => {
+    const n = closest(4, (k) => valley(k) > 0);
+    const g = around(n, 30);
+    const { land } = g.world;
+    for (const l of n.lines.filter((q) => q.kind === 'fast')) {
+      const h = half(l, l.a.id === n.id)!;
+      expect(h.parts.length).toBeGreaterThan(1);
+      expect(h.end).toBeCloseTo(valley(n), 3);
+      for (const [k, p] of h.parts.entries()) {
+        expect(p.from).toBeCloseTo(k === 0 ? 0 : h.parts[k - 1]!.to, 6);
+        expect(p.pier).toBeGreaterThan(p.from);
+        expect(p.pier).toBeLessThan(p.to);
+        if (k > 0) expect(p.to - p.from).toBeLessThan(SPAN * 1.5);
+      }
+      for (let s = 0; s < h.end - 14; s += 4) {
+        const [x, z] = along(l.pts, l.a.id === n.id ? s : l.length - s);
+        expect(land.surface(x, z), `${s} m from the middle`).toBeLessThan(0.5);
+      }
+      const [x, z] = along(l.pts, l.a.id === n.id ? h.end + 3 : l.length - h.end - 3);
+      expect(Math.abs(land.surface(x, z) - HIGH)).toBeLessThan(0.7);
+    }
+    const spans = standing(g, 'roadspan');
+    for (const s of spans) expect(s.base?.arch).toBe(ARCH.roadpier);
+  });
+
+  test('loses one part with one pier, and nobody drives on', () => {
+    const n = closest(4, (k) => valley(k) > 0);
+    const g = around(n, 30);
+    const before = standing(g, 'roadspan');
+    const last = before.reduce((a, b) => (Math.hypot(a.x - n.x, a.z - n.z) > Math.hypot(b.x - n.x, b.z - n.z) ? a : b));
+    g.bodies.add(last.base!);
+    expect(standing(g, 'roadspan').length).toBe(before.length - 1);
+    for (let t = 0; t < 40; t += DT) {
+      g.update(DT, 0, 0);
+      for (const k of g.highway.list) if (t > 1 && k.active && k.high) expect(Math.hypot(k.obj.x - last.x, k.obj.z - last.z)).toBeGreaterThan(5);
+    }
+  });
+});
+
+describe('a tunnel', () => {
+  const mouth = closest(4, opens);
+
+  test('has enough earth above it, and a gallery for each carriageway', () => {
+    const g = around(mouth, 40);
+    const { land } = g.world;
+    const l = mouth.lines.find((q) => q.tunnel)!;
+    const at = (s: number, o: number): number => {
+      const [x, z, dx, dz] = along(l.pts, l.a === mouth ? s : l.length - s);
+      return land.ground(x - dz * o, z + dx * o);
+    };
+    const road = land.ground(mouth.x, mouth.z);
+    // The dark begins six metres behind the mouth, so nobody sees what the ground does there.
+    for (const o of [-7, 7]) for (let s = 0; s < 5; s++) expect(Math.abs(at(s, o) - road)).toBeLessThan(1.8);
+    for (const o of [-10, 0, 10]) for (let s = 28; s < 45; s += 4) expect(at(s, o) - road, `${s} ${o}`).toBeGreaterThan(5.5);
+    const fronts = standing(g, 'gallery').filter((o) => Math.hypot(o.x - mouth.x, o.z - mouth.z) < 20);
+    expect(fronts.length).toBe(2);
+    for (const o of fronts) expect(Math.abs(land.ground(o.x, o.z) + o.y - road)).toBeLessThan(0.1);
+  });
+
+  test('takes in who drives there and lets others out, far below the hole', { timeout: 60_000 }, () => {
+    const g = around(mouth, 40);
+    let [ins, outs] = [0, 0];
+    const was = new Map<Obj, boolean>();
+    for (let t = 0; t < 90 && (ins < 2 || outs < 2); t += DT) {
+      g.update(DT, 0, 0);
+      for (const c of g.highway.list) {
+        if (!c.active) continue;
+        const inside = c.line.tunnel === true;
+        if (was.has(c.obj) && was.get(c.obj) !== inside) inside ? ins++ : outs++;
+        was.set(c.obj, inside);
+        if (inside && c.s > 26 && c.s < c.line.length - 26) expect(c.obj.y + c.obj.arch.h).toBeLessThan(-1);
+      }
+    }
+    expect(ins).toBeGreaterThan(1);
+    expect(outs).toBeGreaterThan(1);
+  });
+
+  test('is closed once a gallery is gone', { timeout: 60_000 }, () => {
+    const g = around(mouth, 40);
+    const gone = standing(g, 'gallery').reduce((a, b) => (Math.hypot(a.x - mouth.x, a.z - mouth.z) < Math.hypot(b.x - mouth.x, b.z - mouth.z) ? a : b));
+    g.bodies.add(gone);
+    const was = new Map<Obj, boolean>();
+    for (let t = 0; t < 40; t += DT) {
+      g.update(DT, 0, 0);
+      for (const c of g.highway.list) {
+        if (!c.active) continue;
+        const inside = c.line.tunnel === true;
+        // Whoever is too close to stop still gets in.
+        if (t > 6 && was.get(c.obj) === false && inside) expect(Math.hypot(c.obj.x - gone.x, c.obj.z - gone.z)).toBeGreaterThan(30);
+        was.set(c.obj, inside);
+      }
+    }
+  });
+});
+
 test('nothing stands on the asphalt', () => {
   const { g } = beside(4, 24, 30);
   const lines = [...g.highway.around(g.hole.x, g.hole.z, 190)];
   let n = 0;
   for (const o of [...g.world.chunks.values()].flatMap((c) => c.objs)) {
-    if (!o || ['roadpier', 'roadspan', 'crashrail', 'jersey'].includes(o.arch.key) || o.base) continue;
+    if (!o || ['roadpier', 'roadspan', 'crashrail', 'jersey', 'gallery'].includes(o.arch.key) || o.base) continue;
     for (const l of lines) {
       if (away(l.pts, o.x, o.z) > PLATFORM - 1) continue;
       // Low things below a bridge are fine: they stand beside the road down there.
