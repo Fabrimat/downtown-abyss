@@ -203,6 +203,73 @@
   list-style: none;
 }
 
+/* The offices of the Department come first, one below the other. */
+.map-legend h4 {
+  font-size: var(--text-m);
+}
+
+.map-legend > p {
+  max-width: 34rem;
+  margin-bottom: var(--gap-2);
+  font-size: var(--text-s);
+}
+
+.map .map-legend .map-offices {
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--gap-2);
+  max-width: 34rem;
+  margin-bottom: var(--gap-4);
+}
+
+.map-office {
+  display: flex;
+  align-items: center;
+  gap: var(--gap-3);
+  width: 100%;
+  min-height: var(--touch);
+  padding: var(--gap-1) var(--gap-2);
+  border: var(--line) solid var(--ink);
+  border-radius: var(--corner);
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+}
+
+.map-office b,
+.map-office small {
+  display: block;
+}
+
+.map-office small {
+  font-size: var(--text-s);
+}
+
+.map-swatch.office {
+  width: 1.9rem;
+  height: 1.9rem;
+  margin: 0 0.3rem;
+  outline: 1px solid var(--ink);
+  border: 2px solid #fffdf3;
+  background: #39467c;
+  color: #fffdf3;
+}
+
+.map-swatch.office.shut {
+  background: #b9b7c2;
+  color: #261a3f;
+}
+
+.map-swatch.office.shut::after {
+  content: '';
+  position: absolute;
+  width: 1.4rem;
+  height: 0.2rem;
+  outline: 1px solid #fffdf3;
+  background: #c8402f;
+  transform: rotate(45deg);
+}
+
 .map-legend li {
   display: flex;
   align-items: center;

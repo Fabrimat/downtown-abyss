@@ -107,14 +107,16 @@ function card(g: Game, n: Step, when: When): HTMLElement {
   return e;
 }
 
-/** What the Department has lost, and what that means. Nothing is said about places that are still there: they are for finding. */
+/** What the Department has lost, and what that means, and that all of it can be closed. */
 function losses(g: Game): HTMLElement[] {
   const { department } = g;
   // Once nobody comes any more, it does not matter how many fewer they would be.
   const lines = BRANCHES.filter((b) => department.without(b)).map((b) => el('li', '', el('b', '', t(`casefile.lost_${b}`)), department.closed ? '' : ` ${t(`casefile.lost_${b}_note`)}`));
   const n = department.buildings;
   if (n > 0) lines.push(el('li', '', el('b', '', t('area.bureau')), ' ', t('casefile.lost_part', { n, all: BUILDINGS })));
-  return lines.length > 0 ? [el('h4', '', t('casefile.losses')), el('ul', 'case-losses', ...lines)] : [];
+  const out = lines.length > 0 ? [el('h4', '', t('casefile.losses')), el('ul', 'case-losses', ...lines)] : [];
+  if (!department.closed && g.plan.postings.any) out.push(el('p', '', t('casefile.closable')));
+  return out;
 }
 
 /** The open file. `run` is the number on it. */

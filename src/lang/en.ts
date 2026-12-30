@@ -757,6 +757,7 @@ export const en = {
     lost_foundry: 'Cork foundry.',
     lost_foundry_note: 'Operation Cork is short now, and two bites are enough for the cork.',
     lost_part: '{n} of {all} buildings are gone.',
+    closable: 'The Department can be closed for good: swallow all of its headquarters. They are on the city map, and so are its three branch offices.',
     /** The state of the case, one word each, from calm to alarm. They speak about the hole. */
     calm: 'Calm',
     noticed: 'Noticed',
@@ -872,8 +873,8 @@ export const en = {
 
   /** The page of the places that a city has only a few of. A fate says how often it came to the worst. */
   finds: {
-    none: 'Nothing on file yet. A city has only a few of these. Brown signs on the road and a question mark on the map show the way.',
-    some: '{n} of {all} found. Brown signs on the road and a question mark on the map lead to the rest.',
+    none: 'Nothing on file yet. A city has only a few of these. The Department is on the map. Brown signs on the road and a question mark on the map show the way to the others.',
+    some: '{n} of {all} found. The Department is on the map, and brown signs on the road and a question mark lead to the others.',
     all: 'All of them. The Department has stopped printing brochures.',
     unseen: 'Not found yet',
     dam_hint: 'A lot of water, and one wall that is asked not to think about it',
@@ -1186,6 +1187,15 @@ export const en = {
     rumour_note: 'The survey says nothing about it. Somebody should have a look',
     ferry: 'Car ferry',
     ferry_shut: 'Ferry that no longer runs',
+    /** The offices of the Department have signs of their own. A size is the radius that the hole needs. */
+    post: 'Office of the Department, with the radius it takes',
+    post_closed: 'Closed',
+    post_need: 'It takes a radius of {size}',
+    post_range: 'The first one takes a radius of {size}, the last one {last}',
+    post_left: { one: '{n} of {all} buildings left', other: '{n} of {all} buildings left' },
+    motorpool: 'Motor pool',
+    heliport: 'Heliport',
+    foundry: 'Cork foundry',
     been: 'You have been here',
     you: 'You, and where you are heading',
     event: 'Something is going on',
@@ -2734,7 +2744,7 @@ export const en = {
     hint_flight: 'It comes back down after a rocket has taken off',
     hint_mall: 'In a large shopping centre with a glass roof',
     hint_branch: 'At a branch office of the Department. The map knows where',
-    hint_headquarters: 'At the headquarters of the Department, in the largest town',
+    hint_headquarters: 'At the headquarters of the Department, in the largest town. The map knows where',
     hint_sights: 'At the roadside, on the way to something worth seeing',
     hint_gold: 'On a train that everybody talks about, now and then',
     hint_meteor: 'It falls from the sky, now and then',
