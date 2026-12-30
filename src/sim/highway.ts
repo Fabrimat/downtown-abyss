@@ -97,14 +97,15 @@ export class Driver {
   vz = 0;
 }
 
-/** Half of a bridge as seen by those who drive over it: the middle of its span, and its pier. */
+/** A part of a bridge as seen by those who drive over it: the middle of its span, and its pier. */
 interface Crossing {
   x: number;
   z: number;
   px: number;
   pz: number;
-  /** Metres of the line on it. */
-  end: number;
+  /** Metres along the line where it begins and ends, in the direction of travel. */
+  from: number;
+  to: number;
 }
 
 const meets = (n: Node, kind: Line['kind']): boolean => n.lines.some((q) => q.kind === kind);
@@ -124,8 +125,8 @@ export class Highway {
   /** Places on it, one every `STEP` metres. */
   private readonly spots: { line: Line; s: number }[] = [];
   private readonly probe = new Box();
-  /** For each direction, 1 and -1: the bridges where the line starts and where it ends for those who drive that way. */
-  private readonly bridges = new WeakMap<Line, readonly (Crossing | null)[]>();
+  /** The parts of bridges for those who drive along a line, and for those who come the other way. In the order in which they come. */
+  private readonly bridges = new WeakMap<Line, readonly [Crossing[], Crossing[]]>();
   private readonly mouths = new WeakMap<Line, number>();
   /** What lies on the motorways and their ramps. */
   private readonly litter: Box[] = [];
@@ -200,7 +201,7 @@ export class Highway {
 
   /** Is this place under one of the bridges of a line? */
   private below(line: Line, x: number, z: number): boolean {
-    for (const c of this.crossings(line)) if (c && (c.x - x) * (c.x - x) + (c.z - z) * (c.z - z) < (c.end / 2) * (c.end / 2)) return true;
+    for (const dir of [1, -1]) for (const c of this.crossings(line, dir)) if ((c.x - x) * (c.x - x) + (c.z - z) * (c.z - z) < ((c.to - c.from) / 2) * ((c.to - c.from) / 2)) return true;
     return false;
   }
 
@@ -251,31 +252,39 @@ export class Highway {
     for (const c of this.list) if (c.active && !c.high && takes(c.obj, c.vx, c.vz)) this.release(c);
   }
 
-  /** The bridges of a line: first where it starts and where it ends for those who drive along it, then the same for the others. */
-  private crossings(line: Line): readonly (Crossing | null)[] {
+  /** All parts of the bridges on a line, in the order in which one drives over them. */
+  private crossings(line: Line, dir: number): readonly Crossing[] {
     let b = this.bridges.get(line);
     if (!b) {
-      b = [1, -1].flatMap((dir) =>
-        [true, false].map((first): Crossing | null => {
-          const h = line.kind === 'fast' ? half(line, first === dir > 0) : null;
-          if (!h) return null;
-          const [x, z] = ride(line, dir, first ? h.end / 2 : line.length - h.end / 2, CARRIAGE);
-          const [px, pz] = ride(line, dir, first ? h.pier : line.length - h.pier, CARRIAGE);
-          return { x, z, px, pz, end: h.end };
-        }),
-      );
+      const make = (way: number): Crossing[] => {
+        const out: Crossing[] = [];
+        for (const first of [true, false]) {
+          const h = line.kind === 'fast' ? half(line, first === way > 0) : null;
+          for (const p of h?.parts ?? []) {
+            const at = (d: number): number => (first ? d : line.length - d);
+            const [x, z] = ride(line, way, at((p.from + p.to) / 2), CARRIAGE);
+            const [px, pz] = ride(line, way, at(p.pier), CARRIAGE);
+            out.push({ x, z, px, pz, from: Math.min(at(p.from), at(p.to)), to: Math.max(at(p.from), at(p.to)) });
+          }
+        }
+        return out.sort((u, v) => u.from - v.from);
+      };
+      b = [make(1), make(-1)];
       this.bridges.set(line, b);
     }
-    return b;
+    return b[dir > 0 ? 0 : 1];
+  }
+
+  /** Metres along a line to where the first bridge that is gone begins, or Infinity if all of them stand. */
+  private broken(line: Line, dir: number, s: number): number {
+    for (const c of this.crossings(line, dir)) if (c.to > s && !this.stands(c)) return Math.max(0, c.from - s);
+    return Infinity;
   }
 
   /** The bridge at this place, or null on solid ground. Counted in the direction of travel. */
   private crossing(line: Line, s: number, dir: number): Crossing | null {
-    const b = this.crossings(line);
-    const k = dir > 0 ? 0 : 2;
-    const [first, last] = [b[k]!, b[k + 1]!];
-    if (first && s < first.end) return first;
-    return last && s > line.length - last.end ? last : null;
+    for (const c of this.crossings(line, dir)) if (s < c.to && s >= c.from) return c;
+    return null;
   }
 
   private high(line: Line, s: number, dir: number): boolean {
@@ -367,17 +376,16 @@ export class Highway {
     if (!c.bend && c.line.kind === 'fast') {
       this.keep(c, env, far, pace);
       const left = c.line.length - c.s;
-      // Is the next bridge still there, and its other half behind the middle? Whoever cannot stop any more finds out.
-      if (left < 120) {
-        const near = this.crossings(c.line)[c.dir > 0 ? 1 : 3] ?? null;
+      // Are all bridges still there, on this line and on the next one? Whoever cannot stop any more finds out.
+      let gone = this.broken(c.line, c.dir, c.s);
+      if (left < 120 && gone === Infinity) {
         const n = c.dir > 0 ? c.line.b : c.line.a;
-        const on = near && onward(n, c.line);
-        const next = on ? (this.crossings(on)[on.a === n ? 0 : 2] ?? null) : null;
-        const gone = near && left > near.end && !this.stands(near) ? left - near.end : next && !this.stands(next) ? left : Infinity;
-        if (gone - c.len / 2 - BRINK < far) {
-          far = gone - c.len / 2 - BRINK;
-          pace = 0;
-        }
+        const on = onward(n, c.line);
+        if (on) gone = left + this.broken(on, on.a === n ? 1 : -1, 0);
+      }
+      if (gone - c.len / 2 - BRINK < far) {
+        far = gone - c.len / 2 - BRINK;
+        pace = 0;
       }
       if (c.exit && left < 60) cap = Math.min(cap, RAMP + left * 0.2);
     }

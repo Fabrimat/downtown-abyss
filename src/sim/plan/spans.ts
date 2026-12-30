@@ -5,7 +5,7 @@
  * so it comes down when the pier goes, and the next one stays. Hills keep away from crossings (see land.ts), so every
  * deck lies `HIGH` metres above level ground.
  */
-import { HIGH, PLATFORM, crosser, gapOf } from './earth';
+import { FOOT, HIGH, PLATFORM, SPAN, crosser, gapOf, valley } from './earth';
 import type { Line, Node } from './net';
 import { along, type Pts } from './shape';
 import { WALK } from './streets';
@@ -21,13 +21,19 @@ export const DECK = 0.9;
 /** Metres of a rail, and from the middle to where the outer ones stand. */
 const RAIL = 8;
 const EDGE = PLATFORM - 0.6;
-/** The steepest end of a dam, see earth.ts, and a little more so that the deck reaches level ground. */
-const FOOT = HIGH / 0.6 + 1;
+
+/** One pier with its span. Metres from what is crossed. */
+export interface Part {
+  pier: number;
+  from: number;
+  to: number;
+}
 
 /** Half of a bridge, from what is crossed to the end of the dam. */
 export interface Half {
-  /** Metres from the node to the pier, and to where the deck ends. */
-  pier: number;
+  /** The first one stands beside what is crossed. A viaduct has more. */
+  parts: readonly Part[];
+  /** Where the deck ends. */
   end: number;
 }
 
@@ -46,7 +52,14 @@ export function half(l: Line, start: boolean): Half | null {
   const most = l.length / 2;
   const end = (gapOf(c) + FOOT + PLATFORM * Math.abs(ux * vx + uz * vz)) / sin;
   const pier = Math.max((c.half + (c.kind === 'link' || c.kind === 'street' ? WALK : 0.6) + 0.9) / sin, end / 2);
-  return { pier: Math.min(pier, most), end: Math.min(Math.max(end, pier * 2), most) };
+  const first = Math.min(Math.max(end, pier * 2), most);
+  const parts: Part[] = [{ pier: Math.min(pier, most), from: 0, to: first }];
+  const far = valley(n);
+  if (far <= first + 1) return { parts, end: first };
+  const k = Math.max(1, Math.round((far - first) / SPAN));
+  const long = (far - first) / k;
+  for (let q = 0; q < k; q++) parts.push({ pier: first + (q + 0.5) * long, from: first + q * long, to: first + (q + 1) * long });
+  return { parts, end: far };
 }
 
 /** Is this place along a line on a bridge? */
@@ -71,9 +84,6 @@ export interface Stand {
   on?: boolean;
 }
 
-/** Length of the model of a span, see archetypes.ts. */
-export const SPAN = 20;
-
 export function spans(l: Line): Stand[] {
   const out: Stand[] = [];
   const put = (key: Stand['key'], pts: Pts, s: number, o: number, long: number, y?: number): void => {
@@ -91,12 +101,13 @@ export function spans(l: Line): Stand[] {
   for (const [h, start] of [[a, true], [b, false]] as const) {
     if (!h) continue;
     const at = (d: number): number => (start ? d : l.length - d);
-    for (const side of [-1, 1]) {
-      put('roadpier', l.pts, at(h.pier), side * CARRIAGE, 1);
-      put('roadspan', l.pts, at(h.end / 2), side * CARRIAGE, h.end / SPAN, HIGH - DECK);
-      // Both belong to one square of the city, whatever its edge does in between.
-      const [p, s] = [out[out.length - 2]!, out[out.length - 1]!];
-      [s.x, s.z] = h.end / 2 === h.pier ? [p.x, p.z] : [s.x, s.z];
+    for (const { pier, from, to } of h.parts) {
+      // Both belong to one square of the city, so not even the last digit may differ.
+      const mid = Math.abs((from + to) / 2 - pier) < 0.01 ? pier : (from + to) / 2;
+      for (const side of [-1, 1]) {
+        put('roadpier', l.pts, at(pier), side * CARRIAGE, 1);
+        put('roadspan', l.pts, at(mid), side * CARRIAGE, (to - from) / SPAN, HIGH - DECK);
+      }
     }
   }
   // Rails along both edges, and concrete in the middle. A gap is left where a ramp comes in.

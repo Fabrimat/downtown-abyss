@@ -31,6 +31,13 @@ const CLIMB = 0.05;
 const STREET = 6;
 /** Nothing further away than this matters to a place. */
 export const NEAR = TOP + FALL;
+/** Along the dam from where it has its full height to level ground. Decks reach a little further. */
+export const FOOT = HIGH / FACE + 1;
+/** Length of a bridge from one pier to the next, and the most of them on either side of what a viaduct crosses. */
+export const SPAN = 20;
+const MOST = 3;
+/** So much of a motorway stays on the ground between a viaduct and the ramps at the other end of a line. */
+const MERGE = 130;
 
 /** What there is around a chunk. */
 export interface Earth {
@@ -38,7 +45,7 @@ export interface Earth {
   fast: number[];
   /** ax, az, bx, bz, and where it leaves the road: pieces of ramps. */
   ramps: number[];
-  /** x, z, 1 where an expressway goes through below: places where something crosses. */
+  /** x, z, 1 where an expressway goes through below, metres from there to the ends of a viaduct or 0: places where something crosses. */
   over: number[];
   /** ax, az, bx, bz, half of the width: what crosses there. */
   below: number[];
@@ -57,6 +64,28 @@ export function crosser(n: Node, rank: Line['fast']): Line | null {
 /** Half of the ground that stays free around the middle of what crosses. */
 export const gapOf = (l: Line): number => (l.kind === 'fast' ? PLATFORM : l.half) + CLEAR;
 
+/**
+ * Metres from what a motorway crosses to the ends of the viaduct there, or 0 where the ordinary bridge is enough. Over
+ * water, and here and there over a track or a lane, the dam gives way to a row of piers. Never at the border of a
+ * field, where nobody can tell yet how the road goes on.
+ */
+export function valley(n: Node): number {
+  const fast = n.lines.filter((l) => l.kind === 'fast');
+  const [a, b] = fast;
+  if (!a || !b || fast.length > 2 || a.fast !== b.fast || a.last || b.last || n.lines.some((l) => l.kind === 'link' || l.kind === 'ramp')) return 0;
+  const c = crosser(n, a.fast);
+  if (!c || (c.kind !== 'river' && Math.abs(Math.floor(n.x) + Math.floor(n.z)) % 3 > 0)) return 0;
+  let room = Infinity;
+  for (const l of fast) {
+    const far = l.a === n ? l.b : l.a;
+    room = Math.min(room, l.length / 2, far.lines.some((q) => q.kind === 'ramp') ? l.length - MERGE : Infinity);
+  }
+  // The first pier stands beside what is crossed, wherever that lets it.
+  const first = 2 * (gapOf(c) + FOOT);
+  const n1 = Math.min(MOST, Math.floor((room - first) / SPAN));
+  return n1 > 0 ? first + n1 * SPAN : 0;
+}
+
 /** Adds what a line does to the ground around it. */
 export function collect(l: Line, to: Earth, seen: Set<Node>): void {
   const p = l.pts;
@@ -72,7 +101,7 @@ export function collect(l: Line, to: Earth, seen: Set<Node>): void {
     const c = crosser(n, motorway ? 'motorway' : 'expressway');
     if (!c) continue;
     seen.add(n);
-    to.over.push(n.x, n.z, c.kind === 'fast' ? 1 : 0);
+    to.over.push(n.x, n.z, c.kind === 'fast' ? 1 : 0, valley(n));
     for (const q of n.lines) {
       if (q.kind !== c.kind) continue;
       // Not all of it, only as far as the dam reaches.
@@ -113,16 +142,22 @@ export function lift(e: Earth, x: number, z: number): number {
   }
   if (Math.min(motorway, expressway) < PLATFORM + HIGH / SIDE) {
     // How far it is to a place where something goes through, and to one where a motorway passes above.
-    let over = NEAR;
+    let high = 0;
     let under = UNDER + BACK;
-    for (let k = 0; k < e.over.length; k += 3) {
+    let open = Infinity;
+    for (let k = 0; k < e.over.length; k += 4) {
       const d = off(e.over[k]!, e.over[k + 1]!, e.over[k]!, e.over[k + 1]!, x, z);
-      over = Math.min(over, d);
+      const far = e.over[k + 3]!;
+      // Behind a viaduct it comes down in what is left of the way.
+      const from = Math.max(TOP, far + 4);
+      high = Math.max(high, Math.min(1, 1 - (d - from) / (NEAR - from)));
+      if (far > 0) open = Math.min(open, Math.max(0, d - far + FOOT) * FACE);
       if (e.over[k + 2]) under = Math.min(under, d);
     }
-    const top = LOW + (HIGH - LOW) * Math.min(1, Math.max(0, 1 - (over - TOP) / FALL));
+    const top = LOW + (HIGH - LOW) * high;
     if (motorway < Infinity) y = Math.max(y, top - Math.max(0, motorway - PLATFORM) * SIDE);
     if (expressway < Infinity) y = Math.max(y, top * Math.min(1, Math.max(0, (under - UNDER) / BACK)) - Math.max(0, expressway - PLATFORM) * SIDE);
+    y = Math.min(y, open);
     const b = e.below;
     for (let k = 0; k < b.length && y > 0; k += 5) y = Math.min(y, Math.max(0, off(b[k]!, b[k + 1]!, b[k + 2]!, b[k + 3]!, x, z) - b[k + 4]!) * FACE);
   }
