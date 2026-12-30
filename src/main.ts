@@ -1035,7 +1035,8 @@ async function boot(): Promise<void> {
         if (plans.size > 3) plans.clear();
         plans.set(planOf(seed, festive), (plan = new Plan(seed, festive)));
       }
-      return plan.prepare(x, z, PLANNED, end - clock(), clock);
+      // The map knows the offices of the Department from the beginning.
+      return plan.prepare(x, z, PLANNED, end - clock(), clock) && plan.postings.work(end - clock(), clock);
     };
     return (!left || ready(left.run.seed, left.run.christmas, left.run.x, left.run.z)) && (called() !== null || ready(nextSeed(), christmas()));
   };
