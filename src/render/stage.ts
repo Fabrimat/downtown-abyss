@@ -21,7 +21,7 @@ import { CRUMB } from '../sim/game';
 import { ROOTED } from '../sim/plan/dam';
 import type { Weather } from '../sim/seasons';
 import { spoken, t } from '../lang';
-import { CH, Level, NODE, inYard, type Terrain } from '../sim/terrain';
+import { CH, Level, NODE, inYard, onStrip, type Terrain } from '../sim/terrain';
 import { ENGINES } from '../sim/trains';
 import { LARGE } from '../sim/founder';
 import { SLICES, slicesOf } from '../sim/slices';
@@ -802,7 +802,7 @@ export class CityStage implements Stage {
       }
     }
     const into = o.shadowSlot >= BENT ? this.bent : this.decals;
-    const yard = this.land.yards.length > 0 ? this.beside(o, wide) : 0;
+    const yard = this.land.yards.length > 0 || this.land.strips.length > 0 ? this.beside(o, wide) : 0;
     if (LINING.has(a.key)) alpha = 0;
     into.set(o.shadowSlot % BENT, x, z, hw, hd, sin / n, cos / n, kind, margin, r, g, yard > 0 ? yard : even || fade === 0 ? DECK.none : this.deck(o, x, z, hw, hd, sin / n, cos / n), alpha);
   }
@@ -810,6 +810,9 @@ export class CityStage implements Stage {
   /** Where a shadow lies level because a yard is so close: its height and `FLAT`, or 0. `far` is how wide it is. */
   private beside({ x, z }: Obj, far: number): number {
     const { land } = this;
+    const s = land.strip(x, z);
+    // The street goes up or down a little below it, so it lies as high as its higher end.
+    if (s) return onStrip(s, x, z) + Math.hypot(s.gx, s.gz) * Math.min(far, 2.5) + FLAT;
     for (const y of land.yards) {
       if (inYard(y, x, z)) return y.floor + FLAT;
       // What is larger lies on the street, which leans.

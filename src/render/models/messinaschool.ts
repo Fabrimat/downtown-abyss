@@ -53,7 +53,7 @@ function pane(g: Geo, x: number, y: number, z: number, w: number, h: number, hex
 
 /** Rows of bricks from one side to the other. */
 function rows(g: Geo, x0: number, x1: number, z: number, from: number, to: number): void {
-  for (let y = from; y < to; y += 0.62) pane(g, (x0 + x1) / 2, y, z + 0.015, x1 - x0, 0.09, JOINT);
+  for (let y = from; y < to; y += 0.62) pane(g, (x0 + x1) / 2, y, z + 0.025, x1 - x0, 0.09, JOINT);
 }
 
 /** Long rows of windows with white uprights, one on each floor, on both sides. */
@@ -61,8 +61,8 @@ function floors(g: Geo, w: number, z: number, back: number, high: number): void 
   for (let k = 0; k < 4; k++) {
     const y = 1.5 + k * high;
     for (const [at, f] of [[z, 1], [back, -1]] as const) {
-      pane(g, 0, y, at + 0.03 * f, w, 1.75, GLASS, LAMP, f);
-      for (let q = 0; q <= Math.round(w / 1.45); q++) g.box(-w / 2 + (w * q) / Math.round(w / 1.45), y, at + 0.05 * f, 0.13, 1.75, 0.1, UPRIGHT);
+      pane(g, 0, y, at + 0.05 * f, w, 1.75, GLASS, LAMP, f);
+      for (let q = 0; q <= Math.round(w / 1.45); q++) g.box(-w / 2 + (w * q) / Math.round(w / 1.45), y, at + 0.05 * f, 0.13, 1.75, 0.15, UPRIGHT);
       g.box(0, y - 0.14, at + 0.08 * f, w + 0.2, 0.14, 0.24, UPRIGHT);
     }
   }
@@ -106,19 +106,19 @@ export const MESSINASCHOOL = {
     const [w, low, up] = [13, 7.4, 7.4];
     for (const s of [-1, 1]) g.box(mid + (s * w) / 2, low, front + 0.12, 0.42, up, 0.5, BAND);
     g.box(mid, low + up - 0.36, front + 0.12, w + 0.42, 0.42, 0.5, BAND);
-    pane(g, mid, low, front + 0.02, w - 0.3, up - 0.3, RIB);
+    pane(g, mid, low, front + 0.025, w - 0.3, up - 0.3, RIB);
     for (let k = 0; k < 15; k++) {
       const x = mid - 6 + ((k + 0.5) * 12) / 15;
       for (let q = 0; q < 5; q++) {
         const y = low + 0.25 + q * 1.31;
-        pane(g, x, y, front + 0.035, 0.53, 1.08, GREEN);
-        pane(g, x + 0.03, y + 0.07, front + 0.05, 0.38, 0.94, GLASS, LAMP);
+        pane(g, x, y, front + 0.05, 0.53, 1.08, GREEN);
+        pane(g, x + 0.03, y + 0.07, front + 0.075, 0.38, 0.94, GLASS, LAMP);
       }
       g.box(x + 0.4, low, front + 0.06, 0.1, up - 0.5, 0.16, RIB);
     }
     // The way in: a high wall of glass with bars, and doors below.
-    pane(g, mid, 0, front + 0.02, 10.6, 5.3, SHADE);
-    pane(g, mid, 0, front + 0.04, 10, 5.1, GLASS, LAMP);
+    pane(g, mid, 0, front + 0.025, 10.6, 5.3, SHADE);
+    pane(g, mid, 0, front + 0.05, 10, 5.1, GLASS, LAMP);
     for (let k = 0; k <= 12; k++) g.box(mid - 5 + (k * 10) / 12, k % 4 === 0 ? 0 : 2.6, front + 0.08, k % 4 === 0 ? 0.16 : 0.09, k % 4 === 0 ? 5.1 : 2.5, 0.1, GREEN);
     for (const y of [2.45, 5]) g.box(mid, y, front + 0.09, 10.1, 0.17, 0.12, GREEN);
     for (let k = 0; k < 12; k++) g.box(mid - 5 + ((k + 0.5) * 10) / 12, 3.3 + ((k * 5) % 3) * 0.45, front + 0.08, 0.8, 0.08, 0.09, GREEN);
