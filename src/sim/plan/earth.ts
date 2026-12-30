@@ -69,9 +69,9 @@ const REACHES = 48;
  */
 const BEFORE = 7;
 const BESIDE = 12.6;
-const STEEP = 1.5;
+const STEEP = 2.6;
 const SHOULDERS = 34;
-const TALL = 8.5;
+const TALL = 10;
 /** The slopes go on below the road, until there is no land any more that could lie lower. */
 const DEEP = 24;
 

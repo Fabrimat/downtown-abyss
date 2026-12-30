@@ -8,8 +8,8 @@ type Key = Extract<ArchKey, 'roadpost' | 'routesign' | 'roadpier' | 'roadspan' |
 const CONCRETE = 0xbcb6aa;
 const SHADED = 0xa39c8f;
 const ROAD = 0x5c606c;
-const GRASS = 0x7f9e5c;
-const MEADOW = 0x8bab66;
+const GRASS = 0x6f8f4e;
+const MEADOW = 0x789856;
 const CLIFF = 0xaaa294;
 const SCREE = 0x978f82;
 const BUSH = 0x5f8a4c;
@@ -18,7 +18,7 @@ const NIGHT = 0x120d1c;
 
 /** The slope above a tunnel, from its front to the back. Both edges are alike, so that two of them side by side make one hill. */
 const AT_X = [-6.7, -2.4, 2.1, 6.7] as const;
-const AT_Z = [11.8, 7.5, 2, -4, -12.5] as const;
+const AT_Z = [11.8, 7.5, 2, -4, -12.3] as const;
 const RISE = [
   [6.9, 7.3, 7.1, 6.9],
   [8.3, 9.3, 8.7, 8.3],
@@ -30,8 +30,8 @@ const RISE = [
 function hillside(g: Geo): void {
   const p = (r: number, c: number): number[] => [AT_X[c]!, RISE[r]![c]!, AT_Z[r]!];
   for (let r = 0; r + 1 < AT_Z.length; r++) {
-    // Bare rock over the front and here and there above it, grass on the rest.
-    for (let c = 0; c < 3; c++) g.quad(p(r, c), p(r, c + 1), p(r + 1, c + 1), p(r + 1, c), r === 0 ? (c === 1 ? CLIFF : SCREE) : (r + c) % 4 === 1 ? CLIFF : r % 2 ? GRASS : MEADOW);
+    // Bare rock over the front, grass on the rest.
+    for (let c = 0; c < 3; c++) g.quad(p(r, c), p(r, c + 1), p(r + 1, c + 1), p(r + 1, c), r === 0 ? (c === 1 ? CLIFF : SCREE) : (r + c) % 2 ? GRASS : MEADOW);
     const [a, b] = [AT_Z[r]!, AT_Z[r + 1]!];
     for (const [c, f] of [[0, -1], [3, 1]] as const) {
       const [x, u, v] = [AT_X[c], RISE[r]![c]!, RISE[r + 1]![c]!];
@@ -45,6 +45,9 @@ function hillside(g: Geo): void {
   }
   // Boulders, two of them close to the edge, a bush and three young trees.
   g.ball(-4.2, 8.1, 8.6, 1.5, 1.3, 1.2, CLIFF).ball(3.9, 8.3, 7.6, 1.2, 1.1, 1.3, SCREE).ball(0.4, 10.6, 1.4, 1.7, 1.2, 1.4, CLIFF).ball(4.6, 10.2, -5.4, 1.4, 1.2, 1.5, SCREE);
+  // Broken rock lies over both edges and the back, where the hill goes on.
+  for (const [x, y, z, r] of [[6.3, 8.2, 8.4, 1.3], [6.5, 9, 3.6, 1.7], [6.2, 9.7, -1.6, 1.2], [6.4, 9.6, -6.2, 1.8], [6.1, 8.6, -11, 1.5]] as const) for (const f of [-1, 1]) g.ball(x * f, y, z + f * 0.7, r, r * 0.8, r * 1.2, f > 0 ? CLIFF : SCREE);
+  g.ball(-2.6, 8.8, -11.6, 1.6, 1.2, 1.3, CLIFF).ball(2.2, 9.1, -11.4, 1.3, 1.1, 1.4, SCREE);
   g.ball(-1, 9.4, 6.4, 0.8, 0.7, 0.8, BUSH).ball(5, 9.9, 0.6, 0.9, 0.8, 0.8, BUSH);
   for (const [x, y, z, s] of [[-4, 9.7, 1.6, 0.62], [1.9, 10.5, -2.4, 0.72], [-3.3, 10.3, -7, 0.68]] as const) {
     g.cyl(x, y, z, 0.18 * s, 0.14 * s, 1.3 * s, 5, 0x7a553b, 0, 0, false).cyl(x, y + 1.1 * s, z, 1.35 * s, 0.5 * s, 2 * s, 7, 0x376f52).cyl(x, y + 2.7 * s, z, 1.1 * s, 0.35 * s, 1.9 * s, 7, 0x3e7a5a).cyl(x, y + 4.3 * s, z, 0.8 * s, 0, 2.6 * s, 7, 0x468462);
