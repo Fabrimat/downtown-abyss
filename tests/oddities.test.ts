@@ -638,7 +638,7 @@ describe.each(some('gnome'))('the %s', { timeout: 240_000 }, (_name, f) => {
   });
 
   test('and all the others look at the hole wherever it goes', () => {
-    const v = new Visit(f, 0.4, 6, -6);
+    const v = new Visit(f, 0.4, -12, 3);
     expect(v.until('stare', 12)).toBe(true);
     for (const [a, b] of [[6, -6], [-10, 16], [13, 21]] as const) {
       [v.a, v.b] = [a, b];
