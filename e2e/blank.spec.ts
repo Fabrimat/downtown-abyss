@@ -81,7 +81,8 @@ const quality = (page: Page): Promise<string> => page.evaluate(() => (window as 
 /** Waits for a few more pictures, so that an empty one among them has been counted. */
 async function more(page: Page): Promise<void> {
   const { shown } = await probe(page);
-  await expect.poll(async () => (await probe(page)).shown).toBeGreaterThan(shown + 3);
+  // A slow machine without a graphics card needs several seconds for each.
+  await expect.poll(async () => (await probe(page)).shown, { timeout: 60_000 }).toBeGreaterThan(shown + 3);
 }
 
 test.beforeEach(async ({ page }) => {
