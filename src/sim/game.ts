@@ -1146,7 +1146,7 @@ export class Game {
 
   /** What every new level brings, with or without a mutation. */
   private snack(): void {
-    this.hunger = Math.min(100, this.hunger + 12);
+    this.hunger = Math.min(100, this.hunger + 12 * this.tuning.food);
   }
 
   /** Advances the run. (ix, iz) is the wanted direction, with a length of at most 1. */
@@ -1243,6 +1243,11 @@ export class Game {
         if (Math.hypot(o.x - this.hole.x, o.z - this.hole.z) > Math.max(this.range * 1.3 + 30, this.oddities.reach(o)) && !this.quiet.needs(o) && this.world.hidden(o.x, o.z, o.reach, o.arch.h * o.sy)) this.world.destroy(o);
       }
     }
+  }
+
+  /** Something large that the whole city hears about. */
+  private alarm(by: number): void {
+    this.attention = Math.min(5, this.attention + by * this.tuning.notice);
   }
 
   /** Is the crawler or the tender at work on the hole right now? */
@@ -1939,7 +1944,7 @@ export class Game {
   private lidLanded(l: Lid, how: Landing): void {
     if (how === 'hit') {
       // Without hunger a lid costs time instead.
-      this.dent = Math.max(0, (this.tuning.force - 1) * 0.25);
+      this.dent = Math.max(this.dent, (this.tuning.force - 1) * 0.25);
       this.stun = (this.rules.hunger ? 1.1 : 1.8) + (l.big ? 0.5 : 0);
       if (this.rules.hunger) this.hunger = Math.max(4, this.hunger - (l.big ? 26 : 18) * this.tuning.force);
       this.chain.reset();
@@ -1984,7 +1989,7 @@ export class Game {
   private plugged(e: PlugEvent, x: number, z: number): void {
     let points = 0;
     if (e === 'hit') {
-      this.dent = Math.max(0, (this.tuning.force - 1) * 0.25);
+      this.dent = Math.max(this.dent, (this.tuning.force - 1) * 0.25);
       this.stun = this.rules.hunger ? 1 : 1.4;
       if (this.rules.hunger) this.hunger = Math.max(4, this.hunger - 12 * this.tuning.force);
       this.chain.reset();
@@ -2003,7 +2008,7 @@ export class Game {
     let points = 0;
     if (e === 'break') {
       points = this.reward(3000 + 600 * this.level);
-      this.attention = Math.min(5, this.attention + 0.8);
+      this.alarm(0.8);
       // What is left of the wall tumbles down the gorge ahead of the water.
       const q = this.reservoir.dam!;
       for (let k = 0; k < 6 && this.bodies.count < MAX_BODIES / 2; k++) {
@@ -2024,7 +2029,7 @@ export class Game {
     if (e === 'derail') points = this.reward(1200 + 300 * this.level);
     else if (e === 'loose') points = this.reward(2500 + 500 * this.level);
     else if (e === 'caught') points = this.reward(3000 + 600 * this.level);
-    if (e === 'loose') this.attention = Math.min(5, this.attention + 0.6);
+    if (e === 'loose') this.alarm(0.6);
     this.hooks.fair(e, x, z, points);
   }
 
@@ -2052,7 +2057,7 @@ export class Game {
     else if (e === 'up') n = this.reward(1500 + 300 * this.level);
     else if (e === 'topple') n = this.reward(2500 + 500 * this.level);
     else if (e === 'thrust') n = this.reward(4000 + 800 * this.level);
-    if (e === 'up' || e === 'topple' || e === 'thrust') this.attention = Math.min(5, this.attention + 0.7);
+    if (e === 'up' || e === 'topple' || e === 'thrust') this.alarm(0.7);
     this.hooks.launch(e, x, z, n);
   }
 
@@ -2061,7 +2066,7 @@ export class Game {
     let points = 0;
     if (e === 'glass') points = this.reward(200 + 50 * this.level);
     else if (e === 'down') points = this.reward(2500 + 500 * this.level);
-    if (e === 'alarm' || e === 'down') this.attention = Math.min(5, this.attention + 0.5);
+    if (e === 'alarm' || e === 'down') this.alarm(0.5);
     this.hooks.mall(e, x, z, points);
   }
 
@@ -2070,7 +2075,7 @@ export class Game {
     // It counts, but nobody notices.
     if (e === 'empty') return this.hooks.zoo(e, x, z, 0, beast);
     const n = this.reward((e === 'out' ? 500 : e === 'birds' ? 900 : 2500) + (e === 'all' ? 500 : 150) * this.level);
-    this.attention = Math.min(5, this.attention + (e === 'out' ? 0.25 : 0.4));
+    this.alarm((e === 'out' ? 0.25 : 0.4));
     this.hooks.zoo(e, x, z, n, beast);
   }
 
@@ -2079,7 +2084,7 @@ export class Game {
     let points = 0;
     if (e === 'branch') {
       points = this.reward(3000 + 600 * this.level);
-      this.attention = Math.min(5, this.attention + 0.5);
+      this.alarm(0.5);
       if (branch === 'foundry') this.crews.air.ration();
     } else if (e === 'part') points = this.reward(4000 + 800 * this.level);
     else if (e === 'closed') {
@@ -2145,7 +2150,7 @@ export class Game {
     if (e === 'ball') n = this.reward(900 + 200 * this.level);
     else if (e === 'won') n = this.reward(3000 + 600 * this.level);
     else if (e === 'panic') n = this.reward(1500 + 300 * this.level);
-    if (e === 'won' || e === 'panic') this.attention = Math.min(5, this.attention + 0.6);
+    if (e === 'won' || e === 'panic') this.alarm(0.6);
     this.hooks.match(e, x, z, n);
   }
 
@@ -2156,7 +2161,7 @@ export class Game {
     else if (e === 'slam') points = this.reward(800 + 200 * this.level);
     else if (e === 'caught' || e === 'swansong') points = this.reward(1500 + 300 * this.level);
     else if (e === 'thread' || e === 'row') points = this.reward(2500 + 500 * this.level);
-    if (e === 'roll' || e === 'row' || e === 'slam') this.attention = Math.min(5, this.attention + 0.4);
+    if (e === 'roll' || e === 'row' || e === 'slam') this.alarm(0.4);
     this.hooks.odd(e, x, z, points);
   }
 
@@ -2190,7 +2195,7 @@ export class Game {
     o.y = 0.5;
     o.need = Math.min(o.need, h.r * 0.7);
     const points = this.reward(big ? 6000 + 1500 * this.level : 1200 + 300 * this.level);
-    this.mass += big ? 20 + this.mass * 0.09 : 8 + this.mass * 0.03;
+    this.mass += (big ? 20 + this.mass * 0.09 : 8 + this.mass * 0.03) * this.tuning.growth;
     this.feed(big ? 100 : 35);
     if (big) this.corks++;
     else {
