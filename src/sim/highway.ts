@@ -59,6 +59,8 @@ const ARRIVAL = 0.35;
 const TRIES = 4;
 /** Metres from one place where somebody may arrive to the next. */
 const STEP = 20;
+/** So many metres further than in a street they are still there: on a wide screen all that is closer may be in sight, and nobody could arrive. */
+const FURTHER = 45;
 /** Lanes to try when somebody slow is in front. */
 const ASIDE = [LANES[0], LANES[1], SHOULDER] as const;
 /** Seconds after which whoever cannot get off a ramp may go, once nobody sees it. */
@@ -186,12 +188,12 @@ export class Highway {
 
   private measure(env: TrafficEnv): void {
     this.spots.length = 0;
-    for (const line of this.around(env.x, env.z, env.range)) {
+    for (const line of this.around(env.x, env.z, env.range + FURTHER)) {
       const n = Math.max(1, Math.round(line.length / STEP));
       for (let k = 0; k < n; k++) {
         const s = ((k + 0.5) * line.length) / n;
         const [x, z] = along(line.pts, s);
-        if (Math.hypot(x - env.x, z - env.z) < env.range) this.spots.push({ line, s });
+        if (Math.hypot(x - env.x, z - env.z) < env.range + FURTHER) this.spots.push({ line, s });
       }
     }
     this.metres = this.spots.length * STEP;
@@ -242,7 +244,7 @@ export class Highway {
     const lane = LORRIES.has(key) || rng.chance(0.65) ? 1 : 0;
     const [x, z, dx, dz] = ride(line, dir, s, LANES[lane]!);
     const d = Math.hypot(x - env.x, z - env.z);
-    if (d > env.range || d < env.range * from * 0.7 || d < env.r + 12) return;
+    if (d > env.range + FURTHER || d < env.range * from * 0.7 || d < env.r + 12) return;
     const arch = ARCH[key];
     if (from > 0.5 && !(line.tunnel && Math.min(s, line.length - s) > 30) && !world.hidden(x, z, arch.d, arch.h + HIGH)) return;
     if (this.list.some((o) => o.active && o.box.fx * dx + o.box.fz * dz > 0 && Math.hypot(o.box.x - x, o.box.z - z) < (arch.d + o.len) / 2 + (Math.abs(o.off - LANES[lane]!) < 2.4 ? 16 : 1))) return;
@@ -423,7 +425,7 @@ export class Highway {
   private drive(c: Driver, dt: number, env: TrafficEnv): void {
     const { world } = this;
     const o = c.obj;
-    if (Math.hypot(o.x - env.x, o.z - env.z) > env.range * 1.2 + 20) {
+    if (Math.hypot(o.x - env.x, o.z - env.z) > env.range * 1.2 + FURTHER + 20) {
       world.destroy(o);
       return this.release(c);
     }
