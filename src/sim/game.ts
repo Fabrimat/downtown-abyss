@@ -864,6 +864,9 @@ export class Game {
       lens.follow(this.hole, 0, aspect, orbit);
       this.range = lens.range;
     }
+    // Whoever looks around asks for the plan as far as anything can be seen. A part that is not there yet would be made in one go.
+    if (!this.plan.prepare(this.hole.x, this.hole.z, Math.max(this.range, lens.near) + CH * 4, 0, () => 0)) return false;
+    if (world.glance(this.hole.x, this.hole.z - Math.min(this.range, lens.near) * 0.12, this.range)) return false;
     this.surround(0);
     if (world.warm()) return false;
     this.surround(1);
