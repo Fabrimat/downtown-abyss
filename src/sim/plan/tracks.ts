@@ -49,7 +49,9 @@ export function tramArms(j: Junction): Arm[] {
 
 /** Metres from a node to where the straight track of a line begins. */
 export function easing(l: Line, start: boolean): number {
-  return Math.min(clearance(l, start) + EASE, l.length * 0.42);
+  const c = clearance(l, start);
+  // In a real city the line may lie further out than that, where two streets have parted.
+  return Math.min(c + EASE, Math.max(l.length * 0.42, l.free ? c : 0));
 }
 
 /** The way of a tram through a junction, from one road to another, in the middle of its track. */

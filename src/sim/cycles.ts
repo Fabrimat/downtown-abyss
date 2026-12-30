@@ -644,7 +644,7 @@ export class Cycles {
     if (j.rail && env.railClosed(node)) return false;
     if (j.signal) {
       const k = j.arms.findIndex((a) => a.line === c.line && a.start === c.dir < 0);
-      if (this.world.lit(node, k) && signalPhase(this.world.seed, node.id, env.time) !== j.arms[k]!.group) return false;
+      if (this.world.lit(node, k) && signalPhase(this.world.seed, j.clock, env.time) !== j.arms[k]!.group) return false;
     }
     if (this.derailed(c, node)) return false;
     // Nor into the room behind the junction for which a tram has waited so long, where it follows cycles too.
@@ -675,7 +675,7 @@ export class Cycles {
       c.lent += dt;
       return false;
     }
-    return !this.traffic.inside(node, c.path, c.box.hw + APART, c.box.hd + APART, c.box);
+    return !this.traffic.inside(node, c.path, c.box.hw + APART, c.box.hd + APART, c, (d) => Math.max(d / (c.top * 1.3), (Math.sqrt(c.v * c.v + 2 * PUSH * d) - c.v) / PUSH));
   }
 
   /** Would it come into the way of a tram in this junction? */
@@ -782,7 +782,10 @@ export class Cycles {
       b.hd = o.box.hd + apart;
       for (let k = done; k < POINTS; k++) {
         trail(o.path, k / (POINTS - 1), b);
-        if (this.traffic.leads(c, b)) return true;
+        if (!this.traffic.leads(c, b)) continue;
+        // On a long way it is enough that they are gone when the car gets there.
+        if (o.turn < 0 || o.v < 2 || !this.traffic.distant(c)) return true;
+        if ((((k + 1) / (POINTS - 1)) * o.turnLen - o.turn + o.box.hd) / (o.v * 0.8) + 1 > this.traffic.reaches(c)) return true;
       }
     }
     return false;

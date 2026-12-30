@@ -30,7 +30,7 @@ import type { Route } from './plan/buses';
 import { ROADS, type Line, type Node } from './plan/net';
 import { mixed } from './plan/profile';
 import { away, locate as closest } from './plan/shape';
-import { glide, laneAt, ride, turning, type Arm, type Junction } from './plan/streets';
+import { INSIDE, TURN as TURNING_CIRCLE, glide, inner, laneAt, ride, round, turning, type Arm, type Junction } from './plan/streets';
 import { boxAt } from './plan/waiting';
 import { Saddles, saddled, seatsOf } from './saddles';
 import { signalPhase } from './signals';
@@ -65,6 +65,13 @@ export const BUS_DOORS = [3.4, -0.6] as const;
 /** Points on the path through a junction, and the room that has to be left between two vehicles on their paths. */
 const POINTS = 10;
 const APART = 0.35;
+/** Somebody on a bicycle in front of a junction: where they are, where they come from and where they go. */
+type Rider = { box: Box; line: Line; dir: number; next: Line | null; nextDir: number };
+/** So many may be inside of a junction of several nodes. */
+const INSIDERS = 5;
+/** From so many metres on a way through a junction is long, and nobody drives it faster than this, in metres per second. */
+const LONG = 25;
+const BRISK = 10;
 /** The same for past somebody who stands. */
 const NARROW = 0.1;
 /** How fast everybody brakes who sees it coming, in metres per second squared. */
@@ -687,7 +694,7 @@ export class Traffic {
     if (!c) return null;
     const a = rng.range(0, 6.283);
     const d = env.range * rng.range(from, 1.02);
-    const roads = world.cutter.lines(env.x + Math.cos(a) * d, env.z + Math.sin(a) * d).filter((l) => ROADS[l.kind]);
+    const roads = world.cutter.lines(env.x + Math.cos(a) * d, env.z + Math.sin(a) * d).filter((l) => ROADS[l.kind] && !l.foot && !(l.free && l.length <= INSIDE && inner(l)));
     if (roads.length === 0) return null;
     let line = rng.pick(roads);
     if (!hunter && !call && this.closed(line)) return null;
@@ -819,7 +826,7 @@ export class Traffic {
     let best: Entry | null = null;
     let near = ENTRY;
     for (const line of this.world.cutter.lines(x, z)) {
-      if (!ROADS[line.kind]) continue;
+      if (!ROADS[line.kind] || line.foot || (line.free && line.length <= INSIDE && inner(line))) continue;
       for (const dir of [1, -1]) {
         const end = dir > 0 ? line.a : line.b;
         const d = Math.hypot(end.x - x, end.z - z);
@@ -974,6 +981,8 @@ export class Traffic {
     let score = -Infinity;
     for (const a of j.arms) {
       if (a === from) continue;
+      // Only those who are called drive in among the people.
+      if (a.line.foot && !c.line.foot && !c.duty && !c.hunter) continue;
       const dot = -(from.dx * a.dx + from.dz * a.dz);
       const right = -(from.dx * a.dz - from.dz * a.dx);
       const w = dot > 0.8 ? 0 : right > 0 ? 1 : -1;
@@ -991,13 +1000,15 @@ export class Traffic {
         if (c.line.lanes > 1 && j.arms.length > 2 && ((w === 1 && c.lane === 0) || (w === -1 && c.lane > 0))) v -= 3;
         if (a.line.kind === 'lane') v -= c.span > 7 ? 6 : 0.3;
         if (mixed(a.line)) v -= DETER;
-        if (this.closed(a.line)) v -= 40;
+        if (this.closed(a.line) || a.line.foot) v -= 40;
         if (plan) v += plan.line === a.line && plan.dir === (a.start ? 1 : -1) ? 20 : 0;
         else if (c.route && this.leg(c.route, a.line, a.start ? 1 : -1) >= 0) v += 6;
         else v += this.visits.lure(c, a.line, a.start ? 1 : -1);
         if (this.holed(j, a, c, env)) v -= 3.5;
         if (c.obj.arch === ARCH.truck && this.docks(a.line, a.start ? 1 : -1)) v += DELIVERY;
       }
+      // Inside of a junction of several nodes one takes the next way out, and otherwise goes straight on. Nobody goes round and round. For a bus its line counts more.
+      if (from.inner && !goal) v += a.inner ? (w === 0 ? 2 : 0) : c.route ? 3 : 12;
       // Nobody drives into a dead end without a reason, nor where the vehicle hardly fits.
       if (roads(a.start ? a.line.b : a.line.a) < 2) v -= 4;
       if (a.line.length - a.clear * 2 < c.span + 2) v -= 2;
@@ -1064,7 +1075,8 @@ export class Traffic {
       this.adz = z * 0.8 + x * 0.6;
       this.bdx = -x * 0.8 - z * 0.6;
       this.bdz = -z * 0.8 + x * 0.6;
-      this.pull = 11;
+      // In a real city there is only the end of the street.
+      this.pull = 11 * (round(c.ahead) / TURNING_CIRCLE);
     }
   }
 
@@ -1411,8 +1423,9 @@ export class Traffic {
     return false;
   }
 
-  /** Is a car in this junction, or can it no longer stop in front of it, on this way? A cyclist who asks stands at `me`. */
-  inside(node: Node, path: Float64Array, hw: number, hd: number, me?: Box): boolean {
+  /** Is a car in this junction, or can it no longer stop in front of it, on this way? For a cyclist who asks, `soon` says how many seconds they need at least for so many metres. */
+  inside(node: Node, path: Float64Array, hw: number, hd: number, rider?: Rider, soon?: (d: number) => number): boolean {
+    const me = rider?.box;
     const reach = hd + hw;
     const b = this.other;
     const on = (): boolean => {
@@ -1421,22 +1434,34 @@ export class Traffic {
         const dz = path[i + 1]! - b.z;
         const along = Math.abs(dx * b.fx + dz * b.fz);
         const beside = Math.abs(dx * b.fz - dz * b.fx);
-        if (along < b.hd + reach && beside < b.hw + reach) return true;
+        if (along < b.hd + reach && beside < b.hw + reach) {
+          at = i;
+          return true;
+        }
       }
       return false;
     };
+    // The same as between two cars: on a long way it is enough that the car is gone when they get there.
+    let at = 0;
+    const span = (i: number): number => (me ? Math.sqrt((path[i]! - me.x) * (path[i]! - me.x) + (path[i + 1]! - me.z) * (path[i + 1]! - me.z)) - reach : 0);
+    const distant = !!soon && span(path.length - 2) > LONG;
     for (const o of this.cars) {
       if (!o.active || o.ahead !== node || !o.next || (o.turn < 0 && !o.over)) continue;
       // It has hardly begun and cannot go on, maybe because of the very one who asks: its tail would swing into them.
       if (o.turn < 1.5 && o.stuck > 2) continue;
       // Or it stands right behind them and cannot go before they do. Each would follow the other by a hand, and never be stuck for long.
       if (me && o.turn < 1.5 && o.v < 0.5 && ahead(o.box, me)) continue;
+      const far = distant && o.line.free;
+      // Nor is it in the way when it drives ahead of them from the same road into the same road, as it would on the street.
+      if (far && rider && o.v > 3 && !o.crash && o.line === rider.line && o.dir === rider.dir && o.next === rider.next && o.nextDir === rider.nextDir) continue;
       const done = o.turn < 0 || o.turnLen === 0 ? 0 : clamp(Math.floor((o.turn / o.turnLen) * (POINTS - 1)), 0, POINTS - 1);
       b.hw = o.wide / 2;
       b.hd = o.len / 2;
       for (let k = done; k < POINTS; k++) {
         this.along(o, k, b);
-        if (on()) return true;
+        if (!on()) continue;
+        if (!far || !soon || o.turn < 0 || o.v < 3 || o.crash) return true;
+        if ((((k + 1) / (POINTS - 1)) * o.turnLen - o.turn + o.tail) / (o.v * 0.8) + 1 > soon(Math.max(0, span(at)))) return true;
       }
       for (let k = done; o.tow && k < POSES; k++) {
         o.tow.at(k, 0, b);
@@ -1916,7 +1941,7 @@ export class Traffic {
     c.forked = true;
     c.turn = 0;
     for (const a of j.arms) {
-      if (a.line === next || (a.line === c.line && a.start === c.dir < 0) || (a.line.kind === 'lane' && c.span > 7)) continue;
+      if (a.line.foot || a.line === next || (a.line === c.line && a.start === c.dir < 0) || (a.line.kind === 'lane' && c.span > 7)) continue;
       if (turning(a.start ? a.line.b : a.line.a) || this.holed(j, a, c, env)) continue;
       c.way = a.dx * box.fx + a.dz * box.fz > 0.8 ? 0 : box.fx * a.dz - box.fz * a.dx > 0 ? 1 : -1;
       c.next = a.line;
@@ -3005,7 +3030,7 @@ export class Traffic {
         // The box for cyclists is part of that way, unless somebody was stuck in it behind something and stands at the line now.
         const through = clamp(c.line.length - this.clear(c.line, c.dir, true) - 1 - back - c.s - c.len / 2, 0, boxAt(c.line, c.dir < 0));
         const early = back / PACE + (Math.sqrt(c.v * c.v + 2 * PULLING * through) - c.v) / PULLING;
-        if (!rush && (signalPhase(this.world.seed, node.id, env.time) !== group || (early > 0 && signalPhase(this.world.seed, node.id, env.time + early) !== group))) {
+        if (!rush && (signalPhase(this.world.seed, j.clock, env.time) !== group || (early > 0 && signalPhase(this.world.seed, j.clock, env.time + early) !== group))) {
           // Whoever stands in the way of a siren cannot move aside on the spot. The first one goes ahead, with care.
           if (c.v > 0.5 || c.waited < CARE || !this.pressed(c)) return false;
           bold = true;
@@ -3021,6 +3046,8 @@ export class Traffic {
       }
     }
     const next = c.next!;
+    // In a ring everybody would soon wait for room that nobody else can give. So only a few are in there at a time.
+    if (!rush && this.crowded(c, j)) return false;
     const out = this.clear(next, c.nextDir, false);
     // Past those who made room, but only when there is enough of it to get out of the junction.
     if (rush ? !this.exit(c, next, out) : this.full(c, next, out)) return false;
@@ -3041,6 +3068,8 @@ export class Traffic {
       }
       // The two would stand nose to nose in there, and neither has room to back up.
       if (!rush && (c.tight || o.tight) && this.against(c, o, next)) return false;
+      // Several nodes that are one junction share its ground: whoever is on the way through at another one of them is in there as well.
+      if (j.outer && o.ahead !== node && o.next && (o.turn >= 0 || o.over) && o.line.free && this.world.cutter.junction(o.ahead).clock === j.clock && this.meets(c, o)) return false;
       if (o.ahead !== node || !o.next) continue;
       // It has hardly begun and its tail would swing into the very one who asks, who can still drive out from beside it.
       if (o.foe === c && o.turn >= 0 && o.turn < 1.5 && o.stuck > 2) continue;
@@ -3078,6 +3107,25 @@ export class Traffic {
       if (this.crosses(c, this.other, o.v > 0.1 ? NARROW : tightly(c))) return false;
     }
     return true;
+  }
+
+  /** Are there enough in a junction of several nodes already, for somebody who wants to come in from outside? */
+  private crowded(c: Car, j: Junction): boolean {
+    if (!j.outer) return false;
+    const isIn = (l: Line, dir: number): boolean => this.within(l, dir) === j.clock;
+    if (isIn(c.line, c.dir) || !isIn(c.next!, c.nextDir)) return false;
+    let n = 0;
+    // Whoever waits in there for the same place goes first, as in every roundabout.
+    if (this.cars.some((o) => o !== c && o.active && o.turn < 0 && o.ahead === c.ahead && o.queued > 1 && o.queued < OVERDUE && isIn(o.line, o.dir))) return true;
+    for (const o of this.cars) if (o !== c && o.active && (isIn(o.line, o.dir) || ((o.turn >= 0 || o.over) && o.next && isIn(o.next, o.nextDir)))) n++;
+    return n >= INSIDERS;
+  }
+
+  /** The number of the junction that has this road inside of it, or -1. */
+  private within(l: Line, dir: number): number {
+    if (!l.free || l.length > INSIDE) return -1;
+    const j = this.world.cutter.junction(dir > 0 ? l.b : l.a);
+    return j.arms.some((a) => a.inner && a.line === l) ? j.clock : -1;
   }
 
   /** Is one of them on this short road, or on the way into it, while the other wants to come in from its other end? */
@@ -3158,15 +3206,33 @@ export class Traffic {
     return true;
   }
 
+  /** Where on its way the last car came too close to something in `crosses`: number of the point. */
+  private touch = 0;
+
+  /** Is its way through a junction of a real city so long that others may be gone before it gets to them? */
+  distant(c: Car): boolean {
+    return !!c.line.free && c.turnLen > LONG;
+  }
+
+  /** At least so many seconds until a car in front of a junction gets to where its way last came too close to something. */
+  reaches(c: Car): number {
+    const d = Math.max(0, (this.touch / (POINTS - 1)) * c.turnLen - c.len / 2);
+    return Math.max(d / BRISK, c.v < 0.5 ? Math.sqrt((2 * d) / PULLING) : 0);
+  }
+
   /** Do the ways of two cars through the same junction come too close? Only what the other one still has to do counts. */
   private meets(c: Car, o: Car): boolean {
     const done = o.turn < 0 || o.turnLen === 0 ? 0 : clamp(Math.floor((o.turn / o.turnLen) * (POINTS - 1)), 0, POINTS - 1);
     const b = this.other;
     b.hw = o.wide / 2;
     b.hd = o.len / 2;
+    // In a real city a junction may be 60 m long. There it is enough that the other one is gone when this one gets to a place.
+    const long = o.turn >= 0 && o.v > 3 && !o.crash && this.distant(c);
     for (let k = done; k < POINTS; k++) {
       this.along(o, k, b);
-      if (this.crosses(c, b)) return true;
+      if (!this.crosses(c, b)) continue;
+      if (!long) return true;
+      if ((((k + 1) / (POINTS - 1)) * o.turnLen - o.turn + o.tail) / (o.v * 0.8) + 1 > this.reaches(c)) return true;
     }
     for (let k = done; o.tow && k < POSES; k++) if (this.crosses(c, o.tow.at(k, 0, b))) return true;
     return false;
@@ -3184,6 +3250,7 @@ export class Traffic {
       const dz = c.path[k * 2 + 1]! - o.z;
       const d = dx * dx + dz * dz;
       if (d > reach * reach) continue;
+      this.touch = k;
       if (d < near * near) return true;
       this.along(c, k, b);
       if (depth(b, o) > 0) return true;
@@ -3328,6 +3395,6 @@ function clears(c: Car, at: number, o: Car): boolean {
 /** How many roads meet at a node. */
 function roads(n: Node): number {
   let k = 0;
-  for (const l of n.lines) if (ROADS[l.kind]) k++;
+  for (const l of n.lines) if (ROADS[l.kind] && !l.foot) k++;
   return k;
 }

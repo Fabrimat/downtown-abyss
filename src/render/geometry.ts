@@ -21,8 +21,10 @@ import { OFFICES } from './models/offices';
 import { FEAST_THINGS } from './models/feasts';
 import { VISITORS } from './models/visitors';
 import { MESSINA } from './models/messina';
+import { MESSINASCHOOL } from './models/messinaschool';
+import { MESSINASQUARE } from './models/messinasquare';
 import { ODDITIES } from './models/oddities';
-import { BOXED, MOVES } from './models/parts';
+import { BOXED, MOVES, SLICE } from './models/parts';
 import { PORT } from './models/port';
 import { RAIL } from './models/rail';
 import { RETAIL } from './models/retail';
@@ -31,6 +33,7 @@ import { SHORE } from './models/shore';
 import { FALLEN } from './models/sky';
 import { STADIUM } from './models/stadium';
 import { TERMINAL } from './models/terminal';
+import { TERRACES } from './models/terraces';
 import { ZOO } from './models/zoo';
 import { TRAMS } from './models/trams';
 import { VILLAGES } from './models/villages';
@@ -38,7 +41,7 @@ import { RIDES, visible, type Foot, type Solid } from './underside';
 import { measureVeil, type Veil } from './veil';
 
 /** Glow kinds understood by the city shader. */
-export const GLOW = { none: 0, windows: 1, glass: 2, lamp: 3, always: 4, shop: 5 } as const;
+export const GLOW = { none: 0, windows: 1, glass: 2, lamp: 3, always: 4, shop: 5, storeys: 6, gates: 7 } as const;
 /**
  * The same number also says which kit a part belongs to, in steps of this. `SHAPE_BODY` in season.ts reads it.
  * There are seven kits. From `RIDES` on they are the parts of rides, which `RIDE_HEAD` in rides.ts reads.
@@ -78,6 +81,8 @@ export interface Parts {
   cold: number;
   leaves: number;
   kits: boolean;
+  /** Its size is up to the map, see `SLICE` in models/parts.ts: the last four bits of its colour say which sides are open. */
+  sliced?: boolean;
 }
 
 /** The dirt under everything that drives. */
@@ -365,14 +370,14 @@ export class Geo {
   }
 
   /** Four corners that are seen from one side, for hulls. Whoever uses it has to close the shape. */
-  quad(a: readonly number[], b: readonly number[], c: readonly number[], d: readonly number[], hex: number, tint = 0): this {
-    this.face(a, b, c, d, hex, tint, 0);
+  quad(a: readonly number[], b: readonly number[], c: readonly number[], d: readonly number[], hex: number, tint = 0, glow = 0): this {
+    this.face(a, b, c, d, hex, tint, glow);
     return this;
   }
 
   /** A single triangle that is seen from one side. */
-  tri3(a: readonly number[], b: readonly number[], c: readonly number[], hex: number, glow: number): this {
-    this.tri(a, b, c, hex, 0, glow);
+  tri3(a: readonly number[], b: readonly number[], c: readonly number[], hex: number, glow: number, tint = 0): this {
+    this.tri(a, b, c, hex, tint, glow);
     return this;
   }
 
@@ -457,7 +462,7 @@ export class Geo {
   build(): BufferGeometry {
     this.close();
     const g = new BufferGeometry();
-    g.userData = { cold: this.cold, leaves: Math.min(this.leaves, this.pos.length / 3), kits: this.kits } satisfies Parts;
+    g.userData = { cold: this.cold, leaves: Math.min(this.leaves, this.pos.length / 3), kits: this.kits, sliced: this.fx[2]! >= SLICE.plain } satisfies Parts;
     g.setAttribute('position', new BufferAttribute(new Float32Array(this.pos), 3));
     const n = new Int8Array(this.nor.length);
     for (let i = 0; i < n.length; i++) n[i] = Math.round(this.nor[i]! * 127);
@@ -526,6 +531,9 @@ function parapet(g: Geo, y: number, w: number, d: number, hex: number, tint: num
 
 const MODELS: Record<ArchKey, (g: Geo) => void> = {
   ...MESSINA,
+  ...TERRACES,
+  ...MESSINASCHOOL,
+  ...MESSINASQUARE,
   ...GENT,
   ...PORT,
   ...SHORE,

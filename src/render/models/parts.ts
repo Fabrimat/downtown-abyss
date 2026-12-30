@@ -33,6 +33,14 @@ export const ALWAYS = 4;
  * is, a wing, and the neck and head of a swan.
  */
 export const MOVES = { trolley: 1, load: 2, jib: 3, bird: 4, wing: 5, neck: 6, head: 7 } as const;
+/**
+ * Parts of a house whose size is up to the map, see models/terraces.ts and SHAPE_BODY in season.ts. Nothing is
+ * stretched: what is close to an edge stays as far from it, and what is in the middle stays there. `modern` are the walls
+ * of a plain block, `ridge` is that of a roof, and `some` have it and others do not. The others are measured from the
+ * highest floor that they need: `storey` in a house, `level` in a plain block, `left` and `right` beside the windows on
+ * either side of the middle of a house. `cut` are walls that end early, at a corner that is cut off.
+ */
+export const SLICE = { plain: 8, modern: 9, left: 10, right: 11, ridge: 12, some: 13, storey: 14, level: 15, cut: 16 } as const;
 
 export type P = readonly [number, number, number];
 
