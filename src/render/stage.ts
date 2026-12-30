@@ -298,7 +298,13 @@ export class Pool {
     const m = this.mesh.instanceMatrix.array as Float32Array;
     const i = o.slot * 16;
     const { qx, qy, qz, qw } = lay(o, this.land);
-    const standing = o.y > -0.03 && o.qx * o.qx + o.qz * o.qz < 0.0008;
+    // The land lies higher than the foot of a tunnel, which stands as firm as any house and opens like one.
+    const sunk = o.arch.key === 'gallery';
+    if (sunk) {
+      seat.ground = seat.y + o.y;
+      seat.gx = seat.gz = seat.drop = 0;
+    }
+    const standing = (sunk || o.y > -0.03) && o.qx * o.qx + o.qz * o.qz < 0.0008;
     this.stand(o.slot * 4, seat.ground, seat.gx, seat.gz, standing ? seat.drop * this.fade : -1);
     const sx = o.sx * this.fade;
     const sy = o.sy * this.fade;

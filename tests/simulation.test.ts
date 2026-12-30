@@ -1,7 +1,7 @@
 /** The moving parts: falling, streaming, traffic, trains, crews and whole runs. */
 import { describe, expect, test } from 'vitest';
 import { Rng } from '../src/core/rng';
-import { ARCH, type ArchKey } from '../src/sim/archetypes';
+import { ARCH, rooted, type ArchKey } from '../src/sim/archetypes';
 import { Autoplayer } from '../src/sim/autoplayer';
 import { Bodies, type HoleShape } from '../src/sim/bodies';
 import { Game, NO_HOOKS } from '../src/sim/game';
@@ -33,6 +33,7 @@ describe('falling', () => {
   test('everything that fits goes down, wherever it stands over the opening', { timeout: 180_000 }, () => {
     for (const key of Object.keys(ARCH) as ArchKey[]) {
       const need = ARCH[key].need;
+      if (rooted(ARCH[key])) continue;
       for (const at of [0, 0.4, 0.8]) {
         const r = need * 1.02;
         const { eaten, bodies } = drop(key, r, r * at);

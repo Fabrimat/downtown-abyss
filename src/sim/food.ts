@@ -64,13 +64,14 @@ export const MENUS = {
   burgers: ['hamburger', 'chips', 'drink'],
   kebab: ['kebab', 'chips', 'drink'],
   noodles: ['noodles', 'drink'],
+  roadside: ['coffee', 'sandwich', 'croissant', 'coffee', 'drink', 'sandwich'],
   grocer: ['apple', 'sandwich', 'drink'],
   cinema: ['popcorn', 'drink'],
 } as const satisfies Record<string, readonly Held[]>;
 export type Seller = keyof typeof MENUS;
 
 /** Things in the city where food is sold. */
-const SELLERS: Readonly<Partial<Record<ArchKey, Seller>>> = { table: 'table', foodtruck: 'foodtruck', stall: 'stall', kiosk: 'kiosk', beachbar: 'beachbar', icecart: 'icecart', cornershop: 'corner', pizzeria: 'pizzeria', trattoria: 'pizzeria', bakery: 'bakery', farmshop: 'bakery', cafe: 'cafe', gelateria: 'gelateria', burgerbar: 'burgers', diner: 'burgers', kebabhouse: 'kebab', taqueria: 'kebab', sushibar: 'noodles', noodlebar: 'noodles', supermarket: 'grocer' };
+const SELLERS: Readonly<Partial<Record<ArchKey, Seller>>> = { table: 'table', foodtruck: 'foodtruck', stall: 'stall', kiosk: 'kiosk', beachbar: 'beachbar', icecart: 'icecart', cornershop: 'corner', pizzeria: 'pizzeria', trattoria: 'pizzeria', bakery: 'bakery', farmshop: 'bakery', cafe: 'cafe', gelateria: 'gelateria', burgerbar: 'burgers', diner: 'burgers', servicehouse: 'roadside', grillhall: 'roadside', grillwing: 'roadside', kebabhouse: 'kebab', taqueria: 'kebab', sushibar: 'noodles', noodlebar: 'noodles', supermarket: 'grocer' };
 
 /** Metres from the edge of such a place within which it counts. */
 export const NEAR = 9;

@@ -72,7 +72,8 @@ const WISH: Wish = {
   deep: DEEP,
   way: WAY,
   ground: new Set<Area>(['suburbs', 'industrial', 'meadow', 'fields']),
-  road: 3.4,
+  // From a provincial road nobody gets round the corner.
+  road: 3.5,
   dense: [0.15, 0.85],
   // Beside a main road, close to the houses, and rather with its front towards the one who looks at it.
   score: (q, b, d, at) => (q.line.kind === 'link' ? 1.5 : 0) + d - 0.4 * Math.max(0, q.dx) - b.area / 200000 - Math.abs(at - 0.5) * 0.4,

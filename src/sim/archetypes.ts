@@ -14,7 +14,7 @@ export interface Archetype {
   readonly w: number;
   readonly h: number;
   readonly d: number;
-  /** Hole radius needed to swallow it at scale 1. */
+  /** Hole radius needed to swallow it at scale 1. Infinity: it belongs to the land, and nobody ever takes it. */
   readonly need: number;
   /** Extra worth multiplier. */
   readonly worth: number;
@@ -285,7 +285,7 @@ const rows = {
   stairs: ['rail', 3.8, 3.6, 2.1, { need: 1.6 }],
   station: ['buildings', 30.0, 11.0, 9.0, { solid: true, need: 7 }],
   terminus: ['buildings', 46.0, 17.0, 13.0, { solid: true, need: 10.5 }],
-  portal: ['rail', 26.0, 7.6, 13.0, S],
+  portal: ['rail', 26.0, 7.6, 13.0, { need: Infinity, solid: true }],
   // Buildings
   shed: ['buildings', 3.0, 2.6, 2.6, S],
   coop: ['buildings', 2.4, 2.0, 2.0, S],
@@ -589,6 +589,22 @@ const rows = {
   pizzasign: ['street', 2.9, 3.2, 0.6, { need: 0.8, worth: 2 }],
   pylon: ['street', 2.7, 6.4, 0.6, { need: 1.0 }],
   parksign: ['street', 0.9, 3.0, 0.3],
+  // Along the roads between the towns.
+  roadpost: ['street', 0.16, 1.05, 0.12],
+  routesign: ['street', 1.9, 2.7, 0.22, { need: 0.8 }],
+  // Motorways. A span lies on its pier. Rails and concrete come off in short pieces, so no hole is ever shut in.
+  roadpier: ['street', 9.6, 5.3, 1.5, { need: 1.7, solid: true, worth: 1.5 }],
+  roadspan: ['street', 13.2, 1.9, 20, { need: 4.2, worth: 1.6 }],
+  abutment: ['street', 35, 5.9, 13.8, { need: Infinity }],
+  crashrail: ['street', 0.3, 0.8, 8, { need: 0.9 }],
+  jersey: ['street', 0.6, 0.9, 8, { need: 1.1, solid: true }],
+  signbridge: ['street', 13.6, 8.3, 0.8, { need: 2.4, worth: 1.3 }],
+  tollgate: ['street', 9.4, 6.4, 7, { need: 4.2, worth: 1.5 }],
+  servicehouse: ['buildings', 16.0, 5.6, 9.4, { solid: true, worth: 1.3 }],
+  grillhall: ['buildings', 12.0, 9.6, 9.4, { solid: true, worth: 1.5 }],
+  grillwing: ['buildings', 12.0, 7.4, 9.4, { solid: true, worth: 1.3 }],
+  roadmast: ['street', 4.6, 22.0, 4.6, { need: 2.6, worth: 1.6 }],
+  gallery: ['street', 48, 11.5, 28, { need: Infinity }],
   // Messina, see docs/cities.md. The cathedral comes in parts.
   duomofront: ['buildings', 36.0, 35.0, 5.2, { need: 9, solid: true, worth: 2 }],
   duomonave: ['buildings', 16.7, 27.4, 11.6, { solid: true, worth: 1.6 }],
@@ -650,7 +666,7 @@ const rows = {
 export type ArchKey = keyof typeof rows;
 
 /** Besides people and buildings. */
-const UPRIGHT = new Set<ArchKey>(['charger', 'burgersign', 'conesign', 'doughnutsign', 'pizzasign', 'pylon', 'parksign', 'trammast', 'tramsign', 'tramlight', 'townwall', 'walltower', 'towngate', 'belfry', 'banner', 'well', 'pretzelcart', 'onionchurch', 'maypole', 'cheesestand', 'yuletree', 'candycane', 'reindeer', 'cocoastand', 'nutcracker', 'powerpylon', 'transformer', 'windturbine', 'solarpanel', 'solarrow', 'inverter', 'towercrane', 'scaffold', 'sitehut', 'prisonwall', 'watchpost', 'prisongate', 'visitors', 'hoop', 'goal', 'floodlight', 'scoreboard', 'crypt', 'grave', 'ghost', 'windsock', 'menuboard', 'garland', 'pump', 'priceboard', 'trolley', 'icekiosk', 'flowerkiosk', 'marketstall', 'chestnuts', 'xmasstall', 'awning', 'powerpost', 'pitchsign', 'playtower', 'hydrant', 'postbox', 'lamp', 'signal', 'sign', 'table', 'stall', 'kiosk', 'busstop', 'stopsign', 'sightsign', 'statue', 'fountain', 'billboard', 'gate', 'tree', 'pine', 'poplar', 'bigtree', 'crag', 'portal', 'scarecrow', 'sprinkler', 'beehive', 'corn', 'sunflower', 'vine', 'appletree', 'cow', 'sheep', 'pig', 'hen', 'horse', 'post', 'jetty', 'stake', 'mole', 'beacon', 'linkspan', 'pontoon', 'boatlift', 'parasol', 'volleynet', 'points', 'railsignal', 'sirenmast', 'spyglass', 'wheelframe', 'loosewheel', 'coasterpost', 'fairgate', 'ticketbooth', 'fusebox', 'fairstall', 'balloonstand', 'stagedrop', 'rocketstage', 'launcharm', 'fuelhose', 'launchbutton', 'launchboard', 'radardish', 'glassroof', 'glasspost', 'mallfountain', 'saleboard', 'escalator', 'podium', 'palmpot', 'clothesrack', 'motorhall', 'helihangar', 'corkworks', 'bigcork', 'guardhut', 'flagpole', 'bigstamp', 'hqwing', 'hqarchive', 'hqtower', 'balloon', 'ufo', 'alien', 'stadiummast', 'matchboard', 'stadiumgate', 'finisharch', 'cauldron', 'highbar', 'padwall', 'foulpole', 'dugout', 'rinkboard', 'hockeygoal', 'icemachine', 'orion', 'bridgelantern', 'elephant', 'giraffe', 'lion', 'zebra', 'kangaroo', 'penguin', 'flamingo', 'parrot', 'zoosign', 'zoowall', 'zoomural', 'zooservice', 'zoogate', 'woolball', 'woolroof', 'cuckoobird', 'domino', 'prideboard', 'goalfork', 'courthoop', 'tennisnet', 'umpirechair', 'tramshelter', 'wokdish', 'starpost', 'cardrocket', 'stargazer', 'moonlantern', 'broomrack']);
+const UPRIGHT = new Set<ArchKey>(['charger', 'burgersign', 'conesign', 'doughnutsign', 'pizzasign', 'pylon', 'parksign', 'trammast', 'tramsign', 'tramlight', 'townwall', 'walltower', 'towngate', 'belfry', 'banner', 'well', 'pretzelcart', 'onionchurch', 'maypole', 'cheesestand', 'yuletree', 'candycane', 'reindeer', 'cocoastand', 'nutcracker', 'powerpylon', 'transformer', 'windturbine', 'solarpanel', 'solarrow', 'inverter', 'towercrane', 'scaffold', 'sitehut', 'prisonwall', 'watchpost', 'prisongate', 'visitors', 'hoop', 'goal', 'floodlight', 'scoreboard', 'crypt', 'grave', 'ghost', 'windsock', 'menuboard', 'garland', 'pump', 'priceboard', 'trolley', 'icekiosk', 'flowerkiosk', 'marketstall', 'chestnuts', 'xmasstall', 'awning', 'powerpost', 'pitchsign', 'playtower', 'hydrant', 'postbox', 'lamp', 'signal', 'sign', 'table', 'stall', 'kiosk', 'busstop', 'stopsign', 'sightsign', 'statue', 'fountain', 'billboard', 'gate', 'tree', 'pine', 'poplar', 'bigtree', 'crag', 'portal', 'scarecrow', 'sprinkler', 'beehive', 'corn', 'sunflower', 'vine', 'appletree', 'cow', 'sheep', 'pig', 'hen', 'horse', 'post', 'jetty', 'stake', 'mole', 'beacon', 'linkspan', 'pontoon', 'boatlift', 'parasol', 'volleynet', 'points', 'railsignal', 'sirenmast', 'spyglass', 'wheelframe', 'loosewheel', 'coasterpost', 'fairgate', 'ticketbooth', 'fusebox', 'fairstall', 'balloonstand', 'stagedrop', 'rocketstage', 'launcharm', 'fuelhose', 'launchbutton', 'launchboard', 'radardish', 'glassroof', 'glasspost', 'mallfountain', 'saleboard', 'escalator', 'podium', 'palmpot', 'clothesrack', 'motorhall', 'helihangar', 'corkworks', 'bigcork', 'guardhut', 'flagpole', 'bigstamp', 'hqwing', 'hqarchive', 'hqtower', 'balloon', 'ufo', 'alien', 'stadiummast', 'matchboard', 'stadiumgate', 'finisharch', 'cauldron', 'highbar', 'padwall', 'foulpole', 'dugout', 'rinkboard', 'hockeygoal', 'icemachine', 'orion', 'bridgelantern', 'elephant', 'giraffe', 'lion', 'zebra', 'kangaroo', 'penguin', 'flamingo', 'parrot', 'zoosign', 'zoowall', 'zoomural', 'zooservice', 'zoogate', 'woolball', 'woolroof', 'cuckoobird', 'domino', 'prideboard', 'goalfork', 'courthoop', 'tennisnet', 'umpirechair', 'tramshelter', 'wokdish', 'starpost', 'cardrocket', 'stargazer', 'moonlantern', 'broomrack', 'roadpost', 'routesign', 'roadpier', 'abutment', 'gallery', 'roadmast', 'signbridge', 'tollgate']);
 const ROUND = new Set<ArchKey>(['can', 'barrel', 'rock', 'log', 'pumpkin', 'bale', 'beachball', 'pizza', 'doughnut', 'gasbottle', 'cheesewheel', 'football', 'basketball']);
 
 /** Everything that belongs on the water. Birds fly up, the rest makes way for nobody. */
@@ -674,6 +690,9 @@ export const ARCHETYPES: readonly Archetype[] = (Object.entries(rows) as [ArchKe
   upright: r[0] === 'people' || r[0] === 'buildings' || UPRIGHT.has(key),
   round: ROUND.has(key),
 }));
+
+/** Does it belong to the land, like the mouth of a tunnel? Whatever happens to it, it stays where it is. */
+export const rooted = (a: Archetype): boolean => a.need === Infinity;
 
 export const ARCH = Object.fromEntries(ARCHETYPES.map((a) => [a.key, a])) as Readonly<Record<ArchKey, Archetype>>;
 

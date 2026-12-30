@@ -11,6 +11,7 @@ import { isFind } from './plan/finds';
 import type { Land } from './plan/land';
 import type { LineKind } from './plan/net';
 import { Plan } from './plan/plan';
+import { rankOf, type Rank } from './plan/ranks';
 import type { Sport } from './plan/stadium';
 import { along, area2, centroid, inside, offset, type Pts } from './plan/shape';
 import { CH } from './terrain';
@@ -37,7 +38,7 @@ export interface Name {
 export interface Sheet {
   bounds: Face['bounds'];
   areas: { area: Area; pts: Pts }[];
-  lines: { kind: LineKind; pts: Pts; half: number }[];
+  lines: { kind: LineKind; pts: Pts; half: number; rank: Rank | null }[];
   /** Pieces of contour lines: x0, z0, x1, z1. */
   contours: number[];
   names: Name[];
@@ -188,7 +189,7 @@ export class Survey {
       if (best) out.names.push({ x: best[0], z: best[1], area, size: s.size });
     }
     for (const l of this.plan.lines(f)) {
-      if (l.kind !== 'open' && l.kind !== 'shore') out.lines.push({ kind: l.kind, pts: l.pts, half: l.half });
+      if (l.kind !== 'open' && l.kind !== 'shore') out.lines.push({ kind: l.kind, pts: l.pts, half: l.half, rank: rankOf(l) });
     }
     yield;
     for (const l of f.net.lines) {

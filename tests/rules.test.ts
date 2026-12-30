@@ -5,7 +5,7 @@ import { MODES } from '../src/modes';
 import { Governor, LEVELS } from '../src/render/quality';
 import { ZOOM } from '../src/sim/lens';
 import { MAX_RECORDS, WORLD, defaultSave, elsewhere, parseSave, recordRun, type RunSummary } from '../src/save';
-import { ARCH, ARCHETYPES, MENU, footprintNeed } from '../src/sim/archetypes';
+import { ARCH, ARCHETYPES, MENU, footprintNeed, rooted } from '../src/sim/archetypes';
 import { Chain, SOFT_CAP, START_RADIUS, attentionDecay, attentionGain, canSwallow, drainRate, feedOf, massForLevel, massOf, radiusForMass, scoreFor, speedFor } from '../src/sim/rules';
 
 describe('growth', () => {
@@ -60,6 +60,8 @@ describe('swallowing', () => {
     for (let k = 1; k < MENU.length; k++) expect(MENU[k]!.need).toBeGreaterThanOrEqual(MENU[k - 1]!.need);
     for (const a of ARCHETYPES) {
       expect(a.need).toBeGreaterThan(0);
+      // The mouth of a tunnel and the end of a dam belong to the land.
+      if (rooted(a)) continue;
       // The headquarters of the Department are the last thing one grows for.
       if (a.key === 'hqtower') expect(a.need).toBe(SOFT_CAP);
       else expect(a.need).toBeLessThan(SOFT_CAP);

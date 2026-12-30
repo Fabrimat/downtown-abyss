@@ -38,8 +38,9 @@ export const FILED = 40;
  * leads into them, and platforms beside the track where trams stop.
  * 60: a zoo, the odd things that a town is proud of, and three more sports. The scooters in front of a pizzeria
  * are longer, and take other room, and all browsers build the same city.
+ * 62: motorways and expressways with junctions, state roads from town to town, and narrower provincial ones.
  */
-export const WORLD = 60;
+export const WORLD = 62;
 
 export const TEXT_SIZES = [1, 1.25, 1.5, 2] as const;
 export type TextSize = (typeof TEXT_SIZES)[number];

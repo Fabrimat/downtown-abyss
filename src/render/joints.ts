@@ -40,6 +40,15 @@ export const JOINTS: Readonly<Partial<Record<ArchKey, readonly Joint[]>>> = {
   lamp: [over(4.6), over(2.6, CUT)],
   signal: [over(2.85), over(1.45, CUT)],
   sign: [over(1.65)],
+  routesign: board(1.55),
+  // A motorway: the deck in slices, the pier in its beam and its leg, and the rails in lengths that any hole can take.
+  roadspan: [{ z: [3.4, MAX], cut: true }, { z: [-MAX, -3.4], cut: true }, { x: [0, MAX], cut: true }],
+  roadpier: [over(3.7, { x: [0, MAX], cut: true }), over(3.7, CUT)],
+  crashrail: [{ z: [2, MAX], cut: true }, { z: [-MAX, -2], cut: true }, { z: [0, MAX], cut: true }],
+  // The hat of discs first, then the mast in two.
+  roadmast: [over(15.6, CUT), over(8, CUT)],
+  signbridge: [over(5.4, { x: [0, MAX], cut: true }), over(5.4, CUT), right(0)],
+  jersey: [{ z: [2, MAX], cut: true }, { z: [-MAX, -2], cut: true }, { z: [0, MAX], cut: true }],
   stopsign: [over(2.1), over(1, CUT)],
   busstop: [over(2.35), { x: [-1.84, 1.84], y: [0.25, 2.2], z: [-MAX, -0.45] }, { x: [-1.4, 1.4], y: [0.3, 0.6] }, { x: [1.6, 1.8] }, right(0)],
   // Both posts, and the wire of lights between them tears beside the bulb in the middle.

@@ -49,7 +49,7 @@ export function knot(node: Node): Junction {
   for (const line of node.lines.filter(isRoute).sort((p, q) => p.id - q.id)) {
     const start = line.a === node;
     const [, , dx, dz] = along(line.pts, start ? 0 : line.length);
-    arms.push({ line, start, dx: start ? dx : -dx, dz: start ? dz : -dz, half: line.half, clear: Math.min(clear, line.length * 0.42), group: 1 });
+    arms.push({ line, start, dx: start ? dx : -dx, dz: start ? dz : -dz, half: line.half, clear: Math.min(clear, line.length * 0.42), group: 1, gives: false });
   }
   const j: Junction = { ...of, arms, through: of.arms.length === 0 && arms.length === 2 };
   cache.set(node, { of, lines: node.lines.length, j });

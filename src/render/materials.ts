@@ -448,7 +448,7 @@ if (leafGone()) discard;
     diffuseColor.rgb *= 1. - .3 * uNight;
   } else if (g == 4) {
     glowOut = diffuseColor.rgb * .9;
-  } else if (g > 0 && vFacade.z > .5 && vFacade.y > -.01) {
+  } else if (g > 0 && g < 6 && vFacade.z > .5 && vFacade.y > -.01) {
     vec2 cell = g == 2 ? vec2(1.5, 3.) : g == 5 ? vec2(2.6, 3.6) : vec2(2.1, 3.);
     vec2 p = vec2(vFacade.x, vFacade.y - (g == 5 ? 0. : .35)) / cell;
     vec2 id = floor(p + vec2(.5, 0.));
@@ -482,7 +482,7 @@ if (leafGone()) discard;
     glowOut *= 1. - s;
   }
   // Baked-looking occlusion where things meet the ground.
-  float ao = mix(.66, 1., smoothstep(-.1, 2.4, vHigh));
+  float ao = g == 6 ? 1. : mix(.66, 1., smoothstep(-.1, 2.4, vHigh));
   diffuseColor.rgb *= ao;
   diffuseColor.rgb *= 1. + FLOODED * floodAt(vWPos.xz);
   if (vHigh < 0. && hollow > 0.) {

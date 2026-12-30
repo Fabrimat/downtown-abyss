@@ -70,7 +70,7 @@ const LEAST: Readonly<Record<Exclude<Area, 'water' | 'shore'>, readonly [mean: n
 };
 /** Small, and only here and there: every one of them is looked at. */
 const RARE: ReadonlySet<Area> = new Set<Area>(['beach', 'fishing', 'food', 'camping', 'dam', 'funfair', 'launch', 'mall', 'bureau', 'branch', 'stadium', ...CIVIC, ...VILLAGES]);
-const STATIONS: ReadonlySet<Area> = new Set<Area>(['power', 'wind', 'solar']);
+const STATIONS: ReadonlySet<Area> = new Set<Area>(['power', 'wind', 'solar', 'prison']);
 const SIZES = [
   ['the smallest hole', 0, 0.8],
   ['a hole of 1 to 2 m', 0.8, 1.6],
@@ -100,7 +100,7 @@ describe('no area is ever empty', () => {
           if (!area || !RARE.has(area)) continue;
           const [x, z] = centroid(b.pts);
           look(Math.floor(x / CH), Math.floor(z / CH));
-          // There are only a few stations of each kind, but they are large: every square of them.
+          // There are only a few prisons and stations of each kind, but they are large: every square of them.
           if (STATIONS.has(area)) {
             const xs = b.pts.filter((_, n) => n % 2 === 0).map((u) => Math.floor(u / CH));
             const zs = b.pts.filter((_, n) => n % 2 === 1).map((v) => Math.floor(v / CH));

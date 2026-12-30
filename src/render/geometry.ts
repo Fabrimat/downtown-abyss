@@ -14,6 +14,7 @@ import { FIGURES } from './models/figures';
 import { FOOD } from './models/food';
 import { FUNFAIR } from './models/funfair';
 import { GENT } from './models/gent';
+import { HIGHWAY } from './models/highway';
 import { LAUNCH } from './models/launch';
 import { LORRIES } from './models/lorries';
 import { MALL } from './models/mall';
@@ -38,7 +39,8 @@ import { RIDES, visible, type Foot, type Solid } from './underside';
 import { measureVeil, type Veil } from './veil';
 
 /** Glow kinds understood by the city shader. */
-export const GLOW = { none: 0, windows: 1, glass: 2, lamp: 3, always: 4, shop: 5 } as const;
+/** `road` does not shine at all: it is a piece of road that goes on from the ground, so it is not darker close to it either. */
+export const GLOW = { none: 0, windows: 1, glass: 2, lamp: 3, always: 4, shop: 5, road: 6 } as const;
 /**
  * The same number also says which kit a part belongs to, in steps of this. `SHAPE_BODY` in season.ts reads it.
  * There are seven kits. From `RIDES` on they are the parts of rides, which `RIDE_HEAD` in rides.ts reads.
@@ -174,7 +176,8 @@ export class Geo {
       [x + A, y + h, z + C],
       [x - A, y + h, z + C],
     ] as const;
-    this.face(p[7], p[6], p[5], p[4], hex, tint, 0);
+    // Nothing shines on top, but a piece of road is one there above all.
+    this.face(p[7], p[6], p[5], p[4], hex, tint, glow === GLOW.road ? glow : 0);
     this.face(p[3], p[2], p[6], p[7], hex, tint, glow);
     this.face(p[1], p[0], p[4], p[5], hex, tint, glow);
     this.face(p[2], p[1], p[5], p[6], hex, tint, glow);
@@ -536,6 +539,7 @@ const MODELS: Record<ArchKey, (g: Geo) => void> = {
   ...LORRIES,
   ...CYCLES,
   ...TRAMS,
+  ...HIGHWAY,
   ...FOOD,
   ...FIGURES,
   ...RETAIL,
@@ -1272,6 +1276,8 @@ export function buildModel(key: ArchKey): { geometry: BufferGeometry; triangles:
   // Something wide that lies flat, like a ramp, hides nothing behind it.
   veil.over = Math.min(veil.over, need);
   if (veil.porthole === Infinity && ARCH[key].h > 2) veil.behind = Math.max(veil.behind, need);
+  // A deck is flat, but it lies high above the hole.
+  if (key === 'roadspan') veil.behind = need;
   // The same for every vertex. In steps of 0.1 m, which leaves 25.5 for "always".
   const see = new Uint8Array(position.count * 4);
   const steps = [veil.behind, veil.over, veil.porthole].map((r) => Math.min(255, Math.round(r * 10)));

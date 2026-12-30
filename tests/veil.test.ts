@@ -16,8 +16,8 @@ test.each(thin)('%s never becomes see-through', (key) => {
 });
 
 test('people, furniture and cars stay whole when the hole is behind them', () => {
-  // A roof is flat as well, but it lies on walls and hides what is below.
-  for (const a of ARCHETYPES) if (a.h < 2 && a.key !== 'hallroof') expect(veils[a.key].behind, a.key).toBe(0);
+  // A roof is flat as well, but it lies on walls and hides what is below. So does the deck of a bridge on its piers.
+  for (const a of ARCHETYPES) if (a.h < 2 && a.key !== 'hallroof' && a.key !== 'roadspan')expect(veils[a.key].behind, a.key).toBe(0);
 });
 
 test('buildings open up for every hole that cannot swallow them yet', () => {

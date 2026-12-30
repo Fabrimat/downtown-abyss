@@ -5,6 +5,7 @@
 import { Rng, hash, hash01 } from '../../core/rng';
 import { found } from './civic';
 import { dams } from './dam';
+import { BROAD, crosser } from './earth';
 import { M, RAIL_OFF, RURAL, TERMINAL as WHARF, type Link, type Macro, type Site } from './macro';
 import { LANDING, STRAIGHT, type Jetty } from './ferries';
 import { fairs } from './funfair';
@@ -19,7 +20,8 @@ import { assign } from './places';
 import { GOODS, GOODS_HALF } from './goods';
 import { HALF } from './profile';
 import { CURVE, onward } from './rails';
-import { along, area2, away, centroid, cross, curve, dist, inside, join, lengthOf, offset, quarter, reversed, slice, type Pts } from './shape';
+import { LONG } from './rest';
+import { along, area2, away, centroid, cross, curve, dist, flank, inside, join, lengthOf, offset, quarter, reversed, slice, type Pts } from './shape';
 import { TURN, turning, WALK } from './streets';
 import { dressUp } from './villages';
 import { LOOP, TERMINAL, YARD_HALF, entrance, layout, straight, type Gate, type Kind } from './yards';
@@ -31,6 +33,33 @@ export const RAIL_WIDTH = 5.4;
 const STREET = 3.6;
 const LANE_HALF = 2.5;
 export const AVENUE = 7;
+/** Half of the ground that a motorway takes, with the slopes of its dam. */
+export const DAM = 25;
+/** Square metres of a block beside a motorway from which on it may be too deep for a town, and how many there are then for every metre of road. */
+const EMPTY = 20000;
+const DEEP = 50;
+/** How far a ramp swings out, and how much it turns towards the motorway where it arrives. The first one that fits is taken. */
+const SHAPES = [[1.1, 0], [0.8, 0], [0.8, 0.15], [0.8, 0.3], [0.6, 0.15], [0.6, 0.3], [0.45, 0.3], [0.45, 0.5]] as const;
+/** Metres along a motorway from the road to where its ramps begin, and half of the width that one takes. */
+const RAMP = 210;
+const RAMP_HALF = 7;
+/** So high has a mountain to rise above its foot for a tunnel to begin, and so long is the shortest one. */
+const COVERED = 4;
+const SHORTEST = 110;
+/** Metres between the mouth of a tunnel and the next ramps, and to the next bridge. */
+const MERGES = 90;
+const APART = 70;
+/** So far behind its mouth a road above lies on the mountain itself. */
+const UNDER = 45;
+/** How many of the fields with a motorway may have a service area, and metres from there to the next ramps, bridges and tunnels. */
+const SERVICES = 0.7;
+/** And how many of those are the large kind. */
+const GRAND = 0.42;
+const BEFORE = 125;
+/** A ramp ends at a place where the motorway is divided already if it is as close as this. */
+const MOUTH = 40;
+/** Where a motorway ends, metres that it goes on after its last ramps. They only leave its asphalt there. */
+const TAIL = 135;
 /** Metres between the buffers at the end of a railway and the streets beyond. */
 const BUFFERS = 36;
 /** A train that waits for a station must not stand in a junction: so far apart they are. */
@@ -223,8 +252,11 @@ export class FaceBuilder {
       yield;
       if (!this.corner.sea) this.railways();
       yield;
+      this.highways();
+      yield;
       yield* this.streets();
       this.finish();
+      this.services();
       yield;
       this.gates();
       const dam = yield* dams(this.macro, this.i, this.j, this.net.blocks, this.area, new Set(this.net.blocks.filter((b) => this.docks.has(b.id))));
@@ -250,6 +282,8 @@ export class FaceBuilder {
       yield* found(this.macro, this.i, this.j, this.net.blocks, this.area, taken);
       dressUp(this.macro, this.net.blocks, this.area, taken, this.christmas);
     }
+    // The border of a plot has cut a ramp so close to the motorway that nobody could take it.
+    if (this.net.lines.some((l) => l.kind === 'ramp' && [l.a, l.b].every((n) => n.lines.some((q) => q.kind === 'fast')))) this.failed.push('cut ramp');
     return { i: this.i, j: this.j, net: this.net, area: this.area, bounds: [x0, z0, x1, z1], room: this.room, failed: this.failed };
   }
 
@@ -715,6 +749,207 @@ export class FaceBuilder {
     }
   }
 
+  /**
+   * Motorways and expressways, from one border to another. They lie on a dam of earth and pass over whatever crosses
+   * them, so roads, tracks and water go on below. Only ramps join them, and only beside a road between two places.
+   */
+  private highways(): void {
+    for (const { rank, from, to } of this.macro.highways.passes(this.i, this.j)) {
+      const [p, q] = [this.borders[from]!, this.borders[to]!];
+      if (!p.link.fast || !q.link.fast) continue;
+      const path = this.macro.course(this.i, this.j, from, to)!;
+      const made = this.net.draw(path, this.slot(p, 'fast')!, this.slot(q, 'fast')!, 'fast', DAM);
+      if (!made) {
+        this.failed.push(`${rank}: ${this.net.why}`);
+        continue;
+      }
+      for (const l of made) l.fast = rank;
+      const [here, there] = [this.ramps(path, p, true), this.ramps(path, q, false)];
+      // Its ramps are on the same side of the last road, or in its tail on the other side of the field.
+      const total = lengthOf(path);
+      const at = Math.min(RAMP, total * 0.42);
+      // Where a motorway ends nobody can do without them.
+      for (const [e, own, other] of [[p, here, there], [q, there, here]] as const) if (e.link.fast!.ends && (e.link.fast!.joined ? own : other) < 2) this.failed.push('no ramp');
+      if (p.link.fast.ends) this.stop(rank, this.slot(p, 'fast')!, along(path, p.link.fast.joined ? at - TAIL : total - at - TAIL));
+      if (q.link.fast.ends) this.stop(rank, this.slot(q, 'fast')!, along(path, q.link.fast.joined ? total - at + TAIL : at + TAIL));
+    }
+    this.tunnels();
+    // Nothing else ever joins them on their way.
+    for (const l of this.own) if (l.kind === 'fast' || l.kind === 'ramp') l.open = false;
+  }
+
+  /** Where a motorway comes to a mountain it goes through below. Not close to its ramps or to anything that it passes over. */
+  private tunnels(): void {
+    const m = this.macro.massif(this.i, this.j);
+    if (!m) return;
+    const start = this.net.lines.find((l) => l.kind === 'fast' && [l.a, l.b].some((n) => this.shared.has(n)));
+    if (!start) return;
+    // All of it, from one border or its end to the other.
+    const way: Line[] = [start];
+    for (let n = this.shared.has(start.a) ? start.b : start.a, l: Line | undefined = start; l; ) {
+      const last: Line = l;
+      l = n.lines.find((q) => q !== last && q.kind === 'fast' && q.fast === last.fast);
+      if (!l || way.includes(l)) break;
+      way.push(l);
+      n = l.a === n ? l.b : l.a;
+    }
+    // Metres from the start to where it comes under the mountain and out again.
+    let [from, to, s] = [Infinity, -Infinity, 0];
+    const lay: { l: Line; s: number; ahead: boolean }[] = [];
+    let n = this.shared.has(start.a) ? start.a : start.b;
+    for (const l of way) {
+      const ahead = l.a === n;
+      lay.push({ l, s, ahead });
+      for (let d = 0; d < l.length; d += 4) {
+        const [x, z] = along(l.pts, ahead ? d : l.length - d);
+        if (m.h * flank(dist(x, z, m.x, m.z) / m.r) < COVERED) continue;
+        from = Math.min(from, s + d);
+        to = Math.max(to, s + d);
+      }
+      s += l.length;
+      n = ahead ? l.b : l.a;
+    }
+    // It begins further in where a ramp or a bridge is in the way, and a road above needs enough earth below it.
+    const mid = (from + to) / 2;
+    const taken: [number, number][] = [];
+    for (const { l, s, ahead } of lay) {
+      if (l.last) return;
+      const [p, q] = ahead ? [l.a, l.b] : [l.b, l.a];
+      for (const [k, at] of [[p, s], [q, s + l.length]] as const) {
+        const solid = k.lines.some((r) => r.kind === 'ramp') ? MERGES : k.lines.some((r) => r.kind === 'fast' && r.fast !== l.fast) ? APART : 0;
+        if (solid > 0) taken.push(at < mid ? [-Infinity, at + solid] : [at - solid, Infinity]);
+        else if (crosser(k, l.fast)) taken.push(at < mid ? [at - UNDER, at + APART] : [at - APART, at + UNDER]);
+      }
+    }
+    for (let again = true; again; ) {
+      again = false;
+      for (const [u, v] of taken) {
+        if (v < Infinity && from > u && from < v) [from, again] = [v, true];
+        if (u > -Infinity && to > u && to < v) [to, again] = [u, true];
+      }
+    }
+    if (to - from < SHORTEST) return;
+    const places = [from, to].map((at) => {
+      const { l, s, ahead } = lay.filter((q) => q.s <= at).pop()!;
+      return along(l.pts, ahead ? at - s : l.length - at + s);
+    });
+    const [first, last] = places.map(([x, z]) => {
+      const all = this.net.lines.filter((q) => q.kind === 'fast' && q.fast === start.fast);
+      const l = all.reduce((u, q) => (away(q.pts, x!, z!) < away(u.pts, x!, z!) ? q : u));
+      return this.net.insert(l, Math.min(Math.max(nearest(l, x!, z!), 2), l.length - 2));
+    }) as [Node, Node];
+    // Which way in? The one that leads to the other mouth without the border.
+    for (const l of first.lines.filter((q) => q.kind === 'fast')) {
+      const part: Line[] = [];
+      let on: Line | undefined = l;
+      for (let k = first; on; ) {
+        part.push(on);
+        k = on.a === k ? on.b : on.a;
+        if (k === last) {
+          for (const q of part) {
+            q.tunnel = true;
+            q.half = 0;
+          }
+          return;
+        }
+        const before: Line = on;
+        on = k.lines.find((q) => q !== before && q.kind === 'fast' && q.fast === before.fast && !part.includes(q));
+      }
+    }
+  }
+
+  /** Every now and then a motorway has a service area, where there is room on both sides of it. */
+  private services(): void {
+    if (hash01(this.macro.seed, this.i, this.j, 852) > SERVICES) return;
+    const m = this.macro.massif(this.i, this.j);
+    const others = this.net.lines.filter((l) => l.kind !== 'fast');
+    for (const l of this.net.lines.filter((q) => q.fast === 'motorway' && !q.last && !q.tunnel)) {
+      for (let mid = LONG / 2 + BEFORE; mid <= l.length - LONG / 2 - BEFORE; mid += 24) {
+        let free = true;
+        for (let s = mid - LONG / 2; s <= mid + LONG / 2 && free; s += 10) {
+          const [x, z] = along(l.pts, s);
+          free = !(m && dist(x, z, m.x, m.z) < m.r + BROAD) && others.every((q) => away(q.pts, x, z) > BROAD + 6 + q.half);
+        }
+        if (!free) continue;
+        this.net.insert(l, mid + LONG / 2);
+        const n = this.net.insert(l, mid - LONG / 2);
+        const piece = n.lines.find((q) => q.a === n)!;
+        piece.service = true;
+        if (hash01(this.macro.seed, this.i, this.j, 853) < GRAND) piece.grand = true;
+        piece.half = BROAD + 4;
+        return;
+      }
+    }
+  }
+
+  /** Ends a motorway at a place, and gives up what lies between there and the border. */
+  private stop(rank: Line['fast'], from: Node, [x, z]: readonly number[]): void {
+    const all = this.net.lines.filter((l) => l.kind === 'fast' && l.fast === rank);
+    const l = all.reduce((u, q) => (away(q.pts, x!, z!) < away(u.pts, x!, z!) ? q : u));
+    const s = nearest(l, x!, z!);
+    const end = s < 12 ? l.a : s > l.length - 12 ? l.b : this.net.insert(l, s);
+    for (let n = from; n !== end; ) {
+      const q = n.lines.find((k) => k.kind === 'fast' && k.fast === rank);
+      if (!q) return void this.failed.push('stop');
+      q.kind = 'edge';
+      q.half = 0;
+      delete q.fast;
+      n = q.a === n ? q.b : q.a;
+    }
+    // From here back to its ramps.
+    for (let n = end; !n.lines.some((k) => k.kind === 'ramp'); ) {
+      const q = n.lines.find((k) => k.kind === 'fast' && k.fast === rank && !k.last);
+      if (!q || !this.own.has(q)) return void this.failed.push('stop');
+      q.last = true;
+      n = q.a === n ? q.b : q.a;
+    }
+  }
+
+  /** Can a ramp lie here? It is too low to go over a track, water or another road, and meets the motorway only where it ends. */
+  private passable(ramp: Pts): boolean {
+    const most = slice(ramp, 0, lengthOf(ramp) - 14);
+    return !this.net.lines.some((l) => {
+      if (l.kind === 'link' || l.kind === 'edge' || l.kind === 'open') return false;
+      const p = l.kind === 'fast' || l.kind === 'ramp' ? most : ramp;
+      for (let m = 2; m < p.length; m += 2) if (crossed(l.pts, p[m - 2]!, p[m - 1]!, p[m]!, p[m + 1]!)) return true;
+      return false;
+    });
+  }
+
+  /** The two ramps between a road at the border and the motorway, one on either side of it. */
+  private ramps(path: Pts, b: Border, first: boolean): number {
+    if (!b.link.fast!.joined) return 0;
+    let made = 0;
+    const total = lengthOf(path);
+    // Not at the border of the field, where the motorway only comes in.
+    const inner = (n: Node): boolean => !this.shared.has(n);
+    for (const n of [0, 1]) {
+      const slot = this.slot(b, 'ramp', n)!;
+      const k = this.borders.indexOf(b);
+      const [x, z, ix, iz] = this.inward(k, b.link.slots.find((s, m) => s.what === 'ramp' && b.nodes[m + 1] === slot)!.s);
+      // Away from the road first, then along the motorway until it gets there. Where a border crosses that close by, right there.
+      const at = Math.min(RAMP, total * 0.42);
+      const [mx, mz, dx, dz] = along(path, first ? at : total - at);
+      const near = this.net.lines.filter((l) => l.kind === 'fast').reduce((u, l) => (away(l.pts, mx, mz) < away(u.pts, mx, mz) ? l : u));
+      const s = nearest(near, mx, mz);
+      const there = s < MOUTH && inner(near.a) ? near.a : s > near.length - MOUTH && inner(near.b) ? near.b : null;
+      const [px, pz] = there ? [there.x, there.z] : [mx, mz];
+      const f = first ? 1 : -1;
+      // Which side it comes from. If the motorway bends that way, the ramp has to turn towards it to arrive only once.
+      const side = Math.sign((x - px) * -dz + (z - pz) * dx) || 1;
+      const ramp = SHAPES.map(([pull, turn]) => {
+        const [ex, ez] = [dx * f + dz * side * turn, dz * f - dx * side * turn];
+        const e = Math.sqrt(ex * ex + ez * ez);
+        return curve(x, z, ix, iz, px, pz, ex / e, ez / e, pull);
+      }).find((c) => this.passable(c));
+      if (!ramp) continue;
+      const end = there ?? this.net.insert(near, s);
+      if (this.net.draw(ramp, slot, end, 'ramp', RAMP_HALF)) made++;
+      else this.failed.push(`ramp: ${this.net.why}`);
+    }
+    return made;
+  }
+
   private railways(): void {
     const { macro, i, j } = this;
     const [north, east, south, west] = this.borders as [Border, Border, Border, Border];
@@ -1123,7 +1358,11 @@ export class FaceBuilder {
         this.area.set(c.id, area);
         const next = pattern && this.divide(c, pattern);
         if (next) todo.push(c, next);
-        else done.add(c.id);
+        else {
+          done.add(c.id);
+          // A motorway lets no street through. What it leaves without roads belongs to nobody.
+          if (pattern && ROADS[pattern.kind] && c.area > EMPTY && c.ring.some((s) => s.line.kind === 'fast' || s.line.kind === 'ramp') && c.area > DEEP * c.ring.reduce((sum, s) => sum + (ROADS[s.line.kind] ? s.line.length : 0), 0)) this.area.set(c.id, 'forest');
+        }
       }
     }
   }
@@ -1396,4 +1635,16 @@ function inset(ax: number, az: number, bx: number, bz: number): [number, number,
 /** Is there a railway or water between two places? */
 function blocked(lines: readonly Line[], ax: number, az: number, bx: number, bz: number): boolean {
   return lines.some((l) => l.kind !== 'edge' && !wheeled(l) && crossed(l.pts, ax, az, bx, bz));
+}
+
+/** Metres along a line to the place on it that is closest. */
+function nearest(l: Line, x: number, z: number): number {
+  let best = 0;
+  let least = Infinity;
+  for (let s = 0; s <= l.length; s += 2) {
+    const [px, pz] = along(l.pts, s);
+    const d = dist(px, pz, x, z);
+    if (d < least) [least, best] = [d, s];
+  }
+  return best;
 }
