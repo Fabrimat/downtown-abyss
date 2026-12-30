@@ -23,16 +23,35 @@ export const EVERY = { visits: 46, launches: 58 } as const;
 const TAKES = { visits: 13, launches: 9 } as const;
 /** The first one is there after so many seconds. */
 const SOON = 7;
-/** Sizes and heights as parts of the distance of the camera. */
-const WIDE = 0.016;
-const LONG = 0.062;
-const HIGH = [0.34, 0.5] as const;
-/** Where the way lies, up or down in the picture, in the same measure. The first one with nothing tall in it is taken. */
-const LANES = [-0.26, -0.44, -0.08, 0.1] as const;
+/** Sizes as parts of the distance of the camera. */
+const WIDE = 0.014;
+const LONG = 0.05;
+/**
+ * Where the craft crosses the picture, as parts of the way from the middle up to the edge, in a wide and in an upright one: above the
+ * hole or below it, and never over it. The first way with nothing tall in it is taken.
+ */
+const LANES = [
+  [0.64, 0.42],
+  [-0.74, -0.5],
+] as const;
+/** How far from the camera, and how much higher or lower it leaves than it came. */
+const DEEP = [0.58, 0.42] as const;
+const SLANT = 0.05;
 /** From the large rocket to where the light one starts, along the front of the site. */
 const PAD = 15;
-/** The large one is this close to the picture, as parts of its width. */
-const NEAR = 0.8;
+/** The large one counts as in the picture up to here, as parts of the way from the middle to the edge. */
+const NEAR = 0.85;
+/**
+ * The way of the light rocket in the picture: from outside at one side, up, and over to the other side until it is out at the top.
+ * Parts of the way from the middle to the edge, to the side and up, and how far from the camera.
+ */
+const WAY = [
+  [1.12, -0.7, 0.45],
+  [0.75, 0.2, 0.42],
+  [-0.2, 1.5, 0.36],
+] as const;
+/** The same way closer to the camera, and so higher above the city, where something tall is in it. */
+const CLOSER = [1, 0.8, 0.65] as const;
 
 type Puff = (x: number, y: number, z: number, size: number, colour: number, vx: number, vy: number, vz: number, life: number, gravity?: number, grow?: number) => void;
 
@@ -65,6 +84,8 @@ export class Flyby {
   private room = false;
   private readonly from = new Vector3();
   private readonly to = new Vector3();
+  /** What the way of the rocket bends towards. */
+  private readonly bend = new Vector3();
   private readonly v = new Vector3();
   private size = 1;
   private smoke = 0;
@@ -105,7 +126,7 @@ export class Flyby {
     }
     if (!this.room) return;
     this.on = true;
-    const { from, to, v, size } = this;
+    const { from, bend, to, v, size } = this;
     if (which === 'visits') {
       v.lerpVectors(from, to, t);
       if (!calm) v.y += Math.sin(time * 1.3) * size * 0.35;
@@ -120,16 +141,16 @@ export class Flyby {
       this.beam.scale.set(size * 2, down, size * 2);
       return;
     }
-    // Straight up at first, and then further and further over.
-    const over = t * t;
-    v.set(from.x + (to.x - from.x) * over, from.y + (to.y - from.y) * (0.25 * t + 0.75 * t * t), from.z + (to.z - from.z) * over);
+    // Slowly at first, and then faster and faster.
+    const s = 0.4 * t + 0.6 * t * t;
+    v.set(0, 0, 0).addScaledVector(from, (1 - s) * (1 - s)).addScaledVector(bend, 2 * s * (1 - s)).addScaledVector(to, s * s);
     this.set(v, size * 0.3);
     const m = this.rocket;
     m.visible = true;
     m.scale.setScalar(size);
     m.position.set(v.x - ox, v.y, v.z - oz);
-    const [dx, dy, dz] = [(to.x - from.x) * 2 * t, (to.y - from.y) * (0.25 + 1.5 * t), (to.z - from.z) * 2 * t];
-    m.quaternion.setFromUnitVectors(UP, this.w.set(dx, dy, dz).normalize());
+    this.w.set(0, 0, 0).addScaledVector(from, s - 1).addScaledVector(bend, 1 - 2 * s).addScaledVector(to, s).normalize();
+    m.quaternion.setFromUnitVectors(UP, this.w);
     // As much smoke as the device can bear, by the way it has gone and not by the pictures.
     this.smoke = Math.min(this.smoke, Math.floor(t * 60) + 1);
     if (Math.floor(t * 60) < this.smoke) return;
@@ -142,6 +163,13 @@ export class Flyby {
 
   private readonly w = new Vector3();
 
+  /** The place that is seen `east` and `up` of the middle of the picture, `depth` metres in front of the camera. */
+  private seen(out: Vector3, { lens }: Game, aspect: number, east: number, up: number, depth: number): void {
+    const tan = Math.tan((lens.fov * Math.PI) / 360);
+    const [sin, cos] = [Math.sin(lens.pitch), Math.cos(lens.pitch)];
+    out.set(lens.x + east * tan * aspect * depth, lens.y + (up * tan * cos - sin) * depth, lens.z - (cos + up * tan * sin) * depth);
+  }
+
   private set({ x, y, z }: Vector3, r: number): void {
     [this.x, this.y, this.z, this.r] = [x, y, z, r];
   }
@@ -151,32 +179,44 @@ export class Flyby {
     const { lens, occasions, crews } = game;
     if (!lens.open || game.spectacle > 0 || game.ufo.on || occasions.now !== null || crews.heli.active) return false;
     const { dist } = lens;
-    const half = dist * Math.tan((lens.fov * Math.PI) / 360) * aspect;
     const side = hash01(game.seed, n, 71) < 0.5 ? -1 : 1;
-    const out = half * 1.2 + dist * 0.1;
     this.smoke = 0;
     if (which === 'launches') {
-      this.size = dist * LONG * 2;
+      this.size = dist * LONG;
       const { pad } = game.world;
       const [px, pz] = pad ? siteOf(pad, ROCKET[0] - PAD, ROCKET[1]) : [Infinity, Infinity];
-      // Beside the large one, when that is in the picture.
-      const here = Math.abs(px - lens.x) < half * NEAR && Math.abs(pz - lens.z) < dist * 0.5;
-      const [x, z] = here ? [px, pz] : [lens.x + side * out, lens.z - dist * 0.05];
-      const base = ground(x, z);
-      this.from.set(x, base, z);
-      this.to.set(here ? x - side * dist * 0.12 : lens.x - side * half * 0.5, base + dist * 0.8, z - dist * (here ? 0.5 : 0.75));
-      return true;
+      if (pad) {
+        // Beside the large one, when that is in the picture.
+        const base = ground(px, pz);
+        const [dx, dy, dz] = [px - lens.x, base - lens.y, pz - lens.z];
+        const [sin, cos] = [Math.sin(lens.pitch), Math.cos(lens.pitch)];
+        const depth = -dy * sin - dz * cos;
+        const tan = Math.tan((lens.fov * Math.PI) / 360) * depth;
+        const [east, up] = [dx / (tan * aspect), (dy * cos - dz * sin) / tan];
+        if (depth > 0 && Math.abs(east) < NEAR && Math.abs(up) < NEAR) {
+          this.from.set(px, base, pz);
+          this.bend.set(px, base + dist * 0.3, pz);
+          this.seen(this.to, game, aspect, east * 0.6, WAY[2][1], dist * WAY[2][2]);
+          return true;
+        }
+      }
+      for (const closer of CLOSER) {
+        for (const s of [side, -side]) {
+          WAY.forEach(([east, up, depth], k) => this.seen([this.from, this.bend, this.to][k]!, game, aspect, east * s, up, depth * dist * closer));
+          if (this.free(game, this.from.y, ground)) return true;
+        }
+      }
+      return false;
     }
     this.size = dist * WIDE;
-    const base = ground(lens.x, lens.z);
-    for (const high of HIGH) {
-      for (const lane of LANES) {
-        const z = lens.z + lane * dist;
-        const y = base + high * dist;
-        const slant = dist * 0.08 * side;
-        this.from.set(lens.x + side * out, y, z + slant);
-        this.to.set(lens.x - side * out, y, z - slant);
-        if (this.free(game, y, ground)) return true;
+    // Its whole width is outside at first.
+    const out = 1.1 + (this.size * 3.4) / (DEEP[1] * dist * Math.tan((lens.fov * Math.PI) / 360) * aspect);
+    for (const deep of DEEP) {
+      for (const [wide, upright] of LANES) {
+        const up = aspect < 1 ? upright : wide;
+        this.seen(this.from, game, aspect, side * out, up + SLANT, deep * dist);
+        this.seen(this.to, game, aspect, -side * out, up - SLANT, deep * dist);
+        if (this.free(game, Math.min(this.from.y, this.to.y), ground)) return true;
       }
     }
     return false;
