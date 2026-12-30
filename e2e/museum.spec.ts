@@ -277,7 +277,8 @@ test('the search finds what was eaten by its name, and says nothing about what w
 });
 
 test('in Italian the kinds of people have names for anybody, and the older words still find them', async ({ page }) => {
-  const errors = await open(page, '&lang=it');
+  // Eaten for certain, whatever other pieces there are.
+  const errors = await open(page, '&lang=it', {}, { ...MUSEUM, kinds: { ...kinds, worker: [3, '2026-12-28', 'Lower Subsidence', 0] } });
   await page.locator('.title .dossier').nth(4).click();
   await page.locator('.seek').click();
   for (const word of ['impiegato', 'Impiegata', 'ufficio']) {
