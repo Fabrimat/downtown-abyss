@@ -116,10 +116,23 @@ test.each([[60, 60], [60, 330], [60, -380]] as [number, number][])('no train van
       const now = t.cars.map((c): [number, number] => [c.x, c.z]);
       // Whoever turns back counts its vehicles from the other end.
       if (was) for (const [px, pz] of now) expect(Math.min(...was.map(([qx, qz]) => hypot(px - qx, pz - qz)))).toBeLessThan(1);
-      for (const c of t.cars) expect(c.z).toBeGreaterThan(QUAY);
+      for (const c of t.cars) expect(c.z).toBeGreaterThan(QUAY + 18);
       last.set(t, now);
       for (const o of all) if (o !== t) for (const c of t.cars) for (const d of o.cars) expect(hypot(c.x - d.x, c.z - d.z)).toBeGreaterThan(3.2);
     }
   });
   expect(came).toBeGreaterThan(4);
+});
+
+test('at the quay the buffers stand before the end of the track, and a train stops there', () => {
+  let buffers: number[] = [];
+  let first = Infinity;
+  drive([60, -470], 150, (game, all) => {
+    buffers = [...game.world.chunks.values()].flatMap((c) => c.data.items).filter((it) => it.arch === ARCH.buffers && Math.abs(it.x) < 3).map((it) => it.z);
+    for (const t of all) for (const c of t.cars) if (t.v < 0.1) first = Math.min(first, c.z);
+  });
+  expect(buffers).toHaveLength(1);
+  expect(buffers[0]).toBeCloseTo(QUAY + 12 - 0.8, 1);
+  expect(first).toBeGreaterThan(QUAY + 15);
+  expect(first).toBeLessThan(QUAY + 30);
 });

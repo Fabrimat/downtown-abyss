@@ -42,6 +42,8 @@ export class Plan {
   readonly tram: string = '';
   /** The bus lines of its map. Null if they are made up. */
   readonly buses: Lines | null = null;
+  /** Metres of track that lie beyond a buffer stop. */
+  readonly stub: number = 0;
   /** Do roads run close to its quays, and over the water between them? */
   readonly canals: boolean = false;
 
