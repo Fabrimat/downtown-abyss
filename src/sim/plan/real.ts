@@ -28,6 +28,8 @@ export interface Given {
   trees: readonly number[];
   /** What was put there by hand. */
   marks: readonly Mark[];
+  /** How many car parks there are. Without it they are guessed. */
+  cars?: number;
 }
 
 /** What it is, x, z, direction in degrees, and how much wider and higher than usual. Then the colour. */
@@ -60,6 +62,8 @@ export interface CityMap extends Sheet {
   bounds: [number, number, number, number];
   landmarks: Mark[];
   berths?: Mooring[];
+  /** Its streets are asphalt, also in the old town. */
+  tarred?: boolean;
   lanes?: Lane[];
   /** The border, with the city on its right. Its pieces from `wet[0]` to before `wet[1]` lie on the water. */
   fence: number[];
@@ -219,6 +223,8 @@ export class RealPlan extends Plan {
       if (profile) l.profile = profile;
       if (!laneFor(l, 'cycle')) l.bare = true;
       if (sheet.foot?.includes(k)) l.foot = true;
+      l.free = true;
+      if (this.map.tarred) l.tarred = true;
       this.streets.set(n, l);
       // The same order, whichever tile came first.
       for (const e of [a, b]) {
@@ -234,7 +240,7 @@ export class RealPlan extends Plan {
       b.id = FIRST + this.count[0] + this.count[1] + (numbers?.blocks[k] ?? k);
       this.area.set(b.id, q.area);
       face.area.set(b.id, q.area);
-      b.given = { houses: q.houses ?? [], trees: q.trees ?? [], marks: marks.filter((m) => inside(b.pts, m[1], m[2])) };
+      b.given = { houses: q.houses ?? [], trees: q.trees ?? [], marks: marks.filter((m) => inside(b.pts, m[1], m[2])), ...(q.cars === undefined ? {} : { cars: q.cars }) };
     }
     // Also those that a neighbour has made.
     const own = new Set(net.blocks.flatMap((b) => b.ring.map((s) => s.line)));

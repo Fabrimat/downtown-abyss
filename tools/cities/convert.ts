@@ -41,6 +41,8 @@ interface Recipe {
   heights: string;
   /** The same for the heights of the houses, if they were measured. */
   measured?: string;
+  /** Its streets are asphalt, also in the old town. */
+  tarred?: boolean;
   /** Metres of real city around them, which is only looked at. */
   scenery: number;
   /** Metres of open land and water beyond that. */
@@ -524,6 +526,8 @@ for (const e of g.edges) {
   halfOf.set(e, broad || (room > 3.6 + WALK - 0.5 ? 3.6 : 3));
 }
 
+/** The middle of each car park at the surface. */
+const lots = osm.elements.filter((q) => q.type === 'way' && q.tags?.amenity === 'parking' && (q.tags.parking ?? 'surface') === 'surface').map((q) => middle(line(q.geometry)));
 const greens = osm.elements.filter((q) => q.type === 'way' && (q.tags?.leisure === 'park' || q.tags?.leisure === 'garden' || q.tags?.landuse === 'grass')).map((q) => line(q.geometry)).filter((p) => p.length > 3);
 const trees: XZ[] = [];
 for (const q of osm.elements) {
@@ -704,6 +708,8 @@ const blocks = sorted.map(({ ring, pts }) => {
   return {
     area: water ? 'water' : outside ? 'meadow' : ring.some(({ e }) => e.kind === 'shore') ? 'downtown' : park ? 'park' : 'oldtown',
     ring: ring.map(({ e, ahead }) => (ahead ? 1 : -1) * (g.edges.indexOf(e) + 1)),
+    // Where the streets are exact there are only the car parks that the source has. The quay keeps its own.
+    ...(real && exact && inside(exact, ...at) && !ring.some(({ e }) => e.kind === 'shore') ? { cars: Math.min(4, lots.filter((p) => inside(pts, ...p)).length) } : {}),
     ...(houseIn.length > 0 ? { houses: houseIn.flat() } : {}),
     ...(real ? { trees: trees.filter(([x, z]) => inside(pts, x, z) && ring.every(({ e }) => away(e.pts, x, z) > keep(e) + 0.4)).flatMap((p) => p.map((v) => round(v))) } : {}),
   };
@@ -887,6 +893,7 @@ const notice = `Contains information from OpenStreetMap (${osm.osm3s.timestamp_o
 const map = {
   notice,
   name: recipe.name,
+  ...(recipe.tarred ? { tarred: true } : {}),
   ...(coast ? {} : { calm: true }),
   bounds: [F.w, F.n, F.e, F.s].map((v) => round(v)),
   ...(recipe.sheets ? part(always) : { nodes: nodes.flatMap((n) => [round(n.x), round(n.z)]), lines: lines.map((l) => [l.kind, l.a, l.b, l.half, ...l.pts.slice(2, -2)]), ...(foot.size > 0 ? { foot: [...foot] } : {}), blocks }),

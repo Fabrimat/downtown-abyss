@@ -70,6 +70,8 @@ For Gent the terrain is the [1 m model of Flanders](https://www.vlaanderen.be/da
 
 The game needs clean streets: at most four at a junction, no sharp corners, no dead ends, no short stumps. `graph.ts` makes them so, joins the two carriageways of a wide street, and prints what it had to leave out. On a hill, a block of which less than 28 % is built on becomes green instead of paved. A coast has to run from north to south with the land in the west.
 
+The game itself can do more than that (`Line.free`, see `streets.ts` and `paving.ts`): streets of a map may meet at any angle down to about 9 degrees, five and more of them at one place, and a street may simply end, only as wide as it is (`round`). With more than four streets, or four that do not form a cross, those that point the same way or the opposite way share a green light. `tests/stars.test.ts` has maps with such junctions.
+
 ## Licences
 
 The maps are not under the MIT licence, see [src/cities/LICENCE.md](../src/cities/LICENCE.md). Whoever plays in one is told where it comes from when the run begins, and a line at the lower edge of the screen names the sources all the time.

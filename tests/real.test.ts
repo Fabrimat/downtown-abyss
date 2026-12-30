@@ -355,7 +355,7 @@ describe('the sheets of a large city', () => {
         if (++pieces === 15) for (const f of cutter.plan.around(i * CH, j * CH, i * CH, j * CH)) for (const b of f.net.blocks.slice(0, 2)) cutter.fill(b, cutter.plan.areaOf(b));
         if (pieces > 100_000) throw new Error('it goes on and on');
       }
-      expect(pieces).toBeGreaterThanOrEqual(15);
+      expect(pieces, `pieces of chunk ${i}, ${j}`).toBeGreaterThanOrEqual(15);
       expect(cutter.advance(i, j)).toBe(false);
       expect(show(cutter, i, j), `chunk ${i}, ${j}`).toBe(show(new Game({ seed: SEED, plan: city() }).world.cutter, i, j));
     }

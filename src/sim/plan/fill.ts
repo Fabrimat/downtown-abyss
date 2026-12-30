@@ -44,7 +44,7 @@ import { reach } from './routes';
 import { SLOPE, docks } from './land';
 import type { junction } from './streets';
 import { SHOPFRONTS, TRADES, chance, choose, type Front } from '../trades';
-import { TURN, WALK, clearance, turning } from './streets';
+import { WALK, clearance, round, turning } from './streets';
 import type { Given } from './real';
 import { gardens, home, square, type Heart } from './villages';
 
@@ -79,6 +79,8 @@ export interface Item {
   fronts?: readonly Front[];
   /** A wire: the places at both ends where a mast holds it, as x and z in turn. */
   hung?: readonly [number, number, number, number];
+  /** It came with an event of the year, see feasts.ts. */
+  keepsake?: true;
 }
 
 /** Where a business opens onto a street. */
@@ -252,7 +254,7 @@ export class Lot {
     for (const pts of obstacles) this.limits.push({ pts, keep: 7 });
     for (const s of block.ring) {
       const n = s.ahead ? s.line.a : s.line.b;
-      if (turning(n)) this.limits.push({ pts: [n.x, n.z, n.x + 0.1, n.z], keep: TURN + WALK + 0.2 });
+      if (turning(n)) this.limits.push({ pts: [n.x, n.z, n.x + 0.1, n.z], keep: round(n) + WALK + 0.2 });
     }
   }
 
@@ -820,7 +822,7 @@ const STYLED: readonly (readonly [ArchKey, number])[] = [
  * A block of a real city: what stands there is given, and only what people leave about is not. Some have hundreds of
  * houses, so it stops after every few things. Whoever has time goes on.
  */
-function* real(l: Lot, { houses, trees, marks }: Given): Generator<undefined, void> {
+function* real(l: Lot, { houses, trees, marks, cars }: Given): Generator<undefined, void> {
   const { rng, block } = l;
   l.crowd = new Nearby(l.boxes);
   for (const [key, x, z, turn, wide, high, tint] of marks) {
@@ -854,7 +856,7 @@ function* real(l: Lot, { houses, trees, marks }: Given): Generator<undefined, vo
   const country = l.area === 'meadow' || l.area === 'water';
   // Cars stand where there is a way in from the road: along the quay, and beside the other open places without a landmark.
   const free = block.area - built;
-  if (!country && marks.length === 0) for (let k = l.area === 'downtown' ? 4 : free > 2500 ? 1 : 0; k > 0; k--) {
+  if (!country && (cars !== undefined || marks.length === 0)) for (let k = cars ?? (l.area === 'downtown' ? 4 : free > 2500 ? 1 : 0); k > 0; k--) {
     yield;
     if (parking(l, 9)) continue;
     yield;
@@ -1218,8 +1220,8 @@ export function fillLine(l: Line, seed: number, areaOf: (b: Block | null) => Are
     const b = areaOf(l.left);
     if (a !== 'fields' && b !== 'fields' && a !== 'meadow') return out;
     // Hedges and trees between the fields.
-    const first = turning(l.a) ? TURN + 2.5 : 5;
-    const last = l.length - (turning(l.b) ? TURN + 2.5 : 5);
+    const first = turning(l.a) ? round(l.a) + 2.5 : 5;
+    const last = l.length - (turning(l.b) ? round(l.b) + 2.5 : 5);
     for (let s = first; s < last; s += 4.3) {
       const [, , dx, dz] = spot(s, 0);
       if (rng.chance(0.62)) drop('hedge', s, 0, -dz, dx, rng.pick(LEAVES));
@@ -1445,9 +1447,12 @@ export function fillNode(j: ReturnType<typeof junction>): Post[] {
   const { node, arms } = j;
   arms.forEach((a, k) => {
     // On the pavement to the left of the way out, which is the right hand side for who arrives.
-    const o = -(a.half + 0.6);
+    let o = -(a.half + 0.6);
     if (j.signal) {
       const s = a.clear - 1.2;
+      // Two streets of a real city may still lie side by side where one waits. Then the lamp is on the other side.
+      const beside = arms[(k + arms.length - 1) % arms.length]!;
+      if (a.line.free && away(beside.line.pts, node.x + a.dx * s - a.dz * o, node.z + a.dz * s + a.dx * o) < beside.half + 0.3) o = -o;
       out.push({ arm: k, item: { arch: ARCH.signal, x: node.x + a.dx * s - a.dz * o, z: node.z + a.dz * s + a.dx * o, yaw: atan2(a.dx, a.dz), sx: 1, sy: 1, sz: 1, tint: 0xffffff } });
     } else if (j.rail && ROADS[a.line.kind]) {
       const s = a.clear - 0.6;
