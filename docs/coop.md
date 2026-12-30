@@ -29,6 +29,7 @@ SESSION=1 npm run dev -- --host 127.0.0.1
 - When the big operation begins around one hole, three orange trucks come to it. Each one that a friend eats holds the cork up for ten seconds, and with the last one the operation is over. Those that the hunted hole eats itself are replaced.
 - Meanwhile vans drive to the friend and put fences across the way there. A fence holds a hole back until it is eaten, or one goes round.
 - When two are highly wanted at once (4 of 5), the Department opens one file for both and wants to close them together: the big operation begins around each of them. Nobody is kept away then. As long as they are less than 40 metres apart, everything comes at them: four mixers each, and corks that follow each other quickly. Further apart than 60 metres it has to divide itself: two mixers each, and slower corks. A truck that one eats around the other holds up both corks, and with the last truck it is over for both.
+- If the operation was on around one of them already, it gets reinforcements: all of its time again, and a cork that takes two more bites.
 - Whoever brings down the helicopter or holds out is through with it. If only one is left, that is a big operation like any other, and the friend can help.
 - There are no cards yet. Points, permits and records are those of playing alone and stay as they are. Only the museum gets what was eaten.
 

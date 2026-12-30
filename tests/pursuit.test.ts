@@ -1,6 +1,7 @@
 /** The Department in a shared city: each hole has a file and pursuers of its own. */
 import { expect, test } from 'vitest';
 import { REOPEN } from '../src/net/session';
+import { BUDGET, REINFORCED } from '../src/sim/airlift';
 import { ARCH } from '../src/sim/archetypes';
 import { CORDON_TIME } from '../src/sim/cordon';
 import { massForRadius } from '../src/sim/rules';
@@ -249,4 +250,23 @@ test('apart from each other the Department has to divide itself', () => {
   expect(a.company.shares).toBe(false);
   expect(a.game.crews.air.siege.phase).not.toBe('none');
   expect(b.game.site).not.toBeNull();
+});
+
+test('an operation that is on already gets reinforcements, once', () => {
+  const { table, a, b, hot } = pair(20);
+  const { air } = a.game.crews;
+  for (let k = 0; k < 40 && air.siege.phase !== 'on'; k++) {
+    a.game.attention = 5;
+    table.play(0.5);
+  }
+  expect(b.company.shares).toBe(false);
+  const { need } = air.siege;
+  air.siege.t = 5;
+  hot(1);
+  expect(b.company.shares).toBe(true);
+  expect(air.siege.need).toBe(need + REINFORCED);
+  expect(air.siege.t).toBeGreaterThan(BUDGET - 3);
+  // The same word again, as after a lost connection.
+  air.call();
+  expect(air.siege.need).toBe(need + REINFORCED);
 });

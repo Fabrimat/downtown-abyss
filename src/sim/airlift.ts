@@ -83,6 +83,8 @@ export const REPLACEMENT = 50;
 /** Operation Cork: seconds of warning, seconds the budget lasts, and the quiet afterwards. */
 export const WARNING = 6;
 export const BUDGET = 75;
+/** More bites for the cork of an operation that gets reinforcements. */
+export const REINFORCED = 2;
 export const TRUCE_WON = 80;
 export const TRUCE_HELD = 35;
 /** Corks that plug the hole for good, in the first operation of a run, the second and so on. The last one stays. */
@@ -118,6 +120,8 @@ export class Airlift {
   private gulping = false;
   /** Attention has been at 5, and the operation starts as soon as the lid is out of the way. */
   private pending = false;
+  /** `call` has been heard already, for this operation. */
+  private called = false;
   /** Hits of an operation that was on when the run was put away. */
   private carried = 0;
   private readonly from = { x: 0, y: 0, z: 0 };
@@ -163,9 +167,19 @@ export class Airlift {
     if (lid.phase !== 'idle') this.rewind(REPLACEMENT, false);
   }
 
-  /** The big operation comes at once, whatever the file says: it is about somebody else as well. */
+  /**
+   * The big operation comes at once, whatever the file says: it is about somebody else as well.
+   * One that is on already gets reinforcements, once: all of its time again, and a larger cork.
+   */
   call(): void {
-    if (this.siege.phase === 'none' && this.truce <= 0) this.pending = true;
+    const { siege } = this;
+    if (this.called || this.truce > 0) return;
+    this.called = true;
+    if (siege.phase === 'none') this.pending = true;
+    else {
+      siege.need += REINFORCED;
+      if (siege.phase === 'on') siege.t = BUDGET;
+    }
   }
 
   /** Somebody else gets in their way: the next cork takes longer. */
@@ -224,7 +238,10 @@ export class Airlift {
   private campaign(dt: number, attention: number): void {
     const { siege, lid } = this;
     if (siege.phase === 'none') {
-      if (this.truce > 0) return;
+      if (this.truce > 0) {
+        this.called = false;
+        return;
+      }
       this.pending ||= attention >= FULL_ATTENTION;
       if (!this.pending || lid.phase !== 'idle') return;
       this.pending = false;
