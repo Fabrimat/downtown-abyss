@@ -12,6 +12,7 @@ src/ui/folder.ts    the Department: the folder in the corner and the case file (
 src/ui/eye.ts       whether somebody sees the hole: the eye on the folder, the marks at the rim
 src/ui/casefile.ts  what the case file says about a run, without any page
 src/ui/title.ts     the title: the form for the next run, and the files (title.css)
+src/ui/install.ts   the offer to install the game on Android: a card on the title, a line on the report
 src/ui/pages.ts     permits, mutations, looks and records: tabs and cards of binder.ts (pages.css)
 src/ui/museum.ts    the museum: a binder with a picture of everything that was eaten (museum.css, museum.md)
 src/ui/slips.ts     what lies over a run: pause, choice of a mutation, report, questions (slips.css)
