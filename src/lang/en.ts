@@ -2130,6 +2130,7 @@ export const en = {
     goldwagon: 'Gold wagon',
     flatcar: 'Freight wagon',
     platform: 'Station platform',
+    centralebay: 'Covered platform at Messina Centrale',
     express: 'Express train',
     expresscar: 'Express carriage',
     crimson: 'Tomato express',

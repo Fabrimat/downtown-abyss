@@ -19,6 +19,7 @@ import { LORRIES } from './models/lorries';
 import { MALL } from './models/mall';
 import { OFFICES } from './models/offices';
 import { VISITORS } from './models/visitors';
+import { CENTRALE } from './models/centrale';
 import { MESSINA } from './models/messina';
 import { ODDITIES } from './models/oddities';
 import { BOXED, MOVES } from './models/parts';
@@ -524,6 +525,7 @@ function parapet(g: Geo, y: number, w: number, d: number, hex: number, tint: num
 }
 
 const MODELS: Record<ArchKey, (g: Geo) => void> = {
+  ...CENTRALE,
   ...MESSINA,
   ...GENT,
   ...PORT,

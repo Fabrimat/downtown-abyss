@@ -650,6 +650,7 @@ const rows = {
   openhall: ['buildings', 19.8, 8.8, 15.8, { need: 9, worth: 1.2 }],
   fishgate: ['buildings', 10.2, 14.0, 3.2, { need: 4.6, solid: true, worth: 1.8 }],
   bridgelantern: ['street', 1.8, 6.2, 1.6, { need: 0.9, solid: true, worth: 1.8 }],
+  centralebay: ['rail', 8, 5.2, 7.2],
 } satisfies Record<string, Row>;
 
 export type ArchKey = keyof typeof rows;

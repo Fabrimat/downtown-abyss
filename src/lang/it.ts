@@ -2090,6 +2090,7 @@ export const it: Words = {
     goldwagon: "Vagone d'oro",
     flatcar: 'Vagone merci',
     platform: 'Banchina della stazione',
+    centralebay: 'Banchina coperta di Messina Centrale',
     express: 'Treno espresso',
     expresscar: "Carrozza dell'espresso",
     crimson: 'Espresso al pomodoro',

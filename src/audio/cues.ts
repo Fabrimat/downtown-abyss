@@ -230,6 +230,7 @@ export const OF: Readonly<Partial<Record<ArchKey, Matter>>> = {
   quaycrane: 'metal',
   yardcrane: 'metal',
   platform: 'stone',
+  centralebay: 'stone',
   portal: 'stone',
   station: 'stone',
   terminus: 'stone',
