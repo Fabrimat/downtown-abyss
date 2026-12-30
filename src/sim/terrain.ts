@@ -84,6 +84,11 @@ export abstract class Terrain {
   /** The land as designed. Use `ground` for anything that is drawn or stands on it. */
   abstract height(x: number, z: number): number;
 
+  /** Is this level ground where a run may begin? */
+  firm(x: number, z: number): boolean {
+    return Math.abs(this.height(x, z)) <= 0.5;
+  }
+
   /** Height of node (i, j), which lies at (i * NODE, j * NODE). */
   node(i: number, j: number): number {
     const at = (i & (MEMO - 1)) * MEMO + (j & (MEMO - 1));

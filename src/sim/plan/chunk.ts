@@ -19,13 +19,15 @@ import { BERTH, spot, type Berth, type Drive } from './drives';
 import { parks } from './carparks';
 import { clearOf, type Yard } from './stands';
 import { Lot, fillBlock, fillClimb, fillLine, fillNode, wild, type Doorstep, type Item, type LineItems } from './fill';
-import { GATE_WIDE, Painter, paintBlock, paintClimb, paintFootway, paintGate, paintLine, paintNode, paintPads, paintRails, paintStop, paintTracks, paintWalls, paved } from './ground';
+import { GATE_WIDE, Painter, paintBlock, paintClimb, paintFence, paintFootway, paintGate, paintLine, paintNode, paintPads, paintRails, paintStop, paintTracks, paintWalls, paved } from './ground';
 import { WAY as PARK_WAY } from './funfair';
 import { WAY as PAD_WAY } from './launch';
 import { WAY as MALL_WAY } from './mall';
+import { OFFICE } from './offices';
 import { WAY as ARENA_WAY } from './stadium';
 import type { Land } from './land';
 import { blocksWay } from './site';
+import { guide } from './finds';
 import { forecourt } from './forecourt';
 import { ROADS, type Block, type Line, type Node } from './net';
 import { letOut } from './penned';
@@ -36,7 +38,7 @@ import { along, away, centroid, inside, locate, offset, slice, type Pts } from '
 import { TURN, turning, WALK, forget, junction, type Junction } from './streets';
 import { railed, tramArms, tramStops, type TramStop } from './tracks';
 import { hang, hangOver } from './tramway';
-import { VILLAGES, hearts, type Heart } from './villages';
+import { VILLAGES, fair, hearts, type Heart } from './villages';
 
 export type { Item } from './fill';
 
@@ -122,7 +124,7 @@ class Shelf<T> {
 
 type Filled = ReturnType<typeof fillBlock>;
 /** Areas with lanes and yards of their own. */
-const LAID: ReadonlySet<Area> = new Set<Area>(['camping', 'dam', 'funfair', 'launch', 'mall', 'stadium', ...CIVIC, ...VILLAGES]);
+const LAID: ReadonlySet<Area> = new Set<Area>(['camping', 'dam', 'funfair', 'launch', 'mall', 'bureau', 'branch', 'stadium', ...CIVIC, ...VILLAGES]);
 
 const NONE: ReturnType<typeof stopsOn> = [];
 const NOWHERE: readonly TramStop[] = [];
@@ -149,6 +151,19 @@ function settled(it: Item, near: readonly Line[]): Item {
   const { to } = it;
   if (!to || Math.floor(to.x / CH) !== Math.floor(it.x / CH) || Math.floor(to.z / CH) !== Math.floor(it.z / CH)) return it;
   return near.some((l) => (ROADS[l.kind] || l.kind === 'rail') && away(l.pts, to.x, to.z) < l.half + 0.1) ? it : { ...it, x: to.x, z: to.z };
+}
+
+/** Do the ground plans of two things overlap? */
+function across(a: Item, b: Item): boolean {
+  if (b.y || Math.hypot(a.x - b.x, a.z - b.z) > 12) return false;
+  const reach = (it: Item, x: number, z: number): number => {
+    const [c, s] = [Math.cos(it.yaw), Math.sin(it.yaw)];
+    return (Math.abs(c * x - s * z) * it.arch.w * it.sx + Math.abs(s * x + c * z) * it.arch.d * it.sz) / 2;
+  };
+  return [a.yaw, a.yaw + Math.PI / 2, b.yaw, b.yaw + Math.PI / 2].every((t) => {
+    const [x, z] = [Math.cos(t), -Math.sin(t)];
+    return Math.abs((a.x - b.x) * x + (a.z - b.z) * z) < reach(a, x, z) + reach(b, x, z);
+  });
 }
 
 export class Cutter {
@@ -214,8 +229,8 @@ export class Cutter {
   fill(b: Block, area: Area): Filled {
     return this.blocks.get(b.id, () => {
       const c = this.box(b.id, b.pts);
-      const heart = b.festive ? this.heart(b) : null;
-      return fillBlock(b, area, this.plan.seed, this.plan.macro.density((c.x0 + c.x1) / 2, (c.z0 + c.z1) / 2), this.bars(b), area === 'harbour' ? this.ports.around(c.x0, c.z0, c.x1, c.z1) : null, (l) => this.berths(l), { heart });
+      const heart = area === 'walled' || b.festive ? this.heart(b) : null;
+      return fillBlock(b, area, this.plan.seed, this.plan.macro.density((c.x0 + c.x1) / 2, (c.z0 + c.z1) / 2), this.bars(b), area === 'harbour' ? this.ports.around(c.x0, c.z0, c.x1, c.z1) : null, (l) => this.berths(l), { heart, town: (x, z) => this.plan.macro.towards(x, z) });
     });
   }
 
@@ -231,22 +246,25 @@ export class Cutter {
   }
 
   /**
-   * Whether this block has the one square of its village. A village lies across all faces that meet at its site,
-   * so all four are looked at, once, whichever block asks first.
+   * Whether this block has what its village has only once: the castle or the church behind old walls, or the square of
+   * the one that keeps Christmas. A village lies across all faces that meet at its site, so all four are looked at,
+   * once, whichever block asks first.
    */
   heart(b: Block): Heart | null {
-    const { plan } = this;
+    const { plan, land } = this;
     const [i, j] = plan.macro.nearest(...centroid(b.pts));
     return this.villages.get((i + 32768) * 65536 + (j + 32768), () => {
-      const blocks = [[i, j], [i - 1, j], [i, j - 1], [i - 1, j - 1]].flatMap(([u, v]) =>
-        plan.face(u!, v!).net.blocks.filter((q) => {
-          if (!q.festive) return false;
+      const blocks = [[i, j], [i - 1, j], [i, j - 1], [i - 1, j - 1]].flatMap(([u, v]) => {
+        const f = plan.face(u!, v!);
+        return f.net.blocks.filter((q) => {
+          if (!q.festive && f.area.get(q.id) !== 'walled') return false;
           const [a, c] = plan.macro.nearest(...centroid(q.pts));
           return a === i && c === j;
-        }),
-      );
+        });
+      });
       const site = plan.macro.site(i, j);
-      return hearts(site.x, site.z, blocks, (q) => new Lot(q, 'village', plan.seed, this.bars(q), (l) => this.berths(l)));
+      const lot = (area: Area) => (q: Block): Lot => new Lot(q, area, plan.seed, this.bars(q), (l) => this.berths(l));
+      return b.festive ? fair(site.x, site.z, blocks, lot('village')) : hearts(site.x, site.z, blocks, lot('walled'), (x, z) => land.crest(x, z));
     }).get(b.id) ?? null;
   }
 
@@ -272,7 +290,7 @@ export class Cutter {
         for (let k = 0; k < gates.length; k += 4) if (away(gates.slice(k, k + 4), x, z) < GATE_WIDE * 0.6 + 0.5) return true;
         return false;
       };
-      const all = fillLine(l, this.plan.seed, this.plan.areaOf, trams.length > 0 ? trams : this.halts(l), l.kind === 'shore' ? (x, z) => this.ports.at(x, z) !== null : gates.length > 0 ? way : undefined, paved(l) ? this.doorsteps(l) : undefined, this.drives(l), this.bays(l));
+      const all = fillLine(l, this.plan.seed, this.plan.areaOf, trams.length > 0 ? trams : this.halts(l), l.kind === 'shore' ? (x, z) => this.ports.at(x, z) !== null : gates.length > 0 ? way : undefined, paved(l) ? this.doorsteps(l) : undefined, this.drives(l), this.bays(l), ROADS[l.kind] ? guide(l, this.plan.seed, this.plan.sights(l)) : null);
       // At a dam the shore is the wall itself: no boats and nobody with a rod there.
       if (l.kind === 'shore') return { ...all, items: all.items.filter((it) => !this.land.dam(it.x, it.z)) };
       // A lane has no pavement between its trees and a car park.
@@ -372,9 +390,9 @@ export class Cutter {
     return this.baysOf.get(l.id, () => [...this.halts(l), ...this.tramStops(l)].flatMap((h) => this.shape(l, h) ?? []));
   }
 
-  /** Is a stop here in the way of the entrance to a dam, a park, a launch site or a large shopping centre? Those have their place before there are stops. */
+  /** Is a stop here in the way of the entrance to a dam, a park, a launch site, a large shopping centre or an office of the Department? Those have their place before there are stops. */
   private fronts(l: Line, { side, s }: { side: number; s: number }, half: number): boolean {
-    return [l.right, l.left].some((b) => blocks(b?.dam, l, side, s, half) || blocksWay(b?.fair, PARK_WAY, l, side, s, half) || blocksWay(b?.pad, PAD_WAY, l, side, s, half) || blocksWay(b?.mall, MALL_WAY, l, side, s, half) || blocksWay(b?.arena, ARENA_WAY, l, side, s, half));
+    return [l.right, l.left].some((b) => blocks(b?.dam, l, side, s, half) || blocksWay(b?.fair, PARK_WAY, l, side, s, half) || blocksWay(b?.pad, PAD_WAY, l, side, s, half) || blocksWay(b?.mall, MALL_WAY, l, side, s, half) || blocksWay(b?.arena, ARENA_WAY, l, side, s, half) || blocksWay(b?.office, OFFICE.way, l, side, s, half));
   }
 
   /** What a stop looks like. An island that would reach into such an entrance is none: the path rises instead, which takes less room. */
@@ -467,6 +485,7 @@ export class Cutter {
     for (const n of knots) paintNode(g, n);
     const climbs = faces.map((f) => this.climb(f)).filter((c): c is Way => c !== null && touches(c.id, c.path, REACH));
     for (const c of climbs) paintClimb(g, c.path);
+    if (plan.fence) paintFence(g, plan.fence.land);
     paintWalls(g, near, land.decks(cx, cz), plan.areaOf);
 
     const out: Tile = { cx, cz, area: 'fields', polys: g.polys, walls: g.walls, drifts: g.drifts, items: [], signals: [], gates: [], stops: [], platforms: [], semaphores: [], points: [], floats: [], beach: false };
@@ -495,6 +514,8 @@ export class Cutter {
           if (close(it)) beside.push(it);
           return;
         }
+        // A lane knows neither its bridge nor what stands behind the hedge: there it goes without its brown sign.
+        if (it.arch === ARCH.sightsign && ((land.ground(it.x, it.z) < -0.3 && !land.deck(it.x, it.z)) || [...items, ...beside].some((q) => across(it, q)))) return;
         first.set(k, items.length);
         items.push(settled(it, near));
       });
@@ -567,8 +588,10 @@ export class Cutter {
     this.grow(out, blocks, near, this.decksOf(near), climbs);
     if (items.some(movable)) this.part(items, cx, cz, [...blocks, ...fringe], near, climbs);
     const barred = this.waysIn(near);
-    const grounds = blocks.flatMap(({ block, area }) => (block.use || parks(area) || area === 'harbour' ? this.fill(block, area).yards : NO_YARDS));
+    const grounds = blocks.flatMap(({ block, area }) => (block.use || block.given || parks(area) || area === 'harbour' ? this.fill(block, area).yards : NO_YARDS));
     letOut(items, beside, (x, z) => here({ x, z }) && !barred(x, z) && grounds.every((y) => clearOf(y, x, z, 0.4)) && this.areaAt(x, z) !== null && near.every((l) => !(ROADS[l.kind] || l.kind === 'rail') || away(l.pts, x, z) > l.half + 0.3));
+    // Out on the water a buoy marks the border.
+    for (const it of plan.fence?.posts ?? []) if (here(it) && near.every((l) => !ROADS[l.kind] || away(l.pts, it.x, it.z) > l.half + 2.2)) items.push(land.ground(it.x, it.z) < -0.2 && !land.deck(it.x, it.z) ? { ...it, arch: ARCH.buoy } : it);
     fillWater(items, cx, cz, plan, land, this.fairways, faces, near, plan.areaOf, (l) => this.dress(l).items, this.ports);
     items.forEach((it, k) => void (AFLOAT.has(it.arch.key) && out.floats.push(k)));
     out.area = this.main(blocks, x0, z0);
@@ -596,7 +619,7 @@ export class Cutter {
     for (const l of near) for (const it of this.dress(l).items) beside(settled(it, near));
     const decks = this.decksOf(near);
     const barred = this.waysIn(near);
-    const grounds = blocks.flatMap(({ block, area }) => (block.use || parks(area) || area === 'harbour' ? this.fill(block, area).yards : NO_YARDS));
+    const grounds = blocks.flatMap(({ block, area }) => (block.use || block.given || parks(area) || area === 'harbour' ? this.fill(block, area).yards : NO_YARDS));
     asunder(items, cx, cz, others, (it, x, z) => {
       if (barred(x, z)) return false;
       if ((land.ground(x, z) < -0.3 && !land.deck(x, z)) || climbs.some((c) => away(c.path, x, z) < 3.4) || decks.some((p) => away(p, x, z) < 3.4)) return false;

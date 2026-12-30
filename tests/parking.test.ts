@@ -27,7 +27,7 @@ test('every yard has its places, and nothing but what is parked there stands in 
     const ids = numbers.get(g.seed)!;
     const kind = kindOf(g);
     kinds.add(kind);
-    if (yard.needs.length > 0) expect(yard.stands.length, nameOf(g)).toBeGreaterThan(1);
+    if (yard.needs.length > 0 || g.block.office) expect(yard.stands.length, nameOf(g)).toBeGreaterThan(1);
     else if (kind !== 'coach') {
       expect(yard.stands.length, nameOf(g)).toBeGreaterThanOrEqual(6);
       expect(yard.stands.length, nameOf(g)).toBeLessThanOrEqual(11);
@@ -47,7 +47,7 @@ test('every yard has its places, and nothing but what is parked there stands in 
       else expect(there.map((it) => it.arch.key), `${s.kind} at ${s.x},${s.z}, ${nameOf(g)}`).toEqual([]);
     }
   }
-  expect([...kinds].sort()).toEqual(expect.arrayContaining(['coach', 'downtown', 'industrial', 'mall', 'oldtown', 'park', 'petrol', 'retail', 'suburbs', 'supermarket', 'village']));
+  expect([...kinds].sort()).toEqual(expect.arrayContaining(['branch', 'bureau', 'coach', 'downtown', 'industrial', 'mall', 'oldtown', 'park', 'petrol', 'retail', 'suburbs', 'supermarket', 'village']));
 });
 
 test('what is written down is the same on every device', () => {

@@ -1,4 +1,6 @@
 /** Screens and heads-up display, as plain DOM on top of the canvas. */
+import type { NoMap } from '../cities/maps';
+import type { RealName } from '../cities/names';
 import type { Look } from '../looks';
 import { EARLY, LANGS, date, distance, list, metres, number, t, type Key, type Lang, type Plain } from '../lang';
 import type { Kept } from '../kept';
@@ -14,7 +16,8 @@ import { clamp } from '../core/math';
 import { actOf, isOwn } from '../keys';
 import { heading } from '../sim/atlas';
 import { CABLE, CABLE_BIG } from '../sim/airlift';
-import { type Game } from '../sim/game';
+import type { Ending, Game } from '../sim/game';
+import { FINDS } from '../sim/plan/finds';
 import { ZOOM } from '../sim/lens';
 import type { Mutation } from '../sim/mutations';
 import { el, icon, marked, onPress, type Child } from './dom';
@@ -32,12 +35,13 @@ import type { Goal } from './map';
 import { museumPage, type Curator } from './museum';
 import { Figures, bar, choice as pickOne, fill, reserve, signButton } from './parts';
 import { Passing } from './passing';
+import { Loud, enqueue, interrupt, reading, same, slipTime, type News, type Rank, type Waiting } from './reading';
 import { DOOR, known, tools, turn } from '../tools';
 import { BUILD_LABEL, type Found } from '../update';
-import { lookPage, mutationPage, permitPage, recordPage, seal } from './pages';
-import { copies, messageSlip, pauseSlip, questionSlip, reportSlip } from './slips';
+import { findPage, lookPage, mutationPage, permitPage, recordPage, seal } from './pages';
+import { copies, messageSlip, pauseSlip, questionSlip, reportSlip, verdictSlip } from './slips';
 import { areaName, clockText, offlineText, type Sounds } from './texts';
-import { titlePage, type Seat } from './title';
+import { mapSlip, titlePage, type Seat } from './title';
 
 export interface Actions extends Curator {
   start(): void;
@@ -62,6 +66,8 @@ export interface Actions extends Curator {
   cards(on: boolean): void;
   /** Deals other cards. */
   reroll(): void;
+  /** The Department is closed: is the run complete, or does it go on? */
+  settle(done: boolean): void;
   settings(s: Settings): void;
   look(id: string): void;
   /** Where the title leaves room for the hole. */
@@ -125,8 +131,8 @@ export interface OverInfo {
   aboard: number;
   downs: number;
   corks: number;
-  /** Operation Cork ended it, or the crew with the spades. */
-  end: 'corked' | 'filled' | null;
+  /** Operation Cork ended it, the crew with the spades, or the player, once the Department was closed. */
+  end: Ending | null;
   mode: ModeId;
   city: string;
   epitaph: Key & Plain;
@@ -160,9 +166,7 @@ const grantText = (news: readonly Grant[]): [string, string] => {
 
 const POPS = 12;
 
-interface Slip {
-  title: string;
-  note: string;
+interface Slip extends Waiting {
   kind: 'plain' | 'pink' | 'yellow';
 }
 
@@ -171,9 +175,6 @@ const SLIP_ICON: Readonly<Record<Slip['kind'], string>> = { plain: ICON.legend, 
 
 /** Milliseconds for which the next bite is also there in words. */
 const BITE_NEWS = 5000;
-/** Seconds a slip stays, alone and when others are waiting. */
-const SLIP_TIME = 3.3;
-const SLIP_BUSY = 1.9;
 /** Milliseconds before new cards can be picked. */
 const FRESH = 500;
 
@@ -244,16 +245,17 @@ export class Ui {
   private readonly guideSlip = new GuideSlip((at) => this.part(at), this.live);
   private readonly pops: { el: HTMLElement; busy: number }[] = [];
   private popAt = 0;
-  private bannerTimer = 0;
+  private readonly loud = new Loud();
   private lastPop = 0;
   /** Slips waiting for their turn: only one is on screen at a time. */
   private readonly queue: Slip[] = [];
-  private slip: { title: string; note: string; el: HTMLElement; age: number } | null = null;
+  private slip: (Slip & { el: HTMLElement; age: number }) | null = null;
   private slipClock = 0;
   /** Stamps to be announced, and the slip that does it. */
   private readonly grants: Grant[] = [];
   private readonly grantSlip = el('div', 'grant');
   private grantAge = 0;
+  private grantTime = 0;
   /** What the device asks for, when the theme follows it. */
   private readonly dusk = matchMedia('(prefers-color-scheme: dark)');
   /** The same condition as for the small phones in hud.css. */
@@ -400,8 +402,8 @@ export class Ui {
     // What is only written when it changes has to be written too.
     this.shown = {};
     this.folder.words();
-    this.hush();
-    this.grantAge = SLIP_TIME;
+    this.hush(true);
+    this.grantAge = this.grantTime;
     if (!this.page) return;
     const controls = (): HTMLElement[] => [...this.screen.querySelectorAll<HTMLElement>('button, input, select, textarea, summary')];
     const { scrollTop } = this.screen;
@@ -542,10 +544,11 @@ export class Ui {
         this.alarm.classList.toggle('sale', sale);
       });
     }
-    const quiet = closing || now < this.bannerUntil;
-    this.notices.classList.toggle('quiet', quiet);
-    // A slip only ages while it can be read. Time spent paused shows up as one long gap.
+    // News only ages while it can be read. Time spent paused shows up as one long gap.
     const passed = this.hud.classList.contains('away') ? 0 : Math.min(0.25, (now - this.slipClock) / 1000);
+    if (this.loud.news && !this.loud.pass(passed)) this.lower();
+    const quiet = closing || this.loud.news !== null;
+    this.notices.classList.toggle('quiet', quiet);
     if (this.slip && !quiet) this.slip.age += passed;
     // Where there is only room for one slip above the hole, new stamps wait for the news, and a step
     // of the tutorial for the stamps, unless it is about them.
@@ -681,6 +684,9 @@ export class Ui {
 
   private readonly spot = { x: 0, y: 0 };
 
+  /** When the last large gain was written, and how far down. */
+  private burst = { at: -Infinity, row: 0 };
+
   /** Floating points over something that was just swallowed, with a closed eye if nobody will report it. */
   pop(x: number, y: number, text: string, big: boolean, unseen = false): void {
     const now = performance.now();
@@ -691,7 +697,10 @@ export class Ui {
     p.el.replaceChildren(text, ...(unseen ? [icon(ICON.unseen)] : []));
     p.el.className = big ? 'pop big' : 'pop';
     p.el.style.left = `${x}px`;
-    p.el.style.top = `${y}px`;
+    // Whatever goes down right after something large is written below it: that one is already on its way up.
+    const row = big && now - this.burst.at < 500 ? (this.burst.row + 1) % 4 : 0;
+    if (big) this.burst = { at: now, row };
+    p.el.style.top = `${y + (row > 0 ? row * p.el.offsetHeight : 0)}px`;
     // Restart the animation.
     void p.el.offsetWidth;
     p.el.classList.add('go');
@@ -713,19 +722,47 @@ export class Ui {
 
   /** Paper slip from the Department or the city. Urgent ones jump the queue. */
   notice(title: string, note: string, kind: Slip['kind'] = 'plain', urgent = false): void {
-    const same = (s: { title: string; note: string } | null): boolean => s?.title === title && s.note === note;
-    if (same(this.slip) || this.queue.some(same)) return;
-    if (urgent) this.hush();
-    this.queue.push({ title, note, kind });
-    // Old news is no news.
-    if (this.queue.length > 2) this.queue.shift();
+    const next: Slip = { title, note, kind };
+    if (!urgent) return this.wait(next);
+    // Slips cannot be seen while there is large lettering, so that has to go as well.
+    const cut = this.loud.cut();
+    this.lower();
+    const { slip } = this;
+    // It is there already, and can be seen now.
+    if (slip && same(slip, next)) return this.keep(cut);
+    interrupt(this.queue, next, slip && slip.age < reading(slip) ? slip : null, cut && { ...cut, kind: 'yellow', kept: true });
+    this.passing.change(() => {
+      this.dropSlip();
+      this.nextSlip();
+    });
+  }
+
+  private wait(next: Slip): void {
+    if ((this.slip && same(this.slip, next)) || this.queue.some((q) => same(q, next))) return;
+    enqueue(this.queue, next);
     this.turnSlip();
   }
 
-  /** Takes away whatever is being said: the situation has changed. */
-  hush(): void {
-    this.queue.length = 0;
-    this.passing.change(() => this.dropSlip());
+  /**
+   * Takes away whatever is being said on slips: the situation has changed. What was in large letters before stays,
+   * as it tells what has happened. With `all` that goes too, and the large lettering, for a step of the tutorial that has to be seen now.
+   */
+  hush(all = false): void {
+    this.queue.splice(0, this.queue.length, ...(all ? [] : this.queue.filter((q) => q.kept)));
+    if (all || !this.slip?.kept) this.passing.change(() => this.dropSlip());
+    if (!all) return;
+    this.loud.cut();
+    this.lower();
+  }
+
+  /** What could not be read in large letters goes on as a slip. */
+  private keep(news: News | null): void {
+    if (news) this.wait({ ...news, kind: 'yellow', kept: true });
+  }
+
+  /** Lets the large lettering leave. */
+  private lower(): void {
+    this.banner.classList.replace('go', 'going');
   }
 
   private dropSlip(): void {
@@ -737,7 +774,7 @@ export class Ui {
 
   /** Replaces the slip on screen when its time is up. */
   private turnSlip(): void {
-    if (this.slip ? this.slip.age < (this.queue.length > 0 ? SLIP_BUSY : SLIP_TIME) : this.queue.length === 0) return;
+    if (this.slip ? this.slip.age < slipTime(this.slip, this.queue.length > 0) : this.queue.length === 0) return;
     this.passing.change(() => {
       this.dropSlip();
       this.nextSlip();
@@ -750,7 +787,7 @@ export class Ui {
     const e = el('div', `notice ${q.kind}`, icon(SLIP_ICON[q.kind]), el('div', '', el('strong', '', q.title), el('span', '', q.note)));
     this.passing.enter(e);
     this.slot.replaceChildren(e);
-    this.slip = { title: q.title, note: q.note, el: e, age: 0 };
+    this.slip = { ...q, el: e, age: 0 };
     this.live.textContent = t('hud.said', { title: q.title, note: q.note });
   }
 
@@ -798,7 +835,7 @@ export class Ui {
 
   private turnGrant(): void {
     const s = this.grantSlip;
-    if (s.hidden ? this.grants.length === 0 : this.grantAge < SLIP_TIME) return;
+    if (s.hidden ? this.grants.length === 0 : this.grantAge < this.grantTime) return;
     this.passing.change(() => {
       this.passing.leave(s);
       s.hidden = true;
@@ -815,20 +852,22 @@ export class Ui {
     this.passing.enter(s);
     s.hidden = false;
     this.grantAge = 0;
+    this.grantTime = slipTime({ title, note }, false);
     this.live.textContent = t('hud.said', { title, note });
   }
 
-  private bannerUntil = 0;
-
-  /** Large lettering in the middle of the screen. */
-  shout(text: string, note = ''): void {
-    this.banner.replaceChildren(lettering(text, { weight: 1.5 }), el('span', '', note));
-    this.banner.classList.remove('go');
+  /**
+   * Large lettering in the middle of the screen, for as long as it takes to read. If somebody may still be reading
+   * the last one, only one of them has the place, and the other goes on as a slip, see reading.ts.
+   */
+  shout(title: string, note = '', rank: Rank = 'news'): void {
+    const news = { title, note };
+    this.keep(this.loud.say(news, rank));
+    if (this.loud.news !== news) return;
+    this.banner.replaceChildren(lettering(title, { weight: 1.5 }), el('span', '', note));
+    this.banner.classList.remove('go', 'going');
     void this.banner.offsetWidth;
     this.banner.classList.add('go');
-    this.bannerUntil = performance.now() + 1700;
-    clearTimeout(this.bannerTimer);
-    this.bannerTimer = window.setTimeout(() => this.banner.classList.remove('go'), 1700);
   }
 
   /** Where the chosen destination lies: an arrow with the distance, and a flag once it is in sight. */
@@ -927,7 +966,8 @@ export class Ui {
     this.grants.length = 0;
     this.grantSlip.hidden = true;
     this.guide(null);
-    this.banner.classList.remove('go');
+    this.loud.cut();
+    this.banner.classList.remove('go', 'going');
     this.folk.classList.remove('go');
   }
 
@@ -1044,7 +1084,7 @@ export class Ui {
   }
 
   /** One of the files: see pages.ts for what is in it. */
-  private openFile(name: 'permits' | 'mutations' | 'looks' | 'records' | 'museum', back: () => void, page: { count?: HTMLElement; body: HTMLElement[] }): void {
+  private openFile(name: 'permits' | 'mutations' | 'finds' | 'looks' | 'records' | 'museum', back: () => void, page: { count?: HTMLElement; body: HTMLElement[] }): void {
     this.open(`sheet binder ${name}-page`, back, this.header(t(`page.${name}`), back, page.count), ...page.body);
   }
 
@@ -1071,6 +1111,11 @@ export class Ui {
     this.openFile('mutations', back, mutationPage(this.save));
   }
 
+  private places(): void {
+    this.page = () => this.places();
+    this.openFile('finds', () => this.records(), findPage(this.save));
+  }
+
   private museum(back: () => void): void {
     this.page = () => this.museum(back);
     this.openFile('museum', back, museumPage(this.actions));
@@ -1078,7 +1123,12 @@ export class Ui {
 
   private records(): void {
     this.page = () => this.records();
-    this.openFile('records', () => this.title(), { body: recordPage(this.save) });
+    const sights = this.button(t('settings.progress_open'), 'link', () => this.places());
+    // What can be read on it comes first, for those who say aloud what they want to press.
+    sights.setAttribute('aria-label', `${t('settings.progress_open')}: ${t('page.finds')}`);
+    const seen = FINDS.filter((k) => this.save.feats.areas.includes(k)).length;
+    const line = el('div', 'line', el('div', '', el('b', '', t('page.finds')), el('small', '', t('permits.of', { n: seen, all: FINDS.length }))), sights);
+    this.openFile('records', () => this.title(), { body: [line, ...recordPage(this.save)] });
   }
 
   /** Moving all progress to another device or address, and throwing it away. */
@@ -1488,23 +1538,41 @@ export class Ui {
       enough: this.tap(() => actions.cards(false)),
       known: this.save.feats.mutations,
     });
-    // A thumb that was steering, or a key that was being tapped, must not pick a card by accident.
-    table.inert = true;
     this.open('mutate', null, head, table);
+    this.settled(table);
     this.seatGuide();
+  }
+
+  /** A thumb that was steering, or a key that was being tapped, must not pick anything by accident. */
+  private settled(page: HTMLElement): void {
+    page.inert = true;
     window.setTimeout(() => {
-      table.inert = false;
-      if (!this.keyboard || !table.isConnected) return;
-      // Enter takes this card, so it is marked for everybody with a keyboard.
+      page.inert = false;
+      if (!this.keyboard || !page.isConnected) return;
+      // Enter takes this one, so it is marked for everybody with a keyboard.
       this.screen.classList.remove('still');
-      table.querySelector('button')?.focus({ preventScroll: true });
+      page.querySelector('button')?.focus({ preventScroll: true });
     }, FRESH);
+  }
+
+  /** The Department is closed. Nothing else leads away from this page than one of the two answers. */
+  verdict(g: Game): void {
+    this.page = () => this.verdict(g);
+    const slip = verdictSlip(g, this.tap(() => this.actions.settle(false)), this.tap(() => this.actions.settle(true)));
+    this.open('dialog', null, slip);
+    this.settled(slip);
   }
 
   over(i: OverInfo): void {
     this.page = () => this.over(i);
     const quit = (): void => this.actions.quit();
     this.open('dialog', quit, reportSlip(i, i.stamped.length > 0 ? stampLine(i.stamped) : null, this.tap(() => this.actions.start()), this.tap(() => this.museum(() => this.over(i))), this.tap(quit), installLine(this.actions.installer, () => this.actions.click(), () => this.howToInstall(() => this.over(i)))));
+  }
+
+  /** The map of a real city is on its way, or did not come. */
+  waitForMap(name: RealName, failed: NoMap | null, back: () => void, again: () => void): void {
+    this.page = () => this.waitForMap(name, failed, back, again);
+    this.open('dialog picker', back, mapSlip(name, failed, this.tap(back), this.tap(again)));
   }
 
   message(title: string, note: string, action?: [string, () => void]): void {

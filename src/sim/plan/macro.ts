@@ -22,6 +22,9 @@ export const RAIL_OFF = 78;
 const STUB = 88;
 const RAIL_STUB = 104;
 
+const SLANT = Math.sqrt(0.5);
+const COMPASS = [[1, 0], [SLANT, SLANT], [0, 1], [-SLANT, SLANT], [-1, 0], [-SLANT, -SLANT], [0, -1], [SLANT, -SLANT]] as const;
+
 export type SiteKind = 'sea' | 'core' | 'borough' | 'town' | 'village' | 'hamlet';
 
 export interface Site {
@@ -805,6 +808,21 @@ export class Macro {
       }
     }
     return 1 - empty;
+  }
+
+  /** The way to the nearest houses that are worth a cable, as a unit vector, or [0, 0] if there are none for a kilometre. */
+  towards(x: number, z: number): [number, number] {
+    let best = 0.1;
+    let to: [number, number] = [0, 0];
+    for (const d of [260, 520, 900]) {
+      for (const [dx, dz] of COMPASS) {
+        const v = this.density(x + dx * d, z + dz * d) * (1 - d / 1800);
+        if (v <= best) continue;
+        best = v;
+        to = [dx, dz];
+      }
+    }
+    return to;
   }
 
   /** Wealth, greenery and the like: a slow field from -1 to 1. */

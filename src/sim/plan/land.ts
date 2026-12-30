@@ -13,6 +13,7 @@ import { DEEP as ARENA_DEEP, HALF as ARENA_HALF } from './stadium';
 import { TERMINAL, type Quay } from './macro';
 import { DEEP as MALL_DEEP, HALF as MALL_HALF } from './mall';
 import { ROADS, type Line } from './net';
+import { sizeOf, type Office } from './offices';
 import type { Plan } from './plan';
 import { along, inside, slice, type Pts } from './shape';
 import { outside, type Site } from './site';
@@ -65,6 +66,7 @@ interface Around {
   fairs: Site[];
   pads: Site[];
   malls: Site[];
+  offices: Office[];
   arenas: Site[];
 }
 
@@ -154,7 +156,7 @@ export class Land extends Terrain {
 
   private gather(x: number, z: number): Around {
     const { plan } = this;
-    const out: Around = { rivers: [], shores: [], quays: [], wharves: [], wet: [], lakes: [], decks: [], dams: [], fairs: [], pads: [], malls: [], arenas: [] };
+    const out: Around = { rivers: [], shores: [], quays: [], wharves: [], wet: [], lakes: [], decks: [], dams: [], fairs: [], pads: [], malls: [], offices: [], arenas: [] };
     const x0 = x - VALLEY;
     const z0 = z - VALLEY;
     const x1 = x + CH + VALLEY;
@@ -193,13 +195,14 @@ export class Land extends Terrain {
         if (b.fair) out.fairs.push(b.fair);
         if (b.pad) out.pads.push(b.pad);
         if (b.mall) out.malls.push(b.mall);
+        if (b.office) out.offices.push(b.office);
         if (b.arena) out.arenas.push(b.arena);
         if (f.area.get(b.id) !== 'water') continue;
         out.wet.push(b.pts);
         if (lake) out.lakes.push(b.pts);
       }
     }
-    if (out.rivers.length + out.shores.length > 0) for (const l of seen) if (ROADS[l.kind] || l.kind === 'rail') this.raise(l, out, x, z);
+    if (out.rivers.length + out.shores.length > 0 || (plan.canals && out.quays.length > 0)) for (const l of seen) if (ROADS[l.kind] || l.kind === 'rail') this.raise(l, out, x, z);
     return out;
   }
 
@@ -215,7 +218,10 @@ export class Land extends Terrain {
       let low = false;
       if (k < n) {
         const [x, z] = along(l.pts, ((k + 0.5) * l.length) / n);
-        if (x > x0 - 20 && x < x0 + CH + 20 && z > z0 - 20 && z < z0 + CH + 20) low = Math.min(closest(a.rivers, x, z), closest(a.shores, x, z)) < BEACH + half + LATTICE;
+        if (x > x0 - 20 && x < x0 + CH + 20 && z > z0 - 20 && z < z0 + CH + 20) {
+          low = Math.min(closest(a.rivers, x, z), closest(a.shores, x, z)) < BEACH + half + LATTICE;
+          if (this.plan.canals) low ||= closest(a.quays, x, z) < half + LATTICE || a.wet.some((w) => inside(w, x, z));
+        }
       }
       if (low && from < 0) from = k;
       if (!low && from >= 0) {
@@ -265,6 +271,11 @@ export class Land extends Terrain {
     return this.around(cx, cz).malls;
   }
 
+  /** And all places of the Department. */
+  officesAt(cx: number, cz: number): readonly Office[] {
+    return this.around(cx, cz).offices;
+  }
+
   arenasAt(cx: number, cz: number): readonly Site[] {
     return this.around(cx, cz).arenas;
   }
@@ -297,6 +308,17 @@ export class Land extends Terrain {
     if (far <= CALM) return 0;
     const v = smoothstep(CALM, ROLLING, far) * smoothstep(-0.25, 0.3, this.wave(x / 2300, z / 2300, 1));
     return v === 0 ? 0 : v * (1 - 0.7 * this.plan.macro.density(x, z));
+  }
+
+  /** Height of the hills, `v` of them. */
+  private swell(x: number, z: number, v: number): number {
+    return v * (18 + 13 * this.wave(x / 820, z / 820, 2) + 5 * this.wave(x / 215, z / 215, 3));
+  }
+
+  /** How high the hills are here if there is no water around. Needs no face of the plan. */
+  crest(x: number, z: number): number {
+    const v = this.rolling(x, z);
+    return v > 0 ? this.swell(x, z, v) : 0;
   }
 
   /** Height that a mountain adds here. */
@@ -350,6 +372,7 @@ export class Land extends Terrain {
     for (const q of a.fairs) level = Math.min(level, outside(q, PARK_HALF, PARK_DEEP, x, z));
     for (const q of a.pads) level = Math.min(level, outside(q, PAD_HALF, PAD_DEEP, x, z));
     for (const q of a.malls) level = Math.min(level, outside(q, MALL_HALF, MALL_DEEP, x, z));
+    for (const q of a.offices) level = Math.min(level, outside(q, sizeOf(q).half, sizeOf(q).deep, x, z));
     for (const q of a.arenas) level = Math.min(level, outside(q, ARENA_HALF, ARENA_DEEP, x, z));
     const off = Math.min(d, level + BANK);
     let y = 0;
@@ -358,7 +381,7 @@ export class Land extends Terrain {
       const roll = this.rolling(x, z);
       const rise = this.rise(x, z);
       // The hills end where a mountain begins, or its flanks would be too steep.
-      if (roll > 0) y += roll * (1 - 0.85 * smoothstep(0, 30, rise)) * (18 + 13 * this.wave(x / 820, z / 820, 2) + 5 * this.wave(x / 215, z / 215, 3));
+      if (roll > 0) y += this.swell(x, z, roll * (1 - 0.85 * smoothstep(0, 30, rise)));
       y = (y + rise) * fade;
     }
     const soft = Math.min(river, shore);

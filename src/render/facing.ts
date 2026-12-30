@@ -43,7 +43,11 @@ export const SHOWN: Record<Side, readonly PieceKey[]> = {
     lid stake parksign
     stand stadiummast matchboard stadiumgate matchball
     baseball puck finisharch cauldron highbar padwall foulpole dugout rinkboard hockeygoal hallroof hallcorner
-    fashionshop toyshop soundshop gardenshop stockroom mallgate mallend glassroof glasspost mallfountain saleboard podium palmpot clothesrack`),
+    fashionshop toyshop soundshop gardenshop stockroom mallgate mallend glassroof glasspost mallfountain saleboard podium palmpot clothesrack
+    motorhall helihangar corkworks bigcork guardhut flagpole bigstamp hqwing hqarchive hqtower sightsign meteorite
+    official riser trestle zonepost balloon
+    ufo alien
+    basketball banner hoop weights inverter solarrow visitors roundtower stonehouse keep reactor`),
   side: words(`
     gazer farmer
     crimson crimsoncar escalator
@@ -57,7 +61,9 @@ export const SHOWN: Record<Side, readonly PieceKey[]> = {
     church onionchurch sleigh tent
     towercrane coastercar swingship fuelhose
     javelin icemachine
-    mixer chopper carrier crawler tender`),
+    mixer chopper carrier crawler tender
+    goldwagon
+    chapel`),
   back: words('phone stadiumwall hallwall'),
   other: words('foodtruck silo stairs linkspan'),
 };

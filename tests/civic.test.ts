@@ -18,7 +18,9 @@ const SPAN = 4;
 
 /** What nobody would recognise a place without. */
 const HEART: Readonly<Record<Civic, readonly ArchKey[]>> = {
-  power: ['turbinehall', 'coolingtower', 'powerpylon'],
+  power: ['reactor', 'turbinehall', 'coolingtower', 'transformer', 'powerpylon'],
+  wind: ['windturbine', 'inverter'],
+  solar: ['solarrow', 'inverter', 'sheep'],
   landfill: ['trashheap', 'compactor'],
   site: ['towercrane', 'shellhouse'],
   hospital: ['hospital', 'ambulance'],
@@ -54,7 +56,7 @@ for (const seed of SEEDS) {
         expect(block.ring.some((s) => s.line.kind === 'shore'), `${area} at the water`).toBe(false);
         const keys = new Map<ArchKey, number>();
         const [x, z] = centroid(block.pts);
-        const { items } = fillBlock(block, area, seed, plan.macro.density(x, z), [], null, undefined, { heart: block.festive ? cutter.heart(block) : null });
+        const { items } = fillBlock(block, area, seed, plan.macro.density(x, z), [], null, undefined, { heart: area === 'walled' || block.festive ? cutter.heart(block) : null });
         for (const it of items) {
           // Whoever joins a group or a queue may put a foot over the line to the next field, but not onto a road.
           const step = it.arch.cat === 'people' && block.ring.some((s) => s.line.kind === 'edge' && away(s.line.pts, it.x, it.z) < 1);
@@ -142,9 +144,11 @@ describe('public buildings', () => {
   });
 });
 
-test('only what the Department drives and throws belongs to it', () => {
+test('only what the Department drives, throws and works in belongs to it', () => {
   // The permit for its property and the attention it pays go by this.
-  expect(ARCHETYPES.filter((a) => a.cat === 'civic').map((a) => a.key).sort()).toEqual(['carrier', 'chopper', 'crawler', 'lid', 'mixer', 'stake', 'tender']);
+  expect(ARCHETYPES.filter((a) => a.cat === 'civic').map((a) => a.key).sort()).toEqual([
+    'balloon', 'bigcork', 'bigstamp', 'carrier', 'chopper', 'corkworks', 'crawler', 'guardhut', 'helihangar', 'hqarchive', 'hqtower', 'hqwing', 'lid', 'mixer', 'motorhall', 'official', 'riser', 'stake', 'tender', 'trestle', 'zonepost',
+  ]);
 });
 
 describe('villages', () => {

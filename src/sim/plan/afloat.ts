@@ -147,7 +147,7 @@ export function fillWater(out: Item[], cx: number, cz: number, plan: Plan, land:
   const deep = (x: number, z: number): number => WATER - land.ground(x, z);
   let n = 0;
   const put = (key: ArchKey, x: number, z: number, yaw: number, tint: number, scale = 1, more: Partial<Item> = {}): void => {
-    if (!here(x, z)) return;
+    if (!here(x, z) || (plan.fence && (key === 'lilies' || !plan.fence.clear(x, z)))) return;
     out.push({ arch: ARCH[key], x, z, yaw, sx: scale, sy: scale, sz: scale, tint, ...more });
     n++;
   };
@@ -207,7 +207,7 @@ export function fillWater(out: Item[], cx: number, cz: number, plan: Plan, land:
       const d = deep(x, z);
       if (d < 1.4) continue;
       const kind = kindAt(wet, x, z);
-      if (kind === 'river' || close(x, z) < MARGIN + 1.5 || moored(x, z, 5)) continue;
+      if (kind === 'river' || close(x, z) < MARGIN + 1.5 || moored(x, z, 5) || (plan.canals && bridged(x, z))) continue;
       const h = hash(seed, i, j, 922);
       spare.push([x, z, h, kind]);
       let roll = hash01(seed, i, j, 923);
@@ -222,6 +222,11 @@ export function fillWater(out: Item[], cx: number, cz: number, plan: Plan, land:
   if (n === 0 && spare.length > 0) {
     const [x, z, h, kind] = spare[hash(seed, cx, cz, 924) % spare.length]!;
     flock(kind === 'lake' ? 'swan' : 'gull', x, z, h);
+  }
+
+  /** Would a mast stick up through a bridge here? */
+  function bridged(x: number, z: number): boolean {
+    return near.some((l) => l.kind === 'street' && away(l.pts, x, z) < l.half + 8);
   }
 
   /** Is there a ship or a pontoon of the port within `by` metres? */

@@ -102,6 +102,13 @@ for (const screen of pick('SCREEN', Object.keys(SCREENS))) {
             await expect(page.locator('.more strong')).toHaveText((await last.locator('b').textContent())!);
             await look(`${where}-end`);
           }
+          if (where === 'records') {
+            await page.getByRole('button', { name: lang === 'it' ? 'Attrazioni' : t('page.finds') }).click();
+            await expect(page.locator('.finds-page')).toBeVisible();
+            await look('finds');
+            await page.locator('header .back').click();
+            await expect(page.locator('.records-page')).toBeVisible();
+          }
           if (where === 'settings') {
             // Every choice is a row of buttons, and every one of them can be tapped.
             await expect(page.locator('.screen select')).toHaveCount(0);

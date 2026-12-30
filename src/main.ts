@@ -14,6 +14,8 @@ import { Sound } from './audio/sound';
 import { CHANGE } from './audio/changes';
 import { Coach } from './coach';
 import { clamp } from './core/math';
+import { Maps, type NoMap } from './cities/maps';
+import { realCityOf, type RealName } from './cities/names';
 import { seedOfCity } from './core/rng';
 import { Input } from './input';
 import { actOf, isOwn, onMap, readKeyboard } from './keys';
@@ -35,12 +37,14 @@ import { WORLD, loadSave, overtaken, recordRun, runId, storeSave, type RunSummar
 import { shelf } from './shelf';
 import { arrival } from './sim/atlas';
 import { Autoplayer, CALM_TITLE } from './sim/autoplayer';
+import { BUILDINGS } from './sim/department';
 import { Game, type GameHooks, type GameOptions } from './sim/game';
 import { ZOOM } from './sim/lens';
 import type { MutationId } from './sim/mutations';
 import { Plan } from './sim/plan/plan';
 import { christmasOn, monthAndDay } from './sim/calendar';
 import { SEASONS, nextSeason, yearOf, type Season } from './sim/seasons';
+import { el } from './ui/dom';
 import { Lost, noPicture } from './ui/gone';
 import { CityMap, type Goal } from './ui/map';
 import { forget } from './ui/museum';
@@ -49,6 +53,7 @@ import { areaName, areaNews, epitaph, news, seasonNews, signText } from './ui/te
 import { Ui } from './ui/ui';
 import { loadMuseum, openMuseum, storeMuseum, swallow } from './museum';
 import { Exhibits } from './render/exhibit';
+import { RealPlan } from './sim/plan/real';
 import { launch, tools } from './tools';
 import { FILE_NAME, pack, replace, unpack, wipe } from './transfer';
 import { Updater } from './update';
@@ -100,6 +105,10 @@ function greet(): Promise<unknown> {
   return asked === 'xx' ? pretend() : speak(wanted(asked ?? save.settings.lang));
 }
 
+/** The real city that the address asks for with `place`, see docs/cities.md. */
+const place = realCityOf(params.get('place') ?? '');
+const maps = new Maps();
+
 /** What the page says about itself. */
 function introduce(): void {
   const tag = spoken();
@@ -121,6 +130,8 @@ async function begin(): Promise<void> {
 }
 
 async function boot(): Promise<void> {
+  // Then it is behind the title as well. Without its map there is another one.
+  const missing = place && (await maps.load(place));
   let view: View;
   const phone = matchMedia('(pointer: coarse)').matches;
   const log = new PictureLog(tools?.storage ?? siteStorage());
@@ -312,11 +323,12 @@ async function boot(): Promise<void> {
       ui.notice(...areaNews(d, game.seed));
     },
     attention(n, up) {
-      if (mode !== 'play') return;
+      // There is no file any more, and that has an announcement of its own.
+      if (mode !== 'play' || game.department.closed) return;
       ledger?.attention(n);
       sound.play('stamp');
       // The last step has an announcement of its own.
-      if (up && n > 0 && n < 5) ui.notice(t('news.office'), t(`news.file_${n as 1 | 2 | 3 | 4}`), 'pink');
+      if (up && n > 0 && n < 5) ui.notice(t('news.office'), t(n === 3 && game.department.without('heliport') ? 'news.file_3_late' : `news.file_${n as 1 | 2 | 3 | 4}`), 'pink');
       else if (!up && n < 1) ui.notice(t('news.office'), t('news.file_lost'), 'pink');
     },
     cityEvent(e) {
@@ -360,7 +372,7 @@ async function boot(): Promise<void> {
       if (mode !== 'play') return;
       sound.play('fall', from(l.x, l.z));
       // Whoever sees one for the first time is told by the tutorial, and by nobody else.
-      if (!l.big && coach?.tells('lid')) return ui.hush();
+      if (!l.big && coach?.tells('lid')) return ui.hush(true);
       const [title, note] = news(l.big ? 'cork' : 'lid');
       ui.notice(title, l.big && game.rules.plug ? t('hud.do_dodge') : note, 'pink', true);
     },
@@ -374,9 +386,9 @@ async function boot(): Promise<void> {
       sound.play(how === 'hit' ? 'lid-hit' : 'lid-miss', from(l.x, l.z));
       if (how === 'hit') {
         const { hits, limit } = game.crews.air.siege;
-        if (!l.big || limit === 0) ui.shout(t(l.big ? 'news.cork_hit' : 'news.lid_hit'));
+        if (!l.big || limit === 0) ui.shout(t(l.big ? 'news.cork_hit' : 'news.lid_hit'), '', 'now');
         // The last one is for the report.
-        else if (hits < limit) ui.shout(...news('cork_hit', { n: limit - hits }));
+        else if (hits < limit) ui.shout(...news('cork_hit', { n: limit - hits }), 'now');
         buzz([60, 30, 90]);
       } else ui.notice(...news(l.big ? 'cork_missed' : 'lid_missed'), 'yellow', true);
     },
@@ -387,7 +399,7 @@ async function boot(): Promise<void> {
       ledger?.hooked(big);
       sound.play('hooked');
       ui.hush();
-      ui.shout(t('news.hooked'), t(big ? 'news.hooked_big' : 'news.hooked_note'));
+      ui.shout(t('news.hooked'), t(big ? 'news.hooked_big' : 'news.hooked_note'), 'now');
       buzz([20, 30, 20]);
     },
     snapped() {
@@ -416,7 +428,7 @@ async function boot(): Promise<void> {
       if (mode !== 'play') return;
       sound.play('crunch');
       buzz(30);
-      if (left > 0) ui.shout(...news('crunch', { n: left }));
+      if (left > 0) ui.shout(...news('crunch', { n: left }), 'now');
     },
     siege(e, points) {
       if (mode !== 'play') return;
@@ -426,12 +438,12 @@ async function boot(): Promise<void> {
       const [title, note] = news(`siege_${e}`);
       if (e === 'warn') {
         sound.play('siren');
-        ui.shout(title, note);
+        ui.shout(title, note, 'now');
         buzz([100, 60, 100, 60, 100]);
       } else if (e === 'start') ui.notice(title, limit > 0 ? t('news.siege_plug_note', { n: limit - hits }) : note, 'pink', true);
       else {
         sound.play('win');
-        ui.shout(title, points > 0 ? t('hud.earned_after', { note, points }) : note);
+        ui.shout(title, points > 0 ? t('hud.earned_after', { note, points }) : note, 'lead');
       }
     },
     scream(n) {
@@ -464,8 +476,9 @@ async function boot(): Promise<void> {
     },
     aftermath(what, x, z) {
       if (mode !== 'play') return;
-      ui.notice(...news(`lost_${what}`), what === 'jailbreak' ? 'pink' : 'yellow');
+      ui.notice(...news(`lost_${what}`), what === 'jailbreak' || what === 'reactor' ? 'pink' : 'yellow');
       sound.play('notice', from(x, z));
+      if (what === 'reactor') sound.play('siren', from(x, z));
     },
     field(e, x, z, points) {
       if (e === 'cut') view.pulse(x, z, game.hole.r * 3, 0xffe07a, 0.5);
@@ -473,7 +486,7 @@ async function boot(): Promise<void> {
       ledger?.field(e);
       const [title, note] = news(`field_${e}`);
       if (e === 'taped') {
-        ui.shout(title, note);
+        ui.shout(title, note, 'now');
         sound.play('strain');
         buzz([40, 30, 40]);
         return;
@@ -481,7 +494,7 @@ async function boot(): Promise<void> {
       if (e === 'cut' || e === 'torn') sound.play('snap');
       else if (e === 'mark') sound.play('fall', from(x, z));
       else sound.play('notice');
-      if (e === 'mark' && coach?.tells('crawler')) return ui.hush();
+      if (e === 'mark' && coach?.tells('crawler')) return ui.hush(true);
       ui.notice(title, points > 0 ? t('hud.earned', { note, points }) : note, e === 'come' || e === 'mark' ? 'pink' : 'yellow', e === 'mark' || e === 'cut');
     },
     shot(x, z, tx, tz, time) {
@@ -490,6 +503,44 @@ async function boot(): Promise<void> {
     staked(x, z) {
       view.puff(x, 0.2, z, 0.5, 0xd9c4a0, 0, 1.2, 0, 0.6, 0, 2);
       if (mode === 'play') sound.play('stake', from(x, z));
+    },
+    inspection(e, x, z, points) {
+      if (e === 'open') view.pulse(x, z, game.hole.r * 3, 0xffe07a, 0.5);
+      if (e === 'caught') {
+        view.shake(0.8);
+        view.confetti(x, z, game.hole.r);
+      }
+      if (mode !== 'play') return;
+      ledger?.inspection(e);
+      // Everybody can see it stand there.
+      if (e === 'shut') return sound.play('stake', from(x, z));
+      const [title, note] = news(`inspection_${e}`);
+      if (e === 'caught') {
+        sound.play('crash');
+        ui.hush();
+        ui.shout(title, t('hud.earned', { note, points }));
+        buzz([30, 30, 60]);
+        return;
+      }
+      if (e === 'mark') sound.play('fall', from(x, z));
+      else sound.play(e === 'open' || e === 'forced' ? 'snap' : 'notice');
+      ui.notice(title, points > 0 ? t('hud.earned', { note, points }) : note, e === 'come' || e === 'mark' ? 'pink' : 'yellow', e === 'mark' || e === 'open');
+    },
+    quiet(e, x, z) {
+      if (mode !== 'play') return;
+      // The loudspeaker, from where it stands.
+      sound.play(e === 'open' ? 'snap' : 'notice', from(x, z));
+      if (e === 'call') return;
+      const [title, note] = news(`quiet_${e}`);
+      ui.notice(title, note, 'yellow');
+    },
+    lookout(e, x, z, points) {
+      if (e === 'down') view.pulse(x, z, game.hole.r * 3, 0xffe07a, 0.5);
+      if (mode !== 'play') return;
+      const [title, note] = news(`lookout_${e}`);
+      if (e === 'seen') buzz([40, 30, 40]);
+      sound.play(e === 'down' || e === 'free' ? 'snap' : 'notice', from(x, z));
+      ui.notice(title, points > 0 ? t('hud.earned', { note, points }) : note, e === 'up' || e === 'seen' ? 'pink' : 'yellow', e === 'seen' || e === 'down');
     },
     plug(e, x, z, points) {
       if (e === 'hit') view.shake(0.8);
@@ -506,14 +557,14 @@ async function boot(): Promise<void> {
       const [title, note] = news(`plug_${e}`);
       if (e === 'come' || e === 'aim') {
         sound.play(e === 'come' ? 'ship' : 'fall', from(x, z));
-        if (e === 'aim' && coach?.tells('tender')) ui.hush();
+        if (e === 'aim' && coach?.tells('tender')) ui.hush(true);
         else ui.notice(title, note, 'pink', e === 'aim');
         return;
       }
       sound.play(e === 'sunk' ? 'crash' : 'plop');
       if (e === 'caught') sound.play('links');
       ui.hush();
-      ui.shout(title, points > 0 ? t('hud.earned', { note, points }) : note);
+      ui.shout(title, points > 0 ? t('hud.earned', { note, points }) : note, e === 'hit' ? 'now' : 'news');
       buzz(e === 'hit' ? [60, 30, 90] : [30, 30, 60]);
     },
     dam(e, x, z, points) {
@@ -588,7 +639,7 @@ async function boot(): Promise<void> {
       }
       if (e === 'tick') {
         sound.play('click');
-        if (n > 0 && n <= 5) ui.shout(String(n));
+        if (n > 0 && n <= 5) ui.shout(String(n), '', 'now');
         return;
       }
       const [title, note] = news(`launch_${e}`);
@@ -602,6 +653,63 @@ async function boot(): Promise<void> {
       ui.hush();
       ui.shout(title, t('hud.earned', { note, points: n }));
       buzz(e === 'thrust' ? [120, 30, 200] : [60, 30, 120]);
+    },
+    meteor(e, x, z, points) {
+      if (e !== 'sign') {
+        view.shake(e === 'down' ? 0.9 : 0.4);
+        view.pulse(x, z, game.occasions.meteor.r * 5 + 6, 0xffcf8a, 0.8);
+      }
+      if (e === 'down') view.crumble(x, z, game.occasions.meteor.r * 2, 0x7d5a3c, game.occasions.meteor.r * 1.6);
+      if (mode !== 'play') return;
+      ledger?.meteor(e);
+      const [title, note] = news(`meteor_${e}`);
+      if (e !== 'caught') {
+        sound.play(e === 'sign' ? 'notice' : 'crash', from(x, z));
+        sound.play(e === 'sign' ? 'fall' : 'rumble', from(x, z));
+        ui.notice(title, note, 'yellow');
+        if (e === 'down') buzz([60, 30, 60]);
+        return;
+      }
+      sound.play('rumble', from(x, z));
+      sound.play('gulp', from(x, z));
+      ui.hush();
+      ui.shout(title, t('hud.earned', { note, points }));
+      buzz([60, 30, 120]);
+    },
+    gold(e, x, z, n, points) {
+      if (e === 'all') view.pulse(x, z, game.hole.r * 3 + 10, 0xffdc62, 0.9);
+      if (mode !== 'play') return;
+      ledger?.gold(e);
+      if (e === 'sign') sound.play('steam', from(x, z));
+      sound.play(e === 'all' ? 'win' : 'notice');
+      if (e !== 'all') {
+        const [title, note] = e === 'sign' ? news('gold_sign') : e === 'wagon' ? news('gold_wagon', { n }) : news('gold_missed', { n });
+        ui.notice(title, note, 'yellow');
+        return;
+      }
+      const [title, note] = news('gold_all');
+      ui.hush();
+      ui.shout(title, t('hud.earned', { note, points }));
+      buzz([60, 30, 120]);
+    },
+    storm(e, x, z, points) {
+      if (e === 'bolt' || e === 'charged') {
+        view.shake(0.35);
+        view.pulse(x, z, game.occasions.storm.r * 3 + 4, 0xf4f1ff, 0.6);
+      }
+      if (mode !== 'play') return;
+      ledger?.storm(e);
+      sound.play(e === 'over' ? 'notice' : 'rumble', from(x, z));
+      if (e === 'bolt') return void sound.play('crash', from(x, z));
+      const [title, note] = news(`storm_${e}`);
+      if (e !== 'charged') {
+        ui.notice(title, note, 'yellow');
+        return;
+      }
+      sound.play('win');
+      ui.hush();
+      ui.shout(title, t('hud.earned', { note, points }));
+      buzz([40, 20, 40, 20, 120]);
     },
     mall(e, x, z, points) {
       if (e === 'glass') {
@@ -629,6 +737,54 @@ async function boot(): Promise<void> {
         ui.hush();
         ui.shout(title, note);
       } else ui.notice(title, note, e === 'alarm' || e === 'creak' ? 'pink' : 'yellow', e === 'alarm' || e === 'creak');
+    },
+    department(e, x, z, points, branch) {
+      // The archive was full. Now all of it is in the air.
+      if (e !== 'stand') {
+        view.shake(e === 'closed' ? 1 : 0.7);
+        view.crumble(x, z, e === 'branch' ? 14 : 20, 0xf4efe2, e === 'branch' ? 8 : 12);
+        view.debris(x, z, e === 'branch' ? 6 : 12, 0xffffff, e === 'closed' ? 60 : 30);
+      }
+      if (e === 'closed') view.confetti(x, z, game.hole.r * 1.6);
+      if (mode !== 'play') return;
+      ledger?.department(e);
+      if (e === 'stand') {
+        sound.play('siren');
+        ui.notice(...news(game.rules.hunger ? 'department_stand' : 'department_stand_mild'), 'pink', true);
+        buzz([100, 60, 100]);
+        return;
+      }
+      sound.play('crash', from(x, z));
+      if (e === 'part') {
+        const n = game.department.buildings;
+        ui.shout(t('news.department_part'), t('hud.earned', { note: t('news.department_part_note', { n: BUILDINGS - n }), points }));
+        return;
+      }
+      sound.play('win');
+      ui.hush();
+      const [title, usual] = news(branch ? `department_${branch}` : 'department_closed');
+      // An office that outlived its headquarters.
+      const note = branch && game.department.closed ? t('news.department_late') : usual;
+      ui.shout(title, t('hud.earned', { note, points }));
+      buzz(e === 'closed' ? [80, 40, 80, 40, 240] : [60, 30, 120]);
+      keep();
+    },
+    verdict() {
+      if (mode !== 'play' || auto) return;
+      sound.play('cards');
+      input.release();
+      ui.verdict(game);
+      keep();
+    },
+    ufo(e, x, z) {
+      // It may turn round in the air.
+      if (e === 'land' || (e === 'leave' && game.ufo.low)) view.dust(x, z, game.ufo.r);
+      if (mode !== 'play') return;
+      const at = from(x, z);
+      if (e === 'beam') return sound.play('grow', at);
+      const [title, note] = news(`ufo_${e}`);
+      sound.play(e === 'land' ? 'air' : e === 'eaten' ? 'crunch' : 'steam', at);
+      ui.notice(title, note, 'yellow');
     },
     match(e, x, z, n) {
       if (e === 'panic') view.shake(0.6);
@@ -684,7 +840,7 @@ async function boot(): Promise<void> {
     },
     season(s) {
       if (mode !== 'play') return;
-      save.season = s;
+      if (!visiting) save.season = s;
       ui.notice(...seasonNews(s), 'yellow');
       sound.play('dawn');
     },
@@ -717,16 +873,31 @@ async function boot(): Promise<void> {
   const plans = new Map<string, Plan>();
   const planOf = (seed: number, festive: boolean): string => `${seed}/${festive}`;
 
-  const newGame = (opts: Pick<GameOptions, 'seed' | 'mode' | 'x' | 'z' | 'mass' | 'from'>): void => {
+  /** Is this run in a real city? It ends with the page: it is not kept, and does not count for the records. */
+  let visiting: RealName | null = null;
+  /** Whose map it is: there for as long as the city is. */
+  const source = el('p', 'source');
+  source.hidden = true;
+  const cite = (): void => void (source.textContent = visiting ? t(`hud.source_${visiting}`) : '');
+  app.append(source);
+
+  const newGame = (asked: Pick<GameOptions, 'seed' | 'mode' | 'x' | 'z' | 'mass' | 'from'>, real: RealName | null): void => {
+    const map = real && maps.get(real);
+    visiting = map ? real : null;
+    // Nothing that is eaten there goes into the books under this name: it may be one that was made up before.
+    if (visiting) city = '';
+    source.hidden = !visiting;
+    cite();
+    const opts = visiting ? { ...asked, seed: seedOfCity(visiting) } : asked;
     view.stage.clear();
     shown = planned();
     const shuffle = debug ? 0 : (Math.random() * 0x7fffffff) | 0;
     const key = planOf(opts.seed, opts.from?.christmas ?? christmas());
-    const plan = plans.get(key);
+    const plan = map ? new RealPlan(map, opts.seed, christmas()) : plans.get(key);
     plans.delete(key);
     game = new Game({ ...opts, plan, stage: view.stage, hooks, season: shown, christmas: christmas(), cards: save.settings.cards, shuffle, density: level().density });
     game.crowd = level().crowd;
-    game.birds.still = game.animals.still = view.reducedMotion;
+    game.birds.still = game.animals.still = game.ufo.still = view.reducedMotion;
     game.lens.wish = distance();
     view.reset(game);
     game.prepare();
@@ -756,6 +927,9 @@ async function boot(): Promise<void> {
     return seed;
   };
 
+  /** The real city where the next run begins, if its name or the address asks for one. */
+  const called = (): RealName | null => (debug && params.has('seed') ? null : realCityOf(save.settings.city)) ?? place;
+
   /** Works on the plan of the next run for a moment, so that its start need not wait for it. True when there is nothing left to do. */
   const planAhead = (budget: number): boolean => {
     // The numbers that shape a city can still be changed with these, up to its start.
@@ -770,7 +944,7 @@ async function boot(): Promise<void> {
       }
       return plan.prepare(x, z, PLANNED, end - clock(), clock);
     };
-    return (!left || ready(left.run.seed, left.run.christmas, left.run.x, left.run.z)) && ready(nextSeed(), christmas());
+    return (!left || ready(left.run.seed, left.run.christmas, left.run.x, left.run.z)) && (called() !== null || ready(nextSeed(), christmas()));
   };
 
   /** The play view has been drawn once. */
@@ -780,7 +954,7 @@ async function boot(): Promise<void> {
     mode = 'title';
     ledger = null;
     coach = null;
-    newGame({ seed: debug && params.has('seed') ? Number(params.get('seed')) : (Math.random() * 0x7fffffff) | 0, mass: 30 });
+    newGame({ seed: debug && params.has('seed') ? Number(params.get('seed')) : (Math.random() * 0x7fffffff) | 0, mass: 30 }, place);
     auto = new Autoplayer(game, Math.random() * 6);
     auto.rest = CALM_TITLE;
     view.orbit = 0.12;
@@ -815,27 +989,55 @@ async function boot(): Promise<void> {
     return false;
   };
 
+  /** Brings the map of a real city and begins there, unless somebody has gone back to the title in the meantime. */
+  const fetchMap = async (name: RealName, failed: NoMap | null = null): Promise<void> => {
+    let gone = false;
+    const back = (): void => {
+      gone = true;
+      if (mode === 'title') ui.title();
+      else attract();
+    };
+    const again = (): void => {
+      gone = true;
+      start();
+    };
+    ui.waitForMap(name, failed, back, again);
+    if (failed) return;
+    const map = await maps.load(name);
+    if (gone) return;
+    if (typeof map === 'string') void fetchMap(name, map);
+    else start();
+  };
+
   /** Begins a run, or goes on with the one that was left. A new one counts the old one as it is. */
   const start = (from: Kept | null = null): void => {
     if (lost || !upToDate()) return;
     if (updater.ready) return void updater.apply();
     // First of all, while the browser still remembers the tap.
     if (save.settings.fullscreen) full.set(true);
-    save.world = WORLD;
     sound.unlock();
+    // A run that was left goes on in its own city, also when that has the name of a real one.
+    const real = from ? null : called();
+    if (real && !maps.get(real)) return void fetchMap(real);
+    // Nothing of a visit to a real city is kept.
+    if (!real) save.world = WORLD;
     if (from) {
       city = from.city;
-      newGame({ seed: from.run.seed, from: from.run });
+      newGame({ seed: from.run.seed, from: from.run }, null);
       running = { id: from.id, n: from.n, since: 0 };
     } else {
-      fileOpen(save);
-      left = null;
-      shelf.remove(RUN_KEY);
-      settle(save);
-      newGame({ seed: seedFor(), mode: save.settings.mode, ...debugStart(), ...tools?.opening() });
+      if (!real) {
+        fileOpen(save);
+        left = null;
+        shelf.remove(RUN_KEY);
+        settle(save);
+      }
+      newGame({ seed: seedFor(), mode: save.settings.mode, ...debugStart(), ...tools?.opening() }, real);
+      // To see it at once, without waiting for a run in which it comes.
+      if (debug && params.has('ufo')) game.ufo.due = 1;
       running = { id: runId(), n: 0, since: 0 };
     }
-    save.season = game.season;
+    if (!visiting) save.season = game.season;
     storeSave(shelf, save);
     lockUp();
     mode = 'play';
@@ -858,7 +1060,7 @@ async function boot(): Promise<void> {
       },
       from?.books,
     );
-    if (tools?.marked) ledger = null;
+    if (tools?.marked || visiting) ledger = null;
     view.orbit = 0;
     view.seat = null;
     view.marksOn = save.settings.marks;
@@ -872,11 +1074,20 @@ async function boot(): Promise<void> {
     if (coach?.guide.finished) coach = null;
     if (save.taught) ui.notice(...seasonNews(game.season));
     if (save.taught) ui.notice(...(game.rules.hunger ? areaNews(game.district, game.seed) : news('endless')));
+    // The last one stays the longest.
+    if (visiting) ui.notice(...news(visiting));
     // The cards that were on the table still are.
-    if (game.choice && !auto) {
+    if (asking() && !auto) {
       input.release();
-      ui.choose(game);
+      ask();
     }
+  };
+
+  /** Does the run wait for an answer: for one of the cards, or for what comes after the Department? */
+  const asking = (): boolean => game.choice !== null || game.verdict;
+  const ask = (): void => {
+    if (game.choice) ui.choose(game);
+    else ui.verdict(game);
   };
 
   const pause = (): void => {
@@ -884,7 +1095,7 @@ async function boot(): Promise<void> {
     mode = 'paused';
     input.enable(false);
     sound.run(false);
-    if (!game.choice) ui.paused(game);
+    if (!asking()) ui.paused(game);
     keep();
   };
 
@@ -894,7 +1105,7 @@ async function boot(): Promise<void> {
     mode = 'play';
     sound.unlock();
     sound.run(true);
-    if (game.choice && !auto) ui.choose(game);
+    if (asking() && !auto) ask();
     else ui.close();
     input.enable(true);
     canvas.focus();
@@ -903,7 +1114,7 @@ async function boot(): Promise<void> {
 
   /** What the Department knows. Reading it stops the run. */
   const openCase = (): void => {
-    if (mode !== 'play' || game.choice || game.over) return;
+    if (mode !== 'play' || asking() || game.over) return;
     coach?.did('files');
     pause();
     sound.play('paper');
@@ -912,7 +1123,7 @@ async function boot(): Promise<void> {
 
   /** The run stands still while the map is open. */
   const openMap = (): void => {
-    if (mode !== 'play' || game.choice || game.over) return;
+    if (mode !== 'play' || asking() || game.over) return;
     coach?.did('maps');
     mode = 'map';
     input.enable(false);
@@ -935,7 +1146,7 @@ async function boot(): Promise<void> {
     if (lost) pause();
   };
 
-  const summary = (): RunSummary => ({ id: running.id, score: game.score, time: game.time, radius: game.widest, city, world: WORLD, day: game.day, meals: game.meals, mode: game.mode, downs: game.downs, corks: game.corks, counts: { ...game.counts } });
+  const summary = (): RunSummary => ({ id: running.id, score: game.score, time: game.time, radius: game.widest, city, world: WORLD, day: game.day, meals: game.meals, mode: game.mode, downs: game.downs, corks: game.corks, counts: { ...game.counts }, ...(game.completed && { completed: true }) });
 
   /** Whether there was room for the run when it was last kept. */
   let stored = true;
@@ -962,13 +1173,13 @@ async function boot(): Promise<void> {
     ledger?.close();
     ledger = null;
     coach = null;
-    save.open = left = null;
-    const { rank } = tools?.marked ? { rank: 0 } : recordRun(save, run);
+    if (!visiting) save.open = left = null;
+    const { rank } = tools?.marked || visiting ? { rank: 0 } : recordRun(save, run);
     const unlocked = LOOKS.filter((l) => l.unlocked(save) && !wardrobe.has(l.id));
     // First it counts, then it goes. The other way round it could be lost in between.
     storeSave(shelf, save);
     storeMuseum(shelf, museum);
-    shelf.remove(RUN_KEY);
+    if (!visiting) shelf.remove(RUN_KEY);
     // From now on there is something to lose.
     if (run.score > 0) void persist();
     mode = 'over';
@@ -1003,7 +1214,7 @@ async function boot(): Promise<void> {
   // Leaving it takes a gesture or a key that somebody may have pressed by accident: nothing goes on behind it.
   full.onLeft = () => {
     if (mode === 'map') closeMap();
-    if (!game.choice) pause();
+    if (!asking()) pause();
   };
   updater.copy.changed = installer.changed = () => ui.offlineChanged();
 
@@ -1013,7 +1224,7 @@ async function boot(): Promise<void> {
     if (input.stays) input.release();
     // The run may have been paused behind the cards, for example by a phone call.
     if (mode === 'paused') resume();
-    else if (game.choice) ui.choose(game);
+    else if (asking()) ask();
     else {
       ui.close();
       canvas.focus();
@@ -1078,6 +1289,15 @@ async function boot(): Promise<void> {
         keep();
         sound.play('cards');
         ui.choose(game);
+      },
+      settle: (done) => {
+        sound.play('stamp');
+        // The end of a run is only heard while it is played.
+        if (done && mode === 'paused') mode = 'play';
+        game.settle(done);
+        if (done) return;
+        keep();
+        answered();
       },
       settings: () => {
         if (!upToDate()) return;
@@ -1171,6 +1391,7 @@ async function boot(): Promise<void> {
       goal = g;
     },
     click: () => sound.play('click'),
+    known: (a) => save.feats.areas.includes(a),
     key: (code) => onMap(code, save.settings.keys),
   });
   void readKeyboard();
@@ -1180,6 +1401,7 @@ async function boot(): Promise<void> {
     introduce();
     ui.words();
     chart.words();
+    cite();
     explain();
   });
 
@@ -1234,7 +1456,7 @@ async function boot(): Promise<void> {
     input.reach = s.reach;
     view.shakeOn = s.shake;
     view.charmsOn = s.charms;
-    view.reducedMotion = game.birds.still = game.animals.still = ui.reduced;
+    view.reducedMotion = game.birds.still = game.animals.still = game.ufo.still = ui.reduced;
     if (mode !== 'title') view.marksOn = s.marks;
     else if (shown !== planned()) {
       // Only when another one has been chosen: the title may have moved on by itself.
@@ -1263,18 +1485,18 @@ async function boot(): Promise<void> {
 
   window.addEventListener('keydown', (e) => {
     const act = actOf(e.code, save.settings.keys);
-    if (act === 'pause' && mode === 'play' && !game.choice) {
+    if (act === 'pause' && mode === 'play' && !asking()) {
       e.preventDefault();
       pause();
     } else if (e.repeat || e.metaKey || e.ctrlKey || e.altKey) return;
     else if (act === 'map') openMap();
     else if (act === 'case') openCase();
     else if (e.code === 'KeyF' && !(e.target instanceof HTMLInputElement && e.target.type === 'text') && !(e.target instanceof HTMLTextAreaElement)) full.set(!full.on);
-    else if (act === 'pause' && isOwn(e.code) && mode === 'paused' && !game.choice && !(e.target instanceof HTMLInputElement)) resume();
+    else if (act === 'pause' && isOwn(e.code) && mode === 'paused' && !asking() && !(e.target instanceof HTMLInputElement)) resume();
   });
   // Nobody plays in a window that is not in front.
   window.addEventListener('blur', () => {
-    if (!game.choice) pause();
+    if (!asking()) pause();
   });
 
   window.addEventListener('pointerdown', () => sound.wake(), { once: true, capture: true });
@@ -1421,7 +1643,7 @@ async function boot(): Promise<void> {
   };
 
   const ambience = (dt: number): void => {
-    if (mode === 'play' && !game.choice) ears.update(dt, game);
+    if (mode === 'play' && !asking()) ears.update(dt, game);
   };
 
   /** Screen position of a place on the ground, or above it. */
@@ -1430,7 +1652,7 @@ async function boot(): Promise<void> {
   const frame = (now: number): void => {
     requestAnimationFrame(frame);
     if (document.hidden) return;
-    pad.poll(clamp((now - polled) / 1000, 0, 0.1), mode === 'map' ? 'map' : mode === 'play' && !game.choice ? 'play' : 'page', mode === 'map' ? chart.root : ui.layer);
+    pad.poll(clamp((now - polled) / 1000, 0, 0.1), mode === 'map' ? 'map' : mode === 'play' && !asking() ? 'play' : 'page', mode === 'map' ? chart.root : ui.layer);
     polled = now;
     if (mode === 'map') chart.frame(now);
     if (lost || mode === 'map' || !pace.due(now, extras.pictures)) return;
@@ -1464,7 +1686,8 @@ async function boot(): Promise<void> {
       teach(dt);
       ui.update(game, input.stick, ground);
       if (goal && Math.hypot(goal.x - game.hole.x, goal.z - game.hole.z) < arrival(game.hole.r)) {
-        ui.notice(...news('arrived', { place: areaName(goal.area, game.seed) }), 'yellow');
+        // The map may have kept to itself what is really there.
+        ui.notice(...news('arrived', { place: areaName(game.world.cutter.areaAt(goal.x, goal.z) ?? goal.area, game.seed) }), 'yellow');
         sound.play('notice');
         goal = null;
       }
@@ -1507,6 +1730,7 @@ async function boot(): Promise<void> {
 
   view.setLook(lookById(save.look));
   attract();
+  if (place && typeof missing === 'string') void fetchMap(place, missing);
   applySettings();
   if (autoplay) start();
   requestAnimationFrame(frame);

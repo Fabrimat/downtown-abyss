@@ -17,7 +17,7 @@ export const GOING = {
   // A caravan has no engine.
   road: KINDS.filter((k) => k !== 'caravan'),
   walk: ['person', 'worker', 'gazer', 'jogger'],
-  rail: ['passenger', 'freight', 'gravy'],
+  rail: ['passenger', 'freight', 'gravy', 'golden'],
   water: ['rowboat', 'pedalo', 'sailboat', 'boat', 'tug', 'trawler', 'barge', 'ferry', 'freighter', 'dolphin', 'whale'],
 } as const satisfies { road: readonly ArchKey[]; walk: readonly ArchKey[]; rail: readonly TrainKind[]; water: readonly ArchKey[] };
 export type Way = keyof typeof GOING;

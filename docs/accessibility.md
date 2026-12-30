@@ -31,7 +31,7 @@ Everything is in *Settings*, under *Accessibility*. What the device already asks
 - *Between Meals* is a mode without hunger.
 - The run pauses when its window goes to the background. News on the title stays until it is put away.
 - Less motion: no shaking and no bobbing, papers are there at once, and the long things that break in the hole come apart into two parts at most, which hardly spin, without dust.
-- Nothing is meant to flash: the light of a siege turns about once in four seconds, and the hazard lights of a crashed car go on and off 1.25 times a second. Three times a second is the limit.
+- Nothing is meant to flash: the light of a siege turns about once in four seconds, and the hazard lights of a crashed car go on and off 1.25 times a second. In a thunderstorm the light grows a little at every bolt, over a tenth of a second, and falls back over half a second. There are at least four seconds between two of them. With less motion the light stays as it is, and only the bolt is there and fades. Three times a second is the limit.
 
 ## What does not work
 

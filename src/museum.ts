@@ -17,8 +17,9 @@ export const HINTS = [
   'rails', 'crossing', 'station', 'passenger', 'goods', 'works', 'gravy', 'steam', 'hands', 'snack', 'phones', 'party', 'summer', 'mild', 'autumn', 'winter',
   'charging', 'snow', 'food', 'dish', 'errands', 'petrol', 'market', 'beach_road', 'country', 'tram',
   'walled', 'alpine', 'christmas', 'spill', 'power', 'landfill', 'site', 'hospital', 'precinct', 'firestation', 'prison', 'school', 'sports', 'cemetery', 'crypt', 'airfield',
-  'dam', 'breach', 'fair', 'launch', 'flight', 'mall', 'stadium', 'sport',
-  'stamp_1', 'crawler', 'stamp_3', 'stamp_5', 'tender', 'emergency', 'worried',
+  'branch', 'headquarters', 'sights', 'gold', 'meteor',
+  'dam', 'breach', 'fair', 'launch', 'flight', 'mall', 'stadium', 'sport', 'visit',
+  'stamp_1', 'crawler', 'stamp_3', 'stamp_4', 'stamp_5', 'tender', 'emergency', 'worried',
 ] as const;
 export type Hint = (typeof HINTS)[number];
 
@@ -345,6 +346,11 @@ const PLACES = {
   carrier: ['office', 'stamp_5', 'rare'],
   crawler: ['office', 'crawler'],
   stake: ['office', 'crawler'],
+  official: ['office', 'stamp_4'],
+  riser: ['office', 'stamp_4'],
+  trestle: ['office', 'stamp_4'],
+  zonepost: ['office', 'stamp_4'],
+  balloon: ['office', 'stamp_4', 'rare'],
   tender: ['office', 'tender', 'rare'],
   ambulance: ['vehicles', 'emergency'],
   police: ['vehicles', 'worried'],
@@ -368,6 +374,11 @@ const PLACES = {
   townwall: ['villages', 'walled'],
   walltower: ['villages', 'walled', 'rare'],
   towngate: ['villages', 'walled', 'rare'],
+  keep: ['villages', 'walled', 'rare'],
+  roundtower: ['villages', 'walled', 'rare'],
+  chapel: ['villages', 'walled', 'rare'],
+  stonehouse: ['villages', 'walled'],
+  banner: ['villages', 'walled'],
   belfry: ['villages', 'walled', 'rare'],
   well: ['villages', 'walled'],
   chalet: ['villages', 'alpine'],
@@ -389,10 +400,13 @@ const PLACES = {
   nutcracker: ['villages', 'christmas'],
   // What the public pays for
   turbinehall: ['public', 'power', 'rare'],
+  reactor: ['public', 'power', 'rare'],
   coolingtower: ['public', 'power', 'rare'],
   powerpylon: ['public', 'power'],
   transformer: ['public', 'power'],
   solarpanel: ['public', 'power'],
+  solarrow: ['public', 'power'],
+  inverter: ['public', 'power'],
   windturbine: ['public', 'power'],
   trashheap: ['public', 'landfill'],
   compactor: ['public', 'landfill', 'rare'],
@@ -411,10 +425,14 @@ const PLACES = {
   prisongate: ['public', 'prison', 'rare'],
   watchpost: ['public', 'prison', 'rare'],
   cellblock: ['public', 'prison', 'rare'],
+  visitors: ['public', 'prison', 'rare'],
+  weights: ['public', 'prison'],
   school: ['public', 'school', 'rare'],
   playtower: ['public', 'school'],
   goal: ['public', 'sports'],
   football: ['public', 'sports'],
+  hoop: ['public', 'sports'],
+  basketball: ['public', 'sports'],
   grandstand: ['public', 'sports'],
   floodlight: ['public', 'sports'],
   scoreboard: ['public', 'sports', 'rare'],
@@ -481,6 +499,24 @@ const PLACES = {
   podium: ['shops', 'mall', 'rare'],
   palmpot: ['shops', 'mall', 'rare'],
   clothesrack: ['shops', 'mall', 'rare'],
+  // The offices of the Department, and what comes with the rare places and the large events
+  motorhall: ['office', 'branch', 'rare'],
+  helihangar: ['office', 'branch', 'rare'],
+  corkworks: ['office', 'branch', 'rare'],
+  bigcork: ['office', 'branch', 'rare'],
+  guardhut: ['office', 'branch', 'rare'],
+  flagpole: ['office', 'headquarters', 'rare'],
+  bigstamp: ['office', 'headquarters', 'rare'],
+  hqwing: ['office', 'headquarters', 'rare'],
+  hqarchive: ['office', 'headquarters', 'rare'],
+  hqtower: ['office', 'headquarters', 'rare'],
+  sightsign: ['street', 'sights'],
+  goldwagon: ['rail', 'gold', 'rare'],
+  meteorite: ['wild', 'meteor', 'rare'],
+  meteor: null,
+  // Visitors from far away
+  ufo: ['office', 'visit', 'rare'],
+  alien: ['office', 'visit', 'rare'],
   // The stadium
   stand: ['public', 'stadium', 'rare'],
   stadiumwall: ['public', 'stadium', 'rare'],
@@ -503,6 +539,54 @@ const PLACES = {
   hallroof: ['public', 'sport', 'rare'],
   hallcorner: ['public', 'sport', 'rare'],
   icemachine: ['public', 'sport', 'rare'],
+  // Real cities. A visit there does not count, so nobody misses them here.
+  duomofront: null,
+  duomonave: null,
+  duomoaisle: null,
+  duomotransept: null,
+  duomoapse: null,
+  duomotower: null,
+  orion: null,
+  catalani: null,
+  palazzo: null,
+  palazzata: null,
+  zanca: null,
+  zancafront: null,
+  harbourtower: null,
+  stepgable: null,
+  bellgable: null,
+  longhouse: null,
+  tilehouse: null,
+  gothicnave: null,
+  gothicaisle: null,
+  gothicapse: null,
+  gothicgable: null,
+  gothicstump: null,
+  niklaasfront: null,
+  niklaastower: null,
+  baafstower: null,
+  gentbelfry: null,
+  clothhall: null,
+  meathall: null,
+  meatgable: null,
+  countskeep: null,
+  countshouse: null,
+  countswall: null,
+  countsgate: null,
+  masonhouse: null,
+  grainhouse: null,
+  spijker: null,
+  tollhouse: null,
+  measurers: null,
+  skippers: null,
+  unfreeskippers: null,
+  cityhall: null,
+  cityhallbay: null,
+  postwing: null,
+  posttower: null,
+  openhall: null,
+  fishgate: null,
+  bridgelantern: null,
 } as const satisfies Record<ArchKey, Place | null>;
 
 /** What is only another state of something else, and counts as that. A tram wire hangs, or lies there, and so may a rocket. */
@@ -513,6 +597,7 @@ export const SAME: Partial<Record<ArchKey, PieceKey>> = {
   wheelwreck: 'ferriswheel',
   fallenrocket: 'rocket',
   stagedrop: 'rocketstage',
+  meteor: 'meteorite',
 };
 
 /** Whatever can still be found somewhere. */
@@ -533,8 +618,11 @@ export const PIECES: readonly Piece[] = [...ARCHETYPES]
     return place ? [{ key: key as PieceKey, room: place[0], hint: place[1], rare: place[2] === 'rare' }] : [];
   });
 
-/** What it takes to be complete. Whoever does not play around Christmas misses nothing. */
-export const COUNTED: readonly Piece[] = PIECES.filter((p) => !CHRISTMAS_ONLY.includes(p.key));
+/** What comes in few runs and only by itself. */
+export const UNASKED: readonly ArchKey[] = ['ufo', 'alien'];
+
+/** What it takes to be complete. Whoever does not play around Christmas misses nothing, and nobody has to wait for a visit. */
+export const COUNTED: readonly Piece[] = PIECES.filter((p) => !CHRISTMAS_ONLY.includes(p.key) && !UNASKED.includes(p.key));
 
 /** What is known about one kind. */
 export interface Memory {

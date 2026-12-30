@@ -48,7 +48,7 @@ const colour = new Color();
 /** Part of the way up from the middle to the highest corner of its plot that a building is raised. */
 const RAISE = 0.7;
 /** Things with next to no ground under them. */
-const THIN: ReadonlySet<ArchKey> = new Set<ArchKey>(['bike', 'fence', 'railing', 'sign', 'stopsign', 'washline', 'netrack']);
+const THIN: ReadonlySet<ArchKey> = new Set<ArchKey>(['bike', 'fence', 'railing', 'sign', 'stopsign', 'sightsign', 'washline', 'netrack']);
 /** Shadow slots from here on belong to the decals that bend. */
 export const BENT = 65536;
 /** Deepest foundation in metres. */
@@ -728,6 +728,13 @@ export class CityStage implements Stage {
       margin = 0.4;
       x += (sin / n) * 1.2;
       z += (cos / n) * 1.2;
+    } else if (a.key === 'floodlight' && Math.abs(o.qx) + Math.abs(o.qz) < 0.05) {
+      // It looks at the middle of a pitch or a yard, not at its own foot.
+      kind = DECAL.lamp;
+      hw = hd = 11;
+      margin = 0.4;
+      x += (sin / n) * 8;
+      z += (cos / n) * 8;
     } else if (a.key === 'campfire' || a.key === 'garland') {
       // A fire, or strings of little lights: a warm patch on the ground after dark.
       kind = DECAL.lamp;

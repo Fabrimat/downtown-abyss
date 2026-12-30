@@ -14,8 +14,9 @@ import { crowdAt } from './plan/crowds';
 import { DRY, partsOf, poolOf, spotOf, type Dam } from './plan/dam';
 import type { Area } from './plan/face';
 import type { Site } from './plan/site';
-import { Land } from './plan/land';
+import type { Land } from './plan/land';
 import type { Node } from './plan/net';
+import type { Office } from './plan/offices';
 import { Plan } from './plan/plan';
 import { TERMINAL } from './plan/macro';
 import { along } from './plan/shape';
@@ -154,7 +155,7 @@ export function chunkKey(cx: number, cz: number): number {
 }
 
 /** Height of the tallest thing that stands in each area, in metres. */
-export const SKYLINE: Record<Area, number> = { water: 14, shore: 12, beach: 10, fishing: 24, fields: 16, meadow: 14, forest: 14, village: 24, suburbs: 12, oldtown: 24, park: 14, downtown: 75, harbour: 24, industrial: 28, mountain: 14, food: 16, camping: 12, power: 30, landfill: 28, site: 75, hospital: 17, precinct: 14, firestation: 17, prison: 14, school: 13, sports: 16, cemetery: 12, airfield: 17, walled: 26, alpine: 21, yule: 18, dam: 18, funfair: 27, launch: 28, mall: 14, stadium: 25 };
+export const SKYLINE: Record<Area, number> = { water: 14, shore: 12, beach: 10, fishing: 24, fields: 16, meadow: 14, forest: 14, village: 24, suburbs: 12, oldtown: 24, park: 14, downtown: 75, harbour: 24, industrial: 28, mountain: 14, food: 16, camping: 12, power: 20, wind: 29, solar: 20, landfill: 28, site: 75, hospital: 17, precinct: 14, firestation: 17, prison: 14, school: 13, sports: 16, cemetery: 12, airfield: 17, walled: 27, alpine: 21, yule: 18, dam: 18, funfair: 27, launch: 28, mall: 14, bureau: 71, branch: 19, stadium: 25 };
 /** On a slope a building stands on its highest corner, which lifts it by a part of its width. */
 const RAISED = 6;
 /** The queue on a platform stands this far behind its middle, where the carriages will be. */
@@ -209,6 +210,8 @@ export class World {
   fair: Site | null = null;
   pad: Site | null = null;
   mall: Site | null = null;
+  /** The places of the Department that the city has been built around so far, by their number. There are never more than four. */
+  readonly offices = new Map<number, Office>();
   arena: Site | null = null;
   /** 0 by day, 1 in the middle of the night. */
   night = 0;
@@ -223,7 +226,7 @@ export class World {
     plan = new Plan(seed),
   ) {
     this.plan = plan;
-    this.land = new Land(this.plan);
+    this.land = this.plan.land();
     this.cutter = new Cutter(this.plan, this.land);
     this.lens = new Lens(this.land);
     stage.begin(this.land);
@@ -463,6 +466,12 @@ export class World {
     return !this.lens.sees(x, z, reach, height, this.lens.margin);
   }
 
+  /** The same for something in the air, which may also be above the camera. */
+  aloft(o: Obj): boolean {
+    const y = this.land.surface(o.x, o.z) + o.y;
+    return !this.lens.seesBox(o.x, o.z, o.x, o.z, y, y + o.arch.h * o.sy, o.reach + this.lens.margin);
+  }
+
   /** Is this place in the picture, and not only just? */
   shown(x: number, z: number): boolean {
     return this.lens.sees(x, z, -1, 0);
@@ -558,11 +567,15 @@ export class World {
     for (const w of wanted) this.queue.push(w[1], w[2]);
   }
 
+  /** Told about every chunk as soon as its things are there, and before anybody sees them. */
+  arrived: (chunk: Chunk) => void = () => undefined;
+
   private load(cx: number, cz: number): void {
     for (const q of this.land.damsAt(cx, cz)) this.regulate(q);
     for (const q of this.land.fairsAt(cx, cz)) if (this.fair?.id !== q.id && !(this.fair && this.nearer(this.fair, q))) this.fair = q;
     for (const q of this.land.padsAt(cx, cz)) if (this.pad?.id !== q.id && !(this.pad && this.nearer(this.pad, q))) this.pad = q;
     for (const q of this.land.mallsAt(cx, cz)) if (this.mall?.id !== q.id && !(this.mall && this.nearer(this.mall, q))) this.mall = q;
+    for (const q of this.land.officesAt(cx, cz)) this.offices.set(q.id, q);
     for (const q of this.land.arenasAt(cx, cz)) if (this.arena?.id !== q.id && !(this.arena && this.nearer(this.arena, q))) this.arena = q;
     const key = chunkKey(cx, cz);
     const data = this.kept.get(key) ?? this.cutter.cut(cx, cz);
@@ -578,6 +591,7 @@ export class World {
     }
     this.furnish(chunk, data.items, bits);
     this.furnish(chunk, this.extras(data), bits);
+    this.arrived(chunk);
     if (bits) data.items.forEach((it, i) => SEATS.has(it.arch.key) && !chunk.objs[i] && this.unseat(it.x, it.z));
     for (const s of data.signals) this.lamps.set(s.node.id * 8 + s.arm, { chunk, item: s.item });
     for (const s of data.stops) {

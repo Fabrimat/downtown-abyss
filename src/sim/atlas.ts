@@ -7,7 +7,8 @@ import type { Kitchen } from './eateries';
 import { Cutter } from './plan/chunk';
 import { routeOf } from './plan/buses';
 import type { Area, Face } from './plan/face';
-import { Land } from './plan/land';
+import { isFind } from './plan/finds';
+import type { Land } from './plan/land';
 import type { LineKind } from './plan/net';
 import { Plan } from './plan/plan';
 import type { Sport } from './plan/stadium';
@@ -19,7 +20,7 @@ const RISE = 15;
 const GRID = 30;
 /** Milliseconds of planning before looking whether something can be drawn. */
 const SLICE = 2;
-/** An area smaller than this has no name on the map. */
+/** An area smaller than this has no name on the map, unless it is a rare place. */
 const NAMED = 9000;
 /** Metres around a tile that are painted with it, so that wide lines are not cut off. */
 export const MARGIN = 12;
@@ -79,15 +80,13 @@ export function cover(x: number, z: number, w: number, h: number, mid: number, s
 
 /** Draws sheets of one city. Has a plan of its own, so that looking around does not disturb the run. */
 export class Survey {
-  private readonly plan: Plan;
   private readonly land: Land;
   private readonly cutter: Cutter;
   private readonly done = new Map<Face, Sheet>();
   private job: { face: Face; run: Generator<undefined, Sheet> } | null = null;
 
-  constructor(readonly seed: number, christmas = false) {
-    this.plan = new Plan(seed, christmas);
-    this.land = new Land(this.plan);
+  constructor(readonly seed: number, christmas = false, private readonly plan = new Plan(seed, christmas)) {
+    this.land = this.plan.land();
     this.cutter = new Cutter(this.plan, this.land);
   }
 
@@ -172,7 +171,7 @@ export class Survey {
     }
     // A name stands inside the block that is closest to the middle of its area.
     for (const [area, s] of sum) {
-      if (s.size < NAMED) continue;
+      if (s.size < NAMED && !isFind(area)) continue;
       const mx = s.x / s.size;
       const mz = s.z / s.size;
       let best: [number, number] | null = null;
@@ -262,24 +261,28 @@ export class Survey {
 /** What there is to eat in each district. */
 const DISHES = {
   camping: ['powerpost', 'deckchair', 'awning', 'tent', 'motorhome', 'washhouse'],
-  power: ['barrel', 'transformer', 'solarpanel', 'powerpylon','windturbine', 'coolingtower', 'turbinehall'],
+  power: ['barrel', 'car', 'transformer', 'powerpylon', 'coolingtower', 'turbinehall', 'reactor'],
+  wind: ['bloom', 'sheep', 'inverter', 'powerpylon', 'windturbine'],
+  solar: ['bloom', 'sheep', 'inverter', 'solarrow'],
   landfill: ['bag', 'barrel', 'pallet', 'compactor', 'refuse', 'trashheap'],
   site: ['bricks', 'pallet', 'sandpile', 'excavator', 'scaffold', 'towercrane', 'shellhouse'],
   hospital: ['person', 'bench', 'tree', 'ambulance', 'hospital'],
   precinct: ['person', 'bench', 'police', 'policestation'],
   firestation: ['barrel', 'grill', 'engine', 'firehouse'],
-  prison: ['person', 'bench', 'goal', 'watchpost', 'prisonwall', 'cellblock'],
+  prison: ['person', 'weights', 'hoop','watchpost', 'prisonwall', 'cellblock'],
   school: ['person', 'bench', 'swing', 'playtower', 'schoolbus', 'school'],
   sports: ['person', 'floodlight', 'goal', 'scoreboard', 'grandstand'],
   cemetery: ['bloom', 'grave', 'hedge', 'poplar', 'bigtree', 'crypt'],
   airfield: ['gasbottle', 'windsock', 'lightplane', 'controltower', 'fuelroof', 'hangar'],
-  walled: ['barrel', 'person', 'pretzelcart', 'bigtree', 'townwall', 'timberhouse', 'belfry'],
+  walled: ['barrel', 'person', 'pretzelcart', 'bigtree', 'townwall', 'timberhouse', 'chapel'],
   alpine: ['person', 'woodpile', 'cow', 'pine', 'chalet', 'onionchurch'],
   yule: ['person', 'candycane', 'snowman', 'nutcracker', 'giftpile', 'pine', 'gingerhouse'],
   dam: ['spyglass', 'person', 'transformer', 'buttress', 'winchhouse', 'powerhouse', 'damwall'],
   funfair: ['person', 'balloonstand', 'fairstall', 'droptower', 'swingship', 'carousel', 'ferriswheel', 'coaster'],
   launch: ['launchbutton', 'person', 'launchboard', 'radardish', 'fueltank', 'launchtower', 'rocket', 'assemblyhall'],
   mall: ['trolley', 'person', 'clothesrack', 'saleboard', 'car', 'glassroof', 'toyshop', 'mallgate'],
+  bureau: ['person', 'planter', 'flagpole', 'guardhut', 'bigstamp', 'hqarchive', 'hqwing', 'hqtower'],
+  branch: ['person', 'pallet','guardhut', 'car', 'motorhall', 'helihangar', 'corkworks'],
   stadium: ['matchball', 'person', 'goal', 'stadiummast', 'stadiumgate', 'matchboard', 'stand', 'stadiumwall'],
   suburbs: ['bin', 'person', 'tree', 'shed', 'car', 'house', 'villa'],
   oldtown: ['person', 'table', 'marketstall', 'car', 'cornershop', 'rowhouse', 'church'],

@@ -29,6 +29,8 @@ const FEET: Readonly<Partial<Record<ArchKey, readonly [number, number]>>> = {
   parasol: [1.1, 1.1],
   bike: [0.85, 0.25],
   house: [4.25, 4.45],
+  // The three legs. The rim is above everybody's head.
+  ufo: [2.4, 2.4],
 };
 const LOW = [0.6, 0.45] as const;
 /** What restaurants have in front of their wall, flower boxes and counters, in metres beyond the box in the catalogue. */

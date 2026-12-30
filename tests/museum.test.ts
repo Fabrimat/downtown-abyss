@@ -3,7 +3,7 @@ import { readFileSync, readdirSync } from 'node:fs';
 import { describe, expect, test } from 'vitest';
 import { en } from '../src/lang/en';
 import { it as italian } from '../src/lang/it';
-import { COUNTED, HINTS, MUSEUM_KEY, PIECES, ROOMS, SAME, dump, found, loadMuseum, openMuseum, parseMuseum, storeMuseum, swallow, today, type Museum } from '../src/museum';
+import { COUNTED, HINTS, MUSEUM_KEY, PIECES, ROOMS, SAME, UNASKED, dump, found, loadMuseum, openMuseum, parseMuseum, storeMuseum, swallow, today, type Museum } from '../src/museum';
 import { calmed } from '../src/render/exhibit';
 import { shared } from '../src/render/materials';
 import { FLAT, SHOWN, TURN, above, facing } from '../src/render/facing';
@@ -41,7 +41,9 @@ describe('every kind of thing', () => {
   test('has a place, unless no city has it any more', () => {
     const shown = new Set<string>(PIECES.map((p) => p.key));
     // Something that nobody can meet must not be missing, and something new must not be forgotten.
-    expect(ARCHETYPES.filter((a) => shown.has(SAME[a.key] ?? a.key) !== made(a.key)).map((a) => a.key)).toEqual([]);
+    // These only stand in real cities, where nothing counts.
+    const abroad = new Set<string>(['palazzo', 'palazzata', 'zanca', 'stepgable', 'bellgable', 'longhouse', 'tilehouse', 'cityhall', 'postwing']);
+    expect(ARCHETYPES.filter((a) => shown.has(SAME[a.key] ?? a.key) !== (made(a.key) && !abroad.has(a.key))).map((a) => a.key)).toEqual([]);
     expect(new Set(PIECES.map((p) => p.key)).size).toBe(PIECES.length);
   });
 
@@ -79,7 +81,10 @@ describe('every kind of thing', () => {
   test('from Christmas is there and says so, but nobody needs it', () => {
     expect(PIECES.filter((p) => p.hint === 'christmas').map((p) => p.key as string).sort()).toEqual([...CHRISTMAS_ONLY].sort());
     expect(COUNTED.filter((p) => CHRISTMAS_ONLY.includes(p.key))).toEqual([]);
-    expect(COUNTED.length).toBe(PIECES.length - CHRISTMAS_ONLY.length);
+    expect(COUNTED.length).toBe(PIECES.length - CHRISTMAS_ONLY.length - UNASKED.length);
+    // Nor does anybody have to wait for a visit.
+    expect(PIECES.filter((p) => p.hint === 'visit').map((p) => p.key as string).sort()).toEqual([...UNASKED].sort());
+    expect(COUNTED.filter((p) => UNASKED.includes(p.key))).toEqual([]);
     const m = openMuseum(defaultSave(), DAY);
     for (const key of CHRISTMAS_ONLY) swallow(m, key, 'Gravelton', DAY);
     expect(found(m)).toBe(0);

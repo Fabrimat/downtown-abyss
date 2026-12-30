@@ -23,6 +23,7 @@ export interface Ground {
 export const kindOf = ({ block, yard, area }: Pick<Ground, 'yard' | 'block' | 'area'>): string => {
   const { kind } = yard.stands[0]!;
   if (kind === 'dock' || kind === 'coach') return kind;
+  if (block.office) return block.office.branch ? 'branch' : 'bureau';
   return block.mall ? 'mall' : yard.needs.length > 0 ? block.use! : area;
 };
 /** Metres from its middle to everything that somebody in it may touch. */
