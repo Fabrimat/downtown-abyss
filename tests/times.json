@@ -90,6 +90,7 @@
   "popin.test.ts": 435,
   "portview.test.ts": 1,
   "queues.test.ts": 19,
+  "ranks.test.ts": 75,
   "records.test.ts": 1,
   "rehearsal.test.ts": 71,
   "riders.test.ts": 18,
