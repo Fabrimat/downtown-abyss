@@ -1353,6 +1353,16 @@ export class People {
       this.world.stage.moved(o);
       return;
     }
+    if (o.job === JOB.sport && w.via.length > 0 && w.tries === 0) {
+      // Only the others who leave the field stand all around. There is no other way out of its fence, so they wait and go on.
+      w.tries = 1;
+      w.hereX = o.x;
+      w.hereZ = o.z;
+      w.mode = 'stare';
+      w.timer = this.whim.range(1, 2);
+      w.face = w.yaw;
+      return;
+    }
     // A way that ends in the water is no way. After a moment they look for another one.
     this.goHome(w);
     w.mode = 'stare';
