@@ -14,7 +14,7 @@ these repositories is the text of CC0 1.0:
 | Library | Page | Licence | Used for |
 | --- | --- | --- | --- |
 | VSCO 2 Community Edition | https://github.com/sgossner/VSCO-2-CE | CC0 1.0 | tuba, horn, trumpet, clarinet, bassoon, strings |
-| Versilian Community Sample Library | https://github.com/sgossner/VCSL | CC0 1.0 | drums, marimba, vibraphone, glockenspiel, small percussion, gong, tubular bell, slapstick, toy train whistle |
+| Versilian Community Sample Library | https://github.com/sgossner/VCSL | CC0 1.0 | drums, marimba, vibraphone, glockenspiel, small percussion, gong, tubular bell, hand bell, slapstick, toy train whistle |
 
 ## Recordings
 
@@ -155,6 +155,6 @@ collection. The pages listed here are the original pages of the clips; the links
 
 ## Not recorded
 
-Made by computer alone: cuckoo, fall. Played by the instruments above, with no other recording: chain, heart, level, meal, siren-high, siren-low, train-horn, win.
+Made by computer alone: cuckoo, fall. Played by the instruments above, with no other recording: chain, heart, level, meal, siren-high, siren-low, train-horn, tram-bell, win.
 
 The finished sounds in `src/audio/packs` are, like the rest of this repository, under the [MIT licence](../LICENSE). The recordings themselves stay in the public domain.

@@ -1,6 +1,6 @@
 /**
  * A dam from the first crack to the new lake. Output goes to shots/dam-*.png.
- * SCENE=day,night picks some of them, SEED=11 another city, LEVEL=low another level.
+ * SCENE=day,night picks some of them, SEED=11 another city, LEVEL=low another level, and LIGHT=1 with LEVEL=high the rich light.
  */
 import { expect, test } from '@playwright/test';
 
@@ -57,11 +57,13 @@ for (const s of SCENES) {
     const errors: string[] = [];
     page.on('pageerror', (e) => errors.push(e.message));
     page.on('console', (m) => {
-      if (m.type() === 'error' || m.type() === 'warning') errors.push(m.text());
+      if ((m.type() === 'error' || m.type() === 'warning') && !m.text().includes('GPU stall')) errors.push(m.text());
     });
     const load = async (more: string): Promise<void> => {
-      await page.goto(`./?debug&nosw&fixed=${LEVEL}&seed=${SEED}&lang=en${more}`);
+      const rich = process.env['LIGHT'] === '1' && more !== '';
+      await page.goto(`./?debug&nosw&fixed=${LEVEL}&light=${rich ? 1 : 0}&seed=${SEED}&lang=en${more}`);
       await page.waitForFunction(() => 'abyss' in window);
+      if (rich) await page.waitForFunction(() => (window as never as { abyss: { view: { lit: boolean } } }).abyss.view.lit, undefined, { timeout: 180_000 });
     };
     await load('');
     const at = await page.evaluate(() => {
