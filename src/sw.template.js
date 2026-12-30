@@ -11,6 +11,8 @@ const SUMS = __FILES__;
 const FILES = Object.keys(SUMS);
 /** The same for the maps of real cities. They are only kept once somebody has opened one. */
 const MAPS = __MAPS__;
+/** What can be opened from the copy: the page of the game, without and with its name, and the files that belong to it. */
+const OWN = new Set([...FILES, './index.html'].map((f) => new URL(f, self.registration.scope).pathname));
 
 const mine = async () => (await caches.keys()).filter((k) => k.startsWith(PREFIX));
 
@@ -157,7 +159,10 @@ self.addEventListener('message', (event) => {
 
 self.addEventListener('fetch', (event) => {
   const { request } = event;
-  if (request.method !== 'GET' || new URL(request.url).origin !== self.location.origin) return;
+  const { origin, pathname } = new URL(request.url);
+  if (request.method !== 'GET' || origin !== self.location.origin) return;
+  // A folder below this one may hold something else, even another copy of the game. Its pages come from the host.
+  if (request.mode === 'navigate' && !OWN.has(pathname)) return;
   // Always the truth from the host, never a copy.
   if (request.cache === 'no-store') return;
   event.respondWith(
