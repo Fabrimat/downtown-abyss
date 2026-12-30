@@ -9,6 +9,12 @@ export const read = <T>(file: string): T => JSON.parse(readFileSync(`src/cities/
 
 export const gent = read<CityMap>('gent');
 export const messina = read<CityMap>('messina');
+/** What the source has in the centre of Messina: number, name, kind, why it is not in the game, and where it is. */
+export const streets = JSON.parse(readFileSync('tools/cities/messina_streets.json', 'utf8')) as { ways: [id: number, name: string, kind: string, why: string | null, pts: number[]][] };
+/** The ways of the source behind each line of the city, by its number. */
+export const ways = JSON.parse(readFileSync('tools/cities/messina_ways.json', 'utf8')) as { lines: number[][] };
+/** What somebody who knows the city has corrected. */
+export const { corrections } = JSON.parse(readFileSync('tools/cities/messina.json', 'utf8')) as { corrections: { why: string; date: string; foot?: number[] }[] };
 export const sheets = messina.sheets!.list.map((_, n) => read<Sheet>(`messina_${n}`));
 
 /** All sheets, or only some. */

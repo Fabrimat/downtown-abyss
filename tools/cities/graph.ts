@@ -1,6 +1,7 @@
 /**
  * The streets of a real city as a drawing of lines that never cross, in the way the plan of the game wants it:
  * no short stumps, no dead ends, at most four roads at a junction, and one road where the map has two carriageways.
+ * Where a place is wanted exactly as it is, all of that may stay, as long as cars and pavements still fit.
  */
 
 export type XZ = [number, number];
@@ -119,6 +120,13 @@ const BANK = 9.5;
 const CRUMB = 40;
 /** Cosine of the smallest angle between two streets. */
 const SHARP = 0.93;
+/** The same three where streets stay as they are: how close junctions may be, how narrow a strip between two carriageways, and how sharp a corner. */
+const NEAR = 9.5;
+const NARROW = 5;
+const POINTED = 0.985;
+/** Roads at one junction there, and metres that a dead end needs. */
+const ARMS = 6;
+const STUB = 16;
 
 export class Graph {
   edges: Edge[] = [];
@@ -128,10 +136,18 @@ export class Graph {
   private readonly built: (p: readonly XZ[]) => boolean;
   /** Is there water inside, with bridges over it? Then streets may run close to it and across. */
   private readonly rivers: boolean;
+  /** Do the streets stay as they are at this place? */
+  private readonly exact: (x: number, z: number) => boolean;
 
-  constructor(built: (p: readonly XZ[]) => boolean, rivers = false) {
+  constructor(built: (p: readonly XZ[]) => boolean, rivers = false, exact: (x: number, z: number) => boolean = () => false) {
     this.built = built;
     this.rivers = rivers;
+    this.exact = exact;
+  }
+
+  /** The same for a whole line: both of its ends. */
+  private kept(e: Edge): boolean {
+    return this.exact(e.a.x, e.a.z) && this.exact(e.b.x, e.b.z);
   }
 
   add(a: Knot, b: Knot, pts: XZ[], kind: Kind, rank: number): Edge {
@@ -313,7 +329,7 @@ export class Graph {
   /** Streets that lead nowhere. */
   private prune(): boolean {
     const at = this.at();
-    const dead = this.edges.find((e) => e.kind === 'street' && [e.a, e.b].some((n) => at.get(n)!.length === 1));
+    const dead = this.edges.find((e) => e.kind === 'street' && [e.a, e.b].some((n) => at.get(n)!.length === 1) && !(this.kept(e) && lengthOf(e.pts) > STUB));
     if (dead) this.drop(dead);
     return !!dead;
   }
@@ -324,6 +340,7 @@ export class Graph {
     let least = CLOSE;
     for (const e of this.edges) {
       const n = lengthOf(e.pts);
+      if (n >= NEAR && this.kept(e)) continue;
       const free = e.kind === 'street' || e.kind === 'edge';
       if (this.rivers && (e.a.fixed > 1 || e.b.fixed > 1) && n >= BANK) continue;
       if (!free || n >= least || (e.a.fixed > 1 && e.b.fixed > 1) || e.a === e.b) continue;
@@ -344,6 +361,7 @@ export class Graph {
       const wide = area2(p) / around;
       if (this.rivers && ring.some(({ e }) => e.kind === 'shore')) continue;
       if (streets.length === 0 || wide > STRIP || (wide > THIN && this.built(p))) continue;
+      if (wide > NARROW && ring.every(({ e }) => this.kept(e))) continue;
       if (ring.length > 2) {
         const short = streets.filter((e) => e.a !== e.b && (e.a.fixed < 2 || e.b.fixed < 2)).sort((a, b) => lengthOf(a.pts) - lengthOf(b.pts))[0];
         if (short && lengthOf(short.pts) < 24) {
@@ -391,7 +409,8 @@ export class Graph {
     for (const [n, l] of this.at()) {
       const roads = l.filter((e) => e.kind === 'street');
       const worst = (some: Edge[]): Edge => some.sort((a, b) => a.rank - b.rank || lengthOf(a.pts) - lengthOf(b.pts))[0]!;
-      if (roads.length > 4) {
+      const exact = this.exact(n.x, n.z);
+      if (roads.length > (exact ? ARMS : 4)) {
         this.drop(worst(roads), 'too many streets');
         return true;
       }
@@ -404,7 +423,7 @@ export class Graph {
         for (let j = i + 1; j < ways.length; j++) {
           const [e, ax, az] = ways[i]!;
           const [f, bx, bz] = ways[j]!;
-          if (ax * bx + az * bz < SHARP) continue;
+          if (ax * bx + az * bz < (exact ? POINTED : SHARP)) continue;
           const some = [e, f].filter((q) => q.kind === 'street');
           if (some.length === 0 || (this.rivers && (e.kind === 'shore' || f.kind === 'shore'))) continue;
           this.drop(worst(some), 'sharp corner');

@@ -10,12 +10,12 @@ import type { Item } from '../src/sim/plan/fill';
 import { Painter, paintFence } from '../src/sim/plan/ground';
 import type { Block, Line } from '../src/sim/plan/net';
 import { laneFor } from '../src/sim/plan/profile';
-import { inside } from '../src/sim/plan/shape';
+import { away, inside, triangles } from '../src/sim/plan/shape';
 import { Parts } from '../src/sim/plan/parts';
-import { Fence, RealPlan } from '../src/sim/plan/real';
+import { FIRST, Fence, RealPlan } from '../src/sim/plan/real';
 import { boxAt } from '../src/sim/plan/waiting';
 import { CH, STEEPEST } from '../src/sim/terrain';
-import { everything, messina as map, parts, sheets } from './cities';
+import { corrections, everything, messina as map, parts, sheets, streets, ways } from './cities';
 
 const SEED = 7;
 const all = parts();
@@ -37,7 +37,43 @@ describe('the map of Messina', () => {
   const whole = everything(plan);
 
   it('is a plan like any other', () => {
-    expect(faults(whole)).toEqual([]);
+    expect(faults(whole, true)).toEqual([]);
+  });
+
+  it('has every street of the source in the centre, or a reason why not', () => {
+    const roads = whole.net.lines.filter((l) => l.kind === 'street' || l.kind === 'link' || l.kind === 'lane');
+    const lost: string[] = [];
+    let there = 0;
+    for (const [id, name, kind, why, p] of streets.ways) {
+      if (why !== null) {
+        expect(why.length, `the reason of ${id}`).toBeGreaterThan(8);
+        continue;
+      }
+      let [far, all] = [0, 0];
+      for (let k = 2; k < p.length; k += 2) {
+        const n = Math.ceil(Math.hypot(p[k]! - p[k - 2]!, p[k + 1]! - p[k - 1]!) / 4);
+        for (let i = 0; i < n; i++) {
+          const [x, z] = [0, 1].map((c) => p[k - 2 + c]! + ((p[k + c]! - p[k - 2 + c]!) * (i + 0.5)) / n) as [number, number];
+          all++;
+          if (!roads.some((l) => away(l.pts, x, z) < 9)) far++;
+        }
+      }
+      if (far > all * 0.25) lost.push(`${id} ${kind} ${name}`);
+      else there++;
+    }
+    expect(lost).toEqual([]);
+    expect(there).toBeGreaterThan(120);
+  });
+
+  it('has the streets that are for people alone, those of the source and those corrected by hand', () => {
+    const [first] = map.sheets!.count;
+    const alone = new Set(whole.net.lines.filter((l) => l.foot).map((l) => ways.lines[l.id - FIRST - first]!).flat());
+    const byHand = corrections.flatMap((c) => c.foot ?? []);
+    expect(byHand.length).toBeGreaterThan(5);
+    for (const id of byHand) if (ways.lines.some((w) => w.includes(id))) expect(alone.has(id), `way ${id}`).toBe(true);
+    const cars = new Set(whole.net.lines.filter((l) => l.kind === 'street' && !l.foot).map((l) => l.id));
+    const wrong = streets.ways.filter(([id, , kind, why]) => why === null && (kind === 'pedestrian' || byHand.includes(id)) && ways.lines.some((w, k) => w[0] === id && w.length === 1 && cars.has(FIRST + first + k)));
+    expect(wrong.map(([id, name]) => `${id} ${name}`)).toEqual([]);
   });
 
   it('names its sources', () => {
@@ -49,6 +85,19 @@ describe('the map of Messina', () => {
     const [w, n, e, s] = map.bounds;
     const area = whole.net.blocks.reduce((sum, b) => sum + b.area, 0);
     expect(area / ((e - w) * (s - n))).toBeCloseTo(1, 3);
+  });
+
+  it('has ground under all of every block', () => {
+    const bare = whole.net.blocks.filter((b) => {
+      const t = triangles(b.pts);
+      let sum = 0;
+      for (let k = 0; k < t.length; k += 3) {
+        const [p, q, r] = [t[k]! * 2, t[k + 1]! * 2, t[k + 2]! * 2];
+        sum += ((b.pts[q]! - b.pts[p]!) * (b.pts[r + 1]! - b.pts[p + 1]!) - (b.pts[r]! - b.pts[p]!) * (b.pts[q + 1]! - b.pts[p + 1]!)) / 2;
+      }
+      return Math.abs(sum - b.area) > 1;
+    });
+    expect(bare.map((b) => `${b.id} at ${b.pts[0]!.toFixed()},${b.pts[1]!.toFixed()}`)).toEqual([]);
   });
 
   it('has no ground that is too steep', () => {
@@ -110,6 +159,14 @@ describe('what stands in Messina', () => {
     expect(cars.length).toBeGreaterThan(10);
     expect(lost.map((it) => `${it.arch.key} at ${it.x.toFixed(0)},${it.z.toFixed(0)}`)).toEqual([]);
     for (const y of yards) expect(y.drives.length).toBeGreaterThan(0);
+  });
+
+  it('has no parked cars and no ways into a yard on the streets for people alone', () => {
+    const alone = net.lines.filter((l) => l.foot);
+    expect(alone.length).toBeGreaterThan(20);
+    for (const l of alone) expect(cutter.drives(l), `street at ${l.a.x.toFixed()},${l.a.z.toFixed()}`).toEqual([]);
+    const parked = items.filter((it) => it.arch.cat === 'vehicles' && !AFLOAT.has(it.arch.key) && alone.some((l) => away(l.pts, it.x, it.z) < l.half + 2.6));
+    expect(parked.map((it) => `${it.arch.key} at ${it.x.toFixed()},${it.z.toFixed()}`)).toEqual([]);
   });
 
   it('has red boxes at the lights only where cyclists have a lane', () => {
@@ -217,6 +274,25 @@ describe('a run in Messina', () => {
   });
 });
 
+describe('traffic in Messina', () => {
+  it.each([[-40, 40], [100, 780]])('keeps off the streets for people alone around %i, %i', { timeout: 120_000 }, (x, z) => {
+    const game = new Game({ seed: SEED, plan: city(), near: [x, z] });
+    const seen = new Set<string>();
+    let driving = 0;
+    for (let k = 0; k < 60 * 30; k++) {
+      game.update(1 / 30, 0, 0);
+      if (k % 10 > 0) continue;
+      for (const c of game.traffic.cars) {
+        if (!c.active || c.duty || c.hunter) continue;
+        driving++;
+        if (c.line.foot) seen.add(`${c.obj.arch.key} at ${c.obj.x.toFixed()},${c.obj.z.toFixed()}`);
+      }
+    }
+    expect(driving).toBeGreaterThan(500);
+    expect([...seen]).toEqual([]);
+  });
+});
+
 describe('the places to begin', () => {
   it.each(Object.entries(PLACES))('%s is on land, inside the border and with a crossing close by', (_, [x, z]) => {
     const game = new Game({ seed: SEED, plan: city(), near: [x, z] });
@@ -279,7 +355,7 @@ describe('the sheets of a large city', () => {
         if (++pieces === 15) for (const f of cutter.plan.around(i * CH, j * CH, i * CH, j * CH)) for (const b of f.net.blocks.slice(0, 2)) cutter.fill(b, cutter.plan.areaOf(b));
         if (pieces > 100_000) throw new Error('it goes on and on');
       }
-      expect(pieces).toBeGreaterThanOrEqual(15);
+      expect(pieces, `pieces of chunk ${i}, ${j}`).toBeGreaterThanOrEqual(15);
       expect(cutter.advance(i, j)).toBe(false);
       expect(show(cutter, i, j), `chunk ${i}, ${j}`).toBe(show(new Game({ seed: SEED, plan: city() }).world.cutter, i, j));
     }

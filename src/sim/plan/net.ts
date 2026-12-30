@@ -44,6 +44,12 @@ export interface Line {
   guests?: boolean;
   /** Nobody has painted anything for cyclists at its lights. */
   bare?: boolean;
+  /** For people alone: paved from wall to wall, without traffic, parked cars or deliveries. Only a real city says so. */
+  foot?: boolean;
+  /** From the map of a real city: it meets others at any angle, any number of them, and may just end. */
+  free?: boolean;
+  /** Asphalt also where an old town of the game has setts. */
+  tarred?: boolean;
   /** Part of the road up a mountain. */
   climb?: boolean;
   /** Where the trams of a real city stop. Elsewhere `tracks.ts` finds the places. */

@@ -15,7 +15,9 @@ export interface Sheet {
   /** Kind, both nodes and half of the width. Then x and z of every corner in between. */
   lines: [kind: LineKind, a: number, b: number, half: number, ...between: number[]][];
   /** `ring`: numbers of lines from 1 on, below zero if they are seen from their end. */
-  blocks: { area: Area; ring: number[]; houses?: number[]; trees?: number[] }[];
+  blocks: { area: Area; ring: number[]; houses?: number[]; trees?: number[]; /** Car parks in it. Without this number they are guessed. */ cars?: number; /** What stands on it, four numbers each, see `THINGS`. */ things?: number[] }[];
+  /** Lines that are for people alone. */
+  foot?: number[];
   /** Which ones of the whole city these are, if it has more. A line between two sheets is in both, with the same number. */
   numbers?: { nodes: number[]; lines: number[]; blocks: number[] };
   /** Lines with the rails of trams, by their place in `lines`: on a strip of their own, in the lane of the cars, or in a street for people on foot. */

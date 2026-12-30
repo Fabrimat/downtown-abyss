@@ -40,7 +40,7 @@ import type { Plan } from './plan';
 import { PLATFORM, PLATFORM_AT, apart, buffer, crossing, footway, stations } from './rails';
 import { YARD_HALF, furnish, semaphores, type Semaphore } from './yards';
 import { along, away, centroid, inside, locate, offset, slice, type Pts } from './shape';
-import { TURN, turning, WALK, forget, junction, type Junction } from './streets';
+import { FAR, round, turning, WALK, forget, junction, type Junction } from './streets';
 import { mixed } from './profile';
 import { railed, tramArms, tramStops, type TramStop } from './tracks';
 import { hang, hangOver, poles, type Kept, type Poles } from './tramway';
@@ -543,7 +543,11 @@ export class Cutter {
     blocks.sort((a, b) => a.block.id - b.block.id);
     const near = [...lines.values()].sort((a, b) => a.id - b.id);
     const nodes = new Map<number, Node>();
-    for (const l of near) for (const n of [l.a, l.b]) if (n.x > x0 - REACH - 6 && n.x < x0 + CH + REACH + 6 && n.z > z0 - REACH - 6 && n.z < z0 + CH + REACH + 6) nodes.set(n.id, n);
+    for (const l of near) {
+      // In a real city a junction may reach far along its streets.
+      const r = l.free ? FAR + 6 : REACH + 6;
+      for (const n of [l.a, l.b]) if (n.x > x0 - r && n.x < x0 + CH + r && n.z > z0 - r && n.z < z0 + CH + r) nodes.set(n.id, n);
+    }
     const knots = [...nodes.values()].sort((a, b) => a.id - b.id);
 
     const g = new Painter(x0, z0, CH);
@@ -915,7 +919,7 @@ export class Cutter {
         if (climbs.some((c) => away(c.path, x, z) < 3.4 + r || c.items.some((q) => hypot(q.x - x, q.z - z) < r + q.arch.w * 0.6 + 0.6))) continue;
         if (decks.some((p) => away(p, x, z) < 3.4 + r)) continue;
         if (near.some((l) => away(l.pts, x, z) < room(l) + r * 0.6)) continue;
-        if (ends.some((n) => hypot(n.x - x, n.z - z) < TURN + 1 + r)) continue;
+        if (ends.some((n) => hypot(n.x - x, n.z - z) < round(n) + 1 + r)) continue;
         if (walls.get(home.block)!.some((q) => {
           const dx = x - q.x;
           const dz = z - q.z;

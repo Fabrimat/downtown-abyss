@@ -28,7 +28,16 @@ export interface Given {
   trees: readonly number[];
   /** What was put there by hand. */
   marks: readonly Mark[];
+  /** How many car parks there are. Without it they are guessed. */
+  cars?: number;
+  /** Its houses stand wall to wall, see terraces.ts. */
+  terraces?: boolean;
+  /** What stands there: which of `THINGS`, x, z and direction in degrees. Without it, it is strewn about. */
+  things?: readonly number[];
 }
+
+/** What a map may put on a square, in the order of the converter. */
+export const THINGS = ['bench', 'bin', 'lamp', 'kiosk', 'statue', 'postbox'] as const satisfies readonly ArchKey[];
 
 /** What it is, x, z, direction in degrees, and how much wider and higher than usual. Then the colour. */
 export type Mark = [what: ArchKey, x: number, z: number, turn: number, wide: number, high: number, tint: number];
@@ -56,10 +65,14 @@ export interface CityMap extends Sheet {
   name: string;
   /** Its water is that of rivers between quays, not the sea. */
   calm?: boolean;
+  /** Houses without a style of their own stand wall to wall, see terraces.ts. */
+  terraces?: boolean;
   /** West, north, east, south. */
   bounds: [number, number, number, number];
   landmarks: Mark[];
   berths?: Mooring[];
+  /** Its streets are asphalt, also in the old town. */
+  tarred?: boolean;
   lanes?: Lane[];
   /** The border, with the city on its right. Its pieces from `wet[0]` to before `wet[1]` lie on the water. */
   fence: number[];
@@ -74,7 +87,7 @@ export interface CityMap extends Sheet {
 
 /** Number of the only face, and the first one of what is in it. */
 const HOME = 32768 * 65536 + 32768;
-const FIRST = HOME * 16384;
+export const FIRST = HOME * 16384;
 /** Metres between two barriers, and between two buoys. */
 const BARRIER = 7;
 const BUOY = 16;
@@ -223,6 +236,9 @@ export class RealPlan extends Plan {
         l.halts = (sheet.halts ?? []).filter(([q]) => q === k).map(([, side, s, name]) => ({ side, s, name }));
       }
       if (!laneFor(l, 'cycle')) l.bare = true;
+      if (sheet.foot?.includes(k)) l.foot = true;
+      l.free = true;
+      if (this.map.tarred) l.tarred = true;
       this.streets.set(n, l);
       // The same order, whichever tile came first.
       for (const e of [a, b]) {
@@ -238,7 +254,7 @@ export class RealPlan extends Plan {
       b.id = FIRST + this.count[0] + this.count[1] + (numbers?.blocks[k] ?? k);
       this.area.set(b.id, q.area);
       face.area.set(b.id, q.area);
-      b.given = { houses: q.houses ?? [], trees: q.trees ?? [], marks: marks.filter((m) => inside(b.pts, m[1], m[2])) };
+      b.given = { houses: q.houses ?? [], trees: q.trees ?? [], marks: marks.filter((m) => inside(b.pts, m[1], m[2])), terraces: this.map.terraces ?? false, ...(q.cars === undefined ? {} : { cars: q.cars }), ...(q.things ? { things: q.things } : {}) };
     }
     // Also those that a neighbour has made.
     const own = new Set(net.blocks.flatMap((b) => b.ring.map((s) => s.line)));

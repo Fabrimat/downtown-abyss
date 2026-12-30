@@ -61,7 +61,7 @@ export function routesOn(plan: Plan, line: Line): { route: Route; leg: number }[
 
 /** Sides of a road with a bus stop: 1 right, -1 left. All faces around both ends have to be there. */
 export function stopsOn(plan: Plan, line: Line): { side: number; s: number; tint: number }[] {
-  if ((line.kind !== 'link' && line.kind !== 'street') || line.length < ROADSIDE) return [];
+  if ((line.kind !== 'link' && line.kind !== 'street') || line.foot || line.length < ROADSIDE) return [];
   // Where the tram stops, people take the tram.
   if (tramStops(plan, line).length > 0) return [];
   const out: { side: number; s: number; tint: number }[] = [];
@@ -78,7 +78,7 @@ export function stopsOn(plan: Plan, line: Line): { side: number; s: number; tint
 }
 
 function draw(plan: Plan, f: Face): Route | null {
-  const lines = plan.lines(f).filter((l) => l.kind === 'link' || l.kind === 'street');
+  const lines = plan.lines(f).filter((l) => (l.kind === 'link' || l.kind === 'street') && !l.foot);
   const rails = new Set<Node>();
   for (const l of f.net.lines) {
     if (l.kind !== 'rail') continue;
