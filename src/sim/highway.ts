@@ -1,0 +1,605 @@
+/**
+ * Vehicles on motorways and expressways. They have carriageways of their own, nobody comes the other way and nothing
+ * crosses, so this needs far less than `Traffic`: everybody keeps to the right, follows whoever is in front, overtakes
+ * on the left, and stops in front of the hole.
+ *
+ * On ramps they come from the ordinary traffic and go back into it, as the same thing with the same driver: `Traffic`
+ * lets go of it here and takes it again there.
+ */
+import type { Rng } from '../core/rng';
+import { ARCH, type ArchKey } from './archetypes';
+import { Box, depth } from './boxes';
+import { aboard, paint, type Kind } from './fleet';
+import { HIGH } from './plan/earth';
+import { rampEnd, type Line, type Node } from './plan/net';
+import { along, away, curve, lengthOf, type Pts } from './plan/shape';
+import { LANES, SHOULDER, half } from './plan/spans';
+import { ride } from './plan/streets';
+import type { Traffic, TrafficEnv } from './traffic';
+import { State, type Obj, type World } from './world';
+
+/** What drives here, how often, and how fast in metres per second. Nothing on two wheels, and nothing that crawls. */
+const FLEET: readonly (readonly [key: Kind, share: number, top: number])[] = [
+  ['car', 5, 25], ['sedan', 5, 26], ['estate', 4, 25], ['suv', 4, 25], ['mini', 2, 23], ['sports', 1.2, 30], ['van', 3, 23],
+  ['truck', 6, 19], ['tanker', 3, 18], ['transporter', 3, 18], ['coach', 1.6, 21],
+];
+const LORRIES: ReadonlySet<ArchKey> = new Set<ArchKey>(['truck', 'tanker', 'transporter', 'coach']);
+const TOTAL = FLEET.reduce((n, [, share]) => n + share, 0);
+
+/** The most of them at once, and metres of carriageway for each. */
+const MOST = 26;
+const ROOMY = 42;
+/** Metres between two of them that stand, and seconds between two that drive. */
+const GAP = 3;
+const TIME = 1.1;
+/** m/s2: getting faster, slowing down as a rule, and as hard as it gets. */
+const PULL = 2.6;
+const EASY = 4;
+const HARD = 11;
+/** Metres per second to the side, on a ramp, and at its end. */
+const SIDEWAYS = 1.7;
+const RAMP = 12;
+const WALKING = 5;
+/** Metres along a ramp to where those who come from the road have turned into it. */
+const FOOT = 12;
+/** Metres from the end of a ramp to where its drivers are on the hard shoulder. */
+const MERGE = 26;
+/** How many take a ramp, off the motorway and onto it. */
+const LEAVE = 0.3;
+const ENTER = 0.35;
+/** Metres before a bridge that is gone at which everybody stands. */
+const BRINK = 5;
+/** Seconds between two looks at the bridges, and between two arrivals out of sight. */
+const LOOK = 0.4;
+const ARRIVAL = 0.35;
+
+export class Driver {
+  active = false;
+  obj!: Obj;
+  line!: Line;
+  dir = 1;
+  s = 0;
+  v = 0;
+  top = 0;
+  len = 0;
+  /** Metres to the right of the middle, and where it is heading. */
+  off = 0;
+  want = 0;
+  readonly box = new Box();
+  /** Instead of the line: the bend between a road and a ramp. */
+  bend: Pts | null = null;
+  bent = 0;
+  /** What happens at the end of the bend. */
+  then: 'ramp' | 'road' | 'fast' | null = null;
+  /** The motorway that a ramp leads onto, and where. */
+  into: Line | null = null;
+  intoDir = 1;
+  intoS = 0;
+  /** Has made up its mind about the next ramp. */
+  asked: Line | null = null;
+  exit: Line | null = null;
+  /** Seconds that it has stood. */
+  waits = 0;
+  look = 0;
+  /** Stands or drives on a bridge. */
+  high = false;
+  /** The same speed as the ordinary traffic knows it. It takes some of it away from whoever it hits. */
+  vx = 0;
+  vz = 0;
+}
+
+const meets = (n: Node, kind: Line['kind']): boolean => n.lines.some((q) => q.kind === kind);
+/** The other road that goes on at a node. */
+const onward = (n: Node, l: Line): Line | null => n.lines.find((q) => q !== l && q.kind === 'fast' && q.fast === l.fast) ?? null;
+/** The road at the end of a ramp. */
+const road = (r: Line): Node => (meets(r.a, 'link') ? r.a : r.b);
+
+export class Highway {
+  readonly list: Driver[] = Array.from({ length: MOST }, () => new Driver());
+  traffic!: Traffic;
+  /** Falls with the speed it had. */
+  fall: (o: Obj, vx: number, vz: number) => void = () => {};
+  private arrival = 0;
+  /** Metres of carriageway around, more or less. */
+  private metres = 0;
+  private readonly probe = new Box();
+  private readonly bridges = new WeakMap<Line, readonly [number, number]>();
+
+  constructor(
+    private readonly world: World,
+    private readonly rng: Rng,
+  ) {}
+
+  get count(): number {
+    let n = 0;
+    for (const c of this.list) if (c.active) n++;
+    return n;
+  }
+
+  /** Fills the motorways at the start of a run. */
+  prefill(env: TrafficEnv): void {
+    this.measure(env);
+    for (let k = 0; k < MOST * 3 && this.count < this.target; k++) this.spawn(env, 0.1);
+  }
+
+  private get target(): number {
+    return Math.min(MOST, Math.round((this.metres * 2) / ROOMY / 1.6));
+  }
+
+  update(dt: number, env: TrafficEnv): void {
+    this.arrival -= dt;
+    if (this.arrival <= 0) {
+      this.arrival = ARRIVAL;
+      this.measure(env);
+      if (this.count < this.target) this.spawn(env, 0.8);
+      if (this.metres > 0) this.takeIn();
+    }
+    for (const c of this.list) if (c.active) this.drive(c, dt, env);
+  }
+
+  private measure(env: TrafficEnv): void {
+    this.metres = 0;
+    const step = 40;
+    for (const l of this.around(env.x, env.z, env.range)) for (let s = step / 2; s < l.length; s += step) {
+      const [x, z] = along(l.pts, s);
+      if (Math.hypot(x - env.x, z - env.z) < env.range) this.metres += step;
+    }
+  }
+
+  /** The motorways close to a place, as far as the city is planned there. */
+  around(x: number, z: number, r: number): Line[] {
+    const { plan } = this.world.cutter;
+    const out = new Set<Line>();
+    for (const f of plan.ready(x - r, z - r, x + r, z + r) ?? []) for (const l of f.net.lines) if (l.kind === 'fast' && away(l.pts, x, z) < r) out.add(l);
+    return [...out];
+  }
+
+  private spawn(env: TrafficEnv, from: number): void {
+    const { rng, world } = this;
+    const c = this.list.find((k) => !k.active);
+    const all = this.around(env.x, env.z, env.range);
+    if (!c || all.length === 0) return;
+    const line = rng.pick(all);
+    const dir = rng.chance(0.5) ? 1 : -1;
+    const s = rng.range(0, line.length);
+    let left = rng.range(0, TOTAL);
+    const [key, , top] = FLEET.find(([, share]) => (left -= share) < 0) ?? FLEET[0]!;
+    const lane = LORRIES.has(key) || rng.chance(0.65) ? 1 : 0;
+    const [x, z, dx, dz] = ride(line, dir, s, LANES[lane]!);
+    const d = Math.hypot(x - env.x, z - env.z);
+    if (d > env.range || d < env.range * from * 0.7 || d < env.r + 12) return;
+    const arch = ARCH[key];
+    if (from > 0.5 && !world.hidden(x, z, arch.d, arch.h + HIGH)) return;
+    if (this.list.some((o) => o.active && o.box.fx * dx + o.box.fz * dz > 0 && Math.hypot(o.box.x - x, o.box.z - z) < (arch.d + o.len) / 2 + (Math.abs(o.off - LANES[lane]!) < 2.4 ? 16 : 1))) return;
+    if (this.high(line, s, dir) && !this.stands(line, dir > 0 ? s : line.length - s, dir)) return;
+    this.start(c, line, dir, s, LANES[lane]!, world.spawn(arch, x, z, Math.atan2(dx, dz), 1, 1, 1, paint(rng, key, 0), State.Driven), top * rng.range(0.92, 1.08));
+    c.v = c.top * 0.9;
+    c.obj.riders = aboard(rng, key);
+    this.pose(c, x, z, dx, dz);
+  }
+
+  private start(c: Driver, line: Line, dir: number, s: number, off: number, o: Obj, top: number): void {
+    Object.assign(c, { active: true, obj: o, line, dir, s, off, want: off, top, len: o.arch.d * o.sz, bend: null, bent: 0, then: null, into: null, asked: null, exit: null, waits: 0, look: 0, high: false });
+  }
+
+  /** It is gone, for whatever reason. */
+  release(c: Driver): void {
+    c.active = false;
+  }
+
+  /** Like `Traffic.offer`: everybody who may be taken. On a bridge the hole is far below. */
+  offer(takes: (o: Obj, vx: number, vz: number) => boolean): void {
+    for (const c of this.list) if (c.active && !c.high && takes(c.obj, c.vx, c.vz)) this.release(c);
+  }
+
+  /** Is this place along a line on a bridge? Counted in the direction of travel. */
+  private high(line: Line, s: number, dir: number): boolean {
+    let b = this.bridges.get(line);
+    if (!b) this.bridges.set(line, (b = [half(line, true)?.end ?? 0, half(line, false)?.end ?? 0]));
+    const at = dir > 0 ? s : line.length - s;
+    return at < b[0] || at > line.length - b[1];
+  }
+
+  /** Does the span at this place still lie there? Out of sight all of them do. `at` is counted from the start of the line. */
+  private stands(line: Line, at: number, dir: number): boolean {
+    const start = at < line.length / 2;
+    const h = half(line, start);
+    if (!h) return true;
+    // The middle of the span, on the carriageway of this direction.
+    const [x, z] = ride(line, dir, dir > 0 === start ? h.end / 2 : line.length - h.end / 2, 6.6);
+    for (const [cx, cz] of [[x, z], ...[-1, 1].map((k) => ride(line, dir, dir > 0 === start ? h.end / 2 + k * 8 : line.length - h.end / 2 + k * 8, 6.6))] as [number, number][]) {
+      const c = this.world.chunkAt(cx, cz);
+      if (!c) continue;
+      const { items } = c.data;
+      for (let k = 0; k < items.length; k++) if (items[k]!.arch === ARCH.roadspan && Math.hypot(items[k]!.x - x, items[k]!.z - z) < 2) return c.objs[k] !== null;
+    }
+    return true;
+  }
+
+  /** Metres until this driver has to stand, and the speed of whoever is in front there. */
+  private ahead(c: Driver, env: TrafficEnv, off: number): [number, number] {
+    let far = Infinity;
+    let v = 0;
+    const see = (d: number, pace: number): void => {
+      if (d >= far) return;
+      far = d;
+      v = pace;
+    };
+    const { box } = c;
+    for (const o of this.list) {
+      if (!o.active || o === c) continue;
+      const dx = o.box.x - box.x;
+      const dz = o.box.z - box.z;
+      const f = dx * box.fx + dz * box.fz;
+      if (f <= 0 || f > 90 || dx * dx + dz * dz > 8100) continue;
+      if (o.box.fx * box.fx + o.box.fz * box.fz < 0.3) continue;
+      // On a bend of the road the one in front lies to the side, but its place in the lane says the same.
+      const beside = !c.bend && !o.bend && o.line.kind === 'fast' && c.line.kind === 'fast' ? Math.abs(o.off - off) : Math.abs(dx * -box.fz + dz * box.fx - (off - c.off));
+      if (beside < (c.box.hw + o.box.hw) + 0.35) see(f - (c.len + o.len) / 2, o.v);
+    }
+    // The hole, unless it lies far below.
+    const hx = env.x - box.x;
+    const hz = env.z - box.z;
+    const f = hx * box.fx + hz * box.fz;
+    const side = Math.abs(hx * -box.fz + hz * box.fx - (off - c.off));
+    if (!c.high && f > 0 && f < 110 && side < env.r + box.hw + 0.4 && !this.high(c.line, Math.max(0, Math.min(c.line.length, c.s + f)), c.dir)) see(f - env.r - c.len / 2 - 1.5, 0);
+    // Whatever has come to lie on the road.
+    const { probe } = this;
+    probe.fx = box.fx;
+    probe.fz = box.fz;
+    probe.hw = box.hw;
+    probe.hd = 4;
+    if (!c.bend && c.line.kind === 'fast') {
+      for (let d = 6; d < 40; d += 8) {
+        probe.x = box.x + box.fx * d - box.fz * (off - c.off);
+        probe.z = box.z + box.fz * d + box.fx * (off - c.off);
+        if (!this.traffic.stands(probe)) continue;
+        see(d - 4 - c.len / 2, 0);
+        break;
+      }
+    }
+    return [far, v];
+  }
+
+  private drive(c: Driver, dt: number, env: TrafficEnv): void {
+    const { world } = this;
+    const o = c.obj;
+    if (Math.hypot(o.x - env.x, o.z - env.z) > env.range * 1.2 + 20) {
+      world.destroy(o);
+      return this.release(c);
+    }
+    c.look -= dt;
+    c.v = Math.min(c.v, Math.sqrt(c.vx * c.vx + c.vz * c.vz));
+    if (c.high && c.look <= 0) {
+      c.look = LOOK;
+      if (!c.bend && !this.stands(c.line, c.dir > 0 ? c.s : c.line.length - c.s, c.dir)) {
+        // The bridge has gone from under it.
+        this.release(c);
+        return this.fall(o, c.vx * 0.7, c.vz * 0.7);
+      }
+    }
+    let cap = c.line.kind === 'fast' ? c.top : RAMP;
+    // Slowly round the corner to and from the road, and at the pace of the ramp between it and the motorway.
+    if (c.bend) cap = c.then === 'road' || (c.then === 'ramp' && c.s <= FOOT) ? WALKING : RAMP;
+    let [far, pace] = this.ahead(c, env, c.off);
+    if (!c.bend && c.line.kind === 'fast') {
+      this.keep(c, env, far, pace);
+      const left = c.line.length - c.s;
+      // Is the next bridge still there? Whoever cannot stop any more finds out.
+      for (const at of [c.dir > 0 ? 0 : c.line.length, c.dir > 0 ? c.line.length : 0]) {
+        const mine = at === (c.dir > 0 ? c.line.length : 0) ? left - (this.bridges.get(c.line)?.[c.dir > 0 ? 1 : 0] ?? 0) : -1;
+        if (mine <= 0 || mine >= 90 || this.stands(c.line, at, c.dir)) continue;
+        far = Math.min(far, mine - c.len / 2 - BRINK);
+        pace = 0;
+      }
+      if (c.exit && left < 60) cap = Math.min(cap, RAMP + left * 0.2);
+    }
+    if (c.line.kind === 'ramp' && !c.bend) {
+      const left = c.line.length - c.s;
+      const down = meets(c.dir > 0 ? c.line.b : c.line.a, 'link');
+      if (down) cap = Math.min(cap, WALKING + left * 0.16);
+    }
+    // As fast as one may, as slow as one must.
+    const room = far - GAP - c.v * TIME * 0.5;
+    const safe = room <= 0 ? Math.max(0, pace - 0.5) * (far > GAP ? 1 : 0) : Math.sqrt(pace * pace + 2 * EASY * room);
+    const goal = Math.min(cap, safe);
+    c.v = goal > c.v ? Math.min(goal, c.v + PULL * dt) : Math.max(goal, c.v - (far < 14 ? HARD : EASY * 1.4) * dt);
+    if (c.v < 0.05) c.v = 0;
+    c.waits = c.v < 0.4 ? c.waits + dt : 0;
+    c.vx = c.box.fx * c.v;
+    c.vz = c.box.fz * c.v;
+    if (c.v === 0 && c.want === c.off) return;
+    this.go(c, dt, env);
+  }
+
+  /** Which lane? To the right again as soon as there is room, and to the left past whoever is slower. */
+  private keep(c: Driver, env: TrafficEnv, far: number, pace: number): void {
+    if (c.exit) {
+      // First to the right hand lane, then out of it.
+      const lane = c.off < LANES[1] - 0.1 ? LANES[1] : c.line.length - c.s < 110 ? SHOULDER : c.off;
+      if (c.want === c.off && lane !== c.off && this.free(c, lane)) c.want = lane;
+      return;
+    }
+    if (c.want !== c.off) return;
+    const blocked = far < 12 + c.v * 2.2 && pace < c.top * 0.85;
+    if (blocked) {
+      for (const lane of [LANES[0], LANES[1], SHOULDER]) {
+        // The hard shoulder is for those who would wait there for ever.
+        if (lane === c.off || (lane === SHOULDER && c.waits < 5) || Math.abs(lane - c.off) > 4 || !this.free(c, lane)) continue;
+        if (this.ahead(c, env, lane)[0] > far + 18) return void (c.want = lane);
+      }
+    } else if (c.off !== LANES[1] && this.free(c, LANES[1]) && this.ahead(c, env, LANES[1])[0] > 45 + c.v) c.want = LANES[1];
+  }
+
+  /** Nobody beside, and nobody who comes from behind much faster. */
+  private free(c: Driver, off: number): boolean {
+    for (const o of this.list) {
+      // Whoever is on the next piece of the road, or on the one before, counts as well.
+      if (!o.active || o === c || o.line.kind !== 'fast' || o.box.fx * c.box.fx + o.box.fz * c.box.fz < 0.3 || Math.min(Math.abs(o.off - off), Math.abs(o.want - off)) > 2.6) continue;
+      const d = (o.box.x - c.box.x) * c.box.fx + (o.box.z - c.box.z) * c.box.fz;
+      if (Math.abs(d) < (o.len + c.len) / 2 + 3 || (d < 0 && -d < (o.v - c.v) * 3 + (o.len + c.len) / 2 + 4)) return false;
+    }
+    return true;
+  }
+
+  private go(c: Driver, dt: number, env: TrafficEnv): void {
+    const by = c.v * dt;
+    const side = Math.min(SIDEWAYS, 0.4 + c.v * 0.12) * dt;
+    c.off += Math.max(-side, Math.min(side, c.want - c.off));
+    if (c.bend) {
+      c.bent += by;
+      const total = lengthOf(c.bend);
+      if (c.bent >= total) return this.arrive(c, env);
+      const [x, z, dx, dz] = along(c.bend, c.bent);
+      c.high = false;
+      return this.pose(c, x, z, dx, dz);
+    }
+    c.s += by;
+    if (c.line.kind === 'fast') this.ask(c);
+    else if (meets(c.dir > 0 ? c.line.b : c.line.a, 'link') && c.line.length - c.s < 9) {
+      if (this.joins(c)) return;
+      c.s = Math.min(c.s, c.line.length - 8.5);
+      c.v = 0;
+    } else if (c.line.kind === 'ramp' && meets(c.dir > 0 ? c.line.b : c.line.a, 'fast')) {
+      const n = c.dir > 0 ? c.line.b : c.line.a;
+      const left = this.meet(c.line, c.line.a === n ? 1 : -1, SHOULDER);
+      if (c.line.length - c.s < left) {
+        if (this.merges(c, n)) return;
+        c.s = c.line.length - left;
+        c.v = 0;
+      }
+    }
+    if (c.s >= c.line.length && !this.next(c)) {
+      this.world.destroy(c.obj);
+      return this.release(c);
+    }
+    const [x, z, dx, dz] = ride(c.line, c.dir, c.s, c.off);
+    const slant = c.v > 0.5 ? Math.max(-0.12, Math.min(0.12, (c.want - c.off) * 0.1)) : 0;
+    const n = Math.sqrt(1 + slant * slant);
+    this.pose(c, x, z, (dx - dz * slant) / n, (dz + dx * slant) / n);
+  }
+
+  /** Is there a ramp on the right at the end of this line, and does this driver take it? */
+  private ask(c: Driver): void {
+    if (c.asked === c.line || c.line.length - c.s > 220) return;
+    c.asked = c.line;
+    c.exit = null;
+    const n = c.dir > 0 ? c.line.b : c.line.a;
+    const [, , dx, dz] = ride(c.line, c.dir, c.line.length, 0);
+    for (const r of n.lines) {
+      if (r.kind !== 'ramp') continue;
+      const [px, pz] = along(r.pts, r.a === n ? Math.min(60, r.length) : Math.max(0, r.length - 60));
+      const ahead = (px - n.x) * dx + (pz - n.z) * dz;
+      if (ahead > 0 && (px - n.x) * -dz + (pz - n.z) * dx > 0 && this.rng.chance(LEAVE)) c.exit = r;
+    }
+  }
+
+  /** On to the next line. */
+  private next(c: Driver): boolean {
+    const n = c.dir > 0 ? c.line.b : c.line.a;
+    const over = c.s - c.line.length;
+    if (c.line.kind === 'fast' && c.exit && c.off > LANES[1] + 1.5) {
+      const r = c.exit;
+      const dir = r.a === n ? 1 : -1;
+      // The ramp begins in the middle of the motorway on the plan. Its asphalt comes out of the hard shoulder.
+      const at = this.meet(r, dir, c.off);
+      c.line = r;
+      c.dir = dir;
+      const [x, z, dx, dz] = ride(r, dir, at, 0);
+      c.bend = curve(c.box.x, c.box.z, c.box.fx, c.box.fz, x, z, dx, dz, 1);
+      c.bent = 0;
+      c.then = 'ramp';
+      c.s = at;
+      c.off = c.want = 0;
+      return true;
+    }
+    c.exit = null;
+    const l = c.line.kind === 'ramp' ? n.lines.find((q) => q.kind === 'ramp' && q !== c.line) : onward(n, c.line);
+    if (!l || (l.kind === 'ramp' && (meets(n, 'link') || meets(n, 'fast')))) return false;
+    c.line = l;
+    c.dir = l.a === n ? 1 : -1;
+    c.s = over;
+    c.asked = null;
+    c.high = l.kind === 'fast' && this.high(l, over, c.dir);
+    return true;
+  }
+
+  /** Metres along a ramp to where it lies as far from the motorway as this. */
+  private meet(r: Line, dir: number, off: number): number {
+    const n = dir > 0 ? r.a : r.b;
+    const l = n.lines.filter((q) => q.kind === 'fast');
+    for (let s = 10; s < r.length * 0.7; s += 5) {
+      const [x, z] = along(r.pts, dir > 0 ? s : r.length - s);
+      if (Math.min(...l.map((q) => away(q.pts, x, z))) > off) return s + 14;
+    }
+    return r.length * 0.5;
+  }
+
+  /** From a ramp onto the hard shoulder, if nobody drives there. From there it goes left as soon as there is room. */
+  private merges(c: Driver, n: Node): boolean {
+    const { box } = c;
+    if (!c.into) {
+      for (const l of n.lines) {
+        if (l.kind !== 'fast') continue;
+        // The carriageway that runs the same way as the ramp and ends where it does.
+        const dir = l.b === n ? 1 : -1;
+        const [, , dx, dz] = ride(l, dir, l.length, 0);
+        if (dx * box.fx + dz * box.fz < 0.5) continue;
+        let s = l.length;
+        for (let least = Infinity, at = l.length; at > 0; at -= 4) {
+          const [x, z] = ride(l, dir, at, SHOULDER);
+          const d = Math.hypot(x - box.x, z - box.z);
+          if (d > least) break;
+          least = d;
+          s = at;
+        }
+        c.into = l;
+        c.intoDir = dir;
+        c.intoS = Math.min(l.length - 1, s + MERGE);
+      }
+      if (!c.into) return false;
+    }
+    for (const o of this.list) {
+      if (!o.active || o === c || (o.line !== c.into && o.into !== c.into)) continue;
+      if (o.into === c.into && o.then === 'fast' && o.bend && o.intoDir === c.intoDir) return false;
+      if (o.line !== c.into || o.dir !== c.intoDir || Math.min(Math.abs(o.off - SHOULDER), Math.abs(o.want - SHOULDER)) > 2.6) continue;
+      const d = o.s - c.intoS;
+      if (d < (o.len + c.len) / 2 + 4 && -d < (o.len + c.len) / 2 + 6 + MERGE + Math.max(0, o.v - c.v) * 3) return false;
+    }
+    const [x, z, dx, dz] = ride(c.into, c.intoDir, c.intoS, SHOULDER);
+    c.bend = curve(box.x, box.z, box.fx, box.fz, x, z, dx, dz, 1);
+    c.bent = 0;
+    c.then = 'fast';
+    return true;
+  }
+
+  /** The end of a bend: on along the ramp or the motorway, or into the traffic of the road. */
+  private arrive(c: Driver, env: TrafficEnv): void {
+    c.bend = null;
+    if (c.then === 'fast') {
+      c.line = c.into!;
+      c.dir = c.intoDir;
+      c.s = c.intoS;
+      c.off = c.want = SHOULDER;
+      c.into = c.then = c.asked = c.exit = null;
+      return;
+    }
+    if (c.then !== 'road') return;
+    const e = this.entry(c.line);
+    if (e && this.traffic.join(c.obj, e, c.v)) return this.release(c);
+    // Somebody was quicker. It waits where it is, and asks again.
+    c.bend = [c.box.x, c.box.z, c.box.x + c.box.fx * 0.4, c.box.z + c.box.fz * 0.4];
+    c.bent = 0;
+    if (Math.hypot(c.obj.x - env.x, c.obj.z - env.z) > env.range) {
+      this.world.destroy(c.obj);
+      this.release(c);
+    }
+  }
+
+  /** Where the traffic takes over from a ramp: the road that goes on to the right. */
+  private entry(r: Line): { line: Line; dir: number; s: number } | null {
+    const n = road(r);
+    const [, , dx, dz] = along(r.pts, r.a === n ? 0 : r.length);
+    const f = r.a === n ? -1 : 1;
+    let best: { line: Line; dir: number; s: number } | null = null;
+    let most = 0.5;
+    for (const l of n.lines) {
+      if (l.kind !== 'link') continue;
+      const dir = l.a === n ? 1 : -1;
+      const [, , ux, uz] = ride(l, dir, 0, 0);
+      const right = (dx * f * uz - dz * f * ux);
+      if (right > most) [best, most] = [{ line: l, dir, s: 9 }, right];
+    }
+    return best;
+  }
+
+  /** Into the road at the end of a ramp, if nobody comes. */
+  private joins(c: Driver): boolean {
+    const e = this.entry(c.line);
+    if (!e) return false;
+    const [x, z, dx, dz] = this.traffic.lane({ line: e.line, dir: e.dir, s: e.s + c.len / 2 }, c.obj.arch.w * c.obj.sx);
+    const { probe } = this;
+    Object.assign(probe, { x: x - dx * 6, z: z - dz * 6, fx: dx, fz: dz, hw: 1.6, hd: c.len / 2 + 13 });
+    if (this.traffic.touching(probe) > 0) return false;
+    c.bend = curve(c.box.x, c.box.z, c.box.fx, c.box.fz, x, z, dx, dz, 1);
+    c.bent = 0;
+    c.then = 'road';
+    c.line = c.line.kind === 'ramp' ? c.line : e.line;
+    return true;
+  }
+
+  /** Drivers in the traffic who come past a ramp that leads up. Some of them take it. */
+  private takeIn(): void {
+    for (const t of this.traffic.cars) {
+      if (!t.active || t.turn >= 0 || t.visit || t.duty || t.hunter || t.route || t.tow || t.line.kind !== 'link' || t.v < 2) continue;
+      const left = t.line.length - t.s;
+      if (left > 14 || left < 6 || t.lane !== t.line.lanes - 1 || !FLEET.some(([key]) => key === t.obj.arch.key)) continue;
+      const n = t.ahead;
+      const r = n.lines.find((q) => q.kind === 'ramp');
+      const c = r && this.list.find((k) => !k.active);
+      if (!r || !c || !this.up(r, n) || !this.rng.chance(ENTER * 0.5)) continue;
+      const dir = r.a === n ? 1 : -1;
+      const [x, z, dx, dz] = ride(r, dir, FOOT, 0);
+      // Only to the right: nobody crosses the road for it.
+      if ((x - t.obj.x) * -t.box.fz + (z - t.obj.z) * t.box.fx < 2) continue;
+      const o = t.obj;
+      const v = Math.min(t.v, WALKING);
+      this.traffic.release(t);
+      o.state = State.Driven;
+      this.start(c, r, dir, FOOT, 0, o, FLEET.find(([key]) => key === o.arch.key)![2]);
+      c.v = v;
+      Object.assign(c.box, { x: t.box.x, z: t.box.z, fx: t.box.fx, fz: t.box.fz, hw: t.box.hw, hd: t.box.hd });
+      c.vx = c.box.fx * v;
+      c.vz = c.box.fz * v;
+      c.bend = curve(o.x, o.z, t.box.fx, t.box.fz, x, z, dx, dz, 1);
+      c.then = 'ramp';
+    }
+  }
+
+  /** Does this ramp lead onto the motorway, away from the road, on the right hand side of those who drive there? */
+  private up(r: Line, n: Node): boolean {
+    const m = rampEnd(r, 'fast');
+    if (!m) return false;
+    const [x, z] = along(r.pts, r.length / 2);
+    const dx = m.x - n.x;
+    const dz = m.z - n.z;
+    // The motorway lies to the left of somebody who drives up here.
+    const l = m.lines.find((q) => q.kind === 'fast');
+    if (!l) return false;
+    const [px, pz] = along(l.pts, l.a === m ? Math.min(40, l.length) : Math.max(0, l.length - 40));
+    return dx * (z - n.z) - dz * (x - n.x) !== 0 && (px - x) * -dz + (pz - z) * dx < 0;
+  }
+
+  private pose(c: Driver, x: number, z: number, fx: number, fz: number): void {
+    const { obj: o, box: b } = c;
+    if (!c.bend && c.line.kind === 'fast') c.high = this.high(c.line, c.s, c.dir);
+    else c.high = false;
+    o.x = x;
+    o.z = z;
+    const yaw = Math.atan2(fx, fz);
+    o.qx = o.qz = 0;
+    o.qy = Math.sin(yaw / 2);
+    o.qw = Math.cos(yaw / 2);
+    o.y = c.high ? Math.max(0, HIGH - this.world.land.surface(x, z)) : 0;
+    b.x = x;
+    b.z = z;
+    b.fx = fx;
+    b.fz = fz;
+    b.hw = (o.arch.w * o.sx) / 2;
+    b.hd = c.len / 2;
+    c.vx = fx * c.v;
+    c.vz = fz * c.v;
+    this.world.stage.moved(o);
+  }
+
+  /** How deep something would stand in one of these vehicles. */
+  touching(b: Box): number {
+    let most = 0;
+    for (const c of this.list) if (c.active && !c.high) most = Math.max(most, depth(b, c.box));
+    return most;
+  }
+
+  clear(): void {
+    for (const c of this.list) c.active = false;
+  }
+}

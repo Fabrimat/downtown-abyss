@@ -36,6 +36,8 @@ import { along, away, centroid, inside, locate, offset, slice, type Pts } from '
 import { TURN, turning, WALK, forget, junction, type Junction } from './streets';
 import { railed, tramArms, tramStops, type TramStop } from './tracks';
 import { hang, hangOver } from './tramway';
+import { HIGH } from './earth';
+import { DECK, spans, type Stand } from './spans';
 import { VILLAGES, hearts, type Heart } from './villages';
 
 export type { Item } from './fill';
@@ -261,6 +263,8 @@ export class Cutter {
   /** What stands along a line. */
   private dress(l: Line): LineItems {
     return this.dressed.get(l.id, () => {
+      if (l.kind === 'ramp') return { items: [], stops: [] };
+      if (l.kind === 'fast') return { items: spans(l).map((s) => this.span(s)), stops: [] };
       // What stands along a line depends on its ends, which have to be known first.
       this.junction(l.a);
       this.junction(l.b);
@@ -282,6 +286,18 @@ export class Cutter {
       const room = ({ arch, sx, sz }: Item): number => (arch.cat === 'nature' ? Math.max(0.6, Math.sqrt(arch.w * sx * arch.w * sx + arch.d * sz * arch.d * sz) / 2 - 0.29) : 0.6);
       return { ...all, items: all.items.filter((it) => yards.every((y) => !y || clearOf(y, it.x, it.z, room(it)))) };
     });
+  }
+
+  /** A pier is as high as it has to be, and what lies on it is at the height of the deck, whatever the ground does below. */
+  private span(s: Stand): Item {
+    const it: Item = { arch: ARCH[s.key], x: s.x, z: s.z, yaw: Math.atan2(s.dx, s.dz), sx: 1, sy: 1, sz: s.long, tint: 0xffffff };
+    const ground = this.land.ground(s.x, s.z);
+    if (s.key === 'roadpier') it.sy = (HIGH - DECK - ground) / ARCH.roadpier.h;
+    if (s.y !== undefined) {
+      it.y = s.y - Math.max(ground, this.land.surface(s.x, s.z));
+      it.on = true;
+    }
+    return it;
   }
 
   /** Where buses and trams stop: nobody turns into a yard there. A tram is longer, and people wait on the road itself. */
@@ -484,8 +500,11 @@ export class Cutter {
     for (const l of near) {
       const made = this.dress(l);
       const first = new Map<number, number>();
+      let last = false;
       made.items.forEach((it, k) => {
-        if (!here(it)) {
+        // A span goes with its pier, even if its middle lies in the next square.
+        if (!it.on) last = here(it);
+        if (!last) {
           if (close(it)) beside.push(it);
           return;
         }
@@ -816,6 +835,9 @@ function room(l: Line): number {
       return l.half + 1.5;
     case 'shore':
       return 4;
+    case 'fast':
+    case 'ramp':
+      return l.half;
     default:
       return 0.4;
   }

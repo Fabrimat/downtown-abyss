@@ -14,6 +14,7 @@ import { along, away, offset, reversed, slice, triangles, type Pts } from './sha
 import { laneFor, type Lane as Strip } from './profile';
 import { first, reach } from './routes';
 import { aside, courses, type Gate } from './yards';
+import { half } from './spans';
 import { TURN, turning, WALK, clearance, junction, type Arm, type Junction } from './streets';
 import { GAUGE, bends, crossover, railed, terminus, trackAt, tracks, type TramStop } from './tracks';
 
@@ -395,6 +396,38 @@ function walked(roads: readonly Line[], areaOf: (b: Block | null) => Area): bool
   return roads.length > 2 ? open < sides : open === 0;
 }
 
+/** From the middle of a motorway: where the asphalt of a carriageway begins and ends, and the lines on it. */
+export const TARMAC = [0.9, 12.3] as const;
+const EDGES = [1.25, 8.75] as const;
+const BETWEEN = 5.05;
+
+/** Two carriageways on their dam. Where the dam leaves a gap the bridge has its own. */
+function paintFast(g: Painter, l: Line): void {
+  const [a, b] = [half(l, true)?.end ?? 0, half(l, false)?.end ?? 0];
+  if (l.length - a - b < 1) return;
+  const p = slice(l.pts, a, l.length - b);
+  g.ribbon(p, -TARMAC[0], TARMAC[0], LAYER.road, SURFACE.concrete, STONE);
+  for (const side of [-1, 1]) {
+    g.ribbon(p, side * TARMAC[0], side * TARMAC[1], LAYER.road, SURFACE.asphalt, ASPHALT);
+    for (const o of EDGES) g.ribbon(p, side * (o - 0.1), side * (o + 0.1), LAYER.mark, SURFACE.plain, MARKING);
+  }
+  for (let s = a + 3; s + 4 < l.length - b; s += 12) {
+    const [x, z, dx, dz] = along(l.pts, s);
+    for (const side of [-1, 1]) bar(g, x, z, dx, dz, 0, 4, side * BETWEEN - 0.08, side * BETWEEN + 0.08);
+  }
+}
+
+/** One lane. It comes out of the hard shoulder of the motorway, so it ends where that begins. */
+function paintRamp(g: Painter, l: Line): void {
+  g.ribbon(l.pts, -RAMP_LANE, RAMP_LANE, LAYER.lane, SURFACE.asphalt, ASPHALT);
+  const far = l.a.lines.some((q) => q.kind === 'fast');
+  const p = far ? slice(l.pts, RAMP_TAPER, l.length - 6) : slice(l.pts, 6, l.length - RAMP_TAPER);
+  for (const side of [-1, 1]) g.ribbon(p, side * (RAMP_LANE - 0.35), side * (RAMP_LANE - 0.2), LAYER.mark, SURFACE.plain, MARKING);
+}
+/** Half of the asphalt of a ramp, and the metres at the motorway where it has no lines of its own. */
+const RAMP_LANE = 2.6;
+const RAMP_TAPER = 70;
+
 /** `drives` are the ways into the yards along this line. */
 export function paintLine(g: Painter, l: Line, areaOf: (b: Block) => Area, bays: readonly Bay[] = [], drives: readonly Drive[] = []): void {
   g.deck = wheeled(l);
@@ -410,6 +443,10 @@ export function paintLine(g: Painter, l: Line, areaOf: (b: Block) => Area, bays:
       }
       return;
     }
+    case 'fast':
+      return paintFast(g, l);
+    case 'ramp':
+      return paintRamp(g, l);
     case 'river':
       g.ribbon(l.pts, -l.half, l.half, LAYER.river, SURFACE.loose, BED);
       for (const [b, side] of [
@@ -690,7 +727,10 @@ function marks(g: Painter, l: Line, bays: readonly Bay[]): void {
         const c = (s: number, v: number): [number, number] => [sx + sdx * f * s - sdz * right * v, sz + sdz * f * s + sdx * right * v];
         g.piece([...c(0, o - 0.26), ...c(0, o + 0.26), ...c(0.75, o)], LAYER.mark, SURFACE.plain, MARKING);
       }
-    } else bar(g, sx, sz, sdx, sdz, 0, 0.4, right > 0 ? 0.2 : -l.half + 0.1, right > 0 ? l.half - 0.1 : -0.2);
+    } else if (!j.arms.some((q) => q.gives)) {
+      // Whoever has the right of way needs no line to stop at.
+      bar(g, sx, sz, sdx, sdz, 0, 0.4, right > 0 ? 0.2 : -l.half + 0.1, right > 0 ? l.half - 0.1 : -0.2);
+    }
   }
   /** Metres that the marks along the road end earlier on one side, because there is a box for cyclists. */
   const [atA, atB] = [boxAt(l, true), boxAt(l, false)].map((d) => (d > 0 ? d - 0.8 : 0)) as [number, number];
@@ -720,8 +760,9 @@ function marks(g: Painter, l: Line, bays: readonly Bay[]): void {
   if (track) return;
   for (let s = a + 2.5; s + 2 < l.length - b - 1; s += 4) {
     const [x, z, dx, dz] = along(l.pts, s);
-    if (l.lanes > 1) for (const o of [-LINE, LINE]) if (o < 0 ? s > a + 2 + atA : s + 2.2 < l.length - b - 2 - atB) bar(g, x, z, dx, dz, 0, 2.2, o - 0.09, o + 0.09);
-    else bar(g, x, z, dx, dz, 0, 2.2, -0.09, 0.09);
+    if (l.lanes > 1) {
+      for (const o of [-LINE, LINE]) if (o < 0 ? s > a + 2 + atA : s + 2.2 < l.length - b - 2 - atB) bar(g, x, z, dx, dz, 0, 2.2, o - 0.09, o + 0.09);
+    } else bar(g, x, z, dx, dz, 0, 2.2, -0.09, 0.09);
   }
 }
 const LINE = 3.5;

@@ -33,6 +33,7 @@ export function* everything(g: Game): Generator<Obj> {
   }
   yield* once(standing(g.world));
   for (const c of g.traffic.cars) if (c.active) yield* once([c.obj, c.tow?.obj]);
+  for (const c of g.highway.list) if (c.active) yield* once([c.obj]);
   for (const w of g.people.list) if (w.active) yield* once([w.obj]);
   for (const t of g.trains.list) if (t.active) yield* once([...t.cars, ...t.loads]);
   for (const t of g.trams.list) if (t.active) yield* once(t.coaches.map((c) => c.obj));
@@ -59,6 +60,11 @@ function mover(g: Game, o: Obj): string[] {
       car.waited > 0 && `waits at the junction, ${car.waited.toFixed(1)} s`,
     ].filter((t) => typeof t === 'string');
     return [`speed: ${car.v.toFixed(1)} of ${car.top.toFixed(1)} m/s`, `doing: ${doing.join('; ')}`, `road: ${car.line.kind} ${car.line.id}, lane ${car.lane + 1} of ${car.line.lanes}, ${m(car.s)} of ${m(car.line.length)}`];
+  }
+  const fast = g.highway.list.find((c) => c.active && c.obj === o);
+  if (fast) {
+    const doing = [fast.bend ? 'turns' : fast.line.kind === 'ramp' ? 'on a ramp' : 'on the motorway', fast.high && 'on a bridge', fast.exit && 'wants to leave', fast.want !== fast.off && 'changes lanes', fast.waits > 0 && `stands, ${fast.waits.toFixed(1)} s`].filter((t) => typeof t === 'string');
+    return [`speed: ${fast.v.toFixed(1)} of ${fast.top.toFixed(1)} m/s`, `doing: ${doing.join('; ')}`, `road: ${fast.line.kind} ${fast.line.id}, ${m(fast.off)} from the middle, ${m(fast.s)} of ${m(fast.line.length)}`];
   }
   const tow = g.traffic.cars.find((c) => c.active && c.tow?.obj === o)?.tow;
   if (tow) return [`speed: ${tow.v.toFixed(1)} m/s`, 'doing: hangs on the hook of a car'];

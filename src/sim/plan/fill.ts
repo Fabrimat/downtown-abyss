@@ -143,6 +143,9 @@ function keep(l: Line): number {
       return l.half + 14;
     case 'shore':
       return 14;
+    case 'fast':
+    case 'ramp':
+      return l.half + 1;
     default:
       return 0.6;
   }

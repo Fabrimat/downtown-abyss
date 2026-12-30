@@ -1,0 +1,203 @@
+/** Motorways and expressways: where they run, what crosses them, who drives there, and what falls when a pier goes. */
+import { beforeAll, describe, expect, test } from 'vitest';
+import { ARCH } from '../src/sim/archetypes';
+import { depth } from '../src/sim/boxes';
+import { Game } from '../src/sim/game';
+import { HIGH, PLATFORM, crosser } from '../src/sim/plan/earth';
+import type { Line, Node } from '../src/sim/plan/net';
+import { ROADS, rampEnd } from '../src/sim/plan/net';
+import { Plan } from '../src/sim/plan/plan';
+import { along, away } from '../src/sim/plan/shape';
+import { bridged } from '../src/sim/plan/spans';
+import { State, type Obj } from '../src/sim/world';
+import { massFor } from './places';
+
+const SEEDS = (process.env.SEEDS ?? '2,7').split(',').map(Number);
+const R = 6;
+const DT = 1 / 30;
+
+/** The closest place where a motorway passes over a road and has ramps to it. */
+function overpass(seed: number): Node {
+  const plan = new Plan(seed);
+  for (let r = 1; r < 9; r++) {
+    for (let j = -r; j <= r; j++) {
+      for (let i = -r; i <= r; i++) {
+        for (const south of [false, true]) {
+          if (Math.max(Math.abs(i), Math.abs(j)) !== r) continue;
+          const l = plan.macro.link(i, j, south);
+          if (!l.fast?.joined || l.fast.ends) continue;
+          const b = plan.border(i, j, south);
+          return b.nodes[b.link.slots.findIndex((s) => s.what === 'fast') + 1]!;
+        }
+      }
+    }
+  }
+  throw new Error('no motorway');
+}
+
+/** A game beside a crossing, with the hole `dx`, `dz` metres from its middle. */
+function beside(seed: number, dx: number, dz: number, r = 0.85): { g: Game; n: Node } {
+  const n = overpass(seed);
+  const g = new Game({ seed, x: n.x + dx, z: n.z + dz, mass: massFor(r), mode: 'sated' });
+  g.range = 200;
+  g.prepare();
+  return { g, n };
+}
+
+const standing = (g: Game, key: 'roadpier' | 'roadspan'): Obj[] => [...g.world.chunks.values()].flatMap((c) => c.objs).filter((o): o is Obj => o?.arch === ARCH[key]);
+
+describe.each(SEEDS)('motorways of world %i', (seed) => {
+  const nodes = new Set<Node>();
+  const lines = new Set<Line>();
+  beforeAll(() => {
+    const plan = new Plan(seed);
+    for (let j = -R; j < R; j++) for (let i = -R; i < R; i++) for (const l of plan.lines(plan.face(i, j))) if (l.kind === 'fast' || l.kind === 'ramp') lines.add(l);
+    for (const l of lines) nodes.add(l.a).add(l.b);
+  }, 120_000);
+
+  test('nothing joins them but ramps, and only roads that go on cross them', () => {
+    expect([...lines].filter((l) => l.kind === 'fast').length).toBeGreaterThan(10);
+    for (const n of nodes) {
+      const fast = n.lines.filter((l) => l.kind === 'fast');
+      if (fast.length === 0) continue;
+      const under = n.lines.filter((l) => l.kind !== 'fast' && l.kind !== 'ramp' && l.kind !== 'edge' && l.kind !== 'open');
+      const kinds = under.map((l) => l.kind).join();
+      expect(under.length === 0 || under.length === 2, `${n.x} ${n.z}: ${kinds}`).toBe(true);
+    }
+  });
+
+  test('every ramp leads from a road to a motorway', () => {
+    const ramps = [...lines].filter((l) => l.kind === 'ramp');
+    expect(ramps.length).toBeGreaterThan(3);
+    for (const r of ramps) {
+      expect(rampEnd(r, 'link'), `${r.a.x} ${r.a.z}`).not.toBeNull();
+      expect(rampEnd(r, 'fast'), `${r.a.x} ${r.a.z}`).not.toBeNull();
+      // On its way it crosses nothing but the borders of fields.
+      for (const n of [r.a, r.b]) if (!n.lines.some((l) => l.kind === 'link' || l.kind === 'fast')) expect(n.lines.every((l) => l.kind === 'ramp' || l.kind === 'edge' || l.kind === 'open')).toBe(true);
+    }
+  });
+
+  test('they go on from field to field', () => {
+    const plan = new Plan(seed);
+    let on = 0;
+    for (let j = -R + 1; j < R - 1; j++) {
+      for (let i = -R + 1; i < R - 1; i++) {
+        for (const south of [false, true]) {
+          const l = plan.macro.link(i, j, south);
+          if (!l.fast || l.fast.ends) continue;
+          const b = plan.border(i, j, south);
+          const n = b.nodes[b.link.slots.findIndex((s) => s.what === 'fast') + 1]!;
+          // Both fields know the same place, and the line goes on in each of them.
+          for (const [fi, fj] of south ? [[i - 1, j], [i, j]] : [[i, j - 1], [i, j]]) plan.face(fi!, fj!);
+          expect(n.lines.filter((q) => q.kind === 'fast').length, `${i},${j},${south}`).toBeGreaterThan(1);
+          on++;
+        }
+      }
+    }
+    expect(on).toBeGreaterThan(1);
+  });
+});
+
+describe('a bridge of a motorway', () => {
+  test('lies high above a road that stays level, on piers of its own', () => {
+    const { g, n } = beside(7, 24, 30);
+    const { land } = g.world;
+    const spans = standing(g, 'roadspan');
+    expect(spans.length).toBeGreaterThan(3);
+    for (const s of spans) {
+      expect(s.base?.arch).toBe(ARCH.roadpier);
+      expect(land.surface(s.x, s.z) + s.y + s.arch.h * s.sy).toBeGreaterThan(HIGH - 0.2);
+    }
+    expect(new Set(spans.map((s) => s.base)).size).toBe(spans.length);
+    const road = crosser(n, 'motorway')!;
+    expect(ROADS[road.kind]).toBe(true);
+    expect(land.ground(n.x, n.z)).toBeLessThan(HIGH - 5);
+  });
+
+  test('falls when its pier goes, with whoever drives there, and the others stay', () => {
+    const { g, n } = beside(7, 24, 30);
+    for (let t = 0; t < 60 && !g.highway.list.some((c) => c.active && c.high); t += DT) g.update(DT, 0, 0);
+    const c = g.highway.list.find((k) => k.active && k.high)!;
+    expect(c).toBeDefined();
+    const before = standing(g, 'roadspan');
+    const near = (list: Obj[]): Obj => list.reduce((a, b) => (Math.hypot(a.x - c.obj.x, a.z - c.obj.z) < Math.hypot(b.x - c.obj.x, b.z - c.obj.z) ? a : b));
+    const span = near(before);
+    const car = c.obj;
+    g.bodies.add(span.base!);
+    expect(standing(g, 'roadspan').length).toBe(before.length - 1);
+    expect(standing(g, 'roadspan')).not.toContain(span);
+    for (let t = 0; t < 1; t += DT) g.update(DT, 0, 0);
+    expect(car.state, `${n.x} ${n.z}`).not.toBe(State.Driven);
+    // Nobody drives onto what is no longer there.
+    for (let t = 0; t < 20; t += DT) {
+      g.update(DT, 0, 0);
+      for (const k of g.highway.list) if (k.active && k.high) expect(Math.hypot(k.obj.x - span.x, k.obj.z - span.z)).toBeGreaterThan(5);
+    }
+  });
+});
+
+test.each([[0, 1], [1, 0], [0.7, 0.7]])('the smallest hole gets under and over a motorway, heading %f %f', (x, z) => {
+  const { g, n } = beside(7, -x * 70, -z * 70);
+  const from = [g.hole.x - n.x, g.hole.z - n.z] as const;
+  expect(Math.hypot(...from)).toBeGreaterThan(40);
+  let far = 0;
+  for (let t = 0; t < 70 && far < 60; t += DT) {
+    g.update(DT, x, z);
+    if (g.choice) g.choose(g.choice[0]!);
+    far = (g.hole.x - n.x) * x + (g.hole.z - n.z) * z;
+  }
+  expect(far).toBeGreaterThan(60);
+});
+
+test('traffic flows on it: apart from each other, on the right, and with nothing on two wheels', { timeout: 120_000 }, () => {
+  const { g } = beside(7, 24, 30);
+  g.range = 240;
+  const two = new Set(['cycle', 'racer', 'cargobike', 'motorbike', 'scooter', 'moped', 'tractor']);
+  let metres = 0;
+  let seconds = 0;
+  let lorries = 0;
+  let longest = 0;
+  let deepest = 0;
+  const seen = new Set<Obj>();
+  for (let t = 0; t < 90; t += DT) {
+    g.update(DT, 0, 0);
+    const on = g.highway.list.filter((c) => c.active);
+    for (const c of on) {
+      metres += c.v * DT;
+      seconds += DT;
+      longest = Math.max(longest, c.waits);
+      if (!seen.has(c.obj)) {
+        seen.add(c.obj);
+        expect(two.has(c.obj.arch.key), c.obj.arch.key).toBe(false);
+        if (['truck', 'tanker', 'transporter'].includes(c.obj.arch.key)) lorries++;
+      }
+      if (c.line.kind === 'fast' && !c.bend) expect(c.off).toBeGreaterThan(2);
+      for (const o of on) if (o !== c && o.high === c.high) deepest = Math.max(deepest, depth(c.box, o.box));
+    }
+  }
+  if (process.env.TELL) console.log(`${seen.size} vehicles, ${lorries} lorries, ${((metres / seconds) * 3.6).toFixed(0)} km/h, longest wait ${longest.toFixed(1)} s, deepest ${deepest.toFixed(2)} m`);
+  expect(seen.size).toBeGreaterThan(8);
+  expect(lorries).toBeGreaterThan(1);
+  expect(metres / seconds).toBeGreaterThan(12);
+  expect(longest).toBeLessThan(20);
+  expect(deepest).toBeLessThan(0.4);
+});
+
+test('nobody walks or cycles on it', { timeout: 120_000 }, () => {
+  const { g, n } = beside(7, 24, 30);
+  const fast = [...g.highway.around(n.x, n.z, 260)];
+  expect(fast.length).toBeGreaterThan(0);
+  for (let t = 0; t < 60; t += DT) {
+    g.update(DT, 0, 0);
+    if (Math.round(t / DT) % 10 !== 0) continue;
+    for (const o of [...g.people.list, ...g.cycles.list].filter((w) => w.active).map((w) => w.obj)) {
+      for (const l of fast) {
+        if (away(l.pts, o.x, o.z) > PLATFORM - 1) continue;
+        // Below a bridge is the only place where they get to the other side.
+        let near = Infinity;
+        for (let s = 0; s <= l.length; s += 2) if (bridged(l, s)) near = Math.min(near, Math.hypot(along(l.pts, s)[0] - o.x, along(l.pts, s)[1] - o.z));
+        expect(near, `${o.arch.key} at ${o.x.toFixed(0)} ${o.z.toFixed(0)}`).toBeLessThan(PLATFORM + 2);
+      }
+    }
+  }
+});

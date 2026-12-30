@@ -213,16 +213,27 @@ export class Ears {
         before.v = c.v;
         before.dwell = c.dwell;
       } else this.cars.set(c, { v: c.v, dwell: c.dwell, rest: 0 });
-      if (c.v < 6) continue;
-      // Soon at its closest? Then this is the moment to start.
-      const vx = Math.sin(c.yaw) * c.v - game.hole.vx;
-      const vz = Math.cos(c.yaw) * c.v - game.hole.vz;
-      const t = -((o.x - game.hole.x) * vx + (o.z - game.hole.z) * vz) / Math.max(1, vx * vx + vz * vz);
-      if (Math.abs(t - PASSING) > dt) continue;
-      const there = Ears.where(game, o.x + vx * t, o.z + vz * t);
-      if (there.far < 0.5) this.to.play('car', there);
+      if (c.v >= 6) this.passing(dt, game, o, Math.sin(c.yaw) * c.v, Math.cos(c.yaw) * c.v);
+    }
+    for (const c of game.highway.list) {
+      if (!c.active) continue;
+      const { far } = Ears.where(game, c.obj.x, c.obj.z);
+      if (far > 1.4) continue;
+      n += clamp(1.4 - far, 0, 1);
+      if (GROWLS.has(c.obj.arch.key)) near.engine = Math.max(near.engine ?? 0, strength(far));
+      if (c.v >= 6) this.passing(dt, game, c.obj, c.vx, c.vz);
     }
     return n;
+  }
+
+  /** Soon at its closest? Then this is the moment to start. */
+  private passing(dt: number, game: Game, o: Obj, ox: number, oz: number): void {
+    const vx = ox - game.hole.vx;
+    const vz = oz - game.hole.vz;
+    const t = -((o.x - game.hole.x) * vx + (o.z - game.hole.z) * vz) / Math.max(1, vx * vx + vz * vz);
+    if (Math.abs(t - PASSING) > dt) return;
+    const there = Ears.where(game, o.x + vx * t, o.z + vz * t);
+    if (there.far < 0.5) this.to.play('car', there);
   }
 
   /** What people do that can be heard: gasp, fall, drop things, take pictures. Their dogs have an opinion too. */

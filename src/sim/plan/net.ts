@@ -6,11 +6,12 @@
 import type { Dam } from './dam';
 import type { Site } from './site';
 import type { Profile } from './profile';
+import type { Fast } from './ranks';
 import type { Layout } from './yards';
 import { along, area2, cross, dist, inside, join, lengthOf, reversed, slice, type Pts } from './shape';
 
-/** What a line on the plan is. `edge` is the border of a field, without a road, and `route` a way for cycles alone. */
-export type LineKind = 'link' | 'street' | 'lane' | 'route' | 'edge' | 'rail' | 'river' | 'shore' | 'open';
+/** What a line on the plan is. `edge` is the border of a field, without a road, `route` a way for cycles alone, `fast` a motorway or an expressway, and `ramp` the way onto one or off it. */
+export type LineKind = 'link' | 'street' | 'lane' | 'route' | 'edge' | 'rail' | 'river' | 'shore' | 'open' | 'fast' | 'ramp';
 
 export interface Node {
   id: number;
@@ -37,6 +38,8 @@ export interface Line {
   layout?: Layout;
   /** What its width is used for, see profile.ts. Without one it is a street with one lane each way. */
   profile?: Profile;
+  /** Which of the two sorts a line of the kind `fast` is. */
+  fast?: Fast;
   /** Part of the road up a mountain. */
   climb?: boolean;
   /** Block on the right hand side when looking from a to b, and on the left. */
@@ -77,7 +80,7 @@ export interface Block {
 export type Use = 'petrol' | 'supermarket' | 'retail' | 'cinema' | 'market';
 
 /** Where cars drive. */
-export const ROADS: Record<LineKind, boolean> = { link: true, street: true, lane: true, route: false, edge: false, rail: false, river: false, shore: false, open: false };
+export const ROADS: Record<LineKind, boolean> = { link: true, street: true, lane: true, route: false, edge: false, rail: false, river: false, shore: false, open: false, fast: false, ramp: false };
 
 /** Is this a way for anything on wheels, if only for cycles? */
 export const wheeled = (l: Line): boolean => ROADS[l.kind] || l.kind === 'route';
@@ -135,6 +138,7 @@ export class Net {
     const n = this.node(x, z);
     const tail = this.line(n, l.b, slice(l.pts, s, l.length), l.kind, l.half, l.lanes, l.open);
     if (l.profile) tail.profile = l.profile;
+    if (l.fast) tail.fast = l.fast;
     l.b.lines.splice(l.b.lines.indexOf(l), 1);
     l.b = n;
     l.pts = slice(l.pts, 0, s);
@@ -249,7 +253,8 @@ export class Net {
       let to: Node;
       const near = hit.s < line.length / 2 ? line.a : line.b;
       const gap = Math.min(hit.s, line.length - hit.s);
-      const free = line.open || line.kind === 'shore';
+      // A motorway passes over whatever was laid out here before.
+      const free = line.open || line.kind === 'shore' || (kind === 'fast' && this.made?.has(line) === true);
       if (near !== from && (gap < 1 || !free || (gap < snap && line.length < snap * 2.5))) to = near;
       else if (!free || line.length < 2) return this.lost(`fixed ${line.kind}`, px, pz);
       // Not too close to where something else meets this line.
@@ -269,6 +274,22 @@ export class Net {
     }
     return null;
   }
+}
+
+/** The end of a ramp that is a road, or a motorway. The border of a field may cut a ramp into pieces on its way. */
+export function rampEnd(l: Line, kind: 'link' | 'fast'): Node | null {
+  for (const first of [l.a, l.b]) {
+    let n = first;
+    let on: Line | undefined = l;
+    while (on) {
+      if (n.lines.some((q) => q.kind === kind)) return n;
+      if (n.lines.some((q) => q.kind === 'link' || q.kind === 'fast')) break;
+      const last: Line = on;
+      on = n.lines.find((q) => q.kind === 'ramp' && q !== last);
+      if (on) n = on.a === n ? on.b : on.a;
+    }
+  }
+  return null;
 }
 
 /** Metres around a block. */

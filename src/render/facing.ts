@@ -40,13 +40,14 @@ export const SHOWN: Record<Side, readonly PieceKey[]> = {
     damwall buttress damblock powerhouse winchhouse sirenmast steeple
     fairgate ticketbooth fairstall balloonstand carousel droptower coaster coasterpost ferriswheel wheelframe fusebox
     rocket rocketstage launcharm launchtower fueltank launchbutton launchboard bunker assemblyhall rocketcarrier radardish spyglass
-    lid stake parksign roadpost routesign
+    lid stake parksign roadpost routesign roadpier
     stand stadiummast matchboard stadiumgate matchball
     baseball puck finisharch cauldron highbar padwall foulpole dugout rinkboard hockeygoal hallroof hallcorner
     fashionshop toyshop soundshop gardenshop stockroom mallgate mallend glassroof glasspost mallfountain saleboard podium palmpot clothesrack`),
   side: words(`
     gazer farmer
     crimson crimsoncar escalator
+    roadspan crashrail jersey
     hen cow sheep pig horse gull swan dolphin whale reindeer
     statue tool pizzaslice cheesewheel icecart trolley shopping
     cycle familybike cargobike racer scooter motorbike cruiser delivery

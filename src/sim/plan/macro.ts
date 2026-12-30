@@ -11,11 +11,16 @@
 import { hash, hash01, Rng } from '../../core/rng';
 import { clamp, smoothstep } from '../../core/math';
 import { FERRY, Ferries, LANDING, type Berth, type Jetty, type Pier, type Route } from './ferries';
+import { Highways } from './highways';
 import type { Profile } from './profile';
+import type { Fast } from './ranks';
 import { along, away, curve, dist, join, lengthOf, tightest, type Pts } from './shape';
 
 /** Metres between two sites, more or less. */
 export const M = 960;
+/** Along a road that a motorway crosses: metres from there to its ramps, and to the first side street. */
+export const RAMP_AT = 54;
+const CLEAR = 84;
 /** Distance of the railway from the road it follows. */
 export const RAIL_OFF = 78;
 /** Roads leave a site in a straight line for this long, railways a little longer. */
@@ -42,7 +47,7 @@ export interface Site {
 export interface Slot {
   s: number;
   /** street: a side street may join. rail: the railway crosses. bank: a road along water joins. river, coast: water. gate: the road along the land side of a terminal. */
-  what: 'street' | 'rail' | 'bank' | 'river' | 'coast' | 'gate';
+  what: 'street' | 'rail' | 'bank' | 'river' | 'coast' | 'gate' | 'fast' | 'ramp';
 }
 
 export interface Link {
@@ -78,6 +83,8 @@ export interface Link {
   /** On which side along the quay of the harbour the containers are: 1 or -1. The ferry is on the other. */
   hand: 1 | -1;
   slots: Slot[];
+  /** The motorway or the expressway that crosses it. `ends`: it only comes from one side. `joined`: there are ramps. */
+  fast?: { rank: Fast; s: number; ends: boolean; joined: boolean };
 }
 
 /** A mountain. It fills one face and leaves the links around it alone. */
@@ -201,6 +208,17 @@ class Memo<T> {
   }
 }
 
+/** Where a motorway crosses this link: as close to its middle as the water and the railway allow. */
+function overpass({ length, river, width }: Link): number {
+  for (let d = 0; d < 0.3; d += 0.02) {
+    for (const t of [0.5 + d, 0.5 - d]) {
+      const s = length * t;
+      if (s > RAIL_OFF + CLEAR + 30 && s < length - CLEAR - 30 && (river < 0 || Math.abs(s - river) > width / 2 + CLEAR + 34)) return s;
+    }
+  }
+  return river > length / 2 ? length * 0.27 : length * 0.75;
+}
+
 export class Macro {
   private readonly sites = new Memo<Site>(900);
   private readonly spots = new Memo<[number, number]>(1200);
@@ -209,6 +227,7 @@ export class Macro {
   private readonly ships = [new Memo<boolean>(900), new Memo<boolean>(900)] as const;
   private readonly ferries = new Ferries(this);
   private readonly pieces =new Memo<Piece | null>(1500);
+  readonly highways: Highways = new Highways(this);
   private readonly flows = new Memo<Flow>(900);
   private readonly sources = new Memo<number>(900);
   private readonly hubs = new Memo<Hub>(600);
@@ -801,12 +820,19 @@ export class Macro {
     }
     if (l.coast >= 0) fixed.push({ s: l.coast + (l.a.sea ? 40 : -40), what: 'bank' }, { s: l.coast, what: 'coast' });
     if (l.large) fixed.push({ s: l.coast - TERMINAL.deep, what: 'gate' });
+    const cross = l.coast < 0 && l.road ? this.highways.crossing(l.i, l.j, l.south) : null;
+    if (cross) {
+      const s = overpass(l);
+      l.fast = { rank: cross.rank, s, ends: cross.ends, joined: cross.ends || ((l.state || l.avenue) && !l.quiet) };
+      fixed.push({ s, what: 'fast' });
+      if (l.fast.joined && !cross.ends) fixed.push({ s: s - RAMP_AT, what: 'ramp' }, { s: s + RAMP_AT, what: 'ramp' });
+    }
     const lo = l.a.sea ? l.coast : 0;
     const hi = l.b.sea ? l.coast : length;
     const n = Math.round((hi - lo) / 72);
     for (let k = 1; k < n; k++) {
       const s = lo + ((hi - lo) * k) / n;
-      if (fixed.every((f) => Math.abs(f.s - s) > 30)) slots.push({ s, what: 'street' });
+      if (fixed.every((f) => Math.abs(f.s - s) > (f.what === 'fast' ? CLEAR : 30))) slots.push({ s, what: 'street' });
     }
     slots.push(...fixed);
     slots.sort((p, q) => p.s - q.s);
@@ -871,18 +897,26 @@ export class Macro {
     return this.noise(x / 900, z / 900, 570 + layer);
   }
 
+  /**
+   * May there be a mountain in this face? Known without asking the links, because they ask where motorways run, and
+   * those keep away from here.
+   */
+  lofty(i: number, j: number): boolean {
+    if (Math.max(Math.abs(i), Math.abs(j)) < 2 || this.wet(i, j) > 0 || this.flow(i, j).lake) return false;
+    let high = 0;
+    for (let k = 0; k < 4; k++) {
+      const a = i + (k & 1);
+      const b = j + (k >> 1);
+      if (this.site(a, b).pop > 0.45) return false;
+      high += this.depth(a, b);
+    }
+    return hash01(this.seed, i, j, 580) <= 0.25 + 0.6 * smoothstep(0.8, 3, high);
+  }
+
   /** The mountain in a face, if there is one: far from the sea, from rivers and from big towns. */
   massif(i: number, j: number): Massif | null {
     return this.massifs.get(i, j, () => {
-      if (Math.max(Math.abs(i), Math.abs(j)) < 2 || this.wet(i, j) > 0 || this.flow(i, j).lake) return null;
-      let high = 0;
-      for (let k = 0; k < 4; k++) {
-        const a = i + (k & 1);
-        const b = j + (k >> 1);
-        if (this.site(a, b).pop > 0.45) return null;
-        high += this.depth(a, b);
-      }
-      if (hash01(this.seed, i, j, 580) > 0.25 + 0.6 * smoothstep(0.8, 3, high)) return null;
+      if (!this.lofty(i, j)) return null;
       const around = [this.link(i, j, false), this.link(i, j, true), this.link(i + 1, j, true), this.link(i, j + 1, false)];
       if (around.some((l) => l.river >= 0)) return null;
       // As far from everything around it as possible.

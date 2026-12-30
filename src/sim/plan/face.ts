@@ -28,6 +28,13 @@ export const RAIL_WIDTH = 5.4;
 const STREET = 3.6;
 const LANE_HALF = 2.5;
 export const AVENUE = 7;
+/** Half of the ground that a motorway takes, with the slopes of its dam. */
+export const DAM = 25;
+/** What a ramp may touch or cross. */
+const LEVEL: ReadonlySet<LineKind> = new Set<LineKind>(['link', 'edge', 'open', 'fast', 'ramp']);
+/** Metres along a motorway from the road to where its ramps begin, and half of the width that one takes. */
+const RAMP = 210;
+const RAMP_HALF = 7;
 /** Metres between the buffers at the end of a railway and the streets beyond. */
 const BUFFERS = 36;
 /** A train that waits for a station must not stand in a junction: so far apart they are. */
@@ -213,6 +220,8 @@ export class FaceBuilder {
       this.rivers(flow.down);
       yield;
       if (!this.corner.sea) this.railways();
+      yield;
+      this.highways();
       yield;
       yield* this.streets();
       this.finish();
@@ -697,6 +706,56 @@ export class FaceBuilder {
       const d = dist(s[0], s[1], tx, tz);
       const path = this.wander(curve(s[0], s[1], s[2], s[3], tx, tz, (tx - s[0]) / d, (tz - s[1]) / d, 1), 20, 655 + k);
       drawRiver(path, this.slot(b, 'river')!, null, b.link.width);
+    }
+  }
+
+  /**
+   * Motorways and expressways, from one border to another. They lie on a dam of earth and pass over whatever crosses
+   * them, so roads, tracks and water go on below. Only ramps join them, and only beside a road between two places.
+   */
+  private highways(): void {
+    const drawn: { path: Pts; line: Line[] }[] = [];
+    for (const { rank, from, to } of this.macro.highways.passes(this.i, this.j)) {
+      const [p, q] = [this.borders[from]!, this.borders[to]!];
+      if (!p.link.fast || !q.link.fast) continue;
+      const a = this.inward(from, p.link.fast.s);
+      const b = this.inward(to, q.link.fast.s);
+      const path = curve(a[0], a[1], a[2], a[3], b[0], b[1], -b[2], -b[3], 1.25);
+      const made = this.net.draw(path, this.slot(p, 'fast')!, this.slot(q, 'fast')!, 'fast', DAM);
+      if (!made) {
+        this.failed.push(`${rank}: ${this.net.why}`);
+        continue;
+      }
+      for (const l of made) l.fast = rank;
+      drawn.push({ path, line: made });
+      this.ramps(path, p, true);
+      this.ramps(path, q, false);
+    }
+    // Nothing else ever joins them on their way.
+    for (const l of this.own) if (l.kind === 'fast' || l.kind === 'ramp') l.open = false;
+  }
+
+  /** The two ramps between a road at the border and the motorway, one on either side of it. */
+  private ramps(path: Pts, b: Border, first: boolean): void {
+    if (!b.link.fast!.joined || b.link.fast!.ends) return;
+    const total = lengthOf(path);
+    for (const n of [0, 1]) {
+      const slot = this.slot(b, 'ramp', n)!;
+      const k = this.borders.indexOf(b);
+      const [x, z, ix, iz] = this.inward(k, b.link.slots.find((s, m) => s.what === 'ramp' && b.nodes[m + 1] === slot)!.s);
+      // Away from the road first, then along the motorway until it gets there.
+      const at = Math.min(RAMP, total * 0.42);
+      const [px, pz, dx, dz] = along(path, first ? at : total - at);
+      const f = first ? 1 : -1;
+      const ramp = curve(x, z, ix, iz, px, pz, dx * f, dz * f, 1.1);
+      // It lies too low to go over a track, water or another road, so there is none in such a place.
+      let free = true;
+      for (let m = 2; m < ramp.length && free; m += 2) free = !this.net.lines.some((l) => !LEVEL.has(l.kind) && crossed(l.pts, ramp[m - 2]!, ramp[m - 1]!, ramp[m]!, ramp[m + 1]!));
+      if (!free) continue;
+      const near = this.net.lines.filter((l) => l.kind === 'fast').reduce((u, l) => (away(l.pts, px, pz) < away(u.pts, px, pz) ? l : u));
+      const s = nearest(near, px, pz);
+      const end = s < 20 ? near.a : s > near.length - 20 ? near.b : this.net.insert(near, s);
+      if (!this.net.draw(ramp, slot, end, 'ramp', RAMP_HALF)) this.failed.push(`ramp: ${this.net.why}`);
     }
   }
 
@@ -1381,4 +1440,16 @@ function inset(ax: number, az: number, bx: number, bz: number): [number, number,
 /** Is there a railway or water between two places? */
 function blocked(lines: readonly Line[], ax: number, az: number, bx: number, bz: number): boolean {
   return lines.some((l) => l.kind !== 'edge' && !wheeled(l) && crossed(l.pts, ax, az, bx, bz));
+}
+
+/** Metres along a line to the place on it that is closest. */
+function nearest(l: Line, x: number, z: number): number {
+  let best = 0;
+  let least = Infinity;
+  for (let s = 0; s <= l.length; s += 2) {
+    const [px, pz] = along(l.pts, s);
+    const d = dist(px, pz, x, z);
+    if (d < least) [least, best] = [d, s];
+  }
+  return best;
 }
