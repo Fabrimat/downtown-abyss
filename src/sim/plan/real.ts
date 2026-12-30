@@ -19,6 +19,7 @@ import { Plan } from './plan';
 import { HALF, laneFor, type Profile } from './profile';
 import { along, away, inside, type Pts } from './shape';
 import { forget } from './streets';
+import { YARD_HALF, entrance, layout } from './yards';
 
 /** What stands in a block of a real city. All sizes in metres. */
 export interface Given {
@@ -244,6 +245,7 @@ export class RealPlan extends Plan {
         l.lanes = 1;
         l.halts = (sheet.halts ?? []).filter(([q]) => q === k).map(([, side, s, name]) => ({ side, s, name }));
       }
+      if (kind === 'rail') this.station(l, sheet.stations?.find(([q]) => q === k), street);
       if (!laneFor(l, 'cycle')) l.bare = true;
       if (sheet.foot?.includes(k)) l.foot = true;
       l.free = true;
@@ -270,6 +272,18 @@ export class RealPlan extends Plan {
     net.lines.length = 0;
     net.lines.push(...[...own].sort((a, b) => a.id - b.id));
     return face;
+  }
+
+  /** Lays the tracks and platforms of a large station along a line, and the way from its door to the street. */
+  private station(l: Line, given: NonNullable<Sheet['stations']>[number] | undefined, street: (k: number) => Line): void {
+    if (!given) return;
+    const [, house, at, s] = given;
+    l.half = YARD_HALF;
+    l.layout = layout('loop', 0, house, l);
+    const [x, z] = entrance(l);
+    const line = street(at);
+    const [px, pz] = along(line.pts, s);
+    l.layout.gate = { pts: [x, z, px, pz], line, s };
   }
 
   /** Forgets a tile. It comes back the same. */

@@ -40,6 +40,7 @@ interface Sheet {
   foot?: number[];
   rails?: [line: number, way: Way][];
   halts?: [line: number, side: number, s: number, name: string][];
+  stations?: [line: number, house: 1 | -1, street: number, s: number, name: string][];
   sheets?: { list: unknown[] };
 }
 interface Street {
