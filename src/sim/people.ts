@@ -91,6 +91,8 @@ export class Walker {
   seat: Box | null = null;
   /** There was no room behind it when they got up, so they get away over it or past it. */
   pinned = false;
+  /** On the way out of a stadium, with others behind them: no stops before the road. */
+  led = false;
   /** The place it walks to now, how close it has come, seconds since it came any closer, and seconds of squeezing through. */
   goalX = 0;
   goalZ = 0;
@@ -820,6 +822,39 @@ export class People {
     return out;
   }
 
+  /** Sends somebody along these places first, and then to the closest road and on. */
+  lead(w: Walker, way: readonly (readonly [number, number])[]): void {
+    const o = w.obj;
+    const [x, z] = way[way.length - 1]!;
+    const line = this.road(x, z);
+    if (!line) return this.goHome(w);
+    const [, s, side] = this.closest(line, x, z);
+    this.stroll(w, line, side, this.rng.chance(0.5) ? 1 : -1, s);
+    for (let k = way.length - 1; k >= 0; k--) w.via.push(...way[k]!);
+    w.mode = 'walk';
+    o.act = Act.Free;
+  }
+
+  /** Somebody comes out of a door in a wall and goes along `way`, in a hurry or not. False when the streets are full. */
+  comeOut(x: number, z: number, way: readonly (readonly [number, number])[], hurry: boolean): boolean {
+    if (this.alive > this.target * 1.5 + 30) return false;
+    const w = this.slot();
+    if (!w) return false;
+    this.alive++;
+    this.create(w, 'person', x, z);
+    // The wall they come out of does not hold them.
+    w.seat = this.world.solids.hit(x, z, BODY);
+    w.pinned = true;
+    w.led = true;
+    if (hurry) {
+      if (slow(w.obj)) w.obj.aid = AID.none;
+      w.speed = this.rng.range(3.4, 4.6);
+      this.screams++;
+    }
+    this.lead(w, way);
+    return true;
+  }
+
   /** Runs from now on, for at least some seconds. Food falls, and one in four lets go of anything else: more would feed the hole. */
   private scare(w: Walker, time = 0): void {
     const { sent } = w;
@@ -970,6 +1005,7 @@ export class People {
     w.under = null;
     w.sent = false;
     w.pinned = false;
+    w.led = false;
     w.bend = w.bent = w.lost = w.vain = w.thin = w.tries = w.alit = 0;
     w.goalX = w.goalZ = NaN;
     w.seat = null;
@@ -1123,7 +1159,7 @@ export class People {
     const { whim } = this;
     const o = w.obj;
     w.mind = whim.range(7, 24);
-    if (w.exposed || w.halt || w.over || w.dash || w.base > 0 || !w.line || o.act !== Act.Free || d < fear + 6 || o.job === JOB.sport || w.line.kind === 'lane' || this.narrow(w)) return;
+    if ((w.led && w.via.length > 0) || w.exposed || w.halt || w.over || w.dash || w.base > 0 || !w.line || o.act !== Act.Free || d < fear + 6 || o.job === JOB.sport || w.line.kind === 'lane' || this.narrow(w)) return;
     const s = Math.sin(w.yaw);
     const c = Math.cos(w.yaw);
     // From the road to the houses.
@@ -1139,7 +1175,7 @@ export class People {
     if (o.job === JOB.cleaner && o.held > 0) return stop(Act.Sweep, whim.range(9, 18), wall + whim.range(-0.6, 0.6));
     if (o.held === HOLD.parcel) return stop(Act.Use, 3, wall);
     for (const q of this.list) {
-      if (q === w || !q.active || q.mode !== 'walk' || q.sent || q.exposed || q.halt || q.over || q.dash || q.base > 0 || q.obj.act !== Act.Free || q.obj.job === JOB.sport || this.world.cutter.ridden(q.obj.x, q.obj.z, 0.2)) continue;
+      if (q === w || !q.active || q.mode !== 'walk' || q.sent || (q.led && q.via.length > 0) || q.exposed || q.halt || q.over || q.dash || q.base > 0 || q.obj.act !== Act.Free || q.obj.job === JOB.sport || this.world.cutter.ridden(q.obj.x, q.obj.z, 0.2)) continue;
       const dx = q.obj.x - o.x;
       const dz = q.obj.z - o.z;
       const near = Math.hypot(dx, dz);
@@ -1603,7 +1639,7 @@ export class People {
   private beg(w: Walker): void {
     if (!this.whim.chance(0.55)) return;
     for (const q of this.list) {
-      if (q === w || !q.active || q.mode !== 'walk' || q.sent || q.exposed || q.halt || q.over || q.dash || q.base > 0 || !helps(q.obj) || q.obj.act !== Act.Free) continue;
+      if (q === w || !q.active || q.mode !== 'walk' || q.sent || (q.led && q.via.length > 0) || q.exposed || q.halt || q.over || q.dash || q.base > 0 || !helps(q.obj) || q.obj.act !== Act.Free) continue;
       const d = Math.hypot(q.obj.x - w.obj.x, q.obj.z - w.obj.z);
       if (d > 11 || !this.safe(q.obj.x, q.obj.z, w.obj.x, w.obj.z) || !this.open(q.obj.x, q.obj.z, w.obj.x, w.obj.z, d) || !this.ashoreTo(q.obj.x, q.obj.z, w.obj.x, w.obj.z, d)) continue;
       q.mode = 'help';

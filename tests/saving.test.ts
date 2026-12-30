@@ -91,8 +91,11 @@ describe('a run that is put away', () => {
 
   test('deals the same cards afterwards, whatever the streets do in between', () => {
     const f = game.freeze(WORLD);
+    // Which cards are of use depends on who and what is around, down to a single tram. That is not what this is about: the same for both.
+    const around = game.organs.situation();
     const next = (streets: number): string[] => {
       const g = new Game({ seed: 1, from: copy({ ...f, choice: null }) });
+      g.organs.situation = () => around;
       g.range = streets;
       g.prepare();
       const { dice } = g.freeze(WORLD);
