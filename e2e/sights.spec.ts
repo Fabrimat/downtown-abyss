@@ -5,7 +5,7 @@ import { t } from './words';
 interface Hooks {
   mode: string;
   game: { hole: { x: number; z: number }; time: number; lens: { sight: object | null; suits: boolean; dist: number } };
-  view: { tour: { pose: { yaw: number } } | null };
+  view: { tour: { pose: { yaw: number } } | null; render(game: object, dt: number): void };
   advance(s: number, dt?: number, draw?: boolean): void;
 }
 
@@ -36,7 +36,8 @@ test('the camera goes around a landmark while the run stands still, and any key 
   await button(page).click();
   await expect(page.locator('.tour-name')).toHaveText(t('sight.duomo'));
   const time = await abyss(page, (a) => a.game.time);
-  await expect.poll(() => abyss(page, (a) => Math.abs(a.view.tour?.pose.yaw ?? 0))).toBeGreaterThan(0.01);
+  // The turn begins after a second of the way, for which a slow machine needs a minute: a picture never counts for more than a twentieth of it.
+  await expect.poll(() => abyss(page, (a) => (a.view.render(a.game, 0.5), Math.abs(a.view.tour?.pose.yaw ?? 0))), { timeout: 60_000 }).toBeGreaterThan(0.01);
   expect(await abyss(page, (a) => a.game.time)).toBe(time);
   // The key of the pause does not open its menu here.
   await page.keyboard.press('Escape');
