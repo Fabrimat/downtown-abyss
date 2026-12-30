@@ -642,6 +642,13 @@ def train_horn():
     return [lab(w + 'Double-001.wav', 1.6, 0.62, 0, 150, 6000, 0.3), lab(w + 'Sus-001.wav', 1.3, 0.62, 0, 150, 6000, 0.4)]
 
 
+@cue('tram-bell', 'instruments')
+def tram_bell():
+    """A foot on the pedal under the cab: twice when it leaves, once when somebody is in its way."""
+    x = lab('Idiophones/Struck Idiophones/Hand Bells, Nepalese/HB_1.wav', 1.1, 0.78, 0, 300, 5500, 0.8)
+    return [bend(mix((x, 0, 0), (x, 0.24, -2)), 3000, -6), bend(x, 3000, -6)]
+
+
 @cue('steam')
 def steam():
     return [bend(cut(407394, 4.72, 0.62, 0.8, 300, 6000, 0.2, 0.02), 3000, -6)]
