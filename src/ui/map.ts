@@ -1254,7 +1254,6 @@ export class CityMap {
 
   /** A sign at both ends of a ferry. When it no longer runs they are crossed out, and one more stands halfway. */
   private berths(g: Game, ferries: readonly Route[]): void {
-    const { ctx } = this;
     const r = clamp(this.scale * 0.55, 8, 12);
     for (const f of ferries) {
       const open = this.runs(g, f);
