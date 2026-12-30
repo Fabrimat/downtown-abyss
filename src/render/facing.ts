@@ -29,7 +29,7 @@ export const SHOWN: Record<Side, readonly PieceKey[]> = {
     stall kiosk cornershop parcel supermarket mall fuelroof fuelshop pump priceboard pylon flowerkiosk marketstall xmasstall
     bike car sedan taxi mini estate suv sports cabrio classic pickup electric police motorhome
     straddle harvester
-    gate buffers platform points railsignal trammast tramsign station terminus
+    gate buffers platform points railsignal trammast tramsign tramshelter tramdeck station terminus
     container containers buoy post mole lighthouse beacon ferryhall harbourmaster bollard fishhall icehouse smokehouse fishhut netrack nets pots fishbox boatlift crane shipmid shipstern boxbay ferryflap
     parasol towel deckchair beachhut lifeguard beachbar sandcastle volleynet surfboards beachball driftwood
     campfire backpack washline bigtent awning campbar coolbox gasbottle grill pitchsign powerpost reception washhouse
@@ -68,7 +68,7 @@ const turns = new Map<string, number>((Object.keys(SHOWN) as Side[]).flatMap((si
  * What lies flat would show only its edge: one looks down on these from higher up, and straight from
  * the front, because from up there a pedestal at an angle seems to tilt.
  */
-export const FLAT: readonly PieceKey[] = words('pretzel pizza pizzaslice pizzabox doughnut ringdoughnut croissant picnic towel lid lilies shoal sunflower canoe');
+export const FLAT: readonly PieceKey[] = words('pretzel pizza pizzaslice pizzabox doughnut ringdoughnut croissant picnic towel lid lilies shoal sunflower canoe tramdeck');
 
 const flat = new Set<string>(FLAT);
 

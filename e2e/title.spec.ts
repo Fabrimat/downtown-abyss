@@ -27,10 +27,13 @@ const SCREENS: Record<string, { width: number; height: number; scale?: number; b
   window: { width: 720, height: 600 },
   turned: { width: 1200, height: 1920 },
 };
-const SCENES: Record<string, { season: string; clock?: number; world?: number }> = {
+const ANDROID = 'Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Mobile Safari/537.36';
+const SCENES: Record<string, { season: string; clock?: number; world?: number; agent?: string }> = {
   day: { season: 'spring' },
   // Whoever played on the old map finds a slip with news.
   news: { season: 'summer', world: 1 },
+  // On Android there is a card that offers to install the game.
+  offer: { season: 'spring', agent: ANDROID },
   night: { season: 'autumn', clock: 135 },
   snow: { season: 'winter' },
 };
@@ -90,6 +93,13 @@ function trouble(small: boolean): string[] {
     const b = e.getBoundingClientRect();
     // Doubled text scrolls by under the button that stays.
     if (b.bottom > go.top + 1 && !document.documentElement.classList.contains('huge-text')) out.push(`under the button by ${Math.round(b.bottom - go.top)}: ${e.textContent}`);
+  }
+  for (const e of document.querySelectorAll('.title .mode')) {
+    // The letters, which can be wider than their box.
+    const letters = document.createRange();
+    letters.selectNodeContents(e.querySelector('b')!);
+    const [name, best] = [letters.getBoundingClientRect(), e.querySelector('.best')?.getBoundingClientRect()];
+    if (best?.width && best.left < name.right && best.top < name.bottom) out.push(`the record is before or on the name: ${e.textContent}`);
   }
   // On the smallest phone and with doubled text one has to scroll to the files.
   if (!small) {
@@ -276,15 +286,16 @@ test('the papers dim at night, on the title and in a run', async ({ page }) => {
 });
 
 for (const screen of pick('SCREEN', Object.keys(SCREENS))) {
-  for (const scene of pick('SCENE', shots ? Object.keys(SCENES) : ['day', 'news'])) {
+  for (const scene of pick('SCENE', shots ? Object.keys(SCENES) : ['day', 'news', 'offer'])) {
+    if (SCENES[scene]!.agent && SCREENS[screen]!.width >= 1000) continue;
     for (const lang of pick('TONGUE', ['en', 'it'])) {
       test(`the title leaves the hole in sight, ${screen} ${scene} ${lang}`, async ({ browser }) => {
         // A large screen can take seconds for one picture when the processor draws it.
         test.setTimeout(600_000);
         const { width, height, scale = 1, big = false, huge = false } = SCREENS[screen]!;
-        const { season, clock, world = SAVE.world } = SCENES[scene]!;
+        const { season, clock, world = SAVE.world, agent } = SCENES[scene]!;
         const touch = width < 1000;
-        const context = await browser.newContext({ viewport: { width, height }, deviceScaleFactor: shots ? scale : 1, hasTouch: touch, isMobile: touch });
+        const context = await browser.newContext({ viewport: { width, height }, deviceScaleFactor: shots ? scale : 1, hasTouch: touch, isMobile: touch, ...(agent && { userAgent: agent }) });
         const page = await context.newPage();
         const errors: string[] = [];
         page.on('pageerror', (e) => errors.push(e.message));
@@ -300,6 +311,7 @@ for (const screen of pick('SCREEN', Object.keys(SCREENS))) {
         const found = await page.evaluate(trouble, screen === 'small' || huge);
         if (shots) await page.screenshot({ path: `shots/title-${screen}-${scene}-${lang}.png` });
         expect(found).toEqual([]);
+        await expect(page.locator('.get')).toHaveCount(agent ? 1 : 0);
         const slip = page.locator('.news');
         await expect(slip).toHaveCount(scene === 'news' ? 1 : 0);
         if (scene === 'news') {

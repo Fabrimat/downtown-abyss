@@ -7,7 +7,7 @@ import { always } from './drives';
 import type { Area } from './face';
 import { paved } from './ground';
 import type { Macro } from './macro';
-import { ROADS, type Block, type Line } from './net';
+import { ROADS, wheeled, type Block, type Line } from './net';
 import { along, away, centroid, inside, reversed, type Pts } from './shape';
 import { WALK } from './streets';
 
@@ -76,7 +76,7 @@ export function chosen(macro: Macro, i: number, j: number, salt: number, share: 
   return true;
 }
 
-const margin = (l: Line): number => (paved(l) ? l.half + WALK : l.kind === 'river' ? l.half + 14 : ROADS[l.kind] || l.kind === 'rail' ? l.half + 1.6 : 0.6) + 0.6;
+const margin = (l: Line): number => (paved(l) ? l.half + WALK : l.kind === 'river' ? l.half + 14 : wheeled(l) || l.kind === 'rail' ? l.half + 1.6 : 0.6) + 0.6;
 
 /** The best spot among the blocks of a region, or null if there is no room for it. */
 export function* seek(macro: Macro, blocks: readonly Block[], area: ReadonlyMap<number, Area>, taken: ReadonlySet<Block>, w: Wish): Generator<undefined, [Site, Block] | null> {

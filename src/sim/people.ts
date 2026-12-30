@@ -9,7 +9,7 @@ import { ARCH, type ArchKey, type Archetype } from './archetypes';
 import { AID, Act, FALL, FREE, HOLD, JOB, RISE, TRIP, ageOf, cast, dropOf, helps, slow, AIDS, ROLES } from './folk';
 import { isFood, serve } from './food';
 import { DECK, type Halt } from './halts';
-import { ISLE, SLIM as PATH, SWING, ZEBRA, besideAt, crossAt, edge, pathAt, type Bay } from './plan/bays';
+import { ISLE, LANESIDE, SLIM as PATH, SWING, ZEBRA, besideAt, crossAt, front, longOf, pathAt, reachOf, type Bay } from './plan/bays';
 import type { Area } from './plan/face';
 import { CLOTHES } from './plan/fill';
 import { ROADS, type Line, type Node } from './plan/net';
@@ -247,6 +247,8 @@ export class People {
   cycles: People['cars'] = [];
   /** Is there a bicycle on the crossing of this stop, or too close to stop in front of it? */
   cycling: (line: Line, b: Bay) => boolean = () => false;
+  /** And of a car, where people walk to the platform of a tram? */
+  driving: (line: Line, b: Bay) => boolean = () => false;
   /** The crawler of the Department: it drives over pavements too, so everybody goes round it. */
   rover: { readonly active: boolean; readonly obj: Obj | null } | null = null;
   private readonly crawler = new Box();
@@ -422,7 +424,7 @@ export class People {
     const bays = this.world.cutter.bays(w.line);
     if (!bays.some((b) => b.island)) return false;
     const [, s, side] = this.closest(w.line, w.obj.x, w.obj.z);
-    return bays.some((b) => b.island && b.side === side && Math.abs(s - b.s) < ISLE + SWING);
+    return bays.some((b) => b.island && b.side === side && Math.abs(s - b.s) < reachOf(b));
   }
 
   /** The closest place where somebody can appear, off the road unless they are on it already. Null if there is none close by. */
@@ -582,7 +584,7 @@ export class People {
     const w = this.emerge(carrier, x, z);
     if (!w) return false;
     const [, s] = this.closest(line, x, z);
-    const island = this.world.cutter.bays(line).find((b) => b.side === side && b.island && Math.abs(s - b.s) < ISLE + SWING) ?? null;
+    const island = this.world.cutter.bays(line).find((b) => b.side === side && b.island && Math.abs(s - b.s) < reachOf(b)) ?? null;
     this.off(w, line, side, this.rng.chance(0.5) ? 1 : -1, s, island);
     if (!island) w.via.push(...this.beside(line, side, s));
     return true;
@@ -1663,7 +1665,7 @@ export class People {
     // Straight across, somewhere in the middle of the block, without looking up.
     const [, s] = this.closest(line, w.obj.x, w.obj.z);
     const t = line.length * rng.range(0.35, 0.65);
-    if ((t - s) * dir < 3 || this.world.cutter.bays(line).some((b) => Math.abs(t - b.s) < ISLE + SWING)) return;
+    if ((t - s) * dir < 3 || this.world.cutter.bays(line).some((b) => Math.abs(t - b.s) < Math.max(ISLE + SWING, reachOf(b)))) return;
     this.stroll(w, line, -side, dir, t);
     const [x, z] = this.beside(line, -side, t);
     const [ax, az] = this.beside(line, side, t);
@@ -1758,7 +1760,7 @@ export class People {
   private over(line: Line, b: Bay, outside: boolean): [number, number] {
     const s = crossAt(b);
     if (outside) return this.beside(line, b.side, s, 0.2);
-    const [x, z] = ride(line, 1, s, b.side * (edge(line) + 1));
+    const [x, z] = ride(line, 1, s, b.side * (front(line, b) + 1));
     return [x, z];
   }
 
@@ -1768,11 +1770,13 @@ export class People {
     const line = w.line!;
     const [d, s] = this.closest(line, w.obj.x, w.obj.z);
     const by = d - pathAt(line, b.side, s, [b]);
-    if (w.halt ? by < -PATH / 2 - 0.3 : by > PATH / 2 + 0.3) {
+    if (w.halt ? (b.deck ? d < LANESIDE - 0.2 : by < -PATH / 2 - 0.3) : by > PATH / 2 + 0.3) {
       // On the other side.
       w.cross = null;
       return false;
     }
+    // To a platform beside the track the lane of the cars has to be crossed as well, in one go.
+    if (b.deck) return (w.halt ? by > PATH / 2 + 0.2 && by < PATH / 2 + 0.9 : d > LANESIDE - 0.9 && d < LANESIDE - 0.1) && Math.abs(s - crossAt(b)) < ZEBRA + 1 && (this.cycling(line, b) || this.driving(line, b));
     const out = Math.abs(by) - PATH / 2;
     return out > 0.2 && out < 0.9 && Math.abs(s - crossAt(b)) < ZEBRA + 1 && this.cycling(line, b);
   }
@@ -2203,7 +2207,7 @@ export class People {
     }
     const [gap, s, side] = this.closest(line, o.x, o.z);
     // From the island of a stop there is only one way back.
-    const b = this.world.cutter.bays(line).find((q) => q.island && q.side === side && Math.abs(s - q.s) < ISLE + SWING / 2 && gap < pathAt(line, side, s, [q])) ?? null;
+    const b = this.world.cutter.bays(line).find((q) => q.island && q.side === side && Math.abs(s - q.s) < longOf(q) + SWING / 2 && gap < pathAt(line, side, s, [q])) ?? null;
     this.off(w, line, side, this.rng.chance(0.5) ? 1 : -1, s, b);
   }
 }

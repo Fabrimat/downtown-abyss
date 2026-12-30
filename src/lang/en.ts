@@ -849,6 +849,15 @@ export const en = {
     install_do: 'Install',
     install_note: 'It gets an icon and a window of its own',
     install_apple: 'Tap Share, then Add to Home Screen. In the browser, a week without a visit can delete your records',
+    /** The card on the title, on Android. Two short lines at most. */
+    install_card: 'Full screen, and it plays offline',
+    install_inside: 'This app cannot do it. Open the page in your browser',
+    /** The steps, each beside a picture. The names of the buttons are those of the browser. */
+    install_menu: 'Open the menu of the browser.',
+    install_menu_samsung: 'Open the menu at the lower edge.',
+    install_chrome: 'Tap Install app or Add to Home screen.',
+    install_firefox: 'Tap Install or Add app to Home screen.',
+    install_samsung: 'Tap Add page to, then Home screen.',
   },
 
   /** Moving all progress to another device. */
@@ -913,6 +922,7 @@ export const en = {
     legend_close: 'Close the legend',
     roads: 'Avenue and street',
     contours: 'Rising ground, {height} a line',
+    routes: 'Cycle route',
     rails: 'Railway',
     buses: 'Bus line, with its stops',
     station: 'Station',
@@ -1815,6 +1825,8 @@ export const en = {
     wirehang: 'Tram wire',
     wireflat: 'Tram wire',
     tramsign: 'Tram stop sign',
+    tramshelter: 'Tram shelter',
+    tramdeck: 'Tram platform',
     tramlight: 'Tram light',
     stairs: 'Stairs to the street',
     station: 'Station',
@@ -2459,6 +2471,8 @@ export const en = {
     trammast: 'It held up a wire. The wire has been informed.',
     tramwire: 'It was always under tension. It has relaxed.',
     tramsign: 'Next tram in four minutes. The stop could not wait.',
+    tramshelter: 'The board said "due". It did not say what.',
+    tramdeck: 'Please stand behind the yellow line. There is no more line.',
     stairs: 'They led down already.',
     station: 'All trains are delayed by one station.',
     terminus: 'Twelve platforms and one very good bakery.',

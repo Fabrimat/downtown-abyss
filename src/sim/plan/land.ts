@@ -12,7 +12,7 @@ import { DEEP as PAD_DEEP, HALF as PAD_HALF } from './launch';
 import { DEEP as ARENA_DEEP, HALF as ARENA_HALF } from './stadium';
 import { TERMINAL, type Quay } from './macro';
 import { DEEP as MALL_DEEP, HALF as MALL_HALF } from './mall';
-import { ROADS, type Line } from './net';
+import { wheeled, type Line } from './net';
 import type { Plan } from './plan';
 import { along, inside, slice, type Pts } from './shape';
 import { outside, type Site } from './site';
@@ -199,7 +199,7 @@ export class Land extends Terrain {
         if (lake) out.lakes.push(b.pts);
       }
     }
-    if (out.rivers.length + out.shores.length > 0) for (const l of seen) if (ROADS[l.kind] || l.kind === 'rail') this.raise(l, out, x, z);
+    if (out.rivers.length + out.shores.length > 0) for (const l of seen) if (wheeled(l) || l.kind === 'rail') this.raise(l, out, x, z);
     return out;
   }
 
