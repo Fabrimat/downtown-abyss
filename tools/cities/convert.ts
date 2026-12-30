@@ -74,6 +74,8 @@ interface Recipe {
   rows?: { every: number; along: [number, number][] }[];
   /** Ways of the map that are only paving: a square is one block, and nobody drives across it. */
   paved: number[];
+  /** Buildings that the map does not have: their kind as in the map, and x and z of their corners in turn, in metres of the game. */
+  houses?: { why: string; building: string; outlines: number[][] }[];
   /** Buildings of the map that landmarks stand for. */
   without: number[];
   /** Buildings with a style of their own, and how many floors they have. A long front has windows on its long sides only. */
@@ -303,6 +305,13 @@ for (const q of osm.elements) {
   }
 }
 houses.sort((a, b) => a.id - b.id);
+(recipe.houses ?? []).flatMap(({ building, outlines }) => outlines.map((p) => ({ building, p }))).forEach(({ building, p }, k) => {
+  houses.push({ outer: Array.from({ length: p.length / 2 }, (_, i): XZ => [p[i * 2]!, p[i * 2 + 1]!]), holes: [], tags: { building }, id: k + 1 });
+});
+/** Schools, offices of the city, churches: nobody sells anything on their ground floor. */
+const publicHouse = (t: Record<string, string>): boolean =>
+  /^(school|kindergarten|college|university|hospital|public|government|civic|church|cathedral|chapel|monastery|convent|barracks|courthouse|fire_station|museum)$/.test(t.building ?? '') ||
+  /^(school|kindergarten|college|university|hospital|townhall|courthouse|police|fire_station|place_of_worship|library|theatre)$/.test(t.amenity ?? '');
 
 /** Corners of all houses that are more than a shed. */
 const corners = houses.filter(({ outer }) => Math.abs(area2(outer)) > 240).flatMap(({ outer }) => outer);
@@ -977,7 +986,14 @@ const blocks = sorted.map(({ ring, pts }) => {
   if ((!water || !coast) && !outside && !last && inside(around, ...at)) chosen.add(ring);
   const real = !water && !outside;
   const near = chosen.has(ring);
-  const houseIn = real ? houses.flatMap((h, k) => (h.outer.some((p) => inside(pts, ...p)) || inside(h.outer, ...at) ? cut(h, ring, pts, k % COLOURS, near) : [])) : [];
+  const shut: number[] = [];
+  let count = 0;
+  const houseIn = real ? houses.flatMap((h, k) => {
+    const out = h.outer.some((p) => inside(pts, ...p)) || inside(h.outer, ...at) ? cut(h, ring, pts, k % COLOURS, near) : [];
+    if (near && publicHouse(h.tags)) shut.push(...out.map((_, i) => count + i));
+    count += out.length;
+    return out;
+  }) : [];
   // A hill with few houses is green, not one large paved square.
   const built = houseIn.reduce((sum, p) => sum + p[3] * p[4], 0);
   const hill = recipe.sheets && built < Math.abs(area2(pts) / 2) * 0.28 && height(...at) > recipe.quay + HILL;
@@ -990,6 +1006,7 @@ const blocks = sorted.map(({ ring, pts }) => {
     ...(strict && !ring.some(({ e }) => e.kind === 'shore') ? { cars: Math.min(4, lots.filter((p) => inside(pts, ...p)).length), things: thingsIn(ring, pts) } : {}),
     ...(strict && floorsIn(pts).length > 0 ? { floors: floorsIn(pts) } : {}),
     ...(houseIn.length > 0 ? { houses: houseIn.flat() } : {}),
+    ...(shut.length > 0 ? { shut } : {}),
     ...(real ? { trees: planted.filter(([x, z]) => inside(pts, x, z) && !taken(x, z)).flatMap((p) => p.map((v) => round(v))) } : {}),
   };
 });
