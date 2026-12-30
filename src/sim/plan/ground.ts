@@ -499,7 +499,8 @@ export function paintLine(g: Painter, l: Line, areaOf: (b: Block) => Area, bays:
       // At a stop on a street with cycle paths the kerb lies further in, and the path takes the place of the gutter.
       detail(g, l, areaOf, (s, side) => bays.some((q) => q.side === side && Math.abs(q.s - s) < (q.island ? ISLE + SWING : RAISED) + 1));
       // No arrow where a bus stops, and none on the stripes that lead to a tram.
-      signs(g, l, MARKING, (s, side) => stops.some((q) => q.side === side && Math.abs(q.s - s) < BAY + 2) || trams.some((q) => q.side === side && Math.abs(q.s - s) < DOORS + 3.5));
+      // Nor in the middle of a junction.
+      if (!inner(l)) signs(g, l, MARKING, (s, side) => stops.some((q) => q.side === side && Math.abs(q.s - s) < BAY + 2) || trams.some((q) => q.side === side && Math.abs(q.s - s) < DOORS + 3.5));
       marks(g, l, bays);
       g.worn = undefined;
       for (const side of [1, -1]) {

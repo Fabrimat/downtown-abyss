@@ -250,7 +250,8 @@ describe('two junctions side by side', () => {
 
 /** A street around a square with two more through its middle, like Piazza Antonello: five nodes 20 m apart are one junction. */
 describe('a ring', () => {
-  const [FAR, RING] = [150, 20];
+  // Large enough for arrows on the streets of the ring, if anybody painted them.
+  const [FAR, RING] = [150, 23];
   const TO = [20, 110, 200, 290] as const;
   const WIDE = [7, 3.6, 7, 3.6] as const;
   const next = (k: number): number => (k + 1) % 4;
