@@ -5,7 +5,7 @@ import { Cutter } from '../src/sim/plan/chunk';
 import { Land } from '../src/sim/plan/land';
 import type { Line } from '../src/sim/plan/net';
 import { Plan } from '../src/sim/plan/plan';
-import { along, away } from '../src/sim/plan/shape';
+import { along, away, lengthOf } from '../src/sim/plan/shape';
 import { railed, terminus } from '../src/sim/plan/tracks';
 
 const REACH = 1000;
@@ -41,6 +41,7 @@ test('the map shows all of the track, from one end to the other', () => {
       }
       // Behind the buffers there is none.
       if (from > 1) expect(ways.some((w) => away(w, l.a.x, l.a.z) < 0.5)).toBe(false);
+      if (l.length - to > 1) expect(ways.some((w) => away(w, l.b.x, l.b.z) < 0.5)).toBe(false);
       metres += to - from;
     }
   }
@@ -67,4 +68,22 @@ test('regions without a tram show nothing', () => {
   const all = sheets(1);
   expect(all.some((s) => s.tram === null)).toBe(true);
   for (const s of all) if (s.tram) expect(s.tram.ways.length).toBeGreaterThan(0);
+});
+
+test('a bus line in a street with a tram runs beside its line, not under it', () => {
+  let shared = 0;
+  for (const seed of [1, 2, 17]) {
+    const all = sheets(seed);
+    const streetsOf = streets(seed).lines;
+    for (const s of all) {
+      for (const w of s.bus?.ways ?? []) {
+        const [x, z] = along(w, lengthOf(w) / 2);
+        const l = streetsOf.find((q) => away(q.pts, x, z) < q.half + 1);
+        if (!l) continue;
+        shared++;
+        expect(away(l.pts, x, z), `${seed}: ${x.toFixed()}, ${z.toFixed()}`).toBeGreaterThan(8);
+      }
+    }
+  }
+  expect(shared).toBeGreaterThan(0);
 });

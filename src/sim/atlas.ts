@@ -221,7 +221,8 @@ export class Survey {
       out.bus = { tint: route.tint, ways: [], stops: [] };
       for (const [k, { line, dir }] of route.legs.entries()) {
         // Traffic keeps right, and so do the lines on the map: both directions can be seen.
-        const way = offset(line.pts, dir * line.half * 0.5);
+        // Beside a tram they keep to the edge, or its line would cover them.
+        const way = offset(line.pts, dir * line.half * (railed(line) ? 1 : 0.5));
         out.bus.ways.push(way);
         if (!route.calls.has(k)) continue;
         const stop = this.cutter.halts(line).find((q) => q.side === dir);
