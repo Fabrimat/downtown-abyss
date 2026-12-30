@@ -776,7 +776,6 @@ async function boot(): Promise<void> {
       ui.verdict(game);
       keep();
     },
-    },
     ufo(e, x, z) {
       // It may turn round in the air.
       if (e === 'land' || (e === 'leave' && game.ufo.low)) view.dust(x, z, game.ufo.r);

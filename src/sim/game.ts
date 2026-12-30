@@ -1058,7 +1058,7 @@ export class Game {
     this.field.update(dt, this.hole, this.attention, quiet, busy || this.inspection.warning, this.range);
     this.lookout.update(dt, this.hole, this.attention, quiet, snap);
     this.tender.update(dt, this.hole, this.attention, quiet, busy || this.inspection.warning, snap, env);
-    this.inspection.update(dt, this.hole, this.attention, quiet, busy || this.struck, env);
+    this.inspection.update(dt, this.hole, this.attention, quiet, busy || this.struck || this.occasions.now !== null || this.ufo.on, env);
     this.quiet.update(dt, this.hole, this.attention, this.crews.air.truce > 0, this.range);
     if (this.witnesses.update(dt, this)) this.noticed = watchers(this).length > 0;
     this.known += dt * (this.noticed ? CLOCK.seen : CLOCK.unseen);
@@ -1069,11 +1069,12 @@ export class Game {
     this.traffic.visits.alarmed = this.shopping.shut;
     this.match.update(dt, this.hole);
     this.department.update(dt);
-    // Nothing large begins while the Department is at work, falls, or something else is coming down, and not for somebody who is about to close.
+    // Nothing large begins while the Department is at work or has closed a street, falls, or something else is coming down, and not for somebody who is about to close.
     const falling = this.department.stand > 0 || (this.department.closed && !this.department.asked);
-    this.occasions.update(dt, this.hole, pause || falling || busy || this.underway || this.ufo.on || this.hunger <= 0 || this.field.ring.phase !== 'none' || this.tender.plug.phase !== 'idle' || this.choice !== null);
+    const shut = this.inspection.warning || this.inspection.closed;
+    this.occasions.update(dt, this.hole, pause || falling || busy || shut || this.underway || this.ufo.on || this.hunger <= 0 || this.field.ring.phase !== 'none' || this.tender.plug.phase !== 'idle' || this.choice !== null);
     // Nor do the visitors come in the middle of any of that.
-    this.ufo.update(dt, this.hole, this.time, pause || falling || busy || this.underway || this.occasions.now !== null || this.hunger <= 0 || this.field.ring.phase !== 'none' || this.tender.plug.phase !== 'idle');
+    this.ufo.update(dt, this.hole, this.time, pause || falling || busy || shut || this.underway || this.occasions.now !== null || this.hunger <= 0 || this.field.ring.phase !== 'none' || this.tender.plug.phase !== 'idle');
     this.capture();
     if (this.people.screams > 0) this.hooks.scream(this.people.screams);
     if (this.animals.scared > 0) this.hooks.startled(this.animals.scaredKey, this.animals.scaredX, this.animals.scaredZ);

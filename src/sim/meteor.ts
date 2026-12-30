@@ -179,6 +179,8 @@ export class Meteor implements Occasion {
       const d = h.r * 1.8 + r * 2 + 6 + (n % 6) * (2 + h.r * 0.6);
       const [x, z] = [h.x + Math.sin(a) * d, h.z + Math.cos(a) * d];
       if (!this.world.chunkAt(x, z) || land.ground(x, z) < land.tide(x, z) + 0.1 || solids.hit(x, z, r * 1.75)) continue;
+      // The hole has to get there.
+      if (this.world.plan.fence?.within(x, z, r) === false) continue;
       if (cutter.lines(x, z).some((l) => away(l.pts, x, z) < l.half + r * 1.75)) continue;
       return [x, z];
     }
