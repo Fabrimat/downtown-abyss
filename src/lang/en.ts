@@ -99,6 +99,9 @@ export const en = {
     source_gent: 'Map © OpenStreetMap contributors · Heights: Digitaal Vlaanderen',
     pause: 'Pause',
     map: 'City map',
+    /** The button that lets the camera go around a building, and what is read out when it does. */
+    sight: 'Go around: {building}',
+    sight_said: '{building}. Press any key or tap to go back',
     gulp: 'Gulp',
     gulp_spare: 'Gulp, {n} in reserve',
     fullness: 'Fullness',
@@ -871,6 +874,7 @@ export const en = {
     gulp: 'Gulp',
     map: 'City map',
     case: 'Case file',
+    sight: 'Go around a landmark',
     pause: 'Pause',
     change: '{what}: {key}. Change',
     press: 'Press a key',
@@ -1044,6 +1048,8 @@ export const en = {
     keys_open: 'Change',
     marks: 'Signs over food',
     marks_note: 'An arrow fits, a cross is too big',
+    sights: 'Step back for landmarks',
+    sights_note: 'Near a church or a tower you see all of it, once it fits beside the hole',
     charms: 'Mutations on the hole',
     charms_note: 'Shows what you wear around the rim. The pause menu always lists it',
     big: 'Text size',
@@ -1971,6 +1977,17 @@ export const en = {
     hqwing: 'wings of the headquarters',
     hqarchive: 'archives',
     hqtower: 'headquarters',
+  },
+
+  /** Buildings that stand in several parts, as a whole. */
+  sight: {
+    duomo: 'Cathedral of Messina',
+    niklaas: "Saint Nicholas' Church",
+    baafs: "Saint Bavo's Cathedral",
+    michiels: "Saint Michael's Church",
+    belfort: 'Belfry and Cloth Hall',
+    castle: 'Castle of the Counts',
+    meathall: 'Great meat hall',
   },
 
   /** One of a kind, for the largest meal of a run. Stands alone. */

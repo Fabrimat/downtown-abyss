@@ -91,6 +91,8 @@ export const it: Words = {
     source_gent: 'Mappa © OpenStreetMap contributors · Altezze: Digitaal Vlaanderen',
     pause: 'Pausa',
     map: 'Mappa della città',
+    sight: 'Giro intorno: {building}',
+    sight_said: '{building}. Premi un tasto o tocca per tornare indietro',
     gulp: 'Risucchia',
     gulp_spare: 'Risucchia, {n} di riserva',
     fullness: 'Sazietà',
@@ -841,6 +843,7 @@ export const it: Words = {
     gulp: 'Risucchia',
     map: 'Mappa della città',
     case: 'Fascicolo',
+    sight: 'Giro intorno a un monumento',
     pause: 'Pausa',
     change: '{what}: {key}. Cambia',
     press: 'Premi un tasto',
@@ -1011,6 +1014,8 @@ export const it: Words = {
     keys_open: 'Cambia',
     marks: 'Segnali sul cibo',
     marks_note: 'Freccia: ci sta. Croce: troppo grande',
+    sights: 'Monumenti per intero',
+    sights_note: 'Vicino a una chiesa o a una torre la visuale si allarga, se ci sta tutto accanto alla buca',
     charms: 'Mutazioni sulla buca',
     charms_note: 'Mostra sul bordo quello che hai addosso. Il menu di pausa lo elenca comunque',
     big: 'Dimensione del testo',
@@ -1931,6 +1936,16 @@ export const it: Words = {
     hqwing: 'ali della sede centrale',
     hqarchive: 'archivi',
     hqtower: 'sedi centrali',
+  },
+
+  sight: {
+    duomo: 'Duomo di Messina',
+    niklaas: 'Chiesa di San Nicola',
+    baafs: 'Cattedrale di San Bavone',
+    michiels: 'Chiesa di San Michele',
+    belfort: 'Torre civica e mercato dei tessuti',
+    castle: 'Castello dei Conti',
+    meathall: 'Grande macelleria',
   },
 
   thing: {
