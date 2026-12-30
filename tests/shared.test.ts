@@ -92,7 +92,7 @@ describe.each(['shared', 'setts'] as const)('a street of the kind %s', (kind) =>
       const stops = tramStops(g.world.plan, l);
       for (const side of [1, -1]) {
         const all = poles[side > 0 ? 0 : 1];
-        for (const s of all.slice(1, -1)) {
+        for (const s of all) {
           n++;
           for (const h of stops) if (h.side === side) expect(Math.abs(h.s - s)).toBeGreaterThan(6);
           for (const d of g.world.cutter.drives(l)) if (d.side === side) expect(Math.abs(d.s - s)).toBeGreaterThan(d.wide / 2);
@@ -150,13 +150,19 @@ describe.each(['shared', 'setts'] as const)('a street of the kind %s', (kind) =>
   });
 
   test('a tram does not wait in a junction when the street behind it is full', { timeout: 60_000 }, () => {
-    const { g, line } = visit(kind, (l, probe) => l.length > 74 && probe.world.cutter.junction(l.b).arms.length > 2);
-    const tram = g.trams.launch(line, 1, easing(line, true) + 22)!;
-    const k = tram.path.findIndex((p) => p.node !== null);
-    const next = tram.path[k + 1]!;
-    if (!mixed(next.line)) return;
+    const { g, line } = visit(kind, (l, probe) => l.length > 74 && probe.world.cutter.junction(l.b).arms.filter((a) => a.line !== l && railed(a.line)).some((a) => mixed(a.line)));
+    // Which way it takes depends on its number, so this may need a few of them.
+    let tram = g.trams.launch(line, 1, easing(line, true) + 22)!;
+    const next = () => tram.path[tram.path.findIndex((p) => p.node !== null) + 1]!;
+    for (let n = 0; n < 12 && !mixed(next().line); n++) {
+      for (const c of tram.coaches) g.world.destroy(c.obj);
+      tram.coaches = [];
+      tram.active = false;
+      tram = g.trams.launch(line, 1, easing(line, true) + 22)!;
+    }
+    expect(mixed(next().line)).toBe(true);
     // One who stands there leaves no room for all of it.
-    const car: Car = driver(g, 'car', next.line, next.dir, next.lead + 12);
+    const car: Car = driver(g, 'car', next().line, next().dir, next().lead + 12);
     const at = car.s;
     go(g, 45, () => {
       car.s = at;
@@ -221,16 +227,29 @@ describe('streets of the bicycles', () => {
   test('cars drive slowly there and stay behind whoever rides, and a sign says so at both ends', { timeout: 60_000 }, () => {
     const plan = new Plan(2);
     let found: Line | null = null;
-    for (let i = -2; i < 2 && !found; i++) for (let j = -2; j < 2 && !found; j++) found = plan.face(i, j).net.lines.find((l) => l.guests && l.length > 45) ?? null;
+    let red: Line[] = [];
+    for (let i = -2; i < 2 && !found; i++) {
+      for (let j = -2; j < 2 && !found; j++) {
+        red = plan.face(i, j).net.lines.filter((l) => l.guests);
+        found = red.find((l) => l.length > 45) ?? null;
+      }
+    }
     const [x, z] = along(found!.pts, found!.length / 2);
     const g = new Game({ seed: 2, x, z, mass: massFor(0.3), mode: 'sated', cards: false, hooks: NO_HOOKS });
     g.range = 200;
     g.prepare();
     const signs = [...g.world.chunks.values()].flatMap((c) => c.data.items).filter((it) => it.arch === ARCH.cyclesign);
-    expect(signs.length).toBeGreaterThan(0);
+    let ends = 0;
+    for (const n of red.flatMap((l) => [l.a, l.b])) {
+      if (red.filter((l) => l.a === n || l.b === n).length > 1 || Math.hypot(n.x - x, n.z - z) > 150) continue;
+      ends++;
+      expect(signs.filter((it) => Math.hypot(it.x - n.x, it.z - n.z) < 30).length).toBeGreaterThan(0);
+    }
+    expect(ends).toBeGreaterThan(0);
     g.range = 120;
     let there = 0;
     let bikes = 0;
+    let behind = 0;
     for (let t = 0; t < 40; t += DT) {
       g.hunger = 90;
       g.update(DT, 0, 0);
@@ -239,10 +258,16 @@ describe('streets of the bicycles', () => {
         there++;
         // Whoever comes from a faster street brakes at the beginning.
         if (c.s > clearance(c.line, c.dir > 0) + 14) expect(c.v).toBeLessThan(GUEST + 0.1);
+        for (const b of g.cycles.list) {
+          if (!b.active || b.line !== c.line || b.dir !== c.dir || b.turn >= 0 || b.s < c.s || b.s > c.s + 12) continue;
+          behind++;
+          expect(depth(c.box, b.box)).toBeLessThan(0.05);
+        }
       }
       for (const c of g.cycles.list) if (c.active && c.line.guests) bikes++;
     }
     expect(there).toBeGreaterThan(0);
     expect(bikes).toBeGreaterThan(0);
+    expect(behind).toBeGreaterThan(0);
   });
 });

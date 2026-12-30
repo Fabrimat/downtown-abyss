@@ -13,6 +13,7 @@
  *
  * All power comes from the wire. Where a piece of it has come down, trams take another way if there is one. If not
  * they stop before it and let everybody out. One that was right below it rolls on until it is out of the junction.
+ * Only in a lane that they share with cars they go on slowly without it (`battery`), or nobody could pass.
  */
 import { clamp } from '../core/math';
 import { hash01, type Rng } from '../core/rng';
@@ -25,6 +26,7 @@ import type { Item } from './plan/fill';
 import type { Line, Node } from './plan/net';
 import { mixed } from './plan/profile';
 import { radius } from './plan/rails';
+import { routed } from './plan/routes';
 import { dist, lengthOf, type Pts } from './plan/shape';
 import { glide, type Arm } from './plan/streets';
 import { bend, crossover, easing, railed, SPARE, terminus, trackAt, tramArms, type Terminus } from './plan/tracks';
@@ -288,19 +290,26 @@ export class Trams {
     return rear;
   }
 
-  /** Has a tram waited for long at this junction for room on this street, which others keep filling up? Not for ever, or two such streets could wait for each other. */
-  owed(node: Node, next: Line, dir: number): boolean {
+  /**
+   * Has a tram waited at this junction for room on this street, which others keep filling up? Not for ever, or two such
+   * streets could wait for each other. Whoever asks is `s` metres along `from`: in front of that tram they have to go first.
+   */
+  owed(node: Node, next: Line, dir: number, from: Line, s: number): boolean {
     return this.list.some((t) => {
       if (!t.active || t.waited < PLEA || t.waited > TURN * 4) return false;
       const k = t.path.findIndex((p) => p.node !== null && !p.bound);
+      const on = t.path[k - 1];
+      if (on?.line === from && on.lead + t.at - on.from < s) return false;
       const to = t.path[k + 1];
       return t.path[k]?.node === node && to?.line === next && to.dir === dir && this.packed(t, to);
     });
   }
 
-  /** Is there no room for all of it behind the cars that it shares this street with? */
-  private packed(t: Tram, next: Piece): boolean {
-    return mixed(next.line) && (this.traffic?.rear(next.line, next.dir) ?? Infinity) < next.lead + t.len + APART;
+  /** Is there no room for all of it behind those who are in its lane on this street? */
+  private packed(t: Tram, { line, dir, lead }: Piece): boolean {
+    if (!mixed(line)) return false;
+    const room = lead + t.len + APART;
+    return (this.traffic?.rear(line, dir) ?? Infinity) < room || (line.profile === 'setts' && (this.cycles?.rear(line, dir) ?? Infinity) < room);
   }
 
   /** Is a tram driving past this piece of a road, or will it be in a moment? Metres in its direction. One that stands lets others go. */
@@ -522,7 +531,7 @@ export class Trams {
     const p = this.street(line, dir, 0);
     // Not where trams turn back, nor on the switch.
     const lo = (p.back ? p.back.far : p.lead) + len + 1;
-    const hi = line.length - (p.ends ? p.ends.far : easing(line, dir < 0)) - 2;
+    const hi = line.length - (p.ends ? p.ends.far : easing(line, dir < 0)) - 2 + Math.min(0, lineOf(p));
     if (hi < lo) return null;
     const s = rng.range(lo, hi);
     const { a: at } = this;
@@ -719,7 +728,7 @@ export class Trams {
     const next = t.path[k + 1];
     if (!next || !lively(p, next, t.len)) return false;
     if (p.ways.some((b) => Math.hypot(env.x - b.x, env.z - b.z) < env.r + b.hw)) return false;
-    if (!this.apart(t, p) || this.yields(t, p, env) || !this.room(t, next, env) || (!j.through && this.packed(t, next))) return false;
+    if (!this.apart(t, p) || this.yields(t, p, env) || !this.room(t, next, env) || ((!j.through || routed(node)) && this.packed(t, next))) return false;
     if (next.ends && next.line.length - next.ends.far - APART - next.lead < t.len && !this.take(t, zoneOf(next.line, next.ends))) return false;
     const after = t.path[k + 2];
     if (after && !after.bound && tight(t, next)) {

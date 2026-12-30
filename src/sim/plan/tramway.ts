@@ -43,22 +43,21 @@ const ASIDE = 0.5;
 
 /**
  * Where the rails lie in the lane of the cars no mast can stand between them. Then there is one for each track, on the
- * pavement beside it. It keeps out of the way of stops and yards. The first and the last one have their places.
+ * pavement beside it. It keeps out of the way of stops and yards, and where there is no place for it the wire hangs
+ * from the one before to the one after it. The first and the last one have their places.
  */
 export function poles(l: Line, side: number, kept: readonly Kept[]): number[] {
   const all = masts(l);
   const free = (s: number): boolean => kept.every((k) => k.side !== side || Math.abs(k.s - s) > k.half);
   const out: number[] = [all[0]!];
   for (let k = 1; k < all.length - 1; k++) {
-    const [from, to] = [out[k - 1]! + CLOSE, all[k + 1]! - CLOSE];
-    let at = all[k]!;
+    const [from, to] = [out[out.length - 1]! + CLOSE, all[k + 1]! - CLOSE];
     for (let by = 0; from + by < to; by += ASIDE) {
       const s = [all[k]! - by, all[k]! + by].find((q) => q >= from && q <= to && free(q));
       if (s === undefined) continue;
-      at = s;
+      out.push(s);
       break;
     }
-    out.push(at);
   }
   if (all.length > 1) out.push(all[all.length - 1]!);
   return out;

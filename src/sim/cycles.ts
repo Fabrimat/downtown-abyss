@@ -664,7 +664,8 @@ export class Cycles {
 
   /** Would it come into the way of a tram in this junction? */
   private derailed(c: Cycle, node: Node): boolean {
-    const ways = this.traffic.trams?.ways(node, c.line, c.dir, c.s);
+    // Only in the same lane somebody can be in front of it. Whoever has a path beside it waits.
+    const ways = this.traffic.trams?.ways(node, c.line.profile === 'setts' ? c.line : null, c.dir, c.s);
     return !!ways && ways.length > 0 && this.leads(c, 0, ways);
   }
 
@@ -683,6 +684,13 @@ export class Cycles {
   /** Is one of them on this road, on its way to the junction, more than `s` metres from the beginning? */
   before(line: Line, dir: number, s: number): boolean {
     return this.list.some((o) => o.active && o.line === line && o.dir === dir && o.turn < 0 && o.s > s);
+  }
+
+  /** Metres from the beginning of a road to the back of the last of them on it. */
+  rear(line: Line, dir: number): number {
+    let rear = Infinity;
+    for (const o of this.list) if (o.active && o.line === line && o.dir === dir && o.turn < 0) rear = Math.min(rear, o.s - o.box.hd);
+    return rear;
   }
 
   /** Is one of them in this junction, or can no longer stop in front of it, on a way over this ground? */

@@ -2819,7 +2819,7 @@ export class Traffic {
     // A tram goes first, however long anybody has waited.
     if (this.trams?.ways(node, c.line, c.dir, c.s).some((b) => this.leads(c, b))) return false;
     // Nor does anybody take the room behind the junction for which it has waited so long.
-    if (!rush && mixed(next) && this.trams?.owed(node, next, c.nextDir)) return false;
+    if (!rush && mixed(next) && this.trams?.owed(node, next, c.nextDir, c.line, c.s)) return false;
     if (this.crossing(c)) {
       c.gives = true;
       return false;

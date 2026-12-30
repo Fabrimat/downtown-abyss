@@ -122,6 +122,10 @@ const wait = (game: Game, seconds: number): void => {
   for (let t = 0; t < seconds; t += DT) game.world.wires.update(DT);
 };
 
+test('some of these cities have streets that trams share with cars', () => {
+  expect(SEEDS.some((seed) => lane(seed) !== null)).toBe(true);
+});
+
 describe.each(SEEDS)('tram wires in city %i', (seed) => {
   const { street, knot, lane } = trams(seed);
 
