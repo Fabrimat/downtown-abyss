@@ -4,8 +4,8 @@ Proposed centres in Messina metres (x east, z south). Turn is the game yaw in de
 
 | Piece | x, z | Turn | Size in metres |
 | --- | --- | ---: | --- |
-| drydock | 1149, -17 | 277 | 14 × 26 × 3.47 |
-| slipway | 1180, -178 | 190 | 8 × 20.1 × 2.45 |
+| drydock | 1149, -17 | 277 | 14 × 26 × 7.5 |
+| slipway | 1180, -178 | 190 | 8 × 20.1 × 4.29 |
 | shiphall | 1324, 105 | 253 | 16 × 24 × 13.7 |
 | gantry | 1182, -11 | 277 | 11 × 22 × 23 |
 | steelplates | 1250, -77 | 353 | 6 × 3 × 1.44 |

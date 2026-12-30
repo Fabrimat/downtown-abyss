@@ -659,8 +659,8 @@ const rows = {
   fishgate: ['buildings', 10.2, 14.0, 3.2, { need: 4.6, solid: true, worth: 1.8 }],
   bridgelantern: ['street', 1.8, 6.2, 1.6, { need: 0.9, solid: true, worth: 1.8 }],
   // Zona Falcata, Messina
-  drydock: ['buildings', 14, 3.47, 26, S],
-  slipway: ['buildings', 8, 2.45, 20.1, S],
+  drydock: ['buildings', 14, 7.5, 26, S],
+  slipway: ['buildings', 8, 4.29, 20.1, S],
   shiphall: ['buildings', 16, 13.7, 24, S],
   steelplates: ['buildings', 6, 1.44, 3, S],
   hullsection: ['buildings', 11.4, 7, 4, S],

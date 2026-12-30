@@ -1,88 +1,185 @@
-/** San Raineri. The water is towards +z. All pieces stand on dry ground. */
+/**
+ * San Raineri, the arm of the harbour of Messina: shipyards, the base, and what is left of the citadel.
+ * The water is towards +z. All pieces stand on dry ground.
+ */
 import type { Geo } from '../geometry';
 import { prism } from './messina';
-import { CREAM, DARK, GLASS, LAMP, LIGHT, RED, SLATE, STEEL, STONE, TEAL, WOOD, YELLOW } from './parts';
+import { ALWAYS, CREAM, DARK, GLASS, LAMP, LIGHT, RED, SLATE, STEEL, STONE, TEAL, TYRE, WOOD, YELLOW } from './parts';
 
-const RUST = 0xad503d;
+const RUST = 0xb0563f;
 const SAND = 0xe7d5b3;
+const TILE = 0xc06a48;
+/** The walls of the large hall, the red below the waterline, the blue above it. */
+const OCHRE = 0xe2b56e;
+const KEEL = 0xb8443a;
+const SEA = 0x2f6f8f;
+/** The foot of the walls. */
+const FOOT = 0xa79e8d;
+/** Old walls, their broken tops, and what grows on them. */
+const WALL = 0xcdb48c;
+const WORN = 0xb59a74;
+const GRASS = 0x86a558;
+const LEAVES = 0x5f8a48;
+
+/** A window as the houses have it: glass in a pale frame, with a bar and a sill. `s` is the side it looks to. */
+function pane(g: Geo, x: number, y: number, z: number, w: number, h: number, s: number): void {
+  g.box(x, y - 0.12, z, w + 0.36, h + 0.3, 0.12, CREAM).box(x, y, z + s * 0.05, w, h, 0.12, GLASS, 0, LAMP).box(x, y, z + s * 0.09, 0.1, h, 0.12, CREAM).box(x, y - 0.24, z + s * 0.1, w + 0.6, 0.16, 0.36, CREAM);
+}
+
+/** A lamp on a bracket above a door. */
+function lantern(g: Geo, x: number, y: number, z: number): void {
+  g.box(x, y + 0.24, z, 0.14, 0.14, 0.7, DARK).box(x, y, z + 0.28, 0.4, 0.28, 0.36, LIGHT, 0, LAMP);
+}
 
 export const FALCATA = {
-  // Raise the sides around a dark floor so the basin needs no hole in the terrain.
+  // Raise the sides around a dark floor so the basin needs no hole in the terrain. A trawler stands in it to be painted.
   drydock(g: Geo) {
     g.box(0, 0, 0, 14, 0.25, 26, SLATE);
     for (let k = 0; k < 4; k++) {
       const w = 3.2 - k * 0.7;
       const y = 0.25 + k * 0.75;
-      for (const s of [-1, 1]) g.box(s * (7 - w / 2), y, 0, w, 0.75, 26, k === 3 ? CREAM : STONE);
-      g.box(0, y, -13 + w / 2, 14 - 2 * w, 0.75, w, STONE);
+      const hex = k === 3 ? CREAM : k % 2 ? 0xcfc7b6 : STONE;
+      for (const s of [-1, 1]) g.box(s * (7 - w / 2), y, 0, w, 0.75, 26, hex);
+      g.box(0, y, -13 + w / 2, 14 - 2 * w, 0.75, w, hex);
     }
-    for (let z = -8; z <= 10; z += 3) g.box(0, 0.25, z, 2, 0.46, 1, WOOD);
-    // The caisson widens towards the top with the steps.
+    for (let z = -8; z <= 8; z += 4) g.box(0, 0.25, z, 2.4, 0.6, 0.9, WOOD);
+    g.hull(0.85, 5.2, 1.5, -8.6, 3.6, 9, KEEL, 0, KEEL).hull(2.3, 5.5, 1.5, -8.8, 3.8, 9.6, SEA, 0, 0xc9a273);
+    g.box(0, 3.8, -4.6, 3.4, 1.9, 3.4, CREAM).box(0, 4.6, -4.4, 3.5, 0.75, 3.1, GLASS, 0, LAMP).box(0, 5.7, -4.6, 3.8, 0.2, 3.9, KEEL).cyl(0, 5.9, -5.4, 0.12, 0.09, 1.6, 6, DARK).box(0, 3.8, 1.2, 2, 0.4, 2.2, DARK);
+    // Props between the ship and the steps, a ladder, and pots of paint.
+    for (const s of [-1, 1]) for (const z of [-5.5, -1, 3]) g.limb(s * 2.6, 2.9, z, s * 4.6, 1.8, z, 0.13, WOOD, 0.13);
+    g.limb(4.4, 1.6, 0.6, 2.9, 3.9, 0.6, 0.07, YELLOW, 0.07).limb(4.4, 1.6, 1.2, 2.9, 3.9, 1.2, 0.07, YELLOW, 0.07);
+    for (let k = 1; k < 6; k++) g.box(4.4 - k * 0.25, 1.6 + k * 0.38, 0.9, 0.1, 0.08, 0.6, YELLOW);
+    for (const [x, z, hex] of [[6.2, 4.6, KEEL], [5.9, 5.3, SEA], [6.4, 5.7, YELLOW]] as const) g.cyl(x, 3.25, z, 0.24, 0.24, 0.42, 8, hex);
+    for (const s of [-1, 1]) for (const z of [-9, 0, 9]) g.cyl(s * 6.4, 3.25, z + (s > 0 ? 1.6 : 0), 0.2, 0.32, 0.55, 8, DARK);
+    // The gate widens towards the top with the steps.
     g.box(0, 0.25, 12.4, 7.6, 3, 0.8, TEAL, 0, 0, 1.55, 1).box(0, 3.25, 12.4, 12.1, 0.22, 1, YELLOW);
     for (const x of [-3, 0, 3]) g.box(x, 0.3, 12.82, 0.28, 2.95, 0.22, DARK);
   },
+  // A ramp with rails, a cradle with a small boat, and the winch that pulls it up.
   slipway(g: Geo) {
-    const end = (x: number, z: number): number[] => [x, 1.2 - z * 0.11, z];
+    const up = (z: number): number => 1.2 - z * 0.11;
+    const end = (x: number, z: number, more = 0): number[] => [x, up(z) + more, z];
     for (const s of [-1, 1]) {
       const x = s * 4;
       const z = s * 10;
-      g.quad([x, 0, z], [x, 0, -z], end(x, -z), end(x, z), SLATE);
+      g.quad([x, 0, z], [x, 0, -z], end(x, -z), end(x, z), STONE);
       g.quad([-x, 0, z], [x, 0, z], end(x, z), end(-x, z), STONE);
-      g.limb(s * 2, 2.34, -10, s * 2, 0.14, 10, 0.13, DARK, 0.13);
-      g.limb(s * 3.7, 2.33, -10, s * 3.7, 0.13, 10, 0.1, YELLOW, 0.1);
+      g.limb(s * 1.5, 2.42, -9.9, s * 1.5, 0.24, 9.9, 0.12, STEEL, 0.12);
+      g.limb(s * 3.72, 2.4, -9.9, s * 3.72, 0.2, 9.9, 0.2, CREAM, 0.2);
     }
-    g.quad(end(-4, 10), end(4, 10), end(4, -10), end(-4, -10), STEEL);
+    g.quad(end(-4, 10), end(4, 10), end(4, -10), end(-4, -10), 0xb9b1a2);
     g.quad([-4, 0, -10], [4, 0, -10], [4, 0, 10], [-4, 0, 10], DARK);
+    for (let z = -9; z <= 9; z += 1.8) g.box(0, up(z) - 0.06, z, 4.2, 0.2, 0.5, WOOD);
+    // Where the water reaches, weed grows on it.
+    g.quad(end(-3.5, 9.9, 0.04), end(3.5, 9.9, 0.04), end(3.5, 7.4, 0.04), end(-3.5, 7.4, 0.04), 0x6f8f62);
+    for (const z of [-3.4, 0.6]) {
+      g.box(0, up(z) + 0.2, z, 3.8, 0.3, 0.5, YELLOW);
+      for (const s of [-1, 1]) g.box(s * 1.7, up(z) + 0.4, z, 0.26, 1.2, 0.36, YELLOW).roll(s * 1.5, up(z) + 0.2, z, 0.26, 0.2, 8, DARK, 0, true);
+    }
+    g.hull(1.85, 3, 1.2, -5.2, 0.4, 3, CREAM, 0, WOOD).box(0, 3.05, -2.6, 1.7, 1.1, 1.8, CREAM).box(0, 3.55, -2.5, 1.78, 0.42, 1.7, GLASS, 0, LAMP).box(0, 4.15, -2.6, 2, 0.14, 2.2, RED);
+    for (const s of [-1, 1]) g.box(s * 1.36, 2.7, -2.4, 0.2, 0.2, 5, RED);
+    g.box(0, 2.2, -9.2, 2.6, 0.3, 1.3, DARK).roll(0, 2.95, -9.2, 0.46, 1.4, 10, RUST, 0, true).box(1.05, 2.4, -9.2, 0.6, 1, 0.9, TEAL).limb(0, 2.9, -8.8, 0, 2.5, -5.1, 0.05, DARK, 0.05);
   },
+  // The large hall: one of its doors stands open, and the bow of what they build there looks out.
   shiphall(g: Geo) {
-    g.box(0, 0, 0, 15.6, 11, 23.4, STEEL).roofz(0, 11, 0, 16, 2, 24, SLATE);
+    g.box(0, 0, 0, 15.2, 11, 23, OCHRE).box(0, 0, 0, 15.5, 1.1, 23.3, 0x8a8f96).roofz(0, 11, 0, 16, 1.9, 23.7, SLATE);
+    prism(g, [[-7.9, 10.75], [7.9, 10.75], [7.9, 11.2], [0, 13.05], [-7.9, 11.2]], 11.45, 11.95, CREAM);
+    g.box(1.6, 0, 11.5, 12, 9.4, 0.5, CREAM).box(1.6, 0.2, 11.55, 11.2, 8.8, 0.46, DARK).box(4.5, 0.2, 11.6, 5.3, 8.8, 0.5, TEAL);
+    for (const y of [2.2, 4.4, 6.6]) g.box(4.5, y, 11.65, 5.3, 0.22, 0.48, 0x34808d);
+    for (const x of [2.7, 4.5, 6.3]) g.box(x, 7.2, 11.65, 1.3, 1, 0.48, GLASS, 0, LAMP);
+    // Its nose, still in the red of the first coat.
+    prism(g, [[-2.2, 0.8], [0.2, 0.8], [1.3, 5.6], [-3.3, 5.6]], 11.6, 11.86, RUST);
+    g.box(-1, 0.8, 11.8, 0.3, 4.8, 0.22, KEEL).box(-1, 5.6, 11.72, 4.8, 0.32, 0.36, CREAM);
+    g.box(1.6, 9.5, 11.66, 12.6, 0.4, 0.5, YELLOW).box(-6.4, 0.2, 11.6, 1.3, 2.5, 0.2, RED);
+    lantern(g, -6.4, 3.2, 11.5);
+    pane(g, -6.4, 5.4, 11.55, 1.2, 1.7, 1);
     for (const s of [-1, 1]) {
-      g.box(s * 3.04, 0, 11.74, 6, 9.5, 0.18, TEAL).box(s * 3.04, 7, 11.86, 5.5, 1, 0.12, GLASS, 0, LAMP);
-      g.box(s * 7.81, 8, 0, 0.14, 2, 22.8, GLASS, 0, LAMP);
-      for (const z of [-11, -6.6, -2.2, 2.2, 6.6, 11]) g.box(s * 7.84, 0, z, 0.32, 11, 0.38, CREAM);
+      // Frames of steel along the sides, with windows high up between them.
+      for (const z of [-11.2, -6.7, -2.2, 2.3, 6.8, 11.2]) g.box(s * 7.62, 0, z, 0.5, 10.9, 0.55, CREAM);
+      for (const z of [-8.95, -4.45, 0.05, 4.55, 9]) g.box(s * 7.6, 6.9, z, 0.2, 2.4, 3.3, CREAM).box(s * 7.63, 7.1, z, 0.24, 2, 2.9, GLASS, 0, LAMP).box(s * 7.66, 7.1, z, 0.26, 2, 0.14, CREAM);
+      g.box(s * 7.8, 10.7, 0, 0.36, 0.3, 22.8, STEEL);
     }
-    g.box(0, 9.6, 11.78, 13, 0.46, 0.42, YELLOW);
-    for (const z of [-6, 0, 6]) g.box(0, 12.6, z, 3, 0.9, 3.6, LIGHT, 0, LAMP).box(0, 13.5, z, 3.4, 0.2, 4, SLATE);
+    g.box(7.66, 0.2, 4.55, 0.3, 2.6, 1.4, RED).box(-7.66, 0.2, -4.45, 0.3, 3.4, 3, TEAL);
+    for (const z of [-7.5, -1, 5.5]) g.box(0, 12.2, z, 3, 1, 3.6, LIGHT, 0, LAMP).box(0, 13.2, z, 3.4, 0.24, 4, CREAM);
+    g.cyl(-5.4, 11, -9.4, 0.5, 0.5, 2.3, 8, STEEL).cyl(-5.4, 13.3, -9.4, 0.72, 0.4, 0.35, 8, DARK);
   },
+  // No pile is ever straight. A mark of chalk on the top one, and the chains of the crane still on it.
   steelplates(g: Geo) {
-    for (let i = 0; i < 4; i++) {
-      for (const x of [-2, 2]) g.box(x, i * 0.36, 0, 0.38, 0.16, 2.8, WOOD);
-      g.box(0, i * 0.36 + 0.16, 0, 6, 0.2, 3, i % 2 ? SLATE : RUST);
-    }
+    const lie = [[0, 0, RUST], [0.12, -0.06, SLATE], [-0.1, 0.05, 0xc46a4a], [0.05, 0.02, 0x748598]] as const;
+    lie.forEach(([dx, dz, hex], i) => {
+      for (const x of [-2, 2]) g.box(x, i * 0.32, 0, 0.36, 0.14, 2.7, WOOD);
+      g.box(dx, i * 0.32 + 0.14, dz, 5.74, 0.18, 2.86, hex);
+    });
+    g.box(-1.5, 1.24, 0.3, 0.9, 0.07, 0.12, CREAM).box(-1.5, 1.24, -0.4, 0.12, 0.07, 0.8, CREAM);
+    for (const x of [1.1, 2.3]) for (const z of [-1, 1]) g.limb(x, 1.32, z, 1.7, 1.38, z * 0.15, 0.05, DARK, 0.05);
+    g.box(1.7, 1.24, 0, 0.36, 0.2, 0.36, YELLOW);
   },
-  // One transverse section on blocks. Place a scaffold along its broad side.
+  // One slice of a ship on blocks: one looks in at its decks and ribs. Place a scaffold along its broad side.
   hullsection(g: Geo) {
-    for (const x of [-2.5, 2.5]) g.box(x, 0, 0, 2, 0.6, 4, WOOD);
-    g.box(0, 0.6, 0, 8, 0.6, 3.8, RUST);
+    for (const x of [-2.5, 2.5]) g.box(x, 0, 0, 1.6, 0.35, 3.9, WOOD).box(x, 0.35, 0, 1.2, 0.35, 3.6, 0x9c6f47);
+    g.box(0, 0.7, 0, 7.6, 0.5, 3.76, KEEL).box(0, 0.6, 0, 0.7, 0.7, 3.9, RUST);
     for (const s of [-1, 1]) {
-      const side = [[3.2 * s, 1.2], [4 * s, 1.2], [5.7 * s, 5], [5.1 * s, 5]] as const;
-      prism(g, s > 0 ? side : [...side].reverse(), -1.86, 1.86, RUST);
-      g.box(s * 5.4, 5, 0, 0.6, 2, 3.8, SLATE);
+      const side = (list: [number, number][]): [number, number][] => (s > 0 ? list : list.map(([x, y]): [number, number] => [-x, y]).reverse());
+      // Red below, a pale line, blue above.
+      prism(g, side([[3.2, 1.2], [3.8, 0.75], [5.1, 3], [4.6, 3.2]]), -1.88, 1.88, KEEL);
+      prism(g, side([[4.6, 3.2], [5.1, 3], [5.3, 3.4], [4.8, 3.5]]), -1.92, 1.92, CREAM);
+      prism(g, side([[4.8, 3.5], [5.3, 3.4], [5.7, 6.6], [5.2, 6.6]]), -1.88, 1.88, SEA);
+      for (const z of [-1.55, 0, 1.55]) prism(g, side([[2.9, 1.2], [3.3, 1.2], [4.9, 6.2], [4.5, 6.2]]), z - 0.12, z + 0.12, YELLOW);
+      g.box(s * 5.42, 6.6, 0, 0.5, 0.18, 3.9, CREAM).cyl(s * 5.42, 6.7, 1.7, 0.06, 0.06, 0.3, 5, STEEL).cyl(s * 5.42, 6.7, -1.7, 0.06, 0.06, 0.3, 5, STEEL);
     }
+    g.box(0, 3.5, 0, 9, 0.24, 3.5, 0x9aa3ad).box(0, 5.9, 0, 9.8, 0.24, 3.5, 0x9aa3ad);
+    for (const x of [-1.6, 1.6]) g.box(x, 1.2, 0, 0.26, 4.7, 0.26, YELLOW);
+    // A lamp on a cable, and a bucket that somebody left.
+    g.box(0.6, 5.2, 1.5, 0.3, 0.34, 0.3, LIGHT, 0, ALWAYS).box(0.6, 5.5, 1.5, 0.05, 0.42, 0.05, DARK).cyl(-0.6, 3.74, 1.2, 0.2, 0.26, 0.42, 8, RED);
   },
   basewall(g: Geo) {
-    g.box(0, 0, 0, 8, 2.6, 0.46, SAND).box(0, 2.6, 0, 8, 0.22, 0.68, SLATE);
-    for (const x of [-2, 2]) g.box(x, 0, 0, 0.58, 2.6, 0.62, STONE);
+    g.box(0, 0, 0, 7.96, 2.5, 0.44, SAND).box(0, 0, 0, 7.9, 0.5, 0.58, FOOT).box(0, 2.5, 0, 8, 0.3, 0.68, CREAM);
+    for (const x of [-2, 2]) g.box(x, 0, 0, 0.6, 2.62, 0.64, STONE);
+    // Plaster has come off in two places.
+    g.box(0.5, 1.1, 0, 1.3, 0.7, 0.5, 0xc49a78).box(-3.2, 1.6, 0, 0.7, 0.5, 0.5, 0xc49a78);
   },
+  // Two posts with a lamp each, the barrier with its weight, and a round sign on it.
   basegate(g: Geo) {
-    for (const x of [-3.6, 3.6]) g.box(x, 0, 0, 0.72, 2.8, 0.72, SAND).box(x, 2.8, 0, 0.8, 0.22, 0.8, SLATE);
-    g.box(-2.9, 0, 0, 0.5, 1.48, 0.62, DARK).box(0, 1.16, 0, 6.4, 0.28, 0.2, CREAM);
-    for (let x = -2; x <= 3; x++) g.box(x, 1.14, 0, 0.44, 0.32, 0.24, RED);
+    for (const x of [-3.6, 3.6]) g.box(x, 0, 0, 0.7, 2.4, 0.7, SAND).box(x, 0, 0, 0.8, 0.4, 0.8, FOOT).box(x, 2.4, 0, 0.8, 0.2, 0.8, CREAM).box(x, 2.6, 0, 0.36, 0.34, 0.36, LIGHT, 0, LAMP).box(x, 2.94, 0, 0.48, 0.08, 0.48, DARK);
+    g.box(-2.75, 0, 0, 0.46, 1.25, 0.6, DARK).box(-2.75, 1.25, 0, 0.3, 0.36, 0.5, STEEL).box(-3.08, 1.12, 0, 0.3, 0.4, 0.42, YELLOW);
+    for (let k = 0; k < 7; k++) g.box(-2.25 + k * 0.8, 1.3, 0, 0.8, 0.24, 0.2, k % 2 ? RED : CREAM);
+    g.box(2.9, 0, 0, 0.12, 1.3, 0.12, STEEL).box(2.9, 0.62, 0, 0.36, 0.14, 0.26, DARK).roll(0.55, 1.42, 0.14, 0.34, 0.08, 12, RED).box(0.55, 1.35, 0.2, 0.42, 0.13, 0.04, CREAM);
   },
+  // Long and low: tall windows with shutters, a door under a small roof, tiles, two chimneys.
   basewing(g: Geo) {
-    g.box(0, 0, 0, 21.6, 4.6, 7.6, SAND).roof(0, 4.6, 0, 22, 1.3, 8, 0xb86950, 0, SAND);
-    g.box(0, 0, 3.81, 2, 2.9, 0.16, TEAL).box(0, 2.9, 4, 3, 0.18, 1, CREAM);
-    for (const s of [-1, 1]) for (const x of [2.8, 5, 7.2, 9.4]) {
-      g.box(s * x, 1.4, 3.81, 1.2, 1.8, 0.12, GLASS, 0, LAMP).box(s * x, 1.24, 3.86, 1.5, 0.16, 0.28, CREAM);
-      g.box(s * x, 1.4, -3.81, 1.2, 1.8, 0.12, GLASS, 0, LAMP);
+    g.box(0, 0, 0, 21.4, 4.5, 7.4, SAND).box(0, 0, 0, 21.6, 0.6, 7.6, FOOT).box(0, 4.3, 0, 21.8, 0.3, 7.9, CREAM).roof(0, 4.6, 0, 22, 1.3, 8.3, TILE, 0, TILE, 0, 2.2);
+    for (const s of [-1, 1]) {
+      for (const x of [2.9, 5.1, 7.3, 9.4]) {
+        for (const z of [-1, 1]) {
+          pane(g, s * x, 1.5, z * 3.72, 1, 1.8, z);
+          for (const u of [-1, 1]) g.box(s * x + u * 0.86, 1.42, z * 3.74, 0.36, 1.96, 0.14, TEAL);
+        }
+      }
+      pane(g, s * 1.75, 1.7, 3.72, 0.5, 1.5, 1);
+      g.box(s * 10.72, 1.4, 0, 0.14, 2, 1.4, CREAM).box(s * 10.75, 1.5, 0, 0.14, 1.8, 1, GLASS, 0, LAMP);
+      g.box(s * 5.6, 5.1, -1.1, 0.8, 0.66, 0.7, SAND).box(s * 5.6, 5.76, -1.1, 0.96, 0.12, 0.86, TILE);
     }
+    g.box(0, 0, 3.8, 1.9, 2.9, 0.2, CREAM).box(0, 0.2, 3.86, 1.4, 2.4, 0.2, TEAL).box(0, 0, 4.05, 2.6, 0.22, 0.8, STONE).box(0, 3.1, 4.05, 2.8, 0.18, 0.9, TILE);
+    for (const s of [-1, 1]) g.limb(s * 1.15, 2.5, 3.75, s * 1.15, 3.1, 4.35, 0.07, DARK, 0.07);
+    // Boxes of the air conditioning, never in one line.
+    g.box(-4, 3.6, 3.86, 0.8, 0.5, 0.4, STEEL).box(6.2, 0.7, 3.86, 0.8, 0.5, 0.4, STEEL).box(8.4, 3.65, -3.86, 0.8, 0.5, 0.4, STEEL);
   },
+  // A corner of the old fortress: what stands is high on one side and low on the other, with grass on top and stones that fell.
   bastion(g: Geo) {
-    g.box(0, 0, 0, 14, 2, 5, 0xb7a58d, 0, 0, 1, 0.88);
-    for (const [x, w, h] of [[-5, 4, 4.6], [-2, 2, 3], [0, 2, 1], [2.5, 3, 1.8], [5.5, 3, 4]] as const) {
-      g.box(x, 2, 0, w, h, 4.4, SAND, 0, 0, 0.96, 1 - h * 0.07);
-      g.box(x - w * 0.14, 2 + h, 0, w * 0.58, 0.52, 2.7, STONE, 0, 0, 0.82);
+    g.box(0, 0, 0, 14, 1.6, 4.9, WORN, 0, 0, 1, 0.94).box(0, 1.6, 0, 13.7, 0.35, 4.5, STONE);
+    const walls = [[-5.4, 3, 4.6, 0.95], [-2.85, 2.1, 3.4, 0.95], [-0.8, 2, 1.7, 0.92], [1.3, 2.2, 0.7, 0.9], [3.35, 1.9, 2.1, 0.93], [5.55, 2.5, 3.9, 0.95]] as const;
+    walls.forEach(([x, w, h, top], k) => {
+      g.box(x, 1.95, 0, w, h, 4.1, k % 2 ? WALL : 0xd6be98, 0, 0, top, 0.9);
+      // Broken edges, none like the other.
+      g.box(x - w * 0.2, 1.95 + h, -0.5, w * 0.42, 0.34 + (k % 3) * 0.12, 2, WORN, 0, 0, 0.8).box(x + w * 0.2, 1.95 + h, 0.7, w * 0.36, 0.2, 1.5, GRASS, 0, 0, 0.8);
+    });
+    for (const s of [-1, 1]) {
+      // Openings for guns.
+      for (const [x, y] of [[-5.4, 4.2], [-2.9, 2.6], [5.5, 3.9]] as const) g.box(x, y - 0.14, s * 1.88, 1.3, 1.2, 0.36, STONE).box(x, y, s * 1.94, 0.8, 0.9, 0.36, DARK);
     }
-    for (const x of [-6, -4.1, 5.6]) g.box(x, 5.3, 0, 1.72, 0.32, 3.7, CREAM);
+    // What fell down lies below the gap, and a bush has found its place.
+    for (const [x, y, z, r] of [[0.2, 2.1, 1.3, 0.5], [1.5, 2.8, -0.6, 0.45], [2.1, 2.7, 1, 0.38], [-0.4, 1.9, 1.9, 0.36]] as const) g.ball(x, y, z, r * 1.3, r * 0.8, r, WALL);
+    g.ball(0.6, 3, -0.9, 0.7, 0.6, 0.6, LEAVES).ball(1.1, 3.2, -0.5, 0.45, 0.5, 0.45, GRASS).ball(-4.7, 6.75, 0.8, 0.5, 0.3, 0.45, LEAVES);
+    g.cyl(3.2, 4.05, 0.6, 0.45, 0.45, 0.3, 9, TYRE);
   },
 };
