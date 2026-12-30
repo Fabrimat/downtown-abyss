@@ -29,6 +29,7 @@ export class Relief {
   /** Which node each texel holds. */
   private readonly keys = new Float64Array(RELIEF * RELIEF).fill(NaN);
   private land: Terrain | null = null;
+  private measures = 0;
   /** Is there any open water around? */
   wet = false;
   private i = NaN;
@@ -46,6 +47,7 @@ export class Relief {
 
   begin(land: Terrain): void {
     this.land = land;
+    this.measures = land.measures;
     this.i = this.j = NaN;
     this.keys.fill(NaN);
   }
@@ -57,6 +59,7 @@ export class Relief {
   follow(x: number, z: number, reach = Infinity): boolean {
     const { land } = this;
     if (!land) return false;
+    if (land.measures !== this.measures) this.begin(land);
     const i = Math.round(x / NODE / STEP) * STEP - RELIEF / 2;
     const j = Math.round(z / NODE / STEP) * STEP - RELIEF / 2;
     const near = Math.min(RELIEF / 2, Math.ceil(reach / NODE) + STEP);

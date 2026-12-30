@@ -560,7 +560,11 @@ export class World {
   /** Works on the plan and on the blocks further out for some milliseconds, so that streaming never has to wait. */
   prepare(x: number, z: number, budget: number, now: () => number): void {
     const end = now() + budget;
-    if (this.plan.prepare(x, z, AHEAD, budget, now)) while (now() < end && this.queue.length > 0 && this.cutter.warm(this.queue));
+    const { plan } = this;
+    const { ahead } = plan;
+    const box = [x - ahead, z - ahead, x + ahead, z + ahead] as const;
+    // Where a part of the map is still on its way, the blocks of the others need not wait for it.
+    if (plan.prepare(x, z, ahead, budget, now) || (plan.arrived(...box) && !plan.here(...box))) while (now() < end && this.queue.length > 0 && this.cutter.warm(this.queue));
   }
 
   chunkAt(x: number, z: number): Chunk | undefined {
@@ -572,7 +576,7 @@ export class World {
    * chunks per call, closest first.
    */
   stream(x: number, z: number, radius: number, budget: number): void {
-    if (!(Math.hypot(x - this.lastX, z - this.lastZ) < STRIDE && Math.abs(radius - this.lastRadius) < 4)) {
+    if (this.cutter.renew() || !(Math.hypot(x - this.lastX, z - this.lastZ) < STRIDE && Math.abs(radius - this.lastRadius) < 4)) {
       this.lastX = x;
       this.lastZ = z;
       this.lastRadius = radius;
@@ -618,7 +622,7 @@ export class World {
       for (let j = cz - n; j <= cz + n; j++) {
         if (this.chunks.has(chunkKey(i, j))) continue;
         const d = World.distance(i, j, x, z);
-        if (d < want || this.inView(i, j, 24)) wanted.push([d, i, j]);
+        if ((d < want || this.inView(i, j, 24)) && this.plan.here(i * CH, j * CH, (i + 1) * CH, (j + 1) * CH)) wanted.push([d, i, j]);
       }
     }
     wanted.sort((a, b) => b[0] - a[0]);

@@ -138,6 +138,13 @@ export class Land extends Terrain {
     return this.plan.ready(x - far, z - far, x + size + far, z + size + far) !== null;
   }
 
+  override forget(): void {
+    super.forget();
+    this.near.clear();
+    this.last = null;
+    this.lastKey = NaN;
+  }
+
   /** Everything about water in a chunk. The faces around it are built if they are missing. */
   private around(cx: number, cz: number): Around {
     const key = cx * 67108864 + cz;

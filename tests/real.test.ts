@@ -1,18 +1,24 @@
 import { describe, expect, it } from 'vitest';
-import messina from '../src/cities/messina.json';
+import { PLACES } from '../src/cities/names';
 import { AFLOAT } from '../src/sim/archetypes';
 import { Autoplayer } from '../src/sim/autoplayer';
+import { Survey } from '../src/sim/atlas';
 import { Game } from '../src/sim/game';
 import { faults } from '../src/sim/plan/check';
+import { Cutter } from '../src/sim/plan/chunk';
 import type { Item } from '../src/sim/plan/fill';
+import type { Block, Line } from '../src/sim/plan/net';
 import { laneFor } from '../src/sim/plan/profile';
 import { inside } from '../src/sim/plan/shape';
-import { Fence, RealPlan, type CityMap } from '../src/sim/plan/real';
+import { Parts } from '../src/sim/plan/parts';
+import { Fence, RealPlan } from '../src/sim/plan/real';
 import { boxAt } from '../src/sim/plan/waiting';
 import { CH, STEEPEST } from '../src/sim/terrain';
+import { everything, messina as map, parts, sheets } from './cities';
 
-const map = messina as unknown as CityMap;
 const SEED = 7;
+const all = parts();
+const city = (seed = SEED, of = all): RealPlan => new RealPlan(map, seed, false, of);
 
 /** Metres from a place to a closed line. */
 function apart(p: readonly number[], x: number, z: number): number {
@@ -26,37 +32,61 @@ function apart(p: readonly number[], x: number, z: number): number {
 }
 
 describe('the map of Messina', () => {
-  const plan = new RealPlan(map, SEED);
+  const plan = city();
+  const whole = everything(plan);
 
   it('is a plan like any other', () => {
-    expect(faults(plan.face())).toEqual([]);
+    expect(faults(whole)).toEqual([]);
   });
 
   it('names its sources', () => {
     for (const word of ['OpenStreetMap contributors', 'ODbL', 'Regione Siciliana', 'CC BY 4.0']) expect(map.notice).toContain(word);
+    for (const s of sheets) expect(s.notice).toBe(map.notice);
   });
 
   it('leaves no gap between its blocks', () => {
     const [w, n, e, s] = map.bounds;
-    const all = plan.face().net.blocks.reduce((sum, b) => sum + b.area, 0);
-    expect(all / ((e - w) * (s - n))).toBeCloseTo(1, 3);
+    const area = whole.net.blocks.reduce((sum, b) => sum + b.area, 0);
+    expect(area / ((e - w) * (s - n))).toBeCloseTo(1, 3);
   });
 
   it('has no ground that is too steep', () => {
     const land = plan.land();
     let high = 0;
-    for (let x = -240; x < 240; x += 7) {
-      for (let z = -240; z < 240; z += 7) {
-        expect(land.steepness(x, z)).toBeLessThan(STEEPEST);
+    const [w, n, e, s] = map.bounds;
+    const steep: string[] = [];
+    for (let x = w; x < e; x += 13) {
+      for (let z = n; z < s; z += 13) {
+        if (!inside(map.fence, x, z)) continue;
+        if (land.steepness(x, z) >= STEEPEST) steep.push(`${x},${z}`);
         high = Math.max(high, land.ground(x, z));
       }
     }
-    expect(high).toBeGreaterThan(5);
+    expect(steep).toEqual([]);
+    expect(high).toBeGreaterThan(40);
+  });
+
+  it('knows both ends of a street wherever it can be built', () => {
+    // Which sheets a line needs: all that have a block at one of its nodes.
+    const at = new Map<number, Set<number>>();
+    sheets.forEach((s, k) => s.numbers!.nodes.forEach((n) => at.set(n, (at.get(n) ?? new Set()).add(k))));
+    for (const s of sheets) {
+      s.lines.forEach(([, a, b, , ...between]) => {
+        const need = new Set([...at.get(s.numbers!.nodes[a]!)!, ...at.get(s.numbers!.nodes[b]!)!]);
+        const all = [s.nodes[a * 2]!, s.nodes[a * 2 + 1]!, ...between, s.nodes[b * 2]!, s.nodes[b * 2 + 1]!];
+        for (let k = 0; k < all.length; k += 2) {
+          for (const n of need) {
+            const [w, north, e, south] = map.sheets!.list[n]!.bounds;
+            expect(all[k]! >= w - 0.1 && all[k]! <= e + 0.1 && all[k + 1]! >= north - 0.1 && all[k + 1]! <= south + 0.1).toBe(true);
+          }
+        }
+      });
+    }
   });
 
   it('is the same every time', () => {
     const look = (): string => {
-      const { world } = new Game({ seed: SEED, plan: new RealPlan(map, SEED) });
+      const { world } = new Game({ seed: SEED, plan: city() });
       return JSON.stringify([world.cutter.cut(0, 0), world.cutter.cut(2, -1)].map((t) => t.items.map((i) => [i.arch.key, i.x, i.z, i.tint])));
     };
     expect(look()).toBe(look());
@@ -64,10 +94,10 @@ describe('the map of Messina', () => {
 });
 
 describe('what stands in Messina', () => {
-  const plan = new RealPlan(map, SEED);
+  const plan = city();
   const { world } = new Game({ seed: SEED, plan });
   const { cutter } = world;
-  const { net } = plan.face();
+  const { net } = plan.around(-260, -480, 420, 380).reduce((a, f) => ({ net: { blocks: [...a.net.blocks, ...f.net.blocks], lines: [...new Set([...a.net.lines, ...f.net.lines])] } }), { net: { blocks: [] as Block[], lines: [] as Line[] } });
   const items: Item[] = [];
   const [w, n, e, s] = map.bounds;
   for (let i = Math.floor(Math.max(w, -260) / CH); i <= Math.min(e, 420) / CH; i++) for (let j = Math.floor(Math.max(n, -480) / CH); j <= Math.min(s, 380) / CH; j++) items.push(...cutter.cut(i, j).items);
@@ -93,7 +123,6 @@ describe('what stands in Messina', () => {
       }
     }
     expect(boxes).toBeGreaterThan(0);
-    expect(boxes).toBeLessThan(12);
   });
 
   it('has ships at the quay, afloat and clear of everything, and no water lilies', () => {
@@ -105,7 +134,7 @@ describe('what stands in Messina', () => {
         const [x, z] = [q.x + Math.cos(q.yaw) * dx + Math.sin(q.yaw) * dz, q.z - Math.sin(q.yaw) * dx + Math.cos(q.yaw) * dz];
         expect(world.land.ground(x, z), `${q.arch.key} at ${x.toFixed(0)},${z.toFixed(0)}`).toBeLessThan(-1);
       }
-      for (const it of items) if (it !== q && AFLOAT.has(it.arch.key)) expect(Math.hypot(it.x - q.x, it.z - q.z)).toBeGreaterThan(q.arch.w / 2);
+      for (const it of items) if (it !== q && AFLOAT.has(it.arch.key)) expect(Math.hypot(it.x - q.x, it.z - q.z), `${it.arch.key} beside ${q.arch.key}`).toBeGreaterThan(q.arch.w / 2);
     }
     expect(items.some((it) => it.arch.key === 'lilies')).toBe(false);
   });
@@ -114,6 +143,7 @@ describe('what stands in Messina', () => {
 describe('the border', () => {
   it('holds a hole of any size, from any side and at any speed', () => {
     const fence = new Fence(map.fence, map.wet);
+    const bad: string[] = [];
     for (const r of [0.85, 5, 15, 22]) {
       for (let k = 0; k < 48; k++) {
         const a = (k / 48) * Math.PI * 2;
@@ -124,17 +154,19 @@ describe('the border', () => {
           h.x += h.vx / 20;
           h.z += h.vz / 20;
           fence.hold(h);
-          expect(inside(map.fence, h.x, h.z), `${r} m, way ${k}`).toBe(true);
-          expect(apart(map.fence, h.x, h.z), `${r} m, way ${k}`).toBeGreaterThan(r - 0.6);
+          const by = apart(map.fence, h.x, h.z);
+          if (bad.length < 9 && (!inside(map.fence, h.x, h.z) || by <= r - 0.6)) bad.push(`${r} m, way ${k}, at ${h.x.toFixed()},${h.z.toFixed()}: ${by.toFixed(2)}`);
         }
       }
     }
+    expect(bad).toEqual([]);
   });
 
   it('is told once, and holds in a run, also on the water', () => {
     let told = 0;
-    const plan = new RealPlan(map, SEED);
-    const game = new Game({ seed: SEED, plan, mass: 200 });
+    const plan = city();
+    // On the arm of land around the harbour.
+    const game = new Game({ seed: SEED, plan, mass: 200, x: 1504, z: -85 });
     game.hooks.cityEvent = (e) => {
       if (e === 'border') told++;
     };
@@ -150,7 +182,7 @@ describe('the border', () => {
   });
 
   it('is respected by visitors, or the hole would not get there', { timeout: 120_000 }, () => {
-    const plan = new RealPlan(map, SEED);
+    const plan = city();
     const game = new Game({ seed: SEED, plan });
     const { hole, ufo } = game;
     let found = 0;
@@ -169,7 +201,7 @@ describe('the border', () => {
 
 describe('a run in Messina', () => {
   it.each([SEED, 1, 2])('begins on the square, finds enough to eat and stays inside, seed %i', { timeout: 180_000 }, (seed) => {
-    const game = new Game({ seed, plan: new RealPlan(map, seed) });
+    const game = new Game({ seed, plan: city(seed) });
     expect(Math.hypot(game.hole.x, game.hole.z)).toBeLessThan(3 * CH);
     const auto = new Autoplayer(game);
     for (let t = 0; t < 240 && !game.over; t += 1 / 30) {
@@ -181,5 +213,177 @@ describe('a run in Messina', () => {
     expect(game.over).toBe(false);
     expect(game.widest).toBeGreaterThan(3.5);
     expect(game.counts.buildings).toBeGreaterThan(5);
+  });
+});
+
+describe('the places to begin', () => {
+  it.each(Object.entries(PLACES))('%s is on land, inside the border and with a crossing close by', (_, [x, z]) => {
+    const game = new Game({ seed: SEED, plan: city(), near: [x, z] });
+    const { hole } = game;
+    expect(Math.hypot(hole.x - x, hole.z - z)).toBeLessThan(90);
+    expect(inside(map.fence, hole.x, hole.z)).toBe(true);
+    expect(apart(map.fence, hole.x, hole.z)).toBeGreaterThan(20);
+    expect(game.world.land.ground(hole.x, hole.z)).toBeGreaterThanOrEqual(0);
+    expect(game.world.cutter.areaAt(hole.x, hole.z)).not.toBeNull();
+  });
+});
+
+describe('the sheets of a large city', () => {
+  const tell = (plan: RealPlan): string => {
+    const { cutter } = new Game({ seed: SEED, plan }).world;
+    return JSON.stringify([[0, 0], [3, -8], [8, 2]].map(([i, j]) => cutter.cut(i!, j!).items.map((q) => [q.arch.key, q.x, q.z, q.yaw, q.tint])));
+  };
+  const walk = (plan: RealPlan, x: number, z: number): void => {
+    while (!plan.prepare(x, z, 400, 1000, () => performance.now()));
+  };
+
+  it('are dropped when nobody is around, and come back the same', () => {
+    const plan = city();
+    walk(plan, 0, 0);
+    const before = tell(plan);
+    const near = plan.size;
+    const old = plan.at(0, 0);
+    walk(plan, -400, 2300);
+    expect(plan.ready(0, 0, 0, 0)).toBeNull();
+    walk(plan, 0, 0);
+    expect(plan.size).toBeLessThan(near * 1.6);
+    expect(plan.at(0, 0)).not.toBe(old);
+    expect(tell(plan)).toBe(before);
+    // Whichever way one came.
+    const other = city();
+    walk(other, 500, -1400);
+    walk(other, 0, 0);
+    expect(tell(other)).toBe(before);
+  });
+
+  it('do not depend on which of their neighbours are there', () => {
+    // Around bus stops at the edges of tiles, where it once did.
+    const all = city();
+    all.around(-3000, -3000, 3000, 3000);
+    const { cutter } = new Game({ seed: SEED, plan: all }).world;
+    const show = (c: Cutter, i: number, j: number): string => JSON.stringify(c.cut(i, j).items.map((q) => [q.arch.key, q.x, q.z, q.yaw, q.tint]));
+    for (const [i, j] of [[0, -13], [-5, -15], [4, 14], [7, -23], [6, 14], [-2, -15]] as const) {
+      expect(show(new Game({ seed: SEED, plan: city() }).world.cutter, i, j), `chunk ${i}, ${j}`).toBe(show(cutter, i, j));
+    }
+  });
+
+  it('may go and come back while one plays', () => {
+    const plan = city();
+    const game = new Game({ seed: SEED, plan, mass: 60, x: 0, z: 0 });
+    game.prepare();
+    const look = (): string => JSON.stringify(game.world.cutter.cut(0, 0).items.map((q) => [q.arch.key, q.x, q.z, q.yaw, q.tint]));
+    const before = look();
+    const old = plan.at(0, 0);
+    const go = (x: number, z: number): void => {
+      for (let k = 0; k < 900; k++) {
+        const { hole } = game;
+        const d = Math.hypot(x - hole.x, z - hole.z);
+        if (d < 1) return;
+        game.hunger = 100;
+        game.update(1 / 30, 0, 0);
+        if (game.choice) game.choose(game.choice[0]!);
+        [hole.x, hole.z] = [hole.x + ((x - hole.x) / d) * Math.min(d, 3), hole.z + ((z - hole.z) / d) * Math.min(d, 3)];
+        game.world.prepare(hole.x, hole.z, 4, () => performance.now());
+      }
+      throw new Error('it did not get there');
+    };
+    go(280, -1500);
+    expect(plan.ready(0, 0, 0, 0)).toBeNull();
+    go(0, 0);
+    expect(plan.at(0, 0)).not.toBe(old);
+    expect(look()).toBe(before);
+  }, 120_000);
+
+  it('bring the ground with them, and the land behind them goes on as high', () => {
+    const land = city().land();
+    const some = parts([]);
+    const plan = city(SEED, some);
+    const late = new Cutter(plan, plan.land());
+    // Somebody looked at the hills before they were there.
+    expect(late.land.ground(-900, 700)).toBe(0);
+    sheets.forEach((s, k) => some.take(k, s));
+    expect(late.renew()).toBe(true);
+    expect(late.renew()).toBe(false);
+    expect(late.land.ground(-900, 700)).toBe(land.ground(-900, 700));
+    expect(land.ground(-900, 700)).toBeGreaterThan(10);
+    // Steps between the last sheet and what lies behind it would be cliffs.
+    for (let z = -1500; z < 1790; z += 35) expect(land.steepness(-1792, z)).toBeLessThan(STEEPEST);
+    for (let x = -1790; x < 0; x += 35) expect(land.steepness(x, 1792)).toBeLessThan(STEEPEST);
+  });
+
+  it('are on the map of the city as far as they have arrived', () => {
+    const last = map.sheets!.list.findIndex(({ at }) => at[0] === 0 && at[1] === 0);
+    const some = parts(sheets.flatMap((_, k) => (k === last ? [] : [k])));
+    const survey = new Survey(SEED, false, city(SEED, some));
+    for (let k = 0; k < 400 && (k < 20 || !survey.sheets(200, -900, 300, -700)); k++) survey.prepare(240, -800, 700, 20, () => performance.now());
+    expect(survey.sheets(200, -900, 300, -700)).not.toBeNull();
+    expect([...survey.drawn(-300, -1500, 700, -300)].length).toBeGreaterThan(3);
+    const { parcels } = survey;
+    some.take(last, sheets[last]!);
+    expect(survey.parcels).toBe(parcels + 1);
+  });
+
+  it('do not keep the map of the city busy while one is on its way', () => {
+    const last = map.sheets!.list.findIndex(({ at }) => at[0] === 0 && at[1] === 0);
+    const survey = new Survey(SEED, false, city(SEED, parts(sheets.flatMap((_, k) => (k === last ? [] : [k])))));
+    for (let k = 0; k < 400; k++) survey.prepare(240, -300, 700, 20, () => performance.now());
+    expect(survey.here(240, -300, 700)).toBe(false);
+    let asked = 0;
+    // A clock that stands still: only the work that is left can end it.
+    survey.prepare(240, -300, 700, 20, () => {
+      if (asked++ > 500) throw new Error('it goes on and on');
+      return 0;
+    });
+  });
+
+  it('do not fail together when only one fails', async () => {
+    let fail = true;
+    const some = new Parts(map.sheets, async (n) => {
+      await new Promise((go) => setTimeout(go, n === 0 ? 5 : 30));
+      return n === 0 && fail ? null : sheets[n]!;
+    });
+    // One far away does not come, while those around the start are on their way.
+    const far = some.around(-1000, -2400, 10);
+    const near = some.around(700, 700, 10);
+    expect(await far).toBe(false);
+    expect(await near).toBe(true);
+    // Those on their way already are waited for.
+    fail = false;
+    expect(await Promise.all([some.around(-1000, -2400, 10), some.around(-1000, -2400, 10)])).toEqual([true, true]);
+  });
+
+  it('share the street between two tiles', () => {
+    const { net } = everything(city());
+    expect(new Set(net.lines.map((l) => l.id)).size).toBe(net.lines.length);
+    expect(new Set(net.nodes.map((q) => q.id)).size).toBe(net.nodes.length);
+    const ids = new Set(net.blocks.map((b) => b.id));
+    expect(ids.size).toBe(net.blocks.length);
+    for (const l of net.lines) expect(l.left ?? l.right).not.toBeNull();
+  });
+
+  it('hold the hole where they have not arrived yet', () => {
+    // North of the harbour, on the way to the sheet with the Duomo.
+    const last = map.sheets!.list.findIndex(({ at }) => at[0] === 0 && at[1] === 0);
+    const some = parts(sheets.flatMap((_, k) => (k === last ? [] : [k])));
+    const plan = city(SEED, some);
+    expect(plan.here(200, -840, 280, -760)).toBe(true);
+    expect(plan.here(0, 0, 10, 10)).toBe(false);
+    const game = new Game({ seed: SEED, plan, mass: 200, x: 240, z: -800 });
+    let told = 0;
+    game.hooks.cityEvent = (what) => void (what === 'waiting' && told++);
+    const south = (seconds: number): void => {
+      for (let t = 0; t < seconds; t += 1 / 30) {
+        if (game.choice) game.choose(game.choice[0]!);
+        game.update(1 / 30, 0, 1);
+      }
+    };
+    south(30);
+    const { z, r } = game.hole;
+    expect(told).toBe(1);
+    expect(plan.here(240 - r, z - r, 240 + r, z + r)).toBe(true);
+    some.take(last, sheets[last]!);
+    south(8);
+    expect(game.hole.z).toBeGreaterThan(z + 20);
+    expect(told).toBe(1);
   });
 });

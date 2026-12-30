@@ -40,6 +40,14 @@ export class Plan {
   /** Do roads run close to its quays, and over the water between them? */
   readonly canals: boolean = false;
 
+  /** Metres around the hole that are planned during a run. */
+  readonly ahead: number = 1700;
+
+  /** Is there what it takes to build a rectangle? The map of a real city may still be on its way. */
+  here(...box: [x0: number, z0: number, x1: number, z1: number]): boolean {
+    return box.length > 0;
+  }
+
   /** The ground under it. */
   land(): Land {
     return new Land(this);
@@ -134,6 +142,21 @@ export class Plan {
       else all = false;
     });
     return all ? out : null;
+  }
+
+  /** The same, but of a map that is still on its way only what has arrived. */
+  arrived(x0: number, z0: number, x1: number, z1: number): Face[] | null {
+    return this.ready(x0, z0, x1, z1);
+  }
+
+  /** Was the last part of the map that did not come refused by its host, and not only out of reach? */
+  get refused(): boolean {
+    return false;
+  }
+
+  /** How many parts of the map have arrived. Whoever remembers the ground where one was missing has to look again. */
+  get parcels(): number {
+    return 0;
   }
 
   /** The face a place belongs to. */

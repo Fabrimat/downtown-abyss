@@ -187,6 +187,7 @@ export class Cutter {
   private readonly around = new Shelf<Line[]>();
   private readonly knots = new Map<Node, Junction>();
   private version = 0;
+  private parcels = 0;
   readonly fairways: Fairways;
   readonly ports: Ports;
 
@@ -224,6 +225,15 @@ export class Cutter {
     return j;
   }
 
+  /** Has another part of the map arrived? Then the ground may be known where it was not before. */
+  renew(): boolean {
+    if (this.parcels === this.plan.parcels) return false;
+    this.parcels = this.plan.parcels;
+    this.land.forget();
+    this.tops.clear();
+    return true;
+  }
+
   /** Lines and nodes of a face that was forgotten are not the ones that come back. */
   private refresh(): void {
     if (this.version === this.plan.version) return;
@@ -231,6 +241,8 @@ export class Cutter {
     this.knots.clear();
     this.around.clear();
     this.busesOf.clear();
+    // Tiles of a real city may be back before the shelf has forgotten what stood at their lines.
+    if (this.plan.fence) for (const s of [this.dressed, this.ways, this.stationsOf, this.stopsOf, this.baysOf]) s.clear();
   }
 
   fill(b: Block, area: Area): Filled {
@@ -314,7 +326,8 @@ export class Cutter {
     };
     const all = fillLine(l, this.plan.seed, this.plan.areaOf, trams.length > 0 ? trams : this.halts(l), l.kind === 'shore' ? (x, z) => this.ports.at(x, z) !== null : gates.length > 0 ? way : undefined, paved(l) ? this.doorsteps(l) : undefined, this.drives(l), this.bays(l), ROADS[l.kind] ? guide(l, this.plan.seed, this.plan.sights(l)) : null);
     // At a dam the shore is the wall itself: no boats and nobody with a rod there.
-    if (l.kind === 'shore') return { ...all, items: all.items.filter((it) => !this.land.dam(it.x, it.z)) };
+    // Nor is a boat made fast where one of the large ships of a real city lies.
+    if (l.kind === 'shore') return { ...all, items: all.items.filter((it) => !this.land.dam(it.x, it.z) && (!AFLOAT.has(it.arch.key) || (this.plan.fence?.clear(it.x, it.z) ?? true))) };
     // A lane has no pavement between its trees and a car park.
     const yards = l.kind === 'lane' ? this.drives(l).map((d) => this.yard(d)) : [];
     if (yards.length === 0) return all;
@@ -712,6 +725,7 @@ export class Cutter {
     for (let k = queue.length - 2; k >= Math.max(0, queue.length - 24); k -= 2) {
       const x = queue[k]! * CH;
       const z = queue[k + 1]! * CH;
+      if (!this.plan.here(x - CH, z - CH, x + CH * 2, z + CH * 2)) continue;
       for (const f of this.plan.around(x, z, x + CH, z + CH)) {
         for (const b of f.net.blocks) {
           const q = this.box(b.id, b.pts);
