@@ -1497,7 +1497,8 @@ export class Traffic {
     let asked = false;
     const merging = c.line.lanes > next.lanes && c.s > c.line.length - 30;
     for (const o of this.cars) {
-      if (o === c || !o.active || o.line !== c.line || o.dir !== c.dir || (o.lane !== c.lane && !merging)) continue;
+      // Whoever goes somewhere else from the other lane is not in that queue: it may be letting this one go first.
+      if (o === c || !o.active || o.line !== c.line || o.dir !== c.dir || (o.lane !== c.lane && !(merging && (!o.next || o.next === next)))) continue;
       // Cars inside the junction keep the identity of the road they came from.
       const os = o.s + Math.max(0, o.turn);
       const cs = c.s + Math.max(0, c.turn);
@@ -2314,7 +2315,7 @@ export class Traffic {
     c.dir = v.out.side;
     c.lane = c.line.lanes - 1;
     c.gear = 1;
-    c.visit = null;
+    visits.drop(v);
     c.jammed = c.lost = c.held = c.waited = c.queued = c.stuck = 0;
     this.moor(c);
     glide(c.line, c.dir, c.s, 0, spot);
@@ -2759,7 +2760,9 @@ export class Traffic {
       }
       // Where no light says who goes, streams that never end would keep somebody from another side waiting for ever.
       const late = lit ? o.queued > STARVED && o.queued > c.queued && j.arms.some((a) => a.group === group && a.line === o.line && a.start === o.dir < 0) : o.queued > OVERDUE && c.queued < KIND;
-      if (late && !rush && this.meets(c, o) && !this.full(o, o.next, this.clear(o.next, o.nextDir, false))) return false;
+      // Whoever stands behind this one in the queue for a road with fewer lanes cannot go first.
+      const after = o.line === c.line && o.dir === c.dir && o.next === next && o.s < c.s && c.line.lanes > next.lanes;
+      if (late && !after && !rush && this.meets(c, o) && !this.full(o, o.next, this.clear(o.next, o.nextDir, false))) return false;
       // On red, only when everybody who has green can still stop.
       if (bold && o.v > 3 && o.line !== c.line && o.line.length - this.clear(o.line, o.dir, true) - o.s - o.len / 2 < (o.v * o.v) / 10 && this.meets(c, o)) return false;
       // Turning left means waiting for those who come the other way.
