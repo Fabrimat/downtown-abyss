@@ -73,6 +73,9 @@ const GRAZE = 0.06;
 /** Metres inside each other that make an accident, and the speed that it takes. */
 const DENT = 0.15;
 const BUMP = 1.2;
+/** Seconds after the blow in which those who are inside each other roll apart, and how fast. */
+const LOOSEN = 1.2;
+const ROLLS = 1;
 /** Speed from which something that is thrown at a car takes it along. */
 const HURLED = 3;
 /** And the speed that the car leaves with, at most. */
@@ -312,6 +315,8 @@ export class Car {
   /** Seconds until it goes on after a crash, and seconds in which it cannot crash again. */
   crash = 0;
   spared = 0;
+  /** Seconds in which it still rolls out of whoever it ran into. */
+  tangled = 0;
   /** Turns in at a yard, stands there, or comes out of it. And the road on which it has last looked for one. */
   visit: Visit | null = null;
   scouted: Line | null = null;
@@ -798,7 +803,7 @@ export class Traffic {
     c.route = null;
     c.leg = -1;
     c.blind = c.quick = false;
-    c.doors = c.crash = c.spared = c.bank = 0;
+    c.doors = c.crash = c.spared = c.tangled = c.bank = 0;
     c.swing = c.jammed = c.lost = c.mull = c.peer = c.past = c.held = c.blocked = c.faced = c.shock = c.honk = 0;
     c.pull = c.traced = c.out = keep(c, line, lane) + this.bent(c, 0);
   }
@@ -1209,7 +1214,7 @@ export class Traffic {
       const dz = o.box.z - z;
       if (dx > r || dx < -r || dz > r || dz < -r) continue;
       // Not everybody looks where a light is missing.
-      if (c.blind && c.turn >= 0 && o.line !== c.line) continue;
+      if (c.blind && c.turn >= 0 && o.line !== c.line && o.spared <= 0) continue;
       // Two who drive may brush past each other in a tight junction, or neither would ever get out of it. Not where one comes out of a yard.
       const exact = c.inside || o.inside || c.swing > 0 || o.swing > 0;
       const g = facing ? this.until(c, o.box, looks * 2, exact) / 2 : this.until(c, past ? this.passing(o) : o.box, looks, exact);
@@ -1219,7 +1224,7 @@ export class Traffic {
     }
     for (let k = 0; k < this.filled; k++) {
       const t = this.things[k]!;
-      if (t.from instanceof Tow && (t.from === c.tow || t.from.car.tow !== t.from || (c.blind && c.turn >= 0 && t.from.car.line !== c.line))) continue;
+      if (t.from instanceof Tow && (t.from === c.tow || t.from.car.tow !== t.from || (c.blind && c.turn >= 0 && t.from.car.line !== c.line && t.from.car.spared <= 0))) continue;
       const r = far + t.box.hd + t.box.hw;
       const dx = t.box.x - x;
       const dz = t.box.z - z;
@@ -1572,7 +1577,10 @@ export class Traffic {
       c.aside = false;
       // It stands, whatever it was doing.
       c.gear = 1;
-      if (c.crash > 0) return;
+      if (c.crash > 0) {
+        if (c.tangled > 0) this.untangle(c, dt);
+        return;
+      }
       c.crash = 0;
       c.spared = 9;
       c.stuck = 0;
@@ -2072,6 +2080,7 @@ export class Traffic {
   private dent(c: Car, wait: number): void {
     if (saddled(c.obj.arch.key)) return this.topple(c);
     c.crash = Math.max(c.crash, wait);
+    c.tangled = LOOSEN;
     c.v = 0;
     c.blind = false;
     const jolt = this.rng.range(0.16, 0.4) * (this.rng.chance(0.5) ? 1 : -1);
@@ -2107,6 +2116,61 @@ export class Traffic {
       c.about.fz = c.box.fz;
     }
     this.world.stage.moved(o);
+  }
+
+  /** The blow throws it back a little, or ahead when it was hit from behind, until nobody is inside it. */
+  private untangle(c: Car, dt: number): void {
+    c.tangled -= dt;
+    // In a yard and while it turns round it is not on the way of any road.
+    if (c.inside || c.swing > 0 || c.retreat > 0) return;
+    const deep = this.tangle(c);
+    if (deep <= 0) {
+      c.tangled = 0;
+      return;
+    }
+    const { s, turn, box, tow } = c;
+    const { x, z } = box;
+    for (const by of [-ROLLS * dt, ROLLS * dt]) {
+      if (turn < 0) {
+        if (s + by < this.clear(c.line, c.dir, false) || s + by > c.line.length - this.clear(c.line, c.dir, true)) continue;
+        c.s = s + by;
+      } else {
+        if (turn + by < 0 || turn + by >= c.turnLen) continue;
+        c.turn = turn + by;
+      }
+      // It keeps its nose where the blow has turned it, and so does what it pulls: rolling back it would only turn further.
+      this.middle(c);
+      const dx = this.spot.x - x;
+      const dz = this.spot.z - z;
+      this.budge(box, tow, dx, dz);
+      if (this.tangle(c) < deep) {
+        this.pose(c, box.x, box.z, box.fx, box.fz, 0);
+        return;
+      }
+      this.budge(box, tow, -dx, -dz);
+      c.s = s;
+      c.turn = turn;
+    }
+  }
+
+  private budge(box: Box, tow: Tow | null, dx: number, dz: number): void {
+    box.x += dx;
+    box.z += dz;
+    if (!tow) return;
+    tow.box.x += dx;
+    tow.box.z += dz;
+  }
+
+  /** How far it and what it pulls are inside others, in metres, all of them together. */
+  private tangle(c: Car): number {
+    const { tow } = c;
+    let sum = 0;
+    for (const o of this.cars) if (o !== c && o.active) sum += depth(c.box, o.box) + (tow ? depth(tow.box, o.box) : 0);
+    for (let k = this.littered; k < this.filled; k++) {
+      const t = this.things[k]!;
+      if (t.from !== tow || !tow) sum += depth(c.box, t.box) + (tow ? depth(tow.box, t.box) : 0);
+    }
+    return sum;
   }
 
   /** Is it well inside another car? */
@@ -2953,7 +3017,7 @@ export class Traffic {
       // From the moment it cannot stop any more, not only once it is in there.
       if (o.turn >= 0 || o.over) {
         // Never while somebody is still on a path that crosses this one, except for those who do not look.
-        if ((!c.blind || o.crash > 0) && this.meets(c, o)) return false;
+        if ((!c.blind || o.crash > 0 || o.spared > 0) && this.meets(c, o)) return false;
         continue;
       }
       // Where no light says who goes, streams that never end would keep somebody from another side waiting for ever.
@@ -3093,15 +3157,21 @@ export class Traffic {
     this.pose(c, this.spot.x, this.spot.z, this.spot.fx, this.spot.fz, 0);
   }
 
-  /** The middle of a car goes along its line, and the rest of it follows. */
-  private place(c: Car, dt: number): void {
+  /** Where the middle of a car is on its way. */
+  private middle(c: Car): void {
     const { spot } = this;
-    const { box } = c;
     if (c.turn < 0) glide(c.line, c.dir, c.s, laneAt(c.line, c.lane) + c.pull, spot);
     else {
       this.ends(c, this.clear(c.line, c.dir, true), this.clear(c.next!, c.nextDir, false));
       [spot.x, spot.z] = this.bend(Math.min(1, c.turn / c.turnLen));
     }
+  }
+
+  /** The middle of a car goes along its line, and the rest of it follows. */
+  private place(c: Car, dt: number): void {
+    const { spot } = this;
+    const { box } = c;
+    this.middle(c);
     spot.fx = box.fx;
     spot.fz = box.fz;
     trail(spot, c.body.rear, spot.x - box.x, spot.z - box.z);

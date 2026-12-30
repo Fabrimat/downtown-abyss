@@ -214,6 +214,8 @@ const REACH = AHEAD[1] + BODY + 0.05;
 /** They look at the walls around them again after so many metres or seconds. */
 const STRIDE = 0.5;
 const GLANCE = 0.3;
+/** Further than this from the middle of a vehicle nobody can touch it, however long it is. */
+const LORRY = 9;
 /** Seconds that a chat goes on after the street has been closed. */
 const GOODBYE = 1.5;
 /** Half a side of what somebody in a fright can climb over. A shopping trolley just about. */
@@ -281,7 +283,7 @@ export class People {
   onKnock: (x: number, z: number) => void = () => undefined;
   alive = 0;
   /** Vehicles that people have to go round when they stand still. */
-  cars: readonly { readonly active: boolean; readonly v: number; readonly box: Box; readonly tow?: { readonly box: Box } | null }[] = [];
+  cars: readonly { readonly active: boolean; readonly v: number; readonly dwell?: number; readonly box: Box; readonly tow?: { readonly box: Box } | null }[] = [];
   /** Cars and lorries at the yards beside the road, and where they cross the pavement. */
   visits: readonly { readonly over: Gate | null; readonly bound: boolean; readonly asks: boolean; readonly car: { readonly active: boolean; readonly v: number; readonly gear: number; readonly box: Box } }[] = [];
   /** Cyclists, who take their place on the path and at a light as well. */
@@ -1556,15 +1558,18 @@ export class People {
       const { box } = c;
       if (box.x - x < 2 && x - box.x < 2 && box.z - z < 2 && z - box.z < 2 && sunk(box, x, z, REACH) > 0) close.push(box);
     }
-    // In a car park and on the road there are cars as well. The moving ones look out for people themselves.
-    const cars = runs || w.exposed || w.outing !== null;
-    if (!rover && !cars && close.length === 0) return walls;
+    // Cars stand on the pavement as well: a lorry at a yard, or whoever had an accident. The moving ones look out for
+    // people themselves, and those who get on and off a bus walk right up to it.
+    const pace = runs || w.exposed || w.outing !== null ? 1.5 : 0.3;
+    for (const c of this.cars) {
+      if (!c.active || c.v >= pace || ((c.dwell ?? -1) >= 0 && pace < 1)) continue;
+      const { box, tow } = c;
+      if (box.x - x < LORRY && x - box.x < LORRY && box.z - z < LORRY && z - box.z < LORRY && sunk(box, x, z, REACH) > 0) close.push(box);
+      if (tow && sunk(tow.box, x, z, REACH) > 0) close.push(tow.box);
+    }
+    if (!rover && close.length === 0) return walls;
     for (const t of walls) close.push(t);
     if (rover) close.push(crawler);
-    if (cars) for (const c of this.cars) if (c.active && c.v < 1.5) {
-      if (sunk(c.box, x, z, REACH) > 0) close.push(c.box);
-      if (c.tow && sunk(c.tow.box, x, z, REACH) > 0) close.push(c.tow.box);
-    }
     return close;
   }
 
