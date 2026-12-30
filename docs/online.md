@@ -83,7 +83,7 @@ When there is progress here and in an account that this device has never met, th
 
 When the progress here was saved with another account, the page asks as well, and says so. The other account may be gone, and then nothing else could bring it back. If it is put aside, it comes back when the other account signs in here.
 
-After signing out the progress stays, unless there was one that was put aside. Whoever deletes it then, or brings in a copy, only changes this device: the account keeps what it has. While somebody is signed in, both questions say that they are about all devices. A question that did not say so, because the progress only became that of the account while it was open, changes nothing but this device.
+After signing out the progress stays, unless there was one that was put aside. Whoever deletes it then, or brings in a copy, only changes this device: the account keeps what it has. While somebody is signed in, both questions say that they are about all devices. A question that did not say so, because the progress only became that of the account while it was open, changes nothing but this device. So does one that was about an account that is not signed in any more when it is answered.
 
 If two accounts are joined and this device had put the progress of one of them aside, what was not sent of it before stays aside.
 

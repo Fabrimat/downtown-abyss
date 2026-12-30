@@ -281,8 +281,8 @@ export function connect(base: string, shelf: Shelf, game: Game): Online {
   let back = returned(location.hash);
   // The code works once, and only together with what this browser has kept. It has no business in the address all the same.
   if (back) history.replaceState(history.state, '', location.pathname + location.search);
-  /** The last question about all progress said that it is about the account too. */
-  let told = false;
+  /** The account that the last question about all progress said it is about too, or empty. */
+  let told = '';
   const windows = new Windows((navigator as { locks?: LockManager }).locks, () => game.playing());
   const saves = new Saves(shelf, client, ranked, { idle: () => game.idle(), take: (other) => game.take(loadSave(shelf), other), elsewhere: () => windows.elsewhere() });
   let note = el('small');
@@ -366,7 +366,7 @@ export function connect(base: string, shelf: Shelf, game: Game): Online {
     sync: () => void keeper.sync(),
     playing: () => windows.hold(),
     warn(screen, all) {
-      if (all) told = saves.shared;
+      if (all) told = saves.shared ? client.id : '';
       if (!saves.shared) return;
       const line = el('p', all ? '' : 'aside', say(all ? 'progress_all' : 'progress_where'));
       if (all) screen.querySelector('.question .go')?.before(line);

@@ -22,6 +22,8 @@ test.setTimeout(400_000);
 
 interface State {
   there: boolean;
+  /** Requests of this kind wait. */
+  held?: string;
   revision: number;
   save: { format: number; progress: { totals: { runs: number } }; run: { open: { id: string } } | null } | null;
 }
@@ -36,6 +38,7 @@ async function service(...devices: BrowserContext[]): Promise<State> {
       if (!state.there) return route.abort();
       const headers = { 'access-control-allow-origin': '*', 'access-control-allow-headers': 'authorization, content-type', 'access-control-allow-methods': 'GET, POST, PATCH, PUT' };
       const say = (json: unknown, status = 200): Promise<void> => route.fulfill({ status, headers, json });
+      while (state.held === r.method()) await new Promise((go) => setTimeout(go, 50));
       if (r.method() === 'OPTIONS') return route.fulfill({ status: 204, headers });
       if (pathname === '/v1/meta') return say({ api: 1, signIn: ['google'], playClientId: 'fake', keys: [] });
       if (r.headers()['authorization'] !== 'Bearer token') return say({ error: { code: 'signed_out' } }, 401);
@@ -210,4 +213,34 @@ test('deleting all progress is said to be about the account too, and is', async 
   await press(page, t('progress.wipe_do'));
   await expect.poll(() => state.save!.progress.totals.runs, PATIENT).toBe(0);
   expect(await runs(page)).toBe(0);
+});
+
+test('deleting does nothing to an account that the question did not name', async ({ page, browser }) => {
+  const other = await browser.newContext();
+  const state = await service(page.context(), other);
+  const first = await other.newPage();
+  await open(first, 5);
+  await expect.poll(() => state.revision, PATIENT).toBe(1);
+  await other.close();
+
+  await open(page, 2);
+  await expect(page.locator('.account small')).toHaveText(en.progress_question, PATIENT);
+  await page.locator('.account').click();
+  // The answer waits for the service, first before anything is agreed and then after it.
+  state.held = 'GET';
+  await progress(page).getByRole('button', { name: en.progress_together }).click();
+  await press(page, t('page.back'));
+  await press(page, t('page.settings'));
+  await press(page, t('settings.progress_open'));
+  await press(page, t('progress.wipe'));
+  await expect(page.locator('.question')).toBeVisible();
+  await expect(page.locator('.question').getByText(en.progress_all)).toHaveCount(0);
+  state.held = 'PUT';
+  await expect.poll(() => page.evaluate(() => 'downtown-abyss sync' in localStorage), PATIENT).toBe(true);
+  await press(page, t('progress.wipe_do'));
+  delete state.held;
+  await expect.poll(() => state.save!.progress.totals.runs, PATIENT).toBe(7);
+  // It comes back from the account.
+  await expect.poll(() => runs(page), PATIENT).toBe(7);
+  expect(state.save!.progress.totals.runs).toBe(7);
 });

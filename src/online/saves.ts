@@ -111,7 +111,7 @@ export class Saves {
   private agreed = '';
   /** Somebody plays in another window. */
   private crowded = false;
-  /** Counts how often somebody has left. */
+  /** Counts how often somebody has left, or has put something else here that is not meant for the account. */
   private turn = 0;
   private busy: Promise<Settled> | null = null;
   private pushed = 0;
@@ -192,13 +192,15 @@ export class Saves {
     if (m) this.remember({ ...m, ended: [...m.ended.filter((r) => r.id !== run.id), run].slice(-FILED) });
   }
 
-  /** Somebody has deleted all progress, or brought in another one. `told`: the question said that this is about the account too. */
-  replaced(told: boolean): void {
+  /** Somebody has deleted all progress, or brought in another one. `told`: the account that the question said this is about too, or empty. */
+  replaced(told: string): void {
     const m = this.memory;
-    if (!m) return;
-    if (told && this.shared) return void this.remember({ ...m, instead: m.n });
+    if (m && this.shared && m.owner === told) return void this.remember({ ...m, instead: m.n });
     // Nobody is signed in, or the progress became that of the account while the question was open. So the account is not meant. It keeps what it has.
+    // What somebody has said about the progress that was here before does not hold for this one.
     this.agreed = '';
+    this.turn++;
+    if (!m) return;
     if (this.apart) this.remember({ ...m, gone: true });
     else this.shelf.remove(SYNC_KEY);
   }
@@ -283,9 +285,10 @@ export class Saves {
 
   /** Brings both sides to the same state. One at a time, also with several windows. `quick` sends without asking first whether there is something new. */
   settle(answer?: Answer, quick = false): Promise<Settled> {
+    const { turn } = this;
     const run = async (): Promise<Settled> => {
       await this.busy;
-      const work = (): Promise<Settled> => this.round(answer, quick);
+      const work = (): Promise<Settled> => this.round(this.turn === turn ? answer : undefined, quick);
       const { locks } = navigator as { locks?: LockManager };
       return locks ? locks.request(SYNC_KEY, work) : work();
     };
@@ -315,7 +318,7 @@ export class Saves {
       if (typeof there === 'string') return there;
       this.crowded = await this.game.elsewhere();
       // Another window may have signed in somebody else since.
-      if (this.client.id !== who) return 'other';
+      if (this.client.id !== who || this.turn !== turn) return 'other';
       const done = await this.meet(who, there, answer, shown);
       if (done !== 'again') return done;
     }
