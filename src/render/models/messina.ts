@@ -9,7 +9,7 @@ import type { Geo } from '../geometry';
 
 type Key = Extract<
   ArchKey,
-  | 'duomofront' | 'duomonave' | 'duomoaisle' | 'duomotransept' | 'duomoapse' | 'duomotower' | 'orion'
+  | 'duomofront' | 'duomonave' | 'duomoaisle' | 'duomotransept' | 'duomoapse' | 'duomoarch' | 'duomotower' | 'orion'
   | 'catalani' | 'palazzo' | 'palazzata' | 'zanca' | 'zancafront' | 'harbourtower'
   | 'lettera' | 'fortwall' | 'cristore' | 'matagrifone' | 'montaltofront' | 'montaltobody' | 'nettuno'
   | 'sanraineri' | 'teatrofront' | 'travertine' | 'galleriafront' | 'masotto'
@@ -24,6 +24,10 @@ const OCHRE = 0xd9b07c;
 const TILE = 0xc06a48;
 const MARBLE = 0xfbf7ee;
 const VEIN = 0xe4dccb;
+/** The grey stone of the cathedral, the smooth stone along its edges, and its battlements. */
+const ASHLAR = 0xd3c6ac;
+const COPING = 0xe3cd9e;
+const WORN = 0x9c8b72;
 const DARK = 0x3a3638;
 const LEAD = 0x5b6470;
 const BRONZE = 0x4c6b5c;
@@ -49,6 +53,27 @@ export function prism(g: Geo, pts: Outline, z0: number, z1: number, hex: number)
 /** An opening with a round top in a wall that looks along z, or along x if `side` is given. */
 export function arch(g: Geo, x: number, y: number, z: number, w: number, h: number, hex: number, side = false, deep = 0.16, glow = 0): void {
   g.box(x, y, z, side ? deep : w, h, side ? w : deep, hex, 0, glow).roll(x, y + h, z, w / 2, glow ? deep - 0.05 : deep, 10, hex, 0, side);
+}
+
+/** The same with a point at the top, `rise` metres above the straight part. */
+function pointed(g: Geo, x: number, y: number, z0: number, z1: number, w: number, h: number, rise: number, hex: number): void {
+  const a = w / 2;
+  prism(g, [[x - a, y], [x + a, y], [x + a, y + h], [x + a * 0.72, y + h + rise * 0.55], [x, y + h + rise], [x - a * 0.72, y + h + rise * 0.55], [x - a, y + h]], z0, z1, hex);
+}
+
+/** Small teeth below an edge, from one end of it to the other. */
+function teeth(g: Geo, n: number, [x0, y0, z0]: readonly number[], [x1, y1, z1]: readonly number[], size: number, hex: number): void {
+  for (let k = 0; k < n; k++) {
+    const t = (k + 0.5) / n;
+    g.box(x0! + (x1! - x0!) * t, y0! + (y1! - y0!) * t, z0! + (z1! - z0!) * t, size, size, size, hex);
+  }
+}
+
+/** An animal of stone that sits and looks away from the middle. */
+function beast(g: Geo, a: number, r: number, y: number, hex: number): void {
+  const p = (out: number, up: number, side = 0): [number, number, number] => [Math.cos(a) * (r + out) - Math.sin(a) * side, y + up, Math.sin(a) * (r + out) + Math.cos(a) * side];
+  g.ball(...p(-0.22, 0.32), 0.36, 0.36, 0.36, hex).ball(...p(0.08, 0.66), 0.28, 0.42, 0.28, hex).ball(...p(0.2, 1.14), 0.27, 0.29, 0.27, hex).ball(...p(0.42, 1.06), 0.14, 0.13, 0.14, hex);
+  for (const side of [-0.15, 0.15]) g.limb(...p(0.2, 0.7, side), ...p(0.34, 0, side), 0.1, hex, 0.09);
 }
 
 /** Somebody who stands, `h` metres high. */
@@ -84,52 +109,84 @@ function inscription(g: Geo, word: string, y: number, z: number, h: number, hex:
 export const MESSINA: Record<Key, (g: Geo) => void> = {
   // A high gable between two low ones. Stripes below, three windows and a rose above.
   duomofront: (g) => {
-    prism(g, [[-17.85, 0], [17.85, 0], [17.85, 14.6], [8.3, 20], [-8.3, 20], [-17.85, 14.6]], -2.2, 1.8, STONE);
-    prism(g, [[-8.4, 14], [8.4, 14], [8.4, 26.6], [0, 30.6], [-8.4, 26.6]], -2.2, 2, STONE);
-    g.box(0, 0, 0, 35.9, 0.7, 4.3, VEIN);
-    for (let k = 0; k < 6; k++) g.box(0, 1.3 + k * 1.6, 1.82, 35.8, 0.8, 0.12, ROSE).box(0, 2.1 + k * 1.6, 1.82, 35.8, 0.24, 0.16, SMOKE);
-    g.box(0, 11.1, 1.8, 35.9, 0.4, 0.5, PALE);
-    // Along the slopes.
+    prism(g, [[-17.85, 0], [17.85, 0], [17.85, 14.2], [8.3, 19.6], [-8.3, 19.6], [-17.85, 14.2]], -2.2, 1.8, ASHLAR);
+    prism(g, [[-8.4, 14], [8.4, 14], [8.4, 25.6], [0, 29.8], [-8.4, 25.6]], -2.2, 2, ASHLAR);
+    g.box(0, 0, 0, 35.9, 0.4, 5, VEIN).box(0, 0.4, 0, 35.9, 0.7, 4.1, SMOKE);
+    // Rose, white and dark in turn.
+    for (let k = 0; k < 7; k++) g.box(0, 1.35 + k * 1.4, 1.82, 35.8, 0.78, 0.12, ROSE).box(0, 2.13 + k * 1.4, 1.82, 35.8, 0.2, 0.18, MARBLE).box(0, 2.33 + k * 1.4, 1.82, 35.8, 0.16, 0.14, SMOKE);
+    g.box(0, 11.2, 1.8, 35.9, 0.35, 0.4, MARBLE);
     for (const s of [-1, 1]) {
-      const roof: [number, number][] = [[s * 18, 14.4], [s * 18, 14.64], [s * 8.3, 20.12], [s * 8.3, 19.88]];
-      prism(g, s > 0 ? roof : roof.reverse(), -2.3, 2.3, TILE);
-      for (let k = 0; k < 5; k++) g.box(s * (0.95 + k * 1.75), 29.9 - k * 0.83, -0.1, 0.95, 1.9, 1, STONE);
-      g.limb(s * 8.6, 26.2, 2.1, 0, 30.3, 2.1, 0.3, PALE, 0.3).limb(s * 17.9, 14.12, 1.9, s * 8.4, 19.49, 1.9, 0.3, PALE, 0.3);
-      arch(g, s * 4.6, 18.6, 2.05, 1.7, 3.2, PALE);
-      arch(g, s * 4.6, 18.8, 2.12, 1.1, 2.9, GLASS, false, 0.16, LAMP);
-      arch(g, s * 12.4, 13, 1.85, 1, 1.8, GLASS, false, 0.16, LAMP);
-      // The doors at the sides.
-      arch(g, s * 12.2, 0, 1.95, 5.4, 4.4, ROSE, false, 0.6);
-      arch(g, s * 12.2, 0, 2.05, 4.3, 4.3, PALE, false, 0.6);
-      arch(g, s * 12.2, 0, 2.15, 3.1, 4.1, SMOKE, false, 0.6);
-      g.box(s * 12.2, 0, 2.3, 2.1, 4.1, 0.5, DARK).ball(s * 12.2, 5, 2.4, 0.7, 0.7, 0.2, MARBLE);
+      // A smooth band along the slopes, on small teeth.
+      const slope: [number, number][] = [[s * 18, 13.7], [s * 18, 15.1], [s * 8.3, 20.6], [s * 8.3, 19.2]];
+      prism(g, s > 0 ? slope : slope.reverse(), -2.3, 2.2, COPING);
+      const gable: [number, number][] = [[s * 8.7, 25], [s * 8.7, 27], [0, 31.3], [0, 29.3]];
+      prism(g, s > 0 ? gable : gable.reverse(), -2.3, 2.35, COPING);
+      teeth(g, 13, [s * 17.9, 13.35, 1.9], [s * 8.6, 18.6, 1.9], 0.34, WORN);
+      teeth(g, 12, [s * 8.6, 24.75, 2.1], [s * 0.2, 28.85, 2.1], 0.34, WORN);
+      for (let k = 1; k < 5; k++) g.box(s * k * 2, 30.6 - k * 1.0, 0, 1, 2.1, 1.5, COPING);
+      // Windows with a lattice of stone.
+      arch(g, s * 4.6, 19.2, 2.05, 2.3, 3.5, COPING);
+      arch(g, s * 4.6, 19.4, 2.12, 1.5, 3.3, GLASS, false, 0.16, LAMP);
+      for (const u of [-0.38, 0, 0.38]) g.box(s * 4.6 + u, 19.4, 2.21, 0.12, 3.8, 0.06, PALE);
+      for (let k = 0; k < 6; k++) g.box(s * 4.6, 19.75 + k * 0.6, 2.21, 1.4, 0.12, 0.06, PALE);
+      arch(g, s * 12.4, 12.3, 1.85, 1.5, 1.9, COPING);
+      arch(g, s * 12.4, 12.4, 1.92, 1, 1.8, GLASS, false, 0.16, LAMP);
+      // The doors at the sides stand deep in a pointed arch with rows of slim pillars.
+      pointed(g, s * 12.2, 0, 1.8, 2, 6.2, 5.3, 3.3, WORN);
+      pointed(g, s * 12.2, 0, 2, 2.1, 5.6, 5.2, 2.9, ROSE);
+      pointed(g, s * 12.2, 0, 2.1, 2.2, 4.8, 5.1, 2.5, VEIN);
+      pointed(g, s * 12.2, 0, 2.2, 2.3, 4, 5, 2, ROSE);
+      pointed(g, s * 12.2, 0, 2.3, 2.4, 3.2, 4.9, 1.6, MARBLE);
+      g.box(s * 12.2, 0, 2.42, 2.3, 4.4, 0.1, LEAD).box(s * 12.2, 5, 2.42, 1.5, 0.6, 0.1, LEAD);
+      for (const u of [-1, 1]) for (const v of [2.95, 2.45, 1.95]) g.box(s * 12.2 + u * v, 0.4, 2.38, 0.16, 4.8, 0.2, VEIN);
+      for (const u of [-1, 1]) g.box(s * 12.2 + u * 2.4, 5.1, 2.36, 1.5, 0.35, 0.3, SMOKE);
     }
-    arch(g, 0, 18.8, 2.05, 2.4, 4.3, PALE);
-    arch(g, 0, 19, 2.12, 1.7, 4, GLASS, false, 0.16, LAMP);
-    g.roll(0, 27.1, 2.05, 1.35, 0.2, 14, PALE).roll(0, 27.1, 2.12, 0.95, 0.2, 14, GLASS);
-    for (let k = 0; k < 3; k++) g.box(0, 27.02, 2.2, k === 0 ? 1.8 : 0.14, 0.14, 0.1, PALE);
-    // The one in the middle reaches up to the windows, all of it marble.
-    prism(g, [[-3.7, 0], [3.7, 0], [3.7, 9.4], [0, 18.2], [-3.7, 9.4]], 1.8, 2.4, MARBLE);
-    arch(g, 0, 0, 2.4, 5, 6.6, VEIN, false, 0.3);
-    arch(g, 0, 0, 2.5, 3.9, 6.5, ROSE, false, 0.3);
-    g.box(0, 0, 2.62, 2.9, 5.9, 0.2, BRONZE).ball(0, 7.2, 2.6, 0.8, 0.9, 0.25, GOLD).ball(0, 12.2, 2.45, 0.9, 1.1, 0.25, VEIN);
+    g.box(0, 30.6, 0, 1.2, 2, 1.6, COPING);
+    arch(g, 0, 19.2, 2.05, 3.1, 4.4, COPING);
+    arch(g, 0, 19.4, 2.12, 2.2, 4.2, GLASS, false, 0.16, LAMP);
+    for (const u of [-0.66, -0.22, 0.22, 0.66]) g.box(u, 19.4, 2.21, 0.12, 4.9, 0.06, PALE);
+    for (let k = 0; k < 8; k++) g.box(0, 19.75 + k * 0.6, 2.21, 2.1, 0.12, 0.06, PALE);
+    g.roll(0, 27.1, 2.05, 1.45, 0.2, 16, WORN).roll(0, 27.1, 2.14, 0.95, 0.2, 16, NIGHT);
+    for (let k = 0; k < 3; k++) {
+      const [c, d] = [Math.cos((k * Math.PI) / 3) * 0.95, Math.sin((k * Math.PI) / 3) * 0.95];
+      g.limb(-c, 27.1 - d, 2.26, c, 27.1 + d, 2.26, 0.09, MARBLE, 0.09);
+    }
+    // The one in the middle reaches up to the windows, all of it marble, between two slim turrets with an angel.
+    prism(g, [[-3.5, 0], [3.5, 0], [3.5, 10.2], [0, 18.4], [-3.5, 10.2]], 1.8, 2.25, MARBLE);
+    prism(g, [[-2.6, 10.9], [2.6, 10.9], [0, 17]], 2.25, 2.33, VEIN);
+    pointed(g, 0, 0, 2.25, 2.35, 5.8, 7, 3.5, VEIN);
+    pointed(g, 0, 0, 2.35, 2.45, 4.9, 6.9, 3, SMOKE);
+    pointed(g, 0, 0, 2.45, 2.55, 4.1, 6.8, 2.6, MARBLE);
+    g.box(0, 0, 2.58, 3.2, 6.1, 0.1, DARK).box(0, 0.3, 2.62, 0.12, 5.8, 0.1, BRONZE).box(0, 6.2, 2.55, 4.1, 0.5, 0.3, VEIN);
+    pointed(g, 0, 6.8, 2.55, 2.6, 3.2, 0.6, 1.6, ROSE);
+    figure(g, 0, 6.8, 2.68, 1.7, MARBLE);
+    g.roll(0, 12.9, 2.38, 1, 0.14, 12, MARBLE).roll(0, 12.9, 2.42, 0.78, 0.14, 12, GOLD).ball(0, 12.9, 2.5, 0.3, 0.5, 0.12, MARBLE);
+    g.box(0, 18.1, 2.05, 0.7, 0.4, 0.5, MARBLE);
+    figure(g, 0, 18.4, 2.1, 1.3, MARBLE);
     for (const s of [-1, 1]) {
-      g.box(s * 3.9, 0, 2.3, 0.9, 11.6, 0.9, MARBLE).box(s * 3.9, 11.6, 2.3, 0.9, 3, 0.9, MARBLE, 0, 0, 0.05);
-      figure(g, s * 3.9, 7.6, 2.75, 1.7, VEIN);
+      g.box(s * 3.9, 0, 2.15, 1, 4, 0.9, VEIN).box(s * 3.9, 4, 2.15, 0.8, 8.4, 0.75, MARBLE);
+      for (const y of [4, 7.4, 10.8]) g.box(s * 3.9, y, 2.2, 1.05, 0.25, 0.9, VEIN);
+      g.box(s * 3.9, 12.4, 2.15, 0.7, 1.6, 0.7, MARBLE, 0, 0, 0.5);
+      figure(g, s * 3.9, 13.9, 2.15, 1.7, MARBLE);
+      for (const y of [4.6, 8]) figure(g, s * 3.9, y, 2.6, 1.7, VEIN);
+      // Flowers of stone climb the gable.
+      for (let k = 0; k < 6; k++) g.box(s * (3.5 - k * 0.56), 10.3 + k * 1.31, 2.1, 0.34, 0.5, 0.34, VEIN);
     }
     // The cross of the patriarch has two bars.
-    g.box(0, 31, 0, 0.26, 4, 0.26, LEAD).box(0, 33.6, 0, 2, 0.26, 0.26, LEAD).box(0, 32.5, 0, 1.3, 0.26, 0.26, LEAD);
+    g.box(0, 32.4, 0, 0.22, 2.6, 0.22, LEAD).box(0, 34.2, 0, 1.3, 0.22, 0.22, LEAD).box(0, 33.4, 0, 1.9, 0.22, 0.22, LEAD);
   },
   // Its walls are only seen above the roofs of the aisles.
   duomonave: (g) => {
-    g.box(0, 0, 0, 16.4, 25.4, 11.62, OCHRE).box(0, 25.4, 0, 16.7, 0.5, 11.62, STONE).roofz(0, 25.9, 0, 15.4, 1.5, 11.62, TILE);
+    g.box(0, 0, 0, 16.4, 25.2, 11.62, OCHRE).box(0, 25.2, 0, 16.7, 0.7, 11.62, WORN).roofz(0, 25.9, 0, 15.2, 1.5, 11.62, TILE);
     for (const s of [-1, 1]) {
-      for (let k = 0; k < 5; k++) g.box(s * 8, 25.9, -4.65 + k * 2.32, 0.7, 1.2, 1.2, STONE);
-      for (const z of [-2.9, 2.9]) {
-        arch(g, s * 8.2, 20.7, z, 1.8, 1.9, PALE, true, 0.2);
-        arch(g, s * 8.27, 20.8, z, 1.2, 1.8, GLASS, true, 0.2, LAMP);
+      // Battlements all along, on a row of teeth.
+      for (let k = 0; k < 6; k++) g.box(s * 8, 25.9, -4.84 + k * 1.937, 0.7, 1.4, 1.05, WORN);
+      teeth(g, 12, [s * 8.25, 24.75, -5.81], [s * 8.25, 24.75, 5.81], 0.36, STONE);
+      for (const z of [-3.87, 0, 3.87]) {
+        arch(g, s * 8.16, 20.3, z, 2.1, 2.1, STONE, true, 0.2);
+        for (let k = 1; k < 6; k += 2) g.box(s * 8.22, 22.3 + Math.sin((k * Math.PI) / 6) * 0.9, z + Math.cos((k * Math.PI) / 6) * 0.9, 0.14, 0.34, 0.34, SMOKE);
+        arch(g, s * 8.24, 20.4, z, 1.3, 2, GLASS, true, 0.2, LAMP);
       }
-      g.box(s * 8.25, 20, 5.55, 0.2, 5.4, 0.4, STONE);
     }
   },
   // Its outer wall is at +x. The one on the other side stands the other way round.
@@ -165,37 +222,79 @@ export const MESSINA: Record<Key, (g: Geo) => void> = {
       g.box(Math.cos(a) * 8.35, 6, Math.sin(a) * 8.35, 0.9 + Math.abs(Math.cos(a)) * 0.3, 5.6, 0.9 + Math.abs(Math.sin(a)) * 0.3, k % 2 ? GLASS : STONE);
     }
   },
+  // The way through between the tower and the church.
+  duomoarch: (g) => {
+    for (const s of [-1, 1]) g.box(s * 1.75, 0, 0, 0.7, 9, 2.6, COPING);
+    for (let k = 0; k < 8; k++) {
+      const [a, b] = [(k * Math.PI) / 8, ((k + 1) * Math.PI) / 8];
+      const [x0, y0, x1, y1] = [Math.cos(a) * 1.4, 9 + Math.sin(a) * 1.4, Math.cos(b) * 1.4, 9 + Math.sin(b) * 1.4];
+      prism(g, [[x1, y1], [x0, y0], [x0, 13.8], [x1, 13.8]], -1.3, 1.3, COPING);
+    }
+    for (const s of [-1, 1]) g.box(s * 1.75, 9, 0, 0.7, 4.8, 2.6, COPING);
+    g.box(0, 13.8, 0, 4.2, 0.5, 2.9, WORN).box(0, 14.3, 0, 4.2, 0.3, 2.7, COPING);
+  },
   /**
    * Six floors of a machine that plays at noon: a lion that roars, a cock that crows, and the two women who strike
    * the hours. On the side of the church are the calendar and the planets.
    */
   duomotower: (g) => {
-    g.box(0, 0, 0, 10.8, 16, 10.8, STONE, 0, 0, 0.94).box(0, 0, 0, 11.1, 0.9, 11.1, VEIN).box(0, 16, 0, 10.4, 0.6, 10.4, SMOKE).box(0, 16.6, 0, 9.9, 23.6, 9.9, PALE, 0, 0, 0.97);
-    for (const y of [25.2, 33.2]) g.box(0, y, 0, 10.2, 0.5, 10.2, STONE);
-    // Where the upper part stands out, with small arches below.
-    g.box(0, 39.4, 0, 10.2, 0.5, 10.2, STONE).box(0, 41.4, 0, 11.2, 1.6, 11.2, PALE);
+    g.box(0, 0, 0, 10.9, 16, 10.9, ASHLAR, 0, 0, 0.94).box(0, 0, 0, 11.2, 0.9, 11.2, VEIN).box(0, 15.7, 0, 10.5, 0.25, 10.5, MARBLE).box(0, 15.95, 0, 10.6, 0.7, 10.6, SMOKE).box(0, 16.65, 0, 9.9, 23.6, 9.9, STONE, 0, 0, 0.97);
+    for (const y of [25.2, 33.2]) g.box(0, y, 0, 10.2, 0.28, 10.2, SMOKE).box(0, y + 0.28, 0, 10.35, 0.24, 10.35, PALE);
+    // Pilasters at the corners.
+    for (const x of [-4.55, 4.55]) for (const z of [-4.55, 4.55]) g.box(x, 16.65, z, 0.9, 22.6, 0.9, PALE);
+    // The top stands out on two rows of small arches, and has battlements with two points.
+    g.box(0, 39.2, 0, 10.2, 0.4, 10.2, PALE).box(0, 40.7, 0, 10.6, 0.3, 10.6, PALE).box(0, 41.9, 0, 11.4, 0.9, 11.4, PALE);
     for (const s of [-1, 1]) {
-      for (let k = 0; k < 7; k++) {
-        const u = -4.5 + k * 1.5;
-        g.box(u, 40, s * 5.1, 0.55, 1.4, 0.9, STONE).box(s * 5.1, 40, u, 0.9, 1.4, 0.55, STONE);
-        if (k < 6) g.box(u + 0.75, 43, s * 5.35, 0.85, 0.9, 0.4, PALE).box(s * 5.35, 43, u + 0.75, 0.4, 0.9, 0.85, PALE);
+      for (let k = 0; k < 9; k++) {
+        const u = -4.64 + k * 1.16;
+        g.box(u, 39.6, s * 5, 0.42, 1.1, 0.5, VEIN).box(s * 5, 39.6, u, 0.5, 1.1, 0.42, VEIN);
+        g.box(u, 41, s * 5.25, 0.42, 0.9, 0.7, VEIN).box(s * 5.25, 41, u, 0.7, 0.9, 0.42, VEIN);
       }
-      // Windows for the bells, on all sides.
-      for (const u of [-1.6, 1.6]) {
-        arch(g, u, 34.8, s * 4.85, 2.1, 2.3, DARK, false, 0.2);
-        arch(g, s * 4.85, 34.8, u, 2.1, 2.3, DARK, true, 0.2);
-        arch(g, u, 27.2, -4.95, 1.7, 2.4, DARK, false, 0.2);
-        arch(g, s * 4.95, 27.2, u, 1.7, 2.4, DARK, true, 0.2);
-        g.cyl(u, 35.4, s * 4.75, 0.72, 0.35, 1.3, 8, BRONZE).cyl(s * 4.75, 35.4, u, 0.72, 0.35, 1.3, 8, BRONZE);
+      for (let k = 0; k < 8; k++) {
+        const u = -4.9 + k * 1.4;
+        // Two points on each: the middle is lower.
+        prism(g, [[u - 0.45, 42.8], [u + 0.45, 42.8], [u + 0.45, 43.7], [u, 43.35]], s * 5.5 - 0.17, s * 5.5 + 0.17, ROSE);
+        prism(g, [[u - 0.45, 42.8], [u, 43.35], [u - 0.45, 43.7]], s * 5.5 - 0.17, s * 5.5 + 0.17, ROSE);
+        g.box(s * 5.5, 42.8, u - 0.25, 0.35, 0.8, 0.4, ROSE, 0, 0, 1, 0.5).box(s * 5.5, 42.8, u + 0.25, 0.35, 0.8, 0.4, ROSE, 0, 0, 1, 0.5);
+      }
+      // Windows in pairs, with a frame of rose stone: one row for the bells, and two below where no figures stand.
+      const pairs = (x: number, z: number, side: boolean, y: number, w: number, h: number): void => {
+        for (const u of [-1, 1]) {
+          const [px, pz] = side ? [x, u * w * 0.62] : [u * w * 0.62, z];
+          const f = side ? Math.sign(x) * 0.07 : 0;
+          const e = side ? 0 : Math.sign(z) * 0.07;
+          arch(g, px, y - 0.15, pz, w * 1.2, h + 0.1, ROSE, side, 0.2);
+          arch(g, px + f, y, pz + e, w * 0.8, h, DARK, side, 0.2);
+        }
+        g.box(side ? x : 0, y - 0.45, side ? 0 : z, side ? 0.5 : w * 2.7, 0.3, side ? w * 2.7 : 0.5, ROSE);
+      };
+      pairs(0, s * 4.84, false, 34.9, 2.3, 2.2);
+      pairs(s * 4.84, 0, true, 34.9, 2.3, 2.2);
+      for (const y of [26.4, 29.9]) {
+        pairs(s * 4.88, 0, true, y, 1.7, 1.6);
+        if (s < 0) pairs(0, -4.88, false, y, 1.7, 1.6);
+      }
+      for (const u of [-1.43, 1.43]) g.cyl(u, 35.4, s * 4.85, 0.72, 0.35, 1.3, 8, BRONZE).cyl(s * 4.85, 35.4, u, 0.72, 0.35, 1.3, 8, BRONZE);
+    }
+    // The room of the clock between four turrets, each with a spire and a flag, and the great spire with eight sides.
+    g.box(0, 42.8, 0, 7, 5.6, 7, STONE).box(0, 48.4, 0, 7.2, 0.35, 7.2, PALE);
+    for (const s of [-1, 1]) for (const u of [-1.5, -0.5, 0.5, 1.5]) g.box(u, 48.7, s * 3.45, 0.55, 0.6, 0.3, PALE).box(s * 3.45, 48.7, u, 0.3, 0.6, 0.55, PALE);
+    g.cyl(0, 48.7, 0, 3.4, 0.22, 9.6, 8, COPING).cyl(0, 58.1, 0, 0.5, 0.35, 0.3, 8, PALE);
+    for (const x of [-3.4, 3.4]) {
+      for (const z of [-3.4, 3.4]) {
+        g.cyl(x, 42.8, z, 1.12, 1.12, 5.7, 8, STONE, 0, 0, false).cyl(x, 42.8, z, 1.25, 1.25, 0.4, 8, PALE).cyl(x, 48.4, z, 1.3, 1.3, 0.4, 8, PALE).cyl(x, 48.8, z, 0.95, 0.06, 4.7, 8, COPING);
+        for (let k = 0; k < 6; k++) g.box(x + Math.cos(k * 1.047) * 1.12, 48.8, z + Math.sin(k * 1.047) * 1.12, 0.4, 0.55, 0.4, PALE);
+        g.ball(x, 53.5, z, 0.13, 0.13, 0.13, BRONZE).box(x, 53.5, z, 0.06, 1.7, 0.06, LEAD).box(x + 0.35, 54.7, z, 0.7, 0.36, 0.05, BRONZE);
       }
     }
-    // The room of the clock, four turrets and the spire.
-    g.box(0, 43, 0, 6.6, 5.4, 6.6, STONE).box(0, 48.4, 0, 6.9, 0.4, 6.9, PALE).box(0, 48.8, 0, 6, 9.4, 6, STONE, 0, 0, 0.04);
-    for (const x of [-3.3, 3.3]) for (const z of [-3.3, 3.3]) g.cyl(x, 43, z, 1.05, 1.05, 5.8, 8, STONE, 0, 0, false).cyl(x, 48.6, z, 1.25, 1.25, 0.4, 8, PALE).cyl(x, 49, z, 1.1, 0.06, 4.8, 8, STONE).box(x, 53.6, z, 0.08, 1.2, 0.08, LEAD);
-    g.ball(0, 58.3, 0, 0.35, 0.35, 0.35, BRONZE).box(0, 58.4, 0, 0.12, 2.4, 0.12, LEAD).box(0.55, 59.9, 0, 1, 0.6, 0.06, BRONZE);
+    g.ball(0, 58.7, 0, 0.42, 0.42, 0.42, LEAD).box(0, 58.8, 0, 0.1, 2, 0.1, LEAD).box(0.6, 60.1, 0, 1.1, 0.55, 0.06, BRONZE);
     for (const s of [-1, 1]) {
-      g.roll(0, 46.1, s * 3.34, 1.45, 0.2, 16, VEIN).roll(0, 46.1, s * 3.4, 1.2, 0.2, 16, WHITE).box(0, 46.1, s * 3.52, 0.14, 0.95, 0.06, DARK).box(0.32, 46.05, s * 3.52, 0.7, 0.14, 0.06, DARK);
-      g.roll(s * 3.34, 46.1, 0, 1.45, 0.2, 16, VEIN, 0, true).roll(s * 3.4, 46.1, 0, 1.2, 0.2, 16, WHITE, 0, true).box(s * 3.52, 46.1, 0, 0.06, 0.95, 0.14, DARK).box(s * 3.52, 46.05, 0.32, 0.06, 0.14, 0.7, DARK);
+      g.roll(0, 45.8, s * 3.5, 1.6, 0.2, 20, VEIN).roll(0, 45.8, s * 3.57, 1.32, 0.2, 20, WHITE).box(0, 45.8, s * 3.7, 0.14, 1.05, 0.06, DARK).box(0.36, 45.75, s * 3.7, 0.78, 0.14, 0.06, DARK);
+      g.roll(s * 3.5, 45.8, 0, 1.6, 0.2, 20, VEIN, 0, true).roll(s * 3.57, 45.8, 0, 1.32, 0.2, 20, WHITE, 0, true).box(s * 3.7, 45.8, 0, 0.06, 1.05, 0.14, DARK).box(s * 3.7, 45.75, 0.36, 0.06, 0.14, 0.78, DARK);
+      for (let k = 0; k < 12; k += 3) {
+        const [c, d] = [Math.cos((k * Math.PI) / 6) * 1.12, Math.sin((k * Math.PI) / 6) * 1.12];
+        g.box(c, 45.72 + d, s * 3.69, 0.14, 0.16, 0.05, DARK).box(s * 3.69, 45.72 + d, c, 0.05, 0.16, 0.14, DARK);
+      }
     }
     // The stages, from below: the days of the week, the ages of man, the church of Montalto, two scenes, the letter.
     for (const [y, w, h] of [[8.2, 3.8, 1.9], [11, 3.8, 3.2], [18.2, 3.9, 2.2]] as const) {
@@ -229,42 +328,61 @@ export const MESSINA: Record<Key, (g: Geo) => void> = {
   },
   // Three steps, a basin with twelve corners and four rivers lying on its edge, two bowls, and the hunter with his dog.
   orion: (g) => {
-    g.cyl(0, 0, 0, 6.5, 6.5, 0.34, 12, VEIN).cyl(0, 0.34, 0, 6.05, 6.05, 0.34, 12, MARBLE).cyl(0, 0.68, 0, 5.6, 5.6, 0.34, 12, VEIN);
-    g.cyl(0, 1.02, 0, 4.5, 4.9, 0.4, 12, MARBLE, 0, 0, false).cyl(0, 1.42, 0, 4.6, 4.6, 1.2, 12, VEIN, 0, 0, false).cyl(0, 2.62, 0, 4.95, 4.95, 0.3, 12, MARBLE).cyl(0, 2.9, 0, 4.4, 4.4, 0.06, 12, WATER);
+    for (let k = 0; k < 4; k++) g.cyl(0, k * 0.36, 0, 6.5 - k * 0.42, 6.5 - k * 0.42, 0.36, 12, k % 2 ? MARBLE : VEIN);
+    g.cyl(0, 1.44, 0, 4.5, 4.9, 0.35, 12, MARBLE, 0, 0, false).cyl(0, 1.79, 0, 4.55, 4.55, 1.35, 12, VEIN, 0, 0, false).cyl(0, 3.14, 0, 4.95, 4.95, 0.32, 12, MARBLE).cyl(0, 3.42, 0, 4.35, 4.35, 0.06, 12, WATER);
     for (let k = 0; k < 12; k++) {
       const a = ((k + 0.5) / 12) * Math.PI * 2;
-      const [c, s] = [Math.cos(a), Math.sin(a)];
-      if (k % 3 !== 1) g.ball(c * 4.42, 2.02, s * 4.42, 0.3 + 0.5 * Math.abs(s), 0.4, 0.3 + 0.5 * Math.abs(c), MARBLE);
-      // Monsters of dark stone that spit into small basins on the steps.
-      else g.ball(c * 5.35, 1.45, s * 5.35, 0.42, 0.5, 0.42, SMOKE);
+      const [c, d] = [Math.cos(a), Math.sin(a)];
+      // Pictures cut into the sides, and a pillar at every corner.
+      g.ball(c * 4.4, 2.46, d * 4.4, 0.22 + 0.62 * Math.abs(d), 0.42, 0.22 + 0.62 * Math.abs(c), MARBLE);
+      const e = (k / 12) * Math.PI * 2;
+      g.box(Math.cos(e) * 4.62, 1.6, Math.sin(e) * 4.62, 0.5, 1.7, 0.5, MARBLE);
+    }
+    // Eight animals of dark stone sit on posts around it, and shells catch the water between them.
+    for (let k = 0; k < 8; k++) {
+      const a = ((k + 0.5) / 8) * Math.PI * 2;
+      const [c, d] = [Math.cos(a), Math.sin(a)];
+      g.box(c * 5.7, 0.3, d * 5.7, 0.95, 1, 0.95, MARBLE).box(c * 5.7, 1.3, d * 5.7, 1.1, 0.16, 1.1, VEIN);
+      beast(g, a, 5.68, 1.46, SMOKE);
+      if (k % 2) continue;
+      const b = (k / 8) * Math.PI * 2;
+      g.cyl(Math.cos(b) * 5.6, 0.9, Math.sin(b) * 5.6, 0.35, 0.85, 0.5, 8, MARBLE).cyl(Math.cos(b) * 5.6, 1.36, Math.sin(b) * 5.6, 0.68, 0.68, 0.06, 8, WATER);
     }
     for (let k = 0; k < 4; k++) {
-      const a = (k / 4) * Math.PI * 2 + 0.79;
-      const at = (along: number, out: number): [number, number] => [Math.cos(a) * out - Math.sin(a) * along, Math.sin(a) * out + Math.cos(a) * along];
-      const p = (u: number, y: number, o = 4.5): [number, number, number] => { const [x, z] = at(u, o); return [x, y, z]; };
-      // The Nile, the Ebro, the Tiber, and the Camaro from round the corner.
-      g.ball(...p(0.75, 3.55), 0.5, 0.62, 0.5, MARBLE).ball(...p(0.95, 4.35), 0.28, 0.33, 0.28, MARBLE).ball(...p(0.2, 3.2), 0.55, 0.36, 0.5, MARBLE);
-      g.limb(...p(0, 3.2), ...p(-0.8, 3.75), 0.24, MARBLE, 0.18).limb(...p(-0.8, 3.75), ...p(-1.35, 3.05), 0.18, MARBLE, 0.12).limb(...p(0, 3.15, 4.3), ...p(-1.6, 3.1, 4.2), 0.24, MARBLE, 0.14);
-      g.limb(...p(0.9, 3.8), ...p(1.55, 3.15), 0.16, MARBLE, 0.12).ball(...p(1.6, 3.15), 0.32, 0.26, 0.32, VEIN);
+      // The Nile, the Ebro, the Tiber, and the Camaro from round the corner lie on the edge, one elbow on a jar.
+      const a = (k / 4) * Math.PI * 2;
+      const p = (u: number, y: number, o = 4.6): [number, number, number] => [Math.cos(a) * o - Math.sin(a) * u, y, Math.sin(a) * o + Math.cos(a) * u];
+      g.box(...p(0, 3.42), 0.5 + 2.5 * Math.abs(Math.sin(a)), 0.16, 0.5 + 2.5 * Math.abs(Math.cos(a)), VEIN);
+      g.ball(...p(0.15, 3.86), 0.42, 0.34, 0.42, MARBLE).limb(...p(0.15, 3.86), ...p(0.78, 4.6), 0.36, MARBLE, 0.42).ball(...p(0.72, 4.46), 0.42, 0.42, 0.42, MARBLE);
+      g.ball(...p(0.98, 5.12), 0.23, 0.29, 0.23, MARBLE).ball(...p(0.9, 4.92, 4.8), 0.16, 0.24, 0.16, VEIN);
+      g.limb(...p(0.05, 3.86, 4.75), ...p(-0.75, 4.42, 4.75), 0.24, MARBLE, 0.19).limb(...p(-0.75, 4.42, 4.75), ...p(-1.25, 3.62, 4.75), 0.18, MARBLE, 0.11);
+      g.limb(...p(0.05, 3.8, 4.4), ...p(-0.8, 3.86, 4.4), 0.24, MARBLE, 0.18).limb(...p(-0.8, 3.86, 4.4), ...p(-1.6, 3.66, 4.4), 0.17, MARBLE, 0.1);
+      g.limb(...p(0.95, 4.72), ...p(1.42, 4.15), 0.17, MARBLE, 0.13).limb(...p(0.6, 4.7, 4.9), ...p(-0.25, 4.35, 4.95), 0.15, MARBLE, 0.1).ball(...p(1.42, 3.84), 0.34, 0.32, 0.34, VEIN);
     }
-    // Tritons carry the first bowl, nymphs the second, and children the hunter.
+    // Tritons carry the first bowl, nymphs the second, and children the hunter. All of them hold their arms up.
     const ring = (y: number, h: number, r: number, n: number, turn: number): void => {
       for (let k = 0; k < n; k++) {
         const a = (k / n) * Math.PI * 2 + turn;
-        const [x, z] = [Math.cos(a) * r, Math.sin(a) * r];
-        g.box(x, y, z, h * 0.26, h * 0.72, h * 0.26, MARBLE, 0, 0, 0.8).ball(x, y + h * 0.78, z, h * 0.11, h * 0.12, h * 0.11, MARBLE);
+        const [c, d] = [Math.cos(a), Math.sin(a)];
+        g.box(c * r, y, d * r, h * 0.26, h * 0.42, h * 0.26, MARBLE, 0, 0, 0.7).box(c * r, y + h * 0.4, d * r, h * 0.19, h * 0.36, h * 0.19, MARBLE, 0, 0, 1.35).ball(c * r * 1.08, y + h * 0.86, d * r * 1.08, h * 0.1, h * 0.12, h * 0.1, MARBLE);
+        for (const e of [-1, 1]) g.limb(c * r - d * e * h * 0.13, y + h * 0.72, d * r + c * e * h * 0.13, c * r - d * e * h * 0.2, y + h, d * r + c * e * h * 0.2, h * 0.045, MARBLE, h * 0.04);
       }
     };
-    g.cyl(0, 2.9, 0, 0.9, 0.55, 2.5, 8, VEIN);
-    ring(2.9, 2.4, 0.72, 4, 0);
-    g.cyl(0, 5.2, 0, 0.8, 2.3, 0.55, 14, MARBLE, 0, 0, false).cyl(0, 5.75, 0, 2.4, 2.4, 0.2, 14, VEIN).cyl(0, 5.92, 0, 2.1, 2.1, 0.06, 14, WATER);
-    g.cyl(0, 5.9, 0, 0.5, 0.34, 1.9, 8, VEIN);
-    ring(5.95, 1.8, 0.5, 4, 0.79);
-    g.cyl(0, 7.6, 0, 0.5, 1.4, 0.4, 14, MARBLE, 0, 0, false).cyl(0, 8, 0, 1.48, 1.48, 0.15, 14, VEIN).cyl(0, 8.12, 0, 1.28, 1.28, 0.05, 14, WATER);
-    ring(8.1, 1.2, 0.28, 4, 0);
-    g.cyl(0, 8.1, 0, 0.26, 0.4, 1.15, 8, MARBLE);
-    g.box(-0.14, 9.25, 0, 0.2, 0.95, 0.24, MARBLE).box(0.16, 9.25, 0.05, 0.2, 0.95, 0.24, MARBLE).box(0, 10.15, 0, 0.52, 0.8, 0.34, MARBLE, 0, 0, 1.15).ball(0, 11.15, 0, 0.17, 0.21, 0.17, MARBLE);
-    g.limb(0.25, 10.8, 0, 0.75, 11.6, 0.05, 0.1, MARBLE, 0.07).limb(-0.25, 10.8, 0, -0.5, 10.1, 0.15, 0.1, MARBLE, 0.07).ball(-0.42, 9.5, 0.1, 0.16, 0.26, 0.22, MARBLE);
+    const bowl = (y: number, r: number): void => {
+      g.cyl(0, y, 0, r * 0.32, r * 0.96, 0.48, 16, MARBLE, 0, 0, false).cyl(0, y + 0.48, 0, r, r, 0.22, 16, VEIN).cyl(0, y + 0.68, 0, r * 0.88, r * 0.88, 0.05, 16, WATER);
+    };
+    g.cyl(0, 3.4, 0, 1.25, 1.05, 0.5, 8, MARBLE).cyl(0, 3.4, 0, 0.6, 0.45, 2.5, 8, VEIN);
+    ring(3.8, 2.05, 0.7, 4, 0.79);
+    bowl(5.8, 2.05);
+    g.cyl(0, 6.4, 0, 0.75, 0.6, 0.35, 8, MARBLE).cyl(0, 6.4, 0, 0.36, 0.28, 1.9, 8, VEIN);
+    ring(6.7, 1.6, 0.44, 4, 0);
+    bowl(8.2, 1.38);
+    g.cyl(0, 8.8, 0, 0.5, 0.36, 0.25, 8, MARBLE).cyl(0, 8.8, 0, 0.22, 0.2, 1.2, 8, VEIN);
+    ring(9, 1, 0.26, 4, 0.79);
+    // Orion, one arm raised, with his dog beside him.
+    g.cyl(0, 9.95, 0, 0.42, 0.36, 0.16, 8, VEIN);
+    g.box(-0.11, 10.1, 0, 0.17, 0.72, 0.19, MARBLE).box(0.12, 10.1, 0.05, 0.17, 0.72, 0.19, MARBLE).box(0, 10.78, 0, 0.36, 0.52, 0.25, MARBLE, 0, 0, 1.25).ball(0, 11.46, 0, 0.13, 0.17, 0.13, MARBLE);
+    g.limb(0.2, 11.22, 0, 0.5, 11.62, 0.05, 0.08, MARBLE, 0.05).limb(-0.2, 11.22, 0, -0.36, 10.72, 0.14, 0.08, MARBLE, 0.05).ball(-0.32, 10.3, 0.08, 0.12, 0.22, 0.18, MARBLE).ball(-0.32, 10.55, 0.18, 0.1, 0.1, 0.13, MARBLE);
   },
   // Small and very old: a drum with a low dome over the middle, and rows of blind arches.
   catalani: (g) => {

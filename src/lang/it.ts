@@ -2407,6 +2407,7 @@ export const it: Words = {
     duomoaisle: 'Navata laterale del Duomo',
     duomotransept: 'Transetto del Duomo',
     duomoapse: 'Abside del Duomo',
+    duomoarch: 'Arco del Duomo',
     duomotower: 'Orologio astronomico',
     orion: 'Fontana di Orione',
     catalani: 'Chiesa dei Catalani',

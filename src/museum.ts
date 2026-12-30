@@ -580,6 +580,7 @@ const PLACES = {
   duomoaisle: null,
   duomotransept: null,
   duomoapse: null,
+  duomoarch: null,
   duomotower: null,
   orion: null,
   catalani: null,

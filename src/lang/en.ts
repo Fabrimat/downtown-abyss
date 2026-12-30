@@ -2447,6 +2447,7 @@ export const en = {
     duomoaisle: 'Cathedral aisle',
     duomotransept: 'Cathedral transept',
     duomoapse: 'Cathedral apse',
+    duomoarch: 'Cathedral archway',
     duomotower: 'Astronomical clock',
     orion: 'Fountain of Orion',
     catalani: 'Church of the Catalans',

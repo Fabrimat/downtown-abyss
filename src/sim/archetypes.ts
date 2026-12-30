@@ -595,6 +595,7 @@ const rows = {
   duomoaisle: ['buildings', 9.6, 19.2, 11.6, { solid: true, worth: 1.4 }],
   duomotransept: ['buildings', 21.8, 28.2, 20.0, { need: 9.5, solid: true, worth: 1.6 }],
   duomoapse: ['buildings', 17.4, 19.5, 17.4, { need: 8, solid: true, worth: 1.6 }],
+  duomoarch: ['buildings', 4.2, 14.6, 2.9, { need: 4.6, solid: true }],
   duomotower: ['buildings', 11.8, 60.8, 12.4, { need: 7, solid: true, worth: 2.4 }],
   orion: ['street', 13.0, 11.7, 13.0, { need: 4.4, solid: true, worth: 2.4 }],
   catalani: ['buildings', 17.8, 18.8, 23.8, { need: 8.5, solid: true, worth: 2 }],
