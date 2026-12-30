@@ -256,6 +256,8 @@ export class CityMap {
   private readonly title = el('h2');
   private readonly legend = el('div', 'map-legend');
   private readonly legendButton: HTMLButtonElement;
+  /** How many offices are on its list. */
+  private listed = 0;
   /** What is only read out: written anew for every language. */
   private readonly names: [HTMLElement, Plain][] = [];
   private game: Game | null = null;
@@ -654,6 +656,15 @@ export class CityMap {
     else if (was) this.legendButton.focus({ preventScroll: true });
   }
 
+  /** Another office is known while the legend is open. Whoever is on one of its buttons stays there. */
+  private relist(): void {
+    const { activeElement } = document;
+    const name = (e: Element): string => e.getAttribute('aria-label') ?? e.querySelector('b')?.textContent ?? '';
+    const on = activeElement && this.legend.contains(activeElement) ? name(activeElement) : null;
+    this.fillLegend();
+    if (on !== null) [...this.legend.querySelectorAll('button')].find((b) => name(b) === on)?.focus({ preventScroll: true });
+  }
+
   // Destination
 
   private pick(px: number, py: number): void {
@@ -759,6 +770,7 @@ export class CityMap {
   private directory(): HTMLElement[] {
     const g = this.game;
     const posts = g ? postsOf(g) : [];
+    this.listed = posts.length;
     if (!g || posts.length === 0) return [];
     const rows = posts.map((p) => {
       const b = el('button', 'map-office', el('span', `map-swatch office${p.left === 0 ? ' shut' : ''}`, sign(p.path)), el('span', '', el('b', '', p.name), ' ', el('small', '', `${wayTo(g, p)}. ${full(p)}`)));
@@ -875,6 +887,7 @@ export class CityMap {
     ctx.fillRect(0, 0, this.canvas.width, this.canvas.height);
     // Before the sheets: these places may be far from what is in view.
     if (!g.plan.postings.work(BUDGET, clock)) this.dirty = true;
+    if (!this.legend.hidden && g.plan.postings.offices.length !== this.listed) this.relist();
     this.sheets();
     ctx.setTransform(this.ratio, 0, 0, this.ratio, 0, 0);
 
