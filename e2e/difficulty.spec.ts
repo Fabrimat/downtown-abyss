@@ -19,5 +19,16 @@ for (const [width, height, lang] of [[320, 568, 'it'], [390, 844, 'en'], [1280, 
     await page.waitForTimeout(500);
     if (process.env['SHOTS']) await page.screenshot({ path: `difficulty-${width}.png` });
     expect(await box.evaluate(e => e.scrollWidth <= e.clientWidth)).toBe(true);
+    await page.getByRole('button', { name: lang === 'it' ? 'Impostazioni' : 'Settings' }).click();
+    const settings = page.locator('.form .difficulty');
+    await expect(settings.locator('[value=hard]')).toBeChecked();
+    await settings.locator('[value=calm]').check();
+    await settings.scrollIntoViewIfNeeded();
+    if (process.env['SHOTS']) await page.screenshot({ path: `settings-${width}.png` });
+    const run = await page.evaluate(() => {
+      const { game } = (window as unknown as { abyss: { game: { difficulty: string; lowest: string } } }).abyss;
+      return [game.difficulty, game.lowest];
+    });
+    expect(run).toEqual(['calm', 'calm']);
   });
 }

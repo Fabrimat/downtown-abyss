@@ -185,14 +185,14 @@ export class Airlift {
   update(dt: number, h: Target, attention: number, gulping: boolean): void {
     const gulped = gulping && !this.gulping;
     this.gulping = gulping;
-    this.truce = Math.max(0, this.truce - dt);
+    this.truce = Math.max(0, this.truce - dt * this.settings.tuning.reopening);
     this.campaign(dt, attention);
     const { heli, lid, siege } = this;
     // Once in the air it stays a little longer than it took to call it.
     const small = siege.phase === 'none' && this.truce <= 0 && attention >= (heli.active ? 2.6 : 3) + (this.late ? 1 : 0);
     const wanted = siege.phase === 'on' || small;
     if (!heli.active) {
-      this.grounded = Math.max(0, this.grounded - dt);
+      this.grounded = Math.max(0, this.grounded - dt * this.settings.tuning.reopening);
       if (!wanted || this.grounded > 0) return;
       this.arrive(h, siege.phase === 'on');
     }
