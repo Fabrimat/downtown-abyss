@@ -89,6 +89,7 @@ const LARGE = {
   funfair: ['Amusement park', area('funfair')],
   launch: ['Launch site', area('launch')],
   mall: ['Large shopping centre', area('mall')],
+  stadium: ['Stadium', area('stadium')],
   wool: ['Ball of wool', odd('wool')],
   cuckoo: ['Cuckoo clock', odd('cuckoo')],
   domino: ['Row of dominoes', odd('domino')],

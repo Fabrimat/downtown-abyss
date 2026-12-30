@@ -676,6 +676,25 @@ def cheer():
     return [cut(340965, 0.3, 1.6, 1.0, 200, 6000, 0.8, 0.15)]
 
 
+@cue('stands', loop=True)
+def stands():
+    """Full stands: many pieces of a short cheer on top of each other, each at a pitch of its own, over people talking."""
+    n = 8 * SR
+    x = np.zeros(n)
+    rng = np.random.default_rng(12)
+    for i in range(44):
+        rate = rng.uniform(0.72, 1.06)
+        g = lib.speed(cut(340965, rng.uniform(0.15, 0.5), 1.4, 1.0, 160, 4500), rate)
+        g = lib.fade(g, 0.5, 0.6) * lib.amp(rng.uniform(-5, 0))
+        # What runs over the end goes on at the beginning, so there is no seam.
+        at = np.arange(len(g)) + int((i + rng.uniform(0, 0.9)) / 44 * n)
+        np.add.at(x, at % n, g)
+    x *= lib.amp(-20 - lib.lufs(x))
+    y = lib.loop(lib.band(raw(244947), 180, 3500), 8.0, 1.5, start=2.0)
+    used.add('244947')
+    return [x + y * lib.amp(-27 - lib.lufs(y))]
+
+
 @cue('wind', loop=True)
 def wind():
     x = bend(lib.band(raw(371719), 80, 4000), 1500, -3)

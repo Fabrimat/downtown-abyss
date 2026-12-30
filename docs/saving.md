@@ -28,6 +28,7 @@ The city is only its seed. Kept is what is different:
 - `taken`: for each chunk one bit for everything that is gone from it, for the last 600 chunks that were touched
 - `trail`: the chunks the hole has been in
 - `ferries`: the numbers of the ferry berths and of the ferries that are gone, and how many seconds others are late; a run without it has lost none
+- `matches`: the chunks of the stadiums in which the match is over; runs from before there were stadiums do not have it
 - `stones`: for each row of dominoes that has begun to fall where it is, and one bit for every stone that did; a run without it has none
 - the hole itself: place, mass, level, hunger, score, mutations, cards on the table, what has been eaten
 - the Department: attention, truce and the number of operations; one that was on begins again, with the hits it had

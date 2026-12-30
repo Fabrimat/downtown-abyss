@@ -12,6 +12,7 @@ const GROUPS: readonly (readonly [title: string, files: RegExp])[] = [
   ['The amusement park', /^(sim\/funfair|sim\/plan\/funfair|render\/rides)$/],
   ['The launch site', /^sim\/(launch|plan\/launch)$/],
   ['The shopping centre', /^sim\/(mall|plan\/mall)$/],
+  ['The stadium', /^sim\/(stadium|plan\/stadium)$/],
   ['Pride of the town', /^sim\/(oddities|plan\/oddities)$/],
   ['People', /^sim\/(people|folk)$/],
   ['Traffic and lights', /^sim\/(traffic|signals|halts)$/],

@@ -10,6 +10,7 @@ import { MEMORY, type Taken } from './frozen';
 import { Halt } from './halts';
 import { Lens } from './lens';
 import { Cutter, type Item, type Tile } from './plan/chunk';
+import { crowdAt } from './plan/crowds';
 import { DRY, partsOf, poolOf, spotOf, type Dam } from './plan/dam';
 import type { Area } from './plan/face';
 import type { Site } from './plan/site';
@@ -148,7 +149,7 @@ export function chunkKey(cx: number, cz: number): number {
 }
 
 /** Height of the tallest thing that stands in each area, in metres. */
-export const SKYLINE: Record<Area, number> = { water: 14, shore: 12, beach: 10, fishing: 24, fields: 16, meadow: 14, forest: 14, village: 24, suburbs: 12, oldtown: 24, park: 14, downtown: 75, harbour: 24, industrial: 28, mountain: 14, food: 16, camping: 12, power: 30, landfill: 28, site: 75, hospital: 17, precinct: 14, firestation: 17, prison: 14, school: 13, sports: 16, cemetery: 12, airfield: 17, walled: 26, alpine: 21, yule: 18, dam: 18, funfair: 27, launch: 28, mall: 14 };
+export const SKYLINE: Record<Area, number> = { water: 14, shore: 12, beach: 10, fishing: 24, fields: 16, meadow: 14, forest: 14, village: 24, suburbs: 12, oldtown: 24, park: 14, downtown: 75, harbour: 24, industrial: 28, mountain: 14, food: 16, camping: 12, power: 30, landfill: 28, site: 75, hospital: 17, precinct: 14, firestation: 17, prison: 14, school: 13, sports: 16, cemetery: 12, airfield: 17, walled: 26, alpine: 21, yule: 18, dam: 18, funfair: 27, launch: 28, mall: 14, stadium: 25 };
 /** On a slope a building stands on its highest corner, which lifts it by a part of its width. */
 const RAISED = 6;
 /** The queue on a platform stands this far behind its middle, where the carriages will be. */
@@ -197,10 +198,11 @@ export class World {
   private lastRadius = 0;
   /** The dam whose water `land.pool` is: the one closest by, of those the city has been built around. */
   dam: Dam | null = null;
-  /** The amusement park, the launch site and the large shopping centre closest by, of those the city has been built around. */
+  /** The amusement park, the launch site, the large shopping centre and the stadium closest by, of those the city has been built around. */
   fair: Site | null = null;
   pad: Site | null = null;
   mall: Site | null = null;
+  arena: Site | null = null;
   /** And of the odd things that a town is proud of the closest one of each kind. */
   readonly odds: Partial<Record<OddKey, Odd>> = {};
   /** 0 by day, 1 in the middle of the night. */
@@ -488,6 +490,7 @@ export class World {
     this.fair = this.land.fairsAt(cx, cz)[0] ?? this.fair;
     this.pad = this.land.padsAt(cx, cz)[0] ?? this.pad;
     this.mall = this.land.mallsAt(cx, cz)[0] ?? this.mall;
+    this.arena = this.land.arenasAt(cx, cz)[0] ?? this.arena;
     for (const q of this.land.oddsAt(cx, cz)) this.odds[q.kind] = q;
     const wanted: [number, number, number][] = [];
     const want = radius + CH * 0.8;
@@ -508,6 +511,7 @@ export class World {
     for (const q of this.land.fairsAt(cx, cz)) if (this.fair?.id !== q.id && !(this.fair && this.nearer(this.fair, q))) this.fair = q;
     for (const q of this.land.padsAt(cx, cz)) if (this.pad?.id !== q.id && !(this.pad && this.nearer(this.pad, q))) this.pad = q;
     for (const q of this.land.mallsAt(cx, cz)) if (this.mall?.id !== q.id && !(this.mall && this.nearer(this.mall, q))) this.mall = q;
+    for (const q of this.land.arenasAt(cx, cz)) if (this.arena?.id !== q.id && !(this.arena && this.nearer(this.arena, q))) this.arena = q;
     for (const q of this.land.oddsAt(cx, cz)) {
       const old = this.odds[q.kind];
       if (old?.id !== q.id && !(old && this.nearer(old, q))) this.odds[q.kind] = q;
@@ -598,6 +602,7 @@ export class World {
     // From the place alone, so that the same person stands there next time.
     const look = folk ? hash(this.seed, Math.round(it.x * 8), Math.round(it.z * 8), 41) : 0;
     if (it.folk?.day && this.night > 0.5 && look % 8 !== 0) return null;
+    if (it.busy && it.busy[1] >= crowdAt(it.busy[0], this.hour)) return null;
     const base = it.on ? (chunk.objs[i - 1] ?? null) : null;
     // The house is gone, and its sign fell with it.
     if (it.on && !base) return null;

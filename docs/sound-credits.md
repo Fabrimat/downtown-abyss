@@ -76,7 +76,7 @@ collection. The pages listed here are the original pages of the clips; the links
 | Steel_Sheet_Hitting.wav | mickyman5000 | https://freesound.org/s/340494/ | CC0 1.0 | crash, metal-m |
 | Metallic_Barrel_Hits_Various.wav | mickyman5000 | https://freesound.org/s/340496/ | CC0 1.0 | lid-miss, metal-l |
 | Steel_Disk_Scraping_Concrete_Fast_2.wav | mickyman5000 | https://freesound.org/s/340510/ | CC0 1.0 | scrape |
-| Crowd cheering at parade | SoundsAreGr8 | https://freesound.org/s/340965/ | CC0 1.0 | cheer |
+| Crowd cheering at parade | SoundsAreGr8 | https://freesound.org/s/340965/ | CC0 1.0 | cheer, stands |
 | Cricketsample 1.wav | nervousneal | https://freesound.org/s/341855/ | CC0 1.0 | cricket |
 | AOOHa.wav | Reitanna | https://freesound.org/s/343962/ | CC0 1.0 | people |
 | Body fall_04.wav | Adam_N | https://freesound.org/s/346692/ | CC0 1.0 | tumble |

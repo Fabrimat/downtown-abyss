@@ -15,7 +15,7 @@ import { CRUMB, Game } from '../src/sim/game';
 import { Lens, ZOOM } from '../src/sim/lens';
 import { CH } from '../src/sim/terrain';
 import type { Chunk, Obj, Stage } from '../src/sim/world';
-import { herds, hillTown, massFor, mountain, shore, waters } from './places';
+import { herds, hillTown, kickOff, massFor, mountain, shore, waters } from './places';
 
 const SECONDS = Number(process.env['SECONDS'] ?? 45);
 const SEEDS = process.env['SEEDS']?.split(',').map(Number) ?? [4, 11];
@@ -93,6 +93,7 @@ const PLACES: readonly (readonly [seed: number, place: string, x: number | undef
       ['a mountain', mountain(7)],
       ['the water', shore(7)],
       ['farms and herds', herds(7)],
+      ['a match', kickOff(7)],
       ...(['port', 'lake', 'offing', 'river'] as const).map((k) => [k, { x: waters(7)[k]![0], z: waters(7)[k]![1] }] as const),
     ] as const
   ).map(([place, p]) => [7, place, p.x, p.z] as const),
@@ -224,7 +225,8 @@ describe.each(PLACES)('city %i at %s',(seed, _place, atX, atZ) => {
         // A kitchen that goes down throws its dishes out of the hole.
         // What somebody drops starts in the hand of a person who has been there before.
         for (const o of added) if (o.held > 0 && o.arch.cat !== 'people') {
-          for (const q of last.keys()) if (q.arch.cat === 'people' && q.look === o.look && q.held === 0 && !added.has(q) && Math.hypot(q.x - o.x, q.z - o.z) < 1.5) added.delete(o);
+          // Whoever stood still until now has not moved yet, so only the list of those who walk knows them.
+          for (const q of [...last.keys(), ...game.people.list.filter((w) => w.active).map((w) => w.obj)]) if (q.arch.cat === 'people' && q.look === o.look && q.held === 0 && !added.has(q) && Math.hypot(q.x - o.x, q.z - o.z) < 1.5) added.delete(o);
         }
         // A wire that has come down lies there from now on: another shape of the same thing, but only once it is down.
         for (const o of added) {
@@ -245,9 +247,9 @@ describe.each(PLACES)('city %i at %s',(seed, _place, atX, atZ) => {
           added.delete(o);
           removed.splice(k, 1);
         }
-        // Behind the door of a station, or on its stairs.
+        // Behind the door of a station, on its stairs, or below the seats of a stadium.
         const indoors = (x: number, z: number): boolean => {
-          for (const c of game.world.chunks.values()) for (const o of c.objs) if (o && (o.arch.key === 'terminus' || o.arch.key === 'stairs') && sunk(cover(o, new Box()), x, z, o.arch.key === 'stairs' ? 1.5 : 0) > 0) return true;
+          for (const c of game.world.chunks.values()) for (const o of c.objs) if (o && (o.arch.key === 'terminus' || o.arch.key === 'stairs' || o.arch.key === 'stand') && sunk(cover(o, new Box()), x, z, o.arch.key === 'stairs' ? 1.5 : 0) > 0) return true;
           return false;
         };
         // Large stations have a way in, stairs or a hall, where people go and come from, see way() in people.ts.
@@ -259,6 +261,8 @@ describe.each(PLACES)('city %i at %s',(seed, _place, atX, atZ) => {
         for (const o of added) {
           // So do a cart full of pretzels and a pile of presents. Only what flies: those that stand somewhere belong to a chunk.
           if (!o.chunk && Object.values(SPILL).includes(o.arch.key)) continue;
+          // The next ball comes out of the hands of somebody in the stands.
+          if (o.arch.key === 'matchball') continue;
           if (OUT_OF.has(o.arch.key) || ['lid', 'chopper', 'carrier', 'stake', ...Object.values(DISH)].includes(o.arch.key) || (o.arch.cat === 'people' && (hatched(o.x, o.z) || indoors(o.x, o.z)))) continue;
           if (lens.sees(o.x, o.z, o.reach, o.arch.h * o.sy)) fail(`${o.chunk ? 'scenery' : o.arch.cat} appeared`, o.arch.key, o.x, o.z);
         }

@@ -67,6 +67,8 @@ export interface Block {
   pad?: Site;
   /** The large shopping centre in it, see mall.ts. */
   mall?: Site;
+  /** The stadium in it, see stadium.ts. */
+  arena?: Site;
   /** The odd thing in it that a town is proud of, see oddities.ts. The rest of the block is like any other. */
   odd?: Odd;
   /** One of its restaurants may have a large sign on the roof. No two such blocks are close to each other. */
