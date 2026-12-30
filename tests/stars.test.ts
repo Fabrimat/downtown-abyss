@@ -8,6 +8,7 @@ import { Cutter, type Tile } from '../src/sim/plan/chunk';
 import { LAYER } from '../src/sim/plan/ground';
 import { along, away, inside } from '../src/sim/plan/shape';
 import { RealPlan, type CityMap } from '../src/sim/plan/real';
+import { loose } from '../src/sim/plan/paving';
 import { junction } from '../src/sim/plan/streets';
 import { PHASE, signalPhase } from '../src/sim/signals';
 import { CH } from '../src/sim/terrain';
@@ -107,6 +108,27 @@ describe.each(Object.entries(STARS))('%s', (name, ways) => {
     }
     expect(holes).toEqual([]);
     expect(spots).toEqual([]);
+  });
+
+  test('no gutter runs across the junction', () => {
+    const over: string[] = [];
+    const j = junction(node);
+    for (let i = Math.floor((X - 60) / CH); i <= (X + 60) / CH; i++) {
+      for (let k = Math.floor((Z - 60) / CH); k <= (Z + 60) / CH; k++) {
+        const t = cutter.cut(i, k);
+        for (let f = 0; f < t.frames.length; f += 9) {
+          const q = t.frames[f]!;
+          // The surface of a road, with its gutters `wide` metres from the middle.
+          if (t.polys[q + 1] !== LAYER.top || t.frames[f + 7] === 0) continue;
+          const p = t.polys.slice(q + 5, q + 5 + t.polys[q]! * 2).map((v, n) => v + (n % 2 ? k : i) * CH);
+          let [x, z] = [0, 0];
+          for (let n = 0; n < p.length; n += 2) [x, z] = [x + (p[n]! * 2) / p.length, z + (p[n + 1]! * 2) / p.length];
+          const along = Math.max(...j.arms.map((a) => (Math.abs((z - Z) * a.dx - (x - X) * a.dz) < a.half ? (x - X) * a.dx + (z - Z) * a.dz - a.clear : -Infinity)));
+          if (loose(j) && along < 0) over.push(`${x.toFixed(1)},${z.toFixed(1)}`);
+        }
+      }
+    }
+    expect(over).toEqual([]);
   });
 
   test('a stop line is where its street has left the others', () => {

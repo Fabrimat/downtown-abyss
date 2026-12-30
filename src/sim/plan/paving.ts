@@ -339,7 +339,15 @@ export function pave(g: Painter, l: Line, areaOf: AreaOf, plain: (from: number, 
   const [sa, sb] = [joints[0]?.s ?? from, l.length - (joints[1]?.s ?? l.length - to)];
   const long = lengthOf(mid);
   // Cut from the same line as everything else here, so that both parts end at the same edge.
-  const top = (s0: number, s1: number, m: Make): void => g.ribbon(slice(mid, s0 - from, s1 < to ? s1 - from : long), -l.half, l.half, LAYER.top, SURFACE.asphalt, m.colour, { wide: l.half, look: m.look, u: road + s0 });
+  const lay = (s0: number, s1: number, m: Make, wide: number): void => g.ribbon(slice(mid, s0 - from, s1 < to ? s1 - from : long), -l.half, l.half, LAYER.top, SURFACE.asphalt, m.colour, { wide, look: m.look, u: road + s0 });
+  // Where roads lie over each other, their gutters would run across the junction. They begin where one stops, as at every other junction.
+  const [ga, gb] = [loose(junction(l.a)) ? clearance(l, true) : from, loose(junction(l.b)) ? l.length - clearance(l, false) : to];
+  const top = (s0: number, s1: number, m: Make): void => {
+    const [g0, g1] = [Math.max(s0, ga), Math.min(s1, gb)];
+    if (g0 > s0) lay(s0, g0, m, 0);
+    lay(g0, g1, m, l.half);
+    if (g1 < s1) lay(g1, s1, m, 0);
+  };
   top(sa, sb, make);
   if (joints[0]) top(from, sa, joints[0].make);
   if (joints[1]) top(sb, to, joints[1].make);
