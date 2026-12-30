@@ -58,17 +58,11 @@ describe.each(SEEDS)('city %i full of caravans', (seed) => {
       const n = { pairs: new Set<Tow>(), bent: 0, wide: 0, apart: 0, jump: 0, touch: 0, folded: 0, still: 0, bends: new Set<Tow>() };
       const waits = new Map<Car, number>();
       const crashed = new Set<Car>();
-      const askew = new Map<Car, Car['line']>();
       let where = '';
       for (let t = 0; t < SECONDS; t += 1 / 30) {
         game.attention = 0;
         game.mass = 0;
         game.update(1 / 30, 0, 0);
-        // Two that have run into each other are tangled until one of them has left that road.
-        for (const c of game.traffic.cars) {
-          if (c.active && c.crash > 0) askew.set(c, c.line);
-          else if (!c.active || askew.get(c) !== c.line) askew.delete(c);
-        }
         for (const c of game.traffic.cars) {
           const { tow } = c;
           if (!c.active || !tow) continue;
@@ -94,7 +88,7 @@ describe.each(SEEDS)('city %i full of caravans', (seed) => {
           waits.set(c, still);
           n.still = Math.max(n.still, still);
           for (const o of game.traffic.cars) {
-            if (!o.active || o === c || o.crash > 0 || c.crash > 0 || (askew.has(c) && askew.has(o))) continue;
+            if (!o.active || o === c || o.crash > 0 || c.crash > 0) continue;
             const d = depth(tow.box, o.box);
             if (d <= n.touch) continue;
             n.touch = d;
