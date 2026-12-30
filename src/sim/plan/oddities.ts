@@ -144,7 +144,8 @@ function wishOf(kind: OddKey, homes: readonly (readonly [number, number])[]): Wi
         const way = near(q.x, q.z);
         return way > STROLL ? -Infinity : seen - way / 80 + (q.line.kind === 'lane' ? 0 : 0.6);
       }
-      if (kind === 'cuckoo') return q.line.kind === 'link' ? seen + d - b.area / 60000 : -Infinity;
+      // At a street only where no wide road goes past.
+      if (kind === 'cuckoo') return seen + d - b.area / 60000 - (q.line.kind === 'link' ? 0 : 20);
       return seen + 2 * d - b.area / 60000;
     },
   };
