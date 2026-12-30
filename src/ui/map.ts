@@ -634,7 +634,7 @@ export class CityMap {
     // The sign of an office stands for the office, also at the edge, and so does what is written there.
     const far = ({ at }: Plaque): number => Math.hypot(at.x - px, at.y - py);
     const near = this.plaques.filter(({ at }) => Math.abs(at.x - px) <= POST + 9 && Math.abs(at.y - py) <= POST + 9).sort((a, b) => far(a) - far(b))[0];
-    const office = near ?? this.plaques.find(({ at }) => meet(at.text, around(px, py, 1)));
+    const office = near ?? this.plaques.find(({ at }) => at.text !== null && meet(at.text, around(px, py, 1)));
     if (office) return this.head(office.post);
     const x = this.x + ((px - this.w / 2) / this.scale) * CH;
     const z = this.z + ((py - this.mid) / this.scale) * CH;
@@ -1344,16 +1344,16 @@ export class CityMap {
       const line = { text: brief(post), hole: post.left > 0 };
       const far = distance(Math.hypot(post.x - g.hole.x, post.z - g.hole.z));
       const home = [...(this.scale >= NAMES ? [{ text: post.name, hole: false }] : []), line];
-      const edge = [{ text: far, hole: false }, line];
-      return { post, home, edge, place: { ...this.locate(post.x, post.z), home: size(home), edge: size(edge) } };
+      const edge = [[{ text: far, hole: false }, line], [line]];
+      return { post, home, edge, place: { ...this.locate(post.x, post.z), home: size(home), edge: edge.map(size) } };
     });
     const me = this.locate(g.hole.x, g.hole.z);
     const at = pinned(made.map((m) => m.place), [0, 0, this.w, this.h], this.papers(), [this.w / 2, this.mid], around(me.x, me.y, 22));
     return made.map(({ post, home, edge }, k) => {
       const q = at[k]!;
       // Names of districts and the like make room for all of it.
-      for (const r of [...footprint(q), q.text]) this.boxes.push(...r);
-      return { post, at: q, lines: q.to === null ? home : edge };
+      for (const r of [...footprint(q), ...(q.text ? [q.text] : [])]) this.boxes.push(...r);
+      return { post, at: q, lines: q.to === null ? home : (edge[q.short] ?? []) };
     });
   }
 
@@ -1389,14 +1389,16 @@ export class CityMap {
     ctx.stroke();
     this.stroke(post.path, x, y, POST * 1.55, shut ? SOOT : WHITE, 2.4);
     if (shut) this.cancel(x, y, POST * 0.75);
+    const { text: room } = at;
+    if (!room) return;
     const px = this.letter * 0.86;
     ctx.font = `800 ${px}px ${this.family}`;
     ctx.textBaseline = 'middle';
     ctx.textAlign = 'center';
     ctx.lineJoin = 'round';
     lines.forEach(({ text, hole }, k) => {
-      const ty = at.text[1] + 2 + (k + 0.5) * px * 1.15;
-      const tx = (at.text[0] + at.text[2]) / 2 + (hole ? px * 0.5 : 0);
+      const ty = room[1] + 2 + (k + 0.5) * px * 1.15;
+      const tx = (room[0] + room[2]) / 2 + (hole ? px * 0.5 : 0);
       ctx.strokeStyle = this.inks.chalk;
       ctx.lineWidth = 4.5;
       ctx.strokeText(text, tx, ty);

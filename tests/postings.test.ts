@@ -83,6 +83,7 @@ describe('what their signs say', () => {
 
 describe('signs of offices on the map', () => {
   const text = { wide: 60, high: 40 };
+  const line = { wide: 60, high: 22 };
   /** Screens with the slips where they are there: the title, the button that closes, the card and the buttons. */
   const SCREENS: Record<string, { sheet: Rect; slips: Rect[] }> = {
     phone: { sheet: [0, 0, 360, 740], slips: [[14, 14, 200, 104], [292, 14, 346, 68], [14, 560, 346, 726], [292, 314, 346, 548]] },
@@ -91,8 +92,8 @@ describe('signs of offices on the map', () => {
     pc: { sheet: [0, 0, 1280, 800], slips: [[20, 20, 220, 116], [1206, 20, 1260, 74], [20, 610, 404, 780], [1206, 360, 1260, 598]] },
   };
   const middle = ([, , w, h]: Rect): [number, number] => [w / 2, h * (h > w ? 0.37 : 0.5)];
-  const pin = ({ sheet, slips }: { sheet: Rect; slips: Rect[] }, at: readonly { x: number; y: number }[]): Pinned[] => pinned(at.map((p) => ({ ...p, home: text, edge: text })), sheet, slips, middle(sheet), around(...middle(sheet), 22));
-  const boxes = (p: Pinned): Rect[] => [...footprint(p), p.text];
+  const pin = ({ sheet, slips }: { sheet: Rect; slips: Rect[] }, at: readonly { x: number; y: number }[]): Pinned[] => pinned(at.map((p) => ({ ...p, home: text, edge: [text, line] })), sheet, slips, middle(sheet), around(...middle(sheet), 22));
+  const boxes = (p: Pinned): Rect[] => [...footprint(p), ...(p.text ? [p.text] : [])];
   const rim = (p: Pinned, [x0, y0, x1, y1]: Rect): number => Math.min(p.x - x0, p.y - y0, x1 - p.x, y1 - p.y);
 
   test.each(Object.entries(SCREENS))('one that can be seen stands exactly on its place, and any other one at the very edge, %s', (_, screen) => {
@@ -119,7 +120,7 @@ describe('signs of offices on the map', () => {
     expect(p.y).toBe(800 - TIP);
     expect(Math.abs(p.x - 700)).toBeLessThan(10);
     // The arrow points down, so the text is not there.
-    expect(p.text[3]).toBeLessThanOrEqual(p.y - SIGN);
+    expect(p.text![3]).toBeLessThanOrEqual(p.y - SIGN);
   });
 
   test('nothing jumps when a place leaves the sheet', () => {
@@ -144,14 +145,43 @@ describe('signs of offices on the map', () => {
     }
   });
 
+  test('with large letters on a small phone they say less, and lie on nothing', () => {
+    const { sheet } = SCREENS['small']!;
+    const at = [{ x: 700, y: 60 }, { x: 760, y: 420 }, { x: 740, y: 500 }, { x: -300, y: 180 }];
+    const said = new Set<number>();
+    for (let grown = 0; grown <= 80; grown += 5) {
+      // The card grows with its text, and pushes the buttons up.
+      const slips: Rect[] = [[14, 12, 240, 117 + grown / 4], [250, 12, 306, 66], [14, 382 - grown, 306, 554], [56, 312 - grown, 306, 368 - grown]];
+      const [wide, high] = [60 + grown / 2, 40 + grown / 4];
+      const out = pinned(at.map((p) => ({ ...p, home: { wide, high }, edge: [{ wide, high }, { wide, high: high / 2 }] })), sheet, slips, middle(sheet), around(...middle(sheet), 22));
+      out.forEach((p, k) => {
+        const what = JSON.stringify([grown, out]);
+        said.add(p.short);
+        expect(rim(p, sheet), what).toBeCloseTo(TIP);
+        for (const r of boxes(p)) for (const q of [...slips, ...out.slice(k + 1).flatMap(boxes)]) expect(meet(r, q), what).toBe(false);
+      });
+    }
+    expect(said.size).toBeGreaterThan(1);
+  });
+
+  test('where not even the signs have room at the edge, they stand beside each other', () => {
+    // A long card in Italian: only a corner on the right is left.
+    const slips: Rect[] = [[14, 12, 228, 133], [246, 12, 306, 72], [32, 154, 306, 214], [14, 231, 306, 554]];
+    const out = pinned([{ x: 700, y: 60 }, { x: 760, y: 420 }, { x: 740, y: 500 }, { x: -300, y: 180 }].map((p) => ({ ...p, home: text, edge: [text, line] })), [0, 0, 320, 568], slips, [160, 210], around(160, 210, 22));
+    out.forEach((p, k) => {
+      expect(p.text).toBeNull();
+      for (const r of boxes(p)) for (const q of [...slips, ...out.slice(k + 1).flatMap(boxes)]) expect(meet(r, q), JSON.stringify(out)).toBe(false);
+    });
+  });
+
   test('the text of one gives way, and never the sign', () => {
     const [a, b] = pin(SCREENS['pc']!, [{ x: 600, y: 200 }, { x: 610, y: 235 }]) as [Pinned, Pinned];
     expect([a.x, a.y, b.x, b.y]).toEqual([600, 200, 610, 235]);
-    expect(meet(a.text, around(610, 235, SIGN))).toBe(false);
-    expect(meet(a.text, b.text)).toBe(false);
+    expect(meet(a.text!, around(610, 235, SIGN))).toBe(false);
+    expect(meet(a.text!, b.text!)).toBe(false);
     // Right beside a slip as well.
     const [c] = pin(SCREENS['pc']!, [{ x: 200, y: 600 }]) as [Pinned];
     expect([c.x, c.y]).toEqual([200, 600]);
-    expect(meet(c.text, [20, 610, 404, 780])).toBe(false);
+    expect(meet(c.text!, [20, 610, 404, 780])).toBe(false);
   });
 });

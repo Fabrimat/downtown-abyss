@@ -7,7 +7,7 @@ import { t } from './words';
 type Rect = [number, number, number, number];
 interface Sign {
   post: { x: number; z: number; name: string; left: number; office: { branch: string | null } };
-  at: { x: number; y: number; to: number | null; text: Rect };
+  at: { x: number; y: number; to: number | null; text: Rect | null };
 }
 interface Hook {
   chart: { stats: { x: number; z: number; scale: number; pending: boolean }; flight: object | null; goal: { x: number; z: number } | null; plaques: Sign[] };
@@ -25,6 +25,8 @@ const SIZES = [
   ['side', { width: 740, height: 360 }, { theme: 'dark' }],
   ['pc', { width: 1280, height: 800 }, {}],
 ] as const;
+
+const boxes = (at: Sign['at']): readonly (readonly [number, number, number, number])[] => [...footprint(at), ...(at.text ? [at.text] : [])];
 
 /**
  * A place that can be seen has its sign exactly there. The sign of any other one is at the very edge, points to it, and is
@@ -49,11 +51,13 @@ async function clear(page: Page, { width, height }: { width: number; height: num
       expect(Math.hypot(at.x - px, at.y - py), `${name} is on its place`).toBeLessThan(1);
       continue;
     }
-    expect(Math.min(at.x, at.y, width - at.x, height - at.y), `${name} is at the edge`).toBeCloseTo(TIP, 0);
+    // Only where there is no room for any text they may stand in a second row.
+    if (at.text) expect(Math.min(at.x, at.y, width - at.x, height - at.y), `${name} is at the edge`).toBeCloseTo(TIP, 0);
+    else expect(width, name).toBe(320);
     expect(Math.cos(at.to! - Math.atan2(py - at.y, px - at.x)), `${name} points to its place`).toBeGreaterThan(0.999);
-    for (const r of [...footprint(at), at.text]) {
+    for (const r of boxes(at)) {
       for (const q of slips) expect(meet(r, q), `${name} is under a slip`).toBe(false);
-      for (const b of all.slice(k + 1)) for (const q of [...footprint(b.at), b.at.text]) expect(meet(r, q), `${name} and ${b.name} lie on each other`).toBe(false);
+      for (const b of all.slice(k + 1)) for (const q of boxes(b.at)) expect(meet(r, q), `${name} and ${b.name} lie on each other`).toBe(false);
     }
   }
   return seen;

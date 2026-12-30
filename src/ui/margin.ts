@@ -16,9 +16,10 @@ export interface Size {
 export interface Place {
   x: number;
   y: number;
-  /** The text on its place, and at the edge, where it says other things. */
+  /** The text on its place. */
   home: Size;
-  edge: Size;
+  /** The texts that it can have at the edge, the longest first. */
+  edge: readonly Size[];
 }
 
 export interface Pinned {
@@ -27,8 +28,10 @@ export interface Pinned {
   y: number;
   /** The direction to the place in radians, or null if the sign stands on it. */
   to: number | null;
-  /** Where its text goes. */
-  text: Rect;
+  /** Where its text goes. Null if there is no room for any. */
+  text: Rect | null;
+  /** Which of the texts at the edge that is. */
+  short: number;
 }
 
 /** Pixels from the middle of a sign to its sides, with its rim, and to the tip of its arrow. */
@@ -39,6 +42,8 @@ const WING = 11;
 /** Between a sign and its text. */
 const GAP = 3;
 const STEP = 6;
+/** How far in from the edge a sign may stand where there is no more room at the edge itself. */
+const ROWS = [16, 32, 48, 64, 80, 96];
 
 export const around = (x: number, y: number, r: number): Rect => [x - r, y - r, x + r, y + r];
 export const meet = (a: Rect, b: Rect): boolean => a[0] < b[2] && a[2] > b[0] && a[1] < b[3] && a[3] > b[1];
@@ -88,6 +93,7 @@ function* spots(x: number, y: number, { wide, high }: Size, sheet: Rect): Genera
 /**
  * Where all signs go. `sheet` is what can be seen, `slips` lie on it, and `middle` is the place that the map looks at.
  * Signs at the edge keep clear of the slips, of each other, and of `hole` as long as there is room.
+ * Where it is crowded all of them say less, and only then a second row stands behind the first.
  */
 export function pinned(places: readonly Place[], sheet: Rect, slips: readonly Rect[], middle: readonly [number, number], hole: Rect): Pinned[] {
   const out: Pinned[] = [];
@@ -102,29 +108,44 @@ export function pinned(places: readonly Place[], sheet: Rect, slips: readonly Re
   places.forEach(({ x, y, home }, k) => {
     if (!here[k]) return;
     const r = text({ x, y, to: null }, home, [hole]) ?? text({ x, y, to: null }, home, []) ?? [...spots(x, y, home, sheet)][0]!;
-    out[k] = { x, y, to: null, text: r };
+    out[k] = { x, y, to: null, text: r, short: 0 };
     taken.push(r);
   });
   const rim: Rect = [sheet[0] + TIP, sheet[1] + TIP, sheet[2] - TIP, sheet[3] - TIP];
   const edge = [...round(rim)];
-  places.forEach(({ x, y, edge: size }, k) => {
-    if (here[k]) return;
-    const [ex, ey] = leaves(middle, x, y, rim);
-    const far = ([a, b]: readonly [number, number]): number => Math.hypot(a - ex, b - ey);
-    const all = [[ex, ey] as [number, number], ...edge].sort((a, b) => far(a) - far(b));
-    const stand = (more: readonly Rect[]): Pinned | undefined => {
-      for (const [a, b] of all) {
-        const p = { x: a, y: b, to: Math.atan2(y - b, x - a) };
-        const own = footprint(p);
-        if (!own.every((r) => free(r, more))) continue;
-        const r = text(p, size, [...more, ...own]);
-        if (r) return { ...p, text: r };
-      }
-      return undefined;
-    };
-    const p = stand([hole]) ?? stand([]) ?? { x: ex, y: ey, to: Math.atan2(y - ey, x - ex), text: [...spots(ex, ey, size, sheet)][0]! };
-    out[k] = p;
-    taken.push(...footprint(p), p.text);
-  });
+  const behind = ROWS.map((r) => [...round([rim[0] + r, rim[1] + r, rim[2] - r, rim[3] - r])]);
+  const before = taken.length;
+  const least = Math.max(...places.map((p) => p.edge.length));
+  for (let short = 0; short <= least; short++) {
+    taken.length = before;
+    const all = places.map(({ x, y, edge: sizes }, k): Pinned | undefined => {
+      if (here[k]) return out[k];
+      const [ex, ey] = leaves(middle, x, y, rim);
+      const far = ([a, b]: readonly [number, number]): number => Math.hypot(a - ex, b - ey);
+      const near = (spots: [number, number][]): [number, number][] => spots.sort((a, b) => far(a) - far(b));
+      const size = sizes[short];
+      const way = near([[ex, ey], ...edge]);
+      if (!size) way.push(...behind.flatMap((r) => near([...r])));
+      const stand = (more: readonly Rect[]): Pinned | undefined => {
+        for (const [a, b] of way) {
+          const p = { x: a, y: b, to: Math.atan2(y - b, x - a), short };
+          const own = footprint(p);
+          if (!own.every((r) => free(r, more))) continue;
+          if (!size) return { ...p, text: null };
+          const r = text(p, size, [...more, ...own]);
+          if (r) return { ...p, text: r };
+        }
+        return undefined;
+      };
+      const p = stand([hole]) ?? stand([]);
+      if (p) taken.push(...footprint(p), ...(p.text ? [p.text] : []));
+      return p;
+    });
+    if (short < least && all.includes(undefined)) continue;
+    // Not even room for the signs alone: then they lie on each other, but still at the edge.
+    return all.map((p, k) => p ?? bare(places[k]!, leaves(middle, places[k]!.x, places[k]!.y, rim), short));
+  }
   return out;
 }
+
+const bare = ({ x, y }: Place, [a, b]: readonly [number, number], short: number): Pinned => ({ x: a, y: b, to: Math.atan2(y - b, x - a), text: null, short });
