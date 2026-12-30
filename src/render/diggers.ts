@@ -1,6 +1,7 @@
 /**
  * The crew that fills the hole in while nobody plays, in the mode without hunger. They are only
  * drawn: the simulation knows how full the hole is (`filled` in game.ts), not who holds the spade.
+ * Once the Department is closed the neighbours do it, in what they happen to wear.
  */
 import { damp } from '../core/math';
 import { hash } from '../core/rng';
@@ -77,7 +78,7 @@ export class Diggers {
       const z = h.z - Math.cos(a) * (h.r + BACK);
       if (!this.free(game, x, z)) continue;
       const near = this.list.map((d) => d.person.look);
-      const person = this.folk.crowd.add(dressApart(hash(game.seed, 91 + near.length), near, 'builder', 'none', this.folk.climate));
+      const person = this.folk.crowd.add(dressApart(hash(game.seed, 91 + near.length), near, game.department.closed ? 'casual' : 'builder', 'none', this.folk.climate));
       person.hold('hoe');
       this.list.push({ person, a, next: 0.8 + near.length * 0.7, there: 1 });
     }

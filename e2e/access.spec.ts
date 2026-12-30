@@ -132,6 +132,13 @@ for (const bigText of [false, true]) {
       await page.locator('.title .files .dossier').nth(k).click();
       await expect(page.locator('header .back')).toBeVisible();
       await look(where);
+      if (where === 'records') {
+        await page.getByRole('button', { name: t('page.finds') }).click();
+        await expect(page.getByRole('heading', { name: t('page.finds') })).toBeVisible();
+        await look('finds');
+        await page.keyboard.press('Escape');
+        await expect(page.getByRole('heading', { name: t('page.records') })).toBeVisible();
+      }
       if (where === 'settings') {
         await page.getByRole('button', { name: t('page.keys') }).click();
         await look('keys');

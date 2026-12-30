@@ -178,7 +178,7 @@ export function extras(l: Line): Stand[] {
     const brand = BRANDS[(roll + (side > 0 ? 0 : 2)) % BRANDS.length]!;
     put('fuelroof', at(FUEL), side * (THROUGH + 3.1), 'in', brand);
     for (const d of [-3.4, 3.4]) put('pump', at(FUEL + d), side * (THROUGH + 3.1), 'in', brand);
-    put('priceboard', at(OUT[1] - 22), side * (EDGE + 1.6), 'back', brand);
+    put('priceboard', at(OUT[0] - 9), side * (EDGE + 1.6), 'back', brand);
     put('servicehouse', at(FUEL + 6), side * (BROAD - 6.6), 'in');
     // Cars before the house, lorries behind it, and never the same ones.
     for (let k = 0; k < 4; k++) if ((roll >> k) & 1) put((['car', 'estate', 'van', 'car'] as const)[k]!, at(LOT[0] + 4 + k * 3.4), side * (BROAD - 6), 'in', PAINTS[(roll >> (k + 2)) % PAINTS.length]!);

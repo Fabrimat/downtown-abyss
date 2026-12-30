@@ -13,6 +13,7 @@ import { pads } from './launch';
 import { malls } from './mall';
 import { grounds } from './stadium';
 import { Net, ROADS, ringLength, wheeled, type Block, type Line, type LineKind, type Node, type Side } from './net';
+import { offices } from './offices';
 import { assign } from './places';
 import { GOODS, GOODS_HALF } from './goods';
 import { HALF } from './profile';
@@ -23,7 +24,7 @@ import { TURN, turning, WALK } from './streets';
 import { dressUp } from './villages';
 import { LOOP, TERMINAL, YARD_HALF, entrance, layout, straight, type Gate, type Kind } from './yards';
 
-export const AREAS = ['water', 'suburbs', 'oldtown', 'park', 'downtown', 'harbour', 'industrial', 'village', 'fields', 'forest', 'meadow', 'shore', 'mountain', 'fishing', 'beach', 'food', 'camping', 'power', 'landfill', 'site', 'hospital', 'precinct', 'firestation', 'prison', 'school', 'sports', 'cemetery', 'airfield', 'walled', 'alpine', 'yule', 'dam', 'funfair', 'launch', 'mall', 'stadium'] as const;
+export const AREAS = ['water', 'suburbs', 'oldtown', 'park', 'downtown', 'harbour', 'industrial', 'village', 'fields', 'forest', 'meadow', 'shore', 'mountain', 'fishing', 'beach', 'food', 'camping', 'power', 'landfill', 'site', 'hospital', 'precinct', 'firestation', 'prison', 'school', 'sports', 'cemetery', 'airfield', 'walled', 'alpine', 'yule', 'dam', 'funfair', 'launch', 'mall', 'bureau', 'branch', 'wind', 'solar', 'stadium'] as const;
 export type Area = (typeof AREAS)[number];
 
 export const RAIL_WIDTH = 5.4;
@@ -113,6 +114,8 @@ const PATTERN: Record<Area, Pattern | null> = {
   camping: null,
   // And of these, see civic.ts and villages.ts.
   power: null,
+  wind: null,
+  solar: null,
   landfill: null,
   site: null,
   hospital: null,
@@ -131,6 +134,9 @@ const PATTERN: Record<Area, Pattern | null> = {
   funfair: null,
   launch: null,
   mall: null,
+  // And of these, see offices.ts.
+  bureau: null,
+  branch: null,
   stadium: null,
   downtown: { size: 6800, narrow: 44, skew: 0.02, bow: 0, kind: 'street', half: STREET },
   oldtown: { size: 3600, narrow: 30, skew: 0.35, bow: 0.09, kind: 'street', half: 3.4 },
@@ -248,8 +254,11 @@ export class FaceBuilder {
       const dam = yield* dams(this.macro, this.i, this.j, this.net.blocks, this.area, new Set(this.net.blocks.filter((b) => this.docks.has(b.id))));
       yield* this.reserve();
       this.yard();
-      // What is kept free, the dam, and the ground of terminals and ferries, stays what it is.
-      const taken = new Set(this.net.blocks.filter((b) => b === this.room?.block || b === dam || this.docks.has(b.id)));
+      // What is kept free, the dam, the ground of terminals and ferries, and where cars wait for one, stays what it is.
+      const taken = new Set(this.net.blocks.filter((b) => b === this.room?.block || b === dam || this.docks.has(b.id) || b.ring.some((s) => this.quays.has(s.line))));
+      // Every city has to have these, so they choose first.
+      const office = yield* offices(this.macro, this.i, this.j, this.net.blocks, this.area, taken);
+      if (office) taken.add(office);
       const fair = yield* fairs(this.macro, this.i, this.j, this.net.blocks, this.area, taken);
       if (fair) taken.add(fair);
       const pad = yield* pads(this.macro, this.i, this.j, this.net.blocks, this.area, taken);
@@ -751,8 +760,8 @@ export class FaceBuilder {
       // Its ramps are on the same side of the last road, or in its tail on the other side of the field.
       const total = lengthOf(path);
       const at = Math.min(RAMP, total * 0.42);
-      if (p.link.fast.ends) this.stop(this.slot(p, 'fast')!, along(path, p.link.fast.joined ? at - TAIL : total - at - TAIL));
-      if (q.link.fast.ends) this.stop(this.slot(q, 'fast')!, along(path, q.link.fast.joined ? total - at + TAIL : at + TAIL));
+      if (p.link.fast.ends) this.stop(rank, this.slot(p, 'fast')!, along(path, p.link.fast.joined ? at - TAIL : total - at - TAIL));
+      if (q.link.fast.ends) this.stop(rank, this.slot(q, 'fast')!, along(path, q.link.fast.joined ? total - at + TAIL : at + TAIL));
     }
     this.tunnels();
     // Nothing else ever joins them on their way.
@@ -863,13 +872,13 @@ export class FaceBuilder {
   }
 
   /** Ends a motorway at a place, and gives up what lies between there and the border. */
-  private stop(from: Node, [x, z]: readonly number[]): void {
-    const all = this.net.lines.filter((l) => l.kind === 'fast');
+  private stop(rank: Line['fast'], from: Node, [x, z]: readonly number[]): void {
+    const all = this.net.lines.filter((l) => l.kind === 'fast' && l.fast === rank);
     const l = all.reduce((u, q) => (away(q.pts, x!, z!) < away(u.pts, x!, z!) ? q : u));
     const s = nearest(l, x!, z!);
     const end = s < 12 ? l.a : s > l.length - 12 ? l.b : this.net.insert(l, s);
     for (let n = from; n !== end; ) {
-      const q = n.lines.find((k) => k.kind === 'fast');
+      const q = n.lines.find((k) => k.kind === 'fast' && k.fast === rank);
       if (!q) return void this.failed.push('stop');
       q.kind = 'edge';
       q.half = 0;
@@ -878,8 +887,8 @@ export class FaceBuilder {
     }
     // From here back to its ramps.
     for (let n = end; !n.lines.some((k) => k.kind === 'ramp'); ) {
-      const q = n.lines.find((k) => k.kind === 'fast' && !k.last);
-      if (!q) return void this.failed.push('stop');
+      const q = n.lines.find((k) => k.kind === 'fast' && k.fast === rank && !k.last);
+      if (!q || !this.own.has(q)) return void this.failed.push('stop');
       q.last = true;
       n = q.a === n ? q.b : q.a;
     }
@@ -921,7 +930,11 @@ export class FaceBuilder {
         const e = Math.sqrt(ex * ex + ez * ez);
         return curve(x, z, ix, iz, px, pz, ex / e, ez / e, pull);
       }).find((c) => this.passable(c));
-      if (!ramp) continue;
+      if (!ramp) {
+        // Where a motorway ends nobody can do without them.
+        if (this.borders.some((q) => q.link.fast?.ends)) this.failed.push('no ramp');
+        continue;
+      }
       const end = there ?? this.net.insert(near, s);
       if (!this.net.draw(ramp, slot, end, 'ramp', RAMP_HALF)) this.failed.push(`ramp: ${this.net.why}`);
     }

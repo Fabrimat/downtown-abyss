@@ -7,6 +7,9 @@ import type { Service } from '../src/sim/services';
 import type { Car } from '../src/sim/traffic';
 import { State, type Obj } from '../src/sim/world';
 import type { ModeId } from '../src/sim/modes';
+import { depth } from '../src/sim/boxes';
+import { along } from '../src/sim/plan/shape';
+import { clear, driver, empty, linesAround, live } from './places';
 
 const DT = 1 / 30;
 const massFor = (r: number): number => GROWTH_BASE * (Math.pow(r / START_RADIUS, 1 / GROWTH_POWER) - 1);
@@ -230,9 +233,9 @@ function overlap(a: Car, b: Car): number {
 
 // In about one city of thirty the hole closes the road to the fire, and the engine does not get past the queue in front of it.
 test('the engine never waits for somebody who waits for it, and gets its fire out', { timeout: 120_000 }, () => {
-  const ends = [4, 5, 6, 10, 14, 18, 21, 23].map(burn);
+  const ends = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 14, 18, 21, 23].map(burn);
   const told = JSON.stringify(ends);
-  expect(ends.filter((e) => e.end === 'engine').length, told).toBeGreaterThan(6);
+  expect(ends.filter((e) => e.end === 'engine').length, told).toBeGreaterThan(14);
   for (const e of ends) if (e.end === 'engine') expect(e.longest, told).toBeLessThan(10);
 });
 
@@ -250,16 +253,62 @@ function burn(seed: number): { seed: number; end: string; longest: number } {
     game.attention = 0;
     game.update(DT, 0, 0);
     const job = game.services.jobs.find((j) => j.what === 'engine');
-    still = job && !job.duty.there && job.car.v < 0.3 ? still + DT : 0;
+    // After an accident it stands there like anybody else. That is not waiting.
+    still = job && !job.duty.there && job.car.v < 0.3 && job.car.crash <= 0 ? still + DT : 0;
     longest = Math.max(longest, still);
   }
   return { seed, end, longest };
 }
 
+test('an engine that touches somebody who has made room creeps until it is past them', { timeout: 60_000 }, () => {
+  const game = empty({ seed: 7 });
+  let runs = 0;
+  for (const found of linesAround(game.world, 0, 0, 8)) {
+    if (found.kind === 'lane' || found.lanes > 1 || found.profile === 'tram' || found.length < 70) continue;
+    const [x, z, dx, dz] = along(found.pts, found.length / 2);
+    Object.assign(game.hole, { x: x - dz * 80, z: z + dx * 80 });
+    // A little askew, as it is in a bend, so that a corner of it is in the side of the other one.
+    for (const slant of [-0.12, -0.08, -0.04, 0.04, 0.08, 0.12]) {
+      clear(game);
+      // What the city has forgotten meanwhile comes back as another road with the same number, and is divided where one joins it.
+      const l = game.world.cutter.lines(x, z).find((k) => k.id === found.id);
+      if (!l || [l.a, l.b].some((n) => !game.world.cutter.junction(n).arms.some((a) => a.line === l))) continue;
+      const c = driver(game, 'car', l, 1, l.length / 2);
+      const e = driver(game, 'car', l, 1, l.length / 2 - 4.5);
+      game.world.destroy(e.obj);
+      Object.assign(e, { len: ARCH.engine.d, wide: ARCH.engine.w });
+      e.obj = game.world.spawn(ARCH.engine, 0, 0, 0, 1, 1, 1, 0, State.Driven);
+      e.obj.riders = 2;
+      for (const k of [c, e]) Object.assign(k, { dodge: 0, retreat: 0, since: 0, vain: 0, gave: 0, deaf: 0, over: false, duty: null });
+      Object.assign(c, { v: 0, aside: true, pull: 0.45, side: 0.57 });
+      Object.assign(e, { v: 1, aside: false, pull: -1.85, side: -1.85, duty: { x: x + dx * 900, z: z + dz * 900, near: 2, there: false } });
+      game.traffic.settleIn(c);
+      game.traffic.settleIn(e);
+      e.yaw += slant;
+      [e.box.fx, e.box.fz] = [Math.sin(e.yaw), Math.cos(e.yaw)];
+      const deep = depth(e.box, c.box);
+      if (deep < 0.05 || deep > 0.14) continue;
+      runs++;
+      let fast = 0;
+      let past = false;
+      live(game, 12, () => {
+        // Whoever has just let go of them may speed up.
+        if (depth(e.box, c.box) > 0.01) fast = Math.max(fast, e.v);
+        return (past = e.s > c.s + 6);
+      }, ['traffic']);
+      expect(fast, `line ${l.id % 1000}, askew by ${slant}`).toBeLessThan(1.5);
+      expect(past, `line ${l.id % 1000}, askew by ${slant}`).toBe(true);
+    }
+    if (runs >= 4) break;
+  }
+  expect(runs).toBeGreaterThanOrEqual(4);
+});
+
 test('a fire is put out although the hole blocks the road', { timeout: 120_000 }, () => {
   // In all of these the engine once stood in front of the hole until the fire was out by itself.
   const cases: [seed: number, r: number][] = [[3, 3.8], [6, 3.8], [10, 3.8], [12, 3.8], [13, 3.8], [16, 3.8], [17, 3.8], [2, 7], [7, 7], [14, 7], [15, 7]];
   const by: string[] = [];
+  const missed: string[] = [];
   for (const [seed, r] of cases) {
     const game = city(seed, r);
     let done = '';
@@ -276,11 +325,19 @@ test('a fire is put out although the hole blocks the road', { timeout: 120_000 }
     // Some cities have nothing there that could burn.
     if (!best) continue;
     for (let k = 0; k < 60 && !game.services.fires.some((f) => f.active); k++) game.services.collapse(best);
+    const { x, z } = best;
+    let burnt = false;
     game.world.destroy(best);
-    for (let t = 0; t < 70 && !done; t += DT) game.update(DT, 0, 0);
+    for (let t = 0; t < 70 && !done; t += DT) {
+      game.update(DT, 0, 0);
+      burnt ||= game.services.fires.some((f) => f.lit);
+    }
+    // The hole has just swallowed another building, and so soon after that nothing else begins to burn.
+    if (!burnt) continue;
     by.push(done);
+    if (done !== 'engine') missed.push(`city ${seed}: ${done || 'still burning'}, ${game.services.jobs.map((j) => `${j.what} ${Math.hypot(j.car.obj.x - x, j.car.obj.z - z).toFixed(0)} m away, ${j.duty.there ? 'there' : `at ${j.car.v.toFixed(1)} m/s, stuck ${j.car.stuck.toFixed(0)} s`}`).join(', ') || 'nobody on the way'}`);
   }
-  expect(by.filter((who) => who === 'engine').length, by.join(' ')).toBeGreaterThanOrEqual(by.length - 1);
+  expect(by.filter((who) => who === 'engine').length, missed.join('; ')).toBeGreaterThanOrEqual(by.length - 1);
   expect(by.length).toBeGreaterThanOrEqual(8);
 });
 

@@ -31,6 +31,8 @@ const BACK = 60;
 /** A ramp climbs this much for every metre away from the road. */
 const CLIMB = 0.05;
 const STREET = 6;
+/** Around whatever a motorway crosses the land is level, so far, and below a viaduct. */
+export const LEVEL = 40;
 /** Nothing further away than this matters to a place. */
 export const NEAR = TOP + FALL;
 /** Along the dam from where it has its full height to level ground. Decks reach a little further. */
@@ -55,14 +57,11 @@ export interface Earth {
   mouths: number[];
   /** ax, az, bx, bz: pieces of motorways with service areas. */
   wide: number[];
-  /** x, z: the middles of those. */
+  /** ax, az, bx, bz, metres: so far around these pieces the land is level. */
   flat: number[];
 }
 
 export const bare = (): Earth => ({ fast: [], ramps: [], over: [], below: [], mouths: [], wide: [], flat: [] });
-
-/** So far around the middle of a service area the land is level. */
-export const PLAIN = 122;
 
 /** The earth over the mouth of a tunnel: where it begins to rise behind it, how high it gets, and how far it reaches. */
 const RISES = 10;
@@ -135,9 +134,10 @@ export function collect(l: Line, to: Earth, seen: Set<Node>): void {
     return;
   }
   if (l.service) {
-    for (let k = 2; k < p.length; k += 2) to.wide.push(p[k - 2]!, p[k - 1]!, p[k]!, p[k + 1]!);
-    const [x, z] = along(p, l.length / 2);
-    to.flat.push(x, z);
+    for (let k = 2; k < p.length; k += 2) {
+      to.wide.push(p[k - 2]!, p[k - 1]!, p[k]!, p[k + 1]!);
+      to.flat.push(p[k - 2]!, p[k - 1]!, p[k]!, p[k + 1]!, BROAD + 10);
+    }
   }
   for (let k = 2; k < p.length; k += 2) to.fast.push(p[k - 2]!, p[k - 1]!, p[k]!, p[k + 1]!, l.fast === 'expressway' ? 1 : 0);
   for (const n of [l.a, l.b]) {
@@ -146,7 +146,16 @@ export function collect(l: Line, to: Earth, seen: Set<Node>): void {
     const c = crosser(n, motorway ? 'motorway' : 'expressway');
     if (!c) continue;
     seen.add(n);
-    to.over.push(n.x, n.z, c.kind === 'fast' ? 1 : 0, valley(n));
+    const far = valley(n);
+    for (const q of far > 0 ? n.lines : []) {
+      if (q.kind !== 'fast') continue;
+      for (let s = 0; s < far; s += 12) {
+        const [ax, az] = along(q.pts, q.a === n ? s : q.length - s);
+        const [bx, bz] = along(q.pts, q.a === n ? s + 12 : q.length - s - 12);
+        to.flat.push(ax, az, bx, bz, LEVEL);
+      }
+    }
+    to.over.push(n.x, n.z, c.kind === 'fast' ? 1 : 0, far);
     for (const q of n.lines) {
       if (q.kind !== c.kind) continue;
       // Not all of it, only as far as the dam reaches.

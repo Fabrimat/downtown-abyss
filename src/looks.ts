@@ -7,7 +7,7 @@ import type { Save } from './save';
 export type Earned = Pick<Save, 'totals' | 'permits'>;
 
 /** The words for each are in src/lang: a name, and how to earn it. */
-export type LookId = 'clay' | 'basement' | 'boiler' | 'cake' | 'nightbus' | 'archive' | 'vintage' | 'blueprint' | 'redtape' | 'cabinet' | 'manhole' | 'wax' | 'marble';
+export type LookId = 'clay' | 'basement' | 'boiler' | 'cake' | 'nightbus' | 'archive' | 'vintage' | 'blueprint' | 'redtape' | 'cabinet' | 'manhole' | 'wax' | 'marble' | 'vacancy';
 
 export interface Look extends LookColours {
   id: LookId;
@@ -121,6 +121,14 @@ const SPECS: Spec[] = [
     eyes: 0xffffff,
     effect: 1,
     progress: ({ permits }) => golds(permits),
+  },
+  {
+    id: 'vacancy',
+    strata: [0xf4efe2, 0x3b4a6b, 0xf0b63c, 0x2c3854, 0x141a2c],
+    glow: 0xf0b63c,
+    eyes: 0xfff3c4,
+    effect: 1,
+    progress: ({ permits }) => [permits['closed'] ?? 0, 1],
   },
 ];
 
