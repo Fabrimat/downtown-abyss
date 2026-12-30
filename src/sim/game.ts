@@ -1967,7 +1967,9 @@ export class Game {
     this.crushed(o);
   }
 
+  /** Something breaks where it stands. A large ship holds out, see claim. */
   private crushed(o: Obj): void {
+    if (LARGE.has(o.arch.key) && !o.whole) return;
     this.hooks.wrecked(o.x, o.z, o.reach);
     this.world.destroy(o);
   }

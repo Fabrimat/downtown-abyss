@@ -128,6 +128,13 @@ test('nothing but the hole itself takes it, and never in one piece', { timeout: 
   const { game, ship } = berth(21, 0);
   expect(game.claim(ship, 0, 0)).toBe(false);
   expect(ship.state).toBe(State.Still);
+  // A stone as large as they get comes down right on it.
+  const { meteor } = game.occasions;
+  const stone = game.world.spawn(ARCH.meteor, ship.x, ship.z, 0, 1, 1, 1, 0xffffff, State.Driven);
+  Object.assign(meteor, { x: ship.x, z: ship.z, r: 13 });
+  (meteor as unknown as { strike(stone: Obj): void }).strike(stone);
+  game.world.destroy(stone);
+  expect(ship.state).toBe(State.Still);
   pass(game, 1.5);
   expect(game.founder.wrecks.length).toBeGreaterThan(0);
   // What is left of it can be pulled in like anything else.
