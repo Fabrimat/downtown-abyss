@@ -164,7 +164,15 @@ function served(lines: readonly Line[]): ReadonlySet<Line> {
 /** Tram stops along a line. */
 export function tramStops(plan: Plan, l: Line): TramStop[] {
   if (!railed(l)) return [];
-  if (l.halts) return l.halts.map(({ side, s, open }) => (open ? { side, s, last: false, open } : { side, s, last: false }));
+  if (l.halts) {
+    // Clear of the bends at both ends, where the street is long enough for that.
+    const lo = easing(l, true) + TRAM / 2;
+    const hi = l.length - easing(l, false) - TRAM / 2;
+    return l.halts.map(({ side, s: at, open }) => {
+      const s = lo <= hi ? Math.min(hi, Math.max(lo, at)) : at;
+      return open ? { side, s, last: false, open } : { side, s, last: false };
+    });
+  }
   const out: TramStop[] = [];
   for (const t of [terminus(l, true), terminus(l, false)]) {
     if (!t) continue;

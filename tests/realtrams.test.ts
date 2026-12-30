@@ -170,7 +170,38 @@ describe('the tram of Messina', () => {
     for (const m of masts) expect(m.tint & 0xff).toBeLessThan(0x60);
   });
 
-  test('drives with its number, slowly among people, and opens its doors', { timeout: 120_000 }, () => {
+  test('has every stop of the map in the streets, also the one in Piazza Cairoli', () => {
+    const cutter = new Cutter(plan, new Land(plan));
+    for (const l of lines) {
+      for (const h of l.halts!) {
+        const [x, z] = along(l.pts, h.s);
+        const near = [-1, 0, 1].flatMap((i) => [-1, 0, 1].flatMap((j) => cutter.cut(Math.floor(x / CH) + i, Math.floor(z / CH) + j).stops));
+        expect(near.some((s) => s.tram && s.line === l && s.side === h.side), `${h.name} ${h.side}`).toBe(true);
+      }
+    }
+  });
+
+  test('goes at walking pace among people on foot', { timeout: 60_000 }, () => {
+    const l = lines.find((q) => q.foot && q.halts!.some((h) => h.name === 'Cairoli'))!;
+    const [x, z] = along(l.pts, l.length / 2);
+    const game = new Game({ seed: 7, plan: new RealPlan(messina, 7, false, all), near: [x + 40, z - 40], mode: 'sated' });
+    let [steps, fastest] = [0, 0];
+    for (let k = 0; k < 150 * 30 && steps < 300; k++) {
+      game.hunger = 90;
+      game.update(1 / 30, 0, 0);
+      for (const t of game.trams.list) {
+        const under = t.active && t.path.find((p) => t.at >= p.from && t.at < p.from + p.length);
+        // All of it is there, and it has had room to slow down.
+        if (!under || !under.line.foot || under.node || t.at < under.from + 1 || t.v < 0.5) continue;
+        steps++;
+        fastest = Math.max(fastest, t.v);
+      }
+    }
+    expect(steps).toBeGreaterThan(100);
+    expect(fastest).toBeLessThan(2.5);
+  });
+
+  test('drives with its number and opens its doors', { timeout: 120_000 }, () => {
     const l = lines.find((q) => q.halts!.some((h) => h.name === 'Via La Farina'))!;
     const [x, z] = along(l.pts, l.halts![0]!.s);
     const game = new Game({ seed: 7, plan: new RealPlan(messina, 7, false, all), near: [x + 45, z + 45], mode: 'sated' });
@@ -183,8 +214,6 @@ describe('the tram of Messina', () => {
         trams++;
         expect(t.coaches.map((c) => c.obj.arch.key)).toEqual(['straittramcab', 'straittramlink', 'straittrammid', 'straittramlink', 'straittramcab']);
         for (const c of t.coaches) expect(c.obj.line).toBe('28');
-        const under = t.path.find((p) => t.at >= p.from && t.at < p.from + p.length);
-        if (under?.line.foot && !under.node && t.at > under.from + 1) expect(t.v).toBeLessThan(2.5);
         open ||= t.dwell > 0;
       }
     }
