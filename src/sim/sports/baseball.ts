@@ -32,8 +32,9 @@ const TOSS = 16;
 /** Share of the throws that are missed, and of those hit so far that nobody gets them. */
 const MISSED = 0.3;
 const FAR = 0.17;
-/** Seconds until somebody simply has the ball again. */
+/** Seconds until the ball comes back by itself, and how many it needs for that at most. */
 const LOST = 9;
+const BACK = 2;
 /** One throws, one catches, one is at a base. With fewer than that in a team, nobody can bat or nobody can throw. */
 const FEWEST = 3;
 
@@ -63,6 +64,8 @@ export class Diamond extends Play {
   private base = -1;
   /** It went over the fence, so nobody can stop those who run. */
   private free = false;
+  /** Somebody outside the fence has thrown it back, and it is still out there. */
+  private outside = false;
 
   constructor(m: Field, q: Stadium) {
     super(m, q, 'baseball', [30, 25]);
@@ -208,10 +211,7 @@ export class Diamond extends Play {
           return this.hold(near);
         }
         // Nobody gets there, for there is a hole in between: it comes back in another way.
-        if (this.clock > LOST && first) {
-          [this.a, this.b, this.h] = [first.a, first.b, 1.2];
-          this.hold(first);
-        }
+        if (this.clock > LOST && first) this.back(first);
         return;
       }
       case 'hold': {
@@ -288,12 +288,8 @@ export class Diamond extends Play {
     this.batter = null;
     this.bats = this.bats ? 0 : 1;
     for (const p of this.teams[1 - this.bats]!) p.obj.held = HOLD.none;
-    const first = this.who(0);
-    if (this.ball && first) {
-      // Whoever has it leaves it on the way.
-      this.holder = first;
-      this.to = null;
-    }
+    // Whoever has it keeps it, and throws it to the next one who needs it.
+    this.to = null;
     this.state = 'change';
     this.clock = 0;
   }
@@ -342,6 +338,12 @@ export class Diamond extends Play {
     // To the base itself, for that is where they are going.
     const [a, b] = base >= 0 && Math.hypot(p.a - ROUND[base]![0], p.b - ROUND[base]![1]) < 4 ? ROUND[base]! : [p.a, p.b];
     this.aim(a, b, TOSS, 1.3);
+  }
+
+  /** From wherever it is to the one who throws, however far that is. */
+  private back(p: Player): void {
+    this.toss(p, -1);
+    this.aim(p.a, p.b, Math.max(TOSS, Math.hypot(p.a - this.a, p.b - this.b) / BACK), 1.3);
   }
 
   private hold(p: Player): void {
@@ -421,7 +423,7 @@ export class Diamond extends Play {
     this.show();
   }
 
-  /** The fence holds what comes along the ground. What goes over it is gone, and somebody has another one. */
+  /** The fence holds what comes along the ground. What goes over it is thrown back. */
   private edge(): void {
     const [a, b] = [this.a - PLATE[0], this.b - PLATE[1]];
     // Behind home it stays in front of the seats.
@@ -431,13 +433,17 @@ export class Diamond extends Play {
       return;
     }
     const d = Math.hypot(a, b);
-    if (d < FENCE - 0.8) return;
+    if (d < FENCE - 0.8) {
+      this.outside = false;
+      return;
+    }
+    if (this.outside) return;
     if (this.state === 'hit' && this.free) {
-      // Those outside keep it. The next one comes from the bench.
+      // Somebody out there gets it, and throws it back.
       const first = this.who(0);
       if (d < FENCE + 3 || !first) return;
-      [this.a, this.b, this.h] = [first.a, first.b, 1.2];
-      this.hold(first);
+      this.outside = true;
+      this.back(first);
       return;
     }
     const k = (FENCE - 0.8) / d;

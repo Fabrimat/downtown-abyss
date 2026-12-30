@@ -8,6 +8,7 @@
  * The rest of the simulation works in ground space: `y` is always the height above the land
  * right there. Only what is drawn, or seen by the camera, is lifted.
  */
+import { hypot } from '../core/exact';
 import { clamp, mod } from '../core/math';
 
 /** Side of a chunk in metres. */
@@ -184,7 +185,7 @@ export abstract class Terrain {
   /** The steepest way up at a place, as metres per metre. */
   steepness(x: number, z: number): number {
     this.slope(x, z);
-    return clamp(Math.hypot(this.gx, this.gz), 0, 9);
+    return clamp(hypot(this.gx, this.gz), 0, 9);
   }
 }
 

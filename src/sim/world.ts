@@ -3,7 +3,7 @@ import { hash } from '../core/rng';
 import { ARCH, BIRDS, type ArchKey, type Archetype } from './archetypes';
 import { signOf, type Sign } from './eateries';
 import { Act, HOLD, SEATED, STEEP, cast, chill } from './folk';
-import { WAIT, edge } from './plan/bays';
+import { WAIT, front } from './plan/bays';
 import { sellerNear, serve, type Seller } from './food';
 import { SEATS } from './plan/folk';
 import { MEMORY, type Taken } from './frozen';
@@ -17,6 +17,7 @@ import type { Site } from './plan/site';
 import type { Land } from './plan/land';
 import type { Node } from './plan/net';
 import type { Office } from './plan/offices';
+import type { Odd, OddKey } from './plan/oddities';
 import { Plan } from './plan/plan';
 import { TERMINAL } from './plan/macro';
 import { along } from './plan/shape';
@@ -69,6 +70,10 @@ export class Obj {
   riders = 0;
   /** Parked with its engine and its lamps off, also when somebody sits in it. */
   idle = false;
+  /** Stands there only for a moment: somebody comes back for it, so nobody may push it out of the way. */
+  awaited = false;
+  /** Another number each time that this object becomes something new, for whoever remembers it for longer than a step. */
+  serial = 0;
   /** People only, see folk.ts: the number that decides how they look, their job, what goes along, what they hold and do. */
   look = 0;
   job = 0;
@@ -155,7 +160,7 @@ export function chunkKey(cx: number, cz: number): number {
 }
 
 /** Height of the tallest thing that stands in each area, in metres. */
-export const SKYLINE: Record<Area, number> = { water: 14, shore: 12, beach: 10, fishing: 24, fields: 16, meadow: 14, forest: 14, village: 24, suburbs: 12, oldtown: 24, park: 14, downtown: 75, harbour: 24, industrial: 28, mountain: 14, food: 16, camping: 12, power: 20, wind: 29, solar: 20, landfill: 28, site: 75, hospital: 17, precinct: 14, firestation: 17, prison: 14, school: 13, sports: 16, cemetery: 12, airfield: 17, walled: 27, alpine: 21, yule: 18, dam: 18, funfair: 27, launch: 28, mall: 14, bureau: 71, branch: 19, stadium: 25 };
+export const SKYLINE: Record<Area, number> = { water: 14, shore: 12, beach: 10, fishing: 24, fields: 16, meadow: 14, forest: 14, village: 24, suburbs: 12, oldtown: 24, park: 14, downtown: 75, harbour: 24, industrial: 28, mountain: 14, food: 16, camping: 12, power: 20, wind: 29, solar: 20, landfill: 28, site: 75, hospital: 17, precinct: 14, firestation: 17, prison: 14, school: 13, sports: 16, cemetery: 12, airfield: 17, walled: 27, alpine: 21, yule: 18, dam: 18, funfair: 27, launch: 28, mall: 14, bureau: 71, branch: 19, stadium: 25, zoo: 14 };
 /** On a slope a building stands on its highest corner, which lifts it by a part of its width. */
 const RAISED = 6;
 /** The queue on a platform stands this far behind its middle, where the carriages will be. */
@@ -206,19 +211,24 @@ export class World {
   private lastRadius = 0;
   /** The dam whose water `land.pool` is: the one closest by, of those the city has been built around. */
   dam: Dam | null = null;
-  /** The amusement park, the launch site, the large shopping centre and the stadium closest by, of those the city has been built around. */
+  /** The amusement park, the launch site, the large shopping centre, the stadium and the zoo closest by, of those the city has been built around. */
   fair: Site | null = null;
   pad: Site | null = null;
   mall: Site | null = null;
   /** The places of the Department that the city has been built around so far, by their number. There are never more than four. */
   readonly offices = new Map<number, Office>();
   arena: Site | null = null;
+  zoo: Site | null = null;
+  /** And of the odd things that a town is proud of the closest one of each kind. */
+  readonly odds: Partial<Record<OddKey, Odd>> = {};
   /** 0 by day, 1 in the middle of the night. */
   night = 0;
   /** Time of day, see `dayPhase` of the game. The game keeps it up to date. */
   hour = DAWN_OFFSET;
   /** Objects ever allocated, to verify pooling. */
   allocated = 0;
+  /** Things made since the beginning: each has its own number, see Obj.serial. */
+  private spawned = 0;
 
   constructor(
     readonly seed: number,
@@ -253,7 +263,8 @@ export class World {
     o.index = -1;
     o.chunk = null;
     o.riders = 0;
-    o.idle = false;
+    o.idle = o.awaited = false;
+    o.serial = ++this.spawned;
     o.look = o.job = o.aid = o.held = 0;
     o.act = Act.Free;
     o.fronts = fronts;
@@ -411,9 +422,19 @@ export class World {
     // What lies in open water drifts, or is on the bed. It is in nobody's way.
     if (!this.open(o.x, o.z)) this.solids.add(o);
     if (o.y < 0.5 && o.arch.key !== 'stake' && this.solids.of(o) && this.solids.sunk(o)) this.easing.set(o, EASED);
-    if (this.strays.length <= LITTER) return;
-    const old = this.strays.find((k) => k !== o && this.hidden(k.x, k.z, k.reach, k.arch.h * k.sy));
-    if (old) this.destroy(old);
+  }
+
+  /**
+   * Clears away what has been lying around out of sight for longest, when there is too much of it. Once in a step and
+   * not in `abandon`: whoever leaves several things one after the other still has them in hand. `needed` are spared,
+   * and so is the vehicle of somebody who is at a door and comes back for it.
+   */
+  tidy(needed: (o: Obj) => boolean = () => false): void {
+    while (this.strays.length > LITTER) {
+      const old = this.strays.find((k) => k.arch !== ARCH.woolball && !k.awaited && !needed(k) && this.hidden(k.x, k.z, k.reach, k.arch.h * k.sy));
+      if (!old) return;
+      this.destroy(old);
+    }
   }
 
   /** Leaves a piece of something where it was. It is in nobody's way there, no more than the whole thing. */
@@ -553,6 +574,8 @@ export class World {
     this.pad = this.land.padsAt(cx, cz)[0] ?? this.pad;
     this.mall = this.land.mallsAt(cx, cz)[0] ?? this.mall;
     this.arena = this.land.arenasAt(cx, cz)[0] ?? this.arena;
+    this.zoo = this.land.zoosAt(cx, cz)[0] ?? this.zoo;
+    for (const q of this.land.oddsAt(cx, cz)) this.odds[q.kind] = q;
     const wanted: [number, number, number][] = [];
     const want = radius + CH * 0.8;
     for (let i = cx - n; i <= cx + n; i++) {
@@ -577,6 +600,11 @@ export class World {
     for (const q of this.land.mallsAt(cx, cz)) if (this.mall?.id !== q.id && !(this.mall && this.nearer(this.mall, q))) this.mall = q;
     for (const q of this.land.officesAt(cx, cz)) this.offices.set(q.id, q);
     for (const q of this.land.arenasAt(cx, cz)) if (this.arena?.id !== q.id && !(this.arena && this.nearer(this.arena, q))) this.arena = q;
+    for (const q of this.land.zoosAt(cx, cz)) if (this.zoo?.id !== q.id && !(this.zoo && this.nearer(this.zoo, q))) this.zoo = q;
+    for (const q of this.land.oddsAt(cx, cz)) {
+      const old = this.odds[q.kind];
+      if (old?.id !== q.id && !(old && this.nearer(old, q))) this.odds[q.kind] = q;
+    }
     const key = chunkKey(cx, cz);
     const data = this.kept.get(key) ?? this.cutter.cut(cx, cz);
     this.kept.delete(key);
@@ -598,7 +626,7 @@ export class World {
       if (!chunk.objs[s.item]) continue;
       // Between the kerb and the shelter. Traffic keeps right, so that side of the line runs with it.
       const b = this.cutter.bays(s.line).find((q) => q.side === s.side) ?? null;
-      const o = s.side * (b?.island ? edge(s.line) + WAIT : s.line.half + WALK * 0.36);
+      const o = s.side * (b?.island ? front(s.line, b) + WAIT : s.line.half + WALK * 0.36);
       const [x, z, dx, dz] = along(s.line.pts, s.s);
       chunk.halts.push(new Halt(chunk, s.tram ? 'tram' : 'bus', s.item, s.side, x - dz * o, z + dx * o, dx, dz, 6, s.side > 0 ? s.s : s.line.length - s.s, s.line, 0, b));
     }

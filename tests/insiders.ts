@@ -7,6 +7,7 @@ import type { Archetype } from '../src/sim/archetypes';
 import type { Act } from '../src/sim/folk';
 import type { Game } from '../src/sim/game';
 import type { Walker } from '../src/sim/people';
+import { saddled } from '../src/sim/saddles';
 import { SEATS } from '../src/sim/plan/folk';
 import { Wall } from '../src/sim/solids';
 import { CH } from '../src/sim/terrain';
@@ -234,6 +235,8 @@ export class Inside {
       const { arch } = m.walker ? o : a;
       // Up the platform and down the stairs, or through the hall.
       if ((w.under || w.base > 0 || w.deck) && (kindOf(arch) === 'rail' || arch.key === 'terminus' || arch.key === 'station')) return true;
+      // Out of their own front door, or off the saddle to bring something there.
+      if (w.sent && (w.under === (m.walker ? o : a) || saddled(arch.key))) return true;
       // Through the door of a bus.
       if (arch.key === 'bus' && (w.mode === 'board' || this.t - (this.born.get(w.obj)?.t ?? -99) < 2)) return true;
     }

@@ -5,6 +5,7 @@
  * It is a layout like that of a large station, see yards.ts, but nobody gets on or off here. So it has no
  * platforms and no hall, and no list of stations knows it. How lorries get in from the road, see gates.ts.
  */
+import { atan2 } from '../../core/exact';
 import { hash } from '../../core/rng';
 import { ARCH, type ArchKey } from '../archetypes';
 import type { Item } from './fill';
@@ -58,7 +59,7 @@ export function cargo(line: Line, seed: number): Item[] {
   const put = (key: ArchKey, d: number, off: number, turn: 1 | -1 | 2, tint = 0xffffff, high = 1): void => {
     const [x, z, dx, dz] = along(line.pts, end > 0 ? line.length - d : d);
     const [fx, fz] = turn === 2 ? [-dz * side, dx * side] : [dx * end * turn, dz * end * turn];
-    out.push({ arch: ARCH[key], x: x - dz * off, z: z + dx * off, yaw: Math.atan2(fx, fz), sx: 1, sy: high, sz: 1, tint });
+    out.push({ arch: ARCH[key], x: x - dz * off, z: z + dx * off, yaw: atan2(fx, fz), sx: 1, sy: high, sz: 1, tint });
   };
   for (const l of lanes) put('buffers', OPEN - 0.6, l.off, -1, 0xd9483b);
   const paint = BOXES[roll(1) % 3];

@@ -15,6 +15,7 @@
  * quay with nothing in front of it, a strip of 36 m for the cranes, stacks up to the siding, and sheds from
  * there to the road.
  */
+import { hypot } from '../../core/exact';
 import { mod } from '../../core/math';
 import { hash, Rng } from '../../core/rng';
 import { AFLOAT, ARCH, type ArchKey } from '../archetypes';
@@ -126,7 +127,7 @@ export class Ports {
 
   /** The port that a rectangle may touch, or come closer to than `by` metres. */
   around(x0: number, z0: number, x1: number, z1: number, by = 0): Port | null {
-    return this.near((x0 + x1) / 2, (z0 + z1) / 2, Math.hypot(x1 - x0, z1 - z0) / 2 + by);
+    return this.near((x0 + x1) / 2, (z0 + z1) / 2, hypot(x1 - x0, z1 - z0) / 2 + by);
   }
 
   get(q: Quay): Port {

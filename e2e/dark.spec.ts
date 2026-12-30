@@ -8,6 +8,7 @@ import { expect, test, type Page } from '@playwright/test';
 import { it as italian } from '../src/lang/it';
 import { MUTATIONS } from '../src/sim/mutations';
 import { WORLD } from '../src/save';
+import { eaten } from './eaten';
 import { t } from './words';
 
 interface Hook {
@@ -38,6 +39,7 @@ const SAVE = {
 
 async function open(page: Page, settings: Record<string, unknown>, more: Record<string, unknown> = {}): Promise<void> {
   await page.addInitScript((s) => (localStorage['downtown-abyss'] ??= JSON.stringify(s)), { ...SAVE, ...more, settings: { motion: 'reduced', ...settings } });
+  await eaten(page);
   await page.goto(`./?debug&nosw&fixed=low&seed=7&mass=900&lang=${lang}`);
   await expect(page.locator('.title .primary')).toBeVisible({ timeout: 60_000 });
 }
@@ -100,6 +102,19 @@ for (const [name, width, height, contrast] of [['phone', 390, 844, 'usual'], ['p
       await expect(page.locator('header .back')).toBeVisible();
       if (where === 'mutations' || where === 'permits') await page.locator('.card').first().click();
       await see(where);
+      if (where === 'museum') {
+        await page.locator('.hall').first().click();
+        await see('hall');
+        await page.locator('.card.unknown').first().click();
+        await see('missing');
+        await page.keyboard.press('Escape');
+        // On a phone the sheet had to go first.
+        if (name !== 'pc') await page.keyboard.press('Escape');
+        await page.locator('.walk').click();
+        await see('news');
+        await page.locator('.placard .leaves button').last().click();
+        await expect(page.locator('.hall')).toHaveCount(6);
+      }
       if (where === 'records') {
         await page.locator('.records-page .line > .link').click();
         await expect(page.locator('.finds-page')).toBeVisible();

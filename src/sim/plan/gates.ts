@@ -5,6 +5,7 @@
  *
  * Places are given in the frame of the port, see port.ts: `a` along the quay and `v` out to sea.
  */
+import { atan2 } from '../../core/exact';
 import { paint } from '../fleet';
 import { drive, nearest, spot, walkOf, type Drive } from './drives';
 import type { Lot } from './fill';
@@ -247,7 +248,7 @@ function beside(l: Lot, d: Drive, n: number): boolean {
     for (let k = 0; k < n; k++) {
       const [px, pz] = at(FRONT + DOCKS.long / 2, BEFORE + DOCKS.step * k);
       stands.push(dock(l, stands.length, px, pz, ux, uz, full.has(k)));
-      if (full.has(k)) l.put('truck', px, pz, Math.atan2(-ux, -uz), paint(rng, 'truck'));
+      if (full.has(k)) l.put('truck', px, pz, atan2(-ux, -uz), paint(rng, 'truck'));
     }
     l.boxes.push({ x, z, ux, uz, hw: wide / 2, hd: deep / 2 });
     l.yards.push({ block: l.block.id, stands, drives: [d], needs: [], posts: [], x, z, ux, uz, hw: wide / 2, hd: deep / 2 });

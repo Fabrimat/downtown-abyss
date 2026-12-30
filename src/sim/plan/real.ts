@@ -4,6 +4,7 @@
  * face. Those of the map itself are always there. Those of its sheets are made when somebody comes close, and dropped
  * when nobody is around any more. The files come from `tools/cities/convert.ts`, see docs/cities.md.
  */
+import { atan2, cos, hypot, sin } from '../../core/exact';
 import { clamp } from '../../core/math';
 import { AFLOAT, ARCH, type ArchKey } from '../archetypes';
 import type { Area, Border, Face } from './face';
@@ -369,10 +370,10 @@ export class Fence {
     const n = pts.length / 2;
     const corner = (k: number): [number, number] => [pts[(k % n) * 2]!, pts[(k % n) * 2 + 1]!];
     const post = (part: Pts, key: ArchKey, gap: number, by: number, tint: number): void => {
-      const length = part.reduce((s, _, k) => (k >= 2 && k % 2 === 0 ? s + Math.hypot(part[k]! - part[k - 2]!, part[k + 1]! - part[k - 1]!) : s), 0);
+      const length = part.reduce((s, _, k) => (k >= 2 && k % 2 === 0 ? s + hypot(part[k]! - part[k - 2]!, part[k + 1]! - part[k - 1]!) : s), 0);
       for (let s = gap / 2; s < length; s += gap) {
         const [x, z, dx, dz] = along(part, s);
-        posts.push({ arch: ARCH[key], x: x + dz * by, z: z - dx * by, yaw: Math.atan2(-dz, dx), sx: 1, sy: 1, sz: 1, tint });
+        posts.push({ arch: ARCH[key], x: x + dz * by, z: z - dx * by, yaw: atan2(-dz, dx), sx: 1, sy: 1, sz: 1, tint });
       }
     };
     const part = (from: number, to: number): Pts => Array.from({ length: to - from + 1 }, (_, k) => corner(from + k)).flat();
@@ -394,7 +395,7 @@ export class Fence {
   /** Is there open water here, without a ship that has its berth there? */
   clear(x: number, z: number): boolean {
     return this.ships.every(([what, sx, sz, turn]) => {
-      const [c, s] = [Math.cos((turn * Math.PI) / 180), Math.sin((turn * Math.PI) / 180)];
+      const [c, s] = [cos((turn * Math.PI) / 180), sin((turn * Math.PI) / 180)];
       const [dx, dz] = [x - sx, z - sz];
       return Math.abs(dx * c - dz * s) > ARCH[what].w / 2 + 4 || Math.abs(dx * s + dz * c) > ARCH[what].d / 2 + 4;
     });
@@ -416,7 +417,7 @@ export class Fence {
         const dx = pts[(k + 2) % n]! - ax;
         const dz = pts[(k + 3) % n]! - az;
         const t = clamp(((h.x - ax) * dx + (h.z - az) * dz) / (dx * dx + dz * dz || 1), 0, 1);
-        const d = Math.hypot(ax + dx * t - h.x, az + dz * t - h.z);
+        const d = hypot(ax + dx * t - h.x, az + dz * t - h.z);
         if (d >= best) continue;
         best = d;
         qx = ax + dx * t;
@@ -442,7 +443,7 @@ export class Fence {
       }
     }
     // Between two pieces that come together there is no room for it any more: back to where there was, but never deeper in.
-    if (Math.hypot(h.x - this.lastX, h.z - this.lastZ) < 12 && this.room(h.x, h.z) < this.room(this.lastX, this.lastZ)) {
+    if (hypot(h.x - this.lastX, h.z - this.lastZ) < 12 && this.room(h.x, h.z) < this.room(this.lastX, this.lastZ)) {
       [h.x, h.z] = [this.lastX, this.lastZ];
       h.vx = h.vz = 0;
     } else [this.lastX, this.lastZ] = [h.x, h.z];
