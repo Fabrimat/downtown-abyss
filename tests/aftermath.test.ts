@@ -85,7 +85,8 @@ describe('the power', () => {
       // For much longer than it ever takes.
       Object.assign(game.world.dark, { x: game.hole.x, z: game.hole.z, r: 330, t: 5 });
       for (const c of game.traffic.cars) {
-        if (!c.active || c.v > 0.05 || c.hunter) still.delete(c);
+        // Whoever is parked may stay for as long as they want to. After that they have to get out.
+        if (!c.active || c.v > 0.05 || c.hunter || (c.visit?.phase === 'stay' && c.visit.timer > 0)) still.delete(c);
         else still.set(c, (still.get(c) ?? 0) + DT);
         worst = Math.max(worst, still.get(c) ?? 0);
       }

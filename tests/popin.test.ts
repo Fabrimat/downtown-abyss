@@ -10,11 +10,12 @@ import { Rng } from '../src/core/rng';
 import { SPILL } from '../src/sim/aftermath';
 import { craftScale } from '../src/sim/airlift';
 import { Box, cover, sunk } from '../src/sim/boxes';
+import { INSIDE } from '../src/sim/deliveries';
 import { DISH } from '../src/sim/eateries';
 import { CRUMB, Game } from '../src/sim/game';
 import { Lens, ZOOM } from '../src/sim/lens';
 import { CH } from '../src/sim/terrain';
-import type { Chunk, Obj, Stage } from '../src/sim/world';
+import { State, type Chunk, type Obj, type Stage } from '../src/sim/world';
 import { WIRE } from '../src/sim/wires';
 import { herds, hillTown, kickOff, massFor, mountain, shore, waters } from './places';
 
@@ -174,6 +175,9 @@ describe.each(PLACES)('city %i at %s',(seed, _place, atX, atZ) => {
       };
       const doors: [number, number][] = [];
       const spaces: [number, number][] = [];
+      // Where somebody gets out of a car with a delivery, or opens the door of a house for it, and the boxes that can break open.
+      const steps: [number, number][] = [];
+      const boxes: [number, number][] = [];
       let heli = false;
       let cars = 0;
       let people = 0;
@@ -195,7 +199,7 @@ describe.each(PLACES)('city %i at %s',(seed, _place, atX, atZ) => {
         added.clear();
         moved.clear();
         removed.length = ground.length = 0;
-        doors.length = spaces.length = 0;
+        doors.length = spaces.length = steps.length = boxes.length = 0;
         // The largest reach: whatever is pulled in must still go down through the opening.
         game.gulp();
         // Stakes land where they were seen flying to, see view.dart.
@@ -210,6 +214,17 @@ describe.each(PLACES)('city %i at %s',(seed, _place, atX, atZ) => {
           for (const v of game.traffic.visits.list) if (v.phase === 'stay') spaces.push([v.car.obj.x, v.car.obj.z]);
           for (const q of game.trams.list) if (q.v < 0.5) for (const { obj: o } of q.coaches) doors.push([o.x, o.z]);
         };
+        const deliver = (): void => {
+          const { rounds, hosts } = game.deliveries;
+          for (const r of rounds) {
+            if (!r.open && r.door) steps.push([r.x, r.z]);
+            boxes.push([r.obj.x, r.obj.z]);
+            if (r.who) boxes.push([r.who.obj.x, r.who.obj.z]);
+          }
+          for (const { door: d } of hosts) steps.push([d.x - d.nx * 1.95, d.z - d.nz * 1.95]);
+          for (const o of (game.deliveries as unknown as { full: Map<Obj, unknown> }).full.keys()) boxes.push([o.x, o.z]);
+        };
+        deliver();
         if (typeof (game as { aboard?: number }).aboard === 'number') collect();
         const coupled = game.trams.list.flatMap((q) => q.coaches.map((k) => k.obj));
         game.update(DT, ix, iz);
@@ -222,6 +237,7 @@ describe.each(PLACES)('city %i at %s',(seed, _place, atX, atZ) => {
         lens.follow(game.hole, DT, aspect);
         game.range += (lens.range - game.range) * 0.05;
         if (typeof (game as { aboard?: number }).aboard === 'number') collect();
+        deliver();
         // A kitchen that goes down throws its dishes out of the hole.
         // What somebody drops starts in the hand of a person who has been there before.
         for (const o of added) if (o.held > 0 && o.arch.cat !== 'people') {
@@ -270,10 +286,12 @@ describe.each(PLACES)('city %i at %s',(seed, _place, atX, atZ) => {
           const along = h.way - Math.sign(h.way) * 1.2;
           return [h.x + h.ux * along, h.z + h.uz * along] as const;
         }));
-        const hatched = (x: number, z: number): boolean => doors.some((d) => Math.hypot(d[0] - x, d[1] - z) < 9) || spaces.some((d) => Math.hypot(d[0] - x, d[1] - z) < 2) || ways.some((d) => Math.hypot(d[0] - x, d[1] - z) < 1.5);
+        const hatched = (x: number, z: number): boolean => doors.some((d) => Math.hypot(d[0] - x, d[1] - z) < 9) || spaces.some((d) => Math.hypot(d[0] - x, d[1] - z) < 2) || steps.some((d) => Math.hypot(d[0] - x, d[1] - z) < 1) || ways.some((d) => Math.hypot(d[0] - x, d[1] - z) < 1.5);
         for (const o of added) {
           // So do a cart full of pretzels and a pile of presents. Only what flies: those that stand somewhere belong to a chunk.
           if (!o.chunk && Object.values(SPILL).includes(o.arch.key)) continue;
+          // What was in the box of somebody who fell flies out of it, 0.7 m from its middle. When too much is on the move already it lies on the ground at once, 1.5 m further on.
+          if (!o.chunk && Object.values(INSIDE).includes(o.arch.key) && boxes.some((d) => Math.hypot(d[0] - o.x, d[1] - o.z) < (o.state === State.Still ? 2.4 : 1.5))) continue;
           // The next ball comes out of the hands of somebody in the stands.
           if (o.arch.key === 'matchball') continue;
           if (['lid', 'chopper', 'carrier', 'stake', ...Object.values(DISH)].includes(o.arch.key) || (o.arch.cat === 'people' && (hatched(o.x, o.z) || indoors(o.x, o.z)))) continue;

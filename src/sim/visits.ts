@@ -165,6 +165,8 @@ export class Visits {
   private readonly spot = new Box();
   private env!: TrafficEnv;
   private most = 0;
+  /** Those who have been in a yard, or have thought better of it, and the road on which that was. */
+  private readonly past = new WeakMap<Car, Line>();
   private readonly known = new Map<string, Memory>();
   /** The last step in which somebody searched for a way, and whether another one had to wait then. */
   private searched = -1;
@@ -192,6 +194,9 @@ export class Visits {
       list[k] = list[list.length - 1]!;
       list.pop();
     }
+    // One after the other they look again: a yard further on may have come into the picture since they came into this road.
+    const c = this.cars[env.tick % this.cars.length];
+    if (c?.active && c.turn < 0 && !c.visit && c.scouted === c.line && c.crash <= 0 && c.stop === Infinity && this.past.get(c) !== c.line) this.scout(c, env, true);
     // Whoever stands and waits for a way comes first.
     const { waiting } = this;
     this.waiting = false;
@@ -219,8 +224,8 @@ export class Visits {
     return 0;
   }
 
-  /** Somebody has just come into this road. Is there a yard to turn into? */
-  scout(c: Car, env: TrafficEnv): void {
+  /** Somebody has just come into this road. Is there a yard to turn into? With `seen` only one that can be seen counts. */
+  scout(c: Car, env: TrafficEnv, seen = false): void {
     if (!this.willing(c) || c.lane !== c.line.lanes - 1) return;
     const drives = this.world.cutter.drives(c.line);
     for (const d of drives) {
@@ -228,7 +233,7 @@ export class Visits {
       const at = (d.side > 0 ? d.s : c.line.length - d.s) - Pilot.before(c.body);
       if (at - c.s < latest(c.v) + c.v * MULL || d.block === this.alarmed) continue;
       const yard = this.world.cutter.yard(d);
-      if (yard && this.world.hidden(yard.x, yard.z, CLOSE, 1) && (this.list.length >= this.most || !this.rng.chance(SHARE))) continue;
+      if (yard && this.world.hidden(yard.x, yard.z, CLOSE, 1) && (seen || this.list.length >= this.most || !this.rng.chance(SHARE))) continue;
       const out = yard && drives.find((o) => o.block === d.block && o.way !== 'in' && o.side === c.dir && !atEnd(o) && yard.drives.some((q) => q.s === o.s && q.line.id === o.line.id));
       if (!yard || !out || this.near(yard.x, yard.z, WARY, env) || !this.stands(yard.needs) || !this.vacant(yard)) continue;
       const v: Visit = new Visit(c, yard, d, out, at, (b) => this.blocked(b, c));
@@ -509,8 +514,14 @@ export class Visits {
     return w.active && w.n === v.who && (v.stand?.need ? w.mode === 'busy' : w.outing !== null);
   }
 
+  /** Another car takes the place of this one, and has been in no yard yet. */
+  fresh(c: Car): void {
+    this.past.delete(c);
+  }
+
   /** Back to what it was doing. */
   drop(v: Visit): number {
+    this.past.set(v.car, v.into.line);
     if (v.car.visit === v) v.car.visit = null;
     return Infinity;
   }

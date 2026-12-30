@@ -1,4 +1,5 @@
 /** One run of the game. Knows nothing about drawing, sound or input devices. */
+import { cos, hypot, sin } from '../core/exact';
 import { TAU, clamp, damp, smoothstep } from '../core/math';
 import { Rng, hash, hash01 } from '../core/rng';
 import { ARCH, MENU, type ArchKey, type Archetype, type Category, type Milestone } from './archetypes';
@@ -55,6 +56,7 @@ import {
 import { chill } from './folk';
 import { SEASON_LENGTH, crowdOf, seasonAt, weatherAt, yearOf, type Season, type Weather } from './seasons';
 import { Cycles } from './cycles';
+import { Deliveries } from './deliveries';
 import { Traffic } from './traffic';
 import { Reservoir, type DamEvent } from './dam';
 import { Field, type FieldEvent } from './field';
@@ -241,6 +243,8 @@ export interface GameOptions {
 export const DAY_LENGTH = 180;
 /** Objects smaller than this fraction of the hole are neither drawn nor counted. They shrink before that, see the stage. */
 export const CRUMB = 0.0155;
+/** Points on each level for everything in the box of somebody who was bringing it to a door. */
+const LOADED = 15;
 /** Slope on which a passing hole sets stones rolling. */
 const ROLLING = 0.14;
 /** While a run is gentle, waiting makes nobody hungrier than this in its first seconds. */
@@ -306,6 +310,7 @@ export class Game {
   readonly trains: Trains;
   readonly trams: Trams;
   readonly people: People;
+  readonly deliveries: Deliveries;
   readonly animals: Animals;
   readonly boats: Boats;
   readonly ferries: CarFerries;
@@ -502,6 +507,7 @@ export class Game {
       if (!o.chunk) this.world.abandon(o);
       this.world.stage.moved(o);
     };
+    this.deliveries = new Deliveries(this.world, this.traffic, this.cycles, this.people);
     this.traffic.people = this.trains.people = this.traffic.saddles.people = this.people;
     this.trains.traffic = this.traffic;
     this.traffic.trams = this.trains.trams = Object.assign(this.trams, { people: this.people, traffic: this.traffic, cycles: this.cycles, trains: this.trains });
@@ -669,7 +675,7 @@ export class Game {
       const n = Math.max(1, ring * 6);
       for (let k = 0; k < n && !best; k++) {
         const a = (k / n) * 6.2832;
-        for (const l of cutter.lines(Math.cos(a) * ring * CH, Math.sin(a) * ring * CH)) {
+        for (const l of cutter.lines(cos(a) * ring * CH, sin(a) * ring * CH)) {
           if (l.kind !== 'street') continue;
           const j = cutter.junction(l.a);
           if (j.rail || j.arms.length < 3) continue;
@@ -755,7 +761,7 @@ export class Game {
     const spots = (a: number): [number, number][] =>
       first.map((_, k) => {
         const [u, v] = [3.2 + k * 1.9, (k % 2) * 0.7 - 0.35];
-        return [hole.x + Math.cos(a) * u - Math.sin(a) * v, hole.z + Math.sin(a) * u + Math.cos(a) * v];
+        return [hole.x + cos(a) * u - sin(a) * v, hole.z + sin(a) * u + cos(a) * v];
       });
     let trail = spots(0);
     let most = -1;
@@ -768,7 +774,7 @@ export class Game {
     }
     first.forEach((arch, k) => {
       const [x, z] = trail[k]!;
-      const at = world.solids.free(x, z, 0.45, 5, (qx, qz) => Math.hypot(qx - hole.x, qz - hole.z) > hole.r + 1.2 && !world.cutter.onRoad(qx, qz, 0.3));
+      const at = world.solids.free(x, z, 0.45, 5, (qx, qz) => hypot(qx - hole.x, qz - hole.z) > hole.r + 1.2 && !world.cutter.onRoad(qx, qz, 0.3));
       if (!at) return;
       const [px, pz] = at;
       this.world.abandon(this.world.spawn(arch, px, pz, k * 1.3, 1, 1, 1, arch === ARCH.cone ? 0xf2703a : 0xe4574c, State.Still));
@@ -957,6 +963,7 @@ export class Game {
     this.cycles.update(dt, env);
     this.meet();
     this.traffic.update(dt, env);
+    this.deliveries.update(dt, env);
     this.people.screams = 0;
     this.people.update(dt, this.crowdEnv(env));
     this.animals.update(dt, this.hole, this.range, !this.organs.hushed);
@@ -1350,10 +1357,11 @@ export class Game {
     const each = organs.riderWorth;
     if (people > 0) meal = this.chain.bite('people', ARCH.person.need, h.r, window) || meal;
     const mult = this.chain.multiplier;
+    // A box that is still full is worth something of its own.
     const score = scoreFor(o.need, worth, mult);
     if (o.whole) o.whole.points = score;
     // Nobody is inside of something that breaks.
-    const points = o.whole ? this.credit(o.whole, o.share) : this.reward((score + people * scoreFor(ARCH.person.need, each, mult)) * this.shopping.factor);
+    const points = o.whole ? this.credit(o.whole, o.share) : this.reward((score + people * scoreFor(ARCH.person.need, each, mult) + this.deliveries.eaten(o) * LOADED * this.level) * this.shopping.factor);
     this.mass += (massOf(o.need, worth) * o.share + people * massOf(ARCH.person.need, each)) * this.traits.growth;
     this.counts[a.cat]++;
     if (a.cat === 'people') people = 1;

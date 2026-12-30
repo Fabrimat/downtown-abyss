@@ -2,6 +2,7 @@
  * What grows and lives on open land: crops in rows, orchards, vineyards, pastures with their
  * herds, and farms with everything that belongs to them. Pure, like the rest of the plan.
  */
+import { atan2, cos, hypot, sin } from '../../core/exact';
 import { ARCH, type ArchKey } from '../archetypes';
 import { paint } from '../fleet';
 import { drive, room } from './drives';
@@ -31,7 +32,7 @@ function grain(l: Lot): [number, number] {
   let out: [number, number] = [1, 0];
   for (const { line } of l.block.ring) {
     const { a, b } = line;
-    const d = Math.hypot(b.x - a.x, b.z - a.z);
+    const d = hypot(b.x - a.x, b.z - a.z);
     if (d <= best) continue;
     best = d;
     out = [(b.x - a.x) / d, (b.z - a.z) / d];
@@ -40,7 +41,7 @@ function grain(l: Lot): [number, number] {
 }
 
 /** Turns something so that its long side, the local x axis, runs along (ux, uz). */
-const yawAlong = (ux: number, uz: number): number => Math.atan2(-uz, ux);
+const yawAlong = (ux: number, uz: number): number => atan2(-uz, ux);
 
 /**
  * Visits places in rows across the whole block, clear of its sides, of streets, water and
@@ -109,7 +110,7 @@ function herd(l: Lot, key: Beast, n: number, x: number, z: number, spread: numbe
       const turn = rng.range(0, 6.283);
       const d = Math.sqrt(rng.next()) * spread;
       const young = rng.chance(0.18) ? 0.62 : rng.range(0.92, 1.08);
-      if (l.place(key, x + Math.cos(turn) * d, z + Math.sin(turn) * d, rng.range(-1, 1), rng.range(-1, 1), rng.chance(0.7) ? coat : rng.pick(COATS[key]), young, young, young, a.d * 0.35)) {
+      if (l.place(key, x + cos(turn) * d, z + sin(turn) * d, rng.range(-1, 1), rng.range(-1, 1), rng.chance(0.7) ? coat : rng.pick(COATS[key]), young, young, young, a.d * 0.35)) {
         // How far it may go is known once everything else stands, see settle().
         l.out.at(-1)!.roam = 0;
         break;
@@ -130,13 +131,13 @@ export function settle(l: Lot): void {
       const dz = q.z - it.z;
       const most = r + self + (q.arch.w * q.sx + q.arch.d * q.sz) / 2;
       if (dx > most || dx < -most || dz > most || dz < -most) continue;
-      const c = Math.cos(q.yaw);
-      const s = Math.sin(q.yaw);
+      const c = cos(q.yaw);
+      const s = sin(q.yaw);
       // Nobody bumps into the crown of a tree, only into its trunk.
       const k = q.arch.cat === 'nature' && q.arch.key !== 'haystack' ? 0.3 : 0.5;
       const u = Math.max(0, Math.abs(dx * c - dz * s) - q.arch.w * q.sx * k);
       const v = Math.max(0, Math.abs(dx * s + dz * c) - q.arch.d * q.sz * k);
-      r = Math.min(r, Math.hypot(u, v) - self);
+      r = Math.min(r, hypot(u, v) - self);
     }
     it.roam = Math.max(0, r);
   }
@@ -266,8 +267,8 @@ class Lanes {
       const r = this.runs[n]!;
       const x = (r.x + r.ex) / 2;
       const z = (r.z + r.ez) / 2;
-      const yaw = Math.atan2(r.ex - r.x, r.ez - r.z);
-      const most = Math.hypot(r.ex - r.x, r.ez - r.z) / 2;
+      const yaw = atan2(r.ex - r.x, r.ez - r.z);
+      const most = hypot(r.ex - r.x, r.ez - r.z) / 2;
       const [one, other] = [this.longest(key, x, z, yaw, most, over), this.longest(key, x, z, yaw, most, -over)];
       const way = one.half >= other.half ? one : other;
       // No room to turn here: perhaps on the next row. The next machine may be shorter, so it looks at this one again.
@@ -279,9 +280,9 @@ class Lanes {
       const it = l.out.at(-1)!;
       it.round = way;
       it.roam = 0;
-      this.along(key, x, z, yaw, way, 1, (s) => void (it.roam = Math.max(it.roam!, Math.hypot(s.x - x, s.z - z))));
+      this.along(key, x, z, yaw, way, 1, (s) => void (it.roam = Math.max(it.roam!, hypot(s.x - x, s.z - z))));
       // Nobody pitches a tent there, and the next machine stays away from this one.
-      const [fx, fz] = [Math.sin(yaw), Math.cos(yaw)];
+      const [fx, fz] = [sin(yaw), cos(yaw)];
       const wide = Math.abs(way.over) / 2 + ARCH[key].w / 2 + SPARE;
       l.hold(x + (fz * way.over) / 2, z - (fx * way.over) / 2, fz, -fx, wide, way.half + Math.abs(way.over) / 2 + ARCH[key].d / 2 + SPARE);
       break;
@@ -294,7 +295,7 @@ class Lanes {
       const way = { half, over };
       let good = true;
       this.along(key, x, z, yaw, way, 2, (s) => {
-        good &&= Math.hypot(s.x - x, s.z - z) <= TETHER && this.open(key, s);
+        good &&= hypot(s.x - x, s.z - z) <= TETHER && this.open(key, s);
       });
       if (good) return way;
     }
@@ -311,7 +312,7 @@ class Lanes {
   private open(key: 'tractor' | 'harvester', s: Spot): boolean {
     const { l } = this;
     const [hw, hd] = [ARCH[key].w / 2, ARCH[key].d / 2];
-    const [c, n] = [Math.cos(s.yaw), Math.sin(s.yaw)];
+    const [c, n] = [cos(s.yaw), sin(s.yaw)];
     for (const [i, j] of [[0, 0], [-1, -1], [0, -1], [1, -1], [-1, 0], [1, 0], [-1, 1], [0, 1], [1, 1]] as const) {
       const px = s.x + c * hw * i + n * hd * j;
       const pz = s.z - n * hw * i + c * hd * j;
@@ -326,13 +327,13 @@ class Lanes {
     const gone = new Set<number>();
     const [hw, hd] = [ARCH[key].w / 2 + SPARE, ARCH[key].d / 2 + SPARE];
     this.along(key, x, z, yaw, way, 1, (s) => {
-      const [c, n] = [Math.cos(s.yaw), Math.sin(s.yaw)];
+      const [c, n] = [cos(s.yaw), sin(s.yaw)];
       for (let i = this.from; i < out.length; i++) {
         const it = out[i]!;
         const dx = it.x - s.x;
         const dz = it.z - s.z;
         if (dx * dx + dz * dz > 64 || gone.has(i) || it.roam !== undefined || it.arch.cat === 'people') continue;
-        const turn = Math.abs(Math.cos(it.yaw - s.yaw));
+        const turn = Math.abs(cos(it.yaw - s.yaw));
         const across = Math.sqrt(Math.max(0, 1 - turn * turn));
         const [w, d] = [(it.arch.w * it.sx) / 2, (it.arch.d * it.sz) / 2];
         if (Math.abs(dx * c - dz * n) < hw + w * turn + d * across && Math.abs(dx * n + dz * c) < hd + w * across + d * turn) gone.add(i);
@@ -363,8 +364,8 @@ function flowers(l: Lot, n: number): void {
       const a = rng.range(0, 6.283);
       const d = 0.8 + rng.next() * 3.4;
       const s = rng.range(0.7, 1.2);
-      const px = x + Math.cos(a) * d;
-      const pz = z + Math.sin(a) * d;
+      const px = x + cos(a) * d;
+      const pz = z + sin(a) * d;
       if (inside(l.block.pts, px, pz) && l.free(px, pz, 0.6)) l.put('bloom', px, pz, a, rng.chance(0.8) ? tint : rng.pick(PETALS), s, s, s, false);
     }
   }
@@ -508,15 +509,15 @@ export function camp(l: Lot, chance: number): void {
     // Out of sight of the road.
     if (l.room(x, z) < 14 || !l.place('campfire', x, z, 0, 1, 0xffffff)) continue;
     const from = rng.range(0, 6.283);
-    const round = (key: ArchKey, a: number, d: number, tint: number, s = 1): boolean => l.place(key, x + Math.cos(from + a) * d, z + Math.sin(from + a) * d, -Math.cos(from + a), -Math.sin(from + a), tint, s, s, s, 0.1);
+    const round = (key: ArchKey, a: number, d: number, tint: number, s = 1): boolean => l.place(key, x + cos(from + a) * d, z + sin(from + a) * d, -cos(from + a), -sin(from + a), tint, s, s, s, 0.1);
     const n = 1 + rng.int(3);
     const cloth = [0xe98a3c, 0x2f8f9d, 0xd9574a, 0x6f9f4a, 0xf0c04a] as const;
     for (let k = 0; k < n; k++) {
       const a = (k * 6.283) / Math.max(3, n);
       // The entrance is on its narrow side, which looks at the fire.
-      const px = x + Math.cos(from + a) * 5;
-      const pz = z + Math.sin(from + a) * 5;
-      l.place('tent', px, pz, -Math.sin(from + a), Math.cos(from + a), rng.pick(cloth), 1, 1, 1, 0.1);
+      const px = x + cos(from + a) * 5;
+      const pz = z + sin(from + a) * 5;
+      l.place('tent', px, pz, -sin(from + a), cos(from + a), rng.pick(cloth), 1, 1, 1, 0.1);
       round('backpack', a + 0.55, 4.2, rng.pick(cloth));
     }
     // Some prefer a proper bed.

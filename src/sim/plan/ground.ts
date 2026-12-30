@@ -2,6 +2,7 @@
  * The ground of one chunk, cut out of the plan. Everything is made of convex pieces that are
  * clipped at the border of the chunk, so neighbours fit together without knowing each other.
  */
+import { cos, hypot, sin } from '../../core/exact';
 import { CROSS, ISLE, RAISED, SLIM, SWING, ZEBRA, edge, pathAt, swung, type Bay } from './bays';
 import { boxAt, boxFrom } from './waiting';
 import type { Area } from './face';
@@ -266,7 +267,7 @@ export class Painter {
   }
 }
 
-const ROUND: readonly (readonly [number, number])[] = Array.from({ length: 16 }, (_, k) => [Math.cos((k * Math.PI) / 8), Math.sin((k * Math.PI) / 8)] as const);
+const ROUND: readonly (readonly [number, number])[] = Array.from({ length: 16 }, (_, k) => [cos((k * Math.PI) / 8), sin((k * Math.PI) / 8)] as const);
 
 /** Keeps what lies on one side of `limit`: above it when sign is 1, below it when it is -1. */
 function clip(p: Pts, axis: 0 | 1, sign: 1 | -1, limit: number): Pts {
@@ -689,7 +690,7 @@ function paintBox(g: Painter, l: Line, x: number, z: number, dx: number, dz: num
   const mid = (o1 + Math.max(o0, o1 - LINE)) / 2;
   const c = (u: number, o: number): [number, number] => [x + dx * u - dz * (mid + o), z + dz * u + dx * (mid + o)];
   const stroke = (u0: number, v0: number, u1: number, v1: number): void => {
-    const d = Math.sqrt((u1 - u0) ** 2 + (v1 - v0) ** 2) || 1;
+    const d = hypot(u1 - u0, v1 - v0) || 1;
     const nu = ((v1 - v0) / d) * 0.06;
     const nv = ((u1 - u0) / d) * 0.06;
     g.piece([...c(u0 + nu, v0 - nv), ...c(u1 + nu, v1 - nv), ...c(u1 - nu, v1 + nv), ...c(u0 - nu, v0 + nv)], LAYER.mark, SURFACE.plain, MARKING);
@@ -782,7 +783,7 @@ function band(g: Painter, p: Pts, from: number, side: number, near: (s: number) 
   for (let k = 0; k < p.length; k += 2) {
     const x = p[k]!;
     const z = p[k + 1]!;
-    if (k > 0) s += Math.sqrt((x - p[k - 2]!) ** 2 + (z - p[k - 1]!) ** 2);
+    if (k > 0) s += hypot(x - p[k - 2]!, z - p[k - 1]!);
     const ux = one[k]! - x;
     const uz = one[k + 1]! - z;
     const a = near(s);
@@ -862,7 +863,7 @@ function paths(g: Painter, j: Junction): void {
         };
         const [ax, az] = place(a, from, side);
         const [bx, bz] = place(b, to, -side);
-        const d = Math.hypot(bx - ax, bz - az);
+        const d = hypot(bx - ax, bz - az);
         if (d < 3) continue;
         const ux = (bx - ax) / d;
         const uz = (bz - az) / d;
@@ -918,7 +919,7 @@ export function paintGate(g: Painter, gate: Gate, stops: readonly Place[], bent 
   const [ax, az, bx, bz] = gate.pts as [number, number, number, number];
   const { line: l, s } = gate;
   g.deck = true;
-  const d = Math.hypot(bx - ax, bz - az);
+  const d = hypot(bx - ax, bz - az);
   const [ux, uz] = [(bx - ax) / d, (bz - az) / d];
   const at = (u: number, o: number): [number, number] => [ax + ux * u - uz * o, az + uz * u + ux * o];
   const mid = Math.min(9, d / 2);
@@ -953,7 +954,7 @@ export function paintStop(g: Painter, l: Line, side: number, s: number): void {
     const az = p[1] + p[2] * o0;
     const bx = q[0] - q[3] * o1;
     const bz = q[1] + q[2] * o1;
-    const d = Math.hypot(bx - ax, bz - az) || 1;
+    const d = hypot(bx - ax, bz - az) || 1;
     const nx = (-(bz - az) / d) * 0.08;
     const nz = ((bx - ax) / d) * 0.08;
     g.piece([ax + nx, az + nz, bx + nx, bz + nz, bx - nx, bz - nz, ax - nx, az - nz], LAYER.mark, SURFACE.plain, YELLOW);

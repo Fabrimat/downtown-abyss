@@ -302,6 +302,13 @@ export class Car {
   /** Turns in at a yard, stands there, or comes out of it. And the road on which it has last looked for one. */
   visit: Visit | null = null;
   scouted: Line | null = null;
+  /** Has only just come: whoever sends out deliveries has not looked at it yet. */
+  fresh = false;
+  /** Where on this road it stops at the kerb, and how far beside its lane that is. See deliveries.ts. */
+  stop = Infinity;
+  berth = 0;
+  /** It stands there without its driver, who comes back. Nobody else can have its place in the list. */
+  kept = false;
   /** What hangs on its hook. */
   tow: Tow | null = null;
 
@@ -442,6 +449,10 @@ export class Traffic {
   crashes = 0;
   /** What else moves on the ground in this step. Whoever moves it writes it down here. */
   readonly guests: Guest[] = [];
+  /** Those who stand at the kerb while their driver is at a door: where, and metres from the middle of the road to their side. */
+  readonly parked: { line: Line; dir: number; s: number; len: number; edge: number }[] = [];
+  /** Metres that the one who drives right now has left up to the place where it waits before it goes past one of them. */
+  private holds = Infinity;
   /** Everything on the asphalt that is no car: wrecks and crates first, then the guests. */
   private readonly things: Thing[] = [];
   private littered = 0;
@@ -624,7 +635,7 @@ export class Traffic {
 
   spawn(env: TrafficEnv, from: number, hunter = false, scale = 1, call: CallUp | null = null): Car | null {
     const { rng, world } = this;
-    const c = this.cars.find((k) => !k.active);
+    const c = this.cars.find((k) => !k.active && !k.kept);
     if (!c) return null;
     const a = rng.range(0, 6.283);
     const d = env.range * rng.range(from, 1.02);
@@ -679,6 +690,7 @@ export class Traffic {
     this.begin(c, line, dir, lane, s, len, wide);
     c.top = topOf(key) * rng.range(0.9, 1.1);
     c.duty = call?.duty ?? null;
+    c.fresh = true;
     c.hunter = hunter;
     c.route = route;
     c.leg = leg;
@@ -711,7 +723,10 @@ export class Traffic {
     c.foe = null;
     c.duty = null;
     c.visit = c.scouted = null;
+    this.visits.fresh(c);
     c.tow = null;
+    c.fresh = false;
+    c.stop = Infinity;
     c.aside = false;
     c.side = c.gave = c.deaf = c.dodge = c.retreat = c.since = c.vain = 0;
     c.bars = null;
@@ -758,7 +773,8 @@ export class Traffic {
 
   /** Somebody from outside the streets, who has come to that place at this pace, drives on in the traffic. False while there is no room. */
   join(o: Obj, e: Entry, v: number): boolean {
-    const c = this.cars.find((k) => !k.active);
+    // Not the place of somebody who has parked and is at a door.
+    const c = this.cars.find((k) => !k.active && !k.kept);
     if (!c) return false;
     cover(o, this.probe);
     // Those who stand behind it have left some room.
@@ -1255,7 +1271,7 @@ export class Traffic {
     if (!this.lies(b)) return false;
     for (let k = 0; k < this.littered; k++) {
       const { obj, box } = this.things[k]!;
-      if (!saddled(obj.arch.key) || obj.state !== State.Still || Math.hypot(box.x - b.x, box.z - b.z) > HEAP) continue;
+      if (!saddled(obj.arch.key) || obj.state !== State.Still || obj.awaited || Math.hypot(box.x - b.x, box.z - b.z) > HEAP) continue;
       this.shove(obj, -Math.cos(yaw) * 3.4 * side, Math.sin(yaw) * 3.4 * side);
     }
     return true;
@@ -1271,7 +1287,7 @@ export class Traffic {
   lies(b: Box): boolean {
     for (let k = 0; k < this.littered; k++) {
       const t = this.things[k]!;
-      if (t.box === b) return saddled(t.obj.arch.key) && t.obj.state === State.Still;
+      if (t.box === b) return saddled(t.obj.arch.key) && t.obj.state === State.Still && !t.obj.awaited;
     }
     return false;
   }
@@ -1434,8 +1450,10 @@ export class Traffic {
     const front = c.s + c.len / 2;
     const { duty } = c;
     const rush = c.rushing;
+    this.holds = Infinity;
     if (duty) this.squeeze(c, next);
     else this.makeWay(c, dt);
+    gap = Math.min(gap, this.holds);
     if (rush && open && c.turn < 0) c.out = c.pull < 0 ? Math.max(-laneAt(next, c.nextLane), c.pull) : keep(c, next, c.nextLane);
     // It has moved sideways since it chose its way.
     if (c.turn < 0 && Math.abs(c.pull - c.traced) > 0.02) this.trace(c);
@@ -1480,7 +1498,8 @@ export class Traffic {
     let asked = false;
     const merging = c.line.lanes > next.lanes && c.s > c.line.length - 30;
     for (const o of this.cars) {
-      if (o === c || !o.active || o.line !== c.line || o.dir !== c.dir || (o.lane !== c.lane && !merging)) continue;
+      // Whoever goes somewhere else from the other lane is not in that queue: it may be letting this one go first.
+      if (o === c || !o.active || o.line !== c.line || o.dir !== c.dir || (o.lane !== c.lane && !(merging && (!o.next || o.next === next)))) continue;
       // Cars inside the junction keep the identity of the road they came from.
       const os = o.s + Math.max(0, o.turn);
       const cs = c.s + Math.max(0, c.turn);
@@ -1515,6 +1534,11 @@ export class Traffic {
     if (c.visit) cap = Math.min(cap, this.visits.approach(c, c.visit, dt));
     if (c.turn < 0 && !duty && !c.hunter) gap = Math.min(gap, this.visits.lets(c, front));
     if (o.arch === ARCH.bus) cap = Math.min(cap, this.serve(c, dt, env));
+    if (c.stop < Infinity && c.turn < 0) {
+      const left = c.stop - c.s;
+      cap = left > 0.12 ? Math.min(cap, Math.max(0.5, Math.sqrt(2 * 2.6 * left))) : 0;
+      if (left < 14 && !c.aside) c.side = c.berth;
+    }
     if (duty) {
       // Whoever has to stand at the kerb rolls there first.
       const berth = c.turn < 0 && c.pull < berthing(c) - 0.15 && front < stopAt - 1;
@@ -2032,7 +2056,8 @@ export class Traffic {
   /** Waits in front of something that lies in the way, and pushes it aside in the end. The car drives towards (fx, fz). Is there anything? */
   private nudge(c: Car, dt: number, fx: number, fz: number, gap: number): boolean {
     const what = this.what?.obj;
-    if (!what || what.state !== State.Still || gap > 1.5) {
+    // Somebody comes back for what is only parked there.
+    if (!what || what.state !== State.Still || what.awaited || gap > 1.5) {
       // A siren backs up in front of it and comes again, and that is still the same thing.
       c.blocked = Math.max(0, c.blocked - (c.rushing ? dt / 4 : dt));
       return false;
@@ -2292,7 +2317,7 @@ export class Traffic {
     c.dir = v.out.side;
     c.lane = c.line.lanes - 1;
     c.gear = 1;
-    c.visit = null;
+    visits.drop(v);
     c.jammed = c.lost = c.held = c.waited = c.queued = c.stuck = 0;
     this.moor(c);
     glide(c.line, c.dir, c.s, 0, spot);
@@ -2391,6 +2416,8 @@ export class Traffic {
       return;
     }
     let busy = false;
+    // It stays on its own side, whoever is in front of it there.
+    let yields = false;
     // Metres to the left of the middle of the road that it needs to get past those who could not move over, and
     // that those who come the other way leave.
     let more = 0;
@@ -2402,14 +2429,14 @@ export class Traffic {
       if (o === c || !o.active) continue;
       if (o === c.foe && c.stuck > 1 && c.turn < 0 && o.turn >= 0 && o.next === c.line && o.nextDir !== c.dir) {
         // Face to face with somebody who is turning into this road and cannot get out of the junction.
-        busy = false;
+        yields = true;
         break;
       }
       if (o.duty) {
         // Two of them do not meet in the middle: each keeps to its own side until they have passed.
         const d = c.line.length - o.s - c.s;
         if (c.turn >= 0 || o.turn >= 0 || o.line !== c.line || o.dir === c.dir || d < -o.tail - c.tail || d > HEARD) continue;
-        busy = false;
+        yields = true;
         break;
       }
       if (o.line === c.line && o.dir === c.dir && o.turn < 0 && c.turn < 0) {
@@ -2427,6 +2454,14 @@ export class Traffic {
         }
       }
     }
+    // Those who stand at the kerb without a driver do not move over at all.
+    for (const p of this.parked) {
+      if (c.turn >= 0 || p.line !== c.line || p.dir !== c.dir || c.s > p.s + (p.len + c.len) / 2 + 1 || c.s < p.s - 24) continue;
+      busy = true;
+      more = Math.max(more, c.wide / 2 + BY - p.edge);
+      slow = Math.min(slow, p.s - c.s);
+    }
+    if (yields) busy = false;
     // Where they leave too little room between them, it goes round one after the other.
     if (more > free && slow < facing) free = OVER;
     // Never beyond the kerb, however far somebody is on the wrong side.
@@ -2492,7 +2527,37 @@ export class Traffic {
       }
     } else c.gave = 0;
     c.aside = near;
-    c.side = near ? berthing(c) : keep(c, c.line, c.lane);
+    c.side = near ? berthing(c) : Math.min(keep(c, c.line, c.lane), c.turn < 0 ? this.beside(c) : Infinity);
+  }
+
+  /** Metres that it keeps to the left, or to the right, to get past those who stand at the kerb for a moment. */
+  private beside(c: Car): number {
+    let most = Infinity;
+    for (const p of this.parked) {
+      if (p.line !== c.line || p.dir !== c.dir || c.s > p.s + p.len / 2 + c.tail + 1 || c.s < p.s - (p.len + c.len) / 2 - 13) continue;
+      const off = p.edge - BY - c.wide / 2 - laneAt(c.line, c.lane);
+      const left = p.s - c.s - (p.len + c.len) / 2;
+      // Close behind it there is no way back: whoever has begun drives on.
+      if (left > 3 && c.lane === 0 && this.cramped(c, p, off)) this.holds = Math.min(this.holds, Math.max(0, left - 4.5));
+      else most = Math.min(most, off);
+    }
+    return most;
+  }
+
+  /** Would it meet somebody nose to nose on its way past, or find no room to get back into its lane? */
+  private cramped(c: Car, p: { s: number; len: number }, off: number): boolean {
+    for (const o of this.cars) {
+      if (o === c || !o.active || o.line !== c.line || o.turn >= 0 || o.lane > 0) continue;
+      if (o.dir === c.dir) {
+        const room = o.s - o.tail - p.s - p.len / 2;
+        if (o.s > p.s && o.v < 2 && room < c.span + 3) return true;
+        continue;
+      }
+      if (laneAt(o.line, 0) + o.pull + laneAt(c.line, 0) + off > (o.wide + c.wide) / 2 + BY / 2) continue;
+      const d = c.line.length - o.s - p.s;
+      if (d > -p.len / 2 - o.tail - c.span && d < 14 + o.v * 5) return true;
+    }
+    return false;
   }
 
   private hears(c: Car): boolean {
@@ -2697,7 +2762,9 @@ export class Traffic {
       }
       // Where no light says who goes, streams that never end would keep somebody from another side waiting for ever.
       const late = lit ? o.queued > STARVED && o.queued > c.queued && j.arms.some((a) => a.group === group && a.line === o.line && a.start === o.dir < 0) : o.queued > OVERDUE && c.queued < KIND;
-      if (late && !rush && this.meets(c, o) && !this.full(o, o.next, this.clear(o.next, o.nextDir, false))) return false;
+      // Whoever stands behind this one in the queue for a road with fewer lanes cannot go first.
+      const after = o.line === c.line && o.dir === c.dir && o.next === next && o.s < c.s && c.line.lanes > next.lanes;
+      if (late && !after && !rush && this.meets(c, o) && !this.full(o, o.next, this.clear(o.next, o.nextDir, false))) return false;
       // On red, only when everybody who has green can still stop.
       if (bold && o.v > 3 && o.line !== c.line && o.line.length - this.clear(o.line, o.dir, true) - o.s - o.len / 2 < (o.v * o.v) / 10 && this.meets(c, o)) return false;
       // Turning left means waiting for those who come the other way.
@@ -2868,7 +2935,7 @@ function sinks(b: Box, env: TrafficEnv): boolean {
 }
 
 /** Where the closest place on a line is: metres from its start, and metres that this is to the right of it. */
-function locate(line: Line, x: number, z: number): [s: number, off: number] {
+export function locate(line: Line, x: number, z: number): [s: number, off: number] {
   const p = line.pts;
   let best = Infinity;
   let at = 0;

@@ -3,6 +3,7 @@
  * and firemen, a prison, a school, playing fields, a cemetery, an airfield. Picks a block for each
  * once all streets are there, and lays it out. Pure: always the same for the same face.
  */
+import { cos, hypot, sin } from '../../core/exact';
 import { hash01 } from '../../core/rng';
 import { ARCH, type ArchKey } from '../archetypes';
 import { paint } from '../fleet';
@@ -211,7 +212,7 @@ function landfill(p: Plot, ways: readonly Way[]): void {
       // The hills begin further back where the machine goes round.
       const back = b + (a < 1 ? 3.6 : 0);
       if (back >= far - 3.6) continue;
-      p.put('trashheap', a + rng.range(-0.6, 0.6), back + rng.range(-0.6, 0.6),Math.sin(turn), Math.cos(turn), rng.pick([WHITE, 0xe6dcc8, 0xd8d2c4]), rng.range(0.8, 1.05), 0);
+      p.put('trashheap', a + rng.range(-0.6, 0.6), back + rng.range(-0.6, 0.6),sin(turn), cos(turn), rng.pick([WHITE, 0xe6dcc8, 0xd8d2c4]), rng.range(0.8, 1.05), 0);
     }
   }
   for (let k = 0; k < 26; k++) p.put(rng.pick(['bag', 'bag', 'boxes', 'can', 'pallet', 'barrel', 'crate'] as const), rng.range(-half + 2, half - 2), rng.range(18, far - 1), 1, 0, rng.pick([0x3b4252, 0x5b6f8a, WHITE, 0x4b8a55]), 1, 0);
@@ -371,7 +372,7 @@ function school(p: Plot, ways: readonly Way[]): void {
   for (let k = 0; k < 9; k++) {
     for (let t = 0; t < 6; t++) {
       const [a, b] = [rng.range(-wide / 2 + 5, wide / 2 - 4), rng.range(24, deep - 7)];
-      if (spots.some(([x, y, r]) => Math.hypot(a - x, b - y) < r)) continue;
+      if (spots.some(([x, y, r]) => hypot(a - x, b - y) < r)) continue;
       spots.push([a, b, 1.2]);
       p.someone(a, b, rng.range(-1, 1), 1, rng.pick(CLOTHES), { role: 'pupil', act: k % 3 ? Act.Dance : Act.Free, held: 'none', day: true });
       break;

@@ -7,7 +7,7 @@ import type { ArchKey } from '../../sim/archetypes';
 import type { Geo } from '../geometry';
 import { CREAM, DARK, LAMP, LIGHT, RED, STEEL, T, TYRE, WHITE, WOOD, type P } from './parts';
 
-type Key = Extract<ArchKey, 'cycle' | 'familybike' | 'cargobike' | 'racer' | 'scooter' | 'motorbike' | 'cruiser'>;
+type Key = Extract<ArchKey, 'cycle' | 'familybike' | 'cargobike' | 'racer' | 'scooter' | 'delivery' | 'motorbike' | 'cruiser'>;
 
 const LEATHER = 0x8a5a3c;
 const SPOKES = 0xb4bbc4;
@@ -22,6 +22,20 @@ function wheel(g: Geo, y: number, z: number, wide = 0.05, x = 0, r = y): void {
 /** A tube of the frame. It has to lean a little: `limb` knows no upright ones. */
 function tube(g: Geo, a: P, b: P, r: number, hex: number, tint = 0): void {
   g.limb(a[0], a[1], a[2], b[0], b[1], b[2], r, hex, r, tint);
+}
+
+function scooter(g: Geo): void {
+  g.roll(0, 0.24, 0.62, 0.24, 0.12, 10, TYRE, 0, true).roll(0, 0.24, -0.62, 0.24, 0.14, 10, TYRE, 0, true).roll(0, 0.24, 0.62, 0.13, 0.19, 8, CHROME, 0, true).roll(0, 0.24, -0.62, 0.13, 0.21, 8, CHROME, 0, true);
+  g.box(0, 0.26, 0.05, 0.36, 0.09, 0.7, WHITE, T).box(0, 0.35, 0.06, 0.3, 0.02, 0.6, DARK);
+  g.box(0, 0.28, -0.52, 0.42, 0.42, 0.78, WHITE, T, 0, 0.8, 0.86).box(0, 0.7, -0.44, 0.32, 0.11, 0.74, LEATHER, 0, 0, 0.92, 0.94);
+  g.box(0, 0.3, 0.42, 0.44, 0.6, 0.1, WHITE, T, 0, 0.72).box(0, 0.42, 0.66, 0.18, 0.1, 0.4, WHITE, T, 0, 0.8, 0.7);
+  tube(g, [0, 0.24, 0.62], [0, 0.98, 0.4], 0.035, STEEL);
+  g.box(0, 0.9, 0.4, 0.24, 0.18, 0.18, WHITE, T, 0, 0.8).box(0, 0.98, 0.33, 0.62, 0.04, 0.05, DARK);
+  for (const s of [-1, 1]) {
+    tube(g, [s * 0.28, 1, 0.34], [s * 0.35, 1.18, 0.38], 0.012, STEEL);
+    g.box(s * 0.35, 1.16, 0.38, 0.11, 0.08, 0.03, CHROME);
+  }
+  g.box(0, 0.93, 0.505, 0.14, 0.12, 0.05, LIGHT, 0, LAMP).box(0, 0.5, -0.93, 0.2, 0.1, 0.05, 0xe23b30, 0, LAMP);
 }
 
 /** The frame that all pedal bikes have in common, `low` with a step in the middle. */
@@ -52,6 +66,10 @@ export const CYCLES: Record<Key, (g: Geo) => void> = {
     for (const s of [-1, 1]) g.box(s * 0.27, 0.955, 0.24, 0.05, 0.05, 0.14, LEATHER);
     g.box(0, 0.7, -0.56, 0.16, 0.03, 0.4, STEEL).box(0, 0.69, 0.56, 0.08, 0.03, 0.34, WHITE, T);
     lamps(g, 0.8, 0.46, 0.6, -0.79);
+    // Somebody's dinner on the rack, in a box with a bright lid.
+    g.kit(1).box(0, 0.74, -0.68, 0.56, 0.46, 0.5, CREAM).box(0, 1.2, -0.68, 0.6, 0.08, 0.54, WHITE, T).box(0, 0.86, -0.94, 0.34, 0.22, 0.03, WHITE, T);
+    for (const s of [-1, 1]) g.box(s * 0.29, 0.86, -0.68, 0.03, 0.22, 0.3, WHITE, T);
+    g.kit(0);
   },
   // A basket in front, a small seat behind.
   familybike: (g) => {
@@ -89,18 +107,13 @@ export const CYCLES: Record<Key, (g: Geo) => void> = {
     lamps(g, 0.84, 0.36, 0.74, -0.26, 0.05);
   },
   // Small wheels, a shield for the knees and a seat for two.
-  scooter: (g) => {
-    g.roll(0, 0.24, 0.62, 0.24, 0.12, 10, TYRE, 0, true).roll(0, 0.24, -0.62, 0.24, 0.14, 10, TYRE, 0, true).roll(0, 0.24, 0.62, 0.13, 0.19, 8, CHROME, 0, true).roll(0, 0.24, -0.62, 0.13, 0.21, 8, CHROME, 0, true);
-    g.box(0, 0.26, 0.05, 0.36, 0.09, 0.7, WHITE, T).box(0, 0.35, 0.06, 0.3, 0.02, 0.6, DARK);
-    g.box(0, 0.28, -0.52, 0.42, 0.42, 0.78, WHITE, T, 0, 0.8, 0.86).box(0, 0.7, -0.44, 0.32, 0.11, 0.74, LEATHER, 0, 0, 0.92, 0.94);
-    g.box(0, 0.3, 0.42, 0.44, 0.6, 0.1, WHITE, T, 0, 0.72).box(0, 0.42, 0.66, 0.18, 0.1, 0.4, WHITE, T, 0, 0.8, 0.7);
-    tube(g, [0, 0.24, 0.62], [0, 0.98, 0.4], 0.035, STEEL);
-    g.box(0, 0.9, 0.4, 0.24, 0.18, 0.18, WHITE, T, 0, 0.8).box(0, 0.98, 0.33, 0.62, 0.04, 0.05, DARK);
-    for (const s of [-1, 1]) {
-      tube(g, [s * 0.28, 1, 0.34], [s * 0.35, 1.18, 0.38], 0.012, STEEL);
-      g.box(s * 0.35, 1.16, 0.38, 0.11, 0.08, 0.03, CHROME);
-    }
-    g.box(0, 0.93, 0.505, 0.14, 0.12, 0.05, LIGHT, 0, LAMP).box(0, 0.5, -0.93, 0.2, 0.1, 0.05, 0xe23b30, 0, LAMP);
+  scooter: (g) => scooter(g),
+  // The same with a box behind the saddle, in the colours of whoever sends it out.
+  delivery: (g) => {
+    scooter(g);
+    g.box(0, 0.72, -0.86, 0.36, 0.06, 0.5, STEEL).box(0, 0.78, -0.88, 0.62, 0.48, 0.56, CREAM).box(0, 1.26, -0.88, 0.66, 0.08, 0.6, WHITE, T);
+    for (const s of [-1, 1]) g.box(s * 0.32, 0.9, -0.88, 0.03, 0.24, 0.32, WHITE, T);
+    g.box(0, 0.9, -1.17, 0.36, 0.24, 0.03, WHITE, T).box(0, 0.8, -1.17, 0.2, 0.06, 0.03, 0xe23b30, 0, LAMP);
   },
   // Fast: a tank with shoulders, an engine that shows and a tail that points up.
   motorbike: (g) => {

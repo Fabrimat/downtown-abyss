@@ -3,6 +3,7 @@
  * Blocks and streets are worked out as a whole and remembered, because they reach over
  * several chunks. Pure: the same plan and coordinates always give the same chunk.
  */
+import { atan2, hypot } from '../../core/exact';
 import { hash, hash01 } from '../../core/rng';
 import { AFLOAT, ARCH } from '../archetypes';
 import { CH } from '../terrain';
@@ -470,7 +471,7 @@ export class Cutter {
     // What stands just over the edge is in the way as well.
     const beside: Item[] = [];
     const close = (it: Item): boolean => {
-      const r = 5 + Math.hypot(it.arch.w * it.sx, it.arch.d * it.sz) / 2;
+      const r = 5 + hypot(it.arch.w * it.sx, it.arch.d * it.sz) / 2;
       return it.x > x0 - r && it.x < x0 + CH + r && it.z > z0 - r && it.z < z0 + CH + r;
     };
     for (const { block, area } of blocks) {
@@ -508,7 +509,7 @@ export class Cutter {
         const [l] = rails as [Line];
         const [, , dx, dz] = along(l.pts, l.a === n ? 0 : l.length);
         const f = l.a === n ? 1 : -1;
-        const it: Item = { arch: ARCH.buffers, x: n.x - dx * f * 0.8, z: n.z - dz * f * 0.8, yaw: Math.atan2(dx * f, dz * f), sx: 1, sy: 1, sz: 1, tint: 0xd9483b };
+        const it: Item = { arch: ARCH.buffers, x: n.x - dx * f * 0.8, z: n.z - dz * f * 0.8, yaw: atan2(dx * f, dz * f), sx: 1, sy: 1, sz: 1, tint: 0xd9483b };
         if (here(it)) items.push(it);
       }
       if (!j.signal && !j.rail) continue;
@@ -525,7 +526,7 @@ export class Cutter {
       for (const { s, off, waits, way } of l.layout?.decks ?? [1, -1].map((side) => ({ s: at, off: side * PLATFORM_AT, waits: true, way: 0 }))) {
         const [x, z, dx, dz] = along(l.pts, s);
         const side = off > 0 ? 1 : -1;
-        const it: Item = { arch: ARCH.platform, x: x - dz * off, z: z + dx * off, yaw: Math.atan2(-dz * side, dx * side), sx: 1, sy: 1, sz: 1, tint: 0x3f8f86 };
+        const it: Item = { arch: ARCH.platform, x: x - dz * off, z: z + dx * off, yaw: atan2(-dz * side, dx * side), sx: 1, sy: 1, sz: 1, tint: 0x3f8f86 };
         if (!here(it)) continue;
         if (waits) out.platforms.push({ item: items.length, line: l, side, s, way });
         items.push(it);
@@ -537,7 +538,7 @@ export class Cutter {
       for (const m of semaphores(l)) {
         const [x, z, dx, dz] = along(l.pts, m.s);
         // It looks at the train that comes.
-        const it: Item = { arch: ARCH.railsignal, x: x - dz * m.off, z: z + dx * m.off, yaw: Math.atan2(-dx * m.dir, -dz * m.dir), sx: 1, sy: 1, sz: 1, tint: 0xffffff };
+        const it: Item = { arch: ARCH.railsignal, x: x - dz * m.off, z: z + dx * m.off, yaw: atan2(-dx * m.dir, -dz * m.dir), sx: 1, sy: 1, sz: 1, tint: 0xffffff };
         if (!here(it)) continue;
         out.semaphores.push({ ...m, item: items.length });
         items.push(it);
@@ -552,7 +553,7 @@ export class Cutter {
       const [, , dx, dz] = along(main.pts, main.a === n ? 0 : main.length);
       const [bx, bz] = along(bend.pts, bend.length / 2);
       const f = (bz - n.z) * dx - (bx - n.x) * dz > 0 ? -5 : 5;
-      const it: Item = { arch: ARCH.points, x: n.x - dz * f, z: n.z + dx * f, yaw: Math.atan2(dx, dz), sx: 1, sy: 1, sz: 1, tint: 0xffffff };
+      const it: Item = { arch: ARCH.points, x: n.x - dz * f, z: n.z + dx * f, yaw: atan2(dx, dz), sx: 1, sy: 1, sz: 1, tint: 0xffffff };
       if (!here(it)) continue;
       out.points.push({ item: items.length, node: n });
       items.push(it);
@@ -754,7 +755,7 @@ export class Cutter {
     for (let k = 0; k < n; k++) {
       const [x, z, dx, dz] = along(l.pts, ((k + 0.5) * l.length) / n);
       for (const o of [-edge, edge]) {
-        const it: Item = { arch: ARCH.railing, x: x - dz * o, z: z + dx * o, yaw: Math.atan2(-dz, dx), sx: l.length / n / ARCH.railing.w, sy: 1, sz: 1, tint: l.kind === 'rail' ? 0x7f8c93 : 0xe9e2d2 };
+        const it: Item = { arch: ARCH.railing, x: x - dz * o, z: z + dx * o, yaw: atan2(-dz, dx), sx: l.length / n / ARCH.railing.w, sy: 1, sz: 1, tint: l.kind === 'rail' ? 0x7f8c93 : 0xe9e2d2 };
         if (!here(it) || !land.deck(it.x, it.z)) continue;
         // Open where another road joins, and where the bank is right beside it.
         const out = o < 0 ? -1.6 : 1.6;
@@ -783,10 +784,10 @@ export class Cutter {
         const arch = ARCH[key];
         const r = (Math.min(arch.w, arch.d) * scale) / 2;
         if (land.ground(x, z) < -0.35) continue;
-        if (climbs.some((c) => away(c.path, x, z) < 3.4 + r || c.items.some((q) => Math.hypot(q.x - x, q.z - z) < r + q.arch.w * 0.6 + 0.6))) continue;
+        if (climbs.some((c) => away(c.path, x, z) < 3.4 + r || c.items.some((q) => hypot(q.x - x, q.z - z) < r + q.arch.w * 0.6 + 0.6))) continue;
         if (decks.some((p) => away(p, x, z) < 3.4 + r)) continue;
         if (near.some((l) => away(l.pts, x, z) < room(l) + r * 0.6)) continue;
-        if (ends.some((n) => Math.hypot(n.x - x, n.z - z) < TURN + 1 + r)) continue;
+        if (ends.some((n) => hypot(n.x - x, n.z - z) < TURN + 1 + r)) continue;
         if (this.fill(home.block, home.area).boxes.some((q) => {
           const dx = x - q.x;
           const dz = z - q.z;
