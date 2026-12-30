@@ -145,11 +145,8 @@ export interface Pane {
   z: number;
 }
 
-/**
- * Long and low like a ship. When a tower opens, everything of it goes that is more than half way to the camera. Of a
- * ship that would be its whole near end, far beside the hole, so it only gets the round opening.
- */
-export const lies = ({ arch, sx, sy, sz }: Obj): boolean => {
+/** Long and low like a ship. It must not vanish as a whole because one end of it is close to the camera. */
+const lies = ({ arch, sx, sy, sz }: Obj): boolean => {
   const long = Math.max(arch.w * sx, arch.d * sz);
   return long > 40 && long > arch.h * sy * 3;
 };
