@@ -93,6 +93,7 @@ function hallBody(g: Geo, w: number, d: number, round: number): void {
   for (const s of [-1, 1]) g.box(0, 16.45, s * (d / 2 - 0.25), w, 0.95, 0.5, WHITE, T);
   if (round > 0) for (const s of [-1, 1]) g.box(s * (w / 2 - 0.25), 16.45, 0, 0.5, 0.95, d - 1, WHITE, T);
   g.box(0, 16.45, 0, w - round, 0.4, d - 1, 0xb9b0a0);
+  for (const s of [-1, 1]) teeth(g, Math.round(w / 1.2), [-w / 2, 15.62, s * (d / 2 + 0.12)], [w / 2, 15.62, s * (d / 2 + 0.12)], 0.36, CREAM);
 }
 
 /** Its windows on one side, `out` metres from the middle: plain ones below, tall ones with a field above them on the main floor. */
@@ -105,9 +106,15 @@ function hallWindows(g: Geo, side: 'front' | 'back' | 'right' | 'left', out: num
   };
   for (const u of at) {
     put(u, 3.4, 1.9, 3, 0.1, CREAM);
-    put(u, 3.6, 1.5, 2.6, 0.18, DARK, LAMP);
+    put(u, 3.6, 1.5, 2.6, 0.18, GLASS, LAMP);
+    put(u, 3.15, 2.2, 0.25, 0.4, CREAM);
     put(u, 8.5, 2, 4.5, 0.1, CREAM);
     put(u, 8.8, 1.5, 3.9, 0.18, GLASS, LAMP);
+    put(u, 8.25, 2.3, 0.25, 0.4, CREAM);
+    // One bar down the middle and one across.
+    put(u, 3.6, 0.12, 2.6, 0.24, CREAM);
+    put(u, 8.8, 0.12, 3.9, 0.24, CREAM);
+    put(u, 11.5, 1.5, 0.12, 0.23, CREAM);
     put(u, 13.3, 1.7, 0.75, 0.12, CLAY);
   }
 }
@@ -480,12 +487,13 @@ export const MESSINA: Record<Key, (g: Geo) => void> = {
     g.box(0, 0, -1.6, 20.9, 1.9, 14.2, PLINTH).box(0, 1.9, -2, 20.7, 14.1, 13.3, WHITE, T);
     for (let k = 0; k < 6; k++) {
       const x = -8.9 + k * 3.56;
-      g.box(x, 1.9, 5, 1.6, 1.9, 1.05, PLINTH).box(x, 3.8, 5, 1.2, 9.6, 0.9, WHITE, T).box(x, 13.4, 5, 1.45, 0.6, 1.02, SAND);
+      g.box(x, 1.9, 5, 1.6, 1.9, 1.05, PLINTH).box(x, 3.8, 5, 1.2, 9.6, 0.9, CREAM).box(x, 13.4, 5, 1.45, 0.6, 1.02, PALE);
     }
     for (let k = 0; k < 5; k++) {
       const x = -7.12 + k * 3.56;
       g.box(x, 1.9, 4.7, 2.2, 4.9, 0.12, DARK, 0, LAMP).box(x, 7.5, 4.85, 2.3, 1, 0.5, SAND);
       g.box(x, 8.8, 4.7, 1.8, 3.7, 0.12, GLASS, 0, LAMP).box(x, 13, 4.7, 1.8, 0.6, 0.1, CLAY);
+      g.box(x, 8.8, 4.7, 0.12, 3.7, 0.2, CREAM).box(x, 11.4, 4.7, 1.8, 0.12, 0.18, CREAM).box(x, 5.4, 4.7, 2.2, 0.14, 0.2, SAND);
     }
     // A smooth beam without letters, a cornice, and the gable with a plain round shield.
     g.box(0, 14, 4.7, 20.8, 2.1, 1.7, WHITE, T).box(0, 16, -1.35, 21.6, 0.5, 14.8, SAND);
@@ -497,6 +505,12 @@ export const MESSINA: Record<Key, (g: Geo) => void> = {
     for (const s of [-1, 1]) g.box(s * 10.1, 16.5, 4.2, 0.9, 2.3, 0.9, CREAM);
     g.roofz(0, 16.5, -3.3, 19.6, 3.3, 10.6, TILE);
     hallWindows(g, 'back', 8.65, [-7.5, -2.5, 2.5, 7.5]);
+    teeth(g, 17, [-10.4, 15.62, 5.68], [10.4, 15.62, 5.68], 0.36, CREAM);
+    // Three flags on slanting poles.
+    for (const [x, left, middle, right] of [[-3.56, 0x2f4f9d, 0x2f4f9d, 0x2f4f9d], [0, 0x2f8a4e, PALE, 0xc93a32], [3.56, 0xe0b33a, 0xe0b33a, 0xc93a32]] as const) {
+      g.limb(x, 8.3, 5, x, 10.6, 7, 0.06, SMOKE, 0.05);
+      [left, middle, right].forEach((hex, k) => g.box(x - 0.5 + k * 0.5, 8.7, 6.6, 0.5, 1.6, 0.06, hex));
+    }
   },
   // What lies between: two rows of windows on both sides. No gap to the next piece.
   zancawing: (g) => {
