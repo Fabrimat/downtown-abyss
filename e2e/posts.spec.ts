@@ -145,17 +145,17 @@ for (const lang of ['en', 'it'] as const) {
       const goal = (): Promise<object | null> => page.evaluate(() => (({ goal }) => goal && { x: goal.x, z: goal.z })((window as never as { abyss: Hook }).abyss.chart));
       expect(await goal()).toEqual({ x: far.post.x, z: far.post.z });
       seen.push(await clear(page, size));
+      const { to } = far.at;
       for (let k = 0; k < 3; k++) {
+        await drag(-Math.cos(to!) * size.width * 0.3, -Math.sin(to!) * size.height * 0.3);
+        seen.push(await clear(page, size));
+      }
+      for (let k = 0; k < 2; k++) {
         await page.locator('.map-tools button').nth(2).click();
         await settled(page);
         seen.push(await clear(page, size));
       }
       if (name === 'pc') await page.screenshot({ path: `shots/posts-moved-${lang}.png` });
-      const { to } = far.at;
-      for (let k = 0; k < 4; k++) {
-        await drag(-Math.cos(to!) * size.width * 0.3, -Math.sin(to!) * size.height * 0.3);
-        seen.push(await clear(page, size));
-      }
       await page.locator('.map-tools button').nth(1).click();
       await settled(page);
       seen.push(await clear(page, size));
