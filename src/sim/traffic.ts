@@ -28,6 +28,7 @@ import { ROOM, type People } from './people';
 import { ISLE, LANESIDE, PLATFORM, RAISED, SLIM, SWING as BENT, TRACKSIDE, ZEBRA, bentAt, crossAt, edge, pathAt, reachOf, type Bay } from './plan/bays';
 import type { Route } from './plan/buses';
 import { ROADS, type Line, type Node } from './plan/net';
+import { mixed, type Profile } from './plan/profile';
 import { away, locate as closest } from './plan/shape';
 import { glide, laneAt, ride, turning, type Arm, type Junction } from './plan/streets';
 import { boxAt } from './plan/waiting';
@@ -42,6 +43,10 @@ import { State, type Obj, type World } from './world';
 
 /** Seconds that the driver of a bus waits for cyclists beside it before the doors open. */
 const PASSING = 12;
+/** How fast a car goes at most on a street that belongs to the bicycles, in m/s. */
+export const GUEST = 5;
+/** How much less anybody likes to drive where the tram has the same lane, and how many of them do not set out there. Going straight on counts 0.55. */
+const DETER: Partial<Record<Profile, readonly [less: number, fewer: number]>> = { shared: [0.5, 0.25], setts: [1.2, 0.5] };
 /** Emergency braking, in metres per second squared. */
 const BRAKE = 9;
 /** Seconds before a driver starts to inch through a crowd. */
@@ -640,6 +645,8 @@ export class Traffic {
     let line = rng.pick(roads);
     // Out in the country there is less going on.
     if (line.kind === 'lane' && !hunter && !call && rng.chance(0.6)) return null;
+    // And where the tram has the same lane, most of all in an old town.
+    if (mixed(line) && !hunter && !call && rng.chance(DETER[line.profile!]![1])) return null;
     let dir = rng.chance(0.5) ? 1 : -1;
     let route: Route | null = null;
     let leg = -1;
@@ -914,6 +921,7 @@ export class Traffic {
         // On avenues the inner lane goes straight or left, the outer lane straight or right.
         if (c.line.lanes > 1 && j.arms.length > 2 && ((w === 1 && c.lane === 0) || (w === -1 && c.lane > 0))) v -= 3;
         if (a.line.kind === 'lane') v -= c.span > 7 ? 6 : 0.3;
+        if (a.line.profile) v -= DETER[a.line.profile]?.[0] ?? 0;
         if (plan) v += plan.line === a.line && plan.dir === (a.start ? 1 : -1) ? 20 : 0;
         else if (c.route && this.leg(c.route, a.line, a.start ? 1 : -1) >= 0) v += 6;
         else v += this.visits.lure(c, a.line, a.start ? 1 : -1);
@@ -1281,6 +1289,27 @@ export class Traffic {
     return true;
   }
 
+  /** How fast what covers this ground moves in a direction, in m/s. */
+  leading(b: Box, fx: number, fz: number): number {
+    for (const c of this.cars) if (c.active && c.box === b) return (b.fx * fx + b.fz * fz) * c.v * c.gear;
+    for (let k = 0; k < this.filled; k++) if (this.things[k]!.box === b) return this.things[k]!.vx * fx + this.things[k]!.vz * fz;
+    return 0;
+  }
+
+  /** Is a car in the lane beside the middle of this road that has not driven into the junction yet, more than `s` metres from the beginning? */
+  before(line: Line, dir: number, s: number): boolean {
+    return this.cars.some((c) => Traffic.on(c, line, dir, 0) && c.turn < 0 && c.s > s && !c.visit?.off);
+  }
+
+  /** Metres from the beginning of a road to the back of the last car in the lane beside its middle, when everybody who is on the way there has got a place. */
+  rear(line: Line, dir: number): number {
+    const last = this.lastIn(line, dir, 0, null);
+    if (!last) return Infinity;
+    let rear = last.s - last.tail;
+    if (last.v < SLOW) for (const o of this.cars) if (o.active && (o.turn >= 0 || o.over) && o.next === line && o.nextDir === dir && o.nextLane === 0) rear -= o.span + 1.5;
+    return rear;
+  }
+
   /** What is it that covers this ground, if it is no car? */
   owner(b: Box): Obj | null {
     for (let k = 0; k < this.filled; k++) if (this.things[k]!.box === b) return this.things[k]!.obj;
@@ -1603,7 +1632,7 @@ export class Traffic {
     }
     gap = Math.min(gap, queue);
     // Behind a tram with open doors.
-    if (c.turn < 0 && !rush && this.trams) gap = Math.min(gap, this.trams.behind(c.line, c.dir, front));
+    if (c.turn < 0 && !rush && this.trams) gap = Math.min(gap, this.trams.behind(c.line, c.dir, front, mixed(c.line)));
     if (c.turn >= 0 || open) {
       const last = this.lastIn(next, c.nextDir, c.nextLane, c);
       // A siren has looked for a way past them before it went in, and it sees them.
@@ -1615,6 +1644,8 @@ export class Traffic {
     const o = c.obj;
     let cap = c.top;
     if (c.line.kind === 'lane') cap *= 0.8;
+    // On a street of the bicycles it is a guest.
+    if (c.line.guests && !rush) cap = Math.min(cap, GUEST);
     if (c.scouted !== c.line && c.turn < 0) {
       c.scouted = c.line;
       this.visits.scout(c, env);
@@ -2730,7 +2761,7 @@ export class Traffic {
   }
 
   /** Rearmost car on a stretch of road. */
-  private lastIn(line: Line, dir: number, lane: number, not: Car): Car | null {
+  private lastIn(line: Line, dir: number, lane: number, not: Car | null): Car | null {
     let last: Car | null = null;
     for (const o of this.cars) if (o !== not && Traffic.on(o, line, dir, lane) && (!last || o.s < last.s)) last = o;
     return last;
@@ -2786,7 +2817,9 @@ export class Traffic {
     // Past those who made room, but only when there is enough of it to get out of the junction.
     if (rush ? !this.exit(c, next, out) : this.full(c, next, out)) return false;
     // A tram goes first, however long anybody has waited.
-    if (this.trams?.ways(node).some((b) => this.leads(c, b))) return false;
+    if (this.trams?.ways(node, c.line, c.dir, c.s).some((b) => this.leads(c, b))) return false;
+    // Nor does anybody take the room behind the junction for which it has waited so long.
+    if (!rush && mixed(next) && this.trams?.owed(node, next, c.nextDir)) return false;
     if (this.crossing(c)) {
       c.gives = true;
       return false;
@@ -2845,6 +2878,7 @@ export class Traffic {
 
   /** Is there no room for this car on the road behind the junction, also when everybody who is on the way there gets their place? */
   private full(c: Car, next: Line, out: number): boolean {
+    if (this.trams && mixed(next) && this.trams.rear(next, c.nextDir) < out + c.span + 1.5) return true;
     const last = this.lastIn(next, c.nextDir, c.nextLane, c);
     if (!last) return false;
     let need = c.span + 1.5;
