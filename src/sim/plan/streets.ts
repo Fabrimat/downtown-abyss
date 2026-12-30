@@ -12,6 +12,9 @@ export const LANE = 3.4;
 /** Radius of the asphalt where a street ends and cars turn round. */
 export const TURN = 6.6;
 
+/** Up to so many metres from its node two roads of a real city may still be one. */
+export const FAR = 60;
+
 /** Does the only road here end? */
 export function turning(n: Node): boolean {
   let roads = 0;
@@ -20,6 +23,12 @@ export function turning(n: Node): boolean {
     else if (l.kind === 'rail') return false;
   }
   return roads === 1;
+}
+
+/** Radius of the asphalt where a street ends. In a real city there is no room to turn, and it is only as wide as the street. */
+export function round(n: Node): number {
+  const l = n.lines.find((q) => ROADS[q.kind]);
+  return l?.free ? l.half : TURN;
 }
 
 /** One road as seen from a node. */
@@ -68,6 +77,17 @@ function meetAt(node: Node, arms: readonly Arm[], k: number, by: number): [numbe
   const bx = b.dz * (b.half + by);
   const bz = -b.dx * (b.half + by);
   const den = a.dx * b.dz - a.dz * b.dx;
+  if (a.line.free && b.line.free) {
+    // Both go the same way for a while: up to where they part, or half of the way to the next junction.
+    const most = Math.min(FAR, Math.max(6, Math.min(a.line.length, b.line.length) * 0.45));
+    const same = a.dx * b.dx + a.dz * b.dz > 0;
+    if (same || den > 0.2 || den < -0.2) {
+      const t = den > 0.02 || den < -0.02 ? ((bx - ax) * b.dz - (bz - az) * b.dx) / den : most;
+      // One that turns by more than half a circle has its corner behind the node.
+      const s = t < -14 ? -14 : t > most ? most : t;
+      return [node.x + ax + a.dx * s, node.z + az + a.dz * s];
+    }
+  }
   if (den < 0.2 && den > -0.2) return a.half > b.half ? [node.x + ax, node.z + az] : [node.x + bx, node.z + bz];
   let t = ((bx - ax) * b.dz - (bz - az) * b.dx) / den;
   t = t < -14 ? -14 : t > 14 ? 14 : t;
@@ -169,8 +189,16 @@ export function junction(node: Node): Junction {
   arms.sort((a, b) => turn(a.dx, a.dz) - turn(b.dx, b.dz) || a.line.id - b.line.id);
   const n = arms.length;
   const corners: [number, number][] = arms.map((_, k) => meetAt(node, arms, k, 0));
+  const free = n > 0 && arms.every((a) => a.line.free);
   // Opposite arms go together. Of three, the two that are closest to a straight line.
-  if (n === 4) arms.forEach((a, k) => (a.group = k % 2));
+  if (n > 4 || (n === 4 && free)) {
+    // Those that go more or less the way of the widest road have green with it, and the others after them.
+    const main = arms.reduce((m, a) => (a.half > m.half ? a : m));
+    for (const a of arms) {
+      const d = a.dx * main.dx + a.dz * main.dz;
+      a.group = d * d > 0.5 ? 0 : 1;
+    }
+  } else if (n === 4) arms.forEach((a, k) => (a.group = k % 2));
   else if (n === 3) {
     let best = Infinity;
     let side = 0;
@@ -190,14 +218,14 @@ export function junction(node: Node): Junction {
     for (let k = 0; k < n; k++) {
       const a = arms[k]!;
       for (const c of [corners[k]!, corners[(k + n - 1) % n]!]) a.clear = Math.max(a.clear, (c[0] - node.x) * a.dx + (c[1] - node.z) * a.dz);
-      a.clear = Math.min(a.clear + WALK, a.line.length * 0.42, 17);
+      a.clear = Math.min(a.clear + WALK, a.line.length * 0.42, free ? FAR : 17);
     }
   }
-  if (turning(node)) arms[0]!.clear = Math.min(TURN + 1, arms[0]!.line.length * 0.42);
+  if (turning(node)) arms[0]!.clear = Math.min(round(node) + 1, arms[0]!.line.length * 0.42);
   if (rail) for (const a of arms) a.clear = Math.max(a.clear, Math.min(7.6, a.line.length * 0.42));
   let wide = 0;
   for (const a of arms) if (broad(a.line)) wide++;
-  const j: Junction = { node, arms, corners, rail, signal: !rail && ((n >= 3 && wide >= 2) || (n === 4 && node.x !== 0 && arms.every((a) => a.line.kind !== 'lane'))), through };
+  const j: Junction = { node, arms, corners, rail, signal: !rail && ((n >= 3 && wide >= 2) || ((n === 4 || (free && n > 4)) && node.x !== 0 && arms.every((a) => a.line.kind !== 'lane'))), through };
   cache.set(node, { lines: node.lines.slice(), j });
   return j;
 }

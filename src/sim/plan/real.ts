@@ -217,6 +217,7 @@ export class RealPlan extends Plan {
       const profile = PROFILES.find((w) => HALF[w] === half);
       if (profile) l.profile = profile;
       if (!laneFor(l, 'cycle')) l.bare = true;
+      l.free = true;
       this.streets.set(n, l);
       // The same order, whichever tile came first.
       for (const e of [a, b]) {

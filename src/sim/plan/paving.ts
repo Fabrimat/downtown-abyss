@@ -13,7 +13,7 @@ import { ASPHALT, LAYER, PAVING, REPEAT, SURFACE, type Painter } from './ground'
 import type { Block, Line } from './net';
 import { broad, laneFor, motorLane } from './profile';
 import { along, lengthOf, offset, slice, type Pts } from './shape';
-import { TURN, WALK, clearance, junction, turning, type Arm, type Junction } from './streets';
+import { FAR, WALK, clearance, junction, round, turning, type Arm, type Junction } from './streets';
 import { boxAt } from './waiting';
 
 /** Numbers of the looks, as the shader knows them. The first ones are roads. */
@@ -169,6 +169,15 @@ export function surfaceOf(l: Line, areaOf: AreaOf): Surface {
   return { make, joints: [null, null], bare: true };
 }
 
+/** Does a road still go straight on so many metres from the node? */
+function direct({ line, start, dx, dz }: Arm, s: number): boolean {
+  if (s <= 0) return true;
+  const n = start ? line.a : line.b;
+  const [x, z] = along(line.pts, start ? s : line.length - s);
+  const aside = dx * (z - n.z) - dz * (x - n.x);
+  return aside < 0.3 && aside > -0.3;
+}
+
 /** Metres from a node at which the edges of two neighbouring roads meet, `by` metres behind the kerb: along the first and along the second. */
 function meet(a: Arm, b: Arm, by: number): [number, number] | null {
   // The edge on the clockwise side of a, and the one on the other side of b.
@@ -177,9 +186,12 @@ function meet(a: Arm, b: Arm, by: number): [number, number] | null {
   const bx = b.dz * (b.half + by);
   const bz = -b.dx * (b.half + by);
   const den = a.dx * b.dz - a.dz * b.dx;
+  const free = a.line.free && b.line.free;
+  // In a real city two roads may go the same way for a while before they part.
+  const least = free && a.dx * b.dx + a.dz * b.dz > 0 ? 0.08 : 0.2;
   let s: number;
   let t: number;
-  if (den > 0.2 || den < -0.2) {
+  if (den > least || den < -least) {
     s = ((bx - ax) * b.dz - (bz - az) * b.dx) / den;
     t = ((bx - ax) * a.dz - (bz - az) * a.dx) / den;
   } else {
@@ -192,8 +204,10 @@ function meet(a: Arm, b: Arm, by: number): [number, number] | null {
     s = -(ax * qx + az * qz) / p;
     t = -(bx * qx + bz * qz) / q;
   }
-  const most = (l: Line): number => Math.min(20, l.length * 0.52);
-  return s < -12 || t < -12 || s > most(a.line) || t > most(b.line) ? null : [s, t];
+  const most = (l: Line): number => (free ? Math.min(FAR, l.length * 0.45 - 1.6) : Math.min(20, l.length * 0.52));
+  if (s < -12 || t < -12 || s > most(a.line) || t > most(b.line)) return null;
+  // So far out a road may have a bend, and then its border is not where it would be without.
+  return free && !(direct(a, s) && direct(b, t)) ? null : [s, t];
 }
 
 /**
@@ -203,6 +217,11 @@ function meet(a: Arm, b: Arm, by: number): [number, number] | null {
 export function joined({ node, arms, rail }: Junction): boolean {
   const n = arms.length;
   return !rail && n > 1 && !turning(node) && arms.every((a, k) => a.line.kind !== 'lane' && [0, WALK].every((by) => meet(a, arms[(k + 1) % n]!, by)));
+}
+
+/** Do roads of a real city lie over each other here, because their borders do not meet well? All of them begin at the node then, and what is there twice is cut away in the end, see carve.ts. */
+export function loose(j: Junction): boolean {
+  return !j.rail && j.arms.length > 1 && j.arms.every((a) => a.line.free && a.line.kind !== 'lane') && !joined(j);
 }
 
 /** The corners of a junction `by` metres behind its kerbs, two for each gap between neighbours. Empty if some of them do not meet. */
@@ -254,8 +273,9 @@ const square = (s: number): End => ({ right: [s, s], left: [s, s], sharp: [false
 
 function endOf(l: Line, start: boolean): End {
   const node = start ? l.a : l.b;
-  if (turning(node)) return square(Math.min(Math.sqrt(Math.max(0, TURN * TURN - l.half * l.half)), l.length * 0.42));
+  if (turning(node)) return square(Math.min(Math.sqrt(Math.max(0, round(node) * round(node) - l.half * l.half)), l.length * 0.42));
   const j = junction(node);
+  if (loose(j)) return { ...square(0), sharp: [true, true] };
   const n = j.arms.length;
   const k = j.arms.findIndex((a) => a.line === l && a.start === start);
   // At a level crossing the road goes on up to the boards.
@@ -280,7 +300,7 @@ function endOf(l: Line, start: boolean): End {
     const [x, z, dx, dz] = along(l.pts, start ? full : l.length - full);
     const turned = a.dx * dz - a.dz * dx;
     const aside = a.dx * (z - node.z) - a.dz * (x - node.x);
-    full = Math.min(least + (l.half + WALK) * (turned < 0 ? -turned : turned) + (aside < 0 ? -aside : aside), Math.max(least, l.length * 0.45));
+    full = Math.min(least + (l.half + WALK) * (turned < 0 ? -turned : turned) + (aside < 0 ? -aside : aside), Math.max(least, l.length * 0.45 - (l.free ? 1.6 : 0)));
   }
   return { right, left, sharp: [!meet(a, next, WALK) || !meet(a, next, 0), !meet(last, a, WALK) || !meet(last, a, 0)], full };
 }

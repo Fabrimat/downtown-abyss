@@ -42,6 +42,8 @@ export interface Line {
   profile?: Profile;
   /** Nobody has painted anything for cyclists at its lights. */
   bare?: boolean;
+  /** From the map of a real city: it meets others at any angle, any number of them, and may just end. */
+  free?: boolean;
   /** Part of the road up a mountain. */
   climb?: boolean;
   /** Block on the right hand side when looking from a to b, and on the left. */

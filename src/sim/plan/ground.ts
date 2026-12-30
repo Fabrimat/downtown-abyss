@@ -13,11 +13,11 @@ import { EDGE } from './goods';
 import { SLOPE, docks, type Deck } from './land';
 import { ROADS, wheeled, type Block, type Line, type Node } from './net';
 import { along, away, lengthOf, offset, reversed, slice, triangles, type Pts } from './shape';
-import { BOARDS, LOOK, bed, detail, duct, knot, look, makeOf, pave, ramps, ruts, signs, stamp, thresholds, type Frame } from './paving';
+import { BOARDS, LOOK, bed, detail, duct, knot, look, loose, makeOf, pave, ramps, ruts, signs, stamp, thresholds, type Frame } from './paving';
 import { laneFor, type Lane as Strip } from './profile';
 import { first, reach } from './routes';
 import { aside, courses, type Course, type Gate } from './yards';
-import { TURN, turning, WALK, clearance, junction, type Arm, type Junction } from './streets';
+import { round, turning, WALK, clearance, junction, type Arm, type Junction } from './streets';
 import { GAUGE, bends, crossover, railed, terminus, trackAt, tracks, type TramStop } from './tracks';
 
 /** Added to a surface, and to the corners of a drift: here lies snow in every season. */
@@ -557,7 +557,7 @@ function paintDrive(g: Painter, d: Drive): void {
 /** Where the kerb on one side of a road begins: at the corner with the next road, or clear of the tracks. */
 function kerb(l: Line, start: boolean, side: number): number {
   const node = start ? l.a : l.b;
-  if (turning(node)) return Math.min(Math.sqrt(Math.max(0, TURN * TURN - l.half * l.half)), l.length * 0.42);
+  if (turning(node)) return Math.min(Math.sqrt(Math.max(0, round(node) * round(node) - l.half * l.half)), l.length * 0.42);
   const j = junction(node);
   if (j.rail) return clearance(l, start);
   if (j.through || j.arms.length < 2) return 0;
@@ -1222,10 +1222,12 @@ export function paintNode(g: Painter, n: Node, areaOf: (b: Block) => Area): void
     if (l.half > half) half = l.half;
     if (paved(l)) town = true;
   }
-  if (turning(n)) half = Math.max(half, TURN);
+  if (turning(n)) half = Math.max(half, round(n));
   if (town) {
     const j = junction(n);
     if (!bed(g, j)) {
+      // Where roads lie over each other a disc only fills the gap behind a bend, and must not reach over a narrow one.
+      if (loose(j)) half = Math.min(...j.arms.map((a) => a.half));
       g.disc(n.x, n.z, half + WALK, LAYER.walk, SURFACE.paving, PAVING);
       g.disc(n.x, n.z, half, LAYER.road, SURFACE.asphalt, ASPHALT);
     }
