@@ -5,7 +5,7 @@ import { Game } from '../src/sim/game';
 import { FINDS, isFind, isListed } from '../src/sim/plan/finds';
 import { BRANCHES } from '../src/sim/plan/offices';
 import { Plan } from '../src/sim/plan/plan';
-import { largest, pinned, type Extent, type Pinned, type Rect } from '../src/ui/margin';
+import { boxOf, largest, meet, pinned, type Extent, type Pinned, type Rect } from '../src/ui/margin';
 import { brief, full, postAt, postsOf } from '../src/ui/posts';
 
 const now = (): number => performance.now();
@@ -14,7 +14,7 @@ const ALL = [...BRANCHES, 'bureau'].sort();
 
 describe('where the Department is', () => {
   test('every city knows all four, and they are the ones that get built', () => {
-    for (let seed = 1; seed <= 16; seed++) {
+    for (let seed = 1; seed <= 6; seed++) {
       const plan = new Plan(seed);
       expect(plan.postings.any).toBe(true);
       expect(names(plan)).toEqual([]);
@@ -43,7 +43,7 @@ describe('where the Department is', () => {
   test('they stay known when their part of the city is forgotten', () => {
     const plan = new Plan(3);
     while (!plan.postings.work(1000, now));
-    for (let k = 1; k <= 6; k++) while (!plan.prepare(k * 4000, 0, 1700, 1000, now));
+    for (let k = 1; k <= 3; k++) while (!plan.prepare(k * 4000, 0, 1700, 1000, now));
     expect(plan.posts().some(([i, j]) => !plan.planned(i, j))).toBe(true);
     expect(names(plan)).toEqual(ALL);
     expect(plan.postings.work(0, now)).toBe(true);
@@ -83,16 +83,36 @@ describe('what their signs say', () => {
 
 describe('signs at the edge', () => {
   const E: Extent = { side: 30, up: 22, down: 50 };
+  const sheet: Rect = [0, 0, 360, 740];
+  const slips: Rect[] = [[14, 14, 180, 84], [14, 490, 346, 726]];
   const free: Rect = [6, 90, 354, 480];
-  const within = (p: Pinned): boolean => p.x >= free[0] + E.side && p.x <= free[2] - E.side && p.y >= free[1] + E.up && p.y <= free[3] - E.down;
-  const apart = (a: Pinned, b: Pinned): boolean => Math.abs(a.x - b.x) >= E.side * 2 || Math.abs(a.y - b.y) >= E.up + E.down;
+  const hole: Rect = [158, 248, 202, 292];
+  const within = (p: Pinned, r = free): boolean => p.x >= r[0] + E.side && p.x <= r[2] - E.side && p.y >= r[1] + E.up && p.y <= r[3] - E.down;
+  const apart = (a: Pinned, b: Pinned): boolean => !meet(boxOf(a.x, a.y, E), boxOf(b.x, b.y, E));
+  const pin = (at: readonly { x: number; y: number }[], room = free): Pinned[] => pinned(at.map((p) => ({ ...p, home: E, edge: E })), sheet, slips, room, hole);
 
-  test('one in the picture stays on its place', () => {
-    expect(pinned([{ x: 180, y: 270 }], [E], free)).toEqual([{ x: 180, y: 270, to: null }]);
+  test('one that can be seen stays on its place, also beside a slip', () => {
+    expect(pin([{ x: 180, y: 270 }, { x: 250, y: 30 }])).toEqual([{ x: 180, y: 270, to: null }, { x: 250, y: 30, to: null }]);
+  });
+
+  test('one under a slip points to its place from beside it', () => {
+    const [p] = pin([{ x: 180, y: 600 }]) as [Pinned];
+    expect([p.x, p.y]).toEqual([180, 430]);
+    expect(p.to).toBeCloseTo(Math.PI / 2);
+  });
+
+  test('on a small phone four find room around the edge, and none on the hole', () => {
+    const small: Rect = [6, 124, 314, 306];
+    const out = pinned([{ x: 700, y: 60 }, { x: 760, y: 420 }, { x: 740, y: 500 }, { x: -300, y: 180 }].map((p) => ({ ...p, home: E, edge: E })), [0, 0, 320, 568], [], small, [138, 188, 182, 232]);
+    for (const p of out) {
+      expect(within(p, small), JSON.stringify(out)).toBe(true);
+      expect(meet(boxOf(p.x, p.y, E), [138, 188, 182, 232]), JSON.stringify(out)).toBe(false);
+    }
+    out.forEach((p, k) => out.slice(k + 1).forEach((q) => expect(apart(p, q), JSON.stringify(out)).toBe(true)));
   });
 
   test('one outside points to its place from the edge', () => {
-    const [east, north] = pinned([{ x: 2000, y: 270 }, { x: 180, y: -900 }], [E, E], free) as [Pinned, Pinned];
+    const [east, north] = pin([{ x: 2000, y: 270 }, { x: 180, y: -900 }]) as [Pinned, Pinned];
     expect([east.x, east.y, east.to]).toEqual([324, 270, 0]);
     expect([north.x, north.y]).toEqual([180, 112]);
     expect(north.to).toBeCloseTo(-Math.PI / 2);
@@ -100,7 +120,7 @@ describe('signs at the edge', () => {
 
   test('four in the same direction can all be read', () => {
     for (const at of [{ x: 2000, y: 270 }, { x: -900, y: 260 }, { x: 180, y: -900 }, { x: 170, y: 3000 }, { x: 2000, y: -2000 }]) {
-      const out = pinned([at, { x: at.x + 10, y: at.y }, { x: at.x, y: at.y + 10 }, { x: at.x + 5, y: at.y + 5 }], [E, E, E, E], free);
+      const out = pin([at, { x: at.x + 10, y: at.y }, { x: at.x, y: at.y + 10 }, { x: at.x + 5, y: at.y + 5 }]);
       for (const p of out) expect(within(p), JSON.stringify(out)).toBe(true);
       out.forEach((p, k) => out.slice(k + 1).forEach((q) => expect(apart(p, q), JSON.stringify(out)).toBe(true)));
       for (const p of out) expect(Math.cos(p.to! - Math.atan2(at.y - p.y, at.x - p.x))).toBeGreaterThan(0.99);

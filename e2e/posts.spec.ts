@@ -44,6 +44,12 @@ for (const [name, size, settings] of [
       expect(at.y + e.down, post.name).toBeLessThanOrEqual(size.height);
       for (const r of slips) expect(at.x + e.side <= r.left || at.x - e.side >= r.right || at.y + e.down <= r.top || at.y - e.up >= r.bottom, `${post.name} is under a slip`).toBe(true);
     }
+    for (const [k, a] of all.entries()) {
+      for (const b of all.slice(k + 1)) {
+        const clear = Math.abs(a.at.x - b.at.x) >= a.extent.side + b.extent.side || a.at.y + a.extent.down <= b.at.y - b.extent.up || b.at.y + b.extent.down <= a.at.y - a.extent.up;
+        expect(clear, `${a.post.name} and ${b.post.name} lie on each other`).toBe(true);
+      }
+    }
     await page.screenshot({ path: `shots/posts-${name}.png` });
 
     // The list says the same, and sets a course.

@@ -260,8 +260,8 @@ export class CityMap {
   /** The signs of the offices as they were drawn last, and how many of them were known. */
   private plaques: Plaque[] = [];
   private posted = 0;
-  /** The part of the sheet that no slip lies on, until something changes its size. */
-  private free: Rect | null = null;
+  /** The slips on the sheet, and the largest part without them, until something changes their size. */
+  private free: { slips: Rect[]; room: Rect } | null = null;
 
   /** Middle of the view in metres, and the scale in pixels per chunk. */
   private x = 0;
@@ -859,7 +859,8 @@ export class CityMap {
     this.crews(g, true);
     for (const p of this.plaques) this.plaque(p, hole.r);
     this.you(g, me.x, me.y);
-    if (this.goal) this.pin(this.goal);
+    // A flag on an office stands on its sign, not in front of it.
+    if (this.goal) this.pin(this.goal, this.plaques.some(({ at, post }) => at.to === null && post.x === this.goal!.x && post.z === this.goal!.z) ? POST : 0);
     if (this.cross) {
       ctx.strokeStyle = this.inks.ink;
       ctx.lineWidth = 2.5;
@@ -1289,19 +1290,20 @@ export class CityMap {
     ctx.stroke();
   }
 
-  /** The part of the sheet where a sign can be read: beside the slips, or between them, whichever is larger. */
-  private room(): Rect {
+  /** Where a sign can be read: beside the slips, or between them, whichever is larger. */
+  private room(): { slips: Rect[]; room: Rect } {
     if (this.free) return this.free;
     const { w, h } = this;
     const box = (cls: string): DOMRect => this.root.querySelector(cls)!.getBoundingClientRect();
     const [title, shut, card, tools] = [box('.map-title'), box('.map-close'), box('.map-card'), box('.map-tools')];
     const gap = 6;
     const top = Math.max(title.bottom, shut.bottom) + gap;
-    return (this.free = largest([
+    const room = largest([
       [gap, top, w - gap, Math.min(card.top, tools.top) - gap],
       [gap, top, tools.left - gap, card.top - gap],
       [Math.max(card.right, title.right) + gap, gap, Math.min(tools.left, shut.left) - gap, h - gap],
-    ]));
+    ]);
+    return (this.free = { room, slips: [title, shut, card, tools].map((r): Rect => [r.left, r.top, r.right, r.bottom]) });
   }
 
   /** Where the signs of the offices go in this frame. Those outside of the picture stand at its edge. */
@@ -1315,24 +1317,27 @@ export class CityMap {
     if (posts.length === 0) return [];
     const px = this.letter * 0.86;
     ctx.font = `800 ${px}px ${this.family}`;
-    const free = this.room();
-    const spots = posts.map((p) => this.locate(p.x, p.z));
-    const made = posts.map((post, k) => {
-      const { x, y } = spots[k]!;
-      const there = x > free[0] && x < free[2] && y > free[1] && y < free[3];
-      const lines: Plaque['lines'] = [];
-      if (!there) lines.push({ text: distance(Math.hypot(post.x - g.hole.x, post.z - g.hole.z)), hole: false });
-      else if (this.scale >= NAMES) lines.push({ text: post.name, hole: false });
-      lines.push({ text: brief(post), hole: post.left > 0 });
-      const side = Math.max(POST + 9, ...lines.map((l) => ctx.measureText(l.text).width / 2 + 4 + (l.hole ? px * 0.5 : 0)));
-      return { post, lines, extent: { side, up: POST + 9, down: POST + 9 + lines.length * px * 1.15 } };
+    const { slips, room } = this.room();
+    const extent = (lines: Plaque['lines'], arrow: number): Extent => ({
+      side: Math.max(POST + arrow, ...lines.map((l) => ctx.measureText(l.text).width / 2 + 4 + (l.hole ? px * 0.5 : 0))),
+      up: POST + arrow,
+      down: POST + 9 + lines.length * px * 1.15,
     });
-    const at = pinned(spots, made.map((m) => m.extent), free);
-    return made.map((m, k) => {
+    const made = posts.map((post) => {
+      const line = { text: brief(post), hole: post.left > 0 };
+      const far = distance(Math.hypot(post.x - g.hole.x, post.z - g.hole.z));
+      const home = [...(this.scale >= NAMES ? [{ text: post.name, hole: false }] : []), line];
+      const edge = [{ text: far, hole: false }, line];
+      return { post, home, edge, place: { ...this.locate(post.x, post.z), home: extent(home, 3), edge: extent(edge, 13) } };
+    });
+    const me = this.locate(g.hole.x, g.hole.z);
+    const at = pinned(made.map((m) => m.place), [0, 0, this.w, this.h], slips, room, [me.x - 22, me.y - 22, me.x + 22, me.y + 22]);
+    return made.map(({ post, home, edge, place }, k) => {
       const q = at[k]!;
-      const { side, up, down } = m.extent;
-      this.block(q.x, q.y + (down - up) / 2, side, (up + down) / 2);
-      return { ...m, at: q };
+      const there = q.to === null;
+      const e = there ? place.home : place.edge;
+      this.block(q.x, q.y + (e.down - e.up) / 2, e.side, (e.up + e.down) / 2);
+      return { post, at: q, lines: there ? home : edge, extent: e };
     });
   }
 
@@ -1459,9 +1464,10 @@ export class CityMap {
     ctx.stroke();
   }
 
-  private pin(goal: Goal): void {
+  private pin(goal: Goal, up: number): void {
     const { ctx } = this;
     const p = this.locate(goal.x, goal.z);
+    p.y -= up;
     ctx.beginPath();
     ctx.moveTo(p.x, p.y);
     ctx.lineTo(p.x, p.y - 28);
