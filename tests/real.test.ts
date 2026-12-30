@@ -9,9 +9,10 @@ import { Cutter } from '../src/sim/plan/chunk';
 import type { Item } from '../src/sim/plan/fill';
 import { Land } from '../src/sim/plan/land';
 import { Painter, paintFence } from '../src/sim/plan/ground';
-import type { Block, Line } from '../src/sim/plan/net';
+import { ROADS, type Block, type Line } from '../src/sim/plan/net';
 import { laneFor } from '../src/sim/plan/profile';
-import { away, inside, triangles } from '../src/sim/plan/shape';
+import { along, away, inside, triangles } from '../src/sim/plan/shape';
+import { junction } from '../src/sim/plan/streets';
 import { Parts } from '../src/sim/plan/parts';
 import { FIRST, Fence, RealPlan } from '../src/sim/plan/real';
 import { boxAt } from '../src/sim/plan/waiting';
@@ -39,6 +40,28 @@ describe('the map of Messina', () => {
 
   it('is a plan like any other', () => {
     expect(faults(whole, true)).toEqual([]);
+  });
+
+  it('has its stop lines where a street has left the one beside it, or a car would wait on the rails there', () => {
+    const over: string[] = [];
+    let looked = 0;
+    for (const n of whole.net.nodes) {
+      if (n.lines.filter((l) => ROADS[l.kind]).length < 3) continue;
+      const j = junction(n);
+      if (j.rail) continue;
+      for (const a of j.arms) {
+        if (a.inner) continue;
+        looked++;
+        const [x, z, dx, dz] = along(a.line.pts, a.start ? a.clear + 3 : a.line.length - a.clear - 3);
+        for (const b of j.arms) {
+          if (b === a || a.dx * b.dx + a.dz * b.dz < 0) continue;
+          if ([-a.half, 0, a.half].some((o) => away(b.line.pts, x - dz * o, z + dx * o) < b.half - 0.2)) over.push(`${n.x.toFixed(0)},${n.z.toFixed(0)}: ${a.line.length.toFixed(0)} m, line at ${a.clear.toFixed(0)}`);
+        }
+      }
+    }
+    expect(looked).toBeGreaterThan(2000);
+    // Three arms at two junctions stay: an avenue and a street that run side by side for 77 m, and one that is too short.
+    expect(over.length, over.join('; ')).toBeLessThan(4);
   });
 
   it('has every street of the source in the centre, or a reason why not', () => {

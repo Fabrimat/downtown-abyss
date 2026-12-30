@@ -4,7 +4,7 @@
  */
 import { ROADS, type Line, type Node } from './net';
 import { broad, motorLane } from './profile';
-import { along, locate } from './shape';
+import { along, away, locate } from './shape';
 
 /** Width of a pavement. */
 export const WALK = 2.6;
@@ -93,6 +93,30 @@ function parted(a: Arm, b: Arm, by: number, most: number): [number, number] {
     const [d, , side] = locate(b.line.pts, ex, ez);
     if (d >= b.half + by && side < 0 === b.start) return [ex, ez];
   }
+}
+
+/** Metres along one street, from `from` on, after which all of its width is off the other one. Along the real lines, however they bend. */
+function off(a: Arm, b: Arm, from: number): number {
+  for (let s = from; s < a.line.length; s += 1) {
+    const [x, z, dx, dz] = along(a.line.pts, a.start ? s : a.line.length - s);
+    if ([-a.half, 0, a.half].every((o) => away(b.line.pts, x - dz * o, z + dx * o) >= b.half)) return s;
+  }
+  return a.line.length;
+}
+
+function arm(line: Line, node: Node): Arm {
+  const start = line.a === node;
+  const [, , dx, dz] = along(line.pts, start ? 0 : line.length);
+  return { line, start, dx: start ? dx : -dx, dz: start ? dz : -dz, half: line.half, clear: 0, group: 0 };
+}
+
+/** How far the junction at the far end of a street reaches into it, if nothing stops it. */
+function reaches({ line, start }: Arm): number {
+  const node = start ? line.b : line.a;
+  const own = arm(line, node);
+  let far = 0;
+  for (const l of node.lines) if (l !== line && ROADS[l.kind]) far = Math.max(far, off(own, arm(l, node), 1) + WALK);
+  return far;
 }
 
 /**
@@ -247,7 +271,8 @@ export function glide(line: Line, dir: number, s: number, off: number, out: { x:
   }
 }
 
-const cache = new WeakMap<Node, { lines: readonly Line[]; j: Junction }>();
+/** `ends` are nodes further on that had a say as well, and `more` is how many lines there were around them. */
+const cache = new WeakMap<Node, { lines: readonly Line[]; ends: readonly Node[]; more: number; j: Junction }>();
 /** The same for those of a real city that are one together, and how many lines there were around them. */
 const whole = new WeakMap<Node, { alone: Junction; near: readonly Node[]; lines: number; j: Junction }>();
 
@@ -317,15 +342,13 @@ export function junction(node: Node): Junction {
 function alone(node: Node): Junction {
   const old = cache.get(node);
   // The same number is not enough: a road that is divided leaves one end to another line.
-  if (old && old.lines.length === node.lines.length && old.lines.every((l, k) => l === node.lines[k])) return old.j;
+  if (old && old.lines.length === node.lines.length && old.lines.every((l, k) => l === node.lines[k]) && (old.ends.length === 0 || count(old.ends) === old.more)) return old.j;
   const arms: Arm[] = [];
   let rail = false;
   for (const line of node.lines) {
     if (line.kind === 'rail') rail = true;
     if (!ROADS[line.kind]) continue;
-    const start = line.a === node;
-    const [, , dx, dz] = along(line.pts, start ? 0 : line.length);
-    arms.push({ line, start, dx: start ? dx : -dx, dz: start ? dz : -dz, half: line.half, clear: 0, group: 0 });
+    arms.push(arm(line, node));
   }
   arms.sort((a, b) => turn(a.dx, a.dz) - turn(b.dx, b.dz) || a.line.id - b.line.id);
   const n = arms.length;
@@ -348,6 +371,8 @@ function alone(node: Node): Junction {
     }
     arms[side]!.group = 1;
   }
+  /** Nodes at other ends that had a say in it. */
+  const ends: Node[] = [];
   const through = n === 2 && arms[0]!.dx * arms[1]!.dx + arms[0]!.dz * arms[1]!.dz < -0.5;
   if (n > 1 && !through) {
     for (let k = 0; k < n; k++) {
@@ -359,7 +384,18 @@ function alone(node: Node): Junction {
         const [x, z] = meetAt(node, arms, (k + n - 1) % n, 0.6);
         a.clear = Math.max(a.clear, (x - node.x) * a.dx + (z - node.z) * a.dz + 1.2);
       }
-      a.clear = Math.min(a.clear, a.line.length * 0.42, free ? FAR : 17);
+      let most = a.line.length * 0.42;
+      if (free) {
+        // Streets that go side by side and bend part later than their first metres tell. Nobody may wait on the other one.
+        for (const b of arms) if (b !== a && a.dx * b.dx + a.dz * b.dz > 0) a.clear = Math.max(a.clear, off(a, b, a.clear));
+        if (a.clear > most && a.line.length <= INSIDE * 2) {
+          // More than its half, as long as the junction at the other end has its own.
+          const end = a.start ? a.line.b : a.line.a;
+          most = Math.max(most, a.line.length - 2 - reaches(a));
+          ends.push(end);
+        }
+      }
+      a.clear = Math.min(a.clear, most, free ? FAR : 17);
     }
   }
   if (turning(node)) arms[0]!.clear = Math.min(round(node) + 1, arms[0]!.line.length * 0.42);
@@ -367,7 +403,7 @@ function alone(node: Node): Junction {
   let wide = 0;
   for (const a of arms) if (broad(a.line)) wide++;
   const j: Junction = { node, arms, corners, rail, signal: !rail && ((n >= 3 && wide >= 2) || ((n === 4 || (free && n > 4)) && node.x !== 0 && arms.every((a) => a.line.kind !== 'lane' && !a.line.foot))), clock: node.id, through };
-  cache.set(node, { lines: node.lines.slice(), j });
+  cache.set(node, { lines: node.lines.slice(), ends, more: count(ends), j });
   return j;
 }
 
