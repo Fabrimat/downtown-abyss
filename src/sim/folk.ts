@@ -140,6 +140,8 @@ const LOCALS: Readonly<Record<Area, readonly Role[]>> = {
   food: ['tourist', 'casual', 'smart', 'smart', 'shopper', 'casual', 'tourist', 'waiter'],
   camping: ['tourist', 'tourist', 'casual', 'pupil', 'tourist'],
   power: ['builder', 'builder', 'office', 'cleaner'],
+  wind: ['tourist', 'casual', 'builder', 'farmer'],
+  solar: ['builder', 'farmer', 'casual'],
   landfill: ['cleaner', 'builder', 'cleaner', 'casual'],
   site: ['builder', 'builder', 'builder', 'casual', 'office'],
   hospital: ['nurse', 'nurse', 'casual', 'casual', 'smart', 'cleaner'],
@@ -157,6 +159,8 @@ const LOCALS: Readonly<Record<Area, readonly Role[]>> = {
   funfair: ['pupil', 'pupil', 'tourist', 'casual', 'casual', 'pupil'],
   launch: ['tourist', 'tourist', 'builder', 'office', 'pupil', 'casual'],
   mall: ['shopper', 'shopper', 'shopper', 'pupil', 'casual', 'smart'],
+  bureau: ['office', 'office', 'smart', 'smart', 'courier', 'cleaner'],
+  branch: ['builder', 'builder', 'office', 'casual', 'courier'],
   stadium: ['casual', 'casual', 'pupil', 'sport', 'tourist', 'casual', 'shopper'],
   zoo: ['casual', 'casual', 'pupil', 'pupil', 'tourist', 'shopper', 'tourist'],
 };

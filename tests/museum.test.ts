@@ -3,7 +3,7 @@ import { readFileSync, readdirSync } from 'node:fs';
 import { describe, expect, test } from 'vitest';
 import { en } from '../src/lang/en';
 import { it as italian } from '../src/lang/it';
-import { COUNTED, HINTS, MUSEUM_KEY, PIECES, ROOMS, SAME, dump, found, loadMuseum, openMuseum, parseMuseum, storeMuseum, swallow, today, type Museum } from '../src/museum';
+import { COUNTED, HINTS, MUSEUM_KEY, PIECES, ROOMS, SAME, UNASKED, dump, found, loadMuseum, openMuseum, parseMuseum, storeMuseum, swallow, today, type Museum } from '../src/museum';
 import { calmed } from '../src/render/exhibit';
 import { shared } from '../src/render/materials';
 import { FLAT, SHOWN, TURN, above, facing } from '../src/render/facing';
@@ -81,7 +81,10 @@ describe('every kind of thing', () => {
   test('from Christmas is there and says so, but nobody needs it', () => {
     expect(PIECES.filter((p) => p.hint === 'christmas').map((p) => p.key as string).sort()).toEqual([...CHRISTMAS_ONLY].sort());
     expect(COUNTED.filter((p) => CHRISTMAS_ONLY.includes(p.key))).toEqual([]);
-    expect(COUNTED.length).toBe(PIECES.length - CHRISTMAS_ONLY.length);
+    expect(COUNTED.length).toBe(PIECES.length - CHRISTMAS_ONLY.length - UNASKED.length);
+    // Nor does anybody have to wait for a visit.
+    expect(PIECES.filter((p) => p.hint === 'visit').map((p) => p.key as string).sort()).toEqual([...UNASKED].sort());
+    expect(COUNTED.filter((p) => UNASKED.includes(p.key))).toEqual([]);
     const m = openMuseum(defaultSave(), DAY);
     for (const key of CHRISTMAS_ONLY) swallow(m, key, 'Gravelton', DAY);
     expect(found(m)).toBe(0);
@@ -220,6 +223,16 @@ describe('an older save', () => {
     expect(m.late).toBe(true);
     expect(Object.fromEntries(Object.entries(m.kinds).map(([k, v]) => [k, v.n]))).toEqual({ freighter: 1, snowman: 7, ambulance: 1, police: 1, engine: 1 });
     expect(Object.values(m.kinds).every((k) => k.day === '' && !k.fresh)).toBe(true);
+  });
+
+  test('a container ship that was eaten in pieces is one ship', () => {
+    const save = defaultSave();
+    const kinds = { shipstern: [2, DAY, 'X', 0], shipmid: [6, DAY, 'X', 0], shipbow: [1, DAY, 'Y', 0] };
+    const m = parseMuseum({ v: 1, opened: DAY, late: false, kinds }, save)!;
+    expect(m.kinds['containership']).toEqual({ n: 2, day: DAY, city: 'X', fresh: false });
+    // Only once, however often it is read.
+    swallow(m, 'containership', 'X');
+    expect(parseMuseum(JSON.parse(JSON.stringify(dump(m))), save)!.kinds['containership']!.n).toBe(3);
   });
 
   test('an older version that was opened in between leaves the museum alone, and its permits still count', () => {

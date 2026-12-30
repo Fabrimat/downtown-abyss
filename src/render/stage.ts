@@ -23,6 +23,7 @@ import type { Weather } from '../sim/seasons';
 import { spoken, t } from '../lang';
 import { CH, Level, type Terrain } from '../sim/terrain';
 import { ENGINES } from '../sim/trains';
+import { LARGE } from '../sim/founder';
 import { SLICES, slicesOf } from '../sim/slices';
 import { State, type Chunk, type Obj, type Stage } from '../sim/world';
 import { buildModel, KIT, type Parts } from './geometry';
@@ -47,7 +48,7 @@ const colour = new Color();
 /** Part of the way up from the middle to the highest corner of its plot that a building is raised. */
 const RAISE = 0.7;
 /** Things with next to no ground under them. */
-const THIN: ReadonlySet<ArchKey> = new Set<ArchKey>(['bike', 'fence', 'railing', 'sign', 'stopsign', 'washline', 'netrack']);
+const THIN: ReadonlySet<ArchKey> = new Set<ArchKey>(['bike', 'fence', 'railing', 'sign', 'stopsign', 'sightsign', 'washline', 'netrack']);
 /** Shadow slots from here on belong to the decals that bend. */
 export const BENT = 65536;
 /** Deepest foundation in metres. */
@@ -65,9 +66,12 @@ const PERCH = 1.2;
 /**
  * How far something over water goes along with it, from 0 to 1. Ships, buoys and animals float, and so does whatever
  * lies in the water loose. What stands on the bottom stays where it is until it falls over, and so does what grows there.
+ * A large ship spans the dip around the hole. If it leaned like a boat, its bow would be metres below the water, and
+ * each piece of a broken one would lean by itself.
  */
 export function floats(o: Obj): number {
   const { key, cat, upright } = o.arch;
+  if (LARGE.has(key)) return 0;
   if (BIRDS.has(key)) return Math.max(0, 1 - Math.max(0, o.y) / PERCH);
   if (cat === 'people' || cat === 'animals' || (AFLOAT.has(key) && !FOOTED.has(key))) return 1;
   return upright ? o.lean : key === 'hedge' ? 0 : 1;
@@ -726,6 +730,13 @@ export class CityStage implements Stage {
       margin = 0.4;
       x += (sin / n) * 1.2;
       z += (cos / n) * 1.2;
+    } else if (a.key === 'floodlight' && Math.abs(o.qx) + Math.abs(o.qz) < 0.05) {
+      // It looks at the middle of a pitch or a yard, not at its own foot.
+      kind = DECAL.lamp;
+      hw = hd = 11;
+      margin = 0.4;
+      x += (sin / n) * 8;
+      z += (cos / n) * 8;
     } else if (a.key === 'campfire' || a.key === 'garland') {
       // A fire, or strings of little lights: a warm patch on the ground after dark.
       kind = DECAL.lamp;

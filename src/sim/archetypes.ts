@@ -55,6 +55,7 @@ const rows = {
   kiosk: ['street', 2.6, 3.0, 2.2, S],
   busstop: ['street', 4.2, 2.6, 1.5],
   stopsign: ['street', 0.7, 3.0, 0.3, { need: 0.6 }],
+  sightsign: ['street', 2.0, 2.45, 0.3, { need: 0.7 }],
   barrel: ['street', 0.75, 1.0, 0.75],
   pallet: ['street', 1.3, 1.1, 1.2],
   crate: ['street', 1.2, 1.2, 1.2],
@@ -213,10 +214,8 @@ const rows = {
   linkspan: ['street', 7.0, 4.6, 9.0, S],
   harbourmaster: ['buildings', 9.0, 13.0, 8.0, S],
   bollard: ['street', 0.6, 0.7, 0.6],
-  // The large terminal. A ship of 120 m is made of sections, each with its containers, so it can be eaten bit by bit.
-  shipbow: ['vehicles', 18.0, 16.5, 24.0, { worth: 1.3 }],
-  shipmid: ['vehicles', 18.0, 18.4, 24.0, { worth: 1.3 }],
-  shipstern: ['vehicles', 18.0, 28.0, 24.0, { worth: 1.5 }],
+  // The large terminal. A ship of 120 m is one thing until the hole bites, then it breaks: see slices.ts and founder.ts.
+  containership: ['vehicles', 18.0, 28.0, 120.0, { need: 11.2, worth: 6.7 }],
   boxbay: ['street', 16.3, 10.4, 6.3, S],
   quaycrane: ['buildings', 15.4, 44.0, 52.0, { solid: true, need: 12.5 }],
   yardcrane: ['buildings', 10.1, 18.1, 24.0, { solid: true, need: 7.5 }],
@@ -316,6 +315,11 @@ const rows = {
   crawler: ['civic', 2.3, 2.5, 3.8, { worth: 2 }],
   stake: ['civic', 0.35, 1.7, 0.35, { need: 0.3 }],
   tender: ['civic', 3.4, 4.6, 8.0, { worth: 2 }],
+  official: ['civic', 1.95, 1.6, 5.0, { worth: 3 }],
+  riser: ['civic', 2.2, 1.0, 0.6, { need: 2.0 }],
+  trestle: ['civic', 1.9, 1.15, 0.6, { need: 0.45, worth: 2 }],
+  zonepost: ['civic', 0.7, 5.2, 0.4, { need: 0.6 }],
+  balloon: ['civic', 3.4, 5.2, 3.4, { worth: 2 }],
   // Those who come for a reason
   ambulance: ['vehicles', 2.1, 2.7, 5.6, { worth: 1.5 }],
   police: ['vehicles', 1.9, 1.7, 4.6, { worth: 1.5 }],
@@ -380,8 +384,13 @@ const rows = {
   timberhouse: ['buildings', 8.6, 9.8, 9.0, S],
   townwall: ['street', 8.0, 5.2, 1.6, { solid: true, need: 2.6 }],
   walltower: ['buildings', 5.4, 11.6, 5.4, S],
-  towngate: ['buildings', 15.0, 12.6, 4.4, { worth: 1.5 }],
+  towngate: ['buildings', 13.2, 14.6, 4.8, { worth: 1.5 }],
   belfry: ['buildings', 7.0, 22.0, 7.0, { solid: true, worth: 1.5 }],
+  keep: ['buildings', 12.6, 26.6, 15.4, { solid: true, worth: 2 }],
+  roundtower: ['buildings', 6.0, 20.6, 6.0, { solid: true, worth: 1.4 }],
+  chapel: ['buildings', 8.0, 12.6, 13.6, { solid: true, worth: 1.4 }],
+  stonehouse: ['buildings', 8.4, 9.6, 8.8, S],
+  banner: ['street', 1.2, 4.5, 0.6, { need: 0.6 }],
   well: ['street', 2.3, 2.8, 2.2, S],
   pretzelcart: ['street', 2.3, 2.8, 1.5, S],
   pretzel: ['street', 1.1, 0.3, 0.9, { need: 0.4, worth: 2 }],
@@ -407,6 +416,9 @@ const rows = {
   transformer: ['street', 3.0, 3.3, 2.4, S],
   windturbine: ['street', 3.0, 27.0, 3.0, { need: 2.4, worth: 1.4 }],
   solarpanel: ['street', 4.0, 1.9, 2.2],
+  solarrow: ['street', 11.8, 1.9, 2.2, { need: 1.7 }],
+  inverter: ['street', 3.2, 2.75, 2.4, S],
+  reactor: ['buildings', 14.4, 17.4, 14.4, { solid: true, worth: 1.8 }],
   trashheap: ['street', 6.8, 2.6, 5.8, S],
   compactor: ['vehicles', 2.9, 3.4, 6.0],
   towercrane: ['street', 3.0, 22.0, 3.0, { need: 2.6, worth: 1.4 }],
@@ -424,6 +436,10 @@ const rows = {
   prisonwall: ['street', 8.0, 5.4, 0.9, { solid: true, need: 2.4 }],
   watchpost: ['buildings', 3.3, 9.4, 3.4, S],
   prisongate: ['buildings', 7.9, 6.4, 2.6, S],
+  visitors: ['street', 5.2, 3.2, 2.2, S],
+  hoop: ['street', 1.9, 3.9, 1.4, { need: 0.9 }],
+  basketball: ['street', 0.4, 0.42, 0.4, { worth: 2 }],
+  weights: ['street', 1.7, 1.15, 1.5],
   grandstand: ['buildings', 18.0, 6.4, 5.6, S],
   goal: ['street', 5.0, 2.2, 1.5, { need: 1.2 }],
   floodlight: ['street', 3.0, 13.3, 1.2, { need: 1.1 }],
@@ -492,6 +508,24 @@ const rows = {
   podium: ['street', 5.0, 2.8, 5.0, { need: 1.9, solid: true, worth: 1.8 }],
   palmpot: ['nature', 2.1, 2.8, 2.1, { need: 0.7 }],
   clothesrack: ['street', 1.7, 1.6, 0.6],
+  // The Department at home: the main building of each branch office, and the headquarters in four pieces.
+  motorhall: ['civic', 17.4, 8.6, 13.0, { need: 6, solid: true, worth: 1.8 }],
+  helihangar: ['civic', 17.4, 10.6, 13.0, { need: 6, solid: true, worth: 1.8 }],
+  corkworks: ['civic', 17.0, 17.4, 13.0, { need: 6, solid: true, worth: 1.8 }],
+  bigcork: ['civic', 4.0, 3.6, 4.0, { need: 2.5, solid: true, worth: 1.6 }],
+  guardhut: ['civic', 3.4, 5.5, 2.2, { need: 1.4, solid: true, worth: 1.5 }],
+  flagpole: ['street', 2.4, 9.0, 0.6, { need: 0.8 }],
+  bigstamp: ['civic', 3.4, 5.4, 3.0, { need: 2.2, solid: true, worth: 2 }],
+  hqwing: ['civic', 15.0, 18.6, 26.6, { need: 10, solid: true, worth: 1.8 }],
+  hqarchive: ['civic', 24.2, 15.2, 12.0, { need: 8.5, solid: true, worth: 1.8 }],
+  hqtower: ['civic', 24.4, 68.4, 18.4, { need: 13, solid: true, worth: 2.5 }],
+  // What falls from the sky, on its way and once it has dug itself in.
+  meteor: ['nature', 2.0, 1.9, 2.0, { need: 1, solid: true, worth: 6 }],
+  goldwagon: ['rail', 2.9, 3.7, 12.0, { worth: 6 }],
+  meteorite: ['nature', 3.4, 1.8, 3.4, { need: 1, solid: true, worth: 6 }],
+  // Visitors from far away, and what they come in.
+  ufo: ['vehicles', 7.0, 3.8, 6.4, { need: 4.2, solid: true, worth: 1.5 }],
+  alien: ['animals', 0.62, 1.13, 0.8, { need: 0.38, worth: 3 }],
   // The stadium. Everybody in a sector goes down with it.
   stand: ['buildings', 16.0, 7.4, 8.1, { need: 6.4, solid: true, worth: 1.8 }],
   stadiumwall: ['buildings', 16.0, 11.0, 2.9, { need: 8, solid: true, worth: 1.4 }],
@@ -532,10 +566,10 @@ const rows = {
   hallcorner: ['buildings', 9.4, 11.8, 13.4, { need: 7, solid: true, worth: 1.4 }],
   icemachine: ['street', 2.1, 2.3, 3.6, { need: 1.5, worth: 2 }],
   gridball: ['street', 0.4, 0.38, 0.62, { worth: 8 }],
-  basketball: ['street', 0.46, 0.46, 0.46, { worth: 8 }],
+  courtball: ['street', 0.46, 0.46, 0.46, { worth: 8 }],
   tennisball: ['street', 0.26, 0.26, 0.26, { worth: 8 }],
   goalfork: ['street', 5.8, 9.0, 1.4, { need: 1.6, worth: 1.4 }],
-  hoop: ['street', 1.9, 4.2, 3.4, { need: 1.3, worth: 1.4 }],
+  courthoop: ['street', 1.9, 4.2, 3.4, { need: 1.3, worth: 1.4 }],
   tennisnet: ['street', 12.6, 1.15, 0.3, { need: 1.6, worth: 1.4 }],
   umpirechair: ['street', 1.1, 2.9, 1.3, { need: 0.8, worth: 1.4 }],
   // What a small town is proud of. A thread lies where the ball has been, and stones come in all sizes.
@@ -607,11 +641,11 @@ const rows = {
 export type ArchKey = keyof typeof rows;
 
 /** Besides people and buildings. */
-const UPRIGHT = new Set<ArchKey>(['charger', 'burgersign', 'conesign', 'doughnutsign', 'pizzasign', 'pylon', 'parksign', 'trammast', 'tramsign', 'tramlight', 'townwall', 'walltower', 'towngate', 'belfry', 'well', 'pretzelcart', 'onionchurch', 'maypole', 'cheesestand', 'yuletree', 'candycane', 'reindeer', 'cocoastand', 'nutcracker', 'powerpylon', 'transformer', 'windturbine', 'solarpanel', 'towercrane', 'scaffold', 'sitehut', 'prisonwall', 'watchpost', 'prisongate', 'goal', 'floodlight', 'scoreboard', 'crypt', 'grave', 'ghost', 'windsock', 'menuboard', 'garland', 'pump', 'priceboard', 'trolley', 'icekiosk', 'flowerkiosk', 'marketstall', 'chestnuts', 'xmasstall', 'awning', 'powerpost', 'pitchsign', 'playtower', 'hydrant', 'postbox', 'lamp', 'signal', 'sign', 'table', 'stall', 'kiosk', 'busstop', 'stopsign', 'statue', 'fountain', 'billboard', 'gate', 'tree', 'pine', 'poplar', 'bigtree', 'crag', 'portal', 'scarecrow', 'sprinkler', 'beehive', 'corn', 'sunflower', 'vine', 'appletree', 'cow', 'sheep', 'pig', 'hen', 'horse', 'post', 'jetty', 'stake', 'mole', 'beacon', 'linkspan', 'pontoon', 'boatlift', 'parasol', 'volleynet', 'points', 'railsignal', 'sirenmast', 'spyglass', 'wheelframe', 'loosewheel', 'coasterpost', 'fairgate', 'ticketbooth', 'fusebox', 'fairstall', 'balloonstand', 'stagedrop', 'rocketstage', 'launcharm', 'fuelhose', 'launchbutton', 'launchboard', 'radardish', 'glassroof', 'glasspost', 'mallfountain', 'saleboard', 'escalator', 'podium', 'palmpot', 'clothesrack', 'stadiummast', 'matchboard', 'stadiumgate', 'finisharch', 'cauldron', 'highbar', 'padwall', 'foulpole', 'dugout', 'rinkboard', 'hockeygoal', 'icemachine', 'orion', 'bridgelantern', 'elephant', 'giraffe', 'lion', 'zebra', 'kangaroo', 'penguin', 'flamingo', 'parrot', 'zoosign', 'zoowall', 'zoomural', 'zooservice', 'zoogate', 'woolball', 'woolroof', 'cuckoobird', 'domino', 'prideboard', 'goalfork', 'hoop', 'tennisnet', 'umpirechair']);
-const ROUND = new Set<ArchKey>(['can', 'barrel', 'rock', 'log', 'pumpkin', 'bale', 'beachball', 'pizza', 'doughnut', 'gasbottle', 'cheesewheel', 'football']);
+const UPRIGHT = new Set<ArchKey>(['charger', 'burgersign', 'conesign', 'doughnutsign', 'pizzasign', 'pylon', 'parksign', 'trammast', 'tramsign', 'tramlight', 'townwall', 'walltower', 'towngate', 'belfry', 'banner', 'well', 'pretzelcart', 'onionchurch', 'maypole', 'cheesestand', 'yuletree', 'candycane', 'reindeer', 'cocoastand', 'nutcracker', 'powerpylon', 'transformer', 'windturbine', 'solarpanel', 'solarrow', 'inverter', 'towercrane', 'scaffold', 'sitehut', 'prisonwall', 'watchpost', 'prisongate', 'visitors', 'hoop', 'goal', 'floodlight', 'scoreboard', 'crypt', 'grave', 'ghost', 'windsock', 'menuboard', 'garland', 'pump', 'priceboard', 'trolley', 'icekiosk', 'flowerkiosk', 'marketstall', 'chestnuts', 'xmasstall', 'awning', 'powerpost', 'pitchsign', 'playtower', 'hydrant', 'postbox', 'lamp', 'signal', 'sign', 'table', 'stall', 'kiosk', 'busstop', 'stopsign', 'sightsign', 'statue', 'fountain', 'billboard', 'gate', 'tree', 'pine', 'poplar', 'bigtree', 'crag', 'portal', 'scarecrow', 'sprinkler', 'beehive', 'corn', 'sunflower', 'vine', 'appletree', 'cow', 'sheep', 'pig', 'hen', 'horse', 'post', 'jetty', 'stake', 'mole', 'beacon', 'linkspan', 'pontoon', 'boatlift', 'parasol', 'volleynet', 'points', 'railsignal', 'sirenmast', 'spyglass', 'wheelframe', 'loosewheel', 'coasterpost', 'fairgate', 'ticketbooth', 'fusebox', 'fairstall', 'balloonstand', 'stagedrop', 'rocketstage', 'launcharm', 'fuelhose', 'launchbutton', 'launchboard', 'radardish', 'glassroof', 'glasspost', 'mallfountain', 'saleboard', 'escalator', 'podium', 'palmpot', 'clothesrack', 'motorhall', 'helihangar', 'corkworks', 'bigcork', 'guardhut', 'flagpole', 'bigstamp', 'hqwing', 'hqarchive', 'hqtower', 'balloon', 'ufo', 'alien', 'stadiummast', 'matchboard', 'stadiumgate', 'finisharch', 'cauldron', 'highbar', 'padwall', 'foulpole', 'dugout', 'rinkboard', 'hockeygoal', 'icemachine', 'orion', 'bridgelantern', 'elephant', 'giraffe', 'lion', 'zebra', 'kangaroo', 'penguin', 'flamingo', 'parrot', 'zoosign', 'zoowall', 'zoomural', 'zooservice', 'zoogate', 'woolball', 'woolroof', 'cuckoobird', 'domino', 'prideboard', 'goalfork', 'courthoop', 'tennisnet', 'umpirechair']);
+const ROUND = new Set<ArchKey>(['can', 'barrel', 'rock', 'log', 'pumpkin', 'bale', 'beachball', 'pizza', 'doughnut', 'gasbottle', 'cheesewheel', 'football', 'basketball']);
 
 /** Everything that belongs on the water. Birds fly up, the rest makes way for nobody. */
-export const AFLOAT: ReadonlySet<ArchKey> = new Set<ArchKey>(['boat', 'barge', 'buoy', 'post', 'jetty', 'gull', 'swan', 'lilies', 'shoal', 'dolphin', 'whale', 'rowboat', 'pedalo', 'sailboat', 'tug', 'trawler', 'ferry', 'freighter', 'tender', 'mole', 'pontoon', 'yacht', 'stilthouse', 'shipbow', 'shipmid', 'shipstern', 'carferry']);
+export const AFLOAT: ReadonlySet<ArchKey> = new Set<ArchKey>(['boat', 'barge', 'buoy', 'post', 'jetty', 'gull', 'swan', 'lilies', 'shoal', 'dolphin', 'whale', 'rowboat', 'pedalo', 'sailboat', 'tug', 'trawler', 'ferry', 'freighter', 'tender', 'mole', 'pontoon', 'yacht', 'stilthouse', 'containership', 'carferry']);
 /** Belongs on the water as well, but stands on the bottom: on posts, or on a heap of rocks. */
 export const FOOTED: ReadonlySet<ArchKey> = new Set<ArchKey>(['jetty', 'post', 'mole', 'stilthouse']);
 export const BIRDS: ReadonlySet<ArchKey> = new Set<ArchKey>(['gull', 'swan']);

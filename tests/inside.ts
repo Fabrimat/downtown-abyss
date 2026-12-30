@@ -54,6 +54,9 @@ export function hull(points: [number, number][]): Outline {
 /** Two posts with nothing between them up to this height: people walk through there, below the lights. */
 const PARTED: Readonly<Partial<Record<ArchKey, number>>> = { garland: 2.5 };
 
+/** What guests of a party carry above their heads gives way to an awning: only this much of them counts. */
+const HEADS: Readonly<Partial<Record<ArchKey, number>>> = { reveller: 1.9 };
+
 const models = new Map<ArchKey, Layer[]>();
 
 /** A model cut into layers. */
@@ -64,6 +67,7 @@ export function layers(key: ArchKey): Layer[] {
   const p = buildModel(key).geometry.getAttribute('position');
   for (let c = 0; c + 1 < CUTS.length; c++) {
     const [low, high] = [CUTS[c]!, CUTS[c + 1]!];
+    if (low >= (HEADS[key] ?? Infinity)) break;
     const points: [number, number][] = [];
     // The model may begin above the lower edge of the layer, or end below the upper one.
     let [from, to] = [Infinity, -Infinity];
@@ -204,10 +208,12 @@ export function meant(a: Being, b: Being): boolean {
   // Somebody who sits on a seat, or stands in the shelter. Whoever walks through a bench does not belong there.
   if (p === 'person' && (((SEATS.has(l) || l === 'beertable') && (a.act ?? a.folk?.act) === Act.Sit) || l === 'busstop')) return true;
   if (q === 'person' && (((SEATS.has(k) || k === 'beertable') && (b.act ?? b.folk?.act) === Act.Sit) || k === 'busstop')) return true;
+  // Somebody up on the scaffold, at work.
+  if ((p === 'person' && a.on && l === 'scaffold') || (q === 'person' && b.on && k === 'scaffold')) return true;
   // Stairs stand on their platform, a gantry reaches over the ship it unloads, and the parts of a railing meet.
   if (both((x) => x === 'platform', (x) => x === 'stairs') || both((x) => x === 'gantry', (x) => x === 'freighter') || (k === 'railing' && l === 'railing')) return true;
   // A wall is made of pieces that meet in its towers and gates, and a crane holds its load above the house that it builds.
-  const walls = (x: ArchKey): boolean => x === 'townwall' || x === 'walltower' || x === 'towngate';
+  const walls = (x: ArchKey): boolean => x === 'townwall' || x === 'walltower' || x === 'roundtower' || x === 'towngate';
   const zoo = (x: ArchKey): boolean => x === 'zoowall' || x === 'zoomural' || x === 'zooservice' || x === 'zoogate';
   if ((walls(k) && walls(l)) || (zoo(k) && zoo(l)) || (k === 'prisonwall' && l === 'prisonwall') || (k === 'zoofence' && l === 'zoofence') || both((x) => x === 'towercrane', (x) => x === 'shellhouse')) return true;
   // The track of a coaster lies on its posts and its cars run on it. Arms and hoses hold on to the rocket.

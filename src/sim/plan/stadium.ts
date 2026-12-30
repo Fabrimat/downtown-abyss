@@ -248,7 +248,7 @@ export const RING = 3.05;
 export const ARM = 1.4;
 const BASKETBALL: Ground = {
   ...HOCKEY,
-  gear: [...[-1, 1].map((s): Gear => ({ key: 'hoop', a: s * (HOOP + ARM), b: MID, fa: -s, fb: 0, vital: true })), ...CORNERS.map((c): Gear => ({ ...c, key: 'hallcorner' }))],
+  gear: [...[-1, 1].map((s): Gear => ({ key: 'courthoop', a: s * (HOOP + ARM), b: MID, fa: -s, fb: 0, vital: true })), ...CORNERS.map((c): Gear => ({ ...c, key: 'hallcorner' }))],
   field: COURT,
 };
 

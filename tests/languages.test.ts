@@ -99,17 +99,17 @@ describe('every language', () => {
  */
 const NOUNS: Record<string, Record<string, string>> = {
   many: {
-    mp: 'elephant lion kangaroo penguin flamingo parrot zoosign zoogate zoowall zoomural zooservice basketball hoop umpirechair javelin puck finisharch cauldron highbar foulpole hallroof hallcorner matchball matchboard stadiumgate stand bin tree van bus office spire hiker worker cornershop table gazebo taxi foodtruck truck barrel pallet container warehouse silo tank trawler ferry gull beachbar smokehouse fishhut bloom log rock pine poplar bush beertable washhouse transformer solarpanel powerpylon bag compactor refuse bricks sandpile excavator shellhouse hospital policestation grill prisonwall cellblock schoolbus floodlight scoreboard lightplane fuelroof hangar pretzelcart candycane snowman nutcracker giftpile spyglass buttress damwall launchbutton launchboard fueltank rocket assemblyhall balloonstand trolley clothesrack saleboard glassroof toyshop mallgate',
-    fp: 'giraffe zebra zoofence birdhouse gridball tennisball goalfork tennisnet baseball padwall dugout rinkboard hockeygoal hallwall icemachine stadiummast stadiumwall bench car mixer carriage house church tower person shed villa cottage farmhouse rowhouse villageshop marketstall swing fountain planter crate gantry factory boat barge rowboat sailboat freighter buoy volleynet beachhut lifeguard fishbox pots netrack cradle stilthouse crag bigtree hedge menuboard gelateria pizzeria trattoria powerpost deckchair awning tent motorhome windturbine coolingtower turbinehall trashheap scaffold towercrane ambulance police engine firehouse goal watchpost playtower school grandstand grave crypt gasbottle windsock controltower townwall timberhouse belfry woodpile cow chalet onionchurch gingerhouse winchhouse powerhouse radardish launchtower fairstall droptower swingship carousel ferriswheel coaster',
+    mp: 'javelin puck finisharch cauldron highbar foulpole hallroof hallcorner matchball matchboard stadiumgate stand bin tree van bus office spire hiker worker cornershop table gazebo taxi foodtruck truck barrel pallet container warehouse silo tank trawler ferry gull beachbar smokehouse fishhut bloom log rock pine poplar bush beertable washhouse transformer solarpanel powerpylon bag compactor refuse bricks sandpile excavator shellhouse hospital policestation grill prisonwall cellblock schoolbus floodlight scoreboard lightplane fuelroof hangar pretzelcart candycane snowman nutcracker giftpile spyglass buttress damwall launchbutton launchboard fueltank rocket assemblyhall balloonstand reactor hoop trolley clothesrack saleboard glassroof toyshop mallgate motorhall helihangar bigcork flagpole bigstamp hqarchive elephant lion kangaroo penguin flamingo parrot zoosign zoogate zoowall zoomural zooservice courtball courthoop umpirechair',
+    fp: 'baseball padwall dugout rinkboard hockeygoal hallwall icemachine stadiummast stadiumwall bench car mixer carriage house church tower person shed villa cottage farmhouse rowhouse villageshop marketstall swing fountain planter crate gantry factory boat barge rowboat sailboat freighter buoy volleynet beachhut lifeguard fishbox pots netrack cradle stilthouse crag bigtree hedge menuboard gelateria pizzeria trattoria powerpost deckchair awning tent motorhome windturbine coolingtower turbinehall trashheap scaffold towercrane ambulance police engine firehouse goal watchpost playtower school grandstand grave crypt gasbottle windsock controltower townwall timberhouse woodpile cow chalet onionchurch gingerhouse winchhouse powerhouse radardish launchtower fairstall droptower swingship carousel ferriswheel coaster corkworks guardhut hqwing hqtower sheep solarrow inverter weights chapel giraffe zebra zoofence birdhouse gridball tennisball goalfork tennisnet',
   },
   area: {
-    ms: 'zoo oldtown park downtown harbour village forest fishing food camping site hospital precinct prison cemetery airfield walled alpine yule funfair mall stadium athletics baseball hockey gridiron basketball tennis',
+    ms: 'oldtown park downtown harbour village forest fishing food camping site hospital precinct prison cemetery airfield walled alpine yule funfair mall wind solar stadium athletics baseball hockey zoo gridiron basketball tennis',
     mp: 'meadow sports',
-    fs: 'suburbs industrial mountain fields shore beach power landfill firestation school dam launch',
+    fs: 'suburbs industrial mountain fields shore beach power landfill firestation school dam launch bureau branch',
     fp: 'water',
   },
   look: {
-    ms: 'boiler nightbus archive vintage cabinet manhole marble',
+    ms: 'boiler nightbus archive vintage cabinet manhole marble vacancy',
     fs: 'clay basement cake blueprint redtape wax',
   },
   mutation: {
@@ -119,11 +119,11 @@ const NOUNS: Record<string, Record<string, string>> = {
     '-': 'sight minefield',
   },
   permit: {
-    ms: 'level hours vehicles catch trio civic areas sea towels menu skate snowmen chain variety starving fires file lid helicopter cork stakes mutant nightonly vegetarian lights peckish convoy witness buffers caught toppled thrust malls aviary',
-    mp: 'bus ferry cranes sector',
-    fs: 'matches size days score first people buildings animals trees train boats ship summit farm far seasons meal clean maxed collector campers',
+    ms: 'level hours vehicles catch trio civic areas sea towels menu skate snowmen chain variety starving fires file lid helicopter cork stakes mutant nightonly vegetarian lights peckish convoy witness buffers caught toppled thrust malls meteors bolts aviary',
+    mp: 'bus ferry cranes century sector',
+    fs: 'matches size days score first people buildings animals trees inspector train boats ship summit farm far seasons meal clean maxed collector campers goldtrain fortune',
     fp: 'camp pens',
-    '-': 'lighthouse nogulp hungry return dodge plug pure dam wheels launches bargain',
+    '-': 'lighthouse nogulp hungry return dodge plug pure dam wheels launches bargain bullseye giant offices closed',
   },
   keys: { '-': 'up left down right gulp map case pause' },
   offline: { mp: 'effects', ms: 'places', fs: 'music' },

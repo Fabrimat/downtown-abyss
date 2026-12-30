@@ -16,10 +16,13 @@ export interface Inside {
   services: { shift: number };
   field: { outside: number; rest: number };
   tender: { afloat: number; rest: number };
+  inspection: { rest: number };
+  zone: { rest: number };
+  lookout: { rest: number };
   traffic: { knock(c: Car, by: number): void };
 }
 export function inside(g: Game): Inside {
-  return { game: g, crews: g.crews, services: g.services, field: g.field, tender: g.tender, traffic: g.traffic } as unknown as Inside;
+  return { game: g, crews: g.crews, services: g.services, field: g.field, tender: g.tender, inspection: g.inspection, zone: g.quiet, lookout: g.lookout, traffic: g.traffic } as unknown as Inside;
 }
 
 /** Mass of a hole of this radius. The formula only goes the other way, and it can be changed. */
@@ -46,13 +49,16 @@ export const THREATS = {
   police: 'Police patrol',
   crawler: 'Survey crawler',
   tender: 'Harbour tender',
+  inspector: 'Inspector',
+  zone: 'Closed crossing',
+  lookout: 'Crawler with a balloon',
   accident: 'Accident',
   fire: 'Fire',
   quiet: 'Send them all home',
 } as const;
 export type Threat = keyof typeof THREATS;
 
-export const EVENTS = { rush: 'Rush hour', party: 'Street party', gravy: 'Gravy train', dam: 'Dam gives way', wheel: 'Big wheel comes loose', launch: 'Countdown', mall: 'Shopping centre gives way', match: 'Stands in panic', zoo: 'A gap in a fence of the zoo', wool: 'Ball of wool rolls away', domino: 'Dominoes fall' } as const;
+export const EVENTS = { rush: 'Rush hour', party: 'Street party', gravy: 'Gravy train', dam: 'Dam gives way', wheel: 'Big wheel comes loose', launch: 'Countdown', mall: 'Shopping centre gives way', meteor: 'Something falls from the sky', gold: 'The golden train', storm: 'Thunderstorm', office: 'The Department loses a building', ufo: 'Visitors from far away', match: 'Stands in panic', zoo: 'A gap in a fence of the zoo', wool: 'Ball of wool rolls away', domino: 'Dominoes fall' } as const;
 export type Event = keyof typeof EVENTS;
 
 export class Actions {
@@ -155,6 +161,15 @@ export class Actions {
     if (e === 'wheel') return g.funfair.release();
     if (e === 'launch') return g.launch.press();
     if (e === 'mall') return g.shopping.collapse();
+    if (e === 'office') {
+      for (const o of g.department.targets()) {
+        g.world.destroy(o);
+        return true;
+      }
+      return false;
+    }
+    if (e === 'meteor' || e === 'gold' || e === 'storm') return g.occasions.start(e, g.hole);
+    if (e === 'ufo') return g.ufo.begin(g.hole);
     if (e === 'match') return g.match.alarm();
     if (e === 'zoo') return g.zoo.release(g.hole);
     if (e === 'wool') return g.oddities.wool.push(g.hole);
@@ -166,7 +181,7 @@ export class Actions {
   threat(t: Threat): string {
     mark(THREATS[t]);
     const g = this.game;
-    const { crews, services, field, tender } = inside(g);
+    const { crews, services, field, tender, inspection } = inside(g);
     const { air } = g.crews;
     const alarm = (n: number): void => {
       air.truce = 0;
@@ -184,6 +199,21 @@ export class Actions {
       if (g.hole.r < 1.4) return 'They only come for a hole of 1.4 m or more';
       alarm(2.2);
       services.shift = 0;
+    } else if (t === 'inspector') {
+      if (g.hole.r < 1.3) return 'Nobody inspects a hole of less than 1.3 m';
+      alarm(4.5);
+      inspection.rest = 0;
+      return g.inspection.visit.car ? 'The inspector is here already' : 'The inspector needs a street, and closes only streets';
+    } else if (t === 'zone') {
+      alarm(4.5);
+      inside(g).zone.rest = 0;
+      return g.quiet.zone.phase === 'none' ? 'It needs a crossing nearby without rails, stops or bus lines' : 'One is closed already';
+    } else if (t === 'lookout') {
+      if (g.hole.r < 1.3) return 'It only comes for a hole of 1.3 m or more';
+      alarm(4.5);
+      field.rest = inside(g).lookout.rest = 0;
+      field.outside = 99;
+      return 'It comes with the crawler, and only in the country';
     } else if (t === 'crawler' || t === 'tender') {
       if (g.hole.r < 1.3) return 'It only comes for a hole of 1.3 m or more';
       alarm(3.1);

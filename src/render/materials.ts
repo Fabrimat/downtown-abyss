@@ -918,7 +918,7 @@ vec3 glowOut = vec3(0.);
  * Flat decals: contact shadows, light pools, cement, target markers.
  * Premultiplied output, so one draw call can both darken and add light.
  */
-export const DECAL = { shadow: 0, lamp: 1, car: 2, cement: 3, target: 4, pulse: 5, scar: 6, round: 7, beam: 8, wake: 9, paint: 10, reach: 11, tree: 12 } as const;
+export const DECAL = { shadow: 0, lamp: 1, car: 2, cement: 3, target: 4, pulse: 5, scar: 6, round: 7, beam: 8, wake: 9, paint: 10, reach: 11, tree: 12, closing: 13 } as const;
 
 /** Third colour of the shadow of a thing: whether it lies on a quay or a bridge, and whether it ends where the quay does. */
 export const DECK = { none: 0, edge: 1, whole: 2 } as const;
@@ -1082,6 +1082,13 @@ void main(){
     float churn = smoothstep(vHalf.x * .5, .0, abs(vP.x)) * step(.55, n) * smoothstep(.35, .5, t) * .7;
     float m = max(line, churn) * smoothstep(0., .12, t) * smoothstep(1., .45, t) * vTint.a;
     o = vec4(vec3(.93, .98, 1.) * (1. - .6 * uNight) * m, m);
+  } else if (k == 13) {
+    // A line across the street that fills with stripes from both kerbs until it is closed.
+    float shut = smoothstep(vTint.a - .04, vTint.a + .04, abs(vP.x) / max(vHalf.x, .1));
+    float edge = smoothstep(vHalf.y - .2, vHalf.y - .12, abs(vP.y));
+    float hatch = step(.5, fract((vP.x + vP.y) / 1.2));
+    float m = max(edge, hatch * mix(.25, 1., shut)) * step(abs(vP.x), vHalf.x) * step(abs(vP.y), vHalf.y);
+    o = vec4(vTint.rgb * m, m) * .95;
   } else if (k == 10) {
     // A hole as somebody would paint it: chalk edge, brush strokes, two hopeful eyes.
     float a = atan(vP.y, vP.x);

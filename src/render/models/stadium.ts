@@ -8,7 +8,7 @@ import type { Geo } from '../geometry';
 import { BOARD, CROWD, PART } from '../rides';
 import { ALWAYS, CREAM, DARK, GLASS, LIGHT, RED, STEEL, T, TEAL, WHITE, WINDOWS, YELLOW, disc } from './parts';
 
-type Key = Extract<ArchKey, 'stand' | 'stadiumwall' | 'stadiummast' | 'matchboard' | 'stadiumgate' | 'matchball' | 'javelin' | 'baseball' | 'puck' | 'finisharch' | 'cauldron' | 'highbar' | 'padwall' | 'foulpole' | 'dugout' | 'rinkboard' | 'hockeygoal' | 'hallwall' | 'hallroof' | 'hallcorner' | 'icemachine' | 'gridball' | 'basketball' | 'tennisball' | 'goalfork' | 'hoop' | 'tennisnet' | 'umpirechair'>;
+type Key = Extract<ArchKey, 'stand' | 'stadiumwall' | 'stadiummast' | 'matchboard' | 'stadiumgate' | 'matchball' | 'javelin' | 'baseball' | 'puck' | 'finisharch' | 'cauldron' | 'highbar' | 'padwall' | 'foulpole' | 'dugout' | 'rinkboard' | 'hockeygoal' | 'hallwall' | 'hallroof' | 'hallcorner' | 'icemachine' | 'gridball' | 'courtball' | 'tennisball' | 'goalfork' | 'courthoop' | 'tennisnet' | 'umpirechair'>;
 
 const CONCRETE = 0xbdb8ac;
 const STEP = 0xa9a498;
@@ -241,7 +241,7 @@ export const STADIUM: Record<Key, (g: Geo) => void> = {
     for (const z of [-0.07, 0, 0.07]) g.box(0, 0.327 - Math.abs(z) * 0.22, z, 0.09, 0.016, 0.03, WHITE, 0, 4);
     for (const z of [-0.17, 0.17]) g.ball(0, 0.18, z, 0.165, 0.15, 0.035, WHITE, 0, 4);
   },
-  basketball: (g) => {
+  courtball: (g) => {
     g.ball(0, 0.23, 0, 0.22, 0.22, 0.22, 0xe5762f, 0, 4);
     g.cyl(0, 0.217, 0, 0.202, 0.202, 0.026, 10, 0x3a2a24);
   },
@@ -252,7 +252,7 @@ export const STADIUM: Record<Key, (g: Geo) => void> = {
     g.box(0, 3, 0.3, 5.7, 0.2, 0.2, YELLOW);
     for (const s of [-1, 1]) g.box(s * 2.76, 3.1, 0.3, 0.17, 5.8, 0.17, YELLOW).box(s * 2.76, 8.6, 0.42, 0.34, 0.3, 0.05, RED);
   },
-  hoop: (g) => {
+  courthoop: (g) => {
     // It looks at the court: a foot with weights at the back, an arm, a board of glass and the ring.
     g.box(0, 0, -1.05, 1.5, 0.42, 1.2, HOME_PAD).box(0, 0.42, -0.6, 0.9, 1.5, 0.34, HOME_PAD);
     g.limb(0, 0.5, -1.2, 0, 3.4, 0.4, 0.11, STEEL).limb(0, 1.5, -1.3, 0, 3.8, 0.4, 0.07, STEEL);
