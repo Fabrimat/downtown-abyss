@@ -659,7 +659,7 @@ export class Trams {
     if (j.rail && this.trains?.closed(node, BARRIER)) return false;
     if (j.signal) {
       const n = j.arms.findIndex((a) => a.line === p.line && a.start === p.dir < 0);
-      if (world.lit(node, n) && signalPhase(world.seed, node.id, env.time) !== j.arms[n]!.group) return false;
+      if (world.lit(node, n) && signalPhase(world.seed, j.clock, env.time) !== j.arms[n]!.group) return false;
     }
     if (this.traffic?.cars.some((c) => c.active && c.rushing && c.ahead === node && c.line !== p.line && c.line.length - c.s < HEARD)) return false;
     // All of it has to fit behind the junction, and there has to be power.
@@ -697,7 +697,7 @@ export class Trams {
     return traffic.cars.some((c) => {
       if (!c.active || c.ahead !== p.node || c.turn >= 0 || c.queued < OWED || !c.next) return false;
       const n = j.arms.findIndex((a) => a.line === c.line && a.start === c.dir < 0);
-      if (j.signal && world.lit(j.node, n) && signalPhase(world.seed, j.node.id, env.time) !== j.arms[n]!.group) return false;
+      if (j.signal && world.lit(j.node, n) && signalPhase(world.seed, j.clock, env.time) !== j.arms[n]!.group) return false;
       return p.ways.some((b) => traffic.leads(c, b));
     });
   }

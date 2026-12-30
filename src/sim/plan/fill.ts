@@ -826,14 +826,73 @@ const FITTED: Readonly<Record<(typeof THINGS)[number], number>> = { bench: 0xfff
 /** Light stone, the shadow of a step, and the kerb of a bed with its width. */
 const PALE = 0xe2dccd;
 const RISER = 0xa9a294;
+/** The dark slabs between the light ones, and how large they are. */
+const DARK_SLAB = 0xa39c90;
+const SLAB_SIDE = 1.4;
 const KERBSTONE = 0xf0ece2;
 const KERB = 0.35;
+
+/** The dark ones of the slabs that lie wholly in a figure, in rows along its first side. */
+function slabs(p: Pts, lay: (q: number[]) => void): void {
+  const [x, z, d] = [p[0]!, p[1]!, hypot(p[2]! - p[0]!, p[3]! - p[1]!)];
+  const [c, s] = [(p[2]! - x) / d, (p[3]! - z) / d];
+  const at = (u: number, v: number): [number, number] => [x + u * c - v * s, z + u * s + v * c];
+  const far = Math.ceil(lengthOf(p) / SLAB_SIDE);
+  for (let j = 0; j < far; j++) {
+    for (let i = (j % 2) - 2 * Math.ceil(far / 2); i < far; i += 2) {
+      const q = ([[0, 0], [1, 0], [1, 1], [0, 1]] as const).map(([a, b]) => at((i + a) * SLAB_SIDE, (j + b) * SLAB_SIDE));
+      if (q.every(([a, b]) => inside(p, a, b))) lay(q.flat());
+    }
+  }
+}
+
+/** So many steps, and then room to stand. */
+const FLIGHT = 12;
+const REST = 1.3;
+const TREAD = 0xc4bbab;
+const CHEEK = 0x9b9488;
+
+/** A street of steps: its stones from one side to the other, the edge of every step, and a rail beside it. */
+function flight(l: Lot, [half, count, ...pts]: Pts, cover: (q: Pts, layer: 0 | 1 | 2, surface: Surface, colour: number) => void): void {
+  const long = lengthOf(pts);
+  const strip = (s0: number, s1: number, from: number, to: number): number[] => {
+    const [ax, az, ux, uz] = along(pts, s0);
+    const [bx, bz, vx, vz] = along(pts, s1);
+    return [ax - uz * from, az + ux * from, bx - vz * from, bz + vx * from, bx - vz * to, bz + vx * to, ax - uz * to, az + ux * to];
+  };
+  for (let k = 2; k < pts.length; k += 2) {
+    const d = hypot(pts[k]! - pts[k - 2]!, pts[k + 1]! - pts[k - 1]!);
+    if (d < 0.1) continue;
+    const [ux, uz] = [(pts[k]! - pts[k - 2]!) / d, (pts[k + 1]! - pts[k - 1]!) / d];
+    // A little longer at a bend, so that no gap is left at its outer side.
+    const [e0, e1] = [k === 2 ? 0 : half! * 0.5, k === pts.length - 2 ? 0 : half! * 0.5];
+    const at = (a: number, b: number): [number, number] => [pts[k - 2]! + ux * a - uz * b, pts[k - 1]! + uz * a + ux * b];
+    const box = (b0: number, b1: number): number[] => [...at(-e0, b0), ...at(d + e1, b0), ...at(d + e1, b1), ...at(-e0, b1)];
+    cover(box(-half!, half!), 0, SURFACE.paving, TREAD);
+    for (const side of [-1, 1]) cover(box(side * half! - 0.12, side * half! + 0.12), 1, SURFACE.plain, CHEEK);
+    const [mx, mz] = at(d / 2, 0);
+    l.hold(mx, mz, ux, uz, d / 2, half! + 0.3);
+  }
+  const landings = Math.max(0, Math.ceil(count! / FLIGHT) - 1);
+  const room = Math.min(REST, (long * 0.3) / Math.max(1, landings));
+  const tread = (long - landings * room) / count!;
+  for (let k = 0; k < count!; k++) {
+    const s = k * tread + Math.floor(k / FLIGHT) * room;
+    cover(strip(s, Math.min(long, s + Math.min(0.14, tread * 0.35)), -half! + 0.1, half! - 0.1), 1, SURFACE.plain, RISER);
+  }
+  const wide = ARCH.railing.w;
+  const n = Math.floor(long / wide);
+  for (let k = 0; k < n && half! > 2; k++) {
+    const [x, z, dx, dz] = along(pts, (long * (k + 0.5)) / n);
+    l.put('railing', x - dz * (half! - 0.05), z + dx * (half! - 0.05), atan2(-dz, dx), 0x4b4e52);
+  }
+}
 
 /**
  * A block of a real city: what stands there is given, and only what people leave about is not. Some have hundreds of
  * houses, so it stops after every few things. Whoever has time goes on.
  */
-function* real(l: Lot, { houses, trees, marks, cars, things, floors = [], terraces: joined }: Given): Generator<undefined, void> {
+function* real(l: Lot, { houses, shut, trees, marks, cars, things, floors = [], terraces: joined }: Given): Generator<undefined, void> {
   const { rng, block } = l;
   l.crowd = new Nearby(l.boxes);
   for (const [key, x, z, turn, wide, high, tint] of marks) {
@@ -850,6 +909,10 @@ function* real(l: Lot, { houses, trees, marks, cars, things, floors = [], terrac
     };
     if (FLOORS[what!] === 'stone') cover(p, 0, SURFACE.paving, PALE);
     else if (FLOORS[what!] === 'step') cover(p, 1, SURFACE.plain, RISER);
+    else if (FLOORS[what!] === 'slabs') {
+      cover(p, 0, SURFACE.paving, PALE);
+      slabs(p, (q) => cover(q, 1, SURFACE.plain, DARK_SLAB));
+    } else if (FLOORS[what!] === 'flight') flight(l, p, cover);
     else {
       // Narrow ones have no kerb.
       const inner = area2(p) > lengthOf([...p, p[0]!, p[1]!]) * KERB * 4 ? inset(p, KERB) : null;
@@ -883,7 +946,7 @@ function* real(l: Lot, { houses, trees, marks, cars, things, floors = [], terrac
     built += w * d;
     // The street that its front stands at.
     const [px, pz] = [x + (sin(yaw) * d) / 2, z + (cos(yaw) * d) / 2];
-    for (const { line, ahead } of block.ring) {
+    for (const { line, ahead } of shut?.includes(k / 7) ? [] : block.ring) {
       if (!paved(line) || away(line.pts, px, pz) > line.half + WALK + 1.6) continue;
       const [, s] = locate(line.pts, px, pz);
       l.open(line, ahead, ahead ? s : line.length - s);
@@ -1505,6 +1568,7 @@ export function fillNode(j: ReturnType<typeof junction>): Post[] {
   const out: Post[] = [];
   const { node, arms } = j;
   arms.forEach((a, k) => {
+    if (a.inner) return;
     // On the pavement to the left of the way out, which is the right hand side for who arrives.
     let o = -(a.half + 0.6);
     if (j.signal) {

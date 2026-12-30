@@ -341,7 +341,7 @@ export class World {
 
   /** Does the traffic light for this arm still stand, with power on it? Out of sight they all stand. */
   lit(node: Node, arm: number): boolean {
-    if (this.dimmed(node.x, node.z)) return false;
+    if (this.dimmed(node.x, node.z) || this.cutter.junction(node).arms[arm]?.inner) return false;
     const l = this.lamps.get(node.id * 8 + arm);
     return !l || l.chunk.objs[l.item] !== null;
   }

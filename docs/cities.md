@@ -62,6 +62,8 @@ In the recipe:
 - `corrections` are places that are not any more, or not yet, as the map has them: why, since when it is known, and in `foot` the ways that are for people alone. They win over the map, also over a newer one, and the script stops when it does not find such a way any more.
 - A street that a tram of the map runs along is wide enough for two tracks. `trams` are ways that carry it in the game where the real one has a way of its own.
 - `levels` give a place heights of its own, in metres of the game, where the measured ones are too coarse: boxes, light paving, and stairs that are painted on the ramp between two boxes.
+- `yards` lie below the streets around them, with upright walls: ruins and old churches on the ground of an older city. The recipe has the height of the floor and of the street at each corner. There is a rail along the edge, and the hole goes down and out again as it likes.
+- `raised` are terraces above the streets around them, the same as `yards` the other way up: with upright walls, a rail along the edge, and the ground at their foot as high as it was measured. On the sides in `open` one walks in on the level.
 - `gardens` have the beds and trees of a garden that the map only has as an outline, and which ways they stand for.
 - `own` are streets for people alone that the map does not have, like the way of a tram across a square.
 - `views` are lines of sight that nothing is put into.
@@ -77,13 +79,15 @@ Pedestrian streets of the map are in the list `foot` of a sheet: paved from wall
 - `across` are places from where a line goes from the closest junction to the water, so that a quay is not one long block. `mouth` are two points between which the border crosses the water.
 - `quay` is the height of the quay above the sea, `heights` whose heights these are.
 
+In a city of several files the ground has a height every 7 metres, as in the game, and every street has a bed (`tools/cities/bed.ts`): it is level from one pavement to the other, and along its way it is at most as steep as streets are, or as the whole street was measured. All streets are solved together, so they meet at one height. What differs from the ground beside them goes into a bank behind the pavement. At the end the script says how many streets still lean over, and where: there two of them run close to each other on a steep hill.
+
 The script is TypeScript that Node runs as it is, from 22.18 on. Nothing is downloaded by it. The game takes the file from its own host, and asks nobody else for a map.
 
 For Gent the terrain is the [1 m model of Flanders](https://www.vlaanderen.be/datavindplaats/catalogus/digitaal-hoogtemodel-vlaanderen-ii-dtm-raster-1-m), asked for in degrees (EPSG:4326) from its coverage service. The script reads both.
 
 The game needs clean streets: at most four at a junction, no sharp corners, no dead ends, no short stumps. `graph.ts` makes them so, joins the two carriageways of a wide street, and prints what it had to leave out. On a hill, a block of which less than 28 % is built on becomes green instead of paved. A coast has to run from north to south with the land in the west.
 
-The game itself can do more than that (`Line.free`, see `streets.ts` and `paving.ts`): streets of a map may meet at any angle down to about 9 degrees, five and more of them at one place, and a street may simply end, only as wide as it is (`round`). With more than four streets, or four that do not form a cross, those that point the same way or the opposite way share a green light. `tests/stars.test.ts` has maps with such junctions.
+The game itself can do more than that (`Line.free`, see `streets.ts` and `paving.ts`): streets of a map may meet at any angle down to about 9 degrees, five and more of them at one place, and a street may simply end, only as wide as it is (`round`). With more than four streets, or four that do not form a cross, those that point the same way or the opposite way share a green light. Places that lie so close together that fewer than 8 metres of open road are left between their lines are one junction: a small ring, or two streets that meet a third one almost at the same spot. They share one light, stop lines and crossings are only where a street comes in from outside (`Arm.inner` marks the others), and the middle is one surface. `tests/stars.test.ts` has maps with such junctions.
 
 ## Licences
 

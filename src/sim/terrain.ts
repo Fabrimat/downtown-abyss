@@ -22,6 +22,8 @@ export const NODES = CH / NODE;
  * that never miss it.
  */
 export const STEEPEST = 0.68;
+/** In a real city the banks behind the pavements may be this steep: its streets are level from one side to the other. */
+export const BANK = 1.02;
 /** Level of all open water, beside a dam aside. A little below the level land, so that every shore has a beach. */
 export const WATER = -1.2;
 
@@ -53,9 +55,28 @@ export function poolSide(p: Pool, x: number, z: number): -1 | 0 | 1 {
   return a > 0 ? 1 : -1;
 }
 
+/** A yard below the streets around it, or a terrace above them, with upright walls: its floor, and its corners, x and z in turn, clockwise as seen from above. No corner points inwards. */
+export interface Yard {
+  readonly floor: number;
+  readonly pts: readonly number[];
+}
+
+/** Is this place in the yard, or closer to it than `reach`? */
+export function inYard({ pts }: Yard, x: number, z: number, reach = 0): boolean {
+  let [ax, az] = [pts[pts.length - 2]!, pts[pts.length - 1]!];
+  for (let k = 0; k < pts.length; k += 2) {
+    const [bx, bz] = [pts[k]!, pts[k + 1]!];
+    const [dx, dz] = [bx - ax, bz - az];
+    if (dx * (z - az) - dz * (x - ax) < -reach * hypot(dx, dz)) return false;
+    [ax, az] = [bx, bz];
+  }
+  return true;
+}
+
 /** Remembered nodes and chunks along each axis. Powers of two. */
 const MEMO = 256;
 const CHUNK_MEMO = 64;
+const NONE: readonly Yard[] = [];
 
 export abstract class Terrain {
   private readonly nodes = new Float32Array(MEMO * MEMO);
@@ -68,6 +89,10 @@ export abstract class Terrain {
   /** Results of `slope`: metres up per metre east and south. */
   gx = 0;
   gz = 0;
+  /** No land here is steeper than this. */
+  steepest = STEEPEST;
+  /** Yards below the streets and terraces above them. There are few of them, and most land has none. */
+  yards: readonly Yard[] = [];
   /** The dam nearby, if there is one. */
   pool: Pool | null = null;
 
@@ -110,8 +135,19 @@ export abstract class Terrain {
     return this.nodes[at]!;
   }
 
-  /** Height of the land that is drawn. Squares are split from their north west to their south east corner. */
+  /** The yard at a place, if there is one. */
+  yard(x: number, z: number): Yard | null {
+    for (const y of this.yards) if (inYard(y, x, z)) return y;
+    return null;
+  }
+
+  /** Height of the land that is drawn. */
   ground(x: number, z: number): number {
+    return (this.yards.length > 0 ? this.yard(x, z)?.floor : undefined) ?? this.streets(x, z);
+  }
+
+  /** The same without the yards. Squares are split from their north west to their south east corner. */
+  streets(x: number, z: number): number {
     const u = x / NODE;
     const v = z / NODE;
     const i = Math.floor(u);
@@ -142,8 +178,28 @@ export abstract class Terrain {
   /** Sets `gx` and `gz` to the slope of the surface here, averaged over a node so that it changes smoothly. */
   slope(x: number, z: number): void {
     const h = NODE / 2;
+    const { yards } = this;
+    if (yards.length > 0) {
+      this.gx = this.gz = 0;
+      if (this.yard(x, z)) return;
+      // The edge is a wall, and not a slope.
+      this.yards = NONE;
+    }
     this.gx = (this.surface(x + h, z) - this.surface(x - h, z)) / NODE;
     this.gz = (this.surface(x, z + h) - this.surface(x, z - h)) / NODE;
+    this.yards = yards;
+  }
+
+  /** May a part of the yard lie in this chunk? */
+  touches({ pts }: Yard, cx: number, cz: number): boolean {
+    let [w, n, e, s] = [Infinity, Infinity, -Infinity, -Infinity];
+    for (let k = 0; k < pts.length; k += 2) {
+      w = Math.min(w, pts[k]!);
+      e = Math.max(e, pts[k]!);
+      n = Math.min(n, pts[k + 1]!);
+      s = Math.max(s, pts[k + 1]!);
+    }
+    return w < (cx + 1) * CH && e > cx * CH && n < (cz + 1) * CH && s > cz * CH;
   }
 
   private chunkSlot(cx: number, cz: number): number {
@@ -159,6 +215,11 @@ export abstract class Terrain {
         lo = Math.min(lo, y);
         hi = Math.max(hi, y);
       }
+    }
+    for (const y of this.yards) {
+      if (!this.touches(y, cx, cz)) continue;
+      lo = Math.min(lo, y.floor);
+      hi = Math.max(hi, y.floor);
     }
     this.chunkKeys[at] = key;
     this.lows[at] = lo;
