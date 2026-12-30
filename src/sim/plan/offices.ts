@@ -3,6 +3,7 @@
  * branch offices in the districts around it. Every city has all four. What happens there is in `sim/department.ts`, what
  * stands there in officeyard.ts, and the frame is that of site.ts.
  */
+import { zoneAt } from './zones';
 import { hash01 } from '../../core/rng';
 import type { ArchKey } from '../archetypes';
 import type { Area } from './face';
@@ -77,6 +78,14 @@ const bureauWish = (x: number, z: number): Wish => ({
 
 /** Which of the four belongs into a region, if any. */
 export function posted(macro: Macro, i: number, j: number): Branch | 'bureau' | null {
+  const [a, b] = zoneAt(i, j);
+  if (a !== 0 || b !== 0) {
+    if (a === i && b === j) return 'bureau';
+    if (Math.abs(i - a) + Math.abs(j - b) !== 1) return null;
+    const sides = [[a - 1, b], [a + 1, b], [a, b - 1], [a, b + 1]] as const;
+    const order = [...sides].sort(([x, z], [u, v]) => hash01(macro.seed, x, z, 790) - hash01(macro.seed, u, v, 790));
+    return BRANCHES[order.findIndex(([x, z]) => x === i && z === j)] ?? null;
+  }
   if (i === 0 && j === 0) return 'bureau';
   if (Math.max(Math.abs(i), Math.abs(j)) > 1) return null;
   // The five or more regions around the first one that are on land, in an order of their own in every city.
@@ -91,8 +100,19 @@ export function posted(macro: Macro, i: number, j: number): Branch | 'bureau' | 
 export function* offices(macro: Macro, i: number, j: number, blocks: readonly Block[], area: Map<number, Area>, taken: ReadonlySet<Block>): Generator<undefined, Block | null> {
   const what = posted(macro, i, j);
   if (!what) return null;
-  const middle = [macro.site(0, 0), macro.site(1, 0), macro.site(0, 1), macro.site(1, 1)].reduce((a, b) => (b.pop > a.pop ? b : a));
-  const wish = what === 'bureau' ? bureauWish(middle.x, middle.z) : branchWish((i + 0.5) * M, (j + 0.5) * M);
+  const [a, b] = zoneAt(i, j);
+  const remote = a !== 0 || b !== 0;
+  const [x, z] = macro.anchor(a, b);
+  let wish: Wish;
+  if (remote) {
+    wish = what === 'bureau' ? bureauWish(x, z) : branchWish(...macro.centre(i, j));
+    // Leave room even for a diagonal branch of the original group, up to 3.1 km out.
+    const score = wish.score;
+    wish.score = (q, block, d, at) => apart(q, x, z) <= 2200 ? score(q, block, d, at) : -Infinity;
+  } else {
+    const middle = [macro.site(0, 0), macro.site(1, 0), macro.site(0, 1), macro.site(1, 1)].reduce((a, b) => (b.pop > a.pop ? b : a));
+    wish = what === 'bureau' ? bureauWish(middle.x, middle.z) : branchWish((i + 0.5) * M, (j + 0.5) * M);
+  }
   // Where the houses stand too close together it is a clearing beside a road.
   const found = (yield* seek(macro, blocks, area, taken, wish)) ?? (yield* seek(macro, blocks, area, taken, { ...wish, ground: CLEARING, road: 2.4 }));
   if (!found) return null;

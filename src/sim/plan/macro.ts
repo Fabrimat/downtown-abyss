@@ -8,6 +8,7 @@
  * also once. So nothing can cross anywhere it was not meant to, and each link can be worked
  * out alone, from its two ends, in any order.
  */
+import { officeLand, zoneAt, type Zone } from './zones';
 import { hash, hash01, Rng } from '../../core/rng';
 import { clamp, smoothstep } from '../../core/math';
 import { FERRY, Ferries, LANDING, type Berth, type Jetty, type Pier, type Route } from './ferries';
@@ -254,6 +255,14 @@ export class Macro {
     });
   }
 
+  anchor(i: number, j: number): Zone {
+    return [(i * this.cos - j * this.sin) * M, (i * this.sin + j * this.cos) * M];
+  }
+
+  zone(x: number, z: number): Zone {
+    return zoneAt((x * this.cos + z * this.sin) / M, (z * this.cos - x * this.sin) / M);
+  }
+
   /** Below zero there is sea. The lower, the further out. */
   private depth(i: number, j: number): number {
     const v = 0.24 + 0.72 * this.noise(i / 4.7 + 0.37, j / 4.7 + 0.11, 520) + 0.42 * this.noise(i / 1.9 + 0.21, j / 1.9 + 0.53, 521);
@@ -265,7 +274,7 @@ export class Macro {
     if (near < 1) return 0.5 + 0.1 * v;
     if (out >= 2 && out <= 4 && side >= -1 && side <= 2) return -0.35 - 0.1 * out;
     if (near < 2) return 0.4 + 0.2 * v;
-    return v;
+    return v < 0 && officeLand(i, j) ? 0.4 : v;
   }
 
   /** Four sites around the birthplace are the city everybody starts in. */
@@ -277,7 +286,7 @@ export class Macro {
       return front ? ((i + j) % 2 === 0 ? 1 : 0.72) : 0.6;
     }
     const v = 0.36 + 0.62 * this.noise(i / 2.7 + 0.4, j / 2.7 + 0.7, 530) + 0.3 * (hash01(this.seed, i, j, 531) - 0.5);
-    return clamp(v, 0.04, 1);
+    return clamp(v, officeLand(i, j) ? 0.65 : 0.04, 1);
   }
 
   site(i: number, j: number): Site {
