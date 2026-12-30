@@ -540,12 +540,13 @@ export class Macro {
   }
 
   /**
-   * Where the tram goes on the road between two places. In the middle of a town there is no room for tracks of its own, and in
-   * an old town not even for a path beside the lane. Never where a line ends: there trams change over from one track to the other.
+   * Does the tram have to share the lane on the road between two places? In an old town there is no room for tracks of its own.
+   * Never where a line ends: there trams change over from one track to the other. In a centre with its short blocks and many
+   * cars that turn off, everybody would wait behind everybody.
    */
-  private shares(l: Link): 'tram' | 'shared' | 'setts' {
+  private shares(l: Link): boolean {
     const { i, j, south, pts } = l;
-    for (const [a, b] of [[i, j], south ? [i, j + 1] : [i + 1, j]] as const) if (!this.around(a, b).some((q) => q !== l && this.railed(q))) return 'tram';
+    for (const [a, b] of [[i, j], south ? [i, j + 1] : [i + 1, j]] as const) if (!this.around(a, b).some((q) => q !== l && this.railed(q))) return false;
     let old = 0;
     let dense = 0;
     let all = 0;
@@ -556,14 +557,13 @@ export class Macro {
       if (d > DOWNTOWN) dense++;
       else if (d > OLDTOWN && this.mood(x, z, 0) > QUAINT) old++;
     }
-    if (old + dense < all * 0.8) return 'tram';
-    return old > dense ? 'setts' : 'shared';
+    return old + dense >= all * 0.8 && old > dense;
   }
 
   /** What the road along a link is used for, or null for a narrow one. Everybody who asks gets the same answer. */
   profile(i: number, j: number, south: boolean): Exclude<Profile, 'path'> | null {
     const l = this.link(i, j, south);
-    if (this.railed(l)) return this.shares(l);
+    if (this.railed(l)) return this.shares(l) ? 'setts' : 'tram';
     // A path that leads nowhere is no use to anybody.
     const goes = this.ridden(l) && [...this.around(i, j), ...(south ? this.around(i, j + 1) : this.around(i + 1, j))].some((q) => q !== l && (this.ridden(q) || this.railed(q)));
     if (!l.avenue) return goes ? 'road' : null;

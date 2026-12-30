@@ -28,7 +28,7 @@ import { ROOM, type People } from './people';
 import { ISLE, LANESIDE, PLATFORM, RAISED, SLIM, SWING as BENT, TRACKSIDE, ZEBRA, bentAt, crossAt, edge, pathAt, reachOf, type Bay } from './plan/bays';
 import type { Route } from './plan/buses';
 import { ROADS, type Line, type Node } from './plan/net';
-import { mixed, type Profile } from './plan/profile';
+import { mixed } from './plan/profile';
 import { away, locate as closest } from './plan/shape';
 import { glide, laneAt, ride, turning, type Arm, type Junction } from './plan/streets';
 import { boxAt } from './plan/waiting';
@@ -45,8 +45,11 @@ import { State, type Obj, type World } from './world';
 const PASSING = 12;
 /** How fast a car goes at most on a street that belongs to the bicycles, in m/s. */
 export const GUEST = 5;
-/** How much less anybody likes to drive where the tram has the same lane, and how many of them do not set out there. Going straight on counts 0.55. */
-const DETER: Partial<Record<Profile, readonly [less: number, fewer: number]>> = { shared: [1.2, 0.5], setts: [1.2, 0.5] };
+/** How much less anybody likes to drive where the tram has the same lane, when going straight on counts 0.55, and how many of them do not set out there. */
+const DETER = 1.2;
+const FEWER = 0.5;
+/** Seconds after which it is the turn of a car there that has let cyclists go first: the tram and everybody else wait behind it. */
+const PRESSED = 0.6;
 /** Emergency braking, in metres per second squared. */
 const BRAKE = 9;
 /** Seconds before a driver starts to inch through a crowd. */
@@ -683,8 +686,8 @@ export class Traffic {
     if (!hunter && !call && this.closed(line)) return null;
     // Out in the country there is less going on.
     if (line.kind === 'lane' && !hunter && !call && rng.chance(0.6)) return null;
-    // And where the tram has the same lane, most of all in an old town.
-    if (mixed(line) && !hunter && !call && rng.chance(DETER[line.profile!]![1])) return null;
+    // And where the tram has the same lane.
+    if (mixed(line) && !hunter && !call && rng.chance(FEWER)) return null;
     let dir = rng.chance(0.5) ? 1 : -1;
     let route: Route | null = null;
     let leg = -1;
@@ -980,7 +983,7 @@ export class Traffic {
         // On avenues the inner lane goes straight or left, the outer lane straight or right.
         if (c.line.lanes > 1 && j.arms.length > 2 && ((w === 1 && c.lane === 0) || (w === -1 && c.lane > 0))) v -= 3;
         if (a.line.kind === 'lane') v -= c.span > 7 ? 6 : 0.3;
-        if (a.line.profile) v -= DETER[a.line.profile]?.[0] ?? 0;
+        if (mixed(a.line)) v -= DETER;
         if (this.closed(a.line)) v -= 40;
         if (plan) v += plan.line === a.line && plan.dir === (a.start ? 1 : -1) ? 20 : 0;
         else if (c.route && this.leg(c.route, a.line, a.start ? 1 : -1) >= 0) v += 6;
@@ -1660,7 +1663,7 @@ export class Traffic {
         if (c.v < 0.5) {
           c.waited += dt;
           if (c.gives) c.ceded += dt;
-          if (c.ceded > TURN && c.queued > 0) {
+          if (c.ceded > (mixed(c.line) ? PRESSED : TURN) && c.queued > 0) {
             c.due = DUE;
             c.ceded = 0;
           }

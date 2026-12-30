@@ -12,7 +12,7 @@ import { ARCH, type ArchKey } from './archetypes';
 import { Box, cover, depth } from './boxes';
 import { LANESIDE, RAISED, SLIM, SWING, ZEBRA, crossAt, longOf, pathAt, reachOf, type Bay } from './plan/bays';
 import { wheeled, type Line, type Node } from './plan/net';
-import { cyclable, laneFor } from './plan/profile';
+import { cyclable, laneFor, mixed } from './plan/profile';
 import { first, knot, routed } from './plan/routes';
 import { locate } from './plan/shape';
 import { glide, laneAt, ride, turning, type Arm, type Junction } from './plan/streets';
@@ -647,7 +647,7 @@ export class Cycles {
     }
     if (this.derailed(c, node)) return false;
     // Nor into the room behind the junction for which a tram has waited so long, where it follows cycles too.
-    if (c.next?.profile === 'setts' && this.traffic.trams?.owed(node, c.next, c.nextDir, c.line, c.s)) return false;
+    if (c.next && mixed(c.next) && this.traffic.trams?.owed(node, c.next, c.nextDir, c.line, c.s)) return false;
     // Not to where the hole lies, if there is another road.
     const to = j.arms.find((a) => a.line === c.next && a.start === c.nextDir > 0);
     if (c.turns < 2 && to && Cycles.holed(c, j, to, env) && j.arms.some((a) => a !== to && (a.line !== c.line || a.start !== c.dir < 0) && !Cycles.holed(c, j, a, env))) {
@@ -679,8 +679,7 @@ export class Cycles {
 
   /** Would it come into the way of a tram in this junction? */
   private derailed(c: Cycle, node: Node): boolean {
-    // Only in the same lane somebody can be in front of it. Whoever has a path beside it waits.
-    const ways = this.traffic.trams?.ways(node, c.line.profile === 'setts' ? c.line : null, c.dir, c.s);
+    const ways = this.traffic.trams?.ways(node, c.line, c.dir, c.s);
     return !!ways && ways.length > 0 && this.leads(c, 0, ways);
   }
 
@@ -861,7 +860,7 @@ export class Cycles {
       c.over = c.pass && left < (c.v * c.v) / (2 * HARD) + 0.3;
     }
     // Behind a tram with open doors, but not where the path goes on behind the island of the stop.
-    const tram = c.turn < 0 && traffic.trams && !this.world.cutter.bays(c.line).some((b) => b.island && b.side === c.dir) ? traffic.trams.behind(c.line, c.dir, c.s + box.hd, c.line.profile === 'setts') : Infinity;
+    const tram = c.turn < 0 && traffic.trams && !this.world.cutter.bays(c.line).some((b) => b.island && b.side === c.dir) ? traffic.trams.behind(c.line, c.dir, c.s + box.hd, mixed(c.line)) : Infinity;
     if (tram < gap) {
       gap = tram;
       waits = true;

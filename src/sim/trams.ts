@@ -31,7 +31,6 @@ import { dist, lengthOf, type Pts } from './plan/shape';
 import { glide, type Arm } from './plan/streets';
 import { bend, crossover, easing, railed, SPARE, terminus, trackAt, tramArms, type Terminus } from './plan/tracks';
 import { overhead, spans } from './plan/tramway';
-import { boxAt } from './plan/waiting';
 import { signalPhase } from './signals';
 import type { Guest, Traffic, TrafficEnv } from './traffic';
 import { seat, type Trains } from './trains';
@@ -309,7 +308,7 @@ export class Trams {
   private packed(t: Tram, { line, dir, lead }: Piece): boolean {
     if (!mixed(line)) return false;
     const room = lead + t.len + APART;
-    return (this.traffic?.rear(line, dir) ?? Infinity) < room || (line.profile === 'setts' && (this.cycles?.rear(line, dir) ?? Infinity) < room);
+    return Math.min(this.traffic?.rear(line, dir) ?? Infinity, this.cycles?.rear(line, dir) ?? Infinity) < room;
   }
 
   /** Is a tram driving past this piece of a road, or will it be in a moment? Metres in its direction. One that stands lets others go. */
@@ -531,7 +530,7 @@ export class Trams {
     const p = this.street(line, dir, 0);
     // Not where trams turn back, nor on the switch.
     const lo = (p.back ? p.back.far : p.lead) + len + 1;
-    const hi = line.length - (p.ends ? p.ends.far : easing(line, dir < 0)) - 2 + Math.min(0, lineOf(p));
+    const hi = line.length - (p.ends ? p.ends.far : easing(line, dir < 0)) - 2 ;
     if (hi < lo) return null;
     const s = rng.range(lo, hi);
     const { a: at } = this;
@@ -678,7 +677,7 @@ export class Trams {
     });
     for (let k = 0; k < t.path.length; k++) {
       const p = t.path[k]!;
-      const d = p.from + lineOf(p) - t.at;
+      const d = p.from + LINE - t.at;
       if (d > this.notice(t)) break;
       if (!p.node || p.bound) continue;
       // Already in there, which only happens to a tram that was put there.
@@ -692,7 +691,7 @@ export class Trams {
       const on = t.path[k - 1];
       if (!p.claimed && on && mixed(on.line)) {
         const front = on.lead + t.at - on.from;
-        if (this.traffic?.before(on.line, on.dir, front) || (on.line.profile === 'setts' && this.cycles?.before(on.line, on.dir, front))) return this.brake(d);
+        if (this.traffic?.before(on.line, on.dir, front) || this.cycles?.before(on.line, on.dir, front)) return this.brake(d);
       }
       this.litter = null;
       if (!p.claimed && t.lent < LEND && this.owes(p, env)) {
@@ -883,7 +882,7 @@ export class Trams {
     const dark = this.dark(t, t.at - t.len / 2);
     if (dark && !dark.battery) {
       // Never in a junction: it always has enough left to roll out of it.
-      if (t.path.some((p) => p.node && t.at > p.from + lineOf(p) && t.tail < p.from + p.length)) return Math.max(COAST, t.v - ROLL * dt);
+      if (t.path.some((p) => p.node && t.at > p.from + LINE && t.tail < p.from + p.length)) return Math.max(COAST, t.v - ROLL * dt);
       if (t.v < 0.1) this.strand(t, dt);
       return Math.max(0, t.v - ROLL * dt);
     }
@@ -905,7 +904,7 @@ export class Trams {
       if (!p.node || out <= stop) continue;
       // Too late to stay out of it: then it rolls right through, without power.
       if ((p.bound || mixed(p.line)) && t.at < out) stop = out + 0.5;
-      else if (!p.bound && p.from + lineOf(p) < stop) stop = p.from + lineOf(p);
+      else if (!p.bound && p.from + LINE < stop) stop = p.from + LINE;
     }
     return stop;
   }
@@ -1127,14 +1126,11 @@ export class Trams {
 }
 
 /** Is this road so short that a tram in front of the next junction still stands in the one behind it? */
-const tight = (t: Tram, p: Piece): boolean => p.length + lineOf(p) < t.len + 1;
+const tight = (t: Tram, p: Piece): boolean => p.length + LINE < t.len + 1;
 
 /** Is there power in this junction and behind it? Out of a lane that it shares a tram goes in any case, rather than stand there. */
 const lively = (p: Piece, next: Piece, len: number): boolean =>
   (p.battery || p.cuts.length === 0) && (next.battery || mixed(p.line) || (next.cuts[0] ?? Infinity) >= len + 1);
-
-/** Metres from the end of a street, where the curve begins, to where a tram waits: in a lane that it shares behind the box for cyclists, as everybody does. */
-const lineOf = ({ line, dir }: Piece): number => LINE - (mixed(line) ? boxAt(line, dir < 0) : 0);
 
 /** The number of the end of a line where trams turn back. */
 function zoneOf(line: Line, t: Terminus): number {

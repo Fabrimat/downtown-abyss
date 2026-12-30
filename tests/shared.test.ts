@@ -1,4 +1,4 @@
-/** Streets in which the rails lie in the lane of the cars or the bicycles, and streets that belong to the bicycles. */
+/** Streets in which the rails lie in the lane of the cars and the bicycles, and streets that belong to the bicycles. */
 import { beforeAll, describe, expect, test } from 'vitest';
 import { ARCH } from '../src/sim/archetypes';
 import { depth } from '../src/sim/boxes';
@@ -21,13 +21,13 @@ interface Place {
 }
 
 /** The middle of the first link of this kind. */
-function link(kind: 'shared' | 'setts', seeds: readonly number[] = [2, 8]): Place {
+function link(seeds: readonly number[] = [2, 8]): Place {
   for (const seed of seeds) {
     const { macro } = new Plan(seed);
     for (let i = -5; i <= 5; i++) {
       for (let j = -5; j <= 5; j++) {
         for (const south of [false, true]) {
-          if (macro.profile(i, j, south) !== kind) continue;
+          if (macro.profile(i, j, south) !== 'setts') continue;
           const l = macro.link(i, j, south);
           const [x, z] = along(l.pts, l.length / 2);
           return { seed, x, z };
@@ -35,15 +35,15 @@ function link(kind: 'shared' | 'setts', seeds: readonly number[] = [2, 8]): Plac
       }
     }
   }
-  throw new Error(`no ${kind}`);
+  throw new Error('no shared street');
 }
 
 /** A game at a street of this kind, with nobody in it, and the hole behind the houses. */
-function visit(kind: 'shared' | 'setts', fits: (l: Line, g: Game) => boolean): { g: Game; line: Line } {
-  const { seed, x, z } = link(kind);
+function visit(fits: (l: Line, g: Game) => boolean): { g: Game; line: Line } {
+  const { seed, x, z } = link();
   const probe = new Game({ seed, x, z });
   for (const l of linesAround(probe.world, x, z, 8)) {
-    if (l.profile !== kind) continue;
+    if (!mixed(l)) continue;
     for (const n of [l.a, l.b]) probe.world.cutter.junction(n);
     if (!fits(l, probe)) continue;
     const [mx, mz, dx, dz] = along(l.pts, l.length / 2);
@@ -68,10 +68,10 @@ const go = (g: Game, seconds: number, each: (t: number) => unknown): void => {
   live(g, seconds, each, ['trams', 'traffic']);
 };
 
-describe.each(['shared', 'setts'] as const)('a street of the kind %s', (kind) => {
+describe('a street that trams share', () => {
   let place: { g: Game; line: Line };
   beforeAll(() => {
-    place = visit(kind, (l) => l.length > 74);
+    place = visit((l) => l.length > 74);
   });
 
   test('has its rails in the lane of the cars, and no line ends there', () => {
@@ -79,15 +79,15 @@ describe.each(['shared', 'setts'] as const)('a street of the kind %s', (kind) =>
     expect(railed(line) && mixed(line)).toBe(true);
     expect(trackAt(line)).toBe(laneFor(line, 'car')!.at);
     for (const start of [true, false]) expect(terminus(line, start)).toBeNull();
-    // A box in front of the light only where a path leads into it.
-    if (kind === 'setts') for (const start of [true, false]) expect(boxAt(line, start)).toBe(0);
+    // No path leads into a box in front of the light, so there is none.
+    for (const start of [true, false]) expect(boxAt(line, start)).toBe(0);
   });
 
   test('has its masts on the pavement, clear of the stops and of the ways into the yards', () => {
     const { g } = place;
     let n = 0;
     for (const l of linesAround(g.world, g.hole.x, g.hole.z, 3)) {
-      if (l.profile !== kind) continue;
+      if (!mixed(l)) continue;
       const poles = g.world.cutter.poles(l)!;
       const stops = tramStops(g.world.plan, l);
       for (const side of [1, -1]) {
@@ -105,7 +105,7 @@ describe.each(['shared', 'setts'] as const)('a street of the kind %s', (kind) =>
   });
 
   test('cars stay behind a tram that stops, and a tram behind a car that stands, and nobody is pushed away', { timeout: 60_000 }, () => {
-    const { g, line } = visit(kind, (l) => l.length > 74);
+    const { g, line } = visit((l) => l.length > 74);
     const from = easing(line, true) + 22;
     const tram = g.trams.launch(line, 1, from)!;
     const first = driver(g, 'car', line, 1, from + 9);
@@ -134,7 +134,7 @@ describe.each(['shared', 'setts'] as const)('a street of the kind %s', (kind) =>
   });
 
   test('a tram does not stay in the way of the cars when the wire is down', { timeout: 60_000 }, () => {
-    const { g, line } = visit(kind, (l) => l.length > 74);
+    const { g, line } = visit((l) => l.length > 74);
     const tram = g.trams.launch(line, 1, easing(line, true) + 22)!;
     for (const c of g.world.chunks.values()) for (const o of [...c.objs]) if (o?.arch === ARCH.wirepole) g.world.destroy(o);
     let most = 0;
@@ -150,7 +150,7 @@ describe.each(['shared', 'setts'] as const)('a street of the kind %s', (kind) =>
   });
 
   test('a tram does not wait in a junction when the street behind it is full', { timeout: 60_000 }, () => {
-    const { g, line } = visit(kind, (l, probe) => l.length > 74 && probe.world.cutter.junction(l.b).arms.filter((a) => a.line !== l && railed(a.line)).some((a) => mixed(a.line)));
+    const { g, line } = visit((l, probe) => l.length > 74 && probe.world.cutter.junction(l.b).arms.filter((a) => a.line !== l && railed(a.line)).some((a) => mixed(a.line)));
     // Which way it takes depends on its number, so this may need a few of them.
     let tram = g.trams.launch(line, 1, easing(line, true) + 22)!;
     const next = () => tram.path[tram.path.findIndex((p) => p.node !== null) + 1]!;
@@ -174,12 +174,9 @@ describe.each(['shared', 'setts'] as const)('a street of the kind %s', (kind) =>
   });
 });
 
-test('at a stop of such a street the tram stands beside the raised path, and people get on and off', { timeout: 60_000 }, () => {
-  const { g, line } = visit('shared', (l, probe) => tramStops(probe.world.plan, l).length > 0);
-  const [bay] = g.world.cutter.bays(line);
-  expect(bay).toBeDefined();
-  expect(bay!.deck ?? false).toBe(false);
-  expect(bay!.island).toBe(false);
+test('at a stop of such a street the tram stands at the pavement, and people get on and off', { timeout: 60_000 }, () => {
+  const { g, line } = visit((l, probe) => tramStops(probe.world.plan, l).length > 0);
+  expect(g.world.cutter.bays(line)).toEqual([]);
   const halt = [...g.world.chunks.values()].flatMap((c) => c.halts).find((h) => h.kind === 'tram' && h.line === line && h.side === 1)!;
   // They wait on the pavement.
   expect(locate(line.pts, halt.x, halt.z)[0]).toBeGreaterThan(line.half);

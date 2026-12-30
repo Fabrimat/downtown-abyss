@@ -13,7 +13,7 @@ const SEEDS = (process.env.SEEDS ?? '1,7,31,1234').split(',').map(Number);
 const R = 5;
 
 /** Every kind of street that trams run through. */
-const RAILS: ReadonlySet<string> = new Set(['tram', 'shared', 'setts']);
+const RAILS: ReadonlySet<string> = new Set(['tram', 'setts']);
 
 /** The tram town closest to the first one, or null. */
 function town(m: Macro): [number, number] | null {
@@ -50,7 +50,6 @@ describe.each(SEEDS)('streets of world %i', (seed) => {
       expect(edge, profile).toBeGreaterThan(half - 0.3);
     }
     expect(motorLanes('tram')).toBe(1);
-    expect(motorLanes('shared')).toBe(1);
     expect(motorLanes('setts')).toBe(1);
     expect(motorLanes('cycle')).toBe(2);
   });

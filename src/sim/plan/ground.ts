@@ -815,7 +815,7 @@ function marks(g: Painter, l: Line, bays: readonly Bay[]): void {
   /** Metres that the marks along the road end earlier on one side, because there is a box for cyclists. */
   const [atA, atB] = [boxAt(l, true), boxAt(l, false)].map((d) => (d > 0 ? d - 0.8 : 0)) as [number, number];
   const mid = slice(l.pts, a + 2, l.length - b - 2);
-  // Where the rails lie in the lane of the cars the road looks like any other.
+  // Where the rails lie in the lane of everybody there is no green between them.
   const track = mixed(l) ? null : laneFor(l, 'tram');
   if (l.guests) {
     // Red from kerb to kerb, with the sign of a bicycle at both ends for those who drive in.

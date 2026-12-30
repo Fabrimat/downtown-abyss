@@ -27,7 +27,7 @@ function lane(seed: number): [number, number] | null {
     for (let j = -R; j <= R; j++) {
       for (const south of [false, true]) {
         const kind = macro.profile(i, j, south);
-        if (kind !== 'shared' && kind !== 'setts') continue;
+        if (kind !== 'setts') continue;
         const { pts } = macro.link(i, j, south);
         const m = 2 * Math.floor(pts.length / 4);
         return [pts[m]!, pts[m + 1]!];

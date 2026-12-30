@@ -4,7 +4,7 @@
  * A cycle path or a marked lane leads into each of them. On all other streets everybody waits at the same line.
  */
 import type { Line } from './net';
-import { laneFor, mixed } from './profile';
+import { laneFor } from './profile';
 import { clearance, junction } from './streets';
 
 /** Metres from the line of the bicycles to the line of all others. */
@@ -19,8 +19,8 @@ export function boxAt(l: Line, atStart: boolean): number {
   return l.length - clearance(l, true) - clearance(l, false) > ROAD ? BOX : 0;
 }
 
-/** Metres from the middle of the road to the left edge of the box: clear of the tracks of the trams, unless these lie in the lane. */
+/** Metres from the middle of the road to the left edge of the box: clear of the tracks of the trams. */
 export function boxFrom(l: Line): number {
-  const track = mixed(l) ? null : laneFor(l, 'tram');
+  const track = laneFor(l, 'tram');
   return track ? track.at + track.wide / 2 + 0.15 : l.lanes > 1 ? 0.42 : 0.2;
 }

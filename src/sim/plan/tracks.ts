@@ -1,7 +1,7 @@
 /**
  * Tracks of the trams. They lie in the middle of the roads with the profile `tram`, and in the lanes of those with
- * the profile `shared` or `setts`, one for each direction, and trams keep right. At a junction every road with tracks is joined to every other one by a curve. Where
- * only one of them has tracks, both become one that ends at the buffers: the driver walks to the other cab
+ * the profile `setts`, one for each direction, and trams keep right. At a junction every road with tracks is
+ * joined to every other one by a curve. Where only one of them has tracks, both become one that ends at the buffers: the driver walks to the other cab
  * there. Everybody who shows or uses a track reads it here, so what is seen is what is driven on.
  *
  * Only looks at a line and the junctions at its ends, which have to be known, see `Cutter.junction`.

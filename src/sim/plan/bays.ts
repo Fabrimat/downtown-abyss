@@ -7,7 +7,7 @@
  * around it to the kerb, with the cycle path behind that. People cross both at one place, and everybody lets them.
  */
 import type { Line } from './net';
-import { laneFor, mixed } from './profile';
+import { laneFor } from './profile';
 import { locate } from './shape';
 import { clearance, WALK } from './streets';
 import { boxAt } from './waiting';
@@ -55,8 +55,7 @@ function roomy(l: Line, s: number, half: number): boolean {
 export function bay(l: Line, stop: { side: number; s: number }, tram = false): Bay | null {
   if (!laneFor(l, 'cycle')) return null;
   const { side, s } = stop;
-  // In a lane that it shares a tram stops at the pavement, as a bus does.
-  if (tram && !mixed(l) && roomy(l, s, PLATFORM + CORNER + SWING + 0.5)) return { side, s, island: true, deck: true };
+  if (tram && roomy(l, s, PLATFORM + CORNER + SWING + 0.5)) return { side, s, island: true, deck: true };
   const room = roomy(l, s, ISLE + SWING + 1);
   // A narrow road has houses close to it on both sides, and the bus stops in the only lane.
   return { side, s, island: room && l.half > 8 };
