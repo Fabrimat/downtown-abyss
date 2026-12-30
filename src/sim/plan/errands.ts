@@ -46,7 +46,7 @@ export function parking(l: Lot, spaces: number): boolean {
   if (!p) return false;
   p.pad(-half, half, 0, 11.6, SURFACE.asphalt, ASPHALT, 0);
   p.drive(0, 5.6, [0, 0, 0, 3.4, 1.4 - half, 3.4, half - 1.4, 3.4]);
-  bays(p, 1.5 - half, half - 1.5, 9.1, 0.75);
+  bays(p, 1.5 - half, half - 1.5, 9.1);
   p.close();
   return true;
 }
