@@ -26,7 +26,8 @@ export interface Odd extends Site {
 /** Half of its width, its depth, and the width of the way in. */
 export const SIZES: Readonly<Record<OddKey, { half: number; deep: number; way: number }>> = {
   wool: { half: 24, deep: 29, way: 6 },
-  cuckoo: { half: 15, deep: 24, way: 6 },
+  // The tail of a sedan swings out beside the last space of its car park.
+  cuckoo: { half: 15.4, deep: 24, way: 6 },
   domino: { half: 17, deep: 28, way: 3 },
 };
 
