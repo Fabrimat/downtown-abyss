@@ -81,6 +81,7 @@ export const HABITS: Readonly<Record<Exclude<Held, 'none'>, Habit>> = {
   plate: { item: 'plate', hold: 'parcel' },
   hockeystick: { item: 'hockeystick', hold: 'carry' },
   bat: { item: 'bat', hold: 'shoulder' },
+  racket: { item: 'racket', hold: 'carry' },
   pizza: { item: 'pizza', hold: 'bite' },
   pizzabox: { item: 'pizzabox', hold: 'parcel' },
   hamburger: { item: 'hamburger', hold: 'bite' },
@@ -378,6 +379,14 @@ export function dress(seed: number, role: Role = ROLES[hash(seed, 11) % ROLES.le
       look.gait = 'jog';
       break;
     }
+    case 'zookeeper':
+      // Green above, sand below, and for most a broad hat against the sun.
+      top('forest', 'sun');
+      legs('sand');
+      set({ shoe: 'wood', hat: 'sand' });
+      hat('straw', 0.65);
+      look.gait = 'brisk';
+      break;
     // On the ice in helmets and with dark skates. In the field with caps, and with a helmet where the ball comes.
     case 'skater':
     case 'skaterguest':
@@ -526,11 +535,11 @@ export type Climate = 'mild' | 'hot' | 'cool' | 'cold';
 /** What a day like this asks for. */
 export const climateOf = (cold: number, heat: number): Climate => (cold > 0.75 ? 'cold' : cold > 0.3 ? 'cool' : heat > 0.5 ? 'hot' : 'mild');
 
-/** Those who have something harder on their head than a scarf. */
-const HELMETS: ReadonlySet<Role> = new Set<Role>(['builder', 'police', 'biker', 'racer', 'skater', 'skaterguest', 'goalie', 'batter', 'batterguest']);
+/** Those whose head belongs to their job: a helmet, a tall white hat, a cap with stripes. */
+const HELMETS: ReadonlySet<Role> = new Set<Role>(['builder', 'police', 'cook', 'biker', 'racer', 'skater', 'skaterguest', 'goalie', 'batter', 'batterguest']);
 
 /** Clothes that go with a job and are not left at home because of the weather. */
-const UNIFORM: ReadonlySet<Role> = new Set<Role>(['office', 'builder', 'farmer', 'fisher', 'nurse', 'police', 'cleaner', 'courier', 'waiter', 'cook', 'prisoner', 'biker', 'racer', 'home', 'guest', 'keeper', 'referee', 'skater', 'skaterguest', 'goalie', 'fielder', 'fielderguest', 'batter', 'batterguest']);
+const UNIFORM: ReadonlySet<Role> = new Set<Role>(['office', 'builder', 'farmer', 'fisher', 'nurse', 'police', 'cleaner', 'courier', 'waiter', 'cook', 'prisoner', 'biker', 'racer', 'home', 'guest', 'keeper', 'referee', 'skater', 'skaterguest', 'goalie', 'fielder', 'fielderguest', 'batter', 'batterguest', 'zookeeper']);
 /** Heads that need no wool on top. */
 const WARM: ReadonlySet<Wear['hair'] | null> = new Set<Wear['hair'] | null>(['helmet', 'chef', 'peaked', 'hood', 'beanie']);
 

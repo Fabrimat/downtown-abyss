@@ -3,6 +3,7 @@
  * restaurants, a petrol station, a supermarket, a retail park, a cinema, a market square, a camp
  * site. The streets around them stay as they are. Pure: always the same for the same face.
  */
+import { hypot } from '../../core/exact';
 import { hash01 } from '../../core/rng';
 import type { Area } from './face';
 import type { Macro } from './macro';
@@ -68,7 +69,7 @@ export function assign(macro: Macro, i: number, j: number, blocks: readonly Bloc
       const [x, z] = centroid(b.pts);
       const near = room.filter((q) => {
         const [u, v] = centroid(q.pts);
-        return Math.hypot(u - x, v - z) < QUARTER;
+        return hypot(u - x, v - z) < QUARTER;
       });
       const s = Math.min(near.length, 4) + 2 * macro.density(x, z) + 1.5 * hash01(seed, b.id % 65536, i, 670);
       if (near.length < FEWEST || s <= score) continue;
@@ -128,5 +129,5 @@ export function assign(macro: Macro, i: number, j: number, blocks: readonly Bloc
 
 function dist(b: Block, x: number, z: number): number {
   const [u, v] = centroid(b.pts);
-  return Math.hypot(u - x, v - z);
+  return hypot(u - x, v - z);
 }

@@ -3,6 +3,7 @@
  * things down when they come and crosses them out when they go. Whoever walks, falls or appears asks one cell of the
  * grid, which knows everything within `NEAR` metres of any place in it, so asking costs next to nothing.
  */
+import { cos, sin } from '../core/exact';
 import { AFLOAT, type ArchKey, type Archetype } from './archetypes';
 import { depth, sunk, type Box } from './boxes';
 import type { Obj } from './world';
@@ -47,7 +48,7 @@ export const FRONT: Readonly<Partial<Record<ArchKey, number>>> = {
   cabin: 0.2,
 };
 /** People walk through these, below them, over them or up onto them. */
-const OPEN: ReadonlySet<ArchKey> = new Set<ArchKey>(['garland', 'stadiumgate', 'finisharch', 'hallcorner', 'fuelroof', 'bloom', 'flowers', 'wheat', 'corn', 'cabbage', 'sunflower', 'vine', 'pumpkin', 'bush', 'leafpile', 'busstop', 'platform', 'portal', 'jetty', 'pontoon', 'mole', 'linkspan', 'mallgate']);
+const OPEN: ReadonlySet<ArchKey> = new Set<ArchKey>(['garland', 'stadiumgate', 'finisharch', 'hallcorner', 'zoogate', 'fuelroof', 'bloom', 'flowers', 'wheat', 'corn', 'cabbage', 'sunflower', 'vine', 'pumpkin', 'bush', 'leafpile', 'busstop', 'platform', 'portal', 'jetty', 'pontoon', 'mole', 'linkspan', 'mallgate', 'woolroof', 'tramshelter', 'tramdeck']);
 
 /** So low and small that people step over it and cars drive over it. */
 export const trifle = (a: Archetype): boolean => a.h < 0.45 && a.w * a.d < 0.4;
@@ -219,7 +220,7 @@ export class Solids {
       const n = Math.min(24, Math.ceil(d * 9));
       for (let k = 0; k < n; k++) {
         const a = ((k + d) / n) * 6.2832;
-        const [px, pz] = [x + Math.cos(a) * d, z + Math.sin(a) * d];
+        const [px, pz] = [x + cos(a) * d, z + sin(a) * d];
         if (!this.hit(px, pz, r) && may(px, pz)) return [px, pz];
       }
     }
@@ -254,7 +255,7 @@ export class Solids {
   }
 
   /** The way out for something that is inside a wall. Zero metres when it is not. Good until the next question. */
-  out(box: Box, w: Wall): Readonly<Exit> {
+  out(box: Box, w: Box): Readonly<Exit> {
     const { exit } = this;
     exit.x = exit.z = exit.d = 0;
     if (depth(box, w) <= 0) return exit;

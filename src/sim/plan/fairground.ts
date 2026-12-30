@@ -2,6 +2,7 @@
  * What stands in an amusement park: a car park beside the road, a gate with booths, a broad avenue with stalls, and
  * the rides around it. The place itself is in funfair.ts.
  */
+import { atan2 } from '../../core/exact';
 import { ARCH, type ArchKey } from '../archetypes';
 import { parked } from '../fleet';
 import { Act } from '../folk';
@@ -40,7 +41,7 @@ export function layFair(l: Lot, q: Fair): void {
   /** Puts something down that has its own place here, so that nobody has to ask for room. */
   const put = (key: ArchKey, a: number, b: number, fa: number, fb: number, tint: number = WHITE, more: Partial<Item> = {}): Item => {
     const [x, z] = siteOf(q, a, b);
-    l.put(key, x, z, Math.atan2(q.dx * fa - q.dz * fb, q.dz * fa + q.dx * fb), tint);
+    l.put(key, x, z, atan2(q.dx * fa - q.dz * fb, q.dz * fa + q.dx * fb), tint);
     return Object.assign(l.out[l.out.length - 1]!, more);
   };
   p.pad(-HALF, HALF, 0, DEEP, SURFACE.grass, TURF, 0);

@@ -206,6 +206,18 @@ function lowland(): void {
         return 'fields';
       };
       const here = new Map<Area, number>();
+      // Many cities have no zoo, so every square of the few there are is looked at.
+      const zoos = plan.around(-48 * CH, -48 * CH, 48 * CH, 48 * CH).flatMap((f) => f.net.blocks.filter((b) => b.zoo).map((b) => b.pts));
+      for (const pts of zoos) {
+        const [xs, zs] = [0, 1].map((k) => pts.filter((_, i) => i % 2 === k).map((v) => Math.floor(v / CH))) as [number[], number[]];
+        for (let cx = Math.min(...xs); cx <= Math.max(...xs); cx++) {
+          for (let cz = Math.min(...zs); cz <= Math.max(...zs); cz++) {
+            if ((cx + cz) % 2 === 0 || (here.get('zoo') ?? 0) >= SHARE || (chunks.get('zoo') ?? 0) >= enough('zoo') || at((cx + 0.5) * CH, (cz + 0.5) * CH) !== 'zoo') continue;
+            here.set('zoo', (here.get('zoo') ?? 0) + 1);
+            count(cutter.cut(cx, cz));
+          }
+        }
+      }
       for (let cx = -48; cx < 48; cx++) {
         for (let cz = -48; cz < 48; cz++) {
           const area = at((cx + 0.5) * CH, (cz + 0.5) * CH);
@@ -226,7 +238,7 @@ describe('what an area has to offer', () => {
   }, 400_000);
 
   // Moving things are placed by the traffic, the crowd, the match and the water instead.
-  const roaming = new Set(['person', 'matchball', 'javelin', 'baseball', 'puck', 'worker', 'jogger', 'car', 'taxi', 'truck', 'boat', 'barge', 'trawler', 'ferry', 'freighter']);
+  const roaming = new Set(['person', 'matchball', 'javelin', 'baseball', 'puck', 'gridball', 'courtball', 'tennisball', 'worker', 'jogger', 'car', 'taxi', 'truck', 'boat', 'barge', 'trawler', 'ferry', 'freighter']);
 
   it('is really found there', () => {
     const rare: string[] = [];
@@ -243,7 +255,7 @@ describe('what an area has to offer', () => {
   });
 
   it('is found in the stadium of every sport', () => {
-    const all = stadiums([11, 4, 0, 1]);
+    const all = stadiums([13, 8, 9, 7, 1, 2, 0]);
     expect(new Set(all.map((f) => sportOf(f.seed)))).toEqual(new Set(SPORTS));
     for (const f of all) {
       const there = new Set(things(f).map((it) => it.arch.key));

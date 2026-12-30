@@ -284,6 +284,7 @@ const DISHES = {
   bureau: ['person', 'planter', 'flagpole', 'guardhut', 'bigstamp', 'hqarchive', 'hqwing', 'hqtower'],
   branch: ['person', 'pallet','guardhut', 'car', 'motorhall', 'helihangar', 'corkworks'],
   stadium: ['matchball', 'person', 'goal', 'stadiummast', 'stadiumgate', 'matchboard', 'stand', 'stadiumwall'],
+  zoo: ['flamingo', 'penguin', 'kangaroo', 'lion', 'zebra', 'giraffe', 'elephant', 'zoosign', 'zoofence', 'zoowall', 'zoogate', 'birdhouse'],
   suburbs: ['bin', 'person', 'tree', 'shed', 'car', 'house', 'villa'],
   oldtown: ['person', 'table', 'marketstall', 'car', 'cornershop', 'rowhouse', 'church'],
   park: ['person', 'bench', 'tree', 'swing', 'bigtree', 'fountain', 'gazebo'],
@@ -308,6 +309,9 @@ const GAMES = {
   athletics: ['javelin', 'person', 'highbar', 'finisharch', 'stadiummast', 'cauldron', 'stand', 'stadiumwall'],
   baseball: ['baseball', 'person', 'padwall', 'foulpole', 'stadiummast', 'dugout', 'stand', 'stadiumwall'],
   hockey: ['puck', 'person', 'rinkboard', 'hockeygoal', 'icemachine', 'stand', 'hallcorner', 'hallwall'],
+  gridiron: ['gridball', 'person', 'goalfork', 'stadiummast', 'matchboard', 'stand', 'stadiumwall'],
+  basketball: ['courtball', 'person', 'courthoop', 'stand', 'hallcorner', 'hallwall'],
+  tennis: ['tennisball', 'person', 'umpirechair', 'tennisnet', 'stadiummast', 'stand', 'stadiumwall'],
 } as const satisfies Record<Sport, readonly ArchKey[]>;
 
 /** The same thing by another name, where people call it that. */

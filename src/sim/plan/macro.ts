@@ -155,6 +155,8 @@ export interface Flow {
 
 const DI = [1, 0, -1, 0] as const;
 const DJ = [0, 1, 0, -1] as const;
+/** Below this density there is no town: no roads along a river, but perhaps a way for cycles. */
+export const RURAL = 0.16;
 /** The longest river, in faces. */
 const HOPS = 5;
 /** How far the lattice is bent, and over what distance, in sites. */
@@ -599,6 +601,53 @@ export class Macro {
     if (both) link.beside = this.roomy(this.railPath(link), pts);
     this.cut(link);
     return link;
+  }
+
+  /** The links around a face: north, east, south, west. */
+  private sides(i: number, j: number): [Link, Link, Link, Link] {
+    return [this.link(i, j, false), this.link(i + 1, j, true), this.link(i, j + 1, false), this.link(i, j, true)];
+  }
+
+  /** The borders (north, east, south, west) over which a river comes into a face and leaves it, if one passes through in the country. */
+  private passes(i: number, j: number): readonly [number, number] | null {
+    if (this.wet(i, j) > 0 || this.flow(i, j).lake) return null;
+    const all = this.sides(i, j);
+    let from = -1;
+    let to = -1;
+    all.forEach((l, k) => {
+      if (l.river < 0) return;
+      if (k === 1 || k === 2 ? l.forward : !l.forward) to = k;
+      // The widest one is the river, the others join it.
+      else if (from < 0 || l.width > all[from]!.width) from = k;
+    });
+    if (from < 0 || to < 0) return null;
+    // The railways along the northern and the western border lie in this face, and would cross the way.
+    if ([from, to].some((k) => (k === 0 || k === 3) && all[k]!.rail)) return null;
+    const [x, z] = this.centre(i, j);
+    return this.density(x, z) < RURAL ? [from, to] : null;
+  }
+
+  /** Can one go on where a route leaves a face over border k: on a road, or on a route that itself comes to one? */
+  private leads(i: number, j: number, k: number): boolean {
+    const l = this.sides(i, j)[k]!;
+    if (l.road && !l.quiet) return true;
+    // Border k faces the neighbour in direction k - 1: north, east, south, west.
+    const a = i + DI[(k + 3) % 4]!;
+    const b = j + DJ[(k + 3) % 4]!;
+    const p = this.passes(a, b);
+    const back = (k + 2) % 4;
+    return p !== null && p.includes(back) && this.leads(a, b, p[0] === back ? p[1] : p[0]);
+  }
+
+  /** Does a way for cycles follow the river through this face? Only where one can go on at both of its ends. */
+  route(i: number, j: number): boolean {
+    const p = this.passes(i, j);
+    return p !== null && p.every((k) => this.leads(i, j, k));
+  }
+
+  /** The bank on which those ways are, looking downstream: 1 is the right one. It is the same everywhere, so that one begins where another ends. */
+  get bank(): 1 | -1 {
+    return hash01(this.seed, 5, 0, 834) < 0.5 ? 1 : -1;
   }
 
   /** Is there a big harbour at this link? */

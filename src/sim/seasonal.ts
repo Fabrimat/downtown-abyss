@@ -7,6 +7,7 @@
  * They are numbered after everything that the plan put into the chunk, and the plan knows
  * nothing of them.
  */
+import { atan2, cos, hypot, sin } from '../core/exact';
 import { Rng, hash } from '../core/rng';
 import { ARCH, type ArchKey } from './archetypes';
 import type { Cutter, Item, Tile } from './plan/chunk';
@@ -31,9 +32,9 @@ const crowned = (it: Item): boolean => it.arch.cat === 'nature' && it.arch.h > 5
 
 function clear(items: readonly Item[], own: readonly { x: number; z: number }[], x: number, z: number, r: number): boolean {
   return (
-    items.every((it) => Math.hypot(it.x - x, it.z - z) >= r + (crowned(it) ? 0.6 : Math.hypot(it.arch.w * it.sx, it.arch.d * it.sz) / 2)) &&
+    items.every((it) => hypot(it.x - x, it.z - z) >= r + (crowned(it) ? 0.6 : hypot(it.arch.w * it.sx, it.arch.d * it.sz) / 2)) &&
     // Those of the season all count as equally large, or the season would move them.
-    own.every((it) => Math.hypot(it.x - x, it.z - z) >= r * 2)
+    own.every((it) => hypot(it.x - x, it.z - z) >= r * 2)
   );
 }
 
@@ -67,7 +68,7 @@ function bathe(out: Item[], data: Tile, cutter: Cutter, season: Season): void {
     if (!clear(data.items, places, x, z, ROOM) || cutter.open(x, z, ROOM, STRAND) !== 'beach') continue;
     const [one, two] = strand(season, places.length);
     places.push({ x, z });
-    const [s, c] = [Math.sin(yaw), Math.cos(yaw)];
+    const [s, c] = [sin(yaw), cos(yaw)];
     const add = (key: ArchKey, a: number, f: number): void => void out.push({ arch: ARCH[key], x: x + s * a, z: z + c * a, yaw: yaw + (key === 'driftwood' ? f * 0.5 - 0.25 : 0), sx: 1, sy: 1, sz: 1, tint: key === 'driftwood' || key === 'sandcastle' ? 0xffffff : (key === 'snowman' ? SCARVES : CLOTH)[Math.floor(f * 4)]! });
     // The shade of a parasol falls on whoever lies beside it.
     add(one, one === 'parasol' ? -0.55 : -0.85, t);
@@ -118,28 +119,28 @@ function anchored(out: Item[], data: Tile, cutter: Cutter, season: Season, date:
   const corners: Item[] = [];
   for (const it of data.items) {
     if (corners.length >= CORNERS) break;
-    if (!SQUARE.has(it.arch.key) || corners.some((q) => Math.hypot(q.x - it.x, q.z - it.z) < APART)) continue;
+    if (!SQUARE.has(it.arch.key) || corners.some((q) => hypot(q.x - it.x, q.z - it.z) < APART)) continue;
     let placed = 0;
     for (let k = 0; k < 16 && placed < 2; k++) {
       const a = rng.range(0, 6.283);
       const d = rng.range(3.5, 9);
-      const x = it.x + Math.cos(a) * d;
-      const z = it.z + Math.sin(a) * d;
+      const x = it.x + cos(a) * d;
+      const z = it.z + sin(a) * d;
       const area = here(x, z) && clear(data.items, out, x, z, ROOM) ? cutter.open(x, z, ROOM) : null;
       if (!area || !TOWN.has(area)) continue;
-      put(out, market(stalls, corners.length, placed++, cutter.plan.christmas), x, z, Math.atan2(it.x - x, it.z - z));
+      put(out, market(stalls, corners.length, placed++, cutter.plan.christmas), x, z, atan2(it.x - x, it.z - z));
     }
     if (placed > 0) corners.push(it);
   }
 
   for (const it of data.items) {
     if (it.arch.key !== 'icekiosk') continue;
-    const [s, c] = [Math.sin(it.yaw), Math.cos(it.yaw)];
+    const [s, c] = [sin(it.yaw), cos(it.yaw)];
     const others = data.items.filter((q) => q !== it);
     QUEUE.forEach((d, j) => {
       const x = it.x + s * d * it.sz;
       const z = it.z + c * d * it.sz;
-      if (!here(x, z) || !others.every((q) => Math.hypot(q.x - x, q.z - z) >= 0.4 + Math.min(q.arch.w * q.sx, q.arch.d * q.sz) / 2) || !cutter.open(x, z, 0.1)) return;
+      if (!here(x, z) || !others.every((q) => hypot(q.x - x, q.z - z) >= 0.4 + Math.min(q.arch.w * q.sx, q.arch.d * q.sz) / 2) || !cutter.open(x, z, 0.1)) return;
       // Faces the window.
       put(out, queue(season, j), x, z, it.yaw + Math.PI);
     });
@@ -171,8 +172,8 @@ function scatter(out: Item[], data: Tile, cutter: Cutter, season: Season): void 
     const tree = rng.pick(trees);
     const a = rng.range(0, 6.283);
     const d = rng.range(2.4, 4.5);
-    const x = tree.x + Math.cos(a) * d;
-    const z = tree.z + Math.sin(a) * d;
+    const x = tree.x + cos(a) * d;
+    const z = tree.z + sin(a) * d;
     const yaw = rng.range(-0.9, 0.9);
     const tint = rng.next();
     const size = rng.next();

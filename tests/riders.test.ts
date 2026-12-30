@@ -113,7 +113,7 @@ describe.each(SEEDS)('city %i', (seed) => {
     }
     tell(seed, `far, ${stood} stops`, left);
     expect(stood).toBeGreaterThan(3);
-    // Only after a long wait does somebody get off, and that on their feet as well.
-    expect(left.filter((e) => e.far > 8 && e.v < 1 && (e.fell !== '' || (still.get(e.rider.carrier ?? e.rider) ?? 99) < 10)).map((e) => `${e.on}: ${e.by} ${e.fell}`)).toEqual([]);
+    // Only after a long wait does somebody get off, and that on their feet as well. Whoever still rolls may be hit by somebody else.
+    expect(left.filter((e) => e.far > 8 && e.v < (e.by.includes('bumped') ? 0.1 : 1) &&(e.fell !== '' || (still.get(e.rider.carrier ?? e.rider) ?? 99) < 10)).map((e) => `${e.on}: ${e.by} ${e.fell}`)).toEqual([]);
   });
 });

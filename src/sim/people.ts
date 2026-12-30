@@ -8,10 +8,12 @@ import { Box, cover, sunk } from './boxes';
 import { ARCH, type ArchKey, type Archetype } from './archetypes';
 import { AID, Act, FALL, FREE, HOLD, JOB, RISE, TRIP, ageOf, cast, dropOf, helps, slow, AIDS, ROLES } from './folk';
 import { isFood, serve } from './food';
+import { passed, type Outing } from './outings';
 import { DECK, type Halt } from './halts';
-import { ISLE, SLIM as PATH, SWING, ZEBRA, besideAt, crossAt, edge, pathAt, type Bay } from './plan/bays';
+import { ISLE, LANESIDE, SLIM as PATH, SWING, ZEBRA, besideAt, crossAt, front, longOf, pathAt, reachOf, type Bay } from './plan/bays';
 import type { Area } from './plan/face';
 import { CLOTHES } from './plan/fill';
+import type { Drive } from './plan/drives';
 import { ROADS, type Line, type Node } from './plan/net';
 import { away, locate } from './plan/shape';
 import { WALK, corner, ride, walkAt, type Junction } from './plan/streets';
@@ -113,6 +115,8 @@ export class Walker {
   tries = 0;
   hereX = 0;
   hereZ = 0;
+  /** How many more times it waits when nothing lets it on, before it gives up the way it was led. */
+  patience = 0;
   base = 0;
   /** Is somebody on asphalt or rails? Refreshed in every step. */
   exposed = false;
@@ -133,8 +137,12 @@ export class Walker {
   dip = 0;
   /** Who is being helped up, or run after, and who that was when it began. */
   friend: Walker | null = null;
+  /** On an errand they only go where they are sent, and stand there until they hear more. See deliveries.ts. */
+  sent = false;
   /** The car that they stand beside until they get in again. */
   car: Obj | null = null;
+  /** Has parked, and comes back to the car after a while. */
+  outing: Outing | null = null;
   met = 0;
   /** What stands close by, where they were when they looked, and how long until they look again. */
   readonly walls: Box[] = [];
@@ -222,15 +230,26 @@ const NUDGE = 1.6;
 const ASIDE = [0, 1.1, -1.1] as const;
 /** Metres that somebody may have moved since the row of all people was made. */
 const SINCE = 0.4;
+/** How many times somebody who is led out of a fence waits for the others, a second or two each. */
+const WAITS = 8;
 /** Seconds of going round something before somebody tries the other way. */
 const PATIENCE = 7;
 /** Seconds without coming closer after which somebody squeezes through a gap, for how long, and after which they want to go somewhere else. */
 const SQUEEZE = 4;
 const THIN = 3;
 const VAIN = 12;
+/** Metres that somebody who has parked walks along the pavement, from and to, at least so far from the way in and from the corner, and the seconds that they stay there at least. */
+const STROLL = [9, 24] as const;
+const FROM_GATE = 6;
+const CORNER = 10;
+const REST = 4;
 /** Whoever has given up so many times within so many metres is walled in. */
 const TRIES = 3;
+/** The same for whoever wants to get back to their car. */
+const KEEN = 12;
 const AROUND = 9;
+/** Metres ahead after which whoever goes round something is past it. */
+const PASSED = 2.6;
 
 const NOBODY: readonly Box[] = [];
 /** Those who do this are on their way. Others go round everybody else. */
@@ -269,6 +288,8 @@ export class People {
   cycles: People['cars'] = [];
   /** Is there a bicycle on the crossing of this stop, or too close to stop in front of it? */
   cycling: (line: Line, b: Bay) => boolean = () => false;
+  /** And of a car, where people walk to the platform of a tram? */
+  driving: (line: Line, b: Bay) => boolean = () => false;
   /** The crawler of the Department: it drives over pavements too, so everybody goes round it. */
   rover: { readonly active: boolean; readonly obj: Obj | null } | null = null;
   private readonly crawler = new Box();
@@ -279,6 +300,8 @@ export class People {
   /** Whims have their own luck, so that they do not change what the rest of the city does. */
   private readonly whim: Rng;
   private readonly tosses: Toss[] = [];
+  /** The numbers of all things that somebody has put down with care, see Obj.serial. */
+  private readonly placed = new Set<number>();
   readonly swimming: Swimming;
   private born = 0;
   /** Radius of the hole in this step. */
@@ -338,7 +361,7 @@ export class People {
     const clear = j.arms.find((a) => a.line === line && a.start === dir < 0)?.clear ?? 0;
     const to = line.length - Math.max(clear, 1);
     const n = Math.max(1, Math.ceil((to - from) / pace(bays)));
-    w.via.length = 0;
+    w.via.length = w.patience = 0;
     if (j.rail) {
       // Stop before the rails: the way over them starts there.
       const [x, z] = this.beside(line, side, dir > 0 ? to : line.length - to);
@@ -446,7 +469,7 @@ export class People {
     const bays = this.world.cutter.bays(w.line);
     if (!bays.some((b) => b.island)) return false;
     const [, s, side] = this.closest(w.line, w.obj.x, w.obj.z);
-    return bays.some((b) => b.island && b.side === side && Math.abs(s - b.s) < ISLE + SWING);
+    return bays.some((b) => b.island && b.side === side && Math.abs(s - b.s) < reachOf(b));
   }
 
   /** The closest place where somebody can appear, off the road unless they are on it already. Null if there is none close by. */
@@ -606,7 +629,7 @@ export class People {
     const w = this.emerge(carrier, x, z);
     if (!w) return false;
     const [, s] = this.closest(line, x, z);
-    const island = this.world.cutter.bays(line).find((b) => b.side === side && b.island && Math.abs(s - b.s) < ISLE + SWING) ?? null;
+    const island = this.world.cutter.bays(line).find((b) => b.side === side && b.island && Math.abs(s - b.s) < reachOf(b)) ?? null;
     this.off(w, line, side, this.rng.chance(0.5) ? 1 : -1, s, island);
     if (!island) w.via.push(...this.beside(line, side, s));
     return true;
@@ -643,12 +666,108 @@ export class People {
     return w;
   }
 
+  /**
+   * Somebody gets out of a car in a car park, walks to the pavement and a little way along it, and is back after about
+   * so many seconds. `points` lead from the door to the pavement. Null when there is no room for them beside the car.
+   */
+  stretch(car: Obj, points: readonly number[], gate: Drive, time: number): Walker | null {
+    const w = car.riders > 0 && this.vacant(points[0]!, points[1]!) ? this.slot() : null;
+    if (!w) return null;
+    car.riders--;
+    this.create(w, 'person', points[0]!, points[1]!);
+    if (slow(w.obj)) w.obj.aid = AID.none;
+    const { line, side, s } = gate;
+    // To the side with more road, and not as far as the corner.
+    const dir = line.length - s > s ? 1 : -1;
+    const far = Math.max(FROM_GATE, Math.min(this.whim.range(...STROLL), (dir > 0 ? line.length - s : s) - CORNER));
+    const n = Math.ceil(far / pace(this.world.cutter.bays(line)));
+    const way = [...points];
+    for (let k = 1; k <= n; k++) way.push(...this.beside(line, side, s + (dir * far * k) / n));
+    let long = 0;
+    for (let k = 2; k < way.length; k += 2) long += Math.hypot(way[k]! - way[k - 2]!, way[k + 1]! - way[k - 1]!);
+    w.outing = { car, points: way, rest: Math.max(REST, time - (2 * long) / w.speed), leg: 'out' };
+    w.car = car;
+    w.yaw = w.face = Math.atan2(way[2]! - way[0]!, way[3]! - way[1]!);
+    w.obj.setYaw(w.yaw);
+    this.follow(w);
+    return w;
+  }
+
+  /** The way of an outing, there or back. */
+  private follow(w: Walker): void {
+    const { points, leg } = w.outing!;
+    const n = points.length;
+    w.via.length = 0;
+    // The next point is the last one in the list.
+    if (leg === 'out') for (let k = n - 4; k >= 2; k -= 2) w.via.push(points[k]!, points[k + 1]!);
+    else w.via.push(...points.slice(2, n - 2));
+    [w.tx, w.tz] = leg === 'out' ? [points[n - 2]!, points[n - 1]!] : [points[0]!, points[1]!];
+  }
+
+  /** At the far end of an outing, or beside the car again. */
+  private arrived(w: Walker, t: Outing): void {
+    const there = t.leg === 'out';
+    t.leg = there ? 'there' : 'home';
+    w.mode = 'busy';
+    w.timer = there ? t.rest : Infinity;
+    w.v = 0;
+    w.face = there ? w.yaw + this.whim.range(-1, 1) : Math.atan2(t.car.x - w.obj.x, t.car.z - w.obj.z);
+    w.obj.act = Act.Use;
+  }
+
+  /** There is no car any more to come back to. */
+  forget(w: Walker): void {
+    // Whoever is in the air, in the water or on the ground right now finds a way home afterwards.
+    if (w.outing && (w.mode === 'walk' || w.mode === 'wait' || w.mode === 'busy')) this.goHome(w);
+    w.outing = null;
+    if (w.mode === 'busy') w.timer = 0;
+  }
+
   /** And back into the car. */
   mount(w: Walker, car: Obj): void {
     const o = w.obj;
     car.riders++;
     this.release(w);
     this.world.destroy(o);
+  }
+
+  /** Sends somebody who is in the picture already on an errand. They stand where they are until `send` says where to go. */
+  detail(o: Obj): Walker {
+    let w = this.slot();
+    if (!w) this.list.push((w = new Walker()));
+    o.state = State.Driven;
+    this.start(w, o);
+    w.speed = 1.7;
+    w.sent = true;
+    w.mode = 'busy';
+    w.timer = Infinity;
+    return w;
+  }
+
+  /** On to the next place of an errand. */
+  send(w: Walker, x: number, z: number): void {
+    w.mode = 'walk';
+    w.timer = 0;
+    w.obj.act = Act.Free;
+    w.via.length = 0;
+    w.tx = x;
+    w.tz = z;
+    w.vain = w.bend = w.lost = 0;
+  }
+
+  /** The errand is over, and they walk on like anybody else. */
+  dismiss(w: Walker): void {
+    w.sent = false;
+    w.obj.act = Act.Free;
+    w.mode = 'walk';
+    w.timer = 0;
+    this.goHome(w);
+  }
+
+  /** Puts what they hold down in front of them. */
+  put(w: Walker): void {
+    this.fling(w, 0.4, true);
+    w.obj.held = 0;
   }
 
   /** Off the end of a platform and to the street that crosses the rails there, on the same side of them. */
@@ -916,6 +1035,8 @@ export class People {
     const [, s, side] = this.closest(line, x, z);
     this.stroll(w, line, side, this.rng.chance(0.5) ? 1 : -1, s);
     for (let k = way.length - 1; k >= 0; k--) w.via.push(...way[k]!);
+    w.led = true;
+    w.patience = WAITS;
     w.mode = 'walk';
     o.act = Act.Free;
   }
@@ -930,7 +1051,6 @@ export class People {
     // The wall they come out of does not hold them.
     w.seat = this.world.solids.hit(x, z, BODY);
     w.pinned = true;
-    w.led = true;
     if (hurry) {
       if (slow(w.obj)) w.obj.aid = AID.none;
       w.speed = this.rng.range(3.4, 4.6);
@@ -942,6 +1062,8 @@ export class People {
 
   /** Runs from now on, for at least some seconds. Food falls, and one in four lets go of anything else: more would feed the hole. */
   private scare(w: Walker, time = 0): void {
+    const { sent } = w;
+    w.sent = false;
     // Nobody is afraid of this hole. Their bus is gone, so they walk.
     if (this.r < 0) return this.walkOn(w);
     w.hug = 0;
@@ -951,19 +1073,20 @@ export class People {
     w.friend = null;
     w.obj.act = Act.Flee;
     this.screams++;
-    if (isFood(w.obj.held) || hash01(w.obj.look, 31) < 0.25) this.fling(w, 1.5);
+    if (sent || isFood(w.obj.held) || hash01(w.obj.look, 31) < 0.25) this.fling(w, 1.5);
   }
 
   /** What somebody holds falls to the ground, a little further on. It stays there and can be eaten. */
-  private fling(w: Walker, speed: number): void {
+  private fling(w: Walker, speed: number, careful = false): void {
     const o = w.obj;
     const key = dropOf(o.held);
     if (!key || ARCH[key].need < this.r * SPECK) return;
     // Only so many of them. The rest hold on to their things.
     const t = this.tosses.find((q) => !q.obj);
     let lying = 0;
-    for (const s of this.world.strays) if (s.held > 0 && s.arch.cat === 'street') lying++;
-    if (!t || lying >= DROPPED) return;
+    // What somebody has put at a door is no litter, and it never just disappears.
+    for (const s of this.world.strays) if (s.held > 0 && s.arch.cat === 'street' && !this.placed.has(s.serial)) lying++;
+    if (!careful && (!t || lying >= DROPPED)) return;
     const s = Math.sin(w.yaw);
     const c = Math.cos(w.yaw);
     const thing = this.world.spawn(ARCH[key], o.x - c * 0.28, o.z + s * 0.28, w.yaw, 1, 1, 1, o.tint, State.Still);
@@ -973,6 +1096,14 @@ export class People {
     thing.held = o.held;
     thing.y = o.y + 0.75;
     o.held = 0;
+    if (careful) this.placed.add(thing.serial);
+    if (!t) {
+      // Everything is in the air already: this one lies there at once.
+      thing.y = o.y;
+      pitched(thing, w.yaw, 0);
+      this.world.abandon(thing);
+      return;
+    }
     t.obj = thing;
     t.arch = thing.arch;
     t.look = thing.look;
@@ -1007,6 +1138,7 @@ export class People {
   knock(w: Walker, dx: number, dz: number, v: number): void {
     const o = w.obj;
     this.unqueue(w);
+    w.sent = false;
     this.fling(w, 2.5);
     w.mode = 'fly';
     o.act = Act.Fly;
@@ -1073,13 +1205,15 @@ export class People {
     w.via.length = 0;
     w.line = w.over = null;
     w.car = null;
+    w.outing = null;
     w.halt = null;
     w.cross = null;
     w.deck = null;
     w.under = null;
+    w.sent = false;
     w.pinned = false;
     w.led = false;
-    w.bend = w.bent = w.lost = w.vain = w.thin = w.tries = w.alit = 0;
+    w.bend = w.bent = w.lost = w.vain = w.thin = w.tries = w.patience = w.alit = 0;
     w.goalX = w.goalZ = NaN;
     w.seat = null;
     w.base = 0;
@@ -1140,7 +1274,7 @@ export class People {
   /** Something happened there. Those who are close stop and look. */
   gape(x: number, z: number): void {
     for (const w of this.list) {
-      if (!w.active || w.exposed || w.mode !== 'walk' || w.base > 0 || this.narrow(w)) continue;
+      if (!w.active || w.exposed || w.sent || w.mode !== 'walk' || w.base > 0 || this.narrow(w)) continue;
       const d = Math.hypot(w.obj.x - x, w.obj.z - z);
       if (d > 20 || d < 2 || !this.rng.chance(0.7)) continue;
       w.mode = 'stare';
@@ -1148,6 +1282,11 @@ export class People {
       w.face = Math.atan2(x - w.obj.x, z - w.obj.z);
       w.obj.act = this.whim.chance(0.35) ? Act.Point : this.whim.chance(0.4) ? Act.Shock : Act.Free;
     }
+  }
+
+  /** Something with teeth, or as large as a bus, is on the loose there. Those who are close run. */
+  alarm(x: number, z: number, r: number): void {
+    for (const w of this.list) if (w.active && w.mode === 'walk' && w.base === 0 && !w.exposed && Math.hypot(w.obj.x - x, w.obj.z - z) < r) this.scare(w, 3);
   }
 
   /** Where something large comes down. Whoever runs from there runs away from its middle. Nothing does while `r` is 0. */
@@ -1161,6 +1300,9 @@ export class People {
     for (const w of this.list) {
       if (!w.active || w.base > 0 || w.mode === 'flee' || (w.mode !== 'walk' && w.mode !== 'idle' && w.mode !== 'stare' && w.mode !== 'gawk' && w.mode !== 'busy')) continue;
       if (Math.hypot(w.obj.x - x, w.obj.z - z) >= r) continue;
+      // Whoever was on an errand forgets it.
+      w.sent = false;
+      w.hug = 0;
       w.mode = 'flee';
       w.under = null;
       w.friend = null;
@@ -1208,7 +1350,7 @@ export class People {
       const dx = o.x - env.x;
       const dz = o.z - env.z;
       const d = Math.hypot(dx, dz);
-      if (d > env.range * 1.15 + 8 && !(w.car && w.mode === 'busy') && this.world.hidden(o.x, o.z, 0.5, 2)) {
+      if (d > env.range * 1.15 + 8 && !(w.car && (w.mode === 'busy' || w.outing)) && this.world.hidden(o.x, o.z, 0.5, 2)) {
         this.release(w);
         this.world.destroy(o);
         continue;
@@ -1281,7 +1423,7 @@ export class People {
     if (o.job === JOB.cleaner && o.held > 0) return stop(Act.Sweep, whim.range(9, 18), wall + whim.range(-0.6, 0.6));
     if (o.held === HOLD.parcel) return stop(Act.Use, 3, wall);
     for (const q of this.list) {
-      if (q === w || !q.active || q.mode !== 'walk' || (q.led && q.via.length > 0) || q.exposed || q.halt || q.over || q.dash || q.base > 0 || q.obj.act !== Act.Free || q.obj.job === JOB.sport || this.world.cutter.ridden(q.obj.x, q.obj.z, 0.2) || (q.line && this.closed(q.line))) continue;
+      if (q === w || !q.active || q.mode !== 'walk' || q.sent || (q.led && q.via.length > 0) || q.exposed || q.halt || q.over || q.dash || q.outing || q.base > 0 || q.obj.act !== Act.Free || q.obj.job === JOB.sport || this.world.cutter.ridden(q.obj.x, q.obj.z, 0.2) || (q.line && this.closed(q.line))) continue;
       const dx = q.obj.x - o.x;
       const dz = q.obj.z - o.z;
       const near = Math.hypot(dx, dz);
@@ -1351,6 +1493,22 @@ export class People {
       this.world.stage.moved(o);
       return;
     }
+    if (w.outing) {
+      // Their car waits for them: as far as this will do, and on the way back they wait until there is room.
+      if (w.outing.leg === 'out') {
+        w.outing.points = [...passed(w.outing.points, w.via), o.x, o.z];
+        this.arrived(w, w.outing);
+      }
+      return;
+    }
+    if (w.patience > 0 && w.via.length > 0) {
+      // Only the others who leave the field stand all around. There is no other way out of its fence, so they wait and go on.
+      w.patience--;
+      w.mode = 'stare';
+      w.timer = this.whim.range(1, 2);
+      w.face = w.yaw;
+      return;
+    }
     // A way that ends in the water is no way. After a moment they look for another one.
     this.goHome(w);
     w.mode = 'stare';
@@ -1396,11 +1554,12 @@ export class People {
       const { box } = c;
       if (box.x - x < 2 && x - box.x < 2 && box.z - z < 2 && z - box.z < 2 && sunk(box, x, z, REACH) > 0) close.push(box);
     }
-    if (!rover && !runs && !w.exposed && close.length === 0) return walls;
+    // In a car park and on the road there are cars as well. The moving ones look out for people themselves.
+    const cars = runs || w.exposed || w.outing !== null;
+    if (!rover && !cars && close.length === 0) return walls;
     for (const t of walls) close.push(t);
     if (rover) close.push(crawler);
-    // On the road there are cars as well. The moving ones look out for people themselves.
-    if (runs || w.exposed) for (const c of this.cars) if (c.active && c.v < 1.5) {
+    if (cars) for (const c of this.cars) if (c.active && c.v < 1.5) {
       if (sunk(c.box, x, z, REACH) > 0) close.push(c.box);
       if (c.tow && sunk(c.tow.box, x, z, REACH) > 0) close.push(c.tow.box);
     }
@@ -1605,7 +1764,8 @@ export class People {
       w.thin -= dt;
       if (w.vain > SQUEEZE && w.bend !== 0) w.thin = THIN;
       // Whoever has found out that there is no way does not try for long any more.
-      return w.vain > (w.tries < TRIES ? VAIN : SQUEEZE) && this.resign(w);
+      // Whoever is on an errand is told when it has been enough.
+      return !w.sent && w.vain > (w.tries < TRIES && !w.outing ? VAIN : SQUEEZE) && this.resign(w);
     }
     // Another aim, or closer to this one. A new aim does not count as long as they are still around here.
     w.goalX = x;
@@ -1613,6 +1773,36 @@ export class People {
     w.best = g;
     w.vain = 0;
     return false;
+  }
+
+  /** A step back and round whatever stands between somebody and their next point, on the side where there is room. */
+  private sidestep(w: Walker): void {
+    const { x, z } = w.obj;
+    const { via } = w;
+    const n = via.length;
+    const [gx, gz] = [(n ? via[n - 2]! : w.tx) - x, (n ? via[n - 1]! : w.tz) - z];
+    const g = Math.hypot(gx, gz);
+    if (g < 0.5) return;
+    const [ux, uz] = [gx / g, gz / g];
+    const free = (ax: number, az: number, bx: number, bz: number): boolean => {
+      const k = Math.ceil(Math.hypot(bx - ax, bz - az) / 0.2);
+      for (let i = 1; i <= k; i++) {
+        const [px, pz] = [ax + ((bx - ax) * i) / k, az + ((bz - az) * i) / k];
+        if (this.world.solids.hit(px, pz, SLIM) || this.wet(px, pz) || (!w.exposed && this.world.cutter.onRoad(px, pz))) return false;
+      }
+      return true;
+    };
+    const far = Math.min(PASSED, g);
+    for (const off of [0.6, 1, 1.4, 1.9]) {
+      for (const side of [1, -1]) {
+        const [sx, sz] = [uz * side * off, -ux * side * off];
+        const [ax, az] = [x - ux * 0.5 + sx, z - uz * 0.5 + sz];
+        const [bx, bz] = [x + ux * far + sx, z + uz * far + sz];
+        if (!free(x, z, ax, az) || !free(ax, az, bx, bz)) continue;
+        via.push(bx, bz, ax, az);
+        return;
+      }
+    }
   }
 
   /** Another aim. Whoever is walled in stands and looks around, and is taken away once nobody sees it. */
@@ -1627,6 +1817,12 @@ export class People {
     }
     if (w.halt) {
       this.walkOn(w);
+      return false;
+    }
+    // Somebody else drives in or out right there. The way back to the car is still the only one.
+    if (w.outing && w.tries < KEEN) {
+      w.thin = THIN;
+      this.sidestep(w);
       return false;
     }
     const { line } = w;
@@ -1747,7 +1943,7 @@ export class People {
   private beg(w: Walker): void {
     if (!this.whim.chance(0.55)) return;
     for (const q of this.list) {
-      if (q === w || !q.active || q.mode !== 'walk' || (q.led && q.via.length > 0) || q.exposed || q.halt || q.over || q.dash || q.base > 0 || !helps(q.obj) || q.obj.act !== Act.Free) continue;
+      if (q === w || !q.active || q.mode !== 'walk' || q.sent || (q.led && q.via.length > 0) || q.exposed || q.halt || q.over || q.dash || q.outing || q.base > 0 || !helps(q.obj) || q.obj.act !== Act.Free) continue;
       const d = Math.hypot(q.obj.x - w.obj.x, q.obj.z - w.obj.z);
       if (d > 11 || !this.safe(q.obj.x, q.obj.z, w.obj.x, w.obj.z) || !this.open(q.obj.x, q.obj.z, w.obj.x, w.obj.z, d) || !this.ashoreTo(q.obj.x, q.obj.z, w.obj.x, w.obj.z, d)) continue;
       q.mode = 'help';
@@ -1828,7 +2024,7 @@ export class People {
     // Straight across, somewhere in the middle of the block, without looking up.
     const [, s] = this.closest(line, w.obj.x, w.obj.z);
     const t = line.length * rng.range(0.35, 0.65);
-    if ((t - s) * dir < 3 || this.world.cutter.bays(line).some((b) => Math.abs(t - b.s) < ISLE + SWING)) return;
+    if ((t - s) * dir < 3 || this.world.cutter.bays(line).some((b) => Math.abs(t - b.s) < Math.max(ISLE + SWING, reachOf(b)))) return;
     this.stroll(w, line, -side, dir, t);
     const [x, z] = this.beside(line, -side, t);
     const [ax, az] = this.beside(line, side, t);
@@ -1923,7 +2119,7 @@ export class People {
   private over(line: Line, b: Bay, outside: boolean): [number, number] {
     const s = crossAt(b);
     if (outside) return this.beside(line, b.side, s, 0.2);
-    const [x, z] = ride(line, 1, s, b.side * (edge(line) + 1));
+    const [x, z] = ride(line, 1, s, b.side * (front(line, b) + 1));
     return [x, z];
   }
 
@@ -1933,11 +2129,13 @@ export class People {
     const line = w.line!;
     const [d, s] = this.closest(line, w.obj.x, w.obj.z);
     const by = d - pathAt(line, b.side, s, [b]);
-    if (w.halt ? by < -PATH / 2 - 0.3 : by > PATH / 2 + 0.3) {
+    if (w.halt ? (b.deck ? d < LANESIDE - 0.2 : by < -PATH / 2 - 0.3) : by > PATH / 2 + 0.3) {
       // On the other side.
       w.cross = null;
       return false;
     }
+    // To a platform beside the track the lane of the cars has to be crossed as well, in one go.
+    if (b.deck) return (w.halt ? by > PATH / 2 + 0.2 && by < PATH / 2 + 0.9 : d > LANESIDE - 0.9 && d < LANESIDE - 0.1) && Math.abs(s - crossAt(b)) < ZEBRA + 1 && (this.cycling(line, b) || this.driving(line, b));
     const out = Math.abs(by) - PATH / 2;
     return out > 0.2 && out < 0.9 && Math.abs(s - crossAt(b)) < ZEBRA + 1 && this.cycling(line, b);
   }
@@ -2000,16 +2198,20 @@ export class People {
       w.timer -= dt;
       this.look(w, dt);
       if (w.mode === 'gawk' && o.act === Act.Back) this.retreat(w, dt, dx / d, dz / d);
-      if (w.timer > 0 && (w.mode !== 'busy' || d > fear + 5)) return;
+      if (w.timer > 0 && (w.mode !== 'busy' || w.sent || d > fear + 5)) return;
       // The parcel stays at the door.
       if (w.mode === 'busy' && o.held === HOLD.parcel) this.fling(w, 0.4);
       w.mode = 'walk';
       o.act = Act.Free;
+      if (w.outing?.leg === 'there') {
+        w.outing.leg = 'back';
+        this.follow(w);
+      } else if (w.outing?.leg === 'home') this.goHome(w);
     }
     if (w.mode === 'help') return this.assist(w, dt);
     // The hall is gone, and with it the way out. They walk on.
-    if (w.under && (w.under.chunk === null || (w.under.arch !== ARCH.stairs && w.under.arch !== ARCH.terminus))) this.goHome(w);
-    if (w.mode === 'walk' && !w.exposed && !w.halt && !w.over && !w.dash && w.base === 0) {
+    if (w.under && !w.sent && (w.under.chunk === null || (w.under.arch !== ARCH.stairs && w.under.arch !== ARCH.terminus))) this.goHome(w);
+    if (w.mode === 'walk' && !w.sent && !w.exposed && !w.halt && !w.over && !w.dash && w.base === 0) {
       if (d < fear + 6 + env.r * 0.5 && env.time > w.shy) this.gawk(w, env.time, dx, dz);
       else if ((w.mind -= dt) < 0) this.idea(w, d, fear);
       if ((w.mode as Mode) !== 'walk') return;
@@ -2142,6 +2344,13 @@ export class People {
           return;
         }
         if (w.mode === 'board') return this.enter(w);
+        if (w.sent) {
+          w.mode = 'busy';
+          w.timer = Infinity;
+          w.v = 0;
+          w.face = w.yaw;
+          return;
+        }
         if (w.under) {
           this.release(w);
           this.world.destroy(o);
@@ -2375,6 +2584,7 @@ export class People {
     const { line, rng, world } = { line: w.line, rng: this.rng, world: this.world };
     // Friends part at the corner.
     if (w.obj.act === Act.Talk || w.obj.act === Act.Chat) w.obj.act = Act.Free;
+    if (w.outing) return this.arrived(w, w.outing);
     if (!line) return this.goHome(w);
     const node = w.over ?? (w.dir > 0 ? line.b : line.a);
     const j = world.cutter.junction(node);
@@ -2444,6 +2654,8 @@ export class People {
   /** After running away, walk back to the closest street. */
   private goHome(w: Walker): void {
     w.under = null;
+    // Whoever has run away does not come back for the car.
+    w.outing = null;
     w.bend = w.lost = 0;
     const o = w.obj;
     this.unqueue(w);
@@ -2459,7 +2671,7 @@ export class People {
     }
     const [gap, s, side] = this.closest(line, o.x, o.z);
     // From the island of a stop there is only one way back.
-    const b = this.world.cutter.bays(line).find((q) => q.island && q.side === side && Math.abs(s - q.s) < ISLE + SWING / 2 && gap < pathAt(line, side, s, [q])) ?? null;
+    const b = this.world.cutter.bays(line).find((q) => q.island && q.side === side && Math.abs(s - q.s) < longOf(q) + SWING / 2 && gap < pathAt(line, side, s, [q])) ?? null;
     this.off(w, line, side, this.outward(line, this.rng.chance(0.5) ? 1 : -1), s, b);
   }
 

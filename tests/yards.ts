@@ -5,6 +5,7 @@ import type { Drive } from '../src/sim/plan/drives';
 import type { Area } from '../src/sim/plan/face';
 import { Land } from '../src/sim/plan/land';
 import type { Block, Line } from '../src/sim/plan/net';
+import { SIZES } from '../src/sim/plan/oddities';
 import { Plan } from '../src/sim/plan/plan';
 import type { Yard } from '../src/sim/plan/stands';
 import { CH } from '../src/sim/terrain';
@@ -19,12 +20,14 @@ export interface Ground {
   cutter: Cutter;
 }
 
-/** What kind of yard it is: docks for lorries, the errand of its block, or the kind of quarter around a small car park. */
+/** Does the yard belong to the odd thing in its block? There may be a small car park beside that, and a row of dominoes has none. */
+const odd = ({ yard, block: { odd: q } }: Pick<Ground, 'yard' | 'block'>): string | null => (q && q.kind !== 'domino' && Math.hypot(yard.x - q.x, yard.z - q.z) < SIZES[q.kind].deep ? q.kind : null);
+/** What kind of yard it is: docks for lorries, the odd thing or the errand of its block, or the kind of quarter around a small car park. */
 export const kindOf = ({ block, yard, area }: Pick<Ground, 'yard' | 'block' | 'area'>): string => {
   const { kind } = yard.stands[0]!;
   if (kind === 'dock' || kind === 'coach') return kind;
   if (block.office) return block.office.branch ? 'branch' : 'bureau';
-  return block.mall ? 'mall' : yard.needs.length > 0 ? block.use! : area;
+  return block.mall ? 'mall' : odd({ yard, block }) ?? (yard.needs.length > 0 ? block.use! : area);
 };
 /** Metres from its middle to everything that somebody in it may touch. */
 export const spanOf = (y: Yard): number => Math.hypot(y.hw, y.hd) + 10;

@@ -50,6 +50,7 @@ export const JOINTS: Readonly<Partial<Record<ArchKey, readonly Joint[]>>> = {
   tramlight: [over(2.4), over(1.2, CUT)],
   railsignal: [over(3.45, CUT), over(1.7, CUT)],
   stairs: [over(2.75, CUT), right(0, CUT)],
+  tramshelter: wide(2.09, right(0, CUT)),
   // Boards
   billboard: wide(2.99, right(0)),
   saleboard: wide(1.05, right(0)),
@@ -71,6 +72,7 @@ export const JOINTS: Readonly<Partial<Record<ArchKey, readonly Joint[]>>> = {
   // Fences, roofs on posts and other frames
   fence: [right(0, CUT)],
   railing: [right(0, CUT)],
+  zoofence: [right(0.12, CUT)],
   // One field after the other
   scaffold: [right(1.7, CUT), { x: [-MAX, -1.7], cut: true }, over(3.77, CUT)],
   fuelroof: wide(4.29, right(0)),

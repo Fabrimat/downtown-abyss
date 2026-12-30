@@ -18,6 +18,7 @@ import type { GoldEvent } from './sim/goldrun';
 import type { MeteorEvent } from './sim/meteor';
 import type { StormEvent } from './sim/storm';
 import type { MatchEvent } from './sim/stadium';
+import type { ZooEvent } from './sim/zoo';
 import type { PlugEvent } from './sim/tender';
 import { MUTATIONS } from './sim/mutations';
 import { SEASONS } from './sim/seasons';
@@ -215,6 +216,11 @@ export class Ledger {
 
   match(e: MatchEvent): void {
     if (e === 'won') this.add('matches');
+  }
+
+  zoo(e: ZooEvent): void {
+    if (e === 'out' || e === 'empty') this.add('pens');
+    else if (e === 'birds') this.best('aviary', 1);
   }
 
   doused(by: Service | 'hole' | 'none'): void {
