@@ -3,6 +3,7 @@ import { duration, length, list, number, t, type Given, type Key, type Name } fr
 import type { OfflineState } from '../offline';
 import type { Permit } from '../permits';
 import type { Kitchen } from '../sim/eateries';
+import type { Ending } from '../sim/game';
 import type { Mutation } from '../sim/mutations';
 import type { Area } from '../sim/plan/face';
 import { sportOf, type Sport } from '../sim/plan/stadium';
@@ -15,7 +16,7 @@ type News = Exclude<{ [K in Name<'news'>]: `${K}_note` extends Name<'news'> ? K 
 
 export const news = <K extends News>(key: K, ...given: Given<`news.${K}_note`>): Slip => [t(`news.${key}` as `news.${News}`), t<`news.${K}_note`>(`news.${key}_note`, ...given)];
 
-const TIPS = ['diet', 'long', 'lid', 'snack', 'cement', 'file', 'unseen', 'train', 'timing', 'aboard', 'freight', 'map', 'platforms', 'tape', 'plug', 'police'] as const;
+const TIPS = ['diet', 'long', 'lid', 'snack', 'cement', 'file', 'unseen', 'train', 'timing', 'aboard', 'freight', 'map', 'platforms', 'tape', 'plug', 'street', 'police'] as const;
 /** These only make sense while there is something to starve of. */
 const HUNGRY_TIPS = ['hungry_cement', 'hungry_night', 'hungry_crumbs'] as const;
 
@@ -37,7 +38,7 @@ export const seasonNews = (s: Season): Slip => [t(`season.${s}`), t(`season.${s}
 export const signText = (s: { kitchen: Kitchen; name: number }): string => t(`eateries.${s.kitchen}`).split(' | ')[s.name] ?? '';
 
 /** One line of obituary, picked by how the run went. */
-export function epitaph(run: { time: number; radius: number; people: number; buildings: number; nature: number; meals: number; day: number }, hunger: boolean, end: 'corked' | 'filled' | null): Key & `over.end_${string}` {
+export function epitaph(run: { time: number; radius: number; people: number; buildings: number; nature: number; meals: number; day: number }, hunger: boolean, end: Ending | null): Key & `over.end_${string}` {
   if (end) return `over.end_${end}`;
   if (run.time < 45) return 'over.end_short';
   if (run.radius > 13) return 'over.end_huge';

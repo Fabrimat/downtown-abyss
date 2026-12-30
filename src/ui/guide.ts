@@ -6,6 +6,8 @@ import { t } from '../lang';
 import { el, icon, onPress, onTouch } from './dom';
 import { ICON } from './icons';
 import type { Passing } from './passing';
+import { stage } from './scenes';
+import type { StepId } from '../guide';
 
 /** What a step is about. The first three are in the city, and whoever draws it has to say where. */
 export type Pointer = 'hole' | 'threat' | 'place' | 'fits' | 'level' | 'fullness' | 'gulp' | 'map' | 'cards' | 'chain' | 'stamps' | 'permit';
@@ -15,8 +17,10 @@ export interface GuideNote {
   /** One line, and a second one if it cannot be done without. */
   text: string;
   note?: string;
-  /** The picture on the slip: what the hand does, or the key to press. */
+  /** The picture on the slip: what to do, or the key to press. */
   how: 'drag' | 'tap' | 'mouse' | 'look' | { key: string };
+  /** The moving picture that takes the place of the small one, see scenes.ts. */
+  scene?: StepId;
 }
 
 /** Milliseconds between two looks at where a part is: asking makes the browser lay out the page. */
@@ -35,11 +39,12 @@ const same = (a: GuideNote | null, b: GuideNote | null): boolean => a === b || (
 export class GuideSlip {
   readonly el = el('div', 'guide');
   /** Belongs over everything else of the play view. */
-  readonly ring = el('div', 'guide-ring', el('i'));
+  readonly ring = el('div', 'guide-ring', el('i'), el('b', 'guide-way'));
   note: GuideNote | null = null;
   /** Lets it leave the column of the slips. */
   passing: Passing | null = null;
   private looked = 0;
+  private readonly center = { x: 0, y: 0 };
   /** The way out. It stays there from step to step: a new one under the finger would miss the end of the tap. */
   private stop: HTMLElement | null = null;
   private skip: () => void = () => undefined;
@@ -54,7 +59,7 @@ export class GuideSlip {
   }
 
   private wayOut(cards: boolean): HTMLElement {
-    const stop = el('button', 'guide-skip', t('hud.skip'));
+    const stop = el('button', 'guide-skip', icon(ICON.skip), el('span', '', t('hud.skip')));
     stop.type = 'button';
     // Above the cards it stays where it is, and a click that came late would take one of them.
     (cards ? onPress : onTouch)(stop, () => this.skip());
@@ -76,7 +81,8 @@ export class GuideSlip {
       this.stop = null;
       return true;
     }
-    const sign = typeof note.how === 'object' ? el('kbd', 'guide-key', note.how.key) : icon({ drag: ICON.drag, tap: ICON.tap, mouse: ICON.mouse, look: ICON.look }[note.how]);
+    const film = note.scene ? stage(note.scene, document.documentElement.classList.contains('calm')) : null;
+    const sign = film ?? (typeof note.how === 'object' ? el('kbd', 'guide-key', note.how.key) : icon({ drag: ICON.drag, tap: ICON.tap, mouse: ICON.mouse, look: ICON.look }[note.how]));
     sign.setAttribute('aria-hidden', 'true');
     const said = el('div', '', el('strong', '', note.text), note.note ? el('span', '', note.note) : null);
     this.skip = skip;
@@ -84,9 +90,13 @@ export class GuideSlip {
       this.turn(() => {
         this.el.children[0]!.replaceWith(sign);
         this.el.children[1]!.replaceWith(said);
-        this.stop!.textContent = t('hud.skip');
+        this.stop!.lastChild!.textContent = t('hud.skip');
+        this.el.classList.toggle('filmed', film !== null);
       });
-    } else this.el.replaceChildren(sign, said, (this.stop = this.wayOut(cards)));
+    } else {
+      this.el.replaceChildren(sign, said, (this.stop = this.wayOut(cards)));
+      this.el.classList.toggle('filmed', film !== null);
+    }
     this.live.textContent = note.note ? t('hud.said', { title: note.text, note: note.note }) : note.text;
     return true;
   }
@@ -153,7 +163,22 @@ export class GuideSlip {
     if (x !== null) this.put(x - r - AIR, y - r - AIR, (r + AIR) * 2, (r + AIR) * 2, true);
   }
 
+  /** The middle of the part that the ring is around, or null without a ring. */
+  get middle(): { x: number; y: number } | null {
+    return this.ring.hidden ? null : this.center;
+  }
+
+  /** An arrow at the ring: where the hole is going, in radians, or null. */
+  way(to: number | null): void {
+    this.ring.classList.toggle('goes', to !== null);
+    if (to === null) return;
+    this.ring.style.setProperty('--way', `${to.toFixed(2)}rad`);
+    this.ring.style.setProperty('--half', `calc(${this.ring.style.width || '0px'} / 2)`);
+  }
+
   private put(x: number, y: number, w: number, h: number, round: boolean): void {
+    this.center.x = x + w / 2;
+    this.center.y = y + h / 2;
     const s = this.ring.style;
     s.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px)`;
     s.width = `${w.toFixed(1)}px`;

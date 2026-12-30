@@ -16,11 +16,7 @@ const CORAL = 0xe4574c;
 const TEAL = 0x2f8f9d;
 
 const ship: Put[] = [
-  ['shipstern', -48, 13, 1, NAVY],
-  ['shipmid', -24, 13, 1, NAVY],
-  ['shipmid', 0, 13, 3, NAVY],
-  ['shipmid', 24, 13, 1, NAVY],
-  ['shipbow', 48, 13, 1, NAVY],
+  ['containership', 0, 13, 1, NAVY],
 ];
 const yard: Put[] = [
   ...[-3, -2, 2, 3].map((k): Put => ['boxbay', k * 7, -51, k % 2 ? 1 : 3, TEAL]),

@@ -92,10 +92,11 @@ A bite extends the chain for 2.7 seconds. The multiplier is the number of differ
 
 Attention goes from 0 to 5. Every bite adds to it, vehicles, buildings and Department property most of all. It decays with time, faster at night, and settles at `seconds / 150` (at most 2.2). These are the seconds of a clock that depends on who sees the hole, see below. From 4.9 it counts as 5.
 
-- From 1: cement mixers, up to one per point. Reload time is `4.6 - 0.35 * attention` seconds.
+- From 1: cement mixers, up to one per point, but no more than three (`ESCORT`) until Operation Cork is close at 4.8. Reload time is `4.6 - 0.35 * attention` seconds.
 - From 3: a helicopter drops lids, with 1.9 seconds of warning (`src/sim/airlift.ts`).
 - From 2: a patrol comes to look, two from 3.5. While it watches, attention falls at 35% of its usual speed. One that cannot get near looks on from where it stands, in a junction for 8 seconds at most (`PASS`).
 - From 2, in the country: the survey crawler. From 2, on the water: the harbour tender.
+- From 4, where there are streets: the inspection. It stays until attention falls below 2.5, so it survives the loss of one helicopter.
 - At 5: Operation Cork.
 
 ### Bites that nobody sees
@@ -129,6 +130,42 @@ In the first twelve cities the points with hunger were clearly lower (3.20 inste
 | Until the next helicopter | `REPLACEMENT` | 50 s |
 
 A gulp just before the lid lands catches it, and one in the last 0.6 seconds before cement lands sends it back (`RETURN_TIME`). Everything scales with the radius, so this works at any size.
+
+### The inspection
+
+| What | Constant in `inspection.ts` | Now |
+| --- | --- | --- |
+| Warning before the barriers, and their way up | `NOTICE_TIME`, `RISE` | 2 s, 0.5 s |
+| A street stays closed, and gives way when pulled | `SHUT`, `TEAR` | 14 s, 2.4 s |
+| Streets closed at the same time, and per visit | `BLOCKS`, `ORDERS` | 2, 4 |
+| Between two of them | `PAUSE` | 8 s |
+| The car tries to get there, and the longest visit once it is there | `TRYING`, `STAY` | 45 s, 55 s |
+| A hole that is smaller is nothing for a ministry | `SMALL` | 1.3 m |
+| Until the next visit, when the file got too thin, and after the car was eaten | `REST`, `THIN`, `SHOCK` | 50 s, 15 s, 110 s |
+
+### Closed for inspection
+
+From 4, also during Operation Cork: one crossing near the hole and the streets that meet there.
+
+| What | Constant in `quiet.ts` | Now |
+| --- | --- | --- |
+| It stays, and the break until the next one | `LAST`, `REST` | 40 s, 60 s |
+| What the file notices of a meal in there | `HUSH` | half, and no less when nobody saw it either |
+| Metres beside the street that belong to it | `BESIDE` | 16 |
+| Streets that are closed at most, and how long they may be | `GATES`, `SHORT`, `LONG` | 5, 22 to 130 m |
+
+### The balloon
+
+From 4, in the country, on the cable of a crawler that is there.
+
+| What | Constant in `lookout.ts` | Now |
+| --- | --- | --- |
+| It rises, and falls after a gulp | `RISE`, `FALL` | 3 s, 0.7 s |
+| In the circle until it has the hole, and out of it until it has lost it | `NOTICE`, `FORGET` | 1.8 s, 1.4 s |
+| Radius of the circle | `wide()` | 4 m and 1.6 times the radius of the hole |
+| Trees that hide the hole, their height, and metres from its edge | `TREES`, `TALL`, `SHADE` | 2, 4 m, 2.5 m |
+| While it sees the hole | `field.ts`: `HELP`, `told`; `live()` in `game.ts` | the crawler is ready 1.5 times as fast and aims further ahead, the file does not get thinner, the eye on the folder is open, and a bite counts in full, except in a street that is closed for inspection |
+| Until the next one | `REST` | 60 s |
 
 ### Away from the roads
 
@@ -194,11 +231,13 @@ Without hunger it can end the run (see [modes.md](modes.md)). There the circle f
 | Speed while turning round, distance to the hole there, and how far somebody backs up first | `SWING`, `RIM`, `BACK` in `traffic.ts` |
 | How long somebody stands across the road before pushing something away, changing direction, or being given up | `NUDGE`, `ACROSS`, `JAMMED`, `LOST` in `traffic.ts` |
 | How close sirens pass others, how far they go to the wrong side, and when they back up | `BY`, `OVER`, `LOCKED`, `RETREAT` in `traffic.ts` |
-| How many cars turn in at a yard, and what share of the traffic may stand there | `SHARE`, `PART` in `visits.ts` |
+| How many of those who come past turn in at a parking space, a pump or a dock, how long they stay, and how long a vehicle may be | `KINDS` in `plan/stands.ts` |
+| What share of the traffic may stand in yards | `PART` in `visits.ts` |
+| How many lorries drive near a harbour, and how much they like a road with docks | `FREIGHT`, `DELIVERY` in `traffic.ts` |
+| Room for lorries at a dock | `DOCKS`, `FRONT`, `REAR`, `BEFORE`, `BEYOND` in `plan/gates.ts` |
 | How much more often they do it where it can be seen, and how much drivers like the road to such a yard | `CLOSE`, `MORE`, `LURE` in `visits.ts` |
 | Where small car parks and bays for coaches are, and how many | `LOOKS`, `DEEP`, `SQUARES`, `COACHES` in `plan/carparks.ts` |
 | How full car parks are at which time of the day | `SHARE` in `plan/crowds.ts` |
-| Seconds in a parking space and at a pump | `PARKED`, `FILLING` in `visits.ts` |
 | How long drivers wait before a way in, and for a gap on the way out until others let them in | `PATIENT`, `ASKS`, `LETS` in `visits.ts` |
 | How far from the hole nobody turns in, and when parked cars leave because of it | `WARY`, `FRIGHT` in `visits.ts` |
 | Room around a car on its way into a space, how long it looks for a way, and how many places it looks at in one step | `ROOM`, `MOST`, `AT_ONCE` in `ways.ts` |
@@ -229,6 +268,7 @@ Pictures of people: `npx playwright test --project=shots people.spec.ts folk.spe
 | The car ferries | `PACE`, `LEAVE`, `BOARD`, `CARS` in `ferries.ts`: how fast they sail, how long they lie at a berth, how many are aboard |
 | Who comes ashore from one | `CARS`, `FEW` in `boarding.ts` |
 | What floats, and how deep | `buoyancy.ts` |
+| How fast a large ship sinks, how far it leans, and when a wreck is out of the way | `LEAST`, `EACH`, `BROKEN`, `LIST`, `PAUSE`, `MUD` in `founder.ts` |
 | Which boats are met where | `HARBOUR`, `COAST`, `OPEN`, `LAKE`, `RIVER` in `boats.ts` |
 | How many there are | `ROOM` in `boats.ts`, and `busy` in `survey()` |
 | What floats in open water | `COAST`, `OFFSHORE`, `LAKE` in `plan/afloat.ts` |
@@ -260,6 +300,28 @@ Pictures of people: `npx playwright test --project=shots people.spec.ts folk.spe
 | Points | `amused` in `game.ts` | more for each level of the hole |
 
 `tests/funfair.test.ts` looks at the parks of many cities and takes them apart in several orders. `npx playwright test --project=shots funfair.spec.ts` takes pictures. In the developer tools there is the place "Amusement park" and the event "Big wheel comes loose".
+
+## Large events
+
+| What | Where | Now |
+| --- | --- | --- |
+| When the first one comes, and how long it is calm between two | `FIRST`, `CALM` in `sim/occasions.ts` | after 4 to 5.5 minutes, then 5 to 7 minutes |
+| What has to be over before one begins | the call of `occasions.update` in `game.ts` | lids, plugs, surveys, Operation Cork, a dam, a wheel or a rocket on the move, a countdown, a shopping centre that gives way, cards on the table, an empty hole. Operation Cork waits until an event is over |
+| Meteor: warning | `WARNING`, `PATIENT` in `sim/meteor.ts` | 12 s, and 6 s more in a relaxed run |
+| Meteor: how large | `SHARE`, `LARGEST` in `sim/meteor.ts` | 0.66 of the hole, less where there is no room, at most 26 m across |
+| Meteor: what it breaks and throws | `BREAKS`, `THROWS`, `MOST` in `sim/meteor.ts` | within 1.5 and 5 times its radius, at most 14 things |
+| Points for being right below it | `fallen` in `game.ts` | more for each level of the hole |
+| Golden train: how often it is the next one | `GOLDEN` in `sim/occasions.ts` | 4 times out of 10, as long as it has not been there in this run |
+| Golden train: how long it counts, and for which hole | `TIME`, `PATIENT`, `SMALLEST` in `sim/goldrun.ts` | 60 s, and 25 s more in a relaxed run; from the radius that swallows a wagon, 4.8 m |
+| Golden train: its speed | `golden` in `MAKES` in `sim/trains.ts` | 12 m a second |
+| Points for all five wagons | `golden` in `game.ts` | more for each level of the hole |
+| Thunderstorm: how often it comes instead of the meteor | `THUNDER` in `sim/occasions.ts` | every other time, never in the cold season |
+| Thunderstorm: how long | `GATHER`, `PATIENT`, `RAGE`, `CLEAR` in `sim/storm.ts` | 14 s until the first bolt, 6 s more in a relaxed run, then 50 s of lightning |
+| Thunderstorm: how often lightning strikes, and how long the mark is there before | `EVERY`, `MARKED` in `sim/storm.ts` | every 4 to 6.5 s; 2 s, in a relaxed run 3.4 s |
+| Thunderstorm: what it looks for | `TALL`, `WIRED`, `HEAVY`, `ELECTRIC` in `sim/storm.ts` | things of 3 m and more in the picture, four times as often what carries current, or else the open ground there |
+| Thunderstorm: for a hole below the mark | `thunder` in `game.ts` | full, and points for each level |
+
+`tests/meteor.test.ts` lets it fall beside and into holes of every size, `tests/goldrun.test.ts` sends the golden train, `tests/storm.test.ts` lets lightning strike. In the developer tools there are the events "Something falls from the sky", "The golden train" and "Thunderstorm".
 
 ## The launch site
 
@@ -307,6 +369,45 @@ Pictures of people: `npx playwright test --project=shots people.spec.ts folk.spe
 | Points and attention | `played` in `game.ts` | more for each level of the hole, 0.6 for the last ball or a part of the stands |
 
 `tests/stadium.test.ts` looks at the stadiums of several cities and takes them apart in different orders, with holes of several sizes, and `tests/sports.test.ts` does the same with the other sports. `npx playwright test --project=shots stadium.spec.ts` takes pictures, `SEED` picks the city and with it the sport. In the developer tools there is the place "Stadium" and the event "Stands in panic".
+
+
+## Closing the Department
+
+| What | Where | Now |
+| --- | --- | --- |
+| How large the hole has to be | `need` of `motorhall`, `helihangar`, `corkworks`, `hqarchive`, `hqwing`, `hqtower` in `sim/archetypes.ts` | about 6 m for a branch office, 8.5 to 13 m for the headquarters |
+| How far from the start | `CRADLE` in `plan/offices.ts` | nothing within 110 m |
+| Without the motor pool | `few` in `sim/crews.ts` and `sim/services.ts` | half as many mixers, twice as long between two of them, one police car at a time |
+| Without the heliport | `LATE_REPLACEMENT` in `sim/airlift.ts` | 110 s until another helicopter, and it only comes one stamp later |
+| Without the foundry | `SCARCE_BUDGET`, `SCARCE_NEED` in `sim/airlift.ts` | an Operation Cork lasts 40 s, and its cork is through after 2 bites. For one that is under way this counts at once, with one more bite to go at least |
+| The last stand | `STAND`, `MILD`, `FURY` in `sim/department.ts` | 60 s after every building of the headquarters, 35 s in a relaxed run. Attention does not fall below 5, below 4 without the foundry, below 3 in a relaxed run |
+
+`tests/offices.test.ts` looks at the places in several cities, `tests/department.test.ts` takes them down in several orders. `npx playwright test --project=shots offices.spec.ts` takes pictures. In the developer tools there are the places "Headquarters of the Department" and "Branch office of the Department" and the event "The Department loses a building".
+
+## Finding the rare places (`src/sim/plan/finds.ts`)
+
+| What | Where | Now |
+| --- | --- | --- |
+| From how far the map has a question mark | `RUMOUR` | 400 m |
+| Between which distances a road has a brown sign | `SIGNED` | 70 to 480 m from the middle of the road to the place, if the road borders on the region of the place or lies in it |
+| How many roads have one | `SHARE` | 0.6 of the main roads, 0.14 of the others. In six cities that made 3 to 29 signs around a place, mostly about 10 |
+
+`tests/finds.test.ts` follows the arrows. `npx playwright test --project=shots finds.spec.ts` takes pictures of the page, a sign and the map.
+
+
+
+## Visitors from far away
+
+| What | Where | Now |
+| --- | --- | --- |
+| In how many runs somebody is on the way, and when they arrive | `CHANCE`, `ARRIVAL` in `sim/ufo.ts` | 30 %, between minute 4 and minute 12. Runs that end before see nobody |
+| What has to be over before they come | the call of `ufo.update` in `game.ts` | a lid on its way, the big operation, a tape around the hole, a plug, a truce, a dam, a wheel or a rocket on the move, a shopping centre that is about to fall, the last stand of the Department, a meteor, a storm or the golden train, an empty hole. After `WAITS`, 90 s, they give up |
+| How long each part takes | `COME`, `LIFT`, `SHIFT`, `DOWN`, `STAY`, `BOARD` in `sim/ufo.ts` | 9, 8, 3, 3, 18 and up to 12 s. A relaxed run has `PATIENT`, 12 s, more to look at them |
+| How large the craft is | `SHARE`, `LARGEST`, `SMALLER` in `sim/ufo.ts` | 0.75 of what the hole can swallow, 7 to 24 m across. The crew grows along. Without room for one of that size it is one of 70 or 50 % |
+| When the hole can eat it | `LOW` in `sim/ufo.ts` | on the ground and just above it |
+| What the beam lifts, and what the crew measures | `LIFTS`, `MEASURED` in `sim/ufo.ts` | animals and street furniture that stand alone |
+
+They come at most once in a run, no permit asks for them, and the museum does not count them. `tests/ufo.test.ts` counts over many runs how often they come and goes through a whole visit. In the developer tools there is the event "Visitors from far away". `?debug&ufo` in the address sends them right after the start.
 
 ## Mutations (`src/sim/mutations.ts`)
 
@@ -454,8 +555,11 @@ A new one needs its line in the table, what it does in `organs.ts`, an icon, a c
 | How often there is a petrol station, a supermarket, a retail park, a cinema or a market square, and how much room each needs | `ERRANDS` in `places.ts` |
 | How often there is a hospital, a school, a prison and so on, how much room each needs and what it wants to be near | `PLACES` in `civic.ts` |
 | What stands in each of them, and where | one function per place in `civic.ts` |
+| Which power stations a region has | `PAIRS` and `stationOf` in `civic.ts` |
+| How far the lights go out when a part of a power station is gone, and for how long | `POWER` in `aftermath.ts` |
+| How large the castle and the church square of a walled village are, and how much a hill counts for the castle | `CASTLE`, `CHURCH`, `STRONG`, `LOFTY` in `villages.ts` |
 | Which villages have old walls, chalets or keep Christmas | `WALLED`, `ALPINE`, `YULE` in `villages.ts` |
-| How large the one market of a Christmas village is, and how many blocks are asked for it | `FAIR`, `TRIES` in `villages.ts` |
+| How large the one market of a Christmas village is, and how many blocks are asked for it | `FAIR`, `ASKED` in `villages.ts` |
 | From when to when it is Christmas, by the date of the device | `CHRISTMAS` in `calendar.ts` |
 | What grows wild | `wild()` in `fill.ts` |
 | Room around the hole at the start of a run, and how far from the corner it looks for that | `CRADLE`, `APART`, `BESIDE`, `FAR` in `sim/cradle.ts` |

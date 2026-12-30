@@ -478,7 +478,12 @@
   box-shadow: 0 0 0 2px var(--yellow), 0 0 0 8px var(--yellow);
 }
 
-/* The settings are not a file. Where there is no room for a fifth line they are a sign in the corner. */
+/* The fifth file has a line of its own where there are two beside each other. */
+.dossier:nth-child(5) {
+  grid-column: 1 / -1;
+}
+
+/* The settings are not a file. Where there is no room for another line they are a sign in the corner. */
 .dossier.settings {
   position: absolute;
   top: var(--top);

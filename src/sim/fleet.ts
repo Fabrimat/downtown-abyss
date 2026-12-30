@@ -106,6 +106,8 @@ export const MIXES: Readonly<Record<Area, Mix>> = {
   // Whoever is on the road here goes to the place itself, or only drives past it.
   camping: { scooter: 0.4, motorbike: 1, cruiser: 1, tourer: 2.6, estate: 2.4, suv: 2, car: 2, minibus: 0.7, cabrio: 0.5, pickup: 0.6, van: 0.6, bus: 1 },
   power: { motorbike: 0.6, truck: 3, van: 2.6, tanker: 1.4, pickup: 1.6, car: 2.4, sedan: 1, suv: 0.8, bus: 2 },
+  wind: { motorbike: 0.8, cruiser: 0.6, van: 2.2, pickup: 1.8, truck: 1.4, car: 2.4, estate: 1.4, suv: 1, tourer: 0.6, bus: 1 },
+  solar: { motorbike: 0.6, van: 2.6, pickup: 1.8, truck: 1.6, car: 2.4, electric: 1.4, sedan: 1, suv: 0.8, bus: 1 },
   landfill: { motorbike: 0.4, refuse: 3.6, tipper: 2.6, truck: 2.4, pickup: 1.4, van: 1.4, car: 1.6, towtruck: 0.4, bus: 1 },
   site: { scooter: 0.6, motorbike: 0.6, tipper: 3, truck: 2.8, van: 2.2, pickup: 1.8, car: 2.4, sedan: 1, taxi: 0.6, bus: 2 },
   hospital: { scooter: 1.2, motorbike: 0.6, taxi: 2, car: 3.6, estate: 2.2, sedan: 2.2, mini: 1.4, suv: 1.4, electric: 1.4, van: 1.6, minibus: 0.8, bus: 3 },
@@ -123,6 +125,8 @@ export const MIXES: Readonly<Record<Area, Mix>> = {
   funfair: { scooter: 1.6, motorbike: 0.8, estate: 3, car: 3.2, suv: 2, minibus: 1.4, coach: 1.6, mini: 1.4, taxi: 1.2, van: 1, truck: 0.6, bus: 3 },
   launch: { motorbike: 0.6, car: 3, sedan: 2, estate: 2, suv: 1.4, coach: 1, minibus: 0.8, van: 1.8, truck: 1.4, tanker: 1.4, electric: 0.8, bus: 1 },
   mall: { scooter: 1.4, motorbike: 0.6, car: 3.4, estate: 2.8, sedan: 2, suv: 2, mini: 1.6, electric: 1.2, taxi: 1.4, van: 1.4, truck: 1, bus: 3 },
+  bureau: { scooter: 0.8, sedan: 3.4, taxi: 2.6, car: 3, estate: 1.4, electric: 1.4, van: 1, postvan: 1.2, mini: 1, bus: 4 },
+  branch: { motorbike: 0.6, car: 3, sedan: 1.8, van: 2.2, truck: 1.8, pickup: 1.2, estate: 1.4, tanker: 0.6, bus: 2 },
   stadium: { scooter: 1.6, motorbike: 0.8, car: 3.4, estate: 2.4, sedan: 1.6, suv: 1.6, mini: 1.4, taxi: 1.6, minibus: 1.6, coach: 2, van: 0.8, bus: 3 },
 };
 
