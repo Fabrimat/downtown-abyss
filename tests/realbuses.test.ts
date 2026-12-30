@@ -1,7 +1,7 @@
 /** The bus lines of Messina: real ways through the streets of the game, and buses that follow them with their number. */
 import { expect, test } from 'vitest';
 import { Game } from '../src/sim/game';
-import { after, routeOf, stopsOn } from '../src/sim/plan/buses';
+import { after, routeOf, stopsOn, type Route } from '../src/sim/plan/buses';
 import type { Line, Node } from '../src/sim/plan/net';
 import { RealPlan } from '../src/sim/plan/real';
 import { inside } from '../src/sim/plan/shape';
@@ -47,6 +47,22 @@ test('they stop where the map says, on the side where they drive, but not where 
   }
 });
 
+test('a bus finds its own way again, not another one with the same number on the same street', () => {
+  const game = new Game({ seed: 7, plan, near: [420, 860], mode: 'sated' });
+  const traffic = game.traffic as unknown as { leg(route: Route, line: Line, dir: number): number };
+  let shared = 0;
+  for (const l of used) {
+    const here = plan.buses!.on(l);
+    for (const { route, leg } of here) {
+      const { dir } = route.legs[leg]!;
+      if (here.some((w) => w.route !== route && w.route.number === route.number && w.route.legs[w.leg]!.dir === dir)) shared++;
+      const found = route.legs[traffic.leg(route, l, dir)];
+      expect(found?.line === l && found.dir === dir, `line ${route.number}, leg ${leg}`).toBe(true);
+    }
+  }
+  expect(shared).toBeGreaterThan(20);
+});
+
 /** Several lines meet near the station, and further north there are stops on the way. */
 const STATION = [420, 860] as const;
 const NORTH = [-100, -600] as const;
@@ -70,7 +86,12 @@ test.each([STATION, NORTH])('its buses carry their number and stay on their way 
       seen.add(c.obj.line);
       if (c.dwell >= 0) stopped++;
       const was = legs.get(c.obj);
-      if (was && was.line !== c.line && c.leg >= 0 && was.leg >= 0) on++;
+      if (c.route && c.leg >= 0) {
+        // The leg belongs to its own way, not to the way back with the same number.
+        const { line, dir } = c.route.legs[c.leg]!;
+        expect(line === c.line && dir === c.dir).toBe(true);
+        if (was && was.line !== c.line && was.leg >= 0 && c.leg === after(c.route, was.leg)) on++;
+      }
       legs.set(c.obj, { leg: c.leg, line: c.line });
     }
   }

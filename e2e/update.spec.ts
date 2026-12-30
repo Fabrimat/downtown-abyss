@@ -469,8 +469,8 @@ test('an update that was cut off leaves the old version to play offline', async 
 });
 
 /** The map of a real city. That of a large one comes in several files. */
-const MAP = /assets\/(messina|gent)(_\d+)?-[^/]*\.json$/;
-const FILES = 7;
+const MAP = /assets\/(messina|gent)(_\d+|_buses)?-[^/]*\.json$/;
+const FILES = 8;
 
 /** Writes the name of a city into the form of the title. */
 async function name(page: Page, city: string): Promise<void> {
@@ -523,7 +523,14 @@ test('the map of a real city comes when it is opened, and is there without a con
   // Those that are far away follow during the run.
   await expect.poll(async () => (await kept()).length, { timeout: 60_000 }).toBe(FILES);
 
-  // An update takes it along, and it opens without the host.
+  // An update takes it along, and it opens without the host. Older versions had no timetable: it comes with the update.
+  await page.evaluate(async () => {
+    for (const k of await caches.keys()) {
+      const cache = await caches.open(k);
+      for (const r of await cache.keys()) if (r.url.includes('messina_buses')) await cache.delete(r);
+    }
+  });
+  expect((await kept()).length).toBe(FILES - 1);
   serve('beta');
   await page.goto(`${home}?fixed=low`);
   await becomes(page, 'beta');

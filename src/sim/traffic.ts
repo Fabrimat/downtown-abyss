@@ -1036,9 +1036,9 @@ export class Traffic {
     if (c.span > LENGTHY) this.learn(c);
   }
 
-  /** Number of the leg of a bus line on this road in this direction, or -1. */
+  /** Number of the leg of a bus line on this road in this direction, or -1. In a real city the way back has the same number, but it is another way. */
   private leg(route: Route, line: Line, dir: number): number {
-    for (const w of this.world.cutter.buses(line)) if (w.route.number === route.number && w.route.legs[w.leg]!.dir === dir) return w.leg;
+    for (const w of this.world.cutter.buses(line)) if ((route.open ? w.route === route : w.route.number === route.number) && w.route.legs[w.leg]!.dir === dir) return w.leg;
     return -1;
   }
 
