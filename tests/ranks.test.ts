@@ -98,6 +98,7 @@ test('a road with one lane each way has a line in the middle, and a wide one has
     const g = {
       ribbon: () => {},
       slush: () => {},
+      near: () => true,
       piece: (p: number[]) => {
         const xs = p.filter((_, k) => k % 2 === 0);
         if (Math.max(...xs.map(Math.abs)) < 0.2) n++;

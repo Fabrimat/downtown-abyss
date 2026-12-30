@@ -181,7 +181,7 @@ test('the colours that are written down twice are the same', () => {
   expect(page).toContain(`content = '${dark['ground']}'`);
   expect(page).toContain(`<meta name="theme-color" content="${light['ledger']}" />`);
   const map = readFileSync('src/ui/map.ts', 'utf8');
-  expect(map).toContain(`ink: '${dark['ink']}', paper: '${dark['ledger']}', chalk: '${dark['chalk']}', road: '${dark['map-road']}', cycle: '${dark['map-cycle']}', stop: '${dark['map-stop']}', bus: 0.55`);
+  expect(map).toContain(`ink: '${dark['ink']}', paper: '${dark['ledger']}', chalk: '${dark['chalk']}', road: '${dark['map-road']}', state: '#2c4a86', fast: '#5fbf86', cycle: '${dark['map-cycle']}', stop: '${dark['map-stop']}', bus: 0.55`);
   expect(inked('#c8402f', 0.55)).toBe(dark['map-bus']);
 });
 
