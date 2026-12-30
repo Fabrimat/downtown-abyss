@@ -1047,7 +1047,7 @@ describe('what the account is told', () => {
     expect({ format: FORMAT, save: Object.keys(told).sort().join(' '), settings: Object.keys(told['settings'] as object).sort().join(' '), known: Object.fromEntries(Object.entries(LISTS).map(([k, ids]) => [k, ids.join(' ')])), mode: Object.keys(save.modes.hungry).sort().join(' ') }).toEqual({
       format: 1,
       save: 'divided feast feats filed learned look modes museum permits season settings taught totals version world',
-      settings: 'cards charms cities city contrast haptics keys lang leftHand marks mode mono motion season shake signs speed stays theme',
+      settings: 'cards charms cities city contrast haptics keys lang leftHand marks mode mono motion season shake signs speed stays theme units',
       known: {
         areas: 'water suburbs oldtown park downtown harbour industrial village fields forest meadow shore mountain fishing beach food camping power landfill site hospital precinct firestation prison school sports cemetery airfield walled alpine yule dam funfair launch mall bureau branch wind solar stadium zoo',
         categories: 'street people animals nature vehicles rail buildings civic',
