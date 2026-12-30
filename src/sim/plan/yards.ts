@@ -47,6 +47,8 @@ export interface Layout {
   readonly head: number;
   /** For goods, not for people: see goods.ts. */
   readonly goods: boolean;
+  /** The line goes on, but trains that come from its beginning may end here: a switch leads them back from their platform. */
+  readonly turns?: boolean;
   /** The way from the door to the next road. The plan finds it when the streets are there. */
   gate?: Gate;
 }
@@ -157,6 +159,7 @@ export function courses(line: Line): Course[] {
     if (lane.base !== 0) continue;
     if (y.end === 0) out.push({ lane, dir: Math.sign(lane.off), ...all });
     else out.push({ lane, dir: 1, from: lo, to: hi }, { lane, dir: -1, ...throat });
+    if (y.end === 0 && y.turns && lane.off > 0) out.push({ lane, dir: -1, from: 0, to: RAMP });
   }
   for (const lane of y.lanes) {
     if (lane.base === 0) continue;
@@ -219,7 +222,7 @@ export function semaphores(line: Line): Semaphore[] {
       if (y.end === dir) continue;
       const z = gate(line, 'out', dir);
       if (y.end === 0) put(dir, at(line.length - RAMP), TRACK * dir, z);
-      for (const l of y.lanes) if (l.calls && (y.end !== 0 || Math.sign(l.off) === dir)) put(dir, at(line.length - RAMP), l.off, z, l);
+      for (const l of y.lanes) if (l.calls && (y.end !== 0 || Math.sign(l.off) === dir || (y.turns && dir < 0))) put(dir, at(line.length - RAMP), l.off, z, l);
     } else if (line.open && line.length > 40) {
       const node = dir > 0 ? line.b : line.a;
       if (crossing(node)) put(dir, at(line.length - BEFORE), TRACK * dir, zone(node));

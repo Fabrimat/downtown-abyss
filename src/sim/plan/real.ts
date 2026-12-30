@@ -279,7 +279,7 @@ export class RealPlan extends Plan {
     if (!given) return;
     const [, house, at, s] = given;
     l.half = YARD_HALF;
-    l.layout = layout('loop', 0, house, l);
+    l.layout = { ...layout('loop', 0, house, l), turns: true };
     const [x, z] = entrance(l);
     const line = street(at);
     const [px, pz] = along(line.pts, s);

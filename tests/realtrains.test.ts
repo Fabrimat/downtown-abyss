@@ -1,0 +1,82 @@
+/** The railway of a real city: its station, and the trains that end there or go on to the quay. */
+import { expect, test } from 'vitest';
+import { hypot } from '../src/core/exact';
+import { Game } from '../src/sim/game';
+import { aside, courses, gate, semaphores } from '../src/sim/plan/yards';
+import { MAKES, type Train } from '../src/sim/trains';
+import { QUAY, STATION, railtown } from './railtown';
+
+const station = (plan = railtown()) => plan.face().net.lines.find((l) => l.layout)!;
+
+test('the map says where a large station is, on which side its building stands and where its door leads', () => {
+  const l = station();
+  expect(l.length).toBeCloseTo(STATION[0] - STATION[1], 5);
+  expect(l.layout!.house).toBe(1);
+  const { pts, line, s } = l.layout!.gate!;
+  // From the building in the east to the street in front of it.
+  expect(pts[0]).toBeGreaterThan(20);
+  expect(pts.slice(2)).toEqual([line.a.x, line.a.z - s]);
+});
+
+test('a switch leads back from the platform of the trains that come in, with a signal before it', () => {
+  const l = station();
+  const back = courses(l).filter((c) => c.lane && c.lane.base === 0 && Math.sign(c.lane.off) !== c.dir);
+  expect(back).toHaveLength(1);
+  const [{ lane, dir, from, to }] = back as [(typeof back)[number]];
+  // It ends on the main track of those who leave, without a gap.
+  expect(aside(l, lane, from, dir)).toBeCloseTo(aside(l, null, from, dir), 5);
+  expect(aside(l, lane, to, dir)).toBeCloseTo(lane!.off, 5);
+  expect(semaphores(l).filter((m) => m.lane === lane).map((m) => m.dir).sort()).toEqual([-1, 1]);
+});
+
+/** Drives for so many seconds, and calls `see` after every step. */
+function drive(near: [number, number], seconds: number, see: (game: Game, all: readonly Train[]) => boolean | void): void {
+  const game = new Game({ seed: 7, plan: railtown(), near, mode: 'sated' });
+  for (let k = 0; k < seconds * 30; k++) {
+    game.hunger = 90;
+    game.update(1 / 30, 0, 0);
+    if (see(game, game.trains.list.filter((t) => t.active))) return;
+  }
+}
+
+test('regional trains end at the station and go back, the others go on', { timeout: 60_000 }, () => {
+  const turned = new Set<string>();
+  const served = new Set<string>();
+  drive([60, 60], 240, (game, all) => {
+    const l = station(game.plan as ReturnType<typeof railtown>);
+    for (const t of all) {
+      const on = t.path.find((q) => t.at >= q.from && t.at < q.from + q.line.length);
+      if (t.dwell > 0 && on?.line.layout) served.add(`${t.make.engine} ${on.dir}`);
+      if (!on?.line.layout || !on.lane || Math.sign(on.lane.off) === on.dir) continue;
+      turned.add(t.make.engine);
+      // Nobody else comes in over the switches on which it leaves.
+      if (t.holds.has(gate(l, 'out', -1))) for (const o of all) expect(o !== t && o.holds.has(gate(l, 'out', -1))).toBe(false);
+    }
+    return turned.size > 0 && served.has('loco 1') && served.has('railcar 1');
+  });
+  expect([...turned]).toEqual([MAKES.local.engine]);
+  expect([...served]).toEqual(expect.arrayContaining(['railcar 1', 'loco 1']));
+});
+
+test.each([[60, 60], [60, 330], [60, -380]] as [number, number][])('no train vanishes in sight, jumps or touches another one around %i, %i', { timeout: 60_000 }, (x, z) => {
+  const last = new Map<Train, [number, number][]>();
+  let came = 0;
+  drive([x, z], 150, (game, all) => {
+    for (const [t, was] of last) {
+      if (t.active) continue;
+      for (const [px, pz] of was) expect(game.world.hidden(px, pz, 6, 5)).toBe(true);
+      last.delete(t);
+    }
+    for (const t of all) {
+      const was = last.get(t);
+      if (!was) came++;
+      const now = t.cars.map((c): [number, number] => [c.x, c.z]);
+      // Whoever turns back counts its vehicles from the other end.
+      if (was) for (const [px, pz] of now) expect(Math.min(...was.map(([qx, qz]) => hypot(px - qx, pz - qz)))).toBeLessThan(1);
+      for (const c of t.cars) expect(c.z).toBeGreaterThan(QUAY);
+      last.set(t, now);
+      for (const o of all) if (o !== t) for (const c of t.cars) for (const d of o.cars) expect(hypot(c.x - d.x, c.z - d.z)).toBeGreaterThan(3.2);
+    }
+  });
+  expect(came).toBeGreaterThan(4);
+});

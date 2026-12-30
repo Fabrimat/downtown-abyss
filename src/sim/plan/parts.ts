@@ -24,7 +24,7 @@ export interface Sheet {
   rails?: [line: number, way: Way][];
   /** Where they stop: 1 on the right of the line, for those who drive along it, and -1 on the left. Metres from its beginning. */
   halts?: [line: number, side: number, s: number, name: string][];
-  /** Large stations: the railway line that is one from end to end, the side of its building, 1 on the right and -1 on the left, and the street in front of the door, metres from its beginning. */
+  /** Large stations: the railway line that is one from end to end, and begins where the trains come from that turn back here, the side of its building, 1 on the right and -1 on the left, and the street in front of the door, metres from its beginning. */
   stations?: [line: number, house: 1 | -1, street: number, s: number, name: string][];
   /** Whose work it is, and under which licence. */
   notice?: string;

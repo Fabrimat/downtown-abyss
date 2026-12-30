@@ -10,7 +10,8 @@
  *
  * Large stations have more tracks. The switches at each end are held like a junction, and a train
  * takes them only together with a free track behind them. Whoever calls goes to a platform beside
- * the main track if there is one free, so that the others can pass.
+ * the main track if there is one free, so that the others can pass. In a real city some end there,
+ * and go back over a switch of their own.
  *
  * Passenger trains call at every station, the fast ones only at large ones. Freight trains are longer, slower and never stop,
  * and everything they carry is an object of its own that can be knocked off.
@@ -43,6 +44,8 @@ const EDGE = 5.15;
 const LONGEST_STOP = 13;
 /** Seconds between closing the doors and moving off, for the barriers to come down. */
 const DEPART = 2.6;
+/** The same where it goes back: the driver has to walk to the other end. */
+const TURN = 9;
 /** Seconds a train stands in front of an obstacle before something is done about it. */
 const PATIENCE = 7;
 /** And one that waits backwards for a crossing. By then somebody else is waiting for this train. */
@@ -62,6 +65,8 @@ const SIDEWAYS = 1.3;
 const EASE = 3;
 /** The same in front of the switches of a large station. */
 const GATE = 4;
+/** Metres between two trains on one track of a real city, when one of them begins. */
+const APART = 150;
 /** The most vehicles that fit on the single track before a buffer stop. */
 const SHORT = 6;
 
@@ -80,12 +85,16 @@ export interface Make {
   readonly n: readonly [number, number];
   readonly tints: readonly number[];
   readonly calls: 'all' | 'large' | 'none';
+  /** Ends at a large station that has a switch for it, and goes back the way it came. */
+  readonly turns?: boolean;
 }
 export const MAKES = {
   regional: { kind: 'passenger', engine: 'loco', cars: ['carriage'], cruise: 17, pull: 3.5, n: [3, 5], tints: LIVERY, calls: 'all' },
   commuter: { kind: 'passenger', engine: 'railcar', cars: ['railcoach'], cruise: 15, pull: 4.5, n: [2, 4], tints: [0x4aa38a, 0x3a7ca5, 0xf0b23a], calls: 'all' },
   express: { kind: 'passenger', engine: 'express', cars: ['expresscar'], cruise: 26, pull: 3, n: [4, 5], tints: [0x2f8f9d], calls: 'large' },
   crimson: { kind: 'passenger', engine: 'crimson', cars: ['crimsoncar'], cruise: 26, pull: 3, n: [4, 5], tints: [0xb3202c], calls: 'large' },
+  local: { kind: 'passenger', engine: 'railcar', cars: ['railcoach'], cruise: 15, pull: 4.5, n: [2, 4], tints: [0x5f9294], calls: 'all', turns: true },
+  distance: { kind: 'passenger', engine: 'loco', cars: ['carriage'], cruise: 17, pull: 3, n: [4, 5], tints: [0x4f5f7a], calls: 'large' },
   steam: { kind: 'passenger', engine: 'steamer', cars: ['oldcoach'], cruise: 11, pull: 1.6, n: [2, 4], tints: [0x3f6b4f, 0x7a3d34, 0x33456b], calls: 'all' },
   containers: { kind: 'freight', engine: 'loco', cars: ['flatcar'], cruise: 10.5, pull: 2, n: [7, 9], tints: [0x4d5563], calls: 'none' },
   goods: { kind: 'freight', engine: 'loco', cars: ['boxcar', 'tankcar', 'hopper', 'flatcar'], cruise: 10.5, pull: 2, n: [7, 9], tints: [0x4d5563, 0x7a3d34], calls: 'none' },
@@ -103,6 +112,8 @@ const TRAFFIC: Record<TrainKind, readonly (readonly [MakeKey, number])[]> = {
   gravy: [['gravy', 1]],
   golden: [['golden', 1]],
 };
+/** The same in a real city. */
+const REAL: typeof TRAFFIC = { ...TRAFFIC, passenger: [['local', 0.62], ['distance', 0.38]], freight: [['shuttle', 0.7], ['works', 0.3]] };
 /** What a train is if nobody says more than its kind. */
 const PLAIN: Record<TrainKind, Make> = { passenger: MAKES.regional, freight: MAKES.containers, gravy: MAKES.gravy, golden: MAKES.golden };
 /** Vehicles that people ride in. */
@@ -195,6 +206,9 @@ export interface RailEnv {
   tick: number;
 }
 
+/** Metres from the hole within which a train is followed, although it cannot be seen. */
+const follow = (env: RailEnv): number => env.range * 1.4 + 150;
+
 export class Trains {
   readonly makes: Readonly<Record<string, Make>> = MAKES;
   readonly list: Train[] = [];
@@ -278,6 +292,8 @@ export class Trains {
       if (y.end === 0) l.gates.push({ z: z('in'), lo: from, hi: from + RAMP, part: 'in' });
       track(y.end === 0 ? from + RAMP : from, to - RAMP);
       l.gates.push({ z: z('out'), lo: to - RAMP, hi: to, part: 'out' });
+      // Back from the platform of those who come in here, over their switches.
+      if (y.end === 0 && lane && Math.sign(lane.off) !== dir) l.gates.push({ z: gate(l.line, 'in', -dir), lo: to - RAMP, hi: to, part: 'out' });
     } else {
       l.gates.push({ z: z('in'), lo: from, hi: from + RAMP, part: 'in' });
       track(from + RAMP, to);
@@ -398,13 +414,42 @@ export class Trains {
     const rails = world.cutter.lines(env.x + Math.cos(a) * d, env.z + Math.sin(a) * d).filter((l) => l.kind === 'rail');
     if (rails.length === 0) return null;
     const line = rng.pick(rails);
-    const s = rng.range(0.1, 0.9) * line.length;
+    const s = world.plan.fence ? this.outside(line, env) : rng.range(0.1, 0.9) * line.length;
+    if (s === null) return null;
     const [x, z, dx, dz] = ride(line, 1, s, 0);
     const dir = (env.x - x) * dx + (env.z - z) * dz > 0 ? 1 : -1;
     let roll = rng.next();
-    const make: Make = MAKES[(TRAFFIC[kind].find(([, share]) => (roll -= share) < 0) ?? TRAFFIC[kind][0]!)[0]];
+    const mix = (world.plan.fence ? REAL : TRAFFIC)[kind];
+    let make: Make = MAKES[(mix.find(([, share]) => (roll -= share) < 0) ?? mix[0]!)[0]];
+    if (make.turns && this.beyond(line)) make = MAKES.distance;
     const n = make.n[0] + rng.int(make.n[1] - make.n[0] + 1);
     return this.put(t, make, line, dir, dir > 0 ? s : line.length - s, n) && this.fits(t, env, n) ? this.build(t, n) : null;
+  }
+
+  /** A place on a line, which may be a long one, that is out of sight but not too far away. */
+  private outside(line: Line, env: RailEnv): number | null {
+    const all: number[] = [];
+    for (let s = 5; s < line.length; s += 10) {
+      const [x, z] = along(line.pts, s);
+      const d = Math.hypot(x - env.x, z - env.z);
+      if (d > env.range && d < follow(env) - 10) all.push(s);
+    }
+    return all.length > 0 ? this.rng.pick(all) : null;
+  }
+
+  /** Is this line behind the station where some trains turn back, for those who come in? */
+  private beyond(line: Line): boolean {
+    for (const start of [line.a, line.b]) {
+      let [l, node] = [line, start];
+      for (let k = 0; k < 40; k++) {
+        const next = onward(l, node);
+        if (!next) break;
+        if (next.layout?.turns) return next.b === node;
+        node = next.a === node ? next.b : next.a;
+        l = next;
+      }
+    }
+    return false;
   }
 
   /** Has the city around this node been laid out already? Further away than that no train is ever followed. */
@@ -480,7 +525,15 @@ export class Trains {
       if (l.line.layout && end > tail - 10 && l.from < t.at + 40) return false;
       // Not on or right in front of single track, and one train at a time on every stretch.
       if (end > tail - 60 && l.from < t.at + 110) {
-        for (const o of this.list) if (o.active && o.path.some((k) => k.line === l.line && k.dir === l.dir && k.from < o.at + 60 && k.from + k.line.length > o.tail - 40)) return false;
+        for (const o of this.list) {
+          if (!o.active) continue;
+          for (const k of o.path) {
+            if (k.line !== l.line || k.dir !== l.dir || k.from >= o.at + 60 || k.from + k.line.length <= o.tail - 40) continue;
+            // The lines of a real city are long enough for more than one.
+            const by = l.from - k.from;
+            if (!this.world.plan.fence || (o.tail + by < t.at + APART && o.at + by > tail - APART)) return false;
+          }
+        }
       }
       // Nobody starts in the middle of a junction.
       if (end > tail - 30 && end < t.at + 60 && crossing(l.dir > 0 ? l.line.b : l.line.a)) return false;
@@ -706,7 +759,7 @@ export class Trains {
     if (near < env.range + 24) return false;
     const [x, z, dx, dz] = this.point(t, t.retreat ? t.tail : t.at);
     const away = ((x - env.x) * dx + (z - env.z) * dz) * (t.retreat ? -1 : 1) > 0;
-    if (!away && near < env.range * 1.4 + 150) return false;
+    if (!away && near < follow(env)) return false;
     for (const o of t.cars) if (!this.world.hidden(o.x, o.z, o.reach, 5)) return false;
     return true;
   }
@@ -758,11 +811,18 @@ export class Trains {
     } else if (t.kind === 'passenger' && t.cars.length <= SHORT) {
       const c = y.lanes.find((k) => k.calls && Math.sign(k.off) === l.dir);
       if (c && this.free(t, gate(l.line, 'lane', l.dir, c))) lane = c;
+      // From the main track there is no way back.
+      else if (this.ending(t, l)) return false;
     }
     this.steer(l, lane);
     t.holds.add(g.z);
     if (lane) t.holds.add(gate(l.line, 'lane', l.dir, lane));
     return true;
+  }
+
+  /** Does it go no further than this station? */
+  private ending(t: Train, l: Leg): boolean {
+    return !!t.make.turns && !!l.line.layout?.turns && l.dir > 0;
   }
 
   /** Is there room for all of the train behind the junction that begins with leg k? Whoever stands there is in the way. */
@@ -894,7 +954,7 @@ export class Trains {
       const left = t.served === last.line ? 0 : d - last.line.layout.head - nose - 3;
       if (left > 0.4) return this.brake(left);
       t.resting += dt;
-      if (t.resting > (last.line.layout.goods ? 14 : 3) && t.leaving <= 0 && t.dwell < 0) this.turnBack(t);
+      if (t.resting > (last.line.layout.goods ? 14 : 3) && t.leaving <= 0 && t.dwell < 0) this.turnBack(t, last);
       return 0;
     }
     if (free < Infinity) return free;
@@ -905,7 +965,7 @@ export class Trains {
     if (left > 0.4) return this.brake(left);
     t.resting += dt;
     if (t.resting > 5) {
-      if (t.cars.length <= SHORT) this.turnBack(t);
+      if (t.cars.length <= SHORT) this.turnBack(t, last);
       else t.retreat = true;
     }
     return 0;
@@ -915,12 +975,12 @@ export class Trains {
     return d <= 0.05 ? 0 : Math.max(0.5, Math.sqrt(2 * 5 * d));
   }
 
-  /** The last vehicle becomes the first one. All of the train stands on single track, so nothing moves sideways. */
-  private turnBack(t: Train): void {
-    const end = t.path.at(-1)!;
+  /** The last vehicle becomes the first one. All of the train stands on leg `end`, on a track that leads both ways, so nothing moves sideways. */
+  private turnBack(t: Train, end: Leg): void {
     const total = end.from + end.line.length;
     const { tail } = t;
     t.path = t.path
+      .slice(0, t.path.indexOf(end) + 1)
       .map((l) => {
         const back: Leg = { ...l, dir: -l.dir, from: total - l.from - l.line.length };
         // It stays on its track here. Which one it takes elsewhere is not known yet.
@@ -1127,6 +1187,12 @@ export class Trains {
     if ((done && t.dwell > 5) || t.dwell > LONGEST_STOP) {
       this.shutDoors(t);
       t.leaving = DEPART;
+      const on = t.path.find((l) => l.line === h.line && l.lane);
+      if (on && this.ending(t, on)) {
+        this.turnBack(t, on);
+        t.calls = Infinity;
+        t.leaving = TURN;
+      }
       if (h.way !== 0) for (let k = this.rng.int(4); k >= 0; k--) this.people?.arrive(h);
     }
     return 0;
