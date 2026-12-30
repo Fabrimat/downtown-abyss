@@ -147,9 +147,8 @@ function bronze(g: Geo, x: number, y: number, z: number, h: number, turn: number
     bone(elbow, hand, 0.037, 0.026);
     lump(hand, 0.03, 0.034, 0.03);
   }
-  // Coat, waist and chest.
-  bone([0, 0.42, 0], [0, 0.55, 0], 0.115, 0.082);
-  bone([0, 0.55, 0], [0, 0.76, 0.015], 0.08, 0.118);
+  // Coat, waist and chest. A limb cannot stand upright, so these are round.
+  g.cyl(x, y + 0.36 * h, z, 0.145 * h, 0.086 * h, 0.2 * h, 9, hex).cyl(x, y + 0.55 * h, z, 0.092 * h, 0.092 * h, 0.025 * h, 9, hex).cyl(x, y + 0.57 * h, z, 0.084 * h, 0.118 * h, 0.2 * h, 9, hex);
   lump([0, 0.765, 0.015], 0.135, 0.075, 0.085);
   bone([0, 0.81, 0.01], [0, 0.88, 0.025], 0.04, 0.034);
   lump([0, 0.925, 0.035], 0.048, 0.062, 0.055);
@@ -564,7 +563,7 @@ export const MESSINA: Record<Key, (g: Geo) => void> = {
   // Its corners stand out a little, with a wide pillar on each edge.
   zancaend: (g) => {
     hallBody(g, 12.2, 13.8, 0.8);
-    for (const u of [-1, 1]) for (const v of [-1, 1]) g.box(u * 5.35, 1.9, v * 6.15, 1.66, 14, 1.66, WHITE, T).box(u * 5.35, 13.3, v * 6.15, 1.8, 0.6, 1.8, SAND);
+    for (const u of [-1, 1]) for (const v of [-1, 1]) g.box(u * 5.35, 1.9, v * 6.15, 1.72, 14, 1.66, WHITE, T).box(u * 5.35, 13.3, v * 6.15, 1.8, 0.6, 1.8, SAND);
     for (const side of ['front', 'back'] as const) hallWindows(g, side, 6.9, [-2.9, 0, 2.9]);
     for (const side of ['right', 'left'] as const) hallWindows(g, side, 6.1, [-3.4, 0, 3.4]);
     g.roof(0, 16.9, 0, 11, 2, 12.6, TILE, 0, TILE, 0, 4.6);
