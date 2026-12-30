@@ -1619,6 +1619,7 @@ export function fillNode(j: ReturnType<typeof junction>): Post[] {
   const out: Post[] = [];
   const { node, arms } = j;
   arms.forEach((a, k) => {
+    if (a.inner) return;
     // On the pavement to the left of the way out, which is the right hand side for who arrives.
     let o = -(a.half + 0.6);
     if (j.signal) {

@@ -40,7 +40,7 @@ import type { Plan } from './plan';
 import { PLATFORM, PLATFORM_AT, apart, buffer, crossing, footway, stations } from './rails';
 import { YARD_HALF, furnish, semaphores, type Semaphore } from './yards';
 import { along, away, centroid, inside, locate, offset, slice, type Pts } from './shape';
-import { FAR, round, turning, WALK, forget, junction, type Junction } from './streets';
+import { FAR, forget, group, INSIDE, type Junction, junction, round, turning, WALK } from './streets';
 import { mixed } from './profile';
 import { railed, tramArms, tramStops, type TramStop } from './tracks';
 import { hang, hangOver, poles, type Kept, type Poles } from './tramway';
@@ -229,9 +229,25 @@ export class Cutter {
     this.refresh();
     let j = this.knots.get(n);
     if (!j) {
-      this.plan.around(n.x - 1, n.z - 1, n.x + 1, n.z + 1);
+      const real = n.lines.some((l) => l.free);
+      const by = real ? INSIDE * 2 : 1;
+      this.plan.around(n.x - by, n.z - by, n.x + by, n.z + by);
       // Whoever looked for a place while the city was being built may have asked before all of its roads were there.
       forget(n);
+      // Those of a real city may be one junction with others close by, and these with others again. All of them have to see the same one.
+      if (real) {
+        const seen = new Set([n]);
+        for (let more = true; more; ) {
+          more = false;
+          for (const q of group(n)) {
+            if (seen.has(q)) continue;
+            seen.add(q);
+            this.plan.around(q.x - by, q.z - by, q.x + by, q.z + by);
+            forget(q);
+            more = true;
+          }
+        }
+      }
       this.knots.set(n, (j = junction(n)));
     }
     return j;

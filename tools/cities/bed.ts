@@ -36,6 +36,8 @@ export class Profile {
   readonly way: Way;
   readonly length: number;
   readonly high: Float64Array;
+  /** Metres along it from where to where it has walls beside it, and needs no bed. */
+  walled: [from: number, to: number][] = [];
   constructor(way: Way) {
     this.way = way;
     this.length = lengthOf(way.pts);
@@ -176,11 +178,15 @@ export function lay(net: Net, heights: Float64Array, fixed: Uint8Array, beds: re
   const wants: number[] = [];
   const firm: number[] = [];
   const onBed = new Uint8Array(heights.length);
+  /** The lowest and the highest that is wished for right around a place. */
+  const least = new Float64Array(heights.length).fill(Infinity);
+  const greatest = new Float64Array(heights.length).fill(-Infinity);
   for (const p of beds) {
     const across = Math.ceil((p.way.half * 2) / 2.4);
     const n = Math.max(1, Math.ceil(p.length / 2.4));
     for (let k = 0; k <= n; k++) {
       const s = (p.length * k) / n;
+      if (p.walled.some(([from, to]) => s > from && s < to)) continue;
       const [x, z, dx, dz] = p.at(s);
       for (let q = 0; q <= across; q++) {
         const o = p.way.half * ((2 * q) / across - 1);
@@ -193,6 +199,9 @@ export function lay(net: Net, heights: Float64Array, fixed: Uint8Array, beds: re
           corners.push(c);
           parts.push(w);
           if (w > 0.02) onBed[c] = 1;
+          if (w < 0.3) continue;
+          least[c] = Math.min(least[c]!, p.height(s));
+          greatest[c] = Math.max(greatest[c]!, p.height(s));
         }
         wants.push(p.height(s));
         firm.push(Math.abs(o) <= p.way.road + 0.1 ? 0.9 : PAVEMENT);
@@ -218,6 +227,12 @@ export function lay(net: Net, heights: Float64Array, fixed: Uint8Array, beds: re
         const f = (firm[at]! * (wants[at]! - now)) / all;
         for (let c = at * 3; c < at * 3 + 3; c++) if (!fixed[corners[c]!]) heights[corners[c]!]! += f * parts[c]!;
       }
+    }
+    // Beside places that are fixed one of them alone would have to make up for all that is missing, and stick out.
+    for (let k = 0; k < heights.length; k++) {
+      if (fixed[k] || greatest[k]! < least[k]!) continue;
+      const more = 0.3 + (greatest[k]! - least[k]!) / 2;
+      heights[k] = Math.min(greatest[k]! + more, Math.max(least[k]! - more, heights[k]!));
     }
     const [up, low] = ([1, -1] as const).map((side) => bound((k) => onBed[k] === 1, side)) as [Float64Array, Float64Array];
     for (let k = 0; k < heights.length; k++) if (onBed[k] && !fixed[k]) heights[k] = within(k, (up[k]! + low[k]!) / 2);
