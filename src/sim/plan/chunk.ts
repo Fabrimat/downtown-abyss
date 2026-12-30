@@ -627,9 +627,10 @@ export class Cutter {
       if (rails.length === 1 && !rails[0]!.layout) {
         // The end of the line. The buffers look at the train.
         const [l] = rails as [Line];
-        const [, , dx, dz] = along(l.pts, l.a === n ? 0 : l.length);
+        const { stub } = this.plan;
+        const [x, z, dx, dz] = along(l.pts, l.a === n ? stub : l.length - stub);
         const f = l.a === n ? 1 : -1;
-        const it: Item = { arch: ARCH.buffers, x: n.x - dx * f * 0.8, z: n.z - dz * f * 0.8, yaw: atan2(dx * f, dz * f), sx: 1, sy: 1, sz: 1, tint: 0xd9483b };
+        const it: Item = { arch: ARCH.buffers, x: x - dx * f * 0.8, z: z - dz * f * 0.8, yaw: atan2(dx * f, dz * f), sx: 1, sy: 1, sz: 1, tint: 0xd9483b };
         if (here(it)) items.push(it);
       }
       if (!j.signal && !j.rail) continue;

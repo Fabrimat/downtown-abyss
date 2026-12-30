@@ -503,7 +503,11 @@ export class Trains {
     t.at = s;
     // The path has to reach back under the whole train, which has no vehicles yet.
     this.extend(t, PITCH * (n + 0.5));
-    return t.path[0]!.from <= t.at - PITCH * n;
+    const first = t.path[0]!;
+    const { stub } = this.world.plan;
+    // Nobody starts on the buffers either.
+    const kept = stub > 0 && !onward(first.line, first.dir > 0 ? first.line.a : first.line.b) ? stub + 3 + PITCH / 2 : 0;
+    return first.from + kept <= t.at - PITCH * n;
   }
 
   /** Is all of the track free and out of sight where a new train wants to be? */
@@ -961,7 +965,7 @@ export class Trains {
     const node = last.dir > 0 ? last.line.b : last.line.a;
     // Single track begins this far from the buffers.
     if (d - nose < 126 + need && !this.take(t, zone(node))) return this.brake(d - nose - 126);
-    const left = d - nose - 3;
+    const left = d - this.world.plan.stub - nose - 3;
     if (left > 0.4) return this.brake(left);
     t.resting += dt;
     if (t.resting > 5) {
@@ -1074,7 +1078,7 @@ export class Trains {
     let gap = Infinity;
     const first = t.path[0]!;
     const { tail } = t;
-    if (!onward(first.line, first.dir > 0 ? first.line.a : first.line.b)) gap = tail - PITCH / 2 - first.from - 3 - (first.line.layout?.head ?? 0);
+    if (!onward(first.line, first.dir > 0 ? first.line.a : first.line.b)) gap = tail - PITCH / 2 - first.from - 3 - (first.line.layout?.head ?? this.world.plan.stub);
     this.look(t, tail, -1);
     for (const o of this.world.strays) if (o.need > 0.8 && !o.stands) gap = Math.min(gap, this.meet(o.x, o.z, 2.6) - PITCH / 2 - o.reach - 1);
     if (this.traffic) for (const c of this.traffic.cars) if (c.active) gap = Math.min(gap, this.meet(c.obj.x, c.obj.z, c.len / 2 + 1.7) - PITCH / 2 - 3, c.tow ? this.meet(c.tow.obj.x, c.tow.obj.z, c.tow.len / 2 + 1.7) - PITCH / 2 - 3 : Infinity);

@@ -207,6 +207,8 @@ export class RealPlan extends Plan {
   override readonly fence: Fence;
   override readonly canals: boolean;
   override readonly tram: string;
+  /** On a quay the rails go on to the edge, for the ferries. */
+  override readonly stub = 12;
 
   constructor(readonly map: CityMap, seed: number, christmas = false, readonly parts = new Parts(map.sheets)) {
     super(seed, christmas, new Alone(seed, map.bounds, map.calm ?? false));

@@ -39,6 +39,8 @@ export class Plan {
   readonly fence: Fence | null = null;
   /** The number of the tram line. A city that is made up has none. */
   readonly tram: string = '';
+  /** Metres of track that lie beyond a buffer stop. */
+  readonly stub: number = 0;
   /** Do roads run close to its quays, and over the water between them? */
   readonly canals: boolean = false;
 
