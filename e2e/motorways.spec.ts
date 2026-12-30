@@ -38,13 +38,13 @@ const SCENES: Scene[] = [
   { name: 'falls', along: 0, aside: 22, mass: 2500, size: WIDE, falls: 0.7 },
   { name: 'fallen', along: 0, aside: 22, mass: 2500, size: WIDE, falls: 6 },
   { name: 'night', along: 0, aside: 22, mass: 2500, size: WIDE, clock: 135 },
-  { name: 'viaduct', along: 20, aside: 20, mass: 14000, size: WIDE, at: 'viaduct', below: ['roadspan', 34] },
-  { name: 'tunnel', along: 0, aside: 4, mass: 6000, size: WIDE, at: 'tunnel', below: ['gallery', 26] },
-  { name: 'service', along: 100, aside: 26, mass: 9000, size: WIDE, at: 'service', below: ['pump', 22] },
-  { name: 'servicephone', along: 112, aside: 24, mass: 1500, at: 'service', below: ['pump', 14] },
-  { name: 'toll', along: 40, aside: 9, mass: 2500, size: WIDE, at: 'toll', below: ['tollgate', 15] },
-  { name: 'sign', along: 150, aside: 10, mass: 2500, size: WIDE, at: 'sign', below: ['signbridge', 17] },
-  { name: 'tunnelphone', along: 0, aside: 2, mass: 2500, at: 'tunnel', below: ['gallery', 20] },
+  { name: 'viaduct', along: 20, aside: 20, mass: 14000, size: WIDE, at: 'viaduct', below: ['roadspan', 17] },
+  { name: 'tunnel', along: 0, aside: 4, mass: 6000, size: WIDE, at: 'tunnel', below: ['gallery', 16] },
+  { name: 'service', along: 100, aside: 26, mass: 9000, size: WIDE, at: 'service', below: ['pump', 15] },
+  { name: 'servicephone', along: 112, aside: 24, mass: 1500, at: 'service', below: ['pump', 9] },
+  { name: 'toll', along: 40, aside: 9, mass: 2500, size: WIDE, at: 'toll', below: ['tollgate', 11] },
+  { name: 'sign', along: 150, aside: 10, mass: 2500, size: WIDE, at: 'sign', below: ['signbridge', 10] },
+  { name: 'tunnelphone', along: 0, aside: 2, mass: 2500, at: 'tunnel', below: ['gallery', 15] },
   { name: 'expressway', along: 0, aside: 22, mass: 2500, size: WIDE, rank: 'expressway' },
 ];
 
@@ -70,9 +70,11 @@ interface Hook {
   game: {
     time: number;
     hunger: number;
+    hole: { x: number; z: number };
     bodies: { add(o: Obj): void };
     highway: { list: { active: boolean; high: boolean; obj: Obj }[] };
     world: {
+      prepare(x: number, z: number, budget: number, now: () => number): void;
       chunks: Map<number, { objs: (Obj | null)[] }>;
       cutter: {
         plan: {
@@ -157,13 +159,16 @@ for (const s of SCENES) {
     let pz = z + dz * s.along + dx * s.aside;
     if (s.below) {
       await load(page, `&at=${px.toFixed(0)},${pz.toFixed(0)}`);
-      const there = await page.waitForFunction(({ px, pz, key }) => {
-        const { game } = (window as never as { abyss: Hook }).abyss;
+      await page.getByRole('button', { name: t('title.start') }).click();
+      [px, pz] = await page.evaluate(({ px, pz, key }) => {
+        const a = (window as never as { abyss: Hook }).abyss;
+        const { game } = a;
+        a.advance(1, 1 / 30, false);
         const all = [...game.world.chunks.values()].flatMap((c) => c.objs).filter((o): o is Obj => o?.arch.key === key);
         all.sort((p, q) => Math.hypot(p.x - px, p.z - pz) - Math.hypot(q.x - px, q.z - pz));
-        return all[0] ? [all[0].x, all[0].z] : null;
+        if (!all[0]) throw new Error(`no ${key}`);
+        return [all[0].x, all[0].z] as [number, number];
       }, { px, pz, key: s.below[0] });
-      [px, pz] = (await there.jsonValue())! as [number, number];
       pz += s.below[1];
     }
     await load(page, `&at=${px.toFixed(0)},${pz.toFixed(0)}&mass=${s.mass}&season=summer`);
@@ -173,6 +178,8 @@ for (const s of SCENES) {
       const { game } = a;
       if (clock !== undefined) game.time = clock;
       const near = (reach: number): number => game.highway.list.filter((c) => c.active && Math.hypot(c.obj.x - x, c.obj.z - z) < reach).length;
+      // The fields around it are planned between two pictures. Here none is drawn meanwhile.
+      for (let k = 0; k < 200; k++) game.world.prepare(game.hole.x, game.hole.z, 20, () => performance.now());
       // Wait until some traffic is close by.
       for (let k = 0; k < 600; k++) {
         a.advance(0.1, 1 / 30, false);
