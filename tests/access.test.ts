@@ -66,7 +66,8 @@ describe.each(SEEDS)('city %i', (seed) => {
       for (const it of mine) {
         looked++;
         const near = lines.some((l) => {
-          if (!ROADS[l.kind] || away(l.pts, it.x, it.z) - l.half > DOOR) return false;
+          // One comes to a service area from the motorway.
+          if (!(ROADS[l.kind] || l.service) || away(l.pts, it.x, it.z) - l.half > DOOR) return false;
           for (let s = 0; s <= l.length; s += 3) {
             const [x, z] = along(l.pts, s);
             if (Math.hypot(x - it.x, z - it.z) - l.half <= DOOR && !barred(lines, it.x, it.z, x, z)) return true;
