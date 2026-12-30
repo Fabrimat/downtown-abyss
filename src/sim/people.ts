@@ -1295,6 +1295,9 @@ export class People {
     for (const w of this.list) {
       if (!w.active || w.base > 0 || w.mode === 'flee' || (w.mode !== 'walk' && w.mode !== 'idle' && w.mode !== 'stare' && w.mode !== 'gawk' && w.mode !== 'busy')) continue;
       if (Math.hypot(w.obj.x - x, w.obj.z - z) >= r) continue;
+      // Whoever was on an errand forgets it.
+      w.sent = false;
+      w.hug = 0;
       w.mode = 'flee';
       w.under = null;
       w.friend = null;

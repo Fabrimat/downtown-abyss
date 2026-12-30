@@ -162,13 +162,13 @@ function loose(game: Game): string | null {
   return null;
 }
 
-type Blow = 'vehicle' | 'rider' | 'fright' | 'pushed';
+type Blow = 'vehicle' | 'rider' | 'fright' | 'landing' | 'pushed';
 
 describe('when something happens', () => {
   const PHASES = ['off', 'go', 'door', 'back', 'wait', 'on'] as const;
 
   test('to the vehicle or to the rider, on any part of the way, the other one does not wait', { timeout: 240_000 }, () => {
-    const left = new Set((['vehicle', 'rider', 'fright', 'pushed'] as Blow[]).flatMap((b) => PHASES.map((p) => `${b} ${p}`)));
+    const left = new Set((['vehicle', 'rider', 'fright', 'landing', 'pushed'] as Blow[]).flatMap((b) => PHASES.map((p) => `${b} ${p}`)));
     const fallen = new Set<string>();
     for (const seed of [1, 8, 11, 5]) {
       if (left.size === 0) break;
@@ -199,6 +199,10 @@ describe('when something happens', () => {
           else if (what.startsWith('rider')) {
             people.release(w);
             world.destroy(w.obj);
+          } else if (what.startsWith('landing')) {
+            // Something large comes down right there.
+            people.shoo(w.obj.x, w.obj.z, 1);
+            people.pad.r = 0;
           } else (people as unknown as { scare(w: Walker): void }).scare(w);
           game.update(DT, 0, 0);
           const things = bodies.list.filter((b) => b.active && b.obj.arch.key === INSIDE[r.goods]).length;
@@ -207,7 +211,7 @@ describe('when something happens', () => {
             fallen.add(r.goods);
           }
           if (what.startsWith('vehicle')) expect(deliveries.eaten(r.obj)).toBe(load);
-          if (what.startsWith('fright')) {
+          if (what.startsWith('fright') || what.startsWith('landing')) {
             expect(w.mode).toBe('flee');
             // Nobody comes back for it: its lamps stay off, and the traffic may push it aside.
             expect(r.obj.state).toBe(State.Still);
