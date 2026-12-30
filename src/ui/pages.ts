@@ -1,5 +1,5 @@
 /** What is in the files on the title screen: permits, mutations, sights, looks and records. */
-import { metres, number, t } from '../lang';
+import { holeSize, number, t } from '../lang';
 import { LOOKS, type Look } from '../looks';
 import { MODES, split, together, type Mode, type Split } from '../modes';
 import { ALL_STAMPS, GROUPS, PERMITS, countStamps, stampOf, tally, type Feat, type Group, type Live, type Permit } from '../permits';
@@ -13,7 +13,7 @@ import { CATEGORY_ICON, DISTRICT_PATH, ICON, MAP_PATH, svg } from './icons';
 import { rarity, sticker } from './mutations';
 import { bar, tabs } from './parts';
 import { PERMIT_ICON, SEALED_ICON } from './permit-icons';
-import { amountText, clockText, effectText, goalText } from './texts';
+import { amountText, clockText, effectText, goalText, lookGoal, wholeText } from './texts';
 import { MODE_ICON } from './title';
 
 /** The stamp of a permit in the colour of its step. */
@@ -80,7 +80,7 @@ export function permitPage(save: Save, live: Live | null): { count: HTMLElement;
       state: dots,
       more: () => [
         el('p', '', goalText(p, done ? step : step + 1)),
-        !done && next > 1 ? measure(have / next, t('permits.of', { n: amountText(p, have), all: amountText(p, next) })) : null,
+        !done && next > 1 ? measure(have / next, t('permits.of', { n: amountText(p, have), all: wholeText(p, next) })) : null,
         step > 0 ? el('em', '', t(`permit.${p.id}_remark`)) : null,
       ],
     };
@@ -181,10 +181,10 @@ export function lookPage(save: Save, wear: (id: Look['id']) => void): { count: H
         return s;
       },
       ...(open ? {} : { share }),
-      state: open ? el('small', '', t(worn ? 'looks.worn' : 'looks.wear')) : el('span', 'sr-only', t('looks.locked', { goal: t(`look.${l.id}_goal`) })),
+      state: open ? el('small', '', t(worn ? 'looks.worn' : 'looks.wear')) : el('span', 'sr-only', t('looks.locked', { goal: lookGoal(l, need) })),
       more: () => [
-        el('p', '', open ? t(worn ? 'looks.worn' : 'looks.wear') : t(`look.${l.id}_goal`)),
-        open ? null : measure(share, t('permits.of', { n: number(Math.min(have, need)), all: number(need) })),
+        el('p', '', open ? t(worn ? 'looks.worn' : 'looks.wear') : lookGoal(l, need)),
+        open ? null : measure(share, t('permits.of', { n: amountText(l, Math.min(have, need)), all: wholeText(l, need) })),
       ],
       ...(open && !worn ? { tap: () => wear(l.id) } : {}),
     };
@@ -203,7 +203,7 @@ export const known = (n: number | null, as: (n: number) => string = number): str
 const sums = (of: Totals | Split): HTMLElement[] => [
   fact(ICON.flag, t('records.runs'), known(of.runs)),
   fact(PERMIT_ICON['hours']!, t('records.time'), known(of.time, clockText)),
-  fact(PERMIT_ICON['size']!, t('over.widest'), metres(of.bestRadius)),
+  fact(PERMIT_ICON['size']!, t('over.widest'), holeSize(of.bestRadius)),
   fact(PERMIT_ICON['meal']!, t('over.meals'), known(of.meals)),
   fact(PERMIT_ICON['helicopter']!, t('over.downs'), known(of.downs)),
   fact(PERMIT_ICON['cork']!, t('over.corks'), known(of.corks)),
@@ -212,7 +212,7 @@ const sums = (of: Totals | Split): HTMLElement[] => [
 /** The best runs of every mode, and what has come together over the years. */
 export function recordPage(save: Save): HTMLElement[] {
   const row = (r: RunRecord): HTMLElement => {
-    const run = { time: clockText(r.time), size: metres(r.radius) };
+    const run = { time: clockText(r.time), size: holeSize(r.radius) };
     return el('li', '', el('b', '', number(r.score)), ' ', el('span', '', r.city ? t(elsewhere(r.world) ? 'records.row_old' : 'records.row_city', { ...run, city: r.city }) : t('records.row', run)), r.completed ? el('span', 'done', t('records.completed')) : null);
   };
   const played = MODES.filter((m) => m.records(save).length > 0 || (split(save, m.id).runs ?? 0) > 0);
