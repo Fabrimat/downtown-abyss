@@ -842,7 +842,7 @@ export function fillBlock(b: Block, area: Area, seed: number, grand: number, obs
   l.heart = heart;
   if (b.given) {
     real(l, b.given);
-    settleIn(l.out, area, seed);
+    settleIn(l.out, area, seed, (x, z) => l.yards.every((y) => clearOf(y, x, z, 0.4)));
   } else if (b.area > 500) {
     // Before anything is sown.
     if (area === 'forest' || area === 'meadow' || area === 'shore' || area === 'fields') camp(l, area === 'fields' ? 0.05 : 0.28);
