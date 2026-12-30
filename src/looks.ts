@@ -12,6 +12,8 @@ export type LookId = 'clay' | 'basement' | 'boiler' | 'cake' | 'nightbus' | 'arc
 export interface Look extends LookColours {
   id: LookId;
   progress(s: Earned): [have: number, need: number];
+  /** Both of them are lengths. */
+  unit?: 'metres';
   unlocked(s: Earned): boolean;
 }
 
@@ -41,6 +43,7 @@ const SPECS: Spec[] = [
     eyes: 0xffd75e,
     effect: 3,
     progress: ({ totals: t }) => [Math.floor(t.bestRadius * 10) / 10, 6],
+    unit: 'metres',
   },
   {
     id: 'cake',

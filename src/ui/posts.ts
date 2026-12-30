@@ -1,5 +1,5 @@
 /** What the map says about the offices of the Department: where they are, how large one has to be, and what is left of them. */
-import { distance, metres, t } from '../lang';
+import { distance, goalLength, t } from '../lang';
 import { ARCH } from '../sim/archetypes';
 import { heading } from '../sim/atlas';
 import type { Game } from '../sim/game';
@@ -26,7 +26,7 @@ export interface Post {
 const PATH = { motorpool: MAP_PATH.mixer, heliport: MAP_PATH.heli, foundry: MAP_PATH.cork } as const;
 
 /** Never rounded down: with the size that it says it has to work. */
-const enough = (r: number): string => metres(Math.ceil(r * 10 - 1e-6) / 10);
+const enough = (r: number): string => goalLength(Math.ceil(r * 10 - 1e-6) / 10);
 
 /** All offices that are known, the headquarters first. */
 export function postsOf(g: Game): Post[] {
