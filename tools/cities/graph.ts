@@ -125,6 +125,8 @@ const SHARP = 0.93;
 /** Where streets stay as they are: how close junctions may be, how narrow a strip between two carriageways, and metres that a dead end needs. */
 const NEAR = 9.5;
 const NARROW = 5;
+/** The same beside a street that was drawn by hand. */
+const TIGHT = 7;
 const STUB = 16;
 /** In a city with such places, everywhere: how sharp a corner, and how many roads at one junction. */
 const POINTED = 0.985;
@@ -345,9 +347,10 @@ export class Graph {
   private gather(): boolean {
     let best: Edge | null = null;
     let least = CLOSE;
+    const own = new Set(this.edges.flatMap((e) => (e.own ? [e.a, e.b] : [])));
     for (const e of this.edges) {
       const n = lengthOf(e.pts);
-      if (n >= NEAR && this.kept(e)) continue;
+      if (n >= (own.has(e.a) || own.has(e.b) ? TIGHT : NEAR) && this.kept(e)) continue;
       const free = e.kind === 'street' || e.kind === 'edge';
       if (this.rivers && (e.a.fixed > 1 || e.b.fixed > 1) && n >= BANK) continue;
       if (!free || n >= least || (e.a.fixed > 1 && e.b.fixed > 1) || e.a === e.b) continue;

@@ -59,21 +59,38 @@ export interface Terrace extends Part {
   colour: number;
 }
 
-/** `street` says whether a place is in front of a wall at a street, and at which one. */
-export function terraces(parts: readonly Part[], street: (x: number, z: number) => number | null): Terrace[] {
+/** Houses that are looked at in one go. */
+const FEW = 24;
+/** Width of a square of the grid that finds the neighbours of a piece. */
+const CELL = 16;
+
+/** `street` says whether a place is in front of a wall at a street, and at which one. Stops after every few pieces. */
+export function* terraces(parts: readonly Part[], street: (x: number, z: number) => number | null): Generator<undefined, Terrace[]> {
   const all = parts.map((p) => ({ ...p, high: Math.max(TERRACE.street + TERRACE.attic, p.high), fx: sin(p.yaw), fz: cos(p.yaw) }));
   type One = (typeof all)[number];
   const holds = (o: One, x: number, z: number): boolean => {
     const [dx, dz] = [x - o.x, z - o.z];
     return Math.abs(dx * o.fz - dz * o.fx) < o.w / 2 && Math.abs(dx * o.fx + dz * o.fz) < o.d / 2;
   };
-  const near = all.map((a) => all.filter((b) => b !== a && Math.abs(a.x - b.x) + Math.abs(a.z - b.z) < a.w + a.d + b.w + b.d));
+  // Every piece is in all squares that it may reach into, in the order of the map.
+  const grid = new Map<string, One[]>();
+  for (const o of all) {
+    const r = (o.w + o.d) / 2;
+    for (let i = Math.floor((o.x - r) / CELL); i <= Math.floor((o.x + r) / CELL); i++) {
+      for (let j = Math.floor((o.z - r) / CELL); j <= Math.floor((o.z + r) / CELL); j++) {
+        const cell = grid.get(`${i},${j}`);
+        if (cell) cell.push(o);
+        else grid.set(`${i},${j}`, [o]);
+      }
+    }
+  }
+  yield;
   /** Those behind a wall: nx and nz lead out of it, `half` is how far it is from the middle, `wide` how long it is. */
   const behind = (k: number, nx: number, nz: number, half: number, wide: number): (One | undefined)[] =>
     [-0.36, 0, 0.36].map((u) => {
       const a = all[k]!;
       const [x, z] = [a.x + nx * (half + GAP) + nz * u * wide, a.z + nz * (half + GAP) - nx * u * wide];
-      return near[k]!.find((b) => holds(b, x, z));
+      return grid.get(`${Math.floor(x / CELL)},${Math.floor(z / CELL)}`)?.find((b) => b !== a && holds(b, x, z));
     });
 
   // Pieces of one house touch each other, and have the same colour and height.
@@ -83,7 +100,9 @@ export function terraces(parts: readonly Part[], street: (x: number, z: number) 
     return k;
   };
   const at = new Map(all.map((o, k) => [o, k]));
-  const sides = all.map((a, k) => {
+  const sides: [Side, Side, Side, Side][] = [];
+  for (const [k, a] of all.entries()) {
+    if (k % FEW === FEW - 1) yield;
     // Front, right, back, left.
     const list = ([[a.fx, a.fz, a.d, a.w], [a.fz, -a.fx, a.w, a.d], [-a.fx, -a.fz, a.d, a.w], [-a.fz, a.fx, a.w, a.d]] as const).map(([nx, nz, deep, wide]) => {
       const others = behind(k, nx, nz, deep / 2, wide);
@@ -95,8 +114,9 @@ export function terraces(parts: readonly Part[], street: (x: number, z: number) 
       const closed = others.filter((o) => o && o.high > a.high - EVEN).length > 1;
       return { closed, street: closed ? null : street(a.x + (nx * deep) / 2, a.z + (nz * deep) / 2) };
     });
-    return list as [Side, Side, Side, Side];
-  });
+    sides.push(list as [Side, Side, Side, Side]);
+  }
+  yield;
 
   return all.map((a, k) => {
     const { x, z, high, tint } = a;
