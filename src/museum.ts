@@ -345,7 +345,7 @@ const PLACES = {
   crashrail: ['street', 'country'],
   jersey: ['street', 'country'],
   gallery: ['street', 'country'],
-  gantry: ['street', 'country'],
+  signbridge: ['street', 'country'],
   tollgate: ['street', 'country'],
   servicehouse: ['shops', 'petrol'],
   flowerkiosk: ['shops', 'downtown'],

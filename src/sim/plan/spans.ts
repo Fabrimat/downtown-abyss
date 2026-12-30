@@ -5,7 +5,7 @@
  * so it comes down when the pier goes, and the next one stays. Hills keep away from crossings (see land.ts), so every
  * deck lies `HIGH` metres above level ground.
  */
-import { BROAD, FOOT, HIGH, PLATFORM, SPAN, crosser, gapOf, opens, valley } from './earth';
+import { FOOT, HIGH, PLATFORM, SPAN, crosser, gapOf, opens, valley } from './earth';
 import type { Line, Node } from './net';
 import { BACK, FUEL, LOT, OUT, THROUGH, gantry, toll } from './rest';
 import { along, type Pts } from './shape';
@@ -74,7 +74,7 @@ export function bridged(l: Line, s: number): boolean {
 }
 
 export interface Stand {
-  key: 'roadpier' | 'roadspan' | 'crashrail' | 'jersey' | 'gallery' | 'gantry' | 'tollgate' | 'servicehouse' | 'fuelroof' | 'pump' | 'priceboard' | 'truck' | 'tanker' | 'car' | 'estate' | 'van' | 'lamp';
+  key: 'roadpier' | 'roadspan' | 'crashrail' | 'jersey' | 'gallery' | 'signbridge' | 'tollgate' | 'servicehouse' | 'fuelroof' | 'pump' | 'priceboard' | 'truck' | 'tanker' | 'car' | 'estate' | 'van' | 'lamp';
   tint?: number;
   x: number;
   z: number;
@@ -167,7 +167,7 @@ export function extras(l: Line): Stand[] {
   }
   for (const dir of [1, -1]) {
     const s = gantry(l, dir);
-    if (s >= 0) put('gantry', s, dir * CARRIAGE, 'back', l.fast === 'motorway' ? GREEN : BLUE);
+    if (s >= 0) put('signbridge', s, dir * CARRIAGE, 'back', l.fast === 'motorway' ? GREEN : BLUE);
   }
   if (!l.service) return out;
   // By the place, so that every chunk finds the same.
@@ -179,10 +179,10 @@ export function extras(l: Line): Stand[] {
     put('fuelroof', at(FUEL), side * (THROUGH + 3.1), 'in', brand);
     for (const d of [-3.4, 3.4]) put('pump', at(FUEL + d), side * (THROUGH + 3.1), 'in', brand);
     put('priceboard', at(OUT[0] - 9), side * (EDGE + 1.6), 'back', brand);
-    put('servicehouse', at(FUEL + 6), side * (BROAD - 6.6), 'in');
+    put('servicehouse', at(FUEL + 6), side * (LOT[3] - 5.1), 'in');
     // Cars before the house, lorries behind it, and never the same ones.
-    for (let k = 0; k < 4; k++) if ((roll >> k) & 1) put((['car', 'estate', 'van', 'car'] as const)[k]!, at(LOT[0] + 4 + k * 3.4), side * (BROAD - 6), 'in', PAINTS[(roll >> (k + 2)) % PAINTS.length]!);
-    for (let k = 0; k < 2; k++) if ((roll >> (k + 4)) & 1) put(k ? 'tanker' : 'truck', at(LOT[1] - 6 - k * 4.4), side * (BROAD - 7.5), 'in', PAINTS[(roll >> (k + 5)) % PAINTS.length]!);
+    for (let k = 0; k < 4; k++) if ((roll >> k) & 1) put((['car', 'estate', 'van', 'car'] as const)[k]!, at(LOT[0] + 4 + k * 3.4), side * (LOT[3] - 4.5), 'in', PAINTS[(roll >> (k + 2)) % PAINTS.length]!);
+    for (let k = 0; k < 2; k++) if ((roll >> (k + 4)) & 1) put(k ? 'tanker' : 'truck', at(LOT[1] - 6 - k * 4.4), side * (LOT[3] - 6), 'in', PAINTS[(roll >> (k + 5)) % PAINTS.length]!);
     for (const s of [LOT[0] + 2, LOT[1] - 2]) put('lamp', at(s), side * (EDGE + 1.9), 'out');
     // Concrete between the lane and the hard shoulder.
     for (const s of [FUEL - 16, FUEL - 8, FUEL, FUEL + 8, FUEL + 16]) put('jersey', at(s), side * (EDGE + 1), 'on');

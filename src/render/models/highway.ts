@@ -3,7 +3,7 @@ import type { ArchKey } from '../../sim/archetypes';
 import { GLOW, type Geo } from '../geometry';
 import { DARK, GLASS, RED, STEEL, STONE, T, WHITE } from './parts';
 
-type Key = Extract<ArchKey, 'roadpost' | 'routesign' | 'roadpier' | 'roadspan' | 'crashrail' | 'jersey' | 'gallery' | 'gantry' | 'tollgate' | 'servicehouse'>;
+type Key = Extract<ArchKey, 'roadpost' | 'routesign' | 'roadpier' | 'roadspan' | 'crashrail' | 'jersey' | 'gallery' | 'signbridge' | 'tollgate' | 'servicehouse'>;
 
 const CONCRETE = 0xbcb6aa;
 const SHADED = 0xa39c8f;
@@ -56,7 +56,7 @@ export const HIGHWAY: Record<Key, (g: Geo) => void> = {
     g.box(0, 0, 6.4, 12, 5.9, 0.1, NIGHT);
   },
   // Two legs, a beam across the carriageway, and a board for each of two directions. White lines instead of names.
-  gantry: (g) => {
+  signbridge: (g) => {
     for (const x of [-6.5, 6.5]) g.box(x, 0, 0, 0.34, 7.6, 0.4, STEEL);
     for (const y of [5.75, 7.35]) g.box(0, y, -0.05, 13.3, 0.22, 0.26, STEEL);
     for (const x of [-3.1, 3.1]) {

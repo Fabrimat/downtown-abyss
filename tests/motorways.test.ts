@@ -444,7 +444,7 @@ test('nothing stands on the asphalt', () => {
   const lines = [...g.highway.around(g.hole.x, g.hole.z, 190)];
   let n = 0;
   for (const o of [...g.world.chunks.values()].flatMap((c) => c.objs)) {
-    if (!o || ['roadpier', 'roadspan', 'crashrail', 'jersey', 'gallery', 'gantry'].includes(o.arch.key) || o.base) continue;
+    if (!o || ['roadpier', 'roadspan', 'crashrail', 'jersey', 'gallery', 'signbridge'].includes(o.arch.key) || o.base) continue;
     for (const l of lines) {
       if (away(l.pts, o.x, o.z) > PLATFORM - 1) continue;
       // Low things below a bridge are fine: they stand beside the road down there.
