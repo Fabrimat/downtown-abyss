@@ -40,8 +40,8 @@ import { pitches } from './pitches';
 import { OVER_SHIPS, REACH_OUT, STRIP, wharf, type Port } from './port';
 import { ROADS, type Block, type Line } from './net';
 import { laneFor } from './profile';
-import { along, away, centroid, inside, lengthOf, locate, reversed, type Pts } from './shape';
-import { paved } from './ground';
+import { along, away, centroid, inside, lengthOf, locate, reversed, triangles, type Pts } from './shape';
+import { LAWN, SURFACE, paved } from './ground';
 import { reach } from './routes';
 import { SLOPE, docks } from './land';
 import type { junction } from './streets';
@@ -829,7 +829,7 @@ const FITTED: Readonly<Record<(typeof THINGS)[number], number>> = { bench: 0xfff
  * A block of a real city: what stands there is given, and only what people leave about is not. Some have hundreds of
  * houses, so it stops after every few things. Whoever has time goes on.
  */
-function* real(l: Lot, { houses, trees, marks, cars, things, terraces: joined }: Given): Generator<undefined, void> {
+function* real(l: Lot, { houses, trees, marks, cars, things, lawns = [], terraces: joined }: Given): Generator<undefined, void> {
   const { rng, block } = l;
   l.crowd = new Nearby(l.boxes);
   const { office } = block;
@@ -847,6 +847,11 @@ function* real(l: Lot, { houses, trees, marks, cars, things, terraces: joined }:
     // Nothing stands in front of the doors of the large ones.
     const { w, d, need } = ARCH[key];
     if (need > 7 && !AFLOAT.has(key)) l.hold(x + sin(yaw) * (d / 2 + 5), z + cos(yaw) * (d / 2 + 5), cos(yaw), -sin(yaw), w * 0.45, 5);
+  }
+  for (const lawn of lawns) {
+    const p = [...lawn];
+    const t = triangles(p);
+    for (let k = 0; k < t.length; k += 3) l.pads.push({ layer: 1, pts: [0, 1, 2].flatMap((n) => [p[t[k + n]! * 2]!, p[t[k + n]! * 2 + 1]!]), surface: SURFACE.grass, colour: LAWN });
   }
   let built = 0;
   const parts: (Part & { k: number })[] = [];

@@ -21,8 +21,14 @@ interface Recipe {
   origin: [number, number];
   /** Blocks whose middle lies in this outline can be played in. */
   around: [number, number][];
-  /** Where the streets stay exactly as they are: dead ends, both carriageways, junctions of up to six roads. */
-  exact?: [number, number][];
+  /** Outlines in which the streets stay exactly as they are: dead ends, both carriageways, the blocks between them. */
+  exact?: [number, number][][];
+  /** Gardens that the map has only as an outline, see `instead`: their beds, and the trees that one sees from above. */
+  gardens?: { why: string; instead: number[]; beds: [number, number][][]; trees: [number, number][] }[];
+  /** Streets for people alone that the map does not have, like the way of a tram across a square. */
+  own?: { why: string; along: [number, number][] }[];
+  /** Ways that carry the trams of the game where the real ones have a way of their own. */
+  trams?: number[];
   /** Paths and service roads of the map that are streets there. */
   also?: number[];
   /** Ways that are not in the game there, and why. */
@@ -110,6 +116,8 @@ const [recipeFile, osmFile, terrainFile, outFile, ...models] = process.argv.slic
 if (!recipeFile || !osmFile || !terrainFile || !outFile) throw new Error('convert.ts <recipe.json> <osm.json> <terrain.tif> <out.json>');
 const recipe = JSON.parse(readFileSync(recipeFile, 'utf8')) as Recipe;
 const osm = (JSON.parse(readFileSync(osmFile, 'utf8')) as { elements: Thing[]; osm3s: { timestamp_osm_base: string } });
+
+(recipe.own ?? []).forEach(({ why, along }, k) => osm.elements.push({ type: 'way', id: -1 - k, nodes: along.map((_, n) => -1000 * (k + 1) - n), geometry: along.map(([lat, lon]) => ({ lat, lon })), tags: { highway: 'pedestrian', name: why } }));
 
 const { local, line, terrain, above } = frame(recipe.origin);
 const height = terrain(terrainFile);
@@ -271,12 +279,14 @@ houses.sort((a, b) => a.id - b.id);
 
 /** Corners of all houses that are more than a shed. */
 const corners = houses.filter(({ outer }) => Math.abs(area2(outer)) > 240).flatMap(({ outer }) => outer);
-const exact = recipe.exact?.map((p) => local(...p));
+const outlines = recipe.exact?.map((o) => o.map((p) => local(...p)));
+/** Do the streets stay as they are at this place? */
+const exactly = (x: number, z: number): boolean => outlines?.some((o) => inside(o, x, z)) ?? false;
 const g = new Graph((p) => {
   const [xs, zs] = [p.map((q) => q[0]), p.map((q) => q[1])];
   const [w, n, e, s] = [Math.min(...xs), Math.min(...zs), Math.max(...xs), Math.max(...zs)];
   return corners.some(([x, z]) => x >= w && x <= e && z >= n && z <= s && inside(p, x, z));
-}, !coast, (x, z) => exact !== undefined && inside(exact, x, z));
+}, !coast, exactly, outlines !== undefined);
 /** Where the frame meets the coast, or its corners in the east. */
 const top: Knot = { x: coast ? shore[0]![0] : x1, z: z0, fixed: 3 };
 const low: Knot = { x: coast ? shore[shore.length - 1]![0] : x1, z: z1, fixed: 3 };
@@ -312,9 +322,8 @@ for (const p of banks) {
 const RANK: Record<string, number> = { trunk: 6, primary: 5, secondary: 4, tertiary: 3, unclassified: 2, residential: 2, living_street: 1, pedestrian: 1 };
 /** Does more than half of a way lie where the streets stay as they are? */
 const within = (q: Thing): boolean => {
-  if (!exact) return false;
   const p = line(q.geometry);
-  return p.reduce((n, [x, z]) => n + (inside(exact, x, z) ? 1 : 0), 0) > p.length / 2;
+  return p.reduce((n, [x, z]) => n + (exactly(x, z) ? 1 : 0), 0) > p.length / 2;
 };
 /** Why a way is not a street of the game in that area. Null if it has to be one. */
 function reason(q: Thing): string | null {
@@ -351,7 +360,10 @@ for (const s of streets) {
       const b = knot(part[part.length - 1]!, s.nodes![k]!, p[k]!);
       // Nothing out on the piers.
       const mid = part[Math.floor(part.length / 2)]!;
-      if (a !== b && (!coast || away(shore, ...mid) > 8)) g.add(a, b, part, 'street', RANK[s.tags!.highway!] ?? 1);
+      if (a !== b && (!coast || away(shore, ...mid) > 8)) {
+        const e = g.add(a, b, part, 'street', RANK[s.tags!.highway!] ?? 1);
+        if (s.id < 0) e.own = true;
+      }
     }
     from = k;
   }
@@ -391,7 +403,7 @@ if (missing.length > 0) {
   for (const l of g.log) console.log(l);
   throw new Error(`streets of the source are missing without a reason:\n${missing.join('\n')}`);
 }
-if (exact) writeFileSync(recipeFile.replace(/\.json$/, '_streets.json'), `{"notice":${JSON.stringify(`Contains information from OpenStreetMap (${osm.osm3s.timestamp_osm_base.slice(0, 10)}), © OpenStreetMap contributors, ODbL 1.0, openstreetmap.org/copyright`)},"ways":[\n${listed.map((l) => JSON.stringify(l)).join(',\n')}\n]}\n`);
+if (outlines) writeFileSync(recipeFile.replace(/\.json$/, '_streets.json'), `{"notice":${JSON.stringify(`Contains information from OpenStreetMap (${osm.osm3s.timestamp_osm_base.slice(0, 10)}), © OpenStreetMap contributors, ODbL 1.0, openstreetmap.org/copyright`)},"ways":[\n${listed.map((l) => JSON.stringify(l)).join(',\n')}\n]}\n`);
 
 /** Draws a line without a street from the junction closest to a place to the water. False if there is none within reach. */
 function across(px: number, pz: number, reach = Infinity): boolean {
@@ -517,12 +529,18 @@ const foot = new Set(waysOf.flatMap((ways, k) => (ways.length > 0 && ways.every(
 // How wide a street can be between its houses.
 const MAJOR = 3;
 const halfOf = new Map<Edge, number>();
+const rails = osm.elements.filter((q) => q.type === 'way' && q.tags?.railway === 'tram').map((q) => line(q.geometry));
+/** Does the tram run along a street? */
+const tracks = (e: Edge): boolean => waysOf[g.edges.indexOf(e)]!.some((q) => recipe.trams?.includes(q.id)) || e.pts.slice(1).every((b, k) => {
+  const [x, z] = [(b[0] + e.pts[k]![0]) / 2, (b[1] + e.pts[k]![1]) / 2];
+  return rails.some((p) => away(p, x, z) < 11);
+});
 /** Streets with a lane for cycles on the asphalt. */
 const lane = (s: Thing): boolean => ['cycleway', 'cycleway:both', 'cycleway:left', 'cycleway:right'].some((k) => /^(lane|opposite_lane|track|opposite_track)$/.test(s.tags![k] ?? ''));
 const cycled = streets.filter(lane).map((s) => line(s.geometry));
 const forCycles = (e: Edge): boolean => {
   // Of two carriageways only the one that has the lane.
-  if (exact && inside(exact, ...e.pts[Math.floor(e.pts.length / 2)]!)) {
+  if (exactly(...e.pts[Math.floor(e.pts.length / 2)]!)) {
     const of = waysOf[g.edges.indexOf(e)]![0];
     return of !== undefined && lane(of);
   }
@@ -563,12 +581,17 @@ for (const e of g.edges) {
   const fits = (half: number): boolean => room > half + WALK - 0.8;
   // The widths say what a street has, see `PROFILES` in real.ts: 8.9 and 5.5 have lanes for cycles.
   const broad = !wide ? 0 : forCycles(e) ? (fits(8.9) ? 8.9 : fits(5.5) ? 5.5 : 0) : fits(7) ? 7 : fits(5) ? 5 : 0;
-  halfOf.set(e, broad || (room > 3.6 + WALK - 0.5 ? 3.6 : 3));
+  const half = broad || (room > 3.6 + WALK - 0.5 ? 3.6 : 3);
+  // Two tracks need more than the narrowest street has.
+  if (half < 3.6 && tracks(e)) console.log(`street with trams made wider: ${g.edges.indexOf(e)} at ${e.pts[0]!.map(Math.round).join(',')}, walls ${room.toFixed(1)} m from its middle`);
+  halfOf.set(e, tracks(e) ? Math.max(half, 3.6) : half);
 }
 
 /** The middle of each car park at the surface. */
 const lots = osm.elements.filter((q) => q.type === 'way' && q.tags?.amenity === 'parking' && (q.tags.parking ?? 'surface') === 'surface').map((q) => middle(line(q.geometry)));
 const greens = osm.elements.filter((q) => q.type === 'way' && (q.tags?.leisure === 'park' || q.tags?.leisure === 'garden' || q.tags?.landuse === 'grass')).map((q) => line(q.geometry)).filter((p) => p.length > 3);
+/** Lawns and flower beds, for the blocks that have just what the source has. */
+const lawns = [...osm.elements.filter((q) => q.type === 'way' && !recipe.gardens?.some((h) => h.instead.includes(q.id)) && (q.tags?.leisure === 'park' || q.tags?.leisure === 'garden' || q.tags?.landuse === 'grass' || q.tags?.natural === 'grassland')).map((q) => line(q.geometry).slice(0, -1)), ...(recipe.gardens ?? []).flatMap((h) => h.beds.map((b) => b.map((p) => local(...p))))].filter((p) => p.length > 2).map((p) => (area2(p) < 0 ? p.reverse() : p));
 const trees: XZ[] = [];
 for (const q of osm.elements) {
   if (q.tags?.natural === 'tree' && q.type === 'node') trees.push(local(q.lat!, q.lon!));
@@ -580,6 +603,8 @@ for (const q of osm.elements) {
   }
 }
 
+// Where the map has one already it stays.
+for (const p of (recipe.gardens ?? []).flatMap((h) => h.trees)) if (!trees.some((q) => dist(q, local(...p)) < 5)) trees.push(local(...p));
 for (const { every, along } of recipe.rows ?? []) {
   const p = along.map((q) => local(...q));
   for (let k = 1; k < p.length; k++) {
@@ -722,7 +747,7 @@ const fittings = osm.elements.flatMap((q) => {
 /** Fountains and statues of the source, where no landmark by hand stands for them and no street runs over them. */
 const monuments = osm.elements.flatMap((q) => {
   const t = q.tags;
-  if (!t || q.type === 'relation') return [];
+  if (!t || q.type === 'relation' || recipe.without.includes(q.id)) return [];
   const wet = t.amenity === 'fountain';
   if (!wet && t.artwork_type !== 'statue') return [];
   const p = q.type === 'node' ? [local(q.lat!, q.lon!)] : line(q.geometry);
@@ -759,7 +784,7 @@ for (let [x, z] of trees) {
       continue;
     }
   }
-  if (planted.some((q) => dist(q, [x, z]) < 2.5) || houses.some((h) => Math.abs(h.outer[0]![0] - x) < 200 && Math.abs(h.outer[0]![1] - z) < 200 && inside(h.outer, x, z))) {
+  if (planted.some((q) => dist(q, [x, z]) < 2.5) || g.edges.some((e, k) => foot.has(k) && waysOf[k]!.some((q) => q.id < 0) && away(e.pts, x, z) < 4) || houses.some((h) => Math.abs(h.outer[0]![0] - x) < 200 && Math.abs(h.outer[0]![1] - z) < 200 && inside(h.outer, x, z))) {
     felled++;
     continue;
   }
@@ -811,13 +836,18 @@ function thingsIn(ring: Ring, pts: XZ[]): number[] {
         const [ix, iz] = [x - uz * OPEN, z + ux * OPEN];
         if (!inside(pts, x, z) || !inside(pts, ix, iz) || wall(x, z) < OPEN || wall(ix, iz) < 4) continue;
         if (ring.some((q) => q.e !== e && q.e.kind === 'street' && away(q.e.pts, x, z) < keep(q.e) + 4)) continue;
-        if (views.some((v) => away(v.line, x, z) < v.half) || seen.some((q) => dist(q, [x, z]) < 6) || planted.some((q) => dist(q, [x, z]) < 1.6) || taken(x, z)) continue;
+        if (views.some((v) => away(v.line, x, z) < v.half) || seen.some((q) => dist(q, [x, z]) < 6) || planted.some((q) => dist(q, [x, z]) < 1.6) || taken(x, z) || rails.some((p) => away(p, x, z) < 5) || lawns.some((p) => inside(p, x, z))) continue;
         put(0, x, z, (Math.atan2(-uz, ux) * 180) / Math.PI);
       }
       s -= d + ROW;
     }
   }
   return out;
+}
+
+/** The lawns whose middle lies in a block: x and z of their corners in turn. */
+function lawnsIn(pts: XZ[]): number[][] {
+  return lawns.filter((p) => inside(pts, ...middle(p))).map((p) => p.flat().map((v) => round(v)));
 }
 
 const chosen = new Set<Ring>();
@@ -834,12 +864,14 @@ const blocks = sorted.map(({ ring, pts }) => {
   // A hill with few houses is green, not one large paved square.
   const built = houseIn.reduce((sum, p) => sum + p[3] * p[4], 0);
   const hill = recipe.sheets && built < Math.abs(area2(pts) / 2) * 0.28 && height(...at) > recipe.quay + HILL;
-  const park = real && (hill || (houseIn.length === 0 && greens.some((q) => inside(q, ...at))));
+  const strict = real && exactly(...at);
+  const park = real && !strict && (hill || (houseIn.length === 0 && greens.some((q) => inside(q, ...at))));
   return {
     area: water ? 'water' : outside ? 'meadow' : ring.some(({ e }) => e.kind === 'shore') ? 'downtown' : park ? 'park' : 'oldtown',
     ring: ring.map(({ e, ahead }) => (ahead ? 1 : -1) * (g.edges.indexOf(e) + 1)),
     // Where the streets are exact there is only what the source has. The quay keeps its own.
-    ...(real && exact && inside(exact, ...at) && !ring.some(({ e }) => e.kind === 'shore') ? { cars: Math.min(4, lots.filter((p) => inside(pts, ...p)).length), things: thingsIn(ring, pts) } : {}),
+    ...(strict && !ring.some(({ e }) => e.kind === 'shore') ? { cars: Math.min(4, lots.filter((p) => inside(pts, ...p)).length), things: thingsIn(ring, pts) } : {}),
+    ...(strict && lawnsIn(pts).length > 0 ? { lawns: lawnsIn(pts) } : {}),
     ...(houseIn.length > 0 ? { houses: houseIn.flat() } : {}),
     ...(real ? { trees: planted.filter(([x, z]) => inside(pts, x, z) && !taken(x, z)).flatMap((p) => p.map((v) => round(v))) } : {}),
   };
@@ -935,7 +967,7 @@ if (recipe.sheets) {
   }
 }
 
-if (exact) writeFileSync(recipeFile.replace(/\.json$/, '_ways.json'), `{"notice":${JSON.stringify(`Contains information from OpenStreetMap (${osm.osm3s.timestamp_osm_base.slice(0, 10)}), © OpenStreetMap contributors, ODbL 1.0, openstreetmap.org/copyright`)},"lines":[\n${waysOf.map((w) => JSON.stringify(w.map((q) => q.id))).join(',\n')}\n]}\n`);
+if (outlines) writeFileSync(recipeFile.replace(/\.json$/, '_ways.json'), `{"notice":${JSON.stringify(`Contains information from OpenStreetMap (${osm.osm3s.timestamp_osm_base.slice(0, 10)}), © OpenStreetMap contributors, ODbL 1.0, openstreetmap.org/copyright`)},"lines":[\n${waysOf.map((w) => JSON.stringify(w.map((q) => q.id))).join(',\n')}\n]}\n`);
 
 /** Some of the blocks, with their own lines and nodes and the numbers that these have in the city. */
 function part(which: number[]): object {

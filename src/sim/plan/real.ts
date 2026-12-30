@@ -37,6 +37,8 @@ export interface Given {
   terraces?: boolean;
   /** What stands there: which of `THINGS`, x, z and direction in degrees. Without it, it is strewn about. */
   things?: readonly number[];
+  /** Outlines of lawns, x and z in turn. */
+  lawns?: readonly (readonly number[])[];
 }
 
 /** What a map may put on a square, in the order of the converter. */
@@ -255,7 +257,7 @@ export class RealPlan extends Plan {
       b.id = FIRST + this.count[0] + this.count[1] + (numbers?.blocks[k] ?? k);
       this.area.set(b.id, q.area);
       face.area.set(b.id, q.area);
-      b.given = { houses: q.houses ?? [], trees: q.trees ?? [], marks: marks.filter((m) => inside(b.pts, m[1], m[2])), terraces: this.map.terraces ?? false, ...(q.cars === undefined ? {} : { cars: q.cars }), ...(q.things ? { things: q.things } : {}) };
+      b.given = { houses: q.houses ?? [], trees: q.trees ?? [], marks: marks.filter((m) => inside(b.pts, m[1], m[2])), terraces: this.map.terraces ?? false, ...(q.cars === undefined ? {} : { cars: q.cars }), ...(q.things ? { things: q.things } : {}), ...(q.lawns ? { lawns: q.lawns } : {}) };
       const office = settle(b, this.offices);
       if (office) {
         b.office = office;
