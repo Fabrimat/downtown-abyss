@@ -1,7 +1,7 @@
 /** The events of the year: when they are, that they bring something, and that nothing else notices them. */
 import { describe, expect, test } from 'vitest';
 import { CHRISTMAS, FEASTS, FEAST_DAYS, FEAST_ONLY, christmasOn, feastName, feastOn, type Feast } from '../src/sim/calendar';
-import { furnishFeast } from '../src/sim/feasts';
+import { furnishFeast, onDoorstep } from '../src/sim/feasts';
 import { parseFrozen } from '../src/sim/frozen';
 import { Game, NO_HOOKS, longNight, type GameHooks } from '../src/sim/game';
 import { Cutter, type Item } from '../src/sim/plan/chunk';
@@ -62,6 +62,8 @@ describe('what they put into the city', () => {
         expect(own.has(it.arch.key), label).toBe(true);
         expect([Math.floor(it.x / CH), Math.floor(it.z / CH)], label).toEqual([tile.cx, tile.cz]);
         expect(cutter.onRoad(it.x, it.z, 0.4), label).toBe(false);
+        // Whoever brings something to a door walks straight on.
+        expect(tile.items.some((q) => onDoorstep(q, it.x, it.z, 0)), label).toBe(false);
         const half = (q: Item): number => Math.min(q.arch.w * q.sx, q.arch.d * q.sz) / 2;
         for (const q of [...tile.items, ...season, ...items]) if (q !== it && !(q.arch.cat === 'nature' && q.arch.h > 5)) expect(Math.hypot(q.x - it.x, q.z - it.z), `${label} and ${q.arch.key}`).toBeGreaterThan(half(q) + half(it));
       }
@@ -88,6 +90,20 @@ describe('a run during an event', () => {
     expect(kept(plain)).toEqual([]);
     expect(kept(festive).length).toBeGreaterThan(0);
     for (const o of kept(festive)) expect(Math.hypot(o.x - festive.hole.x, o.z - festive.hole.z), o.arch.key).toBeGreaterThan(4);
+  });
+
+  test('whoever plans a way to a door does not see what it brought, only what was there before', () => {
+    const { world } = start(7, 'night');
+    const all = [...world.chunks.values()].flatMap((c) => c.objs.filter((o): o is Obj => o !== null && world.solids.of(o) !== null));
+    const lone = all.filter((o) => world.solids.at(o.x, o.z).length === 1);
+    const [brought, old] = [lone.filter((o) => o.keepsake), lone.filter((o) => !o.keepsake && o.arch.key === 'tree')];
+    expect(brought.length).toBeGreaterThan(0);
+    expect(old.length).toBeGreaterThan(0);
+    for (const o of [...brought, ...old]) {
+      const { x, z } = world.solids.of(o)!;
+      expect(world.solids.hit(x, z, 0.3)?.o, o.arch.key).toBe(o);
+      expect(world.solids.bars(x, z, 0.3), o.arch.key).toBe(!o.keepsake);
+    }
   });
 
   test('what it brought is worth nothing, and the museum hears of it', () => {
