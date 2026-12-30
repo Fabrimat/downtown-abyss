@@ -3,13 +3,13 @@ import { beforeAll, describe, expect, test } from 'vitest';
 import { ARCH } from '../src/sim/archetypes';
 import { depth } from '../src/sim/boxes';
 import { Game } from '../src/sim/game';
-import { HIGH, PLATFORM, crosser, opens, valley } from '../src/sim/plan/earth';
+import { HIGH, PLATFORM, SPAN, crosser, opens, valley } from '../src/sim/plan/earth';
 import type { Line, Node } from '../src/sim/plan/net';
 import { ROADS, rampEnd } from '../src/sim/plan/net';
 import { Plan } from '../src/sim/plan/plan';
 import { rankOf } from '../src/sim/plan/ranks';
 import { along, away } from '../src/sim/plan/shape';
-import { DECK, SPAN, bridged, half } from '../src/sim/plan/spans';
+import { DECK, bridged, half } from '../src/sim/plan/spans';
 import { State, type Obj } from '../src/sim/world';
 import { massFor } from './places';
 
@@ -294,7 +294,9 @@ describe('a tunnel', () => {
       for (const c of g.highway.list) {
         if (!c.active) continue;
         const inside = c.line.tunnel === true;
-        if (was.has(c.obj) && was.get(c.obj) !== inside) inside ? ins++ : outs++;
+        const before = was.get(c.obj);
+        if (before === false && inside) ins++;
+        if (before === true && !inside) outs++;
         was.set(c.obj, inside);
         if (inside && c.s > 26 && c.s < c.line.length - 26) expect(c.obj.y + c.obj.arch.h).toBeLessThan(-1);
       }
