@@ -284,6 +284,14 @@ export const OF: Readonly<Partial<Record<ArchKey, Matter>>> = {
   pretzel: 'soft',
   chalet: 'wood',
   onionchurch: 'stone',
+  duomofront: 'stone',
+  duomonave: 'stone',
+  duomoaisle: 'stone',
+  duomotransept: 'stone',
+  duomoapse: 'stone',
+  duomotower: 'stone',
+  orion: 'stone',
+  catalani: 'stone',
   woodpile: 'wood',
   maypole: 'wood',
   cheesestand: 'wood',
@@ -316,6 +324,7 @@ export const OF: Readonly<Partial<Record<ArchKey, Matter>>> = {
   doughnutsign: 'metal',
   pizzasign: 'glass',
   pylon: 'metal',
+  parksign: 'metal',
   fashionshop: 'glass',
   toyshop: 'glass',
   soundshop: 'glass',
@@ -422,6 +431,7 @@ export const NEAR = {
   fire: { gain: -18 },
   'siren-high': { gain: -19 },
   'siren-low': { gain: -18 },
+  stands: { gain: -11 },
 } satisfies Record<string, { readonly gain: number }>;
 
 export type NearName = keyof typeof NEAR;

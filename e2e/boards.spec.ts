@@ -5,6 +5,7 @@
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Page } from '@playwright/test';
 import { WORDS } from '../src/online/words';
+import { WORLD } from '../src/save';
 import { t } from './words';
 
 const BASE = process.env['ONLINE_ADDRESS'] ?? '';
@@ -19,7 +20,7 @@ test.skip(BASE === '', 'needs a build with ONLINE_ADDRESS');
 /** An invented service with a few players. What it was told stands in `state`. */
 async function service(page: Page) {
   const state = { there: true, name: 'Quiet Pigeon', avatar: 'avatar-pigeon', used: false, results: [] as Record<string, unknown>[], reported: [] as string[] };
-  const place = (rank: number, id: string, name: string, avatar: string) => ({ rank, profile: { id, name, avatar }, score: 1_234_567 - rank * 1000, time: 754.2, world: 41 });
+  const place = (rank: number, id: string, name: string, avatar: string) => ({ rank, profile: { id, name, avatar }, score: 1_234_567 - rank * 1000, time: 754.2, world: WORLD });
   await page.route(`${BASE}/**`, async (route) => {
     const r = route.request();
     const { pathname } = new URL(r.url());
@@ -29,7 +30,7 @@ async function service(page: Page) {
     if (r.method() === 'OPTIONS') return route.fulfill({ status: 204, headers });
     const signedIn = r.headers()['authorization'] === 'Bearer token';
     const me = () => ({ id: 'p1', name: state.name, avatar: state.avatar, waitingName: null, createdAt: '2026-12-29T10:00:00.000Z', identities: [] });
-    if (pathname === '/v1/meta') return say({ api: 1, signIn: ['google'], playClientId: 'fake', worlds: [41], keys: [] });
+    if (pathname === '/v1/meta') return say({ api: 1, signIn: ['google'], playClientId: 'fake', worlds: [WORLD], keys: [] });
     if (pathname.startsWith('/v1/boards/')) {
       const mine = signedIn ? place(3, 'p1', state.name, state.avatar) : null;
       if (pathname.endsWith('/yesterday')) return say({ entries: [], me: null });
@@ -45,7 +46,7 @@ async function service(page: Page) {
     if (pathname === '/v1/me') return say(me());
     // Progress on other devices is in saves.spec.ts.
     if (pathname === '/v1/me/save') return say({ error: { code: 'not_found' } }, 404);
-    if (pathname === '/v1/runs/tickets') return say({ ticket: 't1', board: 'day', mode: 'hungry', world: 41, seed: 7, season: 'autumn', submitBy: '2099-01-01T00:00:00.000Z', used: state.used });
+    if (pathname === '/v1/runs/tickets') return say({ ticket: 't1', board: 'day', mode: 'hungry', world: WORLD, seed: 7, season: 'autumn', submitBy: '2099-01-01T00:00:00.000Z', used: state.used });
     if (pathname === '/v1/runs') {
       state.results.push(r.postDataJSON() as Record<string, unknown>);
       state.used = true;
@@ -165,7 +166,7 @@ test('the city of the day is played once, also with a break, and an ordinary run
   state.there = true;
   await page.reload();
   await expect.poll(() => state.results.length, PATIENT).toBe(1);
-  expect(state.results[0]).toMatchObject({ ticket: 't1', world: 41 });
+  expect(state.results[0]).toMatchObject({ ticket: 't1', world: WORLD });
   expect(state.results[0]!['score']).toBeGreaterThanOrEqual(500);
   await expect(page.locator('.title .primary')).toBeVisible(PATIENT);
   expect(await page.evaluate(() => localStorage['downtown-abyss ranked'] as unknown)).toBeUndefined();
@@ -174,6 +175,38 @@ test('the city of the day is played once, also with a break, and an ordinary run
   await press(page, `${en.boards_open}: ${en.boards}`);
   await press(page, `${en.play}: ${en.day_city}`);
   await expect(status(page)).toHaveText(en.used);
+});
+
+test('the city of the day is the same under the name of a real city, and a visit there counts nowhere', async ({ page }) => {
+  test.setTimeout(300_000);
+  const state = await service(page);
+  await open(page, { city: 'Gent' });
+  const end = async (): Promise<void> => {
+    await page.evaluate(() => (window.abyss.game.score = 500));
+    await page.keyboard.press('Escape');
+    await press(page, t('pause.end'));
+    await expect(page.locator('.report')).toBeVisible(PATIENT);
+  };
+  const kept = (): Promise<unknown> => page.evaluate(() => (JSON.parse(localStorage['downtown-abyss'] as string) as { filed: unknown }).filed);
+  await page.locator('.account').click();
+  await press(page, `${en.boards_open}: ${en.boards}`);
+  await press(page, `${en.play}: ${en.day_city}`);
+  await press(page, en.begin);
+  await expect.poll(() => mode(page), PATIENT).toBe('play');
+  expect(await page.evaluate(() => window.abyss.game.seed)).toBe(7);
+  await expect(page.locator('.source')).toBeHidden();
+  await end();
+  await expect.poll(() => state.results.length, PATIENT).toBe(1);
+  await press(page, t('over.quit'));
+
+  const before = await kept();
+  await page.locator('.title .primary').click();
+  await expect.poll(() => mode(page), PATIENT).toBe('play');
+  await expect(page.locator('.source')).toBeVisible();
+  await end();
+  await expect(page.locator('.sent')).toHaveCount(0);
+  expect(await kept()).toEqual(before);
+  expect(state.results).toHaveLength(1);
 });
 
 test('the report says the place', async ({ page }) => {
