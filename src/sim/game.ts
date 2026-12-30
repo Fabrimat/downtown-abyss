@@ -441,6 +441,13 @@ export class Game {
 
   /** Somebody is still learning how to move and to eat: the Department looks away, and hunger waits. Set from outside. */
   gentle = false;
+  /**
+   * Somebody is shown how to steer. Nothing falls in, so nobody gets points or a permit for watching, and nobody
+   * loses anything by it: no hunger, no filling, and the Department does not get to know the hole.
+   */
+  fasting = false;
+  /** Seconds that went by like that. They do not count for how hard the run is. */
+  private watched = 0;
   /** Waiting for the player to pick one of these. */
   choice: Mutation[] | null = null;
   /** The cards on offer are a gift, not a new level. */
@@ -1067,7 +1074,7 @@ export class Game {
     this.inspection.update(dt, this.hole, this.attention, quiet, busy || this.struck || this.occasions.now !== null || this.ufo.on, env);
     this.quiet.update(dt, this.hole, this.attention, this.crews.air.truce > 0, this.range);
     if (this.witnesses.update(dt, this)) this.noticed = watchers(this).length > 0;
-    this.known += dt * (this.noticed ? CLOCK.seen : CLOCK.unseen);
+    if (!this.fasting) this.known += dt * (this.noticed ? CLOCK.seen : CLOCK.unseen);
     this.reservoir.update(dt, this.hole);
     this.funfair.update(dt, this.hole);
     this.launch.update(dt, this.hole);
@@ -1081,7 +1088,7 @@ export class Game {
     this.occasions.update(dt, this.hole, pause || falling || busy || shut || this.underway || this.ufo.on || this.hunger <= 0 || this.field.ring.phase !== 'none' || this.tender.plug.phase !== 'idle' || this.choice !== null);
     // Nor do the visitors come in the middle of any of that.
     this.ufo.update(dt, this.hole, this.time, pause || falling || busy || shut || this.underway || this.occasions.now !== null || this.hunger <= 0 || this.field.ring.phase !== 'none' || this.tender.plug.phase !== 'idle');
-    this.capture();
+    if (!this.fasting) this.capture();
     if (this.people.screams > 0) this.hooks.scream(this.people.screams);
     if (this.animals.scared > 0) this.hooks.startled(this.animals.scaredKey, this.animals.scaredX, this.animals.scaredZ);
     this.organs.update(dt);
@@ -1605,8 +1612,10 @@ export class Game {
   }
 
   private live(dt: number): void {
+    if (this.fasting) this.watched += dt;
+    const time = this.time - this.watched;
     // Somebody who is still learning is spared at first, and during the big operation everybody else stands back.
-    const spared = this.gentle && this.time < SHELTER;
+    const spared = this.fasting || (this.gentle && time < SHELTER);
     if (this.rules.fill && !spared && this.crews.air.siege.phase === 'none') this.filled = Math.min(1, this.filled + dt / FILL_TIME);
     if (this.corked || this.filled >= 1) {
       this.over = true;
@@ -1616,9 +1625,9 @@ export class Game {
     const wasClosing = this.hunger <= 0;
     this.larder.update(dt, this.hole.x, this.hole.z, this.hole.r, this.hunger);
     if (!this.rules.hunger) this.hunger = 100;
-    else {
-      const least = this.gentle && this.time < SHELTER ? Math.min(this.hunger, SPARED) : 0;
-      this.hunger = Math.max(least, this.hunger - dt * (drainRate(this.time, this.traits.drain * steady(this.without), this.night, this.larder.plenty) + this.stuck * 2.2 + (this.field.taped ? 1.2 : 0)));
+    else if (!this.fasting) {
+      const least = this.gentle && time < SHELTER ? Math.min(this.hunger, SPARED) : 0;
+      this.hunger = Math.max(least, this.hunger - dt * (drainRate(time, this.traits.drain * steady(this.without), this.night, this.larder.plenty) + this.stuck * 2.2 + (this.field.taped ? 1.2 : 0)));
     }
     if (this.hunger <= 0) this.hunger = this.organs.reserve();
     if (this.hunger <= 0) {

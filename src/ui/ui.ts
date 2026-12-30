@@ -13,7 +13,11 @@ import type { Save, Settings } from '../save';
 import type { LightState } from '../render/quality';
 import { ARCH, CATEGORIES, type ArchKey } from '../sim/archetypes';
 import { clamp } from '../core/math';
-import { actOf, isOwn } from '../keys';
+import type { Moment } from '../demo';
+import { REACH } from '../input';
+import type { StepId } from '../guide';
+import { actOf, isOwn, type Act, type Keys } from '../keys';
+import type { Hand } from './steps';
 import { heading } from '../sim/atlas';
 import { CABLE, CABLE_BIG } from '../sim/airlift';
 import type { Ending, Game } from '../sim/game';
@@ -24,6 +28,7 @@ import { el, icon, marked, onPress, type Child } from './dom';
 import { accessLines, keyLines, type Switch } from './access';
 import { effectLines } from './effects';
 import { Folder, caseSheet } from './folder';
+import { Acting } from './acting';
 import { GuideSlip, type GuideNote, type Pointer } from './guide';
 import { CATEGORY_ICON, ICON } from './icons';
 import { Craving } from './craving';
@@ -173,6 +178,8 @@ interface Slip extends Waiting {
 /** Who it is from: the Department, the city, or nobody in particular. */
 const SLIP_ICON: Readonly<Record<Slip['kind'], string>> = { plain: ICON.legend, pink: ICON.letter, yellow: ICON.news };
 
+/** Steps of the tutorial in which something has to be pressed. */
+const PRESSED: Partial<Record<StepId, Act>> = { gulp: 'gulp', map: 'map', stamp: 'case' };
 /** Milliseconds for which the next bite is also there in words. */
 const BITE_NEWS = 5000;
 /** Milliseconds before new cards can be picked. */
@@ -226,6 +233,7 @@ export class Ui {
   private readonly today = el('div', 'today');
   private readonly gulpButton: HTMLButtonElement;
   private readonly stick = el('div', 'stick', el('i'));
+  private readonly acting = new Acting();
   private readonly arrow = el('div', 'arrow', el('i'));
   private readonly chart = el('button', 'round chart', icon(ICON.map));
   private readonly course: HTMLButtonElement;
@@ -368,7 +376,7 @@ export class Ui {
     this.fresh.tabIndex = -1;
     this.fresh.hidden = true;
     this.fresh.addEventListener('click', () => this.actions.update());
-    this.hud.append(this.fresh, this.guideSlip.ring);
+    this.hud.append(this.fresh, this.guideSlip.ring, this.acting.el);
     this.crowd.setAttribute('role', 'img');
     this.screen = el('div', 'screen');
     this.root.append(this.stick, this.hud, this.screen, this.live);
@@ -579,7 +587,12 @@ export class Ui {
 
     this.siege(g, project);
 
+    // Moved by nobody, it shows how it is done.
+    const idle = !stick.active;
+    if (idle) stick = this.acting.stick;
+    this.stick.classList.toggle('shown', idle);
     this.stick.classList.toggle('on', stick.active);
+    this.stick.style.opacity = idle && stick.active ? this.acting.here.toFixed(3) : '';
     if (stick.active) {
       this.stick.style.transform = `translate(${stick.ox}px, ${stick.oy}px)`;
       (this.stick.firstChild as HTMLElement).style.transform = `translate(${stick.x - stick.ox}px, ${stick.y - stick.oy}px)`;
@@ -799,6 +812,18 @@ export class Ui {
   /** Where the hole, the threat or the place of the step is on the screen, or null. */
   guideAt(x: number | null, y = 0, r = 0): void {
     this.guideSlip.at(x, y, r);
+  }
+
+  /** Somebody shows how to steer. Every frame, and null when nobody does. */
+  act(m: Moment | null, by: Hand, input: { by: Hand; keys: Keys; reach: number; holds(code: string): boolean }): void {
+    const { clientWidth: width, clientHeight: height } = this.root;
+    const id = this.guideSlip.note?.scene;
+    const press = id && PRESSED[id];
+    // A step about a button points at the real one.
+    const button = press && !m && this.guideSeen ? this.guideSlip.middle : null;
+    if (press && button) return this.acting.press(performance.now(), input.by, press, input.keys, input.holds, button, this.reduced);
+    this.acting.show(m, by, input.keys, input.holds, { width, height, reach: REACH * input.reach, left: this.save.settings.leftHand });
+    this.guideSlip.way(m && (m.x !== 0 || m.z !== 0) ? Math.atan2(m.z, m.x) : null);
   }
 
   /** False while news or something urgent is in the place of the step. */

@@ -125,10 +125,12 @@ export const ICON = {
   eat: svg('<path d="M8 3v18M5 3v4a3 3 0 0 0 6 0V3M18 21V3c-3 1-4 5-4 10h4"/>'),
   /** A cup between two meals. */
   cup: svg('<path d="M4 9h12v6a4 4 0 0 1-4 4H8a4 4 0 0 1-4-4zM16 10.500h2a2.300 2.300 0 0 1 0 4.600h-2M8 3v2.500M12 3v2.500"/>'),
-  /** What the hand does in the tutorial: drag, tap, move the mouse, or only look. */
+  /** What to do in the tutorial: drag, tap, move the mouse, or only look. */
   drag: svg('<circle cx="12" cy="12" r="3.500"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4M10 4l2-2 2 2M10 20l2 2 2-2M4 10l-2 2 2 2M20 10l2 2-2 2"/>'),
-  tap: svg('<path d="M10 21l-4.500-6c-1-1.500 1-2.800 2-1.500L9 15V7.500a1.500 1.500 0 0 1 3 0V13l5 1c1.500.300 2 1.200 1.700 2.700L18 21zM6.500 8a4 4 0 0 1 8 0"/>'),
+  tap: svg('<circle cx="12" cy="12" r="3"/><circle cx="12" cy="12" r="8.500"/>'),
   mouse: svg('<path d="M12 3a6 6 0 0 1 6 6v6a6 6 0 0 1-12 0V9a6 6 0 0 1 6-6zM12 3v7M6 10h12"/>'),
+  /** Past all that is left of it, as on a player for films. */
+  skip: svg('<path d="M4 5l7 7-7 7zM12 5l7 7-7 7zM21 5v14"/>'),
   look: svg('<path d="M2 12c3-5 6-7 10-7s7 2 10 7c-3 5-6 7-10 7s-7-2-10-7z"/><circle cx="12" cy="12" r="3"/>'),
   /** The same eye, closed: a lid with its lashes. */
   unseen: svg('<path d="M2.500 10c3 4 6 5.500 9.500 5.500s6.500-1.500 9.500-5.500M12 15.500V19M6.800 14.200L5 17.200M17.200 14.200l1.800 3"/>'),

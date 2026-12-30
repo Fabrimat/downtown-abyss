@@ -27,6 +27,7 @@ Everything is in *Settings*, under *Accessibility*. What the device already asks
 
 **Understanding and comfort**
 
+- The tutorial can be followed without reading. Each step has a moving picture, how to steer is shown on the running game, and the words below stay for those who want them and for screen readers. With less motion the pictures are still ones that follow each other.
 - *Game speed* from 100 down to 50 percent.
 - *Between Meals* is a mode without hunger.
 - The run pauses when its window goes to the background. News on the title stays until it is put away.

@@ -42,12 +42,15 @@ export class Coach {
     this.scene[what]++;
   }
 
-  /** True when another step is shown, or none any more. `seen` is false while something else is in its place. */
-  update(dt: number, seen: boolean): boolean {
+  /**
+   * True when another step is shown, or none any more. `seen` is false while something else is in its place.
+   * `shown` while somebody else steers to show how it is done: nobody has learned anything by that.
+   */
+  update(dt: number, seen: boolean, shown = false): boolean {
     const { game, scene, guide } = this;
     const { hole } = game;
     scene.time = game.time;
-    scene.moved += Math.hypot(hole.x - this.x, hole.z - this.z);
+    if (!shown) scene.moved += Math.hypot(hole.x - this.x, hole.z - this.z);
     this.x = hole.x;
     this.z = hole.z;
     scene.hunger = game.hunger;
