@@ -261,6 +261,12 @@ export class Sound {
 
   // Single sounds
 
+  office(): void {
+    this.play('stamp', { rate: 0.65 });
+    this.play('paper', { rate: 0.8 });
+    this.play('win');
+  }
+
   play(name: CueName, where?: Where): void {
     if (this.ctx) this.voice(this.director.ask(name, this.ctx.currentTime, where));
   }

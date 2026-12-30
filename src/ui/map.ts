@@ -1447,7 +1447,7 @@ export class CityMap {
       down: POST + 9 + lines.length * px * 1.15,
     });
     const made = posts.map((post) => {
-      const line = { text: brief(post), hole: post.left > 0 };
+      const line = { text: brief(post), hole: post.left > 0 && !post.locked };
       const far = distance(Math.hypot(post.x - g.hole.x, post.z - g.hole.z));
       const home = [...(this.scale >= NAMES ? [{ text: post.name, hole: false }] : []), line];
       const edge = [{ text: far, hole: false }, line];

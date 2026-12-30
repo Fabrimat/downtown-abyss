@@ -22,6 +22,8 @@ import type { Hand } from './steps';
 import { heading } from '../sim/atlas';
 import { CABLE, CABLE_BIG } from '../sim/airlift';
 import type { Ending, Game } from '../sim/game';
+import { BRANCHES, BUREAU } from '../sim/plan/offices';
+import { siteOf } from '../sim/plan/site';
 import { FINDS } from '../sim/plan/finds';
 import { ZOOM } from '../sim/lens';
 import type { Mutation } from '../sim/mutations';
@@ -247,6 +249,12 @@ export class Ui {
   private readonly alarm = el('div', 'alarm');
   private readonly alarmText = el('span');
   private readonly alarmCount = el('b');
+  private readonly bulletin = el('div', 'office-news');
+  private readonly lockText = el('span', '');
+  private readonly lock = el('div', 'office-lock', icon(ICON.lock), this.lockText);
+  private readonly offices: News[] = [];
+  private officeTime = 0;
+  private readonly deferred: Slip[] = [];
   private readonly banner = el('div', 'banner');
   private readonly live = el('div', 'sr-only');
   private readonly signs = new Signs();
@@ -343,6 +351,8 @@ export class Ui {
     this.passing = new Passing([this.plan, this.alarm, this.slot, this.guideSlip.el, this.grantSlip], () => this.reduced, () => !this.hud.hidden && !this.hud.classList.contains('away'));
     this.guideSlip.passing = this.passing;
     this.live.setAttribute('aria-live', 'polite');
+    this.bulletin.setAttribute('role', 'status');
+    this.lock.setAttribute('role', 'status');
 
     this.hud = el(
       'div',
@@ -364,6 +374,8 @@ export class Ui {
       ),
       pause,
       this.banner,
+      this.bulletin,
+      this.lock,
       el('div', 'bottom', el('div', 'mid', this.diet, this.tug), el('div', 'desk', this.today, this.folder.el), el('div', 'hands', this.course, map, this.gulpButton)),
     );
     for (let k = 0; k < POPS; k++) {
@@ -556,8 +568,9 @@ export class Ui {
     }
     // News only ages while it can be read. Time spent paused shows up as one long gap.
     const passed = this.hud.classList.contains('away') ? 0 : Math.min(0.25, (now - this.slipClock) / 1000);
-    if (this.loud.news && !this.loud.pass(passed)) this.lower();
-    const quiet = closing || this.loud.news !== null;
+    this.officeUpdate(g, passed);
+    if (!this.offices.length && this.loud.news && !this.loud.pass(passed)) this.lower();
+    const quiet = this.offices.length > 0 || closing || this.loud.news !== null;
     this.notices.classList.toggle('quiet', quiet);
     if (this.slip && !quiet) this.slip.age += passed;
     // Where there is only room for one slip above the hole, new stamps wait for the news, and a step
@@ -576,7 +589,7 @@ export class Ui {
     if (!quiet && !wait) this.grantAge += passed;
     this.slipClock = now;
     this.turnSlip();
-    if (!held) this.turnGrant();
+    if (!held && !this.offices.length) this.turnGrant();
     const stamped = single && !held && !this.grantSlip.hidden && this.guideSlip.note?.at !== 'permit';
     this.guideSlip.update(now, quiet || this.slip !== null || stamped);
     if (closing) {
@@ -739,6 +752,7 @@ export class Ui {
   /** Paper slip from the Department or the city. Urgent ones jump the queue. */
   notice(title: string, note: string, kind: Slip['kind'] = 'plain', urgent = false): void {
     const next: Slip = { title, note, kind };
+    if (this.offices.length) return this.defer(next);
     if (!urgent) return this.wait(next);
     // Slips cannot be seen while there is large lettering, so that has to go as well.
     const cut = this.loud.cut();
@@ -751,6 +765,50 @@ export class Ui {
       this.dropSlip();
       this.nextSlip();
     });
+  }
+
+  destroyed(title: string, note: string): void {
+    this.offices.push({ title, note });
+    if (this.offices.length === 1) this.showOffice();
+  }
+
+  private showOffice(): void {
+    this.officeTime = 5;
+    this.banner.hidden = true;
+    this.notices.classList.add('quiet');
+    const { title, note } = this.offices[0]!;
+    this.bulletin.replaceChildren(el('strong', '', t('news.destroyed')), el('b', '', title), el('span', '', note));
+  }
+
+  private officeUpdate(g: Game, passed: number): void {
+    if (this.offices.length && (this.officeTime -= passed) <= 0) {
+      this.offices.shift();
+      if (this.offices.length) this.showOffice();
+      else {
+        this.bulletin.replaceChildren();
+        this.banner.hidden = false;
+        this.queue.push(...this.deferred.splice(0));
+      }
+    }
+    if (this.offices.length || !g.department.locked) {
+      this.lock.hidden = true;
+      return;
+    }
+    for (const q of g.world.offices.values()) {
+      if (q.branch) continue;
+      const [x, z] = siteOf(q, 0, BUREAU.deep / 2);
+      if (Math.hypot(g.hole.x - x, g.hole.z - z) < 55 + g.hole.r) {
+        this.lock.hidden = false;
+        this.set(this.lockText, 'locked', t('map.locked', { n: BRANCHES.length - g.department.offices }));
+        return;
+      }
+      break;
+    }
+    this.lock.hidden = true;
+  }
+
+  private defer(next: Slip): void {
+    if (!this.deferred.some((s) => same(s, next))) this.deferred.push(next);
   }
 
   private wait(next: Slip): void {
@@ -889,6 +947,7 @@ export class Ui {
    * the last one, only one of them has the place, and the other goes on as a slip, see reading.ts.
    */
   shout(title: string, note = '', rank: Rank = 'news'): void {
+    if (this.offices.length) return this.defer({ title, note, kind: 'yellow', kept: true });
     const news = { title, note };
     this.keep(this.loud.say(news, rank));
     if (this.loud.news !== news) return;
@@ -995,6 +1054,10 @@ export class Ui {
     this.grantSlip.hidden = true;
     this.guide(null);
     this.loud.cut();
+    this.bulletin.replaceChildren();
+    this.lock.hidden = true;
+    this.banner.hidden = false;
+    this.offices.length = this.deferred.length = 0;
     this.banner.classList.remove('go', 'going');
     this.folk.classList.remove('go');
   }

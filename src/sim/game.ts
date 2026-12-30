@@ -91,7 +91,7 @@ import { DAWN_OFFSET, State, World, type Obj, type Stage } from './world';
 /** Seconds that something slides on a wet floor before it lies still again. */
 const SLIDING = 1.6;
 /** Seconds that one may look at the ruins of the headquarters before the question comes. */
-const RUINS = 4;
+const RUINS = 6;
 
 /** `waiting`: the map of what lies ahead is still on its way. `refused`: the host does not have it, perhaps because there is a new version. */
 export type CityEvent = 'rush' | 'party' | 'gravy' | 'border' | 'waiting' | 'refused';
@@ -560,7 +560,7 @@ export class Game {
     this.season = opts.season ?? 'summer';
     this.startYear = yearOf(this.season);
     weatherAt(this.startYear, this.weather);
-    this.bodies = new Bodies(this.world, (o) => this.swallow(o));
+    this.bodies = new Bodies(this.world, (o) => this.swallow(o), (o) => this.department.protects(o.arch.key));
     this.bodies.onSplash = (x, z, r) => this.hooks.splash(x, z, r);
     this.bodies.onBubbles = (x, z, r) => this.hooks.bubbles(x, z, r);
     this.flotsam = new Flotsam(this.world, this.bodies);
@@ -1368,7 +1368,7 @@ export class Game {
           }
           if (!canSwallow(o.need, h.r, bite)) continue;
           if (o.arch.round && o.need >= crumb) this.loosen(o);
-          if (o.state !== State.Still || !this.under(o, rim)) continue;
+          if (o.state !== State.Still || !this.under(o, rim) || this.department.protects(o.arch.key)) continue;
           if (o.need < crumb) this.world.destroy(o);
           else this.take(o, 0, 0);
         }
@@ -2142,7 +2142,7 @@ export class Game {
 
   /** Something breaks where it stands. A large ship holds out, see claim. */
   private crushed(o: Obj): void {
-    if (LARGE.has(o.arch.key) && !o.whole) return;
+    if (this.department.protects(o.arch.key) || (LARGE.has(o.arch.key) && !o.whole)) return;
     this.hooks.wrecked(o.x, o.z, o.reach);
     this.world.destroy(o);
   }

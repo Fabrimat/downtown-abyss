@@ -39,6 +39,7 @@ import { WORLD, loadSave, overtaken, recordRun, runId, storeSave, type RunSummar
 import { shelf } from './shelf';
 import { arrival } from './sim/atlas';
 import { Autoplayer, CALM_TITLE } from './sim/autoplayer';
+import { BRANCHES } from './sim/plan/offices';
 import { BUILDINGS } from './sim/department';
 import { Game, type GameHooks, type GameOptions } from './sim/game';
 import { ZOOM } from './sim/lens';
@@ -190,6 +191,7 @@ async function boot(): Promise<void> {
   let mode: Mode = 'title';
   let city = '';
   let game: Game;
+  let officeSlow = 0;
   let auto: Autoplayer | null = null;
   /** The books of the run that is being played. */
   let ledger: Ledger | null = null;
@@ -767,12 +769,12 @@ async function boot(): Promise<void> {
     },
     department(e, x, z, points, branch) {
       // The archive was full. Now all of it is in the air.
-      if (e !== 'stand') {
+      if (e !== 'stand' && !view.reducedMotion) {
         view.shake(e === 'closed' ? 1 : 0.7);
         view.crumble(x, z, e === 'branch' ? 14 : 20, 0xf4efe2, e === 'branch' ? 8 : 12);
         view.debris(x, z, e === 'branch' ? 6 : 12, 0xffffff, e === 'closed' ? 60 : 30);
       }
-      if (e === 'closed') view.confetti(x, z, game.hole.r * 1.6);
+      if (e === 'closed' && !view.reducedMotion) view.confetti(x, z, game.hole.r * 1.6);
       if (mode !== 'play') return;
       ledger?.department(e);
       if (e === 'stand') {
@@ -787,12 +789,14 @@ async function boot(): Promise<void> {
         ui.shout(t('news.department_part'), t('hud.earned', { note: t('news.department_part_note', { n: BUILDINGS - n }), points }));
         return;
       }
-      sound.play('win');
-      ui.hush();
-      const [title, usual] = news(branch ? `department_${branch}` : 'department_closed');
-      // An office that outlived its headquarters.
-      const note = branch && game.department.closed ? t('news.department_late') : usual;
-      ui.shout(title, t('hud.earned', { note, points }));
+      sound.office();
+      if (!view.reducedMotion) officeSlow = 0.32;
+      const d = game.department;
+      const name = t(branch ? `map.${branch}` : 'area.bureau');
+      const count = `${d.offices + Number(d.closed)}/${BRANCHES.length + 1}`;
+      const effect = branch && d.closed ? '' : news(branch ? `department_${branch}` : 'department_closed')[1];
+      const opened = branch && !d.closed && !d.locked ? t('news.unlocked') : '';
+      ui.destroyed(`${name} · ${count}`, [effect, opened].filter(Boolean).join('. '));
       buzz(e === 'closed' ? [80, 40, 80, 40, 240] : [60, 30, 120]);
       keep();
     },
@@ -949,6 +953,7 @@ async function boot(): Promise<void> {
     const key = planOf(opts.seed, opts.from?.christmas ?? christmas());
     const plan = held ? new RealPlan(held.map, opts.seed, christmas(), held.parts) : plans.get(key);
     plans.delete(key);
+    officeSlow = 0;
     game = new Game({ ...opts, plan, stage: view.stage, hooks, season: shown, christmas: christmas(), feast: feastOn(...day()), cards: save.settings.cards, shuffle, density: level().density });
     game.crowd = level().crowd;
     game.birds.still = game.animals.still = game.ufo.still = view.reducedMotion;
@@ -1741,6 +1746,10 @@ async function boot(): Promise<void> {
     const t0 = performance.now();
     // A slower run is slower as a whole, with everything that moves in it.
     let dt = clamp(real, 0.001, 0.05) * (mode === 'play' ? save.settings.speed : 1);
+    if (mode === 'play' && officeSlow > 0) {
+      if (!view.reducedMotion) dt *= 0.38;
+      officeSlow -= real;
+    }
     if (tools) dt = tools.run(dt, step);
     else step(dt);
     // A slow machine draws few pictures, so it does more in each.

@@ -3,7 +3,7 @@ import { distance, goalLength, t } from '../lang';
 import { ARCH } from '../sim/archetypes';
 import { heading } from '../sim/atlas';
 import type { Game } from '../sim/game';
-import { PARTS, sizeOf, type Posted } from '../sim/plan/offices';
+import { BRANCHES, PARTS, sizeOf, type Posted } from '../sim/plan/offices';
 import { siteOf } from '../sim/plan/site';
 import { DISTRICT_PATH, MAP_PATH } from './icons';
 
@@ -13,6 +13,7 @@ export interface Post {
   x: number;
   z: number;
   name: string;
+  locked: number;
   path: string;
   /** Buildings that still stand, and how many there were. */
   left: number;
@@ -35,19 +36,21 @@ export function postsOf(g: Game): Post[] {
       const { branch } = office;
       const [x, z] = siteOf(office, 0, sizeOf(office).deep / 2);
       const needs = g.department.standingAt(office).map((k) => ARCH[k].need / g.bite);
-      return { office, x, z, name: t(branch ? `map.${branch}` : 'area.bureau'), path: branch ? PATH[branch] : DISTRICT_PATH.bureau, left: needs.length, all: branch ? 1 : PARTS.bureau.length, first: Math.min(...needs), last: Math.max(...needs) };
+      const locked = !branch && g.department.locked ? BRANCHES.length - g.department.offices : 0;
+      return { office, x, z, locked, name: t(branch ? `map.${branch}` : 'area.bureau'), path: locked ? 'M6 11h12v9H6zM8 11V8a4 4 0 0 1 8 0v3' : branch ? PATH[branch] : DISTRICT_PATH.bureau, left: needs.length, all: branch ? 1 : PARTS.bureau.length, first: Math.min(...needs), last: Math.max(...needs) };
     })
     .sort((a, b) => Number(a.office.branch !== null) - Number(b.office.branch !== null) || a.name.localeCompare(b.name));
 }
 
 /** For the sign itself: the size, and at the headquarters how many of the buildings are left. */
-export const brief = (p: Post): string => (p.left === 0 ? t('map.post_closed') : p.all > 1 ? `${enough(p.first)} · ${p.left}/${p.all}` : enough(p.first));
+export const brief = (p: Post): string => (p.locked ? t('map.locked', { n: p.locked }) : p.left === 0 ? t('map.post_closed') : p.all > 1 ? `${t('map.open')} · ${enough(p.first)} · ${p.left}/${p.all}` : enough(p.first));
 
 /** The same as a sentence. */
 export function full(p: Post): string {
   if (p.left === 0) return t('map.post_closed');
   if (p.all === 1) return t('map.post_need', { size: enough(p.first) });
-  return `${t('map.post_left', { n: p.left, all: p.all })}. ${p.first < p.last ? t('map.post_range', { size: enough(p.first), last: enough(p.last) }) : t('map.post_need', { size: enough(p.last) })}`;
+  const status = p.locked ? t('map.locked', { n: p.locked }) : t('map.open');
+  return `${status}. ${t('map.post_left', { n: p.left, all: p.all })}. ${p.first < p.last ? t('map.post_range', { size: enough(p.first), last: enough(p.last) }) : t('map.post_need', { size: enough(p.last) })}`;
 }
 
 /** Which way it is from the hole, and how far. */

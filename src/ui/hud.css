@@ -1161,3 +1161,44 @@
 .source[hidden] {
   display: none;
 }
+
+.office-news:not(:empty),
+.office-lock:not([hidden]) {
+  position: absolute;
+  top: max(0.65rem, env(safe-area-inset-top));
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 4;
+  display: grid;
+  gap: 0.2rem;
+  width: max-content;
+  max-width: min(28rem, 76vw);
+  padding: 0.5rem 1rem;
+  background: var(--chalk);
+  color: var(--ink);
+  border: 0.18rem solid;
+  border-radius: 0.8rem;
+  box-shadow: 0 0.22rem var(--ink);
+  text-align: center;
+  pointer-events: none;
+}
+
+.office-news strong {
+  font-size: clamp(1.25rem, 4vw, 2rem);
+  line-height: 1.1;
+}
+
+.office-news b {
+  font-size: 1.15rem;
+}
+
+.office-lock:not([hidden]) {
+  grid-auto-flow: column;
+  align-items: center;
+  font-weight: 800;
+}
+
+.office-lock svg {
+  width: 1.4rem;
+  height: 1.4rem;
+}
