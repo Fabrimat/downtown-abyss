@@ -28,7 +28,7 @@ const PIECES: Readonly<Partial<Record<ArchKey, number | readonly number[]>>> = {
   washline: 2,
   netrack: [0.3],
   volleynet: [0.4],
-  townwall: [-2.15, 0, 2.15],
+  townwall: [-2.2, -0.5, 2.17],
   prisonwall: [-2.2, 0.45, 2.2],
   jetty: [-2, 2],
   pontoon: [-2, 2],
