@@ -73,19 +73,23 @@ export interface Earth {
 
 export const bare = (): Earth => ({ fast: [], ramps: [], over: [], below: [], mouths: [], wide: [], flat: [] });
 
-/** The earth over the mouth of a tunnel: where it begins to rise behind it, how high it gets, and how far it reaches. */
-const RISES = 10;
-const COVER = 13;
-const REACHES = 48;
 /**
- * The shoulders on both sides of the road there: where they are as high as the road before the mouth and beside it, how
- * steep they rise from there, how far their tops reach, and how high they are. They begin inside the wall of the tunnel.
+ * The foot of the mountain around the mouth of a tunnel. It begins so far in front of it on both sides of the road, rises
+ * gently, stays that high until the mountain itself is higher, and runs out slowly to the sides.
  */
-const BEFORE = 7;
-const BESIDE = 12.6;
-const STEEP = 2.6;
-const SHOULDERS = 34;
-const TALL = 10;
+const FRONT = 18;
+const GROWS = 0.25;
+const COVER = 13;
+const REACHES = 70;
+const ASIDE = 24;
+const SPREADS = 0.26;
+/** The land reaches the roof of the tunnel so far behind the mouth, where nobody sees the road any more. */
+const RISES = 12;
+const ROOF = 2;
+/** The bank beside the road: where it begins, and how steep it is before the mouth and behind it, where the wings of the front hide it. */
+const BESIDE = 15.5;
+const BANK = 0.32;
+const WALL = 1.6;
 /** The slopes go on below the road, until there is no land any more that could lie lower. */
 const DEEP = 24;
 
@@ -94,13 +98,12 @@ export function hood(m: readonly number[], k: number, x: number, z: number): num
   const dx = x - m[k]!;
   const dz = z - m[k + 1]!;
   const u = dx * m[k + 2]! + dz * m[k + 3]!;
-  if (u < -BEFORE - DEEP / FACE || u > 124) return -Infinity;
+  if (u < -FRONT - DEEP / GROWS || u > 124) return -Infinity;
   const v = Math.abs(dz * m[k + 2]! - dx * m[k + 3]!);
-  if (v > 90) return -Infinity;
-  // The lowest of its slopes, so that two of them never add up.
-  const top = Math.min(COVER, (u - RISES) * FACE, COVER - (u - REACHES) * SIDE, COVER - (v - PLATFORM - 1) * SIDE);
-  const side = Math.min(TALL, (u + BEFORE) * FACE, (v - BESIDE) * STEEP, TALL - (v - SHOULDERS) * SIDE, TALL - (u - REACHES) * SIDE);
-  return Math.max(top, side);
+  if (v > 110) return -Infinity;
+  const hill = Math.min(COVER, (u + FRONT) * GROWS, COVER - (u - REACHES) * SPREADS, COVER - (v - ASIDE) * SPREADS);
+  const steep = BANK + (WALL - BANK) * Math.min(1, Math.max(0, (u + 4) / 6));
+  return Math.min(hill, Math.max((u - RISES) * ROOF, (v - BESIDE) * steep));
 }
 
 /** Does a tunnel begin at this node? */

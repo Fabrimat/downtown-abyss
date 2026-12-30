@@ -31,6 +31,8 @@ interface Scene {
   passes?: boolean;
   /** The hole stands this many metres below the nearest thing of this kind, as one sees it. */
   below?: readonly [string, number];
+  /** Or this many metres further south than the place itself. */
+  south?: number;
 }
 const SCENES: Scene[] = [
   { name: 'traffic', along: 130, aside: 25, mass: 24000, size: WIDE, busy: 6 },
@@ -44,12 +46,13 @@ const SCENES: Scene[] = [
   { name: 'night', along: 0, aside: 22, mass: 2500, size: WIDE, clock: 135 },
   { name: 'viaduct', along: 20, aside: 20, mass: 14000, size: WIDE, at: 'viaduct', below: ['roadspan', 17] },
   { name: 'bridge', along: 20, aside: 20, mass: 900, size: WIDE, at: 'viaduct', below: ['abutment', 12] },
+  { name: 'bridgeunder', along: 20, aside: 6.6, mass: 900, size: WIDE, at: 'viaduct', below: ['roadspan', 0] },
   { name: 'bridgenight', along: 20, aside: 20, mass: 900, size: WIDE, at: 'viaduct', below: ['abutment', 12], clock: 135 },
   { name: 'bridgephone', along: 20, aside: 20, mass: 900, at: 'viaduct', below: ['abutment', 11] },
   { name: 'bridgefallen', along: 20, aside: 20, mass: 2500, size: WIDE, at: 'viaduct', below: ['abutment', 14], falls: 5 },
   { name: 'bridgerail', along: 0, aside: 20, mass: 900, size: WIDE, at: 'rail', below: ['abutment', 12] },
   { name: 'bridgeroute', along: 0, aside: 20, mass: 900, size: WIDE, at: 'route', below: ['abutment', 12] },
-  { name: 'tunnel', along: 0, aside: 4, mass: 6000, size: WIDE, at: 'tunnel', below: ['gallery', 16] },
+  { name: 'tunnel', along: 11, aside: 6.6, mass: 6000, size: WIDE, at: 'tunnel', south: 16 },
   { name: 'grand', along: 132, aside: 26, mass: 9000, size: WIDE, at: 'grand', below: ['grillhall', 19], guests: 4 },
   { name: 'grandfar', along: 132, aside: 26, mass: 60000, size: WIDE, at: 'grand', below: ['grillhall', 24], guests: 4 },
   { name: 'grandnight', along: 132, aside: 26, mass: 9000, size: WIDE, at: 'grand', below: ['grillhall', 19], guests: 3, clock: 135 },
@@ -58,11 +61,11 @@ const SCENES: Scene[] = [
   { name: 'smallnight', along: 132, aside: -26, mass: 4000, size: WIDE, at: 'small', below: ['servicehouse', 15], guests: 3, clock: 135 },
   { name: 'smallphone', along: 132, aside: -26, mass: 2500, at: 'small', below: ['servicehouse', 13], guests: 4 },
   { name: 'pumps', along: 132, aside: 26, mass: 4000, size: WIDE, at: 'grand', below: ['fuelroof', 14], guests: 2 },
-  { name: 'tunnelbefore', along: 0, aside: 4, mass: 300000, size: WIDE, at: 'tunnel', below: ['gallery', 34] },
-  { name: 'tunnelafter', along: 0, aside: 4, mass: 300000, size: WIDE, at: 'tunnel', below: ['gallery', 34], passes: true },
+  { name: 'tunnelbefore', along: 11, aside: 6.6, mass: 300000, size: WIDE, at: 'tunnel', south: 34 },
+  { name: 'tunnelafter', along: 11, aside: 6.6, mass: 300000, size: WIDE, at: 'tunnel', south: 34, passes: true },
   { name: 'toll', along: 40, aside: 9, mass: 2500, size: WIDE, at: 'toll', below: ['tollgate', 11] },
   { name: 'sign', along: 150, aside: 10, mass: 2500, size: WIDE, at: 'sign', below: ['signbridge', 10] },
-  { name: 'tunnelphone', along: 0, aside: 2, mass: 2500, at: 'tunnel', below: ['gallery', 15] },
+  { name: 'tunnelphone', along: 11, aside: 6.6, mass: 2500, at: 'tunnel', south: 15 },
   { name: 'expressway', along: 0, aside: 22, mass: 2500, size: WIDE, rank: 'expressway' },
 ];
 
@@ -178,6 +181,7 @@ for (const s of SCENES) {
     const [x, z, dx, dz] = s.at ? await special(page, s.at) : await find(page, s.rank ?? 'motorway');
     let px = x + dx * s.along - dz * s.aside;
     let pz = z + dz * s.along + dx * s.aside;
+    pz += s.south ?? 0;
     if (s.below) {
       await load(page, `&at=${px.toFixed(0)},${pz.toFixed(0)}`);
       await page.getByRole('button', { name: t('title.start') }).click();

@@ -604,7 +604,7 @@ const rows = {
   grillhall: ['buildings', 12.0, 9.6, 9.4, { solid: true, worth: 1.5 }],
   grillwing: ['buildings', 12.0, 7.4, 9.4, { solid: true, worth: 1.3 }],
   roadmast: ['street', 4.6, 22.0, 4.6, { need: 2.6, worth: 1.6 }],
-  gallery: ['street', 13.4, 15.6, 26, { need: Infinity }],
+  gallery: ['street', 48, 11.5, 28, { need: Infinity }],
   // Messina, see docs/cities.md. The cathedral comes in parts.
   duomofront: ['buildings', 36.0, 35.0, 5.2, { need: 9, solid: true, worth: 2 }],
   duomonave: ['buildings', 16.7, 27.4, 11.6, { solid: true, worth: 1.6 }],

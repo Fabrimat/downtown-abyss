@@ -1276,6 +1276,8 @@ export function buildModel(key: ArchKey): { geometry: BufferGeometry; triangles:
   // Something wide that lies flat, like a ramp, hides nothing behind it.
   veil.over = Math.min(veil.over, need);
   if (veil.porthole === Infinity && ARCH[key].h > 2) veil.behind = Math.max(veil.behind, need);
+  // A deck is flat, but it lies high above the hole.
+  if (key === 'roadspan') veil.behind = need;
   // The same for every vertex. In steps of 0.1 m, which leaves 25.5 for "always".
   const see = new Uint8Array(position.count * 4);
   const steps = [veil.behind, veil.over, veil.porthole].map((r) => Math.min(255, Math.round(r * 10)));

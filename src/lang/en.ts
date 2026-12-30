@@ -3285,7 +3285,7 @@ export const en = {
     servicehouse: 'The only way out led through the shop. A second one has just opened.',
     grillhall: 'A coffee, a sandwich, forty minutes. The fall takes less.',
     grillwing: 'A window table with a view of the traffic. The traffic had a view too.',
-    roadmast: 'Could be seen from three kilometres away. Nobody braked.',
+    roadmast: { metric: 'Could be seen from three kilometres away. Nobody braked.', imperial: 'Could be seen from two miles away. Nobody braked.' },
     flowerkiosk: 'Says sorry in forty colours.',
     marketstall: { metric: 'The last kilo is always the cheapest.', imperial: 'The last pound is always the cheapest.' },
     xmasstall: 'Smells of cinnamon. The whole hole does, until March.',

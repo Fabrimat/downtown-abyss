@@ -55,7 +55,7 @@ describe.each([0, 1])('mouth %i of a tunnel', (k) => {
   test.each([9, 25, 60])('stays where it is when a hole of %i m passes over it, along the road and across', (r) => {
     const eaten: Obj['arch'][] = [];
     const g = start(n, r, eaten);
-    expect(fronts(g, n).length).toBe(2);
+    expect(fronts(g, n).length).toBe(1);
     for (const [dx, dz] of [[ix, iz], [-iz, ix]] as const) {
       for (let s = -45; s < 60; s += 0.6) {
         g.mass = massFor(r);
@@ -63,7 +63,7 @@ describe.each([0, 1])('mouth %i of a tunnel', (k) => {
         g.update(DT, 0, 0);
       }
     }
-    expect(fronts(g, n).length).toBe(2);
+    expect(fronts(g, n).length).toBe(1);
     expect(eaten.length).toBeGreaterThan(5);
     expect(eaten).not.toContain(ARCH.gallery);
   });
@@ -74,7 +74,7 @@ describe.each([0, 1])('mouth %i of a tunnel', (k) => {
       expect(g.bodies.add(o)).toBeNull();
       g.world.destroy(o);
     }
-    expect(fronts(g, n).length).toBe(2);
+    expect(fronts(g, n).length).toBe(1);
   });
 
   test('is back in a run in which somebody has eaten it', () => {
@@ -82,10 +82,10 @@ describe.each([0, 1])('mouth %i of a tunnel', (k) => {
     const all = [...g.world.chunks.values()];
     // As such a save has it: the number of the thing in its chunk.
     const taken = all.flatMap((c) => c.objs.flatMap((o, index) => (o?.arch === ARCH.gallery ? [{ key: c.key, index, of: c.objs.length }] : [])));
-    expect(taken.length).toBeGreaterThan(1);
+    expect(taken.length).toBeGreaterThan(0);
     for (const loan of taken) g.world.forfeit(loan);
     const w = start(n, 0.85, [], JSON.parse(JSON.stringify(g.freeze(WORLD))) as Frozen);
-    expect(fronts(w, n).length).toBe(2);
+    expect(fronts(w, n).length).toBe(1);
   });
 });
 
@@ -94,7 +94,7 @@ test('traffic goes on through a tunnel after a large hole has been there', { tim
   const g = start(n, 25);
   const l = n.lines.find((q) => q.tunnel)!;
   const [, , ax, az] = along(l.pts, 0);
-  // Across both galleries, and then out of the way.
+  // Across the gallery, and then out of the way.
   for (let s = -40; s < 60; s += 0.6) {
     g.mass = massFor(25);
     Object.assign(g.hole, { x: n.x - az * s, z: n.z + ax * s, vx: 0, vz: 0 });

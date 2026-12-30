@@ -3237,7 +3237,7 @@ export const it: Words = {
     servicehouse: "Per uscire si passava dal negozio. Adesso c'è anche un'altra uscita.",
     grillhall: 'Caffè, panino, quaranta minuti di sosta. Per cadere ne bastano meno.',
     grillwing: 'Tavolo vicino al vetro, vista sul traffico. Anche il traffico vedeva tutto.',
-    roadmast: 'Si vedeva da tre chilometri. Non ha frenato nessuno.',
+    roadmast: { metric: 'Si vedeva da tre chilometri. Non ha frenato nessuno.', imperial: 'Si vedeva da due miglia. Non ha frenato nessuno.' },
     flowerkiosk: 'Chiede scusa in quaranta colori.',
     marketstall: 'Signora, ultimo giro, si chiude.',
     xmasstall: 'Profuma di cannella. Il buco intero, fino a marzo.',

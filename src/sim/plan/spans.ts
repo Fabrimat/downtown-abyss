@@ -22,7 +22,7 @@ export const SHOULDER = 10.3;
 /** Thickness of a deck. Its surface lies on `HIGH`. */
 export const DECK = 0.9;
 /** From the mouth of a tunnel to the middle of the gallery there. */
-export const GALLERY = 11;
+export const GALLERY = 8;
 /** Metres of a rail, and from the middle to where the outer ones stand. */
 const RAIL = 8;
 const EDGE = PLATFORM - 0.6;
@@ -88,14 +88,14 @@ export function bridged(l: Line, s: number): boolean {
 
 const ROCKS = [0xb7b0a2, 0xa8a194, 0xc2bbae] as const;
 const NEEDLES = [0x3e7a5a, 0x4a8a5c, 0x356b52] as const;
-/** What grows around the mouth of a tunnel: metres into the mountain and to the side, size and colour. */
+/** What grows around the mouth of a tunnel: metres into the mountain and to the side, size and colour. Trees and small rocks stand beside its roof, for nothing is built on it. */
 const WILD: readonly (readonly ['crag' | 'rock' | 'pine', number, number, number, number])[] = [
-  ['crag', 2, 17.4, 0.75, ROCKS[0]], ['crag', 9, 17.8, 1.05, ROCKS[1]], ['crag', 17, 17.6, 1.2, ROCKS[2]],
-  ['crag', 3, -17.4, 0.85, ROCKS[2]], ['crag', 11, -18, 1.15, ROCKS[0]], ['crag', 19, -17.4, 1.05, ROCKS[1]],
-  ['rock', -4, 17.2, 1.1, ROCKS[1]], ['rock', -5, -18, 0.9, ROCKS[0]], ['crag', 27.5, 5, 0.9, ROCKS[1]], ['crag', 28.5, -8, 1.1, ROCKS[0]],
-  ['pine', 5, 24, 0.95, NEEDLES[0]], ['pine', 14, 25, 1.15, NEEDLES[1]], ['pine', 22, 22, 0.9, NEEDLES[2]], ['pine', 9, 31, 1.05, NEEDLES[2]],
-  ['pine', 4, -25, 1.1, NEEDLES[1]], ['pine', 13, -24, 0.9, NEEDLES[2]], ['pine', 21, -26, 1.15, NEEDLES[0]], ['pine', 10, -32, 1, NEEDLES[0]],
-  ['pine', 31, -1.5, 1, NEEDLES[0]], ['pine', 33, 11, 1.15, NEEDLES[1]], ['pine', 35, -13, 0.95, NEEDLES[2]], ['pine', 40, 4, 1.1, NEEDLES[2]],
+  ['crag', 1, 21.5, 0.7, ROCKS[0]], ['rock', -9, 19.5, 1.1, ROCKS[1]], ['crag', 13, 23, 0.8, ROCKS[2]],
+  ['crag', 2, -21, 0.8, ROCKS[2]], ['rock', -10, -20, 0.9, ROCKS[0]], ['crag', 27, -9, 0.7, ROCKS[1]],
+  ['pine', 6, 27, 0.95, NEEDLES[0]], ['pine', 16, 28, 1.15, NEEDLES[1]], ['pine', 24, 21, 0.9, NEEDLES[2]], ['pine', 9, 33, 1.05, NEEDLES[2]],
+  ['pine', 5, -28, 1.1, NEEDLES[1]], ['pine', 15, -28.5, 0.9, NEEDLES[2]], ['pine', 25.5, -21, 1.15, NEEDLES[0]], ['pine', 11, -34, 1, NEEDLES[0]],
+  ['pine', 25.5, 11, 0.9, NEEDLES[1]], ['pine', 26, -3.5, 1.05, NEEDLES[2]], ['pine', 28, 4, 1.15, NEEDLES[0]], ['pine', 31, 13, 1, NEEDLES[2]],
+  ['pine', 33, -3, 1, NEEDLES[1]], ['pine', 34, -15, 1.15, NEEDLES[0]], ['pine', 40, 6, 0.95, NEEDLES[2]], ['pine', 43, -8, 1.1, NEEDLES[1]],
 ];
 
 export interface Stand {
@@ -136,13 +136,10 @@ export function spans(l: Line): Stand[] {
       if (!opens(n)) continue;
       const [x, z] = along(l.pts, n === l.a ? 0 : l.length);
       // Its front looks at those who drive in.
-      for (const side of [-1, 1]) {
-        put('gallery', l.pts, n === l.a ? GALLERY : l.length - GALLERY, side * CARRIAGE, 1);
-        const it = out[out.length - 1]!;
-        const f = n === l.a ? -1 : 1;
-        const [, , dx, dz] = along(l.pts, n === l.a ? GALLERY : l.length - GALLERY);
-        Object.assign(it, { dx: dx * f, dz: dz * f, foot: [x, z] });
-      }
+      put('gallery', l.pts, n === l.a ? GALLERY : l.length - GALLERY, 0, 1);
+      const it = out[out.length - 1]!;
+      if (n === l.a) Object.assign(it, { dx: -it.dx, dz: -it.dz });
+      it.foot = [x, z];
       for (const [key, into, o, size, tint] of WILD) {
         const [u, v, dx, dz] = along(l.pts, n === l.a ? 0 : l.length);
         const f = n === l.a ? 1 : -1;

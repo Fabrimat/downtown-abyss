@@ -231,3 +231,16 @@ test('a ship with one end at the camera does not vanish', () => {
   // Something short in the same place goes as a whole.
   expect(goes('tower', lens.z)).toBeGreaterThan(0);
 });
+
+test('the deck of a bridge and the roof of a tunnel open over a hole below them', () => {
+  const deck = place('roadspan', 0, 0);
+  deck.y = 5.6;
+  const bridge = scene(3.4, deck);
+  expect(bridge.curtain.at(deck)).toBe(1);
+  // Not over one that is somewhere beside it.
+  const far = place('roadspan', 14, -16);
+  far.y = 5.6;
+  expect(scene(3.4, far).curtain.at(far)).toBe(0);
+  const roof = place('gallery', 0, 6);
+  expect(scene(3.4, roof).curtain.at(roof)).toBe(1);
+});

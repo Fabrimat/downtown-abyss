@@ -11,8 +11,8 @@ const CONCRETE = 0xbcb6aa;
 const SHADED = 0xa39c8f;
 /** As the roads on the ground, so that nobody sees where the slab begins. */
 const ROAD = ASPHALT;
-const GRASS = 0x6f8f4e;
-const MEADOW = 0x789856;
+const GRASS = 0x5a723d;
+const MEADOW = 0x5e7740;
 const CLIFF = 0xaaa294;
 const SCREE = 0x978f82;
 const BUSH = 0x5f8a4c;
@@ -28,41 +28,42 @@ const FELT = 0x8c8a86;
 const COFFEE = 0x5b3a29;
 const STEAM = 0xf7f4ee;
 
-/** The slope above a tunnel, from its front to the back. Both edges are alike, so that two of them side by side make one hill. */
-const AT_X = [-6.7, -2.4, 2.1, 6.7] as const;
-const AT_Z = [11.8, 7.5, 2, -4, -12.3] as const;
+/** The earth on the roof of a tunnel, from its front to where it goes down into the hill, and from one wing to the other. */
+const AT_X = [-24, -19, -13.4, -6.2, 0.6, 7, 13.4, 19, 24] as const;
+const AT_Z = [9.4, 3, -3, -8, -14] as const;
 const RISE = [
-  [6.9, 7.3, 7.1, 6.9],
-  [8.3, 9.3, 8.7, 8.3],
-  [9.6, 10.6, 11.1, 9.6],
-  [10.2, 11.4, 10.7, 10.2],
-  [8.6, 9.2, 9.5, 8.6],
+  [3, 5.3, 7.3, 7.3, 7.3, 7.3, 7.3, 5.3, 3],
+  [4, 6.2, 7.5, 7.7, 7.6, 7.8, 7.5, 6.1, 4],
+  [5.2, 7, 7.9, 7.9, 8.1, 7.8, 7.8, 7.1, 5.3],
+  [6.7, 7.8, 8.4, 8.6, 8.5, 8.6, 8.4, 7.8, 6.8],
+  [7.6, 8.4, 8.8, 9, 8.9, 9, 8.8, 8.4, 7.7],
 ] as const;
 
 function hillside(g: Geo): void {
   const p = (r: number, c: number): number[] => [AT_X[c]!, RISE[r]![c]!, AT_Z[r]!];
-  for (let r = 0; r + 1 < AT_Z.length; r++) {
-    // Bare rock over the front, grass on the rest.
-    for (let c = 0; c < 3; c++) g.quad(p(r, c), p(r, c + 1), p(r + 1, c + 1), p(r + 1, c), r === 0 ? (c === 1 ? CLIFF : SCREE) : (r + c) % 2 ? GRASS : MEADOW);
-    const [a, b] = [AT_Z[r]!, AT_Z[r + 1]!];
-    for (const [c, f] of [[0, -1], [3, 1]] as const) {
-      const [x, u, v] = [AT_X[c], RISE[r]![c]!, RISE[r + 1]![c]!];
-      if (f > 0) g.quad([x, 5.9, a], [x, 5.9, b], [x, v, b], [x, u, a], r % 2 ? CLIFF : SCREE);
-      else g.quad([x, 5.9, b], [x, 5.9, a], [x, u, a], [x, v, b], r % 2 ? CLIFF : SCREE);
-    }
+  const foot = (r: number, c: number): number[] => [AT_X[c]!, 0, AT_Z[r]!];
+  const [rows, cols] = [AT_Z.length - 1, AT_X.length - 1];
+  for (let r = 0; r < rows; r++) {
+    for (let c = 0; c < cols; c++) g.quad(p(r, c), p(r, c + 1), p(r + 1, c + 1), p(r + 1, c), (r + c) % 3 ? GRASS : MEADOW);
+    // Below the ground, unless the land falls away there.
+    g.quad(foot(r + 1, 0), foot(r, 0), p(r, 0), p(r + 1, 0), CLIFF).quad(foot(r, cols), foot(r + 1, cols), p(r + 1, cols), p(r, cols), CLIFF);
   }
-  for (let c = 0; c < 3; c++) {
-    const last = AT_Z.length - 1;
-    g.quad([AT_X[c + 1]!, 5.9, AT_Z[last]!], [AT_X[c]!, 5.9, AT_Z[last]!], p(last, c), p(last, c + 1), CLIFF);
-  }
-  // Boulders, two of them close to the edge, a bush and three young trees.
-  g.ball(-4.2, 8.1, 8.6, 1.5, 1.3, 1.2, CLIFF).ball(3.9, 8.3, 7.6, 1.2, 1.1, 1.3, SCREE).ball(0.4, 10.6, 1.4, 1.7, 1.2, 1.4, CLIFF).ball(4.6, 10.2, -5.4, 1.4, 1.2, 1.5, SCREE);
-  // Broken rock lies over both edges and the back, where the hill goes on.
-  for (const [x, y, z, r] of [[6.3, 8.2, 8.4, 1.3], [6.5, 9, 3.6, 1.7], [6.2, 9.7, -1.6, 1.2], [6.4, 9.6, -6.2, 1.8], [6.1, 8.6, -11, 1.5]] as const) for (const f of [-1, 1]) g.ball(x * f, y, z + f * 0.7, r, r * 0.8, r * 1.2, f > 0 ? CLIFF : SCREE);
-  g.ball(-2.6, 8.8, -11.6, 1.6, 1.2, 1.3, CLIFF).ball(2.2, 9.1, -11.4, 1.3, 1.1, 1.4, SCREE);
-  g.ball(-1, 9.4, 6.4, 0.8, 0.7, 0.8, BUSH).ball(5, 9.9, 0.6, 0.9, 0.8, 0.8, BUSH);
-  for (const [x, y, z, s] of [[-4, 9.7, 1.6, 0.62], [1.9, 10.5, -2.4, 0.72], [-3.3, 10.3, -7, 0.68]] as const) {
+  for (let c = 0; c < cols; c++) g.quad(foot(rows, c + 1), foot(rows, c), p(rows, c), p(rows, c + 1), CLIFF);
+  g.ball(-16.5, 6.9, 5.6, 1.5, 1.1, 1.3, CLIFF).ball(9.4, 7.7, 5.2, 1.3, 0.9, 1.1, SCREE).ball(16, 7.1, 2.4, 1.2, 1, 1.5, CLIFF).ball(-4.2, 8, 3.2, 1, 0.7, 0.9, SCREE);
+  g.ball(-9.6, 7.8, 6, 0.8, 0.7, 0.8, BUSH).ball(3.4, 7.7, 6.2, 0.9, 0.7, 0.8, BUSH).ball(18.2, 6.5, 6.4, 0.9, 0.8, 0.8, BUSH);
+  for (const [x, y, z, s] of [[-11.4, 7.7, 0.6, 0.66], [1.8, 7.8, 1, 0.6], [11.6, 7.8, -0.6, 0.72]] as const) {
     g.cyl(x, y, z, 0.18 * s, 0.14 * s, 1.3 * s, 5, 0x7a553b, 0, 0, false).cyl(x, y + 1.1 * s, z, 1.35 * s, 0.5 * s, 2 * s, 7, 0x376f52).cyl(x, y + 2.7 * s, z, 1.1 * s, 0.35 * s, 1.9 * s, 7, 0x3e7a5a).cyl(x, y + 4.3 * s, z, 0.8 * s, 0, 2.6 * s, 7, 0x468462);
+  }
+}
+
+/** The wings of the front of a tunnel. They hold the bank beside the road and get lower with it. */
+function wings(g: Geo): void {
+  for (const f of [-1, 1]) {
+    const at = (x: number, y: number, z: number): number[] => [x * f, y, z];
+    // Seen from the other side, all corners go round the other way.
+    const face = (a: number[], b: number[], c: number[], d: number[], hex: number): void => void (f > 0 ? g.quad(a, b, c, d, hex) : g.quad(b, a, d, c, hex));
+    face(at(13.4, -3, 9.9), at(24, -3, 9.9), at(24, 3.2, 9.9), at(13.4, 7.4, 9.9), STONE);
+    face(at(13.4, 7.4, 9.9), at(24, 3.2, 9.9), at(24, 3.2, 9.2), at(13.4, 7.4, 9.2), WHITE);
   }
 }
 
@@ -132,17 +133,21 @@ export const HIGHWAY: Record<Key, (g: Geo) => void> = {
     for (const z of [-3, -1, 1, 3]) g.box(0.06, 0, z, 0.12, 0.7, 0.14, STEEL);
     g.box(-0.04, 0.42, 0, 0.12, 0.34, 8, WHITE).box(-0.1, 0.54, 0, 0.06, 0.1, 8, STEEL);
   },
-  // The mouth of a tunnel, for one carriageway. Earth lies on it further back, and the dark begins a few metres behind the front.
+  // The mouth of a tunnel, for both carriageways. The land goes on over its roof, and the dark begins a few metres behind the front.
   gallery: (g) => {
-    for (const x of [-6.3, 6.3]) g.box(x, 0, 0, 0.7, 5.9, 25, CONCRETE);
-    g.box(0, 5.9, 0, 13.3, 0.7, 25, SHADED);
+    for (const x of [-13, 0, 13]) g.box(x, 0, 6, x ? 0.7 : 1.3, 5.9, 7, CONCRETE);
+    g.box(0, 5.9, 6, 26.6, 0.7, 7, SHADED);
     hillside(g);
+    wings(g);
     // The front stands a little proud of it.
-    for (const x of [-6.25, 6.25]) g.box(x, 0, 12.4, 0.9, 5.9, 1.2, STONE);
-    g.box(0, 5.7, 12.4, 13.4, 1.7, 1.2, STONE).box(0, 7.4, 12.4, 13.4, 0.3, 1.2, WHITE).box(0, 5.8, 13.02, 11.4, 0.24, 0.04, YELLOW);
-    // A row of lamps on each side, up to where it gets dark.
-    for (const x of [-4.4, 4.4]) g.box(x, 5.72, 9.4, 0.3, 0.14, 4.6, WHITE, 0, GLOW.lamp);
-    g.box(0, 0, 6.4, 12, 5.9, 0.1, NIGHT);
+    for (const x of [-12.95, 0, 12.95]) g.box(x, 0, 9.4, x ? 0.9 : 1.5, 5.9, 1.2, STONE);
+    g.box(0, 5.7, 9.4, 26.8, 1.7, 1.2, STONE).box(0, 7.4, 9.4, 26.8, 0.3, 1.2, WHITE);
+    for (const f of [-1, 1]) {
+      g.box(f * 6.6, 5.8, 10.02, 11.4, 0.24, 0.04, YELLOW);
+      // A row of lamps on each side, up to where it gets dark.
+      for (const x of [2.2, 11]) g.box(f * x, 5.72, 6.6, 0.3, 0.14, 4.6, WHITE, 0, GLOW.lamp);
+      g.box(f * 6.6, 0, 3.6, 12.2, 5.9, 0.1, NIGHT);
+    }
   },
   // Two legs, a beam across the carriageway, and a board for each of two directions. White lines instead of names.
   signbridge: (g) => {
