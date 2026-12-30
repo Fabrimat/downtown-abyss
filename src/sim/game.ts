@@ -635,6 +635,7 @@ export class Game {
     this.people.rushing = (x, z) => this.traffic.rushing(x, z) || this.trams.rushing(x, z);
     this.people.cars = this.traffic.cars;
     this.people.visits = this.traffic.visits.list;
+    this.highway.people = this.people;
     this.people.cycles = this.cycles.list;
     this.people.cycling = this.cycles.passing;
     this.people.driving = this.traffic.rolling;

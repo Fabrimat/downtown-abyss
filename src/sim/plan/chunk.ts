@@ -333,6 +333,7 @@ export class Cutter {
     const ground = this.land.ground(s.x, s.z);
     if (s.size) it.sx = it.sy = s.size;
     if (s.key === 'roadpier') it.sy = (HIGH - DECK - ground) / ARCH.roadpier.h;
+    if (s.folk) it.folk = s.folk;
     if (s.foot) it.y = this.land.ground(...s.foot) - ground;
     if (s.y !== undefined) {
       it.y = s.y - Math.max(ground, this.land.surface(s.x, s.z));
@@ -753,7 +754,8 @@ export class Cutter {
   /** Is this place on asphalt or on rails, or within `by` metres of them? The island of a stop is not, nor is a cycle path that is raised there. */
   onRoad(x: number, z: number, by = 0): boolean {
     for (const l of this.lines(x, z)) {
-      if (away(l.pts, x, z) >= l.half + by) continue;
+      // All of a service area belongs to the motorway, but only the carriageways are the road.
+      if (away(l.pts, x, z) >= (l.service ? TOP : l.half) + by) continue;
       const bays = this.bays(l);
       if (bays.length === 0) return true;
       const [d, s, side] = locate(l.pts, x, z);

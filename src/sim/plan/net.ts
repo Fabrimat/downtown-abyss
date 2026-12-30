@@ -49,6 +49,8 @@ export interface Line {
   tunnel?: boolean;
   /** A piece of a motorway with a service area on both sides, see rest.ts. */
   service?: boolean;
+  /** With the large kind of house. */
+  grand?: boolean;
   /** Nobody has painted anything for cyclists at its lights. */
   bare?: boolean;
   /** Part of the road up a mountain. */

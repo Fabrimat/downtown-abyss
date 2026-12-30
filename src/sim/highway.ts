@@ -8,14 +8,16 @@
  */
 import type { Rng } from '../core/rng';
 import { ARCH, type ArchKey } from './archetypes';
-import { Box, cover } from './boxes';
+import { Box, cover, sunk } from './boxes';
 import { aboard, paint, type Kind } from './fleet';
-import { HIGH, PLATFORM, opens } from './plan/earth';
+import type { People } from './people';
+import { BROAD, HIGH, PLATFORM, opens } from './plan/earth';
 import { rampEnd, type Line, type Node } from './plan/net';
-import { BACK, FUEL, OUT, THROUGH, toll } from './plan/rest';
-import { along, away, curve, lengthOf, type Pts } from './plan/shape';
+import { BACK, ISLAND, OUT, places, toll, visit, type Place } from './plan/rest';
+import { along, away, curve, lengthOf, locate, type Pts } from './plan/shape';
 import { CARRIAGE, LANES, SHOULDER, half } from './plan/spans';
 import { ride } from './plan/streets';
+import { Half, Stopovers } from './stopover';
 import { HINDERS, type Traffic, type TrafficEnv } from './traffic';
 import { State, type Obj, type World } from './world';
 
@@ -24,11 +26,19 @@ const FLEET: readonly (readonly [key: Kind, share: number, top: number])[] = [
   ['car', 5, 25], ['sedan', 5, 26], ['estate', 4, 25], ['suv', 4, 25], ['mini', 2, 23], ['sports', 1.2, 30], ['van', 3, 23],
   ['truck', 6, 19], ['tanker', 3, 18], ['transporter', 3, 18], ['coach', 1.6, 21],
 ];
+/** Metres per second between the spaces of a service area, before a place, and how hard one brakes there. */
+const INSIDE = 7;
+const CAREFUL = 4;
+const SOFT = 2.2;
+/** Metres before the end of the way at which one looks for room on the hard shoulder. */
+const LOOKS = 52;
 const LORRIES: ReadonlySet<ArchKey> = new Set<ArchKey>(['truck', 'tanker', 'transporter', 'coach']);
 const TOTAL = FLEET.reduce((n, [, share]) => n + share, 0);
 
 /** The most of them at once, and metres of carriageway for each. */
 const MOST = 44;
+/** And of those who stand or drive about at service areas. */
+const GUESTS = 14;
 const ROOMY = { rush: 10, day: 21, night: 36 } as const;
 /** Metres per second at rush hour, when all of them drive close together, and metres that somebody who arrives needs then and as a rule. */
 const CRAWL = 11;
@@ -99,9 +109,17 @@ export class Driver {
   /** Seconds that it has stood. */
   waits = 0;
   look = 0;
-  /** At a service area: on its way in, at the pumps, or out again. And seconds that it stays there. */
-  rest: 'no' | 'in' | 'fuel' | 'out' = 'no';
+  /** At a service area: on its way in, at its place, or out again. And seconds that it stays there at least. */
+  rest: 'no' | 'in' | 'stay' | 'out' = 'no';
   stays = 0;
+  /** The way there and back, metres along it, all of it, and up to the place. */
+  way: Pts | null = null;
+  gone = 0;
+  long = 0;
+  stop = 0;
+  place: Place | null = null;
+  /** There is room for it on the hard shoulder. */
+  let = false;
   /** Stands or drives on a bridge. */
   high = false;
   /** The same speed as the ordinary traffic knows it. It takes some of it away from whoever it hits. */
@@ -129,7 +147,8 @@ const onward = (n: Node, l: Line): Line | null => n.lines.find((q) => q !== l &&
 const road = (r: Line): Node => (meets(r.a, 'link') ? r.a : r.b);
 
 export class Highway {
-  readonly list: Driver[] = Array.from({ length: MOST }, () => new Driver());
+  readonly list: Driver[] = Array.from({ length: MOST + GUESTS }, () => new Driver());
+  readonly stopovers: Stopovers;
   traffic!: Traffic;
   /** Falls with the speed it had. */
   fall: (o: Obj, vx: number, vz: number) => void = () => {};
@@ -153,7 +172,20 @@ export class Highway {
   constructor(
     private readonly world: World,
     private readonly rng: Rng,
-  ) {}
+  ) {
+    this.stopovers = new Stopovers(world, rng);
+  }
+
+  set people(p: People) {
+    this.stopovers.people = p;
+  }
+
+  /** Those who are on the road, and not at a service area. */
+  private get moving(): number {
+    let n = 0;
+    for (const c of this.list) if (c.active && !c.way) n++;
+    return n;
+  }
 
   get count(): number {
     let n = 0;
@@ -164,7 +196,7 @@ export class Highway {
   /** Fills the motorways at the start of a run. */
   prefill(env: TrafficEnv): void {
     this.measure(env);
-    for (let k = 0; k < MOST * 3 && this.count < this.target; k++) this.spawn(env, 0.1);
+    for (let k = 0; k < MOST * 3 && this.moving < this.target; k++) this.spawn(env, 0.1);
   }
 
   /** Is it rush hour, and how much of a night is it, from 0 to 1? */
@@ -185,11 +217,15 @@ export class Highway {
       this.measure(env);
       this.sweep();
       // Most places are in sight, or too close to somebody.
-      for (let k = 0; k < TRIES && this.count < this.target; k++) this.spawn(env, 0.8);
+      for (let k = 0; k < TRIES && this.moving < this.target; k++) this.spawn(env, 0.8);
       if (this.metres > 0) this.takeIn();
     }
     for (const c of this.list) if (c.active) this.drive(c, dt, env);
+    if (this.stopovers.guests.length > 0) this.stopovers.update(dt, this.stays);
   }
+
+  /** Does this vehicle still stand where its people got out? */
+  private readonly stays = (car: Obj): boolean => this.list.some((c) => c.active && c.obj === car && c.rest === 'stay');
 
   private measure(env: TrafficEnv): void {
     this.spots.length = 0;
@@ -214,7 +250,7 @@ export class Highway {
       cover(o, b);
       for (const { line } of this.spots) {
         // Whatever lies under a bridge is in nobody's way.
-        if (line.tunnel || away(line.pts, o.x, o.z) > PLATFORM + b.hd || this.below(line, o.x, o.z)) continue;
+        if (line.tunnel || away(line.pts, o.x, o.z) > (line.service ? BROAD : PLATFORM) + b.hd || this.below(line, o.x, o.z)) continue;
         this.littered++;
         break;
       }
@@ -247,6 +283,9 @@ export class Highway {
     let left = rng.range(0, TOTAL);
     const [key, , top] = FLEET.find(([, share]) => (left -= share) < 0) ?? FLEET[0]!;
     const lane = LORRIES.has(key) || rng.chance(0.65) ? 1 : 0;
+    // Some have been at the service area for a while.
+    const place = line.service && rng.chance(0.6) ? this.choose(line, dir, key) : null;
+    if (place) return this.settle(c, env, line, dir, place, key, top, from);
     const [x, z, dx, dz] = ride(line, dir, s, LANES[lane]!);
     const d = Math.hypot(x - env.x, z - env.z);
     if (d > env.range + FURTHER || d < env.range * from * 0.7 || d < env.r + 12) return;
@@ -261,7 +300,7 @@ export class Highway {
   }
 
   private start(c: Driver, line: Line, dir: number, s: number, off: number, o: Obj, top: number): void {
-    Object.assign(c, { active: true, obj: o, line, dir, s, off, want: off, top, len: o.arch.d * o.sz, bend: null, bent: 0, then: null, into: null, asked: null, exit: null, must: false, waits: 0, look: 0, high: false, rest: 'no', stays: 0 });
+    Object.assign(c, { active: true, obj: o, line, dir, s, off, want: off, top, len: o.arch.d * o.sz, bend: null, bent: 0, then: null, into: null, asked: null, exit: null, must: false, waits: 0, look: 0, high: false, rest: 'no', stays: 0, way: null, place: null, let: false });
   }
 
   /** It is gone, for whatever reason. */
@@ -410,8 +449,8 @@ export class Highway {
         return this.fall(o, c.vx * 0.7, c.vz * 0.7);
       }
     }
+    if (c.way) return this.stopover(c, dt, env);
     let cap = c.line.kind === 'fast' ? this.limit(c) : RAMP;
-    if (c.rest !== 'no') cap = this.stops(c, dt);
     // Slowly round the corner to and from the road, and at the pace of the ramp between it and the motorway.
     if (c.bend) cap = c.then === 'road' || (c.then === 'ramp' && c.s <= FOOT) ? WALKING : RAMP;
     this.ahead(c, env, c.off);
@@ -469,14 +508,10 @@ export class Highway {
   private keep(c: Driver, env: TrafficEnv, far: number, pace: number): void {
     if (c.line.service && c.rest === 'no' && c.asked !== c.line && !c.exit && c.s < OUT[0]) {
       c.asked = c.line;
-      if (c.off === LANES[1] && this.free(c, SHOULDER) && this.rng.chance(LORRIES.has(c.obj.arch.key) ? 0.4 : 0.2) && this.list.filter((o) => o.active && o.line === c.line && o.dir === c.dir && o.rest !== 'no').length < 3) c.rest = 'in';
-    }
-    if (c.rest !== 'no') {
-      if (c.rest === 'in' && c.s > OUT[0]) c.want = THROUGH;
-      // Back to the hard shoulder, and from there like whoever comes up a ramp.
-      if (c.rest === 'out' && c.s > BACK[0] && c.want !== SHOULDER && this.free(c, SHOULDER)) c.want = SHOULDER;
-      if (c.rest === 'out' && c.off === SHOULDER) c.rest = 'no';
-      return;
+      if (c.off === LANES[1] && this.free(c, SHOULDER) && this.rng.chance(LORRIES.has(c.obj.arch.key) ? 0.5 : 0.3)) {
+        const place = this.choose(c.line, c.dir, c.obj.arch.key);
+        if (place) return this.turnIn(c, place);
+      }
     }
     if (c.exit) {
       // First to the right hand lane, then out of it.
@@ -499,21 +534,134 @@ export class Highway {
     }
   }
 
-  /** How fast one drives through a service area. At the pumps one stands for a while. */
-  private stops(c: Driver, dt: number): number {
-    const left = FUEL - c.s;
-    if (c.rest === 'in' && left < 0.6) {
-      c.rest = 'fuel';
-      c.stays = this.rng.range(6, 14);
-    }
-    if (c.rest === 'fuel') {
-      c.waits = 0;
-      if ((c.stays -= dt) > 0) return 0;
+  /** The halves of a service area, for those who drive along the line and for the others. */
+  private readonly halves = new WeakMap<Line, readonly [Half, Half]>();
+  private half(line: Line, dir: number): Half {
+    let h = this.halves.get(line);
+    if (!h) this.halves.set(line, (h = [new Half(line, 1), new Half(line, -1)]));
+    return h[dir > 0 ? 0 : 1];
+  }
+
+  /** The places of each half never change. */
+  private readonly known = new WeakMap<Half, readonly Place[]>();
+
+  /** A place for somebody with such a vehicle, or null if all of them are taken. */
+  private choose(line: Line, dir: number, key: ArchKey): Place | null {
+    const half = this.half(line, dir);
+    let all = this.known.get(half);
+    if (!all) this.known.set(half, (all = places(line, half.side)));
+    if (this.count - this.moving >= GUESTS) return null;
+    const large = LORRIES.has(key);
+    const free = all.filter((p) => !p.taken && !this.list.some((c) => c.active && c.place === p));
+    // A coach never fills up here, and a lorry has no room on the far side of the pumps.
+    const pumps = key === 'coach' ? [] : free.filter((p) => p.kind === 'fuel' && (!large || p.o < ISLAND));
+    if (pumps.length > 0 && this.rng.chance(0.35)) return pumps[0]!;
+    const spaces = free.filter((p) => p.kind === (large ? 'lorry' : 'car'));
+    return spaces.length > 0 ? this.rng.pick(spaces) : null;
+  }
+
+  private turnIn(c: Driver, place: Place): void {
+    const [way, stop] = visit(c.line, this.half(c.line, c.dir).side, c.s, c.off, SHOULDER, place);
+    Object.assign(c, { way, stop, gone: 0, long: lengthOf(way), place, rest: 'in', let: false });
+  }
+
+  /** Somebody who stood there before anybody looked. */
+  private settle(c: Driver, env: TrafficEnv, line: Line, dir: number, place: Place, key: Kind, top: number, from: number): void {
+    const { rng, world } = this;
+    const [way, stop] = visit(line, this.half(line, dir).side, OUT[0], LANES[1], SHOULDER, place);
+    const [x, z, dx, dz] = along(way, stop);
+    const d = Math.hypot(x - env.x, z - env.z);
+    const arch = ARCH[key];
+    if (d > env.range + FURTHER || d < env.r + 12 || (from > 0.5 && !world.hidden(x, z, arch.d, arch.h))) return;
+    // Something has come to lie there.
+    if (world.solids.hit(x, z, arch.w / 2)) return;
+    this.start(c, line, dir, line.length / 2 + place.u, place.o, world.spawn(arch, x, z, Math.atan2(dx, dz), 1, 1, 1, paint(rng, key, 0), State.Driven), top);
+    Object.assign(c, { way, stop, gone: stop, long: lengthOf(way), place, rest: 'in', v: 0 });
+    c.obj.riders = aboard(rng, key);
+    this.pose(c, x, z, dx, dz);
+  }
+
+  /** From the hard shoulder to a place of a service area, and back to it once everybody is on board again. */
+  private stopover(c: Driver, dt: number, env: TrafficEnv): void {
+    const o = c.obj;
+    c.waits = 0;
+    if (c.rest === 'stay') {
+      c.v = c.vx = c.vz = 0;
+      if ((c.stays -= dt) > 0 || this.stopovers.away(o) || !this.clear(c, env)) return;
       c.rest = 'out';
+      o.idle = false;
+      this.world.stage.moved(o);
     }
-    // Whoever finds no gap waits at the end of the lane.
-    if (c.rest === 'out' && c.want !== SHOULDER) return Math.min(RAMP, Math.sqrt(EASY * Math.max(0, BACK[0] + 14 - c.s)));
-    return c.rest === 'in' ? Math.min(RAMP + Math.max(0, OUT[0] + 10 - c.s) * 0.4, Math.sqrt(EASY * Math.max(0.1, left))) : RAMP;
+    const left = c.long - c.gone;
+    // Slower and slower on the way in, and faster and faster on the way out.
+    let cap = INSIDE + Math.max(0, OUT[1] - OUT[0] - c.gone, LOOKS - 6 - left) * 0.3;
+    if (c.rest === 'in') {
+      const to = c.stop - c.gone;
+      if (to < 0.12) {
+        c.rest = 'stay';
+        c.stays = this.rng.range(5, 9);
+        c.v = c.vx = c.vz = 0;
+        o.idle = true;
+        this.world.stage.moved(o);
+        this.stopovers.arrive(this.half(c.line, c.dir), c.place!, o, c.len);
+        return;
+      }
+      cap = Math.min(to < 16 ? CAREFUL : cap, 0.15 + Math.sqrt(2 * SOFT * to));
+    } else {
+      if (c.gone < c.stop + 12) cap = CAREFUL;
+      if (!c.let) {
+        if (left < LOOKS) c.let = this.free(c, SHOULDER);
+        // Whoever finds no gap waits at the end of the lane.
+        if (!c.let) cap = Math.min(cap, Math.sqrt(2 * SOFT * Math.max(0, left - LOOKS + 6)));
+      }
+    }
+    const room = this.room(c, env, 4 + (c.v * c.v) / (2 * SOFT) + c.v) - 1.2;
+    const goal = Math.min(cap, room <= 0 ? 0 : Math.sqrt(2 * SOFT * room));
+    c.v = goal > c.v ? Math.min(goal, c.v + PULL * dt) : Math.max(goal, c.v - (room < 3 ? HARD : EASY * 1.6) * dt);
+    if (c.v < 0.05) c.v = 0;
+    c.gone += c.v * dt;
+    if (c.gone >= c.long) {
+      // Back on the motorway, on its hard shoulder.
+      Object.assign(c, { way: null, place: null, rest: 'no', s: BACK[1], off: SHOULDER, want: SHOULDER, let: false });
+      const [x, z, dx, dz] = ride(c.line, c.dir, c.s, c.off);
+      return this.pose(c, x, z, dx, dz);
+    }
+    const [x, z, dx, dz] = along(c.way!, c.gone);
+    const [off, s] = locate(c.line.pts, x, z);
+    c.s = c.dir > 0 ? s : c.line.length - s;
+    c.off = off;
+    c.want = c.let ? SHOULDER : off;
+    if (c.v > 0) this.pose(c, x, z, dx, dz);
+  }
+
+  /** Metres along its way that are free in front of somebody at a service area, as far as `far`. */
+  private room(c: Driver, env: TrafficEnv, far: number): number {
+    const front = c.len / 2;
+    for (let d = 0.6; d < far; d += 1.4) {
+      if (c.gone + front + d > c.long) break;
+      const [x, z] = along(c.way!, c.gone + front + d);
+      if (Math.hypot(x - env.x, z - env.z) < env.r + c.box.hw + 1) return d;
+      for (const o of this.list) if (o !== c && o.active && sunk(o.box, x, z, c.box.hw + 0.3) > 0) return d;
+      for (let k = 0; k < this.littered; k++) if (sunk(this.litter[k]!, x, z, c.box.hw + 0.2) > 0) return d;
+      for (const w of this.stopovers.people.list) {
+        if (!w.active) continue;
+        const [ax, az] = [w.obj.x - x, w.obj.z - z];
+        if (ax * ax + az * az < (c.box.hw + 0.5) * (c.box.hw + 0.5)) return d;
+      }
+    }
+    return Infinity;
+  }
+
+  /** May it set out from its place: is nobody on the way who would have to brake? */
+  private clear(c: Driver, env: TrafficEnv): boolean {
+    if (this.room(c, env, 9) < Infinity) return false;
+    for (const o of this.list) {
+      if (!o.active || o === c || !o.way || o.rest === 'stay' || o.line !== c.line || o.dir !== c.dir) continue;
+      const behind = o.long - o.gone - (c.long - c.gone);
+      // Those who are on the same lane out, and those who still come along the one that leads in.
+      if (behind > -8 && behind < 26 && (o.rest === 'out' || (c.place!.kind === 'fuel') === (o.place!.kind === 'fuel'))) return false;
+    }
+    return true;
   }
 
   /** Nobody beside, and nobody who comes from behind much faster. */
@@ -531,7 +679,7 @@ export class Highway {
 
   private go(c: Driver, dt: number, env: TrafficEnv): void {
     const by = c.v * dt;
-    const side = Math.min(c.rest === 'no' ? SIDEWAYS : SIDEWAYS * 2, 0.4 + c.v * (c.rest === 'no' ? 0.12 : 0.26)) * dt;
+    const side = Math.min(SIDEWAYS, 0.4 + c.v * 0.12) * dt;
     c.off += Math.max(-side, Math.min(side, c.want - c.off));
     if (c.bend) {
       c.bent += by;

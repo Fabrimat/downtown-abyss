@@ -11,7 +11,7 @@ import { along } from './shape';
 /** Half of the level ground on top: two carriageways with their hard shoulders. The slopes begin there. */
 export const PLATFORM = 13;
 /** The same where there is a service area. */
-export const BROAD = 47;
+export const BROAD = 52;
 /** The same of a ramp. */
 export const RAMPED = 4;
 /** Metres above the land out in the open, and over whatever it crosses. The wire of a tram fits below. */

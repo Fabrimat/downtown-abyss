@@ -53,6 +53,8 @@ const APART = 70;
 const UNDER = 45;
 /** How many of the fields with a motorway may have a service area, and metres from there to the next ramps, bridges and tunnels. */
 const SERVICES = 0.35;
+/** And how many of those are the large kind. */
+const GRAND = 0.42;
 const BEFORE = 125;
 /** A ramp ends at a place where the motorway is divided already if it is as close as this. */
 const MOUTH = 40;
@@ -873,6 +875,7 @@ export class FaceBuilder {
         const n = this.net.insert(l, mid - LONG / 2);
         const piece = n.lines.find((q) => q.a === n)!;
         piece.service = true;
+        if (hash01(this.macro.seed, this.i, this.j, 853) < GRAND) piece.grand = true;
         piece.half = BROAD + 4;
         return;
       }

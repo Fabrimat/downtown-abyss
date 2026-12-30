@@ -1,9 +1,10 @@
 /** What stands along the roads between the towns. All of it looks at +z, at those who arrive. */
 import type { ArchKey } from '../../sim/archetypes';
 import { GLOW, type Geo } from '../geometry';
-import { DARK, GLASS, RED, STEEL, STONE, T, WHITE } from './parts';
+import { TAU } from '../../core/math';
+import { CREAM, DARK, GLASS, LIGHT, RED, STEEL, STONE, T, WHITE, WOOD } from './parts';
 
-type Key = Extract<ArchKey, 'roadpost' | 'routesign' | 'roadpier' | 'roadspan' | 'abutment' | 'crashrail' | 'jersey' | 'gallery' | 'signbridge' | 'tollgate' | 'servicehouse'>;
+type Key = Extract<ArchKey, 'roadpost' | 'routesign' | 'roadpier' | 'roadspan' | 'abutment' | 'crashrail' | 'jersey' | 'gallery' | 'signbridge' | 'tollgate' | 'servicehouse' | 'grillhall' | 'grillwing' | 'roadmast'>;
 
 const CONCRETE = 0xbcb6aa;
 const SHADED = 0xa39c8f;
@@ -20,6 +21,10 @@ const GAP = 0x3a3d46;
 const YELLOW = 0xf0b63c;
 const NIGHT = 0x120d1c;
 const GREEN = 0x2f7d4f;
+const PLASTER = 0xf3eee2;
+const FELT = 0x8c8a86;
+const COFFEE = 0x5b3a29;
+const STEAM = 0xf7f4ee;
 
 /** The slope above a tunnel, from its front to the back. Both edges are alike, so that two of them side by side make one hill. */
 const AT_X = [-6.7, -2.4, 2.1, 6.7] as const;
@@ -157,13 +162,88 @@ export const HIGHWAY: Record<Key, (g: Geo) => void> = {
     for (const f of [-1, 1]) g.box(0, 5.3, f * 2.9, 3.4, 1.0, 0.2, GREEN).box(0, 5.55, f * 3.02, 2.4, 0.4, 0.03, WHITE);
     g.box(2.7, 0.24, -1.8, 0.3, 1.0, 0.3, STEEL).box(2.7, 1.2, -1.8, 0.12, 3.0, 0.08, RED);
   },
-  // The house of a service area: a low hall with glass in front, and a porch over the door.
+  // The small house of a service area: glass all round below a flat roof that reaches far out, a counter at the end where
+  // the terrace is, and the door of the shop. Both ends are alike, so it fits both ways round.
   servicehouse: (g) => {
-    g.box(0, 0, -0.6, 17.4, 4.1, 7.4, 0xf0ebdf, 0, 0).box(0, 0.5, 3.12, 14.6, 2.7, 0.08, GLASS, 0, GLOW.shop);
-    g.box(0, 4.1, -0.6, 17.9, 0.4, 7.9, GREEN).box(0, 3.3, 3.6, 7.4, 0.24, 1.7, WHITE);
-    for (const x of [-3.4, 3.4]) g.box(x, 0, 4.2, 0.2, 3.3, 0.2, STEEL);
-    g.box(0, 0.1, 3.18, 2.4, 2.6, 0.06, DARK).box(-4.6, 4.5, 2.9, 5.6, 1.4, 0.25, YELLOW).box(-4.6, 4.95, 3.04, 4.2, 0.5, 0.03, WHITE);
-    g.box(5, 4.5, -2, 2.4, 1.0, 1.8, STEEL);
+    g.box(0, 0, 0, 15.8, 0.18, 9.2, STONE).box(0, 0.18, -0.9, 13.6, 3, 6.6, PLASTER);
+    g.box(0, 0.5, 2.44, 13, 2.4, 0.08, GLASS, 0, GLOW.shop);
+    for (const f of [-1, 1]) {
+      g.box(f * 6.83, 0.5, 0.4, 0.08, 2.3, 3.4, GLASS, 0, GLOW.shop);
+      // The counter: a shelf, and cloth above it.
+      g.box(f * 7.05, 0.18, -2.4, 0.5, 1, 2.6, WOOD).box(f * 7.1, 1.18, -2.4, 0.7, 0.08, 2.8, WHITE).box(f * 6.84, 1.3, -2.4, 0.08, 1.2, 2.4, LIGHT, 0, GLOW.shop);
+      g.box(f * 7.3, 2.62, -2.4, 0.9, 0.12, 2.9, WHITE, T).box(f * 7.72, 2.36, -2.4, 0.06, 0.28, 2.9, WHITE, T);
+      for (const z of [4.1, -4.1]) g.limb(f * 7.2, 0.18, z, f * 6.6, 3.36, z, 0.1, STEEL, 0.1);
+      g.box(f * 4.9, 0.18, 2.52, 1.7, 2.5, 0.12, DARK).box(f * 4.9, 0.3, 2.6, 1.4, 2.2, 0.04, GLASS, 0, GLOW.shop).box(f * 4.9, 2.78, 2.9, 2.1, 0.12, 0.8, WHITE, T);
+    }
+    for (const x of [-4, -2, 0, 2, 4]) g.box(x, 0.5, 2.5, 0.12, 2.4, 0.06, WHITE);
+    // The roof, thin at its edge, with a band in the colour of the house.
+    g.box(0, 3.36, 0, 15.8, 0.22, 9.2, WHITE).box(0, 3.58, 0, 16, 0.4, 9.4, WHITE, T).box(0, 3.98, 0, 15.2, 0.16, 8.6, FELT);
+    // A cup above it, with steam.
+    g.cyl(0, 4.14, 2.6, 0.5, 0.78, 0.86, 10, WHITE).cyl(0, 4.92, 2.6, 0.68, 0.68, 0.05, 10, COFFEE).box(0.92, 4.4, 2.6, 0.34, 0.12, 0.14, WHITE).box(1.05, 4.44, 2.6, 0.12, 0.4, 0.14, WHITE).box(0.92, 4.76, 2.6, 0.34, 0.12, 0.14, WHITE);
+    g.cyl(0, 4.12, 2.6, 0.95, 0.95, 0.06, 10, WHITE, T).ball(0.12, 5.2, 2.6, 0.14, 0.16, 0.12, STEAM).ball(-0.1, 5.44, 2.6, 0.1, 0.12, 0.1, STEAM);
+    g.box(-4.6, 4.14, -2, 2.2, 0.8, 1.6, STEEL).box(4.4, 4.14, -2.2, 1.4, 0.6, 1.4, STEEL);
+  },
+  // The middle of the large one: twice as high as the rest, all glass, below two wings of roof that rise from the middle.
+  grillhall: (g) => {
+    g.box(0, 0, 0, 12, 0.18, 9.4, STONE).box(0, 0.18, -1, 11.8, 6.4, 6.6, PLASTER);
+    g.box(0, 0.4, 2.36, 11.4, 6, 0.08, GLASS, 0, GLOW.shop);
+    for (const x of [-5.6, -3.4, -1.4, 1.4, 3.4, 5.6]) g.box(x, 0.18, 2.44, 0.14, 6.4, 0.1, WHITE);
+    g.box(0, 3.1, 2.46, 11.4, 0.34, 0.12, WHITE, T);
+    // The door, with a thin canopy.
+    g.box(0, 0.18, 2.5, 2.5, 2.7, 0.14, DARK).box(-0.6, 0.3, 2.6, 1, 2.4, 0.04, GLASS, 0, GLOW.shop).box(0.6, 0.3, 2.6, 1, 2.4, 0.04, GLASS, 0, GLOW.shop).box(0, 2.9, 3.4, 4.4, 0.14, 2.2, WHITE, T);
+    for (const f of [-1, 1]) {
+      g.cyl(f * 2, 0.18, 4.3, 0.07, 0.07, 2.74, 6, STEEL, 0, 0, false);
+      // Roof: low in the middle, high at its outer edges, and the same from below.
+      const [y0, y1] = [6.7, 9.1];
+      const slab = (z0: number, z1: number, u: number, hex: number, tint: number): void => {
+        if (f > 0) g.quad([0, y0 + u, z1], [6, y1 + u, z1], [6, y1 + u, z0], [0, y0 + u, z0], hex, tint);
+        else g.quad([-6, y1 + u, z1], [0, y0 + u, z1], [0, y0 + u, z0], [-6, y1 + u, z0], hex, tint);
+      };
+      slab(-4.6, 4.7, 0.36, WHITE, T);
+      if (f > 0) g.quad([0, y0, -4.6], [6, y1, -4.6], [6, y1, 4.7], [0, y0, 4.7], WHITE);
+      else g.quad([-6, y1, -4.6], [0, y0, -4.6], [0, y0, 4.7], [-6, y1, 4.7], WHITE);
+      // Its edges: in front, behind, and at the end.
+      const edge = f > 0 ? [[0, y0], [6, y1]] as const : [[-6, y1], [0, y0]] as const;
+      const [[xa, ya], [xb, yb]] = edge;
+      g.quad([xa, ya, 4.7], [xb, yb, 4.7], [xb, yb + 0.36, 4.7], [xa, ya + 0.36, 4.7], CREAM).quad([xb, yb, -4.6], [xa, ya, -4.6], [xa, ya + 0.36, -4.6], [xb, yb + 0.36, -4.6], CREAM);
+      if (f > 0) g.quad([6, y1, 4.7], [6, y1, -4.6], [6, y1 + 0.36, -4.6], [6, y1 + 0.36, 4.7], CREAM);
+      else g.quad([-6, y1, -4.6], [-6, y1, 4.7], [-6, y1 + 0.36, 4.7], [-6, y1 + 0.36, -4.6], CREAM);
+      // Glass between the wall and the roof, and struts in front like an open hand.
+      g.box(f * 4.4, 6.58, -1, 2.9, 1.1, 6.4, GLASS, 0, GLOW.shop);
+      g.limb(f * 3.4, 0.18, 4.2, f * 5.6, 8.9, 4.3, 0.11, WHITE, 0.09).limb(f * 3.4, 0.18, 4.2, f * 1.6, 7.3, 4.3, 0.11, WHITE, 0.09);
+    }
+    // Lamps like balls below the canopy, seen through the glass.
+    for (const x of [-4.4, -2.4, 2.4, 4.4]) g.ball(x, 4.9, 2.7, 0.24, 0.24, 0.2, LIGHT, 0, GLOW.lamp);
+  },
+  // One side of it: a long window, a flat roof that reaches out, and a counter at the end. Both ends are alike.
+  grillwing: (g) => {
+    g.box(0, 0, 0, 12, 0.18, 9.4, STONE).box(0, 0.18, -1, 11.6, 4.1, 6.6, PLASTER);
+    g.box(0, 0.7, 2.36, 11.2, 3.1, 0.08, GLASS, 0, GLOW.shop).box(0, 0.18, 2.4, 11.6, 0.55, 0.14, WHITE, T);
+    for (const x of [-5.6, -2.8, 0, 2.8, 5.6]) g.box(x, 0.18, 2.44, 0.12, 4.1, 0.1, WHITE);
+    for (const f of [-1, 1]) {
+      g.box(f * 5.84, 0.5, 0.2, 0.06, 3.2, 3.4, GLASS, 0, GLOW.shop);
+      g.box(f * 5.86, 1.18, -2.4, 0.2, 0.1, 2.8, WHITE).box(f * 5.85, 1.3, -2.4, 0.08, 1.2, 2.4, LIGHT, 0, GLOW.shop).box(f * 5.88, 2.62, -2.4, 0.22, 0.4, 2.9, WHITE, T);
+      g.limb(f * 4.6, 0.18, 4.2, f * 5.5, 4.4, 4.3, 0.09, WHITE, 0.08).limb(f * 4.6, 0.18, 4.2, f * 3.7, 4.4, 4.3, 0.09, WHITE, 0.08);
+      // The door of the shop.
+      g.box(f * 2.9, 0.18, 2.5, 1.5, 2.5, 0.1, DARK).box(f * 2.9, 0.3, 2.56, 1.2, 2.2, 0.04, GLASS, 0, GLOW.shop);
+    }
+    g.box(0, 4.4, 0, 11.98, 0.24, 9.3, WHITE).box(0, 4.64, 0, 12, 0.36, 9.4, WHITE, T).box(0, 5, -0.2, 11.4, 0.12, 8.4, FELT);
+    // What a kitchen needs on its roof.
+    g.box(-2.8, 5.12, -2, 2.6, 1, 1.8, STEEL).box(-2.8, 6.12, -2, 1.8, 0.12, 1.2, DARK).cyl(2.4, 5.12, -2.4, 0.36, 0.36, 1.7, 8, STEEL).cyl(2.4, 6.82, -2.4, 0.56, 0.4, 0.3, 8, DARK).box(4.2, 5.12, -1.4, 1.4, 0.5, 1.4, STEEL);
+  },
+  // Seen from far away: three legs that lean together, and discs on them, the largest one on top.
+  roadmast: (g) => {
+    for (const k of [0, 1, 2]) {
+      const a = (k * TAU) / 3 + 0.52;
+      const [s, c] = [Math.sin(a), Math.cos(a)];
+      g.cyl(s * 1.9, 0, c * 1.9, 0.36, 0.36, 0.3, 8, CONCRETE).limb(s * 1.9, 0.2, c * 1.9, s * 0.2, 16.4, c * 0.2, 0.17, WHITE, 0.12);
+    }
+    for (const y of [5, 10]) g.cyl(0, y, 0, 1.36 - y * 0.085, 1.36 - y * 0.085, 0.14, 9, STEEL);
+    g.cyl(0, 15.6, 0, 0.16, 0.16, 6, 8, STEEL);
+    for (const [y, r, hex, tint] of [[16.2, 1.2, WHITE, T], [17.7, 1.7, CREAM, 0], [19.2, 2.25, WHITE, T]] as const) {
+      g.cyl(0, y, 0, r * 0.82, r, 0.34, 14, hex, tint).cyl(0, y + 0.34, 0, r, r, 0.42, 14, LIGHT, 0, GLOW.always, false).cyl(0, y + 0.76, 0, r, r * 0.82, 0.3, 14, hex, tint);
+    }
+    g.ball(0, 21.72, 0, 0.26, 0.26, 0.26, RED, 0, GLOW.always);
   },
   // Concrete, wide at its foot.
   jersey: (g) => {

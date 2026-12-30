@@ -7,7 +7,9 @@
  */
 import { FOOT, HIGH, PLATFORM, SPAN, crosser, gapOf, opens, valley } from './earth';
 import type { Line, Node } from './net';
-import { BACK, FUEL, LOT, OUT, THROUGH, gantry, toll } from './rest';
+import { AISLE, BACK, ISLAND, KERB, OUT, PART, PUMPS, SEAT as CHAIR, at, gantry, house, luck, places, seats, toll } from './rest';
+import { Act } from '../folk';
+import type { Item } from './fill';
 import { along, type Pts } from './shape';
 import { WALK } from './streets';
 
@@ -100,7 +102,7 @@ const WILD: readonly (readonly ['crag' | 'rock' | 'pine', number, number, number
 ];
 
 export interface Stand {
-  key: 'roadpier' | 'roadspan' | 'abutment' | 'crashrail' | 'jersey' | 'gallery' | 'signbridge' | 'tollgate' | 'servicehouse' | 'fuelroof' | 'pump' | 'priceboard' | 'truck' | 'tanker' | 'car' | 'estate' | 'van' | 'lamp' | 'crag' | 'rock' | 'pine';
+  key: 'roadpier' | 'roadspan' | 'abutment' | 'crashrail' | 'jersey' | 'gallery' | 'signbridge' | 'tollgate' | 'servicehouse' | 'grillhall' | 'grillwing' | 'roadmast' | 'fuelroof' | 'pump' | 'priceboard' | 'truck' | 'tanker' | 'coach' | 'transporter' | 'car' | 'estate' | 'van' | 'sedan' | 'mini' | 'suv' | 'lamp' | 'table' | 'planter' | 'menuboard' | 'bin' | 'person' | 'crag' | 'rock' | 'pine';
   tint?: number;
   /** How large it is, if not as usual. */
   size?: number;
@@ -116,6 +118,8 @@ export interface Stand {
   on?: boolean;
   /** Where the road is that it stands on, if the ground below it is already higher. */
   foot?: [number, number];
+  /** What somebody does there. */
+  folk?: Item['folk'];
 }
 
 export function spans(l: Line): Stand[] {
@@ -210,27 +214,53 @@ export function extras(l: Line): Stand[] {
     if (s >= 0) put('signbridge', s, dir * CARRIAGE, 'back', l.fast === 'motorway' ? GREEN : BLUE);
   }
   if (!l.service) return out;
-  // By the place, so that every chunk finds the same.
-  const roll = Math.abs(Math.floor(l.a.x) * 31 + Math.floor(l.a.z) * 17);
-  for (const side of [1, -1]) {
-    // As one drives on this side.
-    const at = (s: number): number => (side > 0 ? s : l.length - s);
-    const brand = BRANDS[(roll + (side > 0 ? 0 : 2)) % BRANDS.length]!;
-    put('fuelroof', at(FUEL), side * (THROUGH + 3.1), 'in', brand);
-    for (const d of [-3.4, 3.4]) put('pump', at(FUEL + d), side * (THROUGH + 3.1), 'in', brand);
-    put('priceboard', at(OUT[0] - 9), side * (EDGE + 1.6), 'back', brand);
-    put('servicehouse', at(FUEL + 6), side * (LOT[3] - 5.1), 'in');
-    // Cars before the house, lorries behind it, and never the same ones.
-    for (let k = 0; k < 4; k++) if ((roll >> k) & 1) put((['car', 'estate', 'van', 'car'] as const)[k]!, at(LOT[0] + 4 + k * 3.4), side * (LOT[3] - 4.5), 'in', PAINTS[(roll >> (k + 2)) % PAINTS.length]!);
-    for (let k = 0; k < 2; k++) if ((roll >> (k + 4)) & 1) put(k ? 'tanker' : 'truck', at(LOT[1] - 6 - k * 4.4), side * (LOT[3] - 6), 'in', PAINTS[(roll >> (k + 5)) % PAINTS.length]!);
-    for (const s of [LOT[0] + 2, LOT[1] - 2]) put('lamp', at(s), side * (EDGE + 1.9), 'out');
-    // Concrete between the lane and the hard shoulder.
-    for (const s of [FUEL - 16, FUEL - 8, FUEL, FUEL + 8, FUEL + 16]) put('jersey', at(s), side * (EDGE + 1), 'on');
-  }
+  for (const side of [1, -1]) station(l, side, out);
   return out;
 }
 
+/** One half of a service area. The other one never looks the same: its spaces are the other way round, its awnings have another colour. */
+function station(l: Line, side: number, out: Stand[]): void {
+  /** Something at a place of this half. `fu` and `fo`: where it looks, along the road and away from it. */
+  const put = (key: Stand['key'], u: number, o: number, fu: number, fo: number, tint?: number, folk?: Item['folk'], long = 1): void => {
+    const [x, z, dx, dz] = at(l, side, u, o);
+    out.push({ key, x, z, dx: dx * fu - dz * fo, dz: dz * fu + dx * fo, long, ...(tint === undefined ? {} : { tint }), ...(folk ? { folk } : {}) });
+  };
+  const pick = <V>(of: readonly V[], salt: number): V => of[Math.floor(luck(l, side, salt) * of.length)]!;
+  const brand = BRANDS[(Math.floor(luck(l, 0, 1) * BRANDS.length) + (side > 0 ? 0 : 2)) % BRANDS.length]!;
+  const h = house(l, side);
+  // By the end of the house where the terrace is.
+  const beside = (d: number): number => h.end + h.t * d;
+
+  put('priceboard', 3 - l.length / 2, EDGE + 1.6, -1, 0, brand);
+  put('fuelroof', PUMPS, ISLAND, 0, -1, brand);
+  for (const d of [-3.4, 3.4]) put('pump', PUMPS + d, ISLAND, 0, -1, brand);
+  // Concrete between the lane and the hard shoulder, and light over both lanes.
+  for (let u = -48; u <= 48; u += 8) put('jersey', u, EDGE + 1, 1, 0);
+  for (const u of [-58, -28, 2, 32, 52]) put('lamp', u, EDGE + 1.9, 0, 1);
+  places(l, side).forEach((p, k) => {
+    if (p.taken) put(p.taken, p.u, p.o, p.fu, p.fo, pick(PAINTS, 100 + k));
+  });
+
+  if (h.grand) {
+    for (const k of [-1, 0, 1] as const) put(k === 0 ? 'grillhall' : 'grillwing', h.mid + k * PART, h.o, 0, -1, brand);
+    put('roadmast', h.mid - h.t * (h.half + 4.5), h.o - 1, 0, -1, brand);
+  } else put('servicehouse', h.mid, h.o, 0, -1, brand);
+
+  // The terrace. Who sits there has been there for a while, everybody else comes and goes, see stopover.ts.
+  const all = seats(l, side);
+  for (let k = 0; k < all.length; k += 2) put('table', all[k]!.u, all[k]!.o, 0, -1, brand);
+  all.forEach((s, k) => {
+    if (s.taken) put('person', s.u + s.f * CHAIR, s.o, -s.f, 0, pick(CLOTHES, 130 + k), { act: Act.Sit, day: k % 3 > 0 });
+  });
+  for (const d of h.grand ? [2, 4, 6, 11, 13, 15] : [2, 4, 6, 11]) put('planter', beside(d), KERB + 1.6, 0, -1);
+  put('menuboard', beside(AISLE + 1.3), KERB + 1.2, 0, -1);
+  put('bin', beside(AISLE - 1.6), KERB + 2, 0, -1);
+  put('person', beside(7.6), 40.2, h.t, 0, 0xf4efe2, { role: 'waiter', act: Act.Use, held: 'plate' });
+  if (luck(l, side, 2) < 0.7) put('person', h.mid - h.t * 2, KERB + 1.4, 0, 1, pick(CLOTHES, 3), { act: Act.Use, held: 'coffee', day: true });
+}
+
 const GREEN = 0x2f7d4f;
+const CLOTHES = [0xe4574c, 0x2f8f9d, 0xf4b942, 0x6a4c93, 0xf2efe6, 0x3d5a80, 0xe98a6b, 0x5b8e55] as const;
 const BLUE = 0x2f62a8;
 const BRANDS = [0xd9574a, 0x3f8f86, 0xf0b63c, 0x4a74c9] as const;
 const PAINTS = [0xf4efe2, 0xc9443a, 0x3f6f9a, 0x8a929c, 0x2f343d, 0xe0a83c] as const;

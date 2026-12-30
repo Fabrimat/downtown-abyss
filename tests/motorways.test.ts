@@ -1,7 +1,7 @@
 /** Motorways and expressways: where they run, what crosses them, who drives there, and what falls when a pier goes. */
 import { beforeAll, describe, expect, test } from 'vitest';
-import { ARCH } from '../src/sim/archetypes';
-import { depth } from '../src/sim/boxes';
+import { ARCH, type ArchKey } from '../src/sim/archetypes';
+import { Box, depth } from '../src/sim/boxes';
 import { Game } from '../src/sim/game';
 import { HIGH, PLATFORM, SPAN, crosser, opens, valley } from '../src/sim/plan/earth';
 import { Land } from '../src/sim/plan/land';
@@ -9,9 +9,9 @@ import type { Line, Node } from '../src/sim/plan/net';
 import { ROADS, rampEnd } from '../src/sim/plan/net';
 import { Plan } from '../src/sim/plan/plan';
 import { rankOf } from '../src/sim/plan/ranks';
-import { THROUGH, gantry, lane, toll } from '../src/sim/plan/rest';
+import { LEAVES, THROUGH, at, gantry, places, swapped, toll, visit } from '../src/sim/plan/rest';
 import { along, away, lengthOf } from '../src/sim/plan/shape';
-import { DECK, TALL, bridged, half, spans } from '../src/sim/plan/spans';
+import { DECK, TALL, bridged, extras, half, spans } from '../src/sim/plan/spans';
 import { CH } from '../src/sim/terrain';
 import { State, type Obj } from '../src/sim/world';
 import { massFor } from './places';
@@ -87,7 +87,29 @@ function around(n: Node, aside: number, r = 0.85): Game {
   return g;
 }
 
-const standing = (g: Game, key: 'roadpier' | 'roadspan' | 'gallery'): Obj[] => [...g.world.chunks.values()].flatMap((c) => c.objs).filter((o): o is Obj => o?.arch === ARCH[key]);
+/** All service areas of a city, as far as these tests look. */
+const known = new Map<number, Line[]>();
+function stations(seed: number): Line[] {
+  let all = known.get(seed);
+  if (!all) {
+    const plan = new Plan(seed);
+    all = [];
+    for (let j = -9; j <= 9; j++) for (let i = -9; i <= 9; i++) if (plan.macro.highways.passes(i, j).length > 0) all.push(...plan.face(i, j).net.lines.filter((l) => l.service));
+    known.set(seed, all);
+  }
+  return all;
+}
+
+/** A game beside a service area, with a small hole behind its house. */
+function beforeStation(seed: number, l: Line): Game {
+  const [x, z] = at(l, 1, 0, 66);
+  const g = new Game({ seed, x, z, mass: massFor(0.85), mode: 'sated' });
+  g.range = 200;
+  g.prepare();
+  return g;
+}
+
+const standing = (g: Game, key: 'roadpier' | 'roadspan' | 'gallery' | 'servicehouse'): Obj[] => [...g.world.chunks.values()].flatMap((c) => c.objs).filter((o): o is Obj => o?.arch === ARCH[key]);
 
 const ends = new Set<string>();
 
@@ -252,7 +274,7 @@ describe('a bridge of a motorway', () => {
 });
 
 test('the land around a crossing, a viaduct and a tunnel has no step where two chunks meet', () => {
-  for (const n of [overpass(4), closest(4, (k) => valley(k) > 0), closest(4, opens), closest(4, (k) => k.lines.some((l) => l.service))]) expect(steps(n)).toBeLessThan(0.05);
+  for (const n of [overpass(4), closest(4, (k) => valley(k) > 0), closest(4, opens), stations(4)[0]!.a]) expect(steps(n)).toBeLessThan(0.05);
 });
 
 /** Both sides of every end of a bridge around here. */
@@ -393,64 +415,113 @@ describe('a tunnel', () => {
 });
 
 describe('a service area', () => {
-  const place = closest(4, (n) => n.lines.some((l) => l.service));
-  const area = (g: Game): Line => [...g.highway.around(place.x, place.z, 60)].find((l) => l.service)!;
+  const kinds = [true, false].map((grand) => ({ grand, seed: SEEDS.find((s) => stations(s).some((l) => (l.grand === true) === grand))! }));
 
-  test('is level, has the same on both sides, and nothing stands in its lane', () => {
-    const g = around(place, 60);
-    const l = area(g);
+  test('has a large kind and a small one, and both are common', () => {
+    let [large, small] = [0, 0];
+    for (const seed of SEEDS) for (const l of stations(seed)) if (l.grand) large++; else small++;
+    if (process.env.TELL) console.log(`${large} large service areas, ${small} small ones in ${SEEDS.length} cities`);
+    expect(large).toBeGreaterThan(0);
+    expect(small).toBeGreaterThan(0);
+    expect(large / (large + small)).toBeGreaterThan(0.2);
+    expect(large / (large + small)).toBeLessThan(0.7);
+  });
+
+  test.each(kinds)('has a house, pumps and a terrace on each side, and nothing in the way ($grand)', ({ grand, seed }) => {
+    const l = stations(seed).find((q) => (q.grand === true) === grand)!;
+    const g = beforeStation(seed, l);
     const { land } = g.world;
     const [x0, z0] = along(l.pts, l.length / 2);
-    const here = [...g.world.chunks.values()].flatMap((c) => c.objs).filter((o): o is Obj => !!o && Math.hypot(o.x - x0, o.z - z0) < 75);
-    for (const key of ['fuelroof', 'servicehouse'] as const) expect(here.filter((o) => o.arch === ARCH[key]).length, key).toBe(2);
-    // Where the lane leaves the shoulder and comes back as well.
+    const here = [...g.world.chunks.values()].flatMap((c) => c.objs).filter((o): o is Obj => !!o && o.state !== State.Driven && Math.hypot(o.x - x0, o.z - z0) < 95);
+    const count = (key: ArchKey): number => here.filter((o) => o.arch === ARCH[key]).length;
+    expect(count('fuelroof')).toBe(2);
+    expect([count('grillhall'), count('grillwing'), count('roadmast'), count('servicehouse')]).toEqual(grand ? [2, 4, 2, 0] : [0, 0, 0, 2]);
+    expect(count('table')).toBeGreaterThan(10);
+    // Level, as far as something stands there.
+    for (let u = -90; u <= 90; u += 9) for (const side of [-1, 1]) for (const o of [0, THROUGH, LEAVES, 47]) expect(Math.abs(land.ground(...(at(l, side, u, o).slice(0, 2) as [number, number])) - land.ground(x0, z0)), `${u} ${o}`).toBeLessThan(0.25);
+    // Every way to every place, and out again, for the widest vehicle that goes there.
+    const body = new Box();
     for (const side of [-1, 1]) {
-      const p = lane(l, side, 10.5);
-      for (let s = 0; s < lengthOf(p); s += 3) {
-        const [x, z] = along(p, s);
-        for (const it of here) {
-          if (it.arch.key === 'fuelroof' || it.arch.cat === 'people') continue;
-          const [c, w] = [Math.cos(Math.atan2(2 * it.qy * it.qw, 1 - 2 * it.qy * it.qy)), Math.sin(Math.atan2(2 * it.qy * it.qw, 1 - 2 * it.qy * it.qy))];
-          const [ax, az] = [Math.abs(c * (x - it.x) - w * (z - it.z)), Math.abs(w * (x - it.x) + c * (z - it.z))];
-          expect(ax > it.arch.w / 2 + 1.2 || az > it.arch.d / 2 + 1.2, `${it.arch.key} on the way at ${s}`).toBe(true);
-        }
-      }
-    }
-    for (let s = 60; s < l.length - 60; s += 6) {
-      const [x, z, dx, dz] = along(l.pts, s);
-      for (const o of [-38, -THROUGH, 0, THROUGH, 38]) expect(Math.abs(land.ground(x - dz * o, z + dx * o) - land.ground(x0, z0))).toBeLessThan(0.2);
-      for (const o of [-THROUGH, THROUGH]) {
-        for (const it of here) {
-          if (it.arch.key === 'fuelroof' || it.arch.cat === 'people') continue;
-          const [ox, oz] = [it.x - (x - dz * o), it.z - (z + dx * o)];
-          const [along1, side] = [Math.abs(ox * dx + oz * dz), Math.abs(ox * -dz + oz * dx)];
-          expect(along1 > 3 || side > 1.6, `${it.arch.key} in the lane at ${s}`).toBe(true);
+      for (const p of [null, ...places(l, side)]) {
+        if (p?.taken) continue;
+        const [way] = visit(l, side, 10, 6.9, 10.3, p);
+        const [long, wide] = p && p.kind !== 'car' && !(p.kind === 'fuel' && p.o === LEAVES) ? [ARCH.transporter.d, ARCH.transporter.w] : [ARCH.van.d, ARCH.van.w];
+        for (let s = 34; s < lengthOf(way) - 34; s += 1) {
+          const [x, z, fx, fz] = along(way, s);
+          Object.assign(body, { x, z, fx, fz, hw: wide / 2, hd: long / 2 });
+          for (const it of here) {
+            if (it.arch.key === 'fuelroof') continue;
+            const wall = g.world.solids.of(it);
+            if (wall) expect(depth(body, wall), `${it.arch.key} on the way to ${p?.kind} at ${p?.u} after ${s} m`).toBeLessThan(0.05);
+          }
         }
       }
     }
   });
 
-  test('is where some of them stop for fuel, and go on again', { timeout: 120_000 }, () => {
-    const g = around(place, 60);
-    g.range = 240;
-    const been = new Set<Obj>();
-    const gone = new Set<Obj>();
-    let deepest = 0;
-    for (let t = 0; t < 200 && gone.size < 3; t += DT) {
-      g.update(DT, 0, 0);
-      const on = g.highway.list.filter((c) => c.active);
-      for (const c of on) {
-        if (c.rest === 'fuel') {
-          been.add(c.obj);
-          expect(Math.abs(c.off - THROUGH)).toBeLessThan(0.3);
-        }
-        if (been.has(c.obj) && c.rest === 'no' && c.off < 10) gone.add(c.obj);
-        for (const o of on) if (o !== c && o.high === c.high) deepest = Math.max(deepest, depth(c.box, o.box));
+  test('has two halves that do not look the same', () => {
+    for (const seed of SEEDS) {
+      for (const l of stations(seed)) {
+        expect(swapped(l, 1)).not.toBe(swapped(l, -1));
+        const roofs = extras(l).filter((s) => s.key === 'fuelroof').map((s) => s.tint);
+        expect(roofs.length).toBe(2);
+        expect(roofs[0]).not.toBe(roofs[1]);
       }
     }
-    if (process.env.TELL) console.log(`${been.size} vehicles stopped for fuel, ${gone.size} are on their way again, deepest ${deepest.toFixed(2)} m`);
-    expect(gone.size).toBeGreaterThan(0);
+  });
+
+  test.each(kinds)('is where they stop, get out, queue, eat, and drive on again ($grand)', { timeout: 240_000 }, ({ grand, seed }) => {
+    const l = stations(seed).find((q) => (q.grand === true) === grand)!;
+    const g = beforeStation(seed, l);
+    const been = new Set<Obj>();
+    const on = new Set<Obj>();
+    const seen = new Map<string, number>();
+    let [deepest, still, worst] = [0, 0, 0];
+    for (let t = 0; t < 260 && !(t > 150 && on.size > 3 && (seen.get('eats') ?? 0) > 0 && (seen.get('back') ?? 0) > 0); t += DT) {
+      g.update(DT, 0, 0);
+      const all = g.highway.list.filter((c) => c.active);
+      still = 0;
+      for (const c of all) {
+        if (c.rest === 'stay') been.add(c.obj);
+        if (been.has(c.obj) && !c.way && c.off < 11) on.add(c.obj);
+        if (c.way && c.rest !== 'stay' && c.v < 0.05) still++;
+        for (const o of all) {
+          if (o === c || o.high !== c.high) continue;
+          const d = depth(c.box, o.box);
+          if (d > deepest) deepest = d;
+        }
+      }
+      worst = Math.max(worst, still);
+      for (const q of g.highway.stopovers.guests) {
+        seen.set(q.phase, (seen.get(q.phase) ?? 0) + DT);
+        // Nobody on foot is on the carriageways.
+        if (q.who) expect(away(l.pts, q.who.obj.x, q.who.obj.z)).toBeGreaterThan(PLATFORM + 2);
+      }
+    }
+    if (process.env.TELL) console.log(`${been.size} vehicles stood there, ${on.size} are on their way again, deepest ${deepest.toFixed(2)} m, at most ${worst} waited, ${JSON.stringify([...seen].map(([k, v]) => [k, Math.round(v)]))}`);
+    expect(on.size).toBeGreaterThan(1);
+    expect(seen.get('eats') ?? 0).toBeGreaterThan(5);
+    expect(seen.get('shops') ?? 0).toBeGreaterThan(1);
     expect(deepest).toBeLessThan(0.4);
+  });
+
+  test('without its house everybody goes back to their vehicles, and without a vehicle nobody waits for it', { timeout: 120_000 }, () => {
+    const { seed } = kinds[1]!;
+    const g = beforeStation(seed, stations(seed).find((q) => !q.grand)!);
+    const { guests } = g.highway.stopovers;
+    for (let t = 0; t < 120 && guests.filter((q) => q.who).length < 4; t += DT) g.update(DT, 0, 0);
+    expect(guests.length).toBeGreaterThan(0);
+    for (const o of standing(g, 'servicehouse')) g.bodies.add(o);
+    const car = guests[0]!.car;
+    const c = g.highway.list.find((q) => q.active && q.obj === car)!;
+    g.highway.release(c);
+    g.world.destroy(car);
+    for (let t = 0; t < 3; t += DT) g.update(DT, 0, 0);
+    expect(guests.some((q) => q.car === car)).toBe(false);
+    for (let t = 0; t < 70; t += DT) {
+      g.update(DT, 0, 0);
+      expect(guests.some((q) => q.phase === 'shops' && q.t > 8)).toBe(false);
+    }
   });
 });
 
