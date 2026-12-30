@@ -88,7 +88,7 @@ describe('the map of Messina', () => {
   });
 
   it('has ground under all of every block', () => {
-    const bare = net.blocks.filter((b) => {
+    const bare = whole.net.blocks.filter((b) => {
       const t = triangles(b.pts);
       let sum = 0;
       for (let k = 0; k < t.length; k += 3) {

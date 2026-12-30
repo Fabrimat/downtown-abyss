@@ -30,7 +30,14 @@ export interface Given {
   marks: readonly Mark[];
   /** How many car parks there are. Without it they are guessed. */
   cars?: number;
+  /** Its houses stand wall to wall, see terraces.ts. */
+  terraces?: boolean;
+  /** What stands there: which of `THINGS`, x, z and direction in degrees. Without it, it is strewn about. */
+  things?: readonly number[];
 }
+
+/** What a map may put on a square, in the order of the converter. */
+export const THINGS = ['bench', 'bin', 'lamp', 'kiosk', 'statue', 'postbox'] as const satisfies readonly ArchKey[];
 
 /** What it is, x, z, direction in degrees, and how much wider and higher than usual. Then the colour. */
 export type Mark = [what: ArchKey, x: number, z: number, turn: number, wide: number, high: number, tint: number];
@@ -58,6 +65,8 @@ export interface CityMap extends Sheet {
   name: string;
   /** Its water is that of rivers between quays, not the sea. */
   calm?: boolean;
+  /** Houses without a style of their own stand wall to wall, see terraces.ts. */
+  terraces?: boolean;
   /** West, north, east, south. */
   bounds: [number, number, number, number];
   landmarks: Mark[];
@@ -240,7 +249,7 @@ export class RealPlan extends Plan {
       b.id = FIRST + this.count[0] + this.count[1] + (numbers?.blocks[k] ?? k);
       this.area.set(b.id, q.area);
       face.area.set(b.id, q.area);
-      b.given = { houses: q.houses ?? [], trees: q.trees ?? [], marks: marks.filter((m) => inside(b.pts, m[1], m[2])), ...(q.cars === undefined ? {} : { cars: q.cars }) };
+      b.given = { houses: q.houses ?? [], trees: q.trees ?? [], marks: marks.filter((m) => inside(b.pts, m[1], m[2])), terraces: this.map.terraces ?? false, ...(q.cars === undefined ? {} : { cars: q.cars }), ...(q.things ? { things: q.things } : {}) };
     }
     // Also those that a neighbour has made.
     const own = new Set(net.blocks.flatMap((b) => b.ring.map((s) => s.line)));

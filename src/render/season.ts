@@ -7,7 +7,8 @@ import { Color, Vector3, Vector4 } from 'three';
 import { mod, smoothstep } from '../core/math';
 import { WINGS } from '../core/wings';
 import { MAX_SPOTS, SNOW_FADE, type Weather } from '../sim/seasons';
-import { BOXED, MOVES } from './models/parts';
+import { OPEN, SIDE, TERRACE } from '../sim/plan/terraces';
+import { BOXED, MOVES, SLICE } from './models/parts';
 
 export const climate = {
   /** Cover at street level, height of the snow line, metres it fades over. */
@@ -160,7 +161,7 @@ vec3 madeSize(){
   vec3 s = vec3(1.);
   #ifdef USE_INSTANCING
     s = vec3(length(instanceMatrix[0].xyz), length(instanceMatrix[1].xyz), length(instanceMatrix[2].xyz));
-    if (aFx.z > ${(MOVES.bird - 0.5).toFixed(1)}) s = s.zzz;
+    if (aFx.z > ${(MOVES.bird - 0.5).toFixed(1)} && aFx.z < ${(SLICE.plain - 0.5).toFixed(1)}) s = s.zzz;
   #endif
   return s;
 }
@@ -175,6 +176,44 @@ float ownNumber(){
     n = fract(n);
   #endif
   return n;
+}
+// A house whose size is up to the map: how many windows there are along a wall of so many metres.
+float baysOf(float wide){ return max(1., floor(wide / 3.1 + .5)); }
+// Its floors above the street: how many, and how high each of them is. See TERRACE.
+vec2 storeysOf(float high, int move){
+  float left = high - ${(TERRACE.street + TERRACE.attic).toFixed(1)}, least = move == ${SLICE.modern} || move == ${SLICE.level} ? ${TERRACE.later.toFixed(1)} : ${TERRACE.floor.toFixed(1)};
+  float n = max(0., floor(left / least + .5));
+  return vec2(n, max(left, .01) / max(n, 1.));
+}
+// Where a corner of it goes. Nothing is stretched, and what belongs to a side is only there if that one is open.
+vec3 sliceAt(vec3 at, int move){
+  #ifdef USE_INSTANCING
+    vec3 s = madeSize(), full = vec3(${TERRACE.size.toFixed(1)}, ${TERRACE.high.toFixed(1)}, ${TERRACE.size.toFixed(1)}) * s;
+    int has = ${OPEN.left | OPEN.right | OPEN.back}, need = int(aFx.w + .5);
+    #ifdef USE_INSTANCING_COLOR
+      has = int(floor(instanceColor.r * .5 + .01));
+    #endif
+    vec2 up = storeysOf(full.y, move);
+    int floors = 1 + int(up.x + .5), least = need / 32;
+    int sides = need & ${SIDE.left | SIDE.right | SIDE.back | SIDE.tiles};
+    if ((sides & has) != sides || ((need & ${SIDE.flat}) != 0 && (has & ${OPEN.tiles}) != 0) || floors < least) return vec3(0.);
+    if (move == ${SLICE.some} && ownNumber() > .35) return vec3(0.);
+    vec2 q = position.xz, half_ = full.xz * .5;
+    vec2 m = mix(q, sign(q) * (half_ + abs(q) - ${(TERRACE.size / 2).toFixed(1)}), step(${(TERRACE.size / 4).toFixed(2)}, abs(q)));
+    float y = move == ${SLICE.left} || move == ${SLICE.right} || move == ${SLICE.storey} || move == ${SLICE.level} ? ${TERRACE.street.toFixed(1)} + up.y * float(least - 2) + position.y
+      : position.y < ${(TERRACE.high / 2).toFixed(1)} ? position.y : full.y + position.y - ${TERRACE.high.toFixed(1)};
+    if (move == ${SLICE.left} || move == ${SLICE.right}) {
+      // At the second window from the middle, or beside it if there is one right there.
+      float n = baysOf(full.x), step_ = full.x / n;
+      m.x += (move == ${SLICE.left} ? -1. : 1.) * step_ * (n < 1.5 ? 0. : mod(n, 2.) < .5 ? .5 : 1.);
+    } else if (move == ${SLICE.ridge}) {
+      if ((has & ${OPEN.back}) == 0) m.y = -half_.y;
+    }
+    // The foundation of a house on a slope stays as deep as it is.
+    at.xz = m / s.xz;
+    at.y += y / s.y - position.y;
+  #endif
+  return at;
 }
 // How far the wings of a bird are open, and how high they are in their beat, -1 to 1: see core/wings.ts.
 vec2 wingsNow(){
@@ -204,7 +243,8 @@ export const SHAPE_BODY = /* glsl */ `
     int part = int(aFx.x + .5);
     if (aSee.w > 150.) transformed.y *= uCrop.x * (1. + .3 * (ownNumber() - .5) * (1. - uCrop.x));
     int move = int(aFx.z + .5);
-    if (move >= ${MOVES.bird}) {
+    if (move >= ${SLICE.plain}) transformed = sliceAt(transformed, move);
+    else if (move >= ${MOVES.bird}) {
       vec2 wing = wingsNow();
       if (move == ${MOVES.wing}) {
         // Folded it lies along the body. Open, its length goes to the side, and what was its lower edge to the front.

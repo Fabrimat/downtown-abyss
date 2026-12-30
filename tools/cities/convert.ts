@@ -29,6 +29,8 @@ interface Recipe {
   absent?: { why: string; ways: number[] }[];
   /** What is not like this any more, or not yet like this in the map: said by somebody who knows the place, and when. It wins over the map, also over a newer one. `foot` are ways that are for people alone. */
   corrections?: { why: string; date: string; foot?: number[] }[];
+  /** Where nothing is put in the way of the eye: from one place to another, and how many metres wide. */
+  views?: { from: [number, number]; to: [number, number]; wide: number }[];
   /** Junctions from where a line without a street goes to the water, so that the quay is not one long block. */
   across?: [number, number][];
   /** The city is so large that its blocks come in sheets, see src/sim/plan/parts.ts. */
@@ -56,6 +58,8 @@ interface Recipe {
   /** Buildings of the map that landmarks stand for. */
   without: number[];
   /** Buildings with a style of their own, and how many floors they have. A long front has windows on its long sides only. */
+  /** Do houses stand wall to wall? See terraces.ts in src/sim/plan. */
+  terraces?: boolean;
   /** Are the houses narrow, with their gables to the street? */
   gables?: boolean;
   styles?: { what: (typeof STYLES)[number]; floors: number; ways: number[] }[];
@@ -94,7 +98,7 @@ const HILL = 14;
 /** Of plaster, in `real` of src/sim/plan/fill.ts. */
 const COLOURS = 6;
 /** Styles of their own, in the order of `STYLED` in fill.ts, each in three colours. */
-const STYLES = ['palazzata', 'zanca', 'stepgable', 'bellgable', 'longhouse', 'longbell', 'cityhall', 'postwing', 'tilehouse', 'fortwall', 'travertine'] as const;
+const STYLES = ['palazzata', 'zanca', 'stepgable', 'bellgable', 'longhouse', 'longbell', 'cityhall', 'postwing', 'tilehouse', 'fortwall', 'travertine', 'condominio'] as const;
 /** Houses up to this width have a gable towards the street, if the recipe wants them. */
 const GABLE = 12.5;
 /** Pieces that are only looked at may be larger. */
@@ -480,12 +484,41 @@ const middle = (p: XZ[]): XZ => {
   return [x / (3 * area2(p)), z / (3 * area2(p))];
 };
 
+/** The ways of the map behind each line: one, or both carriageways. A way counts if it goes along with a good part of the line. */
+const behind = streets.map((q) => ({ q, pts: line(q.geometry) }));
+const byHand = new Set((recipe.corrections ?? []).flatMap((c) => c.foot ?? []));
+for (const id of byHand) if (!streets.some((q) => q.id === id)) throw new Error(`way ${id} of the corrections is not among the streets of the map: look at it again`);
+const waysOf = g.edges.map((e) => {
+  if (e.kind !== 'street') return [];
+  const count = new Map<Thing, number>();
+  const n = Math.max(3, Math.ceil(lengthOf(e.pts) / 5));
+  for (let i = 0; i < n; i++) {
+    let left = (lengthOf(e.pts) * (i + 0.5)) / n;
+    let k = 1;
+    while (k < e.pts.length - 1 && left > dist(e.pts[k - 1]!, e.pts[k]!)) left -= dist(e.pts[k - 1]!, e.pts[k++]!);
+    const [a, b] = [e.pts[k - 1]!, e.pts[k]!];
+    const t = left / (dist(a, b) || 1);
+    const [x, z] = [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
+    const near = behind.map(({ q, pts }) => ({ q, d: away(pts, x, z) })).filter(({ d }) => d < (e.double ? 14 : 8)).sort((p, q) => p.d - q.d);
+    for (const { q } of near.slice(0, e.double ? 2 : 1)) count.set(q, (count.get(q) ?? 0) + 1);
+  }
+  return [...count].filter(([, k]) => k > n * 0.3).sort((p, q) => q[1] - p[1]).map(([q]) => q);
+});
+/** Lines for people alone. */
+const foot = new Set(waysOf.flatMap((ways, k) => (ways.length > 0 && ways.every((q) => byHand.has(q.id) || q.tags!.highway === 'pedestrian' || q.tags!.highway === 'footway') ? [k] : [])));
+
 // How wide a street can be between its houses.
 const MAJOR = 3;
 const halfOf = new Map<Edge, number>();
 /** Streets with a lane for cycles on the asphalt. */
-const cycled = streets.filter((s) => ['cycleway', 'cycleway:both', 'cycleway:left', 'cycleway:right'].some((k) => /^(lane|opposite_lane|track|opposite_track)$/.test(s.tags![k] ?? ''))).map((s) => line(s.geometry));
+const lane = (s: Thing): boolean => ['cycleway', 'cycleway:both', 'cycleway:left', 'cycleway:right'].some((k) => /^(lane|opposite_lane|track|opposite_track)$/.test(s.tags![k] ?? ''));
+const cycled = streets.filter(lane).map((s) => line(s.geometry));
 const forCycles = (e: Edge): boolean => {
+  // Of two carriageways only the one that has the lane.
+  if (exact && inside(exact, ...e.pts[Math.floor(e.pts.length / 2)]!)) {
+    const of = waysOf[g.edges.indexOf(e)]![0];
+    return of !== undefined && lane(of);
+  }
   const at = [0.25, 0.5, 0.75].map((t) => {
     let left = lengthOf(e.pts) * t;
     for (let k = 1; k < e.pts.length; k++) {
@@ -667,28 +700,72 @@ for (const l of lines) {
   l.pts.splice(-2, 2, round(nodes[l.b]!.x), round(nodes[l.b]!.z));
 }
 
-/** The ways of the map behind each line: one, or both carriageways. A way counts if it goes along with a good part of the line. */
-const behind = streets.map((q) => ({ q, pts: line(q.geometry) }));
-const byHand = new Set((recipe.corrections ?? []).flatMap((c) => c.foot ?? []));
-for (const id of byHand) if (!streets.some((q) => q.id === id)) throw new Error(`way ${id} of the corrections is not among the streets of the map: look at it again`);
-const waysOf = g.edges.map((e) => {
-  if (e.kind !== 'street') return [];
-  const count = new Map<Thing, number>();
-  const n = Math.max(3, Math.ceil(lengthOf(e.pts) / 5));
-  for (let i = 0; i < n; i++) {
-    let left = (lengthOf(e.pts) * (i + 0.5)) / n;
-    let k = 1;
-    while (k < e.pts.length - 1 && left > dist(e.pts[k - 1]!, e.pts[k]!)) left -= dist(e.pts[k - 1]!, e.pts[k++]!);
-    const [a, b] = [e.pts[k - 1]!, e.pts[k]!];
-    const t = left / (dist(a, b) || 1);
-    const [x, z] = [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
-    const near = behind.map(({ q, pts }) => ({ q, d: away(pts, x, z) })).filter(({ d }) => d < (e.double ? 14 : 8)).sort((p, q) => p.d - q.d);
-    for (const { q } of near.slice(0, e.double ? 2 : 1)) count.set(q, (count.get(q) ?? 0) + 1);
-  }
-  return [...count].filter(([, k]) => k > n * 0.3).sort((p, q) => q[1] - p[1]).map(([q]) => q);
+/** What the source has on squares, in the order of `THINGS` in src/sim/plan/real.ts. */
+const FITTINGS: ((t: Record<string, string>) => boolean)[] = [
+  (t) => t.amenity === 'bench',
+  (t) => t.amenity === 'waste_basket',
+  (t) => t.highway === 'street_lamp',
+  (t) => t.shop === 'newsagent' || t.shop === 'kiosk',
+  (t) => t.artwork_type === 'statue' || t.artwork_type === 'bust',
+  (t) => t.amenity === 'post_box',
+];
+const fittings = osm.elements.flatMap((q) => {
+  const what = q.type === 'node' && q.tags ? FITTINGS.findIndex((f) => f(q.tags!)) : -1;
+  return what < 0 ? [] : [{ what, at: local(q.lat!, q.lon!) }];
 });
-/** Lines for people alone. */
-const foot = new Set(waysOf.flatMap((ways, k) => (ways.length > 0 && ways.every((q) => byHand.has(q.id) || q.tags!.highway === 'pedestrian' || q.tags!.highway === 'footway') ? [k] : [])));
+const views = (recipe.views ?? []).map((v) => ({ line: [local(...v.from), local(...v.to)], half: v.wide / 2 }));
+/** Metres between two benches along the edge of a square, how far they stand from the pavement, and how much room makes it a square. */
+const ROW = 13;
+const ASIDE = 1.4;
+const OPEN = 11;
+/** The things in a block whose streets are exact: those of the source, and benches along its open edges that look into it. */
+function thingsIn(ring: Ring, pts: XZ[]): number[] {
+  const out: number[] = [];
+  const near = walls.filter(({ box }) => pts.some(([x, z]) => x > box[0] - 60 && x < box[2] + 60 && z > box[1] - 60 && z < box[3] + 60));
+  const wall = (x: number, z: number): number => near.reduce((d, { line }) => Math.min(d, away(line, x, z)), Infinity);
+  const seen: XZ[] = [];
+  const put = (what: number, x: number, z: number, turn: number): void => {
+    seen.push([x, z]);
+    out.push(what, round(x), round(z), Math.round((turn + 360) % 360));
+  };
+  for (const { what, at: [x, z] } of fittings) {
+    if (!inside(pts, x, z) || ring.some(({ e }) => away(e.pts, x, z) < (foot.has(g.edges.indexOf(e)) ? 1.5 : keep(e)))) continue;
+    // A bench turns its back to the closest wall or street.
+    const by = ring.reduce((p, { e }) => (away(e.pts, x, z) < away(p.e.pts, x, z) ? { e } : p), { e: ring[0]!.e }).e;
+    let best = { d: Infinity, nx: 0, nz: 1 };
+    for (let k = 1; k < by.pts.length; k++) {
+      const [a, b] = [by.pts[k - 1]!, by.pts[k]!];
+      const d = away([a, b], x, z);
+      if (d >= best.d) continue;
+      const [ux, uz] = [(b[0] - a[0]) / (dist(a, b) || 1), (b[1] - a[1]) / (dist(a, b) || 1)];
+      const s = Math.sign((x - a[0]) * -uz + (z - a[1]) * ux) || 1;
+      best = { d, nx: -uz * s, nz: ux * s };
+    }
+    put(what, x, z, (Math.atan2(best.nx, best.nz) * 180) / Math.PI);
+  }
+  for (const { e, ahead } of ring) {
+    if (e.kind !== 'street') continue;
+    const p = ahead ? e.pts : e.pts.slice().reverse();
+    let s = -ROW / 2;
+    for (let k = 1; k < p.length; k++) {
+      const [a, b] = [p[k - 1]!, p[k]!];
+      const d = dist(a, b);
+      const [ux, uz] = [(b[0] - a[0]) / (d || 1), (b[1] - a[1]) / (d || 1)];
+      for (s += ROW; s < d; s += ROW) {
+        // The block is on the right.
+        const o = keep(e) + ASIDE;
+        const [x, z] = [a[0] + ux * s - uz * o, a[1] + uz * s + ux * o];
+        const [ix, iz] = [x - uz * OPEN, z + ux * OPEN];
+        if (!inside(pts, x, z) || !inside(pts, ix, iz) || wall(x, z) < OPEN || wall(ix, iz) < 4) continue;
+        if (ring.some((q) => q.e !== e && q.e.kind === 'street' && away(q.e.pts, x, z) < keep(q.e) + 4)) continue;
+        if (views.some((v) => away(v.line, x, z) < v.half) || seen.some((q) => dist(q, [x, z]) < 6) || trees.some((q) => dist(q, [x, z]) < 1.6) || taken(x, z)) continue;
+        put(0, x, z, (Math.atan2(-uz, ux) * 180) / Math.PI);
+      }
+      s -= d + ROW;
+    }
+  }
+  return out;
+}
 
 const chosen = new Set<Ring>();
 const blocks = sorted.map(({ ring, pts }) => {
@@ -708,8 +785,8 @@ const blocks = sorted.map(({ ring, pts }) => {
   return {
     area: water ? 'water' : outside ? 'meadow' : ring.some(({ e }) => e.kind === 'shore') ? 'downtown' : park ? 'park' : 'oldtown',
     ring: ring.map(({ e, ahead }) => (ahead ? 1 : -1) * (g.edges.indexOf(e) + 1)),
-    // Where the streets are exact there are only the car parks that the source has. The quay keeps its own.
-    ...(real && exact && inside(exact, ...at) && !ring.some(({ e }) => e.kind === 'shore') ? { cars: Math.min(4, lots.filter((p) => inside(pts, ...p)).length) } : {}),
+    // Where the streets are exact there is only what the source has. The quay keeps its own.
+    ...(real && exact && inside(exact, ...at) && !ring.some(({ e }) => e.kind === 'shore') ? { cars: Math.min(4, lots.filter((p) => inside(pts, ...p)).length), things: thingsIn(ring, pts) } : {}),
     ...(houseIn.length > 0 ? { houses: houseIn.flat() } : {}),
     ...(real ? { trees: trees.filter(([x, z]) => inside(pts, x, z) && ring.every(({ e }) => away(e.pts, x, z) > keep(e) + 0.4)).flatMap((p) => p.map((v) => round(v))) } : {}),
   };
@@ -895,6 +972,7 @@ const map = {
   name: recipe.name,
   ...(recipe.tarred ? { tarred: true } : {}),
   ...(coast ? {} : { calm: true }),
+  ...(recipe.terraces ? { terraces: true } : {}),
   bounds: [F.w, F.n, F.e, F.s].map((v) => round(v)),
   ...(recipe.sheets ? part(always) : { nodes: nodes.flatMap((n) => [round(n.x), round(n.z)]), lines: lines.map((l) => [l.kind, l.a, l.b, l.half, ...l.pts.slice(2, -2)]), ...(foot.size > 0 ? { foot: [...foot] } : {}), blocks }),
   landmarks: landmarks.flatMap(({ what, xz: [x, z], turn, tint = 'ffffff', parts = [] }) => {

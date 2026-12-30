@@ -12,7 +12,8 @@ import { NODE, WATER, type Pool } from '../sim/terrain';
 import { MOST } from './curtain';
 import { TIER } from './drape';
 import { GAPS, GAP_CITY, GAP_GROUND, GAP_WATER, gapUniforms } from './openings';
-import { MOVES } from './models/parts';
+import { NOTCH, TERRACE } from '../sim/plan/terraces';
+import { MOVES, SLICE } from './models/parts';
 import { FLOOD, RIDE_HEAD, rideUniforms } from './rides';
 import { FALL, LEAF_HEAD, NOISE, SHAPE_BODY, SHAPE_HEAD, SNOW_AT, TINT, climate, glsl } from './season';
 import { STREET, STREET_HEAD, STREET_VERTEX, STREET_VERTEX_HEAD, street } from './street';
@@ -351,6 +352,24 @@ flat varying float vUpright;
   vFacade = vec3(abs(normal.x) > .5 ? lp.z : lp.x, lp.y, abs(normal.y) < .3 ? 1. : 0.);
   vGlow = mod(aFx.y + .5, 8.) - .5;
   #ifdef USE_INSTANCING
+    if (vGlow > 5.5) {
+      // Counted in windows and floors instead of metres, so that no window is cut off at a corner. Above 1 is a number that all walls of a house share, above 2 it is a plain block.
+      float along = vFacade.x, wide = (abs(normal.x) > .5 ? scl.z : scl.x) * ${TERRACE.size.toFixed(1)};
+      if (int(aFx.z + .5) == ${SLICE.cut}) {
+        // Its other end is at the corner that is cut off.
+        wide -= ${NOTCH.toFixed(1)};
+        along += ${(NOTCH / 2).toFixed(1)};
+      }
+      bool slant = min(abs(normal.x), abs(normal.z)) > .3;
+      float bays = slant ? 1. : baysOf(wide);
+      vFacade.x = slant ? .5 * sign(position.x - ${((TERRACE.size - NOTCH) / 2).toFixed(1)}) : along / wide * bays + (mod(bays, 2.) < .5 ? .5 : 0.);
+      vFacade.y = vGlow < 6.5 ? (vFacade.y - ${TERRACE.street.toFixed(1)}) / storeysOf(scl.y * ${TERRACE.high.toFixed(1)}, int(aFx.z + .5)).y : vFacade.y / ${TERRACE.street.toFixed(1)};
+      #ifdef USE_INSTANCING_COLOR
+        vFacade.z = (int(aFx.z + .5) == ${SLICE.modern} ? 2. : 1.) + (floor(31. * fract(dot(vec2(mod(instanceColor.r, 2.), instanceColor.g), vec2(57.3, 91.7)))) + .5) / 32.;
+      #endif
+    }
+  #endif
+  #ifdef USE_INSTANCING
     // The outside of a folded wing is the upper side of an open one.
     if (int(aFx.z + .5) == ${MOVES.wing}) vNormal = normalize(mix(vNormal, sign(normal.x * position.x) * (viewMatrix * vec4(0., 1., 0., 0.)).xyz, wingsNow().x));
   #endif
@@ -449,12 +468,24 @@ if (leafGone()) discard;
   } else if (g == 4) {
     glowOut = diffuseColor.rgb * .9;
   } else if (g > 0 && vFacade.z > .5 && vFacade.y > -.01) {
-    vec2 cell = g == 2 ? vec2(1.5, 3.) : g == 5 ? vec2(2.6, 3.6) : vec2(2.1, 3.);
-    vec2 p = vec2(vFacade.x, vFacade.y - (g == 5 ? 0. : .35)) / cell;
+    vec2 cell = g > 5 ? vec2(1.) : g == 2 ? vec2(1.5, 3.) : g == 5 ? vec2(2.6, 3.6) : vec2(2.1, 3.);
+    vec2 p = vec2(vFacade.x, vFacade.y - (g >= 5 ? 0. : .35)) / cell;
     vec2 id = floor(p + vec2(.5, 0.));
+    if (g == 7) id.y = 0.;
     vec2 f = vec2(fract(p.x + .5) - .5, fract(p.y) - .5);
     vec2 aa = fwidth(p) * .8 + .0001;
     vec2 half_ = g == 2 ? vec2(.45, .38) : g == 5 ? vec2(.42, .34) : vec2(.24, .27);
+    // Houses wall to wall, see models/terraces.ts: tall windows above, and openings that begin on the ground.
+    // In steps, or its last digits would differ from one pixel to the next.
+    float own = floor(fract(vFacade.z) * 32.) / 32.;
+    bool plain = vFacade.z > 2.;
+    if (g == 6) {
+      f.y += plain ? -.02 : .06;
+      half_ = plain ? vec2(.27, .23) : vec2(.18, .32);
+    } else if (g == 7) {
+      f.y = p.y;
+      half_ = plain ? vec2(.4, .68) : vec2(.34, own > .5 ? .8 - 1.6 * f.x * f.x : .72);
+    }
     vec2 e = smoothstep(half_ + aa, half_ - aa, abs(f));
     // Frame around punched windows.
     float win = e.x * e.y;
@@ -468,6 +499,41 @@ if (leafGone()) discard;
     float sill = g == 1 ? smoothstep(aa.y, 0., abs(f.y + .31) - .025) * smoothstep(aa.x, 0., abs(f.x) - .29) : 0.;
     vec3 near = mix(diffuseColor.rgb, pane, win);
     near = mix(near, min(diffuseColor.rgb * 1.25 + .05, vec3(1.)), sill * (1. - win));
+    if (g > 5) {
+      vec2 q = abs(f);
+      vec3 stone = mix(diffuseColor.rgb, vec3(.93, .9, .83), .75);
+      if (g == 6 && !plain) {
+        // A frame of stone with a ledge on top, and on some houses shutters that stand open.
+        vec2 ring = smoothstep(half_ + vec2(.045, .04) + aa, half_ + vec2(.045, .04) - aa, q);
+        float top_ = smoothstep(.03 + aa.y, .03 - aa.y, abs(f.y - half_.y - .06)) * smoothstep(half_.x + .1 + aa.x, half_.x + .1 - aa.x, q.x);
+        near = mix(near, stone, max(ring.x * ring.y, top_) * (1. - win));
+        vec3 wood = own < .5 ? vec3(.02, .16, .1) : own < .8 ? vec3(.015, .1, .075) : vec3(.2, .11, .06);
+        float slats = .82 + .18 * step(.5, fract(p.y * 34.)) * (1. - smoothstep(.008, .02, aa.y));
+        float leaf = smoothstep(.055 + aa.x, .055 - aa.x, abs(q.x - half_.x - .07)) * e.y * step(own, .95);
+        near = mix(near, wood * slats, leaf);
+        // Some are closed.
+        float shut = step(.74, r) * win;
+        near = mix(near, wood * slats, shut);
+        win *= 1. - shut;
+      } else if (g == 6) {
+        // A shutter that rolls down, more or less.
+        float down = win * step(half_.y - 2. * half_.y * step(.35, r) * r * .8, f.y);
+        near = mix(near, vec3(.72, .69, .61), down);
+        win *= 1. - down;
+      } else {
+        // Gates of wood, metal that rolls down, or a window with things in it.
+        float kind = hash12(id + own * 37.);
+        vec3 leaf = kind < .2 ? vec3(.24, .15, .09) * (.8 + .2 * step(.03, abs(f.x))) : vec3(.16, .17, .18) * (.86 + .14 * step(.5, fract(p.y * 16.)));
+        float shut = step(kind, .6) * win;
+        // Courses of stone, darker right above the pavement.
+        near *= 1. - (plain ? 0. : .1 * smoothstep(.02 + aa.y, .02 - aa.y, abs(fract(p.y * 8.) - .5) / 8.) * (1. - win));
+        near = mix(near, near * vec3(.72, .71, .7), step(p.y, .17) * (1. - win));
+        near = mix(near, stone, (1. - win) * (plain ? 0. : smoothstep(half_.x + .05 + aa.x, half_.x + .05 - aa.x, q.x) * smoothstep(half_.y + .05 + aa.y, half_.y + .05 - aa.y, f.y)));
+        near = mix(near, leaf, shut);
+        win *= 1. - shut;
+        cover = .22;
+      }
+    }
     diffuseColor.rgb = mix(far, near, keepDetail);
     float lit = step(g == 5 ? .15 : .52, hash12(id * 1.7 + floor(vSeed * 57.) + 3.1));
     vec3 lamp = mix(vec3(1., .62, .25), vec3(1., .84, .5), r);

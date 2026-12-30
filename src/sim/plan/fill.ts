@@ -45,7 +45,8 @@ import { SLOPE, docks } from './land';
 import type { junction } from './streets';
 import { SHOPFRONTS, TRADES, chance, choose, type Front } from '../trades';
 import { WALK, clearance, round, turning } from './streets';
-import type { Given } from './real';
+import { terraces, type Part, type Terrace } from './terraces';
+import { THINGS, type Given } from './real';
 import { gardens, home, square, type Heart } from './villages';
 
 export interface Item {
@@ -816,13 +817,17 @@ const STYLED: readonly (readonly [ArchKey, number])[] = [
   ['tilehouse', 0xe4d6b8], ['tilehouse', 0xb96f55], ['tilehouse', 0xd9bb8c],
   ['fortwall', 0xd8c49c], ['fortwall', 0xd8c49c], ['fortwall', 0xd8c49c],
   ['travertine', 0xf0e6d2], ['travertine', 0xf0e6d2], ['travertine', 0xf0e6d2],
+  ['condominio', 0xf0ece0], ['condominio', 0xe6dcc0], ['condominio', 0xd9d4c0],
 ];
+
+/** Colours of what the map puts on a square. */
+const FITTED: Readonly<Record<(typeof THINGS)[number], number>> = { bench: 0xffffff, bin: 0x46597a, lamp: 0xffffff, kiosk: 0x3f8f86, statue: 0xffffff, postbox: 0xd9483b };
 
 /**
  * A block of a real city: what stands there is given, and only what people leave about is not. Some have hundreds of
  * houses, so it stops after every few things. Whoever has time goes on.
  */
-function* real(l: Lot, { houses, trees, marks, cars }: Given): Generator<undefined, void> {
+function* real(l: Lot, { houses, trees, marks, cars, things, terraces: joined }: Given): Generator<undefined, void> {
   const { rng, block } = l;
   l.crowd = new Nearby(l.boxes);
   for (const [key, x, z, turn, wide, high, tint] of marks) {
@@ -833,13 +838,27 @@ function* real(l: Lot, { houses, trees, marks, cars }: Given): Generator<undefin
     if (need > 7 && !AFLOAT.has(key)) l.hold(x + sin(yaw) * (d / 2 + 5), z + cos(yaw) * (d / 2 + 5), cos(yaw), -sin(yaw), w * 0.45, 5);
   }
   let built = 0;
-  for (let k = 0; k < houses.length; k += 7) {
+  const parts: (Part & { k: number })[] = [];
+  for (let k = 0; joined && k < houses.length; k += 7) {
     const [x, z, turn, w, d, floors, tint] = houses.slice(k, k + 7) as [number, number, number, number, number, number, number];
-    const high = floors * FLOOR + ATTIC;
+    const modern = STYLED[tint - PLASTER.length]?.[0] === 'condominio';
+    if (tint < PLASTER.length || modern) parts.push({ k, x, z, yaw: (turn * Math.PI) / 180, w, d, high: floors * FLOOR + ATTIC, tint, modern });
+  }
+  const looks = new Map<number, Terrace>(
+    terraces(parts, (x, z) => {
+      for (const { line } of block.ring) if (paved(line) && away(line.pts, x, z) <= line.half + WALK + 1.6) return line.id;
+      return null;
+    }).map((t, n) => [parts[n]!.k, t]),
+  );
+  for (let k = 0; k < houses.length; k += 7) {
+    const [x, z, turn, wide, deep, floors, tint] = houses.slice(k, k + 7) as [number, number, number, number, number, number, number];
+    const look = looks.get(k);
+    const [w, d] = look ? [look.w, look.d] : [wide, deep];
+    const high = look?.high ?? floors * FLOOR + ATTIC;
     // Flat roofs and shops below for the large ones.
-    const [key, colour] = tint < PLASTER.length ? ([floors > 3 ? 'palazzo' : 'rowhouse', PLASTER[tint]!] as const) : STYLED[tint - PLASTER.length]!;
+    const [key, colour] = look ? ([look.key, look.colour] as const) : tint < PLASTER.length ? ([floors > 3 ? 'palazzo' : 'rowhouse', PLASTER[tint]!] as const) : STYLED[tint - PLASTER.length]!;
     const a = ARCH[key];
-    const yaw = (turn * Math.PI) / 180;
+    const yaw = look?.yaw ?? (turn * Math.PI) / 180;
     l.put(key, x, z, yaw, colour, w / a.w, high / a.h, d / a.d);
     built += w * d;
     // The street that its front stands at.
@@ -893,6 +912,18 @@ function* real(l: Lot, { houses, trees, marks, cars }: Given): Generator<undefin
     }
   };
   const cloth = [0xd9574a, 0xf4d9a0, 0x3f8f86];
+  if (things) {
+    // As it is there: nothing lies about but people.
+    for (let k = 0; k < things.length; k += 4) {
+      if (k % 32 === 0) yield;
+      const [what, x, z, turn] = things.slice(k, k + 4) as [number, number, number, number];
+      const key = THINGS[what]!;
+      const yaw = (turn * Math.PI) / 180;
+      if (l.free(x, z, 0.4)) l.put(key, x, z, yaw, FITTED[key]);
+    }
+    yield* strew('person', Math.round(3.4 * n), CLOTHES);
+    return;
+  }
   yield* beside('table', Math.round(3 * n), cloth, 1.4, 5);
   yield* beside('planter', Math.round(1.6 * n), LEAVES, 0.6, 4);
   yield* strew('bench', Math.round((yard ? 1 : 2.4) * n), WHITE);
@@ -1353,6 +1384,8 @@ export function fillLine(l: Line, seed: number, areaOf: (b: Block | null) => Are
       drop(h.tram ? 'tramsign' : 'stopsign', h.s + side * 5.4, kerb, ...face(h.s, true), h.tint);
       drop('bin', h.s - side * 3.2, basket, 0, 1, 0x46597a);
     }
+    // A street for people alone that runs over a square is part of it: the lamps and benches there are those of the square.
+    if (l.foot && !doorsteps.some((d) => d.side === side)) continue;
     const urban = area !== 'fields' && area !== 'forest' && area !== 'meadow';
     if (!urban) {
       for (let s = a + 6; s < b - 4; s += rng.range(12, 26)) drop(rng.chance(0.5) ? 'poplar' : 'tree', s, side * (l.half + 1.6), 0, 1, rng.pick(LEAVES), rng.range(0.8, 1.2));
