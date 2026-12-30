@@ -40,6 +40,9 @@ export const SPAN = 20;
 const MOST = 3;
 /** So much of a motorway stays on the ground between a viaduct and the ramps at the other end of a line. */
 const MERGE = 130;
+/** From the middle of a motorway and of a ramp to where the land is as it was, wherever that is. */
+export const TOE = PLATFORM + HIGH / SIDE;
+export const RAMP_TOE = RAMPED + LOW / SIDE;
 
 /** What there is around a chunk. */
 export interface Earth {

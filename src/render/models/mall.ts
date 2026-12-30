@@ -197,7 +197,7 @@ export const MALL: Record<Key, (g: Geo) => void> = {
     }
   },
   clothesrack: (g) => {
-    for (const s of [-1, 1]) g.box(s * 0.8, 0, 0, 0.07, 1.5, 0.07, STEEL).box(s * 0.8, 0, 0, 0.09, 0.13, 0.6, STEEL);
+    for (const s of [-1, 1]) g.box(s * 0.8, 0, 0, 0.07, 1.5, 0.07, STEEL).box(s * 0.8, 0, 0, 0.09, 0.18, 0.6, STEEL);
     g.box(0, 1.5, 0, 1.7, 0.07, 0.07, STEEL);
     for (let k = 0; k < 6; k++) g.box(-0.62 + k * 0.25, 0.55 + (k % 2) * 0.12, 0, 0.17, 0.92 - (k % 2) * 0.12, 0.5, k % 3 ? [CREAM, RED, TEAL, YELLOW][k % 4]! : WHITE, k % 3 ? 0 : T, 0, 0.8);
   },
