@@ -11,7 +11,7 @@ import { blade, cooler, extractor, nameboard, pot, rim, vents } from './parts';
 type Key = Extract<
   ArchKey,
   | 'pizzeria' | 'bakery' | 'cafe' | 'gelateria' | 'burgerbar' | 'kebabhouse' | 'sushibar' | 'noodlebar' | 'taqueria' | 'trattoria' | 'fishgrill' | 'brewery' | 'inn' | 'farmshop' | 'diner'
-  | 'beertable' | 'menuboard' | 'delivery' | 'garland'
+  | 'beertable' | 'menuboard' | 'garland'
   | 'pizza' | 'doughnut' | 'burger' | 'gelato' | 'taco' | 'maki' | 'loaf'
 >;
 
@@ -29,7 +29,6 @@ const CHEESE = 0xffd35c;
 const TOMATO = 0xe0483a;
 const GREEN = 0x5f9e4a;
 const BUN = 0xe0a050;
-const TYRE = 0x2b2f3a;
 const INK = 0x2f3440;
 /** Glow kinds, as in geometry.ts, which imports this file. */
 const LAMP = 3;
@@ -128,13 +127,6 @@ export function doughnut(g: Geo, x: number, y: number, z: number, r: number, sta
 function loaf(g: Geo, x: number, y: number, z: number, s: number): void {
   g.ball(x, y + s * 0.42, z, s * 1.35, s * 0.5, s * 0.55, CRUST);
   for (const k of [-0.7, -0.05, 0.6]) g.box(x + k * s, y + s * 0.8, z, s * 0.16, s * 0.16, s * 0.62, CREAM, 0, 0, 0.6, 0.8);
-}
-
-/** A scooter with a box for the food. */
-function moped(g: Geo): void {
-  for (const z of [-0.62, 0.66]) g.roll(0, 0.24, z, 0.24, 0.14, 8, TYRE, 0, true);
-  g.box(0, 0.28, 0.02, 0.36, 0.12, 0.9, DARK).box(0, 0.34, -0.5, 0.4, 0.42, 0.75, WHITE, T, 0, 0.85).box(0, 0.32, 0.55, 0.42, 0.62, 0.14, WHITE, T).box(0, 0.94, 0.52, 0.7, 0.07, 0.08, DARK).box(0, 0.8, 0.64, 0.2, 0.16, 0.06, LIGHT, 0, LAMP);
-  g.box(0, 0.76, -0.36, 0.34, 0.1, 0.5, DARK).box(0, 0.86, -0.72, 0.56, 0.46, 0.5, CREAM).box(0, 1.3, -0.72, 0.6, 0.06, 0.54, WHITE, T).cyl(0, 0.98, -0.44, 0.15, 0.15, 0.04, 6, TOMATO);
 }
 
 export const FOOD: Record<Key, (g: Geo) => void> = {
@@ -308,7 +300,6 @@ export const FOOD: Record<Key, (g: Geo) => void> = {
     for (const [x, z] of [[-0.6, 0.12], [0.2, -0.14], [0.8, 0.1]] as const) g.cyl(x, 0.74, z, 0.08, 0.08, 0.2, 6, 0xf2b233).cyl(x, 0.94, z, 0.09, 0.07, 0.06, 6, WHITE);
   },
   menuboard: (g) => void g.box(0, 0, 0.16, 0.66, 1.05, 0.06, BROWN).box(0, 0.12, 0.2, 0.54, 0.84, 0.04, 0x2f3c3a).box(0, 0, -0.16, 0.66, 1.05, 0.06, BROWN).box(-0.05, 0.7, 0.23, 0.34, 0.07, 0.02, CREAM).box(0.02, 0.5, 0.23, 0.4, 0.05, 0.02, CHEESE).box(-0.04, 0.34, 0.23, 0.3, 0.05, 0.02, CREAM),
-  delivery: moped,
   // Two posts and bulbs on a slack wire.
   garland: (g) => {
     for (const s of [-1, 1]) g.box(s * 3.9, 0, 0, 0.1, 3.8, 0.1, BROWN);

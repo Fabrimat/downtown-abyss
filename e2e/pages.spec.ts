@@ -5,6 +5,7 @@
  */
 import { expect, test, type Locator } from '@playwright/test';
 import { PERMITS } from '../src/permits';
+import { eaten } from './eaten';
 import { BROAD, t } from './words';
 import { WORLD } from '../src/save';
 
@@ -14,6 +15,7 @@ const SCREENS: Record<string, { width: number; height: number; scale?: number; b
   sidehuge: { width: 844, height: 390, scale: 2, huge: true },
   small: { width: 320, height: 568, scale: 2, big: true },
   narrow: { width: 320, height: 568, scale: 2 },
+  usual: { width: 360, height: 740, scale: 2, big: true },
   side: { width: 844, height: 390, scale: 2 },
   pc: { width: 1600, height: 900 },
 };
@@ -45,11 +47,14 @@ function trouble(): string[] {
   if (more && innerHeight > innerWidth && more.height > innerHeight * (document.documentElement.classList.contains('huge-text') ? 0.5 : 0.45)) out.push(`the slip takes ${Math.round(more.height)} of ${innerHeight}`);
   const words = document.querySelector('.more > div')?.getBoundingClientRect();
   if (more && words && (words.bottom > (low ? more.bottom : Math.min(more.bottom, innerHeight)) + 1 || words.top < more.top - 1)) out.push('the slip is cut off');
-  for (const e of document.querySelectorAll<HTMLElement>('.screen button, .screen .choice label, .records li, .facts > div, .more *, .count')) {
+  const about = document.querySelector('.placard:not([hidden])')?.getBoundingClientRect();
+  if (about && (about.top < 0 || about.bottom > innerHeight + 1 || about.left < -1 || about.right > innerWidth + 1)) out.push(`the sheet is not in sight: ${Math.round(about.top)} to ${Math.round(about.bottom)}`);
+  for (const e of document.querySelectorAll<HTMLElement>('.screen button, .screen .choice, .screen .choice label, .records li, .facts > div, .more *, .count')) {
     const b = e.getBoundingClientRect();
     if (b.width === 0) continue;
     const name = `${e.className} ${e.textContent}`.trim();
-    if (b.left < -0.5 || b.right > innerWidth + 0.5) out.push(`off the screen: ${name}`);
+    // The names of the rooms go by sideways, if there are many.
+    if ((b.left < -0.5 || b.right > innerWidth + 0.5) && !e.closest('.names.many')) out.push(`off the screen: ${name}`);
     if (e.matches('button, label') && (b.width < 44 || b.height < 44)) out.push(`too small: ${name} ${b.width}x${b.height}`);
     if (e.tagName !== 'SPAN' && e.scrollWidth > e.clientWidth + 1 && getComputedStyle(e).display !== 'inline') out.push(`cut off: ${name}`);
   }
@@ -75,6 +80,7 @@ for (const screen of pick('SCREEN', Object.keys(SCREENS))) {
         const errors: string[] = [];
         page.on('pageerror', (e) => errors.push(e.message));
         await page.addInitScript((s) => (localStorage['downtown-abyss'] ??= JSON.stringify(s)), { ...SAVE, settings: { bigText: big, ...(huge && { text: 2 }) } });
+        await eaten(page);
         await page.goto(`./?debug&nosw&fixed=low&seed=7&lang=${lang}`);
         if (process.env['LETTERS']) await page.addStyleTag({ content: BROAD });
         const files = page.locator('.title .dossier');
@@ -93,6 +99,24 @@ for (const screen of pick('SCREEN', Object.keys(SCREENS))) {
           for (const [n, tab] of (await page.getByRole('tab').all()).entries()) {
             await tab.click();
             await look(`${where}-${n}`, false);
+          }
+          if (where === 'museum') {
+            for (const n of [0, 1, 2, 3, 4, 5]) {
+              await page.locator('.hall').nth(n).click();
+              await expect(page.locator('.names')).toBeVisible();
+              await look(`${where}-${n}`, false);
+              // Somebody, with a button for all the others, and something that is missing.
+              for (const [k, one] of (n === 0 ? ['.card:not(.unknown)', '.card.unknown'] : []).entries()) {
+                await page.locator(one).first().click();
+                await look(`${where}-sheet-${k}`);
+                if (screen !== 'pc') await page.locator('.placard .shut').click();
+              }
+              await page.locator('header .back').click();
+            }
+            await page.locator('.seek').click();
+            await page.locator('.find').fill('a');
+            await look(`${where}-search`);
+            await page.locator('header .back').click();
           }
           // The last card tells about itself, and stays chosen.
           const last = page.locator('.card').last();

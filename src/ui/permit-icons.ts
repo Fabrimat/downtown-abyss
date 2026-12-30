@@ -58,6 +58,9 @@ export const PERMIT_ICON: Readonly<Record<string, string>> = {
   // A ball above a hole, and a row of seats
   matches: path('M12 2a5 5 0 0 1 0 10a5 5 0 0 1 0-10M12 5l2 1.500-1 2.500h-2l-1-2.500zM3 18c3 5 15 5 18 0c-3-3-15-3-18 0M4 13l2 2M20 13l-2 2'),
   sector: path('M2 21h20V6h-5v5h-5v5H7v5M4.500 12v5M9.500 8v5M14.500 3v5M4.500 9a1 1 0 0 1 0 2a1 1 0 0 1 0-2M9.500 5a1 1 0 0 1 0 2a1 1 0 0 1 0-2'),
+  // A fence with a gap in it, and somebody on the way out. A bird above an open roof
+  pens: path('M3 8v12M8 8v12M3 11h5M3 16h5M21 8v12M17 11h4M17 16h4M10 20v-5h5v5M15 15l2-3M12.500 5v5M10 7.500l2.500-2.500 2.500 2.500'),
+  aviary: path('M3 21v-8l5-3M21 21v-8l-5-3M3 21h18M8 21v-6M16 21v-6M5 5c3-2 5-1 7 2c2-3 4-4 7-2M12 7v2'),
   lighthouse: path('M9 21l1-12h4l1 12zM9.500 9V5h5v4M9.500 5L12 2.500 14.500 5M8.500 9h7M9.500 14.500h5M6.500 6L2.500 4.500M6.500 8l-4 1.500M17.500 6l4-1.500M17.500 8l4 1.500'),
   menu: path('M6 3v6a2 2 0 0 0 4 0V3M8 3v18M17 21v-7M17 14c-3 0-3-11 0-11z'),
   towels: path('M12 4v13M4 11c.500-4.500 4-7 8-7s7.500 2.500 8 7zM12 4c-2 2-3 4-3 7M12 4c2 2 3 4 3 7M3 20h18M5 17h6'),

@@ -110,7 +110,7 @@ export const TRAMS: Record<Key, (g: Geo) => void> = {
   },
   // One end came down with its mast. The other one, at the back, still hangs on its arm.
   wirehang: (g) => {
-    const line = [[-5, WIRE], [-4.75, 3], [-4.3, 1.2], [-3.6, 0.3], [-2.6, 0.05], [-0.8, 0.04], [0.9, 0.04]] as const;
+    const line = [[-5, WIRE], [-4.75, 3], [-4.3, 1.2], [-3.6, 0.3], [-2.6, 0.045], [-0.8, 0.04], [0.9, 0.04]] as const;
     for (let k = 1; k < line.length; k++) g.limb(k % 2 === 0 ? 0.08 : 0, line[k - 1]![1], line[k - 1]![0], k % 2 === 0 ? 0 : 0.08, line[k]![1], line[k]![0], 0.035, DARK, 0.035);
     g.box(0, WIRE + 0.02, -4.8, 0.09, 0.1, 0.22, DARK);
   },

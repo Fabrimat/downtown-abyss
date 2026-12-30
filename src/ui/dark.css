@@ -51,6 +51,7 @@
     .card.look.on small,
     .fresh-mark,
     .tag.new,
+    .walk,
     .sticker.t4,
     .swatch,
     .in-summer .seal,
@@ -88,6 +89,7 @@
     .records li:first-child,
     .card.look.on small,
     .tag.new,
+    .walk,
     .file[data-alarm='2'] .case-state,
     .stamp-card:not([aria-checked='true']):is(.in-spring, .in-summer, .in-autumn) .seal,
     .map-swatch:is(.event, .ferry, .meal, .civic)
@@ -96,13 +98,21 @@
 }
 
 /* What is said about a card is large and always there: a slip from the folder, so that yellow is left for what matters. */
-:root.dark .more {
+:root.dark :is(.more, .placard) {
   background: var(--manila);
 }
 
 /* What the museum still misses is a pale shape on dark paper. */
-:root.dark :is(.card.unknown, .exhibit.large:not([role])) canvas {
+:root.dark .shape canvas {
   filter: grayscale(1) contrast(0.3) brightness(1.6) opacity(0.85);
+}
+
+:root.dark .aside-view.known canvas {
+  filter: grayscale(1) contrast(0.45) brightness(1.5) opacity(0.75);
+}
+
+:root.dark .aside-view.known.living canvas {
+  filter: brightness(0) invert(1) opacity(0.5);
 }
 
 /* The stripes of a gauge that is low stay dark between the orange ones. */

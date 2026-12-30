@@ -100,6 +100,7 @@ describe.each(SEEDS)('chunks of world %i', (seed) => {
       const u = d.cut(t.cx, t.cz);
       expect(u.items.map((i) => `${i.arch.key} ${i.x} ${i.z} ${i.yaw}`), `${t.cx},${t.cz}`).toEqual(t.items.map((i) => `${i.arch.key} ${i.x} ${i.z} ${i.yaw}`));
       expect(u.polys).toEqual(t.polys);
+      expect(u.frames).toEqual(t.frames);
       expect(u.walls).toEqual(t.walls);
     }
   });

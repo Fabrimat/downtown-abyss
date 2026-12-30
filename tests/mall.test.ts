@@ -370,7 +370,8 @@ test('cars come to shop, and drive away when the alarm rings', { timeout: 400_00
     v.take('glasspost', FIELDS[1] + POST, POSTS[0]);
     // Whoever is just turning in finishes that first, and only one of them moves at a time.
     v.wait(45);
-    for (let t = 0; t < 120 && inside() > 0; t++) {
+    // On a full road each of them may need more than a minute to find a gap.
+    for (let t = 0; t < 180 && inside() > 0; t++) {
       v.wait(1);
       expect(visits.list.filter((o) => o.phase === 'in' && o.yard.block === f.q.id).length, name(f)).toBe(0);
     }

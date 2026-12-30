@@ -1,11 +1,12 @@
 /**
  * The stadium with a match on, as a whole and as one plays it, and what it comes to. Output goes to shots/stadium-*.png.
- * SCENE=whole,panic picks some of them, SEED=11 another city.
+ * SCENE=whole,panic picks some of them, SEED=11 another city, AT=15,51 another place for the hole.
  */
 import { expect, test } from '@playwright/test';
 
 const SEED = Number(process.env['SEED'] ?? 1);
 const only = process.env['SCENE']?.split(',');
+const place = process.env['AT']?.split(',').map(Number) as [number, number] | undefined;
 
 interface Scene {
   name: string;
@@ -54,8 +55,9 @@ interface Hook {
   stats(): Record<string, unknown>;
 }
 
-for (const s of SCENES) {
-  if (only && !only.includes(s.name)) continue;
+for (const scene of SCENES) {
+  if (only && !only.includes(scene.name)) continue;
+  const s = place ? { ...scene, at: place } : scene;
   test(`stadium ${s.name}`, async ({ browser }) => {
     test.setTimeout(400_000);
     const context = await browser.newContext({ viewport: s.size, deviceScaleFactor: s.size === WIDE ? 1 : 2 });

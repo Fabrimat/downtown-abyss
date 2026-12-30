@@ -75,6 +75,7 @@ import { Openings } from './openings';
 import { Rehearsal } from './rehearsal';
 import { Sunlight } from './steady';
 import { LEAKS, Torrent, fan } from './torrent';
+import { sharpen } from './street';
 import { Water } from './water';
 
 const BALLOONS = [0xd9483b, 0x3f8f9d, 0xf0b63c, 0xf2a7b8, 0x6a4c93] as const;
@@ -123,7 +124,7 @@ const SHOWS: Partial<Record<MutationId, readonly [colour: number, bits: 0 | 1 | 
 
 const MAX_PUFFS = 220;
 /** What has a ring around it to be found, and its colour. */
-const TRACKED: Readonly<Partial<Record<ArchKey, number>>> = { puck: 0x18a35a, baseball: 0xffffff };
+const TRACKED: Readonly<Partial<Record<ArchKey, number>>> = { puck: 0x18a35a, baseball: 0xffffff, gridball: 0xffffff, courtball: 0xffe08a, tennisball: 0xe9f25a };
 /** Where smoke comes out: to the side, up and forward from the middle of the thing, and how large the puffs are. */
 const FLUES: Readonly<Partial<Record<ArchKey, readonly [number, number, number, number]>>> = {
   pizzeria: [3, 6.9, -2.6, 0.42],
@@ -463,6 +464,7 @@ export class View {
     this.water.detail(q.waves);
     this.torrent.detail(q.waves);
     this.stage.fine = q.pixelRatio > 1;
+    sharpen(q.name, this.stage.groundMat);
     const on = q.shadow > 0;
     if (this.renderer.shadowMap.enabled !== on) {
       this.renderer.shadowMap.enabled = on;
@@ -1331,6 +1333,7 @@ export class View {
     rideUniforms.uRide.value.set(funfair.wheel, funfair.table, funfair.swing, funfair.lift);
     rideUniforms.uRoll.value = funfair.roll;
     this.stands(g);
+    rideUniforms.uBall.value = g.oddities.wool.roll;
     this.rocket(g, dt);
     this.sprinklers(g, dt);
     this.meteor(g, dt);
