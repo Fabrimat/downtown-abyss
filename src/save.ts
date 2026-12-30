@@ -29,7 +29,7 @@ export const FILED = 40;
  * 41: every yard that vehicles stand in has a way in from the road. 43: goods trains, with a yard of
  * their own at a terminal. The car parks came out after all of these.
  * 19: a stadium. 26: other sports in it. 56: all of these in one city, and the real cities.
- * 60: a zoo, and the odd things that a town is proud of.
+ * 60: a zoo, the odd things that a town is proud of, and three more sports.
  */
 export const WORLD = 60;
 
