@@ -33,7 +33,7 @@ import { Folk, type Bed } from './folk';
 import { Fronts } from './fronts';
 import { paintSigns, signTexture } from './signs';
 import { footprintOf, type Footprint } from './footprint';
-import { ANCHORED, DECAL, DECK, FOOTING, cityMaterial, cityShadowMaterial, decalMaterial, groundMaterial } from './materials';
+import { ANCHORED, ASIDE, DECAL, DECK, FOOTING, cityMaterial, cityShadowMaterial, decalMaterial, groundMaterial } from './materials';
 import { LAMP } from './models/parts';
 import { Breaking } from './breaking';
 import { Relief } from './relief';
@@ -274,7 +274,8 @@ export class Pool {
     colour.setHex(o.tint);
     colour.toArray(this.mesh.instanceColor!.array as Float32Array, o.slot * 3);
     // The last bits of its colour, which nobody can see, say what it carries. The shader wants to know that exactly.
-    if ((this.geometry.userData as Parts).kits) this.mesh.instanceColor!.array[o.slot * 3]! += 2 * (o.tint & 7);
+    const parts = this.geometry.userData as Parts;
+    if (parts.kits || parts.sliced) this.mesh.instanceColor!.array[o.slot * 3]! += 2 * (o.tint & (parts.sliced ? 15 : 7));
     this.tintDirty = true;
     this.write(o);
   }
@@ -742,6 +743,24 @@ export class CityStage implements Stage {
       kind = DECAL.lamp;
       hw = hd = a.key === 'campfire' ? 5 : 4.2;
       margin = 0.4;
+    } else if ((a.key === 'floodlight' || a.key === 'fuelroof' || a.key === 'carousel') && Math.abs(o.qx) + Math.abs(o.qz) < 0.05) {
+      // Light from high up, as long as it stands, around the shadow of what it stands on. See the marks in materials.ts.
+      kind = DECAL.lamp;
+      r = hw;
+      g = hd;
+      alpha *= Math.min(1, 0.35 + foot.cover * 0.95);
+      hw = hd = a.key === 'floodlight' ? 11 : 8;
+      if (a.key === 'floodlight') {
+        r = -r;
+        x += (sin / n) * ASIDE;
+        z += (cos / n) * ASIDE;
+      }
+    } else if (a.key === 'rocket' && o.y > 0.05 && Math.abs(o.qx) + Math.abs(o.qz) < 0.05) {
+      // The fire of a rocket on its way up lights the ground, the higher the less.
+      kind = DECAL.lamp;
+      hw = hd = 18 * Math.max(0.01, 1 - o.y / 45);
+      margin = 0.4;
+      alpha = 0;
     } else if (lamps && a.cat === 'vehicles' && !AFLOAT.has(a.key) && a.key !== 'caravan' && a.key !== 'canoe' && !vacant(o)) {
       kind = DECAL.car;
       margin = 7;

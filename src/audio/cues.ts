@@ -125,6 +125,7 @@ export const CUES = {
   air: cue('street', -16, 1, 1.5),
   doors: cue('street', -14, 1, 1.5),
   'train-horn': cue('street', -8, 5, 3, { vary: 0.3 }),
+  'tram-bell': cue('street', -17, 2, 12, { vary: 0.2 }),
   steam: cue('street', -13, 2, 3),
   // Paper and buttons.
   click: cue('desk', -15, 6, 0.04, { vary: 0.4 }),

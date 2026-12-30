@@ -4,6 +4,7 @@ import { ARCH, type ArchKey } from '../src/sim/archetypes';
 import { Bodies, type HoleShape } from '../src/sim/bodies';
 import { draught } from '../src/sim/buoyancy';
 import { Flotsam } from '../src/sim/flotsam';
+import { slicesOf, Whole } from '../src/sim/slices';
 import { WATER } from '../src/sim/terrain';
 import { State, World, type Obj } from '../src/sim/world';
 import { DT, waters } from './places';
@@ -145,6 +146,16 @@ describe('the hole still gets it', () => {
     expect(s.bodies.count).toBe(0);
     expect(s.flotsam.afloat).toBe(0);
   });
+});
+
+test.each<ArchKey>(['jetty', 'pontoon'])('what is left of a %s stands where it was, and does not drift away', (key) => {
+  const s = sea();
+  const [piece] = slicesOf(ARCH[key])!;
+  const o = s.world.leave(s.world.spawn(piece!, X, Z, 0.4, 1, 1, 1, 0xffffff, State.Still), new Whole(), 0.25, ARCH[key].need);
+  const { x, y, z } = o;
+  run(s, 12);
+  expect(s.bodies.count).toBe(0);
+  expect([o.x, o.y, o.z, o.state]).toEqual([x, y, z, State.Still]);
 });
 
 describe('the edge of a quay', () => {
