@@ -240,7 +240,9 @@ export class Updater {
   private async compare(): Promise<boolean> {
     if (this.leaving) return true;
     const worker = navigator.serviceWorker.controller;
-    return worker ? this.found(await versionOf(worker)) : false;
+    // Until a copy in a folder below another one has its own worker, it belongs to that of the other, which says nothing about it.
+    if (worker?.scriptURL !== new URL('./sw.js', location.href).href) return false;
+    return this.found(await versionOf(worker));
   }
 
   /**
