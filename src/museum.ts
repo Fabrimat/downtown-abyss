@@ -677,6 +677,7 @@ const PLACES = {
   openhall: null,
   fishgate: null,
   bridgelantern: null,
+  centralebay: null,
   gridball: ['public', 'sport', 'rare'],
   courtball: ['public', 'sport', 'rare'],
   tennisball: ['public', 'sport', 'rare'],

@@ -20,6 +20,7 @@ import { MALL } from './models/mall';
 import { OFFICES } from './models/offices';
 import { FEAST_THINGS } from './models/feasts';
 import { VISITORS } from './models/visitors';
+import { CENTRALE } from './models/centrale';
 import { MESSINA } from './models/messina';
 import { MESSINASCHOOL } from './models/messinaschool';
 import { MESSINASQUARE } from './models/messinasquare';
@@ -531,6 +532,7 @@ function parapet(g: Geo, y: number, w: number, d: number, hex: number, tint: num
 }
 
 const MODELS: Record<ArchKey, (g: Geo) => void> = {
+  ...CENTRALE,
   ...MESSINA,
   ...TERRACES,
   ...MESSINASCHOOL,
