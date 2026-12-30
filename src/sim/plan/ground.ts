@@ -17,7 +17,7 @@ import { BOARDS, LOOK, bed, detail, duct, knot, look, loose, makeOf, pave, ramps
 import { laneFor, type Lane as Strip } from './profile';
 import { first, reach } from './routes';
 import { aside, courses, type Course, type Gate } from './yards';
-import { round, turning, WALK, clearance, junction, type Arm, type Junction } from './streets';
+import { inner, round, turning, WALK, clearance, junction, type Arm, type Junction } from './streets';
 import { GAUGE, bends, crossover, railed, terminus, trackAt, tracks, type TramStop } from './tracks';
 
 /** Added to a surface, and to the corners of a drift: here lies snow in every season. */
@@ -499,7 +499,8 @@ export function paintLine(g: Painter, l: Line, areaOf: (b: Block) => Area, bays:
       // At a stop on a street with cycle paths the kerb lies further in, and the path takes the place of the gutter.
       detail(g, l, areaOf, (s, side) => bays.some((q) => q.side === side && Math.abs(q.s - s) < (q.island ? ISLE + SWING : RAISED) + 1));
       // No arrow where a bus stops, and none on the stripes that lead to a tram.
-      signs(g, l, MARKING, (s, side) => stops.some((q) => q.side === side && Math.abs(q.s - s) < BAY + 2) || trams.some((q) => q.side === side && Math.abs(q.s - s) < DOORS + 3.5));
+      // Nor in the middle of a junction.
+      if (!inner(l)) signs(g, l, MARKING, (s, side) => stops.some((q) => q.side === side && Math.abs(q.s - s) < BAY + 2) || trams.some((q) => q.side === side && Math.abs(q.s - s) < DOORS + 3.5));
       marks(g, l, bays);
       g.worn = undefined;
       for (const side of [1, -1]) {
@@ -784,7 +785,7 @@ function marks(g: Painter, l: Line, bays: readonly Bay[]): void {
   const a = clearance(l, true);
   const b = clearance(l, false);
   const open = l.length - a - b;
-  if (open < 6) return;
+  if (open < 6 || inner(l)) return;
   // Zebra crossings and stop lines at real junctions.
   for (const [node, start, c] of [
     [l.a, true, a],
@@ -1066,10 +1067,10 @@ function paths(g: Painter, j: Junction): void {
   if (j.rail) return;
   j.arms.forEach((a, k) => {
     const from = laneFor(a.line, 'cycle');
-    if (!from) return;
+    if (!from || a.inner) return;
     for (const b of j.arms.slice(k + 1)) {
       const to = laneFor(b.line, 'cycle');
-      if (!to || a.dx * b.dx + a.dz * b.dz > -0.8) continue;
+      if (!to || b.inner || a.dx * b.dx + a.dz * b.dz > -0.8) continue;
       for (const side of [-1, 1]) {
         // Seen from the node the right hand side of one road is the left hand side of the other.
         const place = (r: Arm, c: Strip, f: number): [number, number] => {
