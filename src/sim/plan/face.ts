@@ -750,11 +750,12 @@ export class FaceBuilder {
         continue;
       }
       for (const l of made) l.fast = rank;
-      this.ramps(path, p, true);
-      this.ramps(path, q, false);
+      const [here, there] = [this.ramps(path, p, true), this.ramps(path, q, false)];
       // Its ramps are on the same side of the last road, or in its tail on the other side of the field.
       const total = lengthOf(path);
       const at = Math.min(RAMP, total * 0.42);
+      // Where a motorway ends nobody can do without them.
+      for (const [e, own, other] of [[p, here, there], [q, there, here]] as const) if (e.link.fast!.ends && (e.link.fast!.joined ? own : other) < 2) this.failed.push('no ramp');
       if (p.link.fast.ends) this.stop(rank, this.slot(p, 'fast')!, along(path, p.link.fast.joined ? at - TAIL : total - at - TAIL));
       if (q.link.fast.ends) this.stop(rank, this.slot(q, 'fast')!, along(path, q.link.fast.joined ? total - at + TAIL : at + TAIL));
     }
@@ -878,8 +879,9 @@ export class FaceBuilder {
   }
 
   /** The two ramps between a road at the border and the motorway, one on either side of it. */
-  private ramps(path: Pts, b: Border, first: boolean): void {
-    if (!b.link.fast!.joined) return;
+  private ramps(path: Pts, b: Border, first: boolean): number {
+    if (!b.link.fast!.joined) return 0;
+    let made = 0;
     const total = lengthOf(path);
     // Not at the border of the field, where the motorway only comes in.
     const inner = (n: Node): boolean => !this.shared.has(n);
@@ -902,14 +904,12 @@ export class FaceBuilder {
         const e = Math.sqrt(ex * ex + ez * ez);
         return curve(x, z, ix, iz, px, pz, ex / e, ez / e, pull);
       }).find((c) => this.passable(c));
-      if (!ramp) {
-        // Where a motorway ends nobody can do without them.
-        if (this.borders.some((q) => q.link.fast?.ends)) this.failed.push('no ramp');
-        continue;
-      }
+      if (!ramp) continue;
       const end = there ?? this.net.insert(near, s);
-      if (!this.net.draw(ramp, slot, end, 'ramp', RAMP_HALF)) this.failed.push(`ramp: ${this.net.why}`);
+      if (this.net.draw(ramp, slot, end, 'ramp', RAMP_HALF)) made++;
+      else this.failed.push(`ramp: ${this.net.why}`);
     }
+    return made;
   }
 
   private railways(): void {
