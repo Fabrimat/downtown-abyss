@@ -18,14 +18,15 @@ SESSION=1 npm run dev -- --host 127.0.0.1
 
 ## The rules
 
-- One opens a city and gets a code of six characters and a link. The other joins with either of them. There is no list of players or cities, and no account.
+- On the title the button for playing with a friend stands beside the one that starts a run, and is there at once. It has two ways: open a city, or a code. Whoever opens one gets a code of six characters, and a link with its QR code. The other joins with any of them. There is no list of players or cities.
+- Everybody has a name, which the others read above the hole. Without an account it is one from our list (`src/net/names.ts`), kept on the device, and one can draw another. Only its number goes over the line, so nobody can write anything to anybody. A session server that knows an account server can use the name of a profile instead, which comes with a signed ticket. Two players in one city never have the same name: the second one gets the next of the list.
 - The run begins when the second one is there, or when the first one does not want to wait. The friend can still come later, and appears beside the other hole.
 - Each hole has its own hunger and its own points. The points are added up for the team, those of somebody who has left as well. Holes pass through each other.
 - Whoever closes opens again after 15 seconds beside the other, at most half as large as that one, with all points. When all are closed the run is over.
 - There are four signs and no other way to talk: here, help, thanks, look.
 - Whoever loses the connection has two minutes to come back. The hole stands still and is safe. A page that is loaded again finds its place as well. For the rules somebody who is away still counts as open.
 - Nothing stops the city: it goes on behind the map and the pause.
-- Each hole has a file of its own and pursuers of its own. Whoever hides is lost only for themselves. A hole that is closed, or whose page is away or in the background, is not hunted.
+- Each hole has a file of its own and pursuers of its own. Whoever hides is lost only for themselves. The page alone decides how much somebody is wanted, and the session only sends as many mixers as it is told. They are called back at 0.65 of 5 and not at 1, or the same mixer would come and go around the first stamp. A hole that is closed, or whose page is away or in the background, is not hunted.
 - When the big operation begins around one hole, three orange trucks come to it. Each one that a friend eats holds the cork up for ten seconds, and with the last one the operation is over. Those that the hunted hole eats itself are replaced. The trucks are smaller when the friend is small, but never less than 0.6 of their size.
 - Meanwhile vans drive to the friend and put fences across the way there. A fence holds a hole back until it is eaten, or one goes round.
 - When two are highly wanted at once (4 of 5), the Department opens one file for both and wants to close them together: the big operation begins around each of them. None of them is kept away then. As long as they are less than 40 metres apart, everything comes at them: four mixers each, and corks that follow each other quickly. Further apart than 60 metres it has to divide itself: two mixers each, and slower corks. A truck that one eats around the other holds up both corks, and with the last truck it is over for both.
@@ -40,13 +41,14 @@ A shared city has a page load of its own, with `#play=` and the code behind the 
 | File | Does |
 | --- | --- |
 | `src/net/protocol.ts` | the messages: packed by hand for holes and bites, JSON for the players |
+| `src/net/names.ts` | what the players are called |
 | `src/net/moves.ts` | the message about everything that moves |
 | `src/net/session.ts` | one city from the first player to the last, with the rules above. No sockets |
 | `src/net/referee.ts` | decides what is gone from the city, and where a hole can be |
 | `src/net/street.ts` | the streets of the session: one city in which everything moves, and what each page is told about it |
 | `src/net/company.ts` | the way in, and the other holes, as one page has them |
 | `src/net/cast.ts` | everybody who moves, as one page shows them |
-| `src/coop/` | the entry on the title, the page where one waits, the points, signs and arrows, with their own words in every language |
+| `src/coop/` | the way in from the title (`door.ts`), the page where one waits with the QR code of the link (`qr.ts`), the points, signs, names and arrows, with their own words in every language |
 | `src/sim/chase.ts` | the vehicles of the Department: mixers for each hole, the trucks of a site, the vans that keep friends away |
 | `src/sim/cordon.ts` | the fences on the way to a friend |
 | `src/sim/around.ts` | several holes in one city: which one is closest, and where the next car comes |
@@ -56,7 +58,7 @@ The real session server runs by itself, takes `src/net/session.ts` from here, an
 
 Every page builds the city from its seed, as always. Ten times a second it reports where its hole is and what is gone. The referee asks the plan whether that thing stands there, is still there, is close enough and small enough, and passes on what counts. A thing is named by its chunk, its number in it and its kind.
 
-The hole of somebody else is a `Gap` of the kind `friend`, shown 0.15 seconds late. What it eats falls into it on every page, and only counts on its own.
+The hole of somebody else is a `Gap` of the kind `friend`, shown 0.15 seconds late. It has the eyes of `src/render/eyes.ts` like our own, and the cover of its player. What it eats falls into it on every page, and only counts on its own.
 
 ## What a page cannot do
 

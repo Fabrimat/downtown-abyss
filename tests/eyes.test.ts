@@ -1,6 +1,9 @@
 /** How the hole blinks: quick down, slower up, sometimes twice, and never in the middle of something. */
 import { expect, test } from 'vitest';
-import { Blink, Eyes, type Mood } from '../src/render/eyes';
+import { Blink, Eyes, Face, type Mood } from '../src/render/eyes';
+import { Friends } from '../src/render/friends';
+import { LOOKS } from '../src/looks';
+import { Gaps } from '../src/sim/gaps';
 
 const STEP = 1 / 120;
 
@@ -67,6 +70,33 @@ test('opens at once when something happens in the middle of a blink', () => {
   for (let t = 0; t < 0.08; t += STEP) b.update(STEP, true);
   expect(b.shut).toBe(0);
   expect(watch(b, 5, true)).toEqual([]);
+});
+
+test('a friend has the same eyes as we have, in the same place, and looks where that hole goes', () => {
+  const [own, friends, gaps] = [new Face(), new Friends(), new Gaps()];
+  own.eyes.setLook(LOOKS[1]!);
+  const g = gaps.open('friend', 110, 220, 2)!;
+  gaps.open('pup', 0, 0, 1);
+  Object.assign(g, { r: 2, vx: 6, vz: -3, look: 1 });
+  let shut = 0;
+  for (let t = 0; t < 20; t += STEP) {
+    own.update(STEP, t, { r: 2, vx: 6, vz: -3 }, -1.1);
+    friends.update(STEP, t, gaps.list, { surface: () => 7 }, -1.1, 100, 200, false);
+    shut = Math.max(shut, (friends.group.children[0]!.children[0] as Eyes).material.uniforms['uShut']!.value as number);
+  }
+  expect(friends.group.children.length).toBe(1);
+  const at = friends.group.children[0]!;
+  const eyes = at.children[0] as Eyes;
+  expect(at.position.toArray()).toEqual([10, 7, 20]);
+  expect(eyes.position.toArray()).toEqual(own.eyes.position.toArray());
+  expect(eyes.scale.toArray()).toEqual(own.eyes.scale.toArray());
+  expect(eyes.rotation.x).toBe(own.eyes.rotation.x);
+  expect(eyes.position.x).toBeGreaterThan(0);
+  for (const name of ['uLook', 'uWhite', 'uPupil']) expect(eyes.material.uniforms[name]!.value).toEqual(own.eyes.material.uniforms[name]!.value);
+  expect(shut).toBe(1);
+  g.active = false;
+  friends.update(STEP, 21, gaps.list, { surface: () => 7 }, -1.1, 100, 200, false);
+  expect(friends.group.children.length).toBe(0);
 });
 
 /** The lowest and the highest position of the lids in some seconds, once they have settled. */

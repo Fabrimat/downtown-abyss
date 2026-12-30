@@ -1,6 +1,8 @@
 /** Playing with a friend, seen from the page: its words, its address, and that other builds know nothing of it. */
 import { afterEach, describe, expect, test, vi } from 'vitest';
 import { build, type Rolldown } from 'vite';
+import { DOOR } from '../src/coop/door-words';
+import { qr } from '../src/coop/qr';
 import { WORDS } from '../src/coop/words';
 
 const ADDRESS = 'https://sessions.example';
@@ -9,11 +11,14 @@ afterEach(() => vi.unstubAllEnvs());
 
 test('every language has all words, with the same places for names and numbers', () => {
   const holes = (text: string): string[] => (text.match(/\{\w+\}/g) ?? []).sort();
-  for (const [lang, words] of Object.entries(WORDS)) {
-    for (const [key, text] of Object.entries(words)) {
-      expect(text, `${lang}.${key}`).not.toBe('');
-      expect(text, `${lang}.${key}`).not.toMatch(/[\u2014\u2019]/);
-      expect(holes(text), `${lang}.${key}`).toEqual(holes(WORDS.en[key as keyof typeof WORDS.en]));
+  for (const all of [WORDS, DOOR]) {
+    const en: Record<string, string> = all.en;
+    for (const [lang, words] of Object.entries(all)) {
+      for (const [key, text] of Object.entries(words)) {
+        expect(text, `${lang}.${key}`).not.toBe('');
+        expect(text, `${lang}.${key}`).not.toMatch(/[\u2014\u2019]/);
+        expect(holes(text), `${lang}.${key}`).toEqual(holes(en[key]!));
+      }
     }
   }
 });
@@ -28,7 +33,7 @@ async function built(address: string): Promise<string> {
 describe('a build', () => {
   test('without an address has no trace of it', async () => {
     const all = await built('');
-    for (const trace of ['#play', 'Play with a friend', 'WebSocket', 'downtown-abyss visit', 'team-signs']) expect(all.includes(trace), trace).toBe(false);
+    for (const trace of ['#play', 'Play with a friend', 'WebSocket', 'downtown-abyss visit', 'With a friend', 'friend-code', 'team-signs']) expect(all.includes(trace), trace).toBe(false);
   }, 180_000);
 
   test('with one asks there', async () => {

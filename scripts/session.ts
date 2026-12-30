@@ -70,7 +70,8 @@ export function session(): Plugin {
         }
         const line = ++last;
         lines.set(line, page);
-        city.enter(line, hello.token);
+        // Nobody here can check a ticket.
+        city.enter(line, hello.token, hello);
         return { city, line };
       };
       server.httpServer?.on('upgrade', (req, socket, head) => {

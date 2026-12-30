@@ -1,7 +1,7 @@
 /** The case file: every stamp is a state of its own, and the next one comes nearer without jumps. */
 import { describe, expect, test } from 'vitest';
 import { FULL_ATTENTION } from '../src/sim/airlift';
-import { STATES, caseStatus } from '../src/ui/casefile';
+import { Fold, STATES, STAYS, caseStatus } from '../src/ui/casefile';
 
 /** The step the game announces while attention rises. */
 const step = (a: number): number => (a >= FULL_ATTENTION ? 5 : Math.floor(a));
@@ -29,6 +29,20 @@ describe('case file', () => {
 
   test('a stamp that has not been taken back yet does not pull the next one below nothing', () => {
     expect(caseStatus(1.7, 2, 0)).toMatchObject({ state: 'watched', near: 0 });
+  });
+
+  test('the folder does not open for a blink, and stays open once it is', () => {
+    const f = new Fold();
+    const at = (now: number, attention: number, truce = 0): boolean => f.update(now, attention, caseStatus(attention, step(attention), truce));
+    // One bite, and a little less again.
+    for (const [k, a] of [0, 0.03, 0.02, 0.028, 0.024].entries()) expect(at(k, a)).toBe(false);
+    for (const [k, a] of [0.06, 0.02, 0.05, 0.01].entries()) expect(at(5 + k, a)).toBe(true);
+    // Nothing is left of it at all.
+    expect(at(5 + STAYS / 2, 0)).toBe(true);
+    expect(at(5 + STAYS, 0)).toBe(false);
+    expect(at(30, 1.2)).toBe(true);
+    expect(at(31, 0.5, 60)).toBe(true);
+    expect(at(30 + STAYS, 0.5, 50)).toBe(false);
   });
 
   test('a closed case is calm, whatever is eaten', () => {

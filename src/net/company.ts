@@ -10,6 +10,7 @@ import { massForRadius } from '../sim/rules';
 import { chunkKey, type Loan, type Obj } from '../sim/world';
 import { LATE, Streets, TOW } from './cast';
 import { unpackMoves, type Moves } from './moves';
+import type { Called } from './names';
 import { BEAT, Fate, MOST_BITES, PROTOCOL, REMEMBERED, STREETS, kindOf, nameOf, packReport, unpackPassed, unpackRefused, type Ask, type Bite, type Hello, type Mate, type News, type Spot, type Why } from './protocol';
 
 /** Seconds for which a hole goes straight on when nothing is heard of it. */
@@ -89,6 +90,8 @@ export function knock(url: string, hello: Omit<Hello, 't' | 'protocol'>, waiting
 }
 
 interface Friend {
+  name: Called;
+  look: number;
   score: number;
   /** Its page has lost the connection. */
   away: boolean;
@@ -154,8 +157,8 @@ export class Company {
     };
   }
 
-  private meet({ id, score, away, wait, siege }: Mate): void {
-    this.friends.set(id, { score, away, opens: wait > 0 ? this.now() + wait : 0, siege, path: [], gap: null });
+  private meet({ id, name, look, score, away, wait, siege }: Mate): void {
+    this.friends.set(id, { name, look, score, away, opens: wait > 0 ? this.now() + wait : 0, siege, path: [], gap: null });
   }
 
   private say(a: Ask): void {
@@ -354,7 +357,7 @@ export class Company {
   }
 
   private happen(n: News): void {
-    if (n.t === 'joined') this.meet({ id: n.id, score: 0, away: false, wait: 0, siege: false });
+    if (n.t === 'joined') this.meet({ id: n.id, name: n.name, look: n.look, score: 0, away: false, wait: 0, siege: false });
     else if (n.t === 'left') {
       this.past = n.past;
       this.part(n.id);
@@ -423,6 +426,7 @@ export class Company {
     const b = path[1];
     const g = (f.gap ??= this.game!.organs.gaps.open('friend', a.spot.x, a.spot.z, a.spot.r));
     if (!g) return;
+    g.look = f.look;
     if (b) {
       const k = Math.max(0, Math.min(1, (at - a.at) / Math.max(0.001, b.at - a.at)));
       g.x = a.spot.x + (b.spot.x - a.spot.x) * k;

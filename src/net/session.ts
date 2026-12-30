@@ -5,7 +5,8 @@
  * Nothing that a line sends may make this throw, or do more work than one player causes.
  */
 import type { Season } from '../sim/seasons';
-import { BEAT, MOST_PLAYERS, PROTOCOL, SIGNS, readAsk, type Mate, type News } from './protocol';
+import { distinct, type Called } from './names';
+import { BEAT, MOST_PLAYERS, PROTOCOL, SIGNS, readAsk, type Guest, type Mate, type News } from './protocol';
 import { Referee } from './referee';
 import { STEP } from './street';
 
@@ -43,6 +44,8 @@ export interface City {
 }
 
 interface Member {
+  readonly name: Called;
+  readonly look: number;
   readonly token: string;
   /** 0 while the connection is lost. */
   line: number;
@@ -101,8 +104,8 @@ export class Session {
     return this.members.size;
   }
 
-  /** A new line, or an old player on another one. */
-  enter(line: number, key: string): void {
+  /** A new line, or an old player on another one. A name that is a text has been checked by whoever runs this. */
+  enter(line: number, key: string, { name, look }: Guest = { name: 0, look: 0 }): void {
     if (this.ended) return this.refuse(line, 'over');
     let id = 0;
     if (key) {
@@ -115,7 +118,7 @@ export class Session {
     } else {
       id = this.referee.join(Math.min(this.places, MOST_PLAYERS));
       if (!id) return this.refuse(line, 'full');
-      this.members.set(id, { token: token(), line, lost: 0, score: 0, told: 0, toldAt: 0, signed: -Infinity, opens: 0, siege: false });
+      this.members.set(id, { name: distinct(name, [...this.members.values()].map((m) => m.name)), look, token: token(), line, lost: 0, score: 0, told: 0, toldAt: 0, signed: -Infinity, opens: 0, siege: false });
     }
     this.heard = this.now();
     this.lines.set(line, { id, left: BURST, at: this.now() });
@@ -125,7 +128,8 @@ export class Session {
       return this.begin();
     }
     this.greet(id);
-    this.tell({ t: key ? 'back' : 'joined', id }, id);
+    const m = this.members.get(id)!;
+    this.tell(key ? { t: 'back', id } : { t: 'joined', id, name: m.name, look: m.look }, id);
   }
 
   /** The line may stay: false when it has been broken off. */
@@ -267,8 +271,8 @@ export class Session {
     const now = this.now();
     const m = this.members.get(id)!;
     const { seed, season, christmas } = this.city;
-    const mates = [...this.members].filter(([k]) => k !== id).map(([k, o]): Mate => ({ id: k, score: o.score, away: !o.line, wait: o.opens ? Math.max(0, o.opens - now) : 0, siege: o.siege }));
-    this.post(m.line, { t: 'welcome', protocol: PROTOCOL, world: this.world, id, code: this.code, token: m.token, seed, season, christmas, ...this.referee.greet(id), score: m.score, wait: m.opens ? Math.max(0, m.opens - now) : 0, mates, past: this.past });
+    const mates = [...this.members].filter(([k]) => k !== id).map(([k, o]): Mate => ({ id: k, name: o.name, look: o.look, score: o.score, away: !o.line, wait: o.opens ? Math.max(0, o.opens - now) : 0, siege: o.siege }));
+    this.post(m.line, { t: 'welcome', protocol: PROTOCOL, world: this.world, id, code: this.code, token: m.token, name: m.name, seed, season, christmas, ...this.referee.greet(id), score: m.score, wait: m.opens ? Math.max(0, m.opens - now) : 0, mates, past: this.past });
     if (this.joint.ids.length > 0) this.post(m.line, this.joint);
   }
 

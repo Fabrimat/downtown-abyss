@@ -1,6 +1,6 @@
 /**
- * Playing with a friend: the entry on the title, the page where one waits, and what is shown of the
- * others during the run. Only a build with the address of a session server has any of this, see
+ * Playing with a friend: the page where one waits, and what is shown of the others during the run. The way
+ * in from the title is in door.ts. Only a build with the address of a session server has any of this, see
  * docs/coop.md. A shared city has a page load of its own, with #play behind the address: so it can
  * never touch the run and the records of the player.
  */
@@ -13,10 +13,11 @@ import type { Game } from '../sim/game';
 import { el, icon, type Child } from '../ui/dom';
 import { svg } from '../ui/icons';
 import { button } from '../ui/parts';
+import { KEY, visit } from './door';
+import { qr } from './qr';
+import { nameText, ownName } from './who';
 import { say } from './words';
 
-/** What is kept of a visit, for a page that is loaded again. Only as long as the window is open. */
-const KEY = 'downtown-abyss visit';
 /** Seconds between two times that the run is kept. */
 const KEEPING = 4;
 /** Seconds until the next try, and for how long it is tried: a little longer than the place is kept. */
@@ -24,7 +25,12 @@ const PAUSES = [0.5, 1, 2, 4];
 const PATIENCE = 130;
 /** Seconds for which a sign stands beside a friend. */
 const SHOWN = 4;
-const SIGN = svg('<circle cx="8" cy="14" r="5"/><circle cx="17.500" cy="8" r="3.500"/>');
+/** The name is clear so many radii from the friend, and for so many seconds after that. */
+const BESIDE = 3;
+const CLEAR = 4;
+/** Pixels between a name and the edge of the picture. */
+const EDGE = 8;
+const LINK = svg('<path d="M10 14a4 4 0 0 0 6 0l3-3a4.200 4.200 0 0 0-6-6l-1.500 1.500M14 10a4 4 0 0 0-6 0l-3 3a4.200 4.200 0 0 0 6 6l1.500-1.500"/>');
 const ARROW = svg('<path d="M4 5l16 7-16 7 4-7z"/>');
 
 interface Kept {
@@ -35,17 +41,10 @@ interface Kept {
   closed: boolean;
 }
 
-/** What the menus lend to a page. */
-export interface Sheets {
-  /** `again` draws it anew, in another language. */
-  open(again: () => void, name: string, ...kids: Child[]): void;
-  tap(run: () => void): () => void;
-}
-
 /** What the game does for a shared city. */
 export interface Stage {
   readonly world: number;
-  city(): Pick<Hello, 'seed' | 'season' | 'christmas'>;
+  city(): Pick<Hello, 'seed' | 'season' | 'christmas' | 'look'>;
   game(): Game;
   /** A question or a list over the city. */
   show(again: () => void, title: string, ...kids: Child[]): void;
@@ -78,13 +77,6 @@ const write = (k: Kept | null): void => {
   }
 };
 
-/** Loads the page as one of a shared city. */
-function visit(code = ''): void {
-  write(null);
-  location.hash = code ? `play=${code}` : 'play';
-  location.reload();
-}
-
 /** Back to the title and to the own run. */
 export function goHome(): void {
   write(null);
@@ -92,43 +84,41 @@ export function goHome(): void {
   location.reload();
 }
 
-/** One more file on the title. */
-export function entry(screen: HTMLElement, sheets: Sheets): void {
-  const page = (): void => {
-    const input = el('input');
-    input.type = 'text';
-    input.id = 'friend-code';
-    input.autocomplete = 'off';
-    input.autocapitalize = 'characters';
-    input.spellcheck = false;
-    input.maxLength = 9;
-    const label = el('label', '', say('code'));
-    label.htmlFor = input.id;
-    const wrong = el('p', 'aside');
-    wrong.setAttribute('role', 'status');
-    const join = (): void => {
-      const code = readCode(input.value);
-      if (code) visit(code);
-      else wrong.textContent = say('bad_code');
-    };
-    input.addEventListener('keydown', (e) => {
-      if (e.key !== 'Enter' || e.isComposing) return;
-      e.preventDefault();
-      join();
-    });
-    const open = button(say('open'), sheets.tap(() => visit()), { kind: 'main' });
-    sheets.open(page, say('title'), el('div', 'form', el('p', '', say('why')), el('p', '', say('why_closed')), el('p', '', say('why_dept')), el('div', 'go', open), el('div', 'typed', label, input, button(say('join'), sheets.tap(join))), wrong, el('p', 'aside', say('not_yet'))));
-  };
-  const b = el('button', 'dossier friend', icon(SIGN), el('b', '', say('title')), ' ', el('small', '', say('note')));
-  b.type = 'button';
-  b.addEventListener('click', sheets.tap(page));
-  screen.querySelector('.files .settings')?.before(b);
-}
-
 /** Is this page one of a shared city? The code, or an empty text for a new one. */
 export function asked(hash: string): string | null {
   const m = /^#play(?:=(.*))?$/.exec(hash);
   return m ? (readCode(m[1] ?? '') ?? '') : null;
+}
+
+/** The link for the camera of another device. Always dark on white, also at night, or many cameras do not see it. */
+function picture(link: string): SVGSVGElement | null {
+  const rows = qr(link);
+  if (!rows) return null;
+  const NS = 'http://www.w3.org/2000/svg';
+  const all = rows.length + 8;
+  const e = document.createElementNS(NS, 'svg');
+  e.setAttribute('class', 'qr');
+  e.setAttribute('viewBox', `-4 -4 ${all} ${all}`);
+  e.setAttribute('role', 'img');
+  e.setAttribute('aria-label', say('qr'));
+  const dark = document.createElementNS(NS, 'path');
+  dark.setAttribute('d', rows.map((row, y) => row.map((on, x) => (on ? `M${x} ${y}h1v1h-1z` : '')).join('')).join(''));
+  e.append(dark);
+  return e;
+}
+
+/** What stands above the hole of a friend: the name, and for a moment the sign. */
+interface Mark {
+  el: HTMLElement;
+  arrow: HTMLElement;
+  name: HTMLElement;
+  text: HTMLElement;
+  /** Milliseconds: the sign is shown until then, and the name is clear. */
+  until: number;
+  clear: number;
+  /** Half the width of the label in pixels, and what was measured. */
+  half: number;
+  of: string;
 }
 
 /** Everything about the others during a run. */
@@ -147,8 +137,9 @@ export class Together {
   private readonly bar = el('div', 'team');
   private readonly rows = el('dl');
   private readonly state = el('p', 'team-state');
-  private readonly marks = new Map<number, { el: HTMLElement; arrow: HTMLElement; text: HTMLElement; until: number }>();
+  private readonly marks = new Map<number, Mark>();
   private written = '';
+  private readonly names = new Map<number, string>();
   private readonly spot = { x: 0, y: 0 };
 
   constructor(
@@ -183,7 +174,10 @@ export class Together {
   }
 
   private name(id: number): string {
-    return (this.company?.friends.size ?? 1) > 1 ? say('friend_n', { n: id }) : say('friend');
+    const f = this.company?.friends.get(id);
+    if (f) this.names.set(id, nameText(f.name));
+    // Whoever has just left had one as well.
+    return this.names.get(id) ?? '?';
   }
 
   /** The way in, also for a page that is loaded again. */
@@ -205,7 +199,7 @@ export class Together {
   private async ask(): Promise<void> {
     const { kept, stage } = this;
     const token = kept?.token ?? '';
-    const v = (this.visit = knock(this.url, { world: stage.world, code: kept?.code ?? this.code, token, ...stage.city() }, (n) => this.wait(n)));
+    const v = (this.visit = knock(this.url, { world: stage.world, code: kept?.code ?? this.code, token, name: ownName(), ticket: '', ...stage.city() }, (n) => this.wait(n)));
     try {
       const company = await v.company;
       if (this.visit !== v) return;
@@ -224,13 +218,16 @@ export class Together {
     const link = location.href;
     const told = el('p', 'aside');
     told.setAttribute('role', 'status');
+    const copy = (): void => void navigator.clipboard.writeText(link).then(() => void (told.textContent = say('copied')), () => undefined);
+    // Whoever closes the list of friends has not asked for anything else.
+    const send = (): void => void navigator.share({ title: 'Downtown Abyss', url: link }).catch(() => undefined);
     const share = 'share' in navigator;
-    const send = (): void => {
-      const copy = (): Promise<void> => navigator.clipboard.writeText(link).then(() => void (told.textContent = say('copied')));
-      // Whoever closes the list of friends has not asked for anything else.
-      void (share ? navigator.share({ title: 'Downtown Abyss', url: link }) : copy()).catch(() => undefined);
+    const page = (): void => {
+      const first = button(say(share ? 'share' : 'copy'), share ? send : copy, { kind: 'main', sign: LINK });
+      first.dataset['focus'] = '';
+      const links = el('div', 'links', first, share ? button(say('copy'), copy) : null, told, el('p', 'code', el('small', '', say('code_is')), ' ', el('b', '', code)));
+      this.stage.show(page, say('wait'), el('div', 'invite', picture(link), links), el('p', 'aside', say('alone_note')), el('div', 'go', button(say('alone'), () => this.visit?.begin()), this.out()));
     };
-    const page = (): void => this.stage.show(page, say('wait'), el('p', '', say('wait_what')), el('p', 'code', code), told, el('div', 'go', button(say(share ? 'share' : 'copy'), send, { kind: 'main' }), button(say('alone'), () => this.visit?.begin()), this.out()), el('p', 'aside', say('alone_note')));
     page();
   }
 
@@ -270,6 +267,8 @@ export class Together {
       this.stage.moved();
     }
     this.bar.hidden = false;
+    // Only at the beginning, and not after a lost connection.
+    if (!run) this.stage.notice(say('you_are', { who: nameText(welcome.name) }), say('you_are_note'));
     this.keep();
     if (!company.shares) for (const { id, siege } of welcome.mates) if (siege) this.needed(id);
   }
@@ -393,12 +392,13 @@ export class Together {
     this.stage.notice(say('fenced'), say('fenced_note'));
   }
 
-  private mark(id: number): NonNullable<ReturnType<typeof this.marks.get>> {
+  private mark(id: number): Mark {
     let m = this.marks.get(id);
     if (!m) {
       const arrow = icon(ARROW);
-      const text = el('b');
-      m = { el: el('div', 'friend-mark', arrow, text), arrow, text, until: 0 };
+      const text = el('b', 'friend-says');
+      const name = el('b', 'friend-name');
+      m = { el: el('div', 'friend-mark', arrow, el('div', 'friend-label', text, name)), arrow, name, text, until: 0, clear: 0, half: 0, of: '' };
       // Everything it says is said by the notices as well.
       m.el.setAttribute('aria-hidden', 'true');
       this.stage.root.append(m.el);
@@ -430,20 +430,30 @@ export class Together {
     for (const id of c.friends.keys()) this.point(id, now * 1000);
   }
 
-  /** Where a friend is: an arrow at the edge, or the sign above the hole. */
+  /** Where a friend is: the name above the hole, or beside an arrow at the edge. */
   private point(id: number, now: number): void {
     const m = this.mark(id);
     const at = this.company!.where(id);
     const says = m.until > now;
     m.el.classList.toggle('says', says);
-    if (!at) return void (m.el.hidden = true);
+    m.el.hidden = !at;
+    if (!at) return;
     const { root } = this.stage;
     const [w, h] = [root.clientWidth, root.clientHeight];
+    const name = this.name(id);
+    const wrote = `${name}|${says ? m.text.textContent : ''}|${w}`;
+    if (wrote !== m.of) {
+      m.of = wrote;
+      m.name.textContent = name;
+      m.half = (m.name.parentElement?.offsetWidth ?? 0) / 2;
+    }
     const { hole } = this.stage.game();
-    const ahead = this.stage.project(at.x, at.z - at.r, this.spot);
-    const inside = ahead && this.spot.x > 30 && this.spot.x < w - 30 && this.spot.y > 60 && this.spot.y < h - 40;
-    m.el.hidden = inside && !says;
+    const ahead = this.stage.project(at.x, at.z - at.r * 1.1, this.spot);
+    const inside = ahead && this.spot.x > 0 && this.spot.x < w && this.spot.y > 40 && this.spot.y < h;
     m.arrow.hidden = inside;
+    // It fades when there is nothing to tell, and is clear again beside the friend.
+    if (says || !inside || Math.hypot(at.x - hole.x, at.z - hole.z) < (at.r + hole.r) * BESIDE) m.clear = now + CLEAR * 1000;
+    m.el.classList.toggle('faint', m.clear < now);
     let { x, y } = this.spot;
     if (!inside) {
       const a = Math.atan2(at.z - hole.z, at.x - hole.x);
@@ -452,6 +462,9 @@ export class Together {
       m.arrow.style.transform = `rotate(${a}rad)`;
     }
     m.el.style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px)`;
+    // The whole name stays in the picture.
+    const most = m.half + EDGE;
+    m.el.style.setProperty('--aside', `${(w > most * 2 ? Math.max(most, Math.min(w - most, x)) - x : 0).toFixed(1)}px`);
   }
 
   /** The friends for the map. */

@@ -1,7 +1,7 @@
 /** A session and its pages in one process, for the tests of a shared city. */
 import { expect } from 'vitest';
 import { Company, type Line, type Welcome } from '../src/net/company';
-import type { Ask, News } from '../src/net/protocol';
+import type { Ask, Guest, News } from '../src/net/protocol';
 import type { Referee } from '../src/net/referee';
 import { Session } from '../src/net/session';
 import { Autoplayer } from '../src/sim/autoplayer';
@@ -45,10 +45,10 @@ export class Table {
   }
 
   /** Another connection, and the first thing that it hears. */
-  enter(token = ''): { line: number; news: News } {
+  enter(token = '', who?: Guest): { line: number; news: News } {
     const line = ++this.last;
     this.said.set(line, []);
-    this.session.enter(line, token);
+    this.session.enter(line, token, who);
     return { line, news: this.said.get(line)!.at(-1)! };
   }
 

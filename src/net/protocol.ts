@@ -4,6 +4,8 @@
  * other side: what cannot be read is null. Everything that moves by itself is in `moves.ts`.
  */
 import { SEASONS, type Season } from '../sim/seasons';
+import { readCode } from './code';
+import { isListed, type Called } from './names';
 
 /**
  * Of how many chunks everybody in a shared city knows what was taken: hours of play. A page that forgets
@@ -11,7 +13,7 @@ import { SEASONS, type Season } from '../sim/seasons';
  */
 export const REMEMBERED = 4000;
 /** Goes up when an older page and a newer session would not understand each other. */
-export const PROTOCOL = 4;
+export const PROTOCOL = 5;
 /** Seconds between two reports. */
 export const BEAT = 0.1;
 export const MOST_PLAYERS = 4;
@@ -83,15 +85,7 @@ export interface Own extends Report {
 export const SIGNS = ['here', 'help', 'thanks', 'look'] as const;
 export type Sign = (typeof SIGNS)[number];
 
-/** What a code is made of: nothing that looks like something else. */
-export const LETTERS = '23456789ABCDEFGHJKMNPQRSTUVWXYZ';
-export const CODE = 6;
-
-/** A code as somebody has typed it, or null. */
-export function readCode(text: string): string | null {
-  const code = text.toUpperCase().replace(/[\s-]/g, '');
-  return code.length === CODE && [...code].every((c) => LETTERS.includes(c)) ? code : null;
-}
+export { CODE, LETTERS, readCode } from './code';
 
 /** The first words of a page. Without a code it wants a city of its own, with a token it was there before. */
 export interface Hello {
@@ -103,13 +97,25 @@ export interface Hello {
   seed: number;
   season: Season;
   christmas: boolean;
+  /** A number from the list in names.ts. */
+  name: number;
+  /** The number of the cover that the hole wears. */
+  look: number;
+  /** What an account server has signed about the player, for a session server that knows it. Or nothing. */
+  ticket: string;
+}
+
+/** Who somebody is for the others. */
+export interface Guest {
+  name: Called;
+  look: number;
 }
 
 /** What else a page says in JSON. */
 export type Ask = { t: 'begin' | 'closed' | 'bye' } | { t: 'score'; n: number } | { t: 'sign'; sign: number } | { t: 'home'; n: number };
 
 /** Another player, for somebody who comes in. `wait`: seconds until the hole opens again, or 0. */
-export interface Mate {
+export interface Mate extends Guest {
   id: number;
   score: number;
   away: boolean;
@@ -130,6 +136,8 @@ export type News =
       id: number;
       code: string;
       token: string;
+      /** What we are called here: somebody else may have had that name already. */
+      name: Called;
       seed: number;
       season: Season;
       christmas: boolean;
@@ -147,7 +155,8 @@ export type News =
       past: number;
     }
   | { t: 'no'; why: Why }
-  | { t: 'joined' | 'away' | 'back'; id: number }
+  | ({ t: 'joined'; id: number } & Guest)
+  | { t: 'away' | 'back'; id: number }
   | { t: 'left'; id: number; past: number }
   | { t: 'score'; id: number; n: number }
   | { t: 'sign'; id: number; sign: number }
@@ -171,15 +180,20 @@ function readJson(text: string): Record<string, unknown> | null {
 
 const whole = (v: unknown, most: number): v is number => Number.isInteger(v) && (v as number) >= 0 && (v as number) <= most;
 
+const MOST_LOOKS = 255;
+/** Two parts in letters that are safe in an address. */
+const TICKET = /^([\w-]{1,1500}\.[\w-]{1,300})?$/;
+
 /** Null when somebody else is calling. Whether the versions fit is for the one who asks: an older page has to be told. */
 export function readHello(text: string): Hello | null {
   const v = readJson(text);
   if (v?.['t'] !== 'hello' || !whole(v['protocol'], 1e6) || !whole(v['world'], 1e6)) return null;
-  const { protocol, world, code = '', token = '', seed = 0, season = 'summer', christmas = false } = v;
+  const { protocol, world, code = '', token = '', seed = 0, season = 'summer', christmas = false, name = 0, look = 0, ticket = '' } = v;
   if (typeof code !== 'string' || (code !== '' && readCode(code) !== code)) return null;
   if (typeof token !== 'string' || !/^([0-9a-f]{32})?$/.test(token)) return null;
   if (!whole(seed, 0xffffffff) || !SEASONS.includes(season as Season) || typeof christmas !== 'boolean') return null;
-  return { t: 'hello', protocol, world, code, token, seed, season: season as Season, christmas };
+  if (!isListed(name) || !whole(look, MOST_LOOKS) || typeof ticket !== 'string' || !TICKET.test(ticket)) return null;
+  return { t: 'hello', protocol, world, code, token, seed, season: season as Season, christmas, name, look, ticket };
 }
 
 export function readAsk(text: string): Ask | null {

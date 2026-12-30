@@ -4,7 +4,7 @@ import { CATEGORIES } from '../sim/archetypes';
 import { BUILDINGS } from '../sim/department';
 import type { Game } from '../sim/game';
 import { BRANCHES } from '../sim/plan/offices';
-import { caseStatus, type CaseStatus } from './casefile';
+import { Fold, caseStatus, type CaseStatus } from './casefile';
 import { el, icon } from './dom';
 import { Eye } from './eye';
 import { CATEGORY_ICON, ICON, MAP_PATH, svg } from './icons';
@@ -37,6 +37,7 @@ export class Folder {
   private shown = '';
   private said = '';
   private near = -1;
+  private fold = new Fold();
   private game: Game | null = null;
 
   constructor() {
@@ -56,11 +57,13 @@ export class Folder {
     if (g !== this.game) {
       this.game = g;
       this.row.fresh();
+      this.fold = new Fold();
       this.near = -1;
     }
     const s = statusOf(g);
     const near = Math.round(s.near * 20);
     this.name(s);
+    this.el.classList.toggle('slim', !this.fold.update(g.time, g.attention, s));
     if (s.state === this.shown && near === this.near) return;
     if (s.state !== this.shown) {
       this.shown = s.state;
@@ -70,7 +73,6 @@ export class Folder {
       this.el.dataset['alarm'] = String(s.alarm);
     }
     this.near = near;
-    this.el.classList.toggle('slim', s.stamps === 0 && near === 0);
     this.row.set(s.stamps, near / 20, '');
   }
 

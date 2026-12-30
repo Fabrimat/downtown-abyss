@@ -32,6 +32,8 @@ export const POUR_TIME = 1.1;
 /** Seconds before the cement lands in which a gulp can send it back. */
 export const RETURN_TIME = 0.6;
 const PATCH_LIFE = 15;
+/** A stamp is taken back only this far below the attention that has brought it, so nothing comes and goes around a threshold. */
+export const MARGIN = 0.35;
 /** Most mixers at the same time as the cork, or as the inspection. */
 const ESCORT = 3;
 
@@ -43,6 +45,8 @@ export const sending = (attention: number): number => 9 - attention;
 export class Crews {
   /** In a shared city the session sends the mixers, see chase.ts. */
   remote = false;
+  /** There is a file with a stamp. In a shared city it is only closed well below that, or the session would send and call back the same mixer again and again. */
+  private open = false;
   readonly patches: Patch[] = [];
   readonly air: Airlift;
   private readonly reload = new Map<Car, number>();
@@ -104,8 +108,13 @@ export class Crews {
     // At 4 the ministry comes itself, see inspection.ts. The fourth and the fifth only drive out for the large operation.
     // In a shared city it does not, so they come at once.
     const most = this.air.siege.phase === 'none' && (this.remote || attention >= 4.8) ? 5 : ESCORT;
-    const all = attention < 1 || this.air.truce > 0 ? 0 : Math.min(most, Math.floor(attention + 0.2));
+    const all = !this.after(attention) || this.air.truce > 0 ? 0 : Math.min(most, Math.max(1, Math.floor(attention + 0.2)));
     return this.few ? Math.ceil(all / 2) : all;
+  }
+
+  /** Do they come for this much attention? */
+  private after(attention: number): boolean {
+    return attention >= (this.remote && this.open ? 1 - MARGIN : 1);
   }
 
   /** The hole has closed: nothing more to do here. */
@@ -115,6 +124,7 @@ export class Crews {
   }
 
   update(dt: number, h: Target, attention: number, gulping: boolean, env: TrafficEnv): void {
+    this.open = this.after(attention);
     const wanted = this.wanted(attention);
     this.spawnTimer -= dt;
     if (!this.remote && this.spawnTimer <= 0 && this.mixers < wanted) {
@@ -123,7 +133,7 @@ export class Crews {
     }
     for (const c of this.traffic.cars) {
       if (!c.active || !c.hunter) continue;
-      if (attention < 1 || this.air.truce > 0) {
+      if (!this.open || this.air.truce > 0) {
         // Case closed: the mixer drives home like everybody else.
         c.hunter = false;
         this.reload.delete(c);

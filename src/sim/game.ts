@@ -12,7 +12,7 @@ import { Flotsam } from './flotsam';
 import { FULL_ATTENTION, craftScale, type Landing, type Lid, type SiegeEvent } from './airlift';
 import { Chase } from './chase';
 import { Cordon, type CordonEvent } from './cordon';
-import { Crews, type Patch } from './crews';
+import { Crews, MARGIN, type Patch } from './crews';
 import { CH } from './terrain';
 import { spotOf } from './plan/dam';
 import type { Area } from './plan/face';
@@ -1815,7 +1815,7 @@ export class Game {
     this.surround(1);
     this.cast?.update(dt);
     if (this.attention > 0) {
-      this.attention = 0;
+      this.attention = this.attentionStep = 0;
       this.crews.quit();
       this.field.quit();
       this.cordon?.quit();
@@ -1892,7 +1892,7 @@ export class Game {
     }
     const step = this.attention >= FULL_ATTENTION ? 5 : Math.floor(this.attention);
     // Hysteresis, so the stamps do not flicker around a threshold.
-    if (step > this.attentionStep || this.attention < this.attentionStep - 0.35) {
+    if (step > this.attentionStep || this.attention < this.attentionStep - MARGIN) {
       const up = step > this.attentionStep;
       this.attentionStep = step;
       this.hooks.attention(step, up);

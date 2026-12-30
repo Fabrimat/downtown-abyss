@@ -1788,14 +1788,8 @@ async function boot(): Promise<void> {
   attract();
   if (place && typeof missing === 'string') void fetchMap(place, missing);
   applySettings();
-  if (__SESSION__)
-    void import('./coop').then(({ Together, entry, goHome, lineTo }) => {
-      if (!shared) {
-        ui.friends = entry;
-        // Not over a slip in which somebody may be writing. The way back from there draws the title again.
-        if (mode === 'title' && app.querySelector('.screen.title')) ui.words();
-        return;
-      }
+  if (__SESSION__ && shared)
+    void import('./coop').then(({ Together, goHome, lineTo }) => {
       // In here nothing is kept that has been changed with the tools.
       if (tools) return goHome();
       const file = (): void => {
@@ -1808,7 +1802,7 @@ async function boot(): Promise<void> {
       together = new Together(lineTo(__SESSION__), {
         world: WORLD,
         root: app,
-        city: () => ({ seed: seedFor() >>> 0, season: planned(), christmas: christmas() }),
+        city: () => ({ seed: seedFor() >>> 0, season: planned(), christmas: christmas(), look: Math.max(0, LOOKS.findIndex((l) => l.id === save.look)) }),
         game: () => game,
         show: (again, title, ...kids) => ui.sheet(again, title, ...kids),
         begin(c, run) {

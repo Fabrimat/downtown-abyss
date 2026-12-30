@@ -10,7 +10,7 @@
   display: grid;
   justify-items: end;
   gap: var(--gap-1);
-  max-width: 11rem;
+  max-width: 12rem;
   color: var(--ink);
   font-size: var(--text-s);
 }
@@ -88,7 +88,7 @@
 /* On a phone held sideways the news stands beside the receipt, and would run below the points of the team. */
 @media (orientation: landscape) and (max-height: 560px) {
   body:has(.team:not([hidden])) .side {
-    max-width: calc(100% - 7.5rem);
+    max-width: calc(100% - 9.5rem);
   }
 }
 
@@ -121,41 +121,104 @@
   stroke-width: 1.5;
 }
 
-.friend-mark b {
+/* Always upright and of the same size, however large the hole is. */
+.friend-label {
   position: absolute;
-  bottom: 1.2rem;
-  left: 0;
-  display: none;
-  padding: var(--gap-1) var(--gap-2);
-  border-radius: var(--corner);
-  background: var(--sheet);
-  color: var(--ink);
-  white-space: nowrap;
+  bottom: 0.35rem;
+  left: var(--aside, 0);
+  display: grid;
+  justify-items: center;
   transform: translateX(-50%);
+  transition: opacity 0.6s;
 }
 
-.friend-mark.says b {
+.friend-mark:has(.icon:not([hidden])) .friend-label {
+  bottom: 1.2rem;
+}
+
+.friend-mark.faint .friend-label {
+  opacity: 0.6;
+}
+
+.friend-mark b {
+  padding: 0.1rem var(--gap-2);
+  border-radius: var(--corner);
+  background: var(--ledger);
+  color: var(--ink);
+  font-size: var(--text-s);
+  line-height: 1.25;
+  white-space: nowrap;
+}
+
+.friend-mark .friend-says {
+  display: none;
+  padding: var(--gap-1) var(--gap-2);
+  background: var(--yellow);
+  color: var(--day-ink);
+  font-size: var(--text-m);
+}
+
+.friend-mark.says .friend-says {
   display: block;
 }
 
-.paper .code {
-  font-size: var(--text-2xl);
-  font-weight: 800;
-  letter-spacing: 0.2em;
-  text-align: center;
-  user-select: all;
-}
-
-.team-result {
-  margin: 0;
-}
-
-.friend-page .form {
+/* The page where one waits: the picture for a second device, and the link. */
+.invite {
   display: grid;
-  justify-items: start;
+  justify-items: center;
   gap: var(--gap-3);
 }
 
-.friend-page .form p {
+.qr {
+  width: min(11rem, 60vw);
+  border: var(--line) solid var(--ink);
+  border-radius: var(--corner);
+  background: #fff;
+  fill: #000;
+  shape-rendering: crispEdges;
+}
+
+.links {
+  display: grid;
+  gap: var(--gap-2);
+  width: 100%;
+}
+
+.links .main {
+  min-height: calc(var(--touch) * 1.2);
+}
+
+.links p {
+  margin: 0;
+  text-align: center;
+}
+
+.links p:empty {
+  display: none;
+}
+
+.links .code b {
+  font-size: var(--text-l);
+  letter-spacing: 0.15em;
+  user-select: all;
+}
+
+/* On a phone held sideways they stand beside each other. */
+@media (orientation: landscape) and (max-height: 560px) {
+  .slip:has(.invite) {
+    width: min(100%, 34rem);
+  }
+
+  .invite {
+    grid-template-columns: auto minmax(0, 1fr);
+    align-items: center;
+  }
+
+  .qr {
+    width: min(8.5rem, 40vh);
+  }
+}
+
+.team-result {
   margin: 0;
 }

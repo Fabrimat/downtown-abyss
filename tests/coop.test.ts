@@ -4,10 +4,12 @@ import { local, ownPage } from '../scripts/session';
 import type { Company, Welcome } from '../src/net/company';
 import { Role, Sign, packMoves, rounded, unpackMoves, type Known, type Look } from '../src/net/moves';
 import { Fate, MOST_BITES, PROTOCOL, kindOf, packPassed, packRefused, packReport, readAsk, readCode, readHello, unpackPassed, unpackRefused, unpackReport, type Bite, type News, type Own } from '../src/net/protocol';
+import { LONGEST_NAME, NAMES, distinct, written } from '../src/net/names';
 import { Referee } from '../src/net/referee';
 import { HOLD, REOPEN } from '../src/net/session';
 import { scratch } from '../src/net/scratch';
 import { State, chunkKey, type Obj } from '../src/sim/world';
+import { Fold, caseStatus } from '../src/ui/casefile';
 import { Table } from './table';
 
 const BITE: Bite = { cx: -3, cz: 70000, index: 5, of: 40, kind: kindOf('can'), fate: Fate.Fell };
@@ -85,6 +87,34 @@ test('two holes eat from one city', () => {
   table.sit(2);
   expect(table.pages[2]!.company.gone()).toBe(a.company.gone());
 });
+
+test('everybody has a file of their own, which does not open and close all the time', () => {
+  const table = new Table();
+  table.sit(0.7);
+  table.play(5);
+  table.sit(3.8);
+  const watched = table.pages.map(() => ({ fold: new Fold(), file: [] as boolean[], hunted: [] as boolean[] }));
+  const note = (list: boolean[], now: boolean): void => void (list.at(-1) !== now && list.push(now));
+  for (let k = 0; k < 120 * 30; k++) {
+    // For the second half the one who came later is just about interesting enough.
+    if (k > 60 * 30) table.pages[1]!.game.attention = 1 + 0.12 * Math.sin(k / 40);
+    table.play(1 / 30);
+    table.pages.forEach(({ id, game }, n) => {
+      const { fold, file, hunted } = watched[n]!;
+      note(file, fold.update(game.time, game.attention, caseStatus(game.attention, game.attentionLevel, game.crews.air.truce)));
+      note(hunted, !!table.referee.street.eye(id)!.wanted);
+    });
+  }
+  for (const { file } of watched) expect(file).toEqual([false, true]);
+  expect(watched[1]!.hunted).toEqual([false, true]);
+  // What one is wanted for is not in the file of the other.
+  const [a, b] = table.pages;
+  const before = b!.game.attention;
+  a!.game.attention = 3.5;
+  table.play(1);
+  expect(a!.game.attentionLevel).toBe(3);
+  expect(Math.abs(b!.game.attention - before)).toBeLessThan(0.5);
+}, 120_000);
 
 test('a long run is not forgotten earlier on a page than elsewhere', () => {
   const table = new Table();
@@ -164,9 +194,9 @@ test('chunks that nobody has worked out are worked out one after the other', () 
 });
 
 test('the first words are read with care', () => {
-  const hello = { t: 'hello', protocol: PROTOCOL, world: 41, code: 'ABC234', token: '', seed: 7, season: 'winter', christmas: true };
+  const hello = { t: 'hello', protocol: PROTOCOL, world: 41, code: 'ABC234', token: '', seed: 7, season: 'winter', christmas: true, name: 3, look: 2, ticket: 'eyJ9.a-_b' };
   expect(readHello(JSON.stringify(hello))).toEqual(hello);
-  for (const bad of [{ t: 'x' }, { code: 'abc' }, { code: 7 }, { token: 'zz' }, { seed: -1 }, { seed: 1.5 }, { season: 'x' }, { christmas: 1 }]) expect(readHello(JSON.stringify({ ...hello, ...bad })), JSON.stringify(bad)).toBeNull();
+  for (const bad of [{ t: 'x' }, { code: 'abc' }, { code: 7 }, { token: 'zz' }, { seed: -1 }, { seed: 1.5 }, { season: 'x' }, { christmas: 1 }, { name: 'Bob' }, { name: -1 }, { name: NAMES.length }, { look: 1.5 }, { ticket: 'a b.c' }, { ticket: 'x'.repeat(3000) }]) expect(readHello(JSON.stringify({ ...hello, ...bad })), JSON.stringify(bad)).toBeNull();
   for (const bad of ['', '[]', 'null', '7', '{']) expect(readHello(bad)).toBeNull();
   expect(readCode(' abc-234 ')).toBe('ABC234');
   expect(readCode('ABC10O')).toBeNull();
@@ -184,6 +214,35 @@ test('a city waits for two, and has no place for a third', () => {
   expect(table.said.get(a.line)!.at(-1)).toMatchObject({ t: 'welcome', id: 1 });
   expect(table.enter().news).toEqual({ t: 'no', why: 'full' });
   expect(table.enter('0'.repeat(32)).news).toEqual({ t: 'no', why: 'gone' });
+});
+
+test('nobody has the name of somebody else, in any language', () => {
+  expect(distinct(4, [])).toBe(4);
+  expect(distinct(4, [4])).toBe(5);
+  expect(distinct(NAMES.length - 1, [NAMES.length - 1, 0])).toBe(1);
+  expect(distinct('Bob', ['Alice', 2])).toBe('Bob');
+  // Two profiles, or a profile that is called like something in the list.
+  for (const others of [['bob '], ['BOB']]) expect(typeof distinct('Bob', others)).toBe('number');
+  expect(typeof distinct('buca timida', [0])).toBe('number');
+  expect(distinct(0, ['Shy Pothole'])).toBe(1);
+  const all = NAMES.flat().map((t) => t.toLowerCase());
+  expect(new Set(all).size).toBe(all.length);
+  for (const t of NAMES.flat()) expect(t.length).toBeLessThanOrEqual(LONGEST_NAME);
+  expect([written(0, 'en'), written(0, 'it'), written('Bob', 'it')]).toEqual(['Shy Pothole', 'Buca Timida', 'Bob']);
+});
+
+test('everybody hears what the others are called', () => {
+  const table = new Table(3);
+  const a = table.enter('', { name: 4, look: 1 });
+  const b = table.enter('', { name: 4, look: 2 });
+  expect(b.news).toMatchObject({ t: 'welcome', name: 5, mates: [{ id: 1, name: 4, look: 1 }] });
+  expect(table.said.get(a.line)!.at(-1)).toMatchObject({ t: 'welcome', name: 4, mates: [{ id: 2, name: 5, look: 2 }] });
+  const { token } = b.news as Welcome;
+  table.enter('', { name: 'Bob', look: 0 });
+  expect(table.said.get(a.line)!.at(-1)).toEqual({ t: 'joined', id: 3, name: 'Bob', look: 0 });
+  // Whoever comes back is who they were.
+  table.session.lost(b.line);
+  expect(table.enter(token, { name: 9, look: 9 }).news).toMatchObject({ t: 'welcome', id: 2, name: 5 });
 });
 
 /** Two players who are in, and their first words from the session. */
@@ -361,6 +420,21 @@ test('the same people and cars are on both pages', () => {
   expect(a.game.traffic.count).toBeGreaterThan(3);
   expect(a.game.people.visitors.length).toBeGreaterThan(10);
   expect(a.game.people.count + b.game.people.count, 'nobody of their own').toBe(0);
+});
+
+test('whoever falls in is not in the street any more, in the same step', () => {
+  const table = new Table();
+  table.sit(0);
+  table.sit(0);
+  table.rest();
+  const { game, company } = table.pages[0]!;
+  const { visitors } = game.people;
+  expect(visitors.length).toBeGreaterThan(1);
+  const [{ obj }] = visitors as [(typeof visitors)[0]];
+  company.streets!.offer((o) => o === obj);
+  // The sounds go through this list before the next step.
+  expect(visitors.length).toBeGreaterThan(0);
+  expect(visitors.every((w) => w.obj && w.obj !== obj)).toBe(true);
 });
 
 test('who drives into one hole is gone for the other, and comes back when that could not be', () => {

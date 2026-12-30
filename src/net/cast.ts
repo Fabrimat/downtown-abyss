@@ -192,6 +192,10 @@ export class Streets implements Cast {
     }
     if (a.boat) a.boat.active = false;
     a.car = a.boat = null;
+    // Whoever has just fallen in is not in the street any more, not even until the next step.
+    const { visitors } = this.game.people;
+    const at = a.look.role === Role.Walker ? visitors.indexOf(a as Actor & { obj: Obj }) : -1;
+    if (at >= 0) visitors.splice(at, 1);
   }
 
   private finish(a: Actor): void {

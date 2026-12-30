@@ -14,6 +14,8 @@ export type GapKind = 'slot' | 'pup' | 'seam' | 'trap' | 'friend';
 export interface Gap extends HoleShape {
   active: boolean;
   kind: GapKind;
+  /** The number of the cover that a friend wears. */
+  look: number;
   /** Half of the line it is stretched along, in metres. */
   ax: number;
   az: number;
@@ -30,7 +32,7 @@ export class Gaps {
   private readonly spot: HoleShape = { x: 0, z: 0, r: 0, vx: 0, vz: 0 };
 
   constructor() {
-    for (let k = 0; k < MAX_GAPS; k++) this.list.push({ active: false, kind: 'trap', x: 0, z: 0, r: 0, vx: 0, vz: 0, ax: 0, az: 0, full: 0, life: 0, shut: false });
+    for (let k = 0; k < MAX_GAPS; k++) this.list.push({ active: false, kind: 'trap', look: 0, x: 0, z: 0, r: 0, vx: 0, vz: 0, ax: 0, az: 0, full: 0, life: 0, shut: false });
   }
 
   /** Opens one, or returns null when there are too many already. */
