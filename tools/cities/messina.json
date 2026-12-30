@@ -42,6 +42,7 @@
  "exact": [
   [[38.1965, 15.5522], [38.1965, 15.5562], [38.1977, 15.5562], [38.1977, 15.5582], [38.1864, 15.5582], [38.1864, 15.5558], [38.1902, 15.5552], [38.1902, 15.5522]],
   [[38.18557, 15.55495], [38.18682, 15.55598], [38.1866, 15.55667], [38.1863, 15.55699], [38.186, 15.55681], [38.18595, 15.55653], [38.18471, 15.55557], [38.18485, 15.55511]],
+  [[38.18205, 15.55452], [38.18386, 15.55617], [38.18343, 15.55693], [38.18161, 15.55528]],
   [[38.18507, 15.55594], [38.17793, 15.54925], [38.17826, 15.5487], [38.18539, 15.55539]]
  ],
  "trams": [246159420],
@@ -52,7 +53,32 @@
   167349766,
   240769719
  ],
+ "railway": {
+  "why": "the two tracks from the south to the central station and on to the ferries, as straight as the trains of the game need them",
+  "radius": 60,
+  "lines": [
+   {"along": [[210, 1590], [283, 1464], [312, 1414], [345, 1341], [395, 1232], [462, 1085], [556, 921]], "free": 7},
+   {"along": [[556, 921], [663, 738]], "free": 25, "station": {"name": "Messina Centrale", "house": -1, "street": [535.5, 759.7]}},
+   {"along": [[663, 738], [706, 697], [733, 650], [757, 560], [756, 458]], "free": 7}
+  ]
+ },
+ "houses": [
+  {"why": "the school between Via Ugo Bassi, Via Nino Bixio, Via Giuseppe Natoli and Via Maddalena: the map has only its ground, the outlines are those of the aerial photo of 2013", "building": "school", "outlines": [
+   [30.7, 1123.5, 148.1, 957.9, 159.2, 965.7, 41.7, 1131.3],
+   [47.4, 1132.9, 111.6, 1042.3, 129.9, 1055.3, 65.7, 1145.9],
+   [107.1, 1039.1, 121.0, 1019.6, 121.8, 1020.1, 117.2, 1026.7, 122.9, 1030.7, 127.5, 1024.2, 138.5, 1032.0, 124.6, 1051.6],
+   [124.6, 1051.6, 133.3, 1039.3, 141.5, 1045.1, 146.7, 1037.8, 153.6, 1042.7, 139.7, 1062.3],
+   [126.7, 1023.6, 147.5, 994.3, 175.2, 1013.9, 154.4, 1043.3],
+   [150.2, 993.1, 160.6, 978.4, 187.5, 997.5, 177.1, 1012.2],
+   [116.7, 1074.8, 128.0, 1058.9, 135.4, 1064.1, 124.1, 1080.0],
+   [111.4, 1090.0, 120.1, 1077.8, 127.1, 1082.7, 118.4, 1095.0]
+  ]}
+ ],
  "absent": [
+  {
+   "why": "a bridge with a car park over the platforms of the central station: the game has no street above a station",
+   "ways": [27563836, 1108392883]
+  },
   {
    "why": "leads to the doors of the gallery",
    "ways": [162110710, 162110711, 162110712]
@@ -134,6 +160,12 @@
   }
  ],
  "gardens": [
+  {
+   "why": "the large tree in the northern yard of the school at Via Ugo Bassi, from the aerial photo of 2013; its kind is a guess",
+   "instead": [],
+   "beds": [],
+   "trees": [[38.183474, 15.556235, "ficus", 11]]
+  },
   {
    "why": "violet trees at the Fontana Senatoria, as on photos and the aerial photo of 2013",
    "instead": [],

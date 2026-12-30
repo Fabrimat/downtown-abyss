@@ -833,7 +833,7 @@ const KERB = 0.35;
  * A block of a real city: what stands there is given, and only what people leave about is not. Some have hundreds of
  * houses, so it stops after every few things. Whoever has time goes on.
  */
-function* real(l: Lot, { houses, trees, marks, cars, things, floors = [], terraces: joined }: Given): Generator<undefined, void> {
+function* real(l: Lot, { houses, shut, trees, marks, cars, things, floors = [], terraces: joined }: Given): Generator<undefined, void> {
   const { rng, block } = l;
   l.crowd = new Nearby(l.boxes);
   for (const [key, x, z, turn, wide, high, tint] of marks) {
@@ -883,7 +883,7 @@ function* real(l: Lot, { houses, trees, marks, cars, things, floors = [], terrac
     built += w * d;
     // The street that its front stands at.
     const [px, pz] = [x + (sin(yaw) * d) / 2, z + (cos(yaw) * d) / 2];
-    for (const { line, ahead } of block.ring) {
+    for (const { line, ahead } of shut?.includes(k / 7) ? [] : block.ring) {
       if (!paved(line) || away(line.pts, px, pz) > line.half + WALK + 1.6) continue;
       const [, s] = locate(line.pts, px, pz);
       l.open(line, ahead, ahead ? s : line.length - s);
