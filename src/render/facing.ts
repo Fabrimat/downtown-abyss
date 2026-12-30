@@ -47,6 +47,7 @@ export const SHOWN: Record<Side, readonly PieceKey[]> = {
     motorhall helihangar corkworks bigcork guardhut flagpole bigstamp hqwing hqarchive hqtower sightsign meteorite
     official riser trestle zonepost balloon
     ufo alien
+    wokdish starpost cardrocket stargazer moonlantern broomrack
     basketball banner hoop weights inverter solarrow visitors roundtower stonehouse keep reactor`),
   side: words(`
     gazer farmer

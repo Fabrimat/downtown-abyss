@@ -6,6 +6,10 @@
  * It is a surprise and nothing else: at most once in a run, in most runs never, and whoever misses it misses nothing.
  * The crew can be eaten by any hole that is large enough for a person, and the craft while it stands or is low.
  *
+ * In April they drop in again and again, see calendar.ts. Those visits are only something to see: they lift nothing, are
+ * worth nothing, begin only where one sees them, and make way as soon as anything else begins. The visit above comes as
+ * often as in any other month.
+ *
  * It keeps its own time and its own dice, so a run in which nobody comes is the same as before. `begin`, `on`, `update`
  * and `show` are what a large event has.
  */
@@ -31,6 +35,11 @@ export const CHANCE = 0.3;
 export const ARRIVAL = [240, 720] as const;
 /** So long they wait for a quiet moment and a free place. Then they go somewhere else. */
 const WAITS = 90;
+/** Seconds until the first visit in April, and from the end of one to the next. */
+export const FIRST = 40;
+const AGAIN = [75, 130] as const;
+/** So long before the usual visit nobody drops in any more. */
+const AHEAD = 60;
 /** Seconds between two looks for a place. */
 const LOOK = 4;
 /** Seconds of each part of the visit. A relaxed run has `PATIENT` more to look at it. */
@@ -143,7 +152,14 @@ export class Ufo {
   private aim: { o: Obj; chunk: Chunk } | null = null;
   private load: Load | null = null;
   /** Numbers of its own, so that everything else stays as it is. */
-  private readonly rng: Rng;
+  private rng: Rng;
+  private readonly usual: Rng;
+  private readonly spare: Rng;
+  /** This one only drops in, see above. */
+  guest = false;
+  /** Second of the run in which the next one drops in. Below zero nobody does. */
+  again = -1;
+  private now = 0;
 
   constructor(
     private readonly world: World,
@@ -152,7 +168,8 @@ export class Ufo {
     private readonly hooks: UfoHooks,
     private readonly relaxed: boolean,
   ) {
-    this.rng = new Rng(seed);
+    this.rng = this.usual = new Rng(seed);
+    this.spare = new Rng(hash(seed, 7));
     this.due = arrival(seed);
   }
 
@@ -160,16 +177,22 @@ export class Ufo {
     return this.phase !== 'none';
   }
 
+  /** Does a visit go on that others wait for? */
+  get engaged(): boolean {
+    return this.on && !this.guest;
+  }
+
   /** From how far away one sees all of it. 0 when there is nothing. */
   show(h: Target): number {
-    if (!this.on || this.phase === 'up') return 0;
+    if (!this.engaged || this.phase === 'up') return 0;
     const d = Math.hypot(this.x - h.x, this.z - h.z);
     return d < h.r * 6 + 60 ? d + this.r * 3 + 12 : 0;
   }
 
   /** They come now. False when there is no place for them here, or with `shown` none in the picture. */
-  begin(h: Target, shown = false): boolean {
+  begin(h: Target, shown = false, guest = false): boolean {
     if (this.on) return false;
+    this.rng = guest ? this.spare : this.usual;
     const full = clamp((h.r * SHARE) / ARCH.ufo.need, 1, LARGEST);
     let at: [number, number] | null = null;
     let last = 0;
@@ -181,9 +204,10 @@ export class Ufo {
       at = this.spot(h, shown);
     }
     if (!at) return false;
-    this.due = -1;
+    this.guest = guest;
+    if (!guest) this.due = -1;
     [this.x, this.z] = [this.hx, this.hz] = at;
-    this.aim = this.curious();
+    this.aim = guest ? null : this.curious();
     if (this.aim) [this.hx, this.hz] = [this.aim.o.x, this.aim.o.z];
     const a = this.rng.range(0, 6.283);
     [this.dx, this.dz] = [Math.sin(a), Math.cos(a)];
@@ -196,6 +220,7 @@ export class Ufo {
     this.beam = this.light = this.v = 0;
     const s = this.size;
     this.craft = this.world.spawn(ARCH.ufo, this.hx, this.hz, a, s, s, s, 0xffffff, State.Driven);
+    this.craft.keepsake = guest;
     this.enter('come', COME);
     this.place(this.hx + this.dx * ASIDE, this.hz + this.dz * ASIDE);
     this.hooks.ufo('sign', this.x, this.z);
@@ -204,6 +229,14 @@ export class Ufo {
 
   /** `busy` is true while something else goes on that needs all eyes. */
   update(dt: number, h: Target, time: number, busy: boolean): void {
+    this.now = time;
+    if (this.on && this.guest) {
+      const soon = this.due >= 0 && time >= this.due;
+      if (busy || soon) this.excuse();
+    } else if (!this.on && this.again >= 0 && time >= this.again && !(this.due >= 0 && time > this.due - AHEAD)) {
+      this.again = time + LOOK;
+      if (!busy) this.begin(h, true, true);
+    }
     if (!this.on) {
       if (this.due < 0 || time < this.due || (this.wait -= dt) > 0) return;
       this.wait = LOOK;
@@ -218,6 +251,12 @@ export class Ufo {
     this.walk(dt);
     this.fly(dt, h);
     this.beam += clamp(this.light - this.beam, -dt * GLOW, dt * GLOW);
+  }
+
+  /** Something else begins. A guest does not wait to be asked. */
+  private excuse(): void {
+    if (this.phase === 'stay') this.recall(HURRY);
+    else if (this.phase !== 'board' && this.phase !== 'up') this.leave();
   }
 
   /** The hole has got hold of something of theirs. */
@@ -336,6 +375,7 @@ export class Ufo {
     // Also when it was eaten on its last metre: nobody runs away from there any more.
     this.beam = this.light = this.people.pad.r = 0;
     this.phase = 'none';
+    if (this.guest) this.again = this.now + this.rng.range(...AGAIN);
     // Whatever still hangs there comes down on the spot.
     if (this.load) {
       this.load.up = 0;
@@ -411,6 +451,7 @@ export class Ufo {
     const s = this.size;
     for (let k = 0; k < n; k++) {
       const o = this.world.spawn(ARCH.alien, this.x, this.z, 0, s, s, s, k & 1 ? 0xf2b07c : 0x9fd8b8, State.Driven);
+      o.keepsake = this.guest;
       o.y = FLOOR * s;
       this.world.stage.moved(o);
       // One after the other. Until it is their turn they are inside.

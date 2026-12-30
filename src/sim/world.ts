@@ -1,9 +1,11 @@
 /** Streams chunks around the hole and owns every object in the city. */
 import { hash } from '../core/rng';
 import { ARCH, BIRDS, type ArchKey, type Archetype } from './archetypes';
+import type { Feast } from './calendar';
 import { signOf, type Sign } from './eateries';
 import { Act, HOLD, SEATED, STEEP, cast, chill } from './folk';
 import { WAIT, edge } from './plan/bays';
+import { furnishFeast } from './feasts';
 import { sellerNear, serve, type Seller } from './food';
 import { SEATS } from './plan/folk';
 import { MEMORY, type Taken } from './frozen';
@@ -69,6 +71,8 @@ export class Obj {
   riders = 0;
   /** Parked with its engine and its lamps off, also when somebody sits in it. */
   idle = false;
+  /** It came with an event of the year: something for the museum, and worth nothing else. */
+  keepsake = false;
   /** People only, see folk.ts: the number that decides how they look, their job, what goes along, what they hold and do. */
   look = 0;
   job = 0;
@@ -217,6 +221,8 @@ export class World {
   night = 0;
   /** Time of day, see `dayPhase` of the game. The game keeps it up to date. */
   hour = DAWN_OFFSET;
+  /** The event of the year that the run began in. Set before the first chunk is loaded. */
+  feast: Feast | null = null;
   /** Objects ever allocated, to verify pooling. */
   allocated = 0;
 
@@ -253,7 +259,7 @@ export class World {
     o.index = -1;
     o.chunk = null;
     o.riders = 0;
-    o.idle = false;
+    o.idle = o.keepsake = false;
     o.look = o.job = o.aid = o.held = 0;
     o.act = Act.Free;
     o.fronts = fronts;
@@ -372,6 +378,12 @@ export class World {
           }
         }
       }
+    }
+    // Whoever wrote down the first things did not count those of an event.
+    if (index >> 3 >= bits.length) {
+      const more = new Uint8Array(Math.max((of + 7) >> 3, (index >> 3) + 1));
+      more.set(bits);
+      this.taken.set(key, (bits = more));
     }
     bits[index >> 3]! |= 1 << (index & 7);
   }
@@ -673,6 +685,7 @@ export class World {
     o.base = base;
     if (base) base.top = o;
     o.riders = it.riders ?? 0;
+    o.keepsake = it.keepsake ?? false;
     // Nobody drives what is parked, not even when people live in it.
     o.idle = it.roam === undefined && it.arch.cat === 'vehicles';
     // A bird comes right after its post. Without the post it is on the water.
@@ -721,7 +734,24 @@ export class World {
     const z = (data.cz + 0.5) * CH;
     // Snowmen need snow. Once it has melted, winter is over for them.
     const season = seasonAt(this.weather.year);
-    return dress(data, this.cutter, snowAt(this.weather, x, this.land.ground(x, z), z) > 0.5 ? 'winter' : season === 'winter' ? 'spring' : season, season);
+    const out = dress(data, this.cutter, snowAt(this.weather, x, this.land.ground(x, z), z) > 0.5 ? 'winter' : season === 'winter' ? 'spring' : season, season);
+    // Last of all, so that everything else has the same number as in a year without events.
+    return this.feast ? [...out, ...furnishFeast(data, this.cutter, this.feast, out)] : out;
+  }
+
+  /** Leaves out what an event would put within `r` metres. Only before the first chunk is loaded: a run begins in the open. */
+  vacate(x: number, z: number, r: number): void {
+    if (!this.feast) return;
+    for (let cx = Math.floor((x - r) / CH); cx <= Math.floor((x + r) / CH); cx++) {
+      for (let cz = Math.floor((z - r) / CH); cz <= Math.floor((z + r) / CH); cz++) {
+        const key = chunkKey(cx, cz);
+        const data = this.kept.get(key) ?? this.cutter.cut(cx, cz);
+        this.kept.set(key, data);
+        const extras = this.extras(data);
+        const of = data.items.length + extras.length;
+        extras.forEach((it, k) => it.keepsake && Math.hypot(it.x - x, it.z - z) < r && this.forfeit({ key, index: data.items.length + k, of }));
+      }
+    }
   }
 
   /** Swaps the things of the season in all loaded chunks at once. Only while nobody is playing: it happens in view. */

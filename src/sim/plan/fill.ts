@@ -74,6 +74,8 @@ export interface Item {
   fronts?: readonly Front[];
   /** A wire: the places at both ends where a mast holds it, as x and z in turn. */
   hung?: readonly [number, number, number, number];
+  /** It came with an event of the year, see feasts.ts. */
+  keepsake?: true;
 }
 
 /** Where a business opens onto a street. */

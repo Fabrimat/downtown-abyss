@@ -27,9 +27,9 @@ const CARTS = [0xf2a7b8, 0x8fd0c4, 0xf6d27a] as const;
 const SCARVES = [0xd9483b, 0x2f8f9d, 0xf0a030, 0x5b8e55] as const;
 
 /** Something with a crown: the trunk is all that stands in the way. */
-const crowned = (it: Item): boolean => it.arch.cat === 'nature' && it.arch.h > 5 && it.arch.key !== 'crag';
+export const crowned = (it: Item): boolean => it.arch.cat === 'nature' && it.arch.h > 5 && it.arch.key !== 'crag';
 
-function clear(items: readonly Item[], own: readonly { x: number; z: number }[], x: number, z: number, r: number): boolean {
+export function clear(items: readonly Item[], own: readonly { x: number; z: number }[], x: number, z: number, r: number): boolean {
   return (
     items.every((it) => Math.hypot(it.x - x, it.z - z) >= r + (crowned(it) ? 0.6 : Math.hypot(it.arch.w * it.sx, it.arch.d * it.sz) / 2)) &&
     // Those of the season all count as equally large, or the season would move them.
