@@ -860,8 +860,8 @@ function paintBay(g: Painter, l: Line, b: Bay, near: (s: number) => number, far:
     band(g, p, b.s - RAISED, side, () => kerb + 0.05, () => l.half - 0.12, LAYER.mark, SURFACE.paving, LEVEL);
     band(g, p, b.s - RAISED, side, () => kerb - 0.17, () => kerb + 0.05, LAYER.mark, SURFACE.plain, CURB);
     band(g, p, b.s - RAISED, side, () => l.half + 0.12, () => l.half + 0.42, LAYER.mark, SURFACE.paving, TACTILE);
-    // The ramps, and where cyclists wait.
-    for (const f of [-1, 1]) across(f * RAISED + Math.min(0, f * 0.6), f * RAISED + Math.max(0, f * 0.6), kerb + 0.05, l.half - 0.12, LAYER.mark, SURFACE.plain, RAMP);
+    // The ramps, which follow the road like what lies between them, and where cyclists wait.
+    for (const from of [b.s - RAISED - 0.6, b.s + RAISED]) band(g, slice(l.pts, from, from + 0.6), from, side, () => kerb + 0.05, () => l.half - 0.12, LAYER.mark, SURFACE.plain, RAMP);
     teeth(-RAISED - 1.1, kerb + 0.15, l.half - 0.2);
     return;
   }

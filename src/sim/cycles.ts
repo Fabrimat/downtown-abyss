@@ -633,6 +633,8 @@ export class Cycles {
       if (this.world.lit(node, k) && signalPhase(this.world.seed, node.id, env.time) !== j.arms[k]!.group) return false;
     }
     if (this.derailed(c, node)) return false;
+    // Nor into the room behind the junction for which a tram has waited so long, where it follows cycles too.
+    if (c.next?.profile === 'setts' && this.traffic.trams?.owed(node, c.next, c.nextDir, c.line, c.s)) return false;
     // Not to where the hole lies, if there is another road.
     const to = j.arms.find((a) => a.line === c.next && a.start === c.nextDir > 0);
     if (c.turns < 2 && to && Cycles.holed(c, j, to, env) && j.arms.some((a) => a !== to && (a.line !== c.line || a.start !== c.dir < 0) && !Cycles.holed(c, j, a, env))) {

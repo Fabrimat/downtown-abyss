@@ -46,7 +46,7 @@ const PASSING = 12;
 /** How fast a car goes at most on a street that belongs to the bicycles, in m/s. */
 export const GUEST = 5;
 /** How much less anybody likes to drive where the tram has the same lane, and how many of them do not set out there. Going straight on counts 0.55. */
-const DETER: Partial<Record<Profile, readonly [less: number, fewer: number]>> = { shared: [0.5, 0.25], setts: [1.2, 0.5] };
+const DETER: Partial<Record<Profile, readonly [less: number, fewer: number]>> = { shared: [1.2, 0.5], setts: [1.2, 0.5] };
 /** Emergency braking, in metres per second squared. */
 const BRAKE = 9;
 /** Seconds before a driver starts to inch through a crowd. */
