@@ -25,6 +25,8 @@ interface Recipe {
   exact?: [number, number][][];
   /** Gardens that the map has only as an outline, see `instead`: their beds, and the trees that one sees from above. */
   gardens?: { why: string; instead: number[]; beds: [number, number][][]; trees: [number, number][] }[];
+  /** Streets for people alone that the map does not have, like the way of a tram across a square. */
+  own?: { why: string; along: [number, number][] }[];
   /** Ways that carry the trams of the game where the real ones have a way of their own. */
   trams?: number[];
   /** Paths and service roads of the map that are streets there. */
@@ -114,6 +116,8 @@ const [recipeFile, osmFile, terrainFile, outFile, ...models] = process.argv.slic
 if (!recipeFile || !osmFile || !terrainFile || !outFile) throw new Error('convert.ts <recipe.json> <osm.json> <terrain.tif> <out.json>');
 const recipe = JSON.parse(readFileSync(recipeFile, 'utf8')) as Recipe;
 const osm = (JSON.parse(readFileSync(osmFile, 'utf8')) as { elements: Thing[]; osm3s: { timestamp_osm_base: string } });
+
+(recipe.own ?? []).forEach(({ why, along }, k) => osm.elements.push({ type: 'way', id: -1 - k, nodes: along.map((_, n) => -1000 * (k + 1) - n), geometry: along.map(([lat, lon]) => ({ lat, lon })), tags: { highway: 'pedestrian', name: why } }));
 
 const { local, line, terrain, above } = frame(recipe.origin);
 const height = terrain(terrainFile);
@@ -356,7 +360,10 @@ for (const s of streets) {
       const b = knot(part[part.length - 1]!, s.nodes![k]!, p[k]!);
       // Nothing out on the piers.
       const mid = part[Math.floor(part.length / 2)]!;
-      if (a !== b && (!coast || away(shore, ...mid) > 8)) g.add(a, b, part, 'street', RANK[s.tags!.highway!] ?? 1);
+      if (a !== b && (!coast || away(shore, ...mid) > 8)) {
+        const e = g.add(a, b, part, 'street', RANK[s.tags!.highway!] ?? 1);
+        if (s.id < 0) e.own = true;
+      }
     }
     from = k;
   }
@@ -777,7 +784,7 @@ for (let [x, z] of trees) {
       continue;
     }
   }
-  if (planted.some((q) => dist(q, [x, z]) < 2.5) || houses.some((h) => Math.abs(h.outer[0]![0] - x) < 200 && Math.abs(h.outer[0]![1] - z) < 200 && inside(h.outer, x, z))) {
+  if (planted.some((q) => dist(q, [x, z]) < 2.5) || g.edges.some((e, k) => foot.has(k) && waysOf[k]!.some((q) => q.id < 0) && away(e.pts, x, z) < 4) || houses.some((h) => Math.abs(h.outer[0]![0] - x) < 200 && Math.abs(h.outer[0]![1] - z) < 200 && inside(h.outer, x, z))) {
     felled++;
     continue;
   }

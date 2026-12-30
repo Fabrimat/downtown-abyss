@@ -62,6 +62,7 @@ In the recipe:
 - `corrections` are places that are not any more, or not yet, as the map has them: why, since when it is known, and in `foot` the ways that are for people alone. They win over the map, also over a newer one, and the script stops when it does not find such a way any more.
 - A street that a tram of the map runs along is wide enough for two tracks. `trams` are ways that carry it in the game where the real one has a way of its own.
 - `gardens` have the beds and trees of a garden that the map only has as an outline, and which ways they stand for.
+- `own` are streets for people alone that the map does not have, like the way of a tram across a square.
 - `views` are lines of sight that nothing is put into.
 - `tarred` means asphalt also in the old town.
 
