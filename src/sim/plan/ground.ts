@@ -1227,7 +1227,7 @@ function elbow(g: Painter, { node, arms }: Junction, by: number, layer: number, 
     const t = ((bx - ax) * b.dz - (bz - az) * b.dx) / den;
     const u = ((bx - ax) * a.dz - (bz - az) * a.dx) / den;
     // Up to the corner in which their edges meet, if it is not too far behind the node.
-    const tip = t <= 0 && u <= 0 && t > -p && u > -p ? [node.x + ax + a.dx * t, node.z + az + a.dz * t] : [];
+    const tip = t <= 0 && u <= 0 && t > -p && u > -q ? [node.x + ax + a.dx * t, node.z + az + a.dz * t] : [];
     g.piece([node.x, node.z, node.x + ax, node.z + az, ...tip, node.x + bx, node.z + bz], layer, surface, colour);
   });
 }

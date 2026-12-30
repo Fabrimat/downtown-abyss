@@ -40,7 +40,7 @@ export interface Given {
 }
 
 /** What a map may put on a square, in the order of the converter. */
-export const THINGS = ['bench', 'bin', 'lamp', 'kiosk', 'statue', 'postbox'] as const satisfies readonly ArchKey[];
+export const THINGS = ['bench', 'bin', 'lamp', 'kiosk', 'postbox'] as const satisfies readonly ArchKey[];
 
 /** What it is, x, z, direction in degrees, and how much wider and higher than usual. Then the colour. */
 export type Mark = [what: ArchKey, x: number, z: number, turn: number, wide: number, high: number, tint: number];

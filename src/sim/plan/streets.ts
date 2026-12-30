@@ -4,7 +4,7 @@
  */
 import { ROADS, type Line, type Node } from './net';
 import { broad, motorLane } from './profile';
-import { along, away } from './shape';
+import { along, locate } from './shape';
 
 /** Width of a pavement. */
 export const WALK = 2.6;
@@ -82,7 +82,10 @@ function parted(a: Arm, b: Arm, by: number, most: number): [number, number] {
     // The edge on the clockwise side of who leaves the node.
     const f = a.start ? out : -out;
     const [ex, ez] = [x - dz * f, z + dx * f];
-    if (s >= most || away(b.line.pts, ex, ez) >= b.half + by) return [ex, ez];
+    if (s >= most) return [ex, ez];
+    // The edge of a wide road begins on the far side of a narrow one, and has to come out on this side first.
+    const [d, , side] = locate(b.line.pts, ex, ez);
+    if (d >= b.half + by && side < 0 === b.start) return [ex, ez];
   }
 }
 
