@@ -11,6 +11,8 @@ const MARBLE = 0xfbf7ee;
 const WATER = 0x7fc4d6;
 const IRON = 0x3f4a55;
 const BARK = 0x7d6350;
+/** The bark of a ficus. */
+const PALE = 0xb8a68c;
 /** Leaves that stay on in winter: dark and light ones. */
 const DEEP = 0x3f6b3c;
 const LEAF = 0x4f7f45;
@@ -90,6 +92,13 @@ export const MESSINASQUARE = {
     g.cyl(0, 0, 0, 0.42, 0.3, 1.9, 6, BARK, 0, 0, false).limb(0, 1.4, 0, 1.3, 2.8, 0.4, 0.2, BARK, 0.12).limb(0, 1.4, 0, -1.2, 2.9, -0.5, 0.2, BARK, 0.12);
     g.ball(0, 3.3, 0, 2.7, 1.6, 2.7, DEEP).ball(1.05, 4.4, 0.5, 1.7, 1.4, 1.7, LEAF).ball(-1.1, 4.3, -0.4, 1.7, 1.5, 1.7, 0x46753f).ball(0.1, 5.1, -0.2, 1.4, 1.05, 1.4, LEAF).ball(-0.3, 2.9, 1.5, 1.5, 1, 1.2, LEAF);
     for (const [x, y, z] of [[1.5, 5.5, 1.2], [-1.6, 5.4, 0.7], [2.2, 3.9, -0.9], [-0.6, 3.6, 2.5], [0.4, 6.05, 0.1], [-2.2, 4.1, -1.3]] as const) g.ball(x, y, z, 0.2, 0.15, 0.2, 0xfaf4e4);
+  },
+  // Very large: a short pale trunk that divides at once, and a dark crown as broad as a street.
+  ficus(g: Geo) {
+    g.cyl(0, 0, 0, 0.75, 0.5, 0.5, 7, PALE, 0, 0, false).cyl(0, 0.5, 0, 0.5, 0.62, 1.1, 7, PALE);
+    for (const [x, y, z, r] of [[2.1, 4.4, 0.7, 0.3], [-2, 4.6, 1, 0.3], [0.4, 4.8, -2, 0.28], [-0.5, 4.6, 2.1, 0.26], [1.1, 5.4, -0.6, 0.24]] as const) g.limb(x * 0.12, 1.3, z * 0.12, x * 0.55, 2.7, z * 0.55, r, PALE, r * 0.8).limb(x * 0.53, 2.6, z * 0.53, x, y, z, r * 0.8, PALE, r * 0.5);
+    g.ball(1.9, 5.3, 0.9, 2.2, 1.6, 2.2, DEEP).ball(-1.9, 5.5, 0.8, 2.2, 1.7, 2.2, LEAF).ball(0.2, 5.6, -1.8, 2.3, 1.7, 2.2, 0x46753f).ball(-0.2, 5.2, 2.2, 1.9, 1.4, 1.8, 0x46753f);
+    g.ball(0.9, 7.1, 0.2, 2, 1.5, 2, LEAF).ball(-1.1, 7.2, -0.3, 1.8, 1.4, 1.8, 0x5a8c4b);
   },
   // A thick trunk that grows wider below the crown, where old leaves were cut.
   datepalm(g: Geo) {

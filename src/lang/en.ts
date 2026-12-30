@@ -2469,6 +2469,7 @@ export const en = {
     stonelion: 'Stone lion',
     globelamp: 'Lamp with globes',
     magnolia: 'Magnolia',
+    ficus: 'Large ficus',
     datepalm: 'Date palm',
     fanpalm: 'Fan palm',
     jacaranda: 'Jacaranda',

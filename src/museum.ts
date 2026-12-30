@@ -601,6 +601,7 @@ const PLACES = {
   stonelion: null,
   globelamp: null,
   magnolia: null,
+  ficus: null,
   datepalm: null,
   fanpalm: null,
   jacaranda: null,

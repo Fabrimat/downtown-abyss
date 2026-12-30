@@ -2429,6 +2429,7 @@ export const it: Words = {
     stonelion: 'Leone di pietra',
     globelamp: 'Lampione a globi',
     magnolia: 'Magnolia',
+    ficus: 'Grande ficus',
     datepalm: 'Palma da datteri',
     fanpalm: 'Palma nana',
     jacaranda: 'Jacaranda',
