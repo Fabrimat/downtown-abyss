@@ -4,7 +4,8 @@ import { LAYER, drape } from '../src/render/drape';
 import { Cutter } from '../src/sim/plan/chunk';
 import { LAYERS } from '../src/sim/plan/ground';
 import { RealPlan } from '../src/sim/plan/real';
-import { CH, inYard, onStrip, stripOf } from '../src/sim/terrain';
+import { clamp } from '../src/core/math';
+import { CH, STEEPEST, inYard, onStrip, stripOf } from '../src/sim/terrain';
 import { messina as map, parts } from './cities';
 
 const plan = new RealPlan(map, 7, false, parts());
@@ -23,16 +24,22 @@ describe('a street with walls', () => {
 
   it('is found at every place in it, and nowhere else', () => {
     expect(strips.length).toBeGreaterThan(30);
+    let [all, much] = [0, 0];
     for (const s of strips) {
       const [x, z] = [0, 1].map((q) => (s.pts[q]! + s.pts[q + 2]! + s.pts[q + 4]!) / 3) as [number, number];
-      // One that is as thin as a hair belongs to its neighbours as well.
-      if (!inYard(s, x, z, -0.05)) continue;
       expect(land.ground(x, z)).toBeCloseTo(onStrip(s, x, z));
       land.slope(x, z);
-      expect([land.gx, land.gz]).toEqual([s.gx, s.gz]);
-      // Nobody drives up a wall, but the inside of a hairpin bend is steep.
-      expect(Math.hypot(s.gx, s.gz), `${x}, ${z}`).toBeLessThan(0.8);
+      // Everything that rolls or walks is told no more than that.
+      expect([land.gx, land.gz]).toEqual([s.gx, s.gz].map((g) => clamp(g, -STEEPEST, STEEPEST)));
+      const [ax, az, bx, bz, cx, cz] = s.pts as [number, number, number, number, number, number];
+      const area = ((bx - ax) * (cz - az) - (bz - az) * (cx - ax)) / 2;
+      const steep = Math.hypot(s.gx, s.gz);
+      expect(steep, `${x}, ${z}`).toBeLessThan(0.9);
+      all += area;
+      if (steep > 0.25) much += area;
     }
+    // Nobody drives up a wall. Only the inside of a hairpin bend and a few corners at the ends are steep.
+    expect(much / all).toBeLessThan(0.04);
     expect(land.strip(0, 0)).toBeNull();
   });
 
