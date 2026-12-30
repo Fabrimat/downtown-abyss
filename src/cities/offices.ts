@@ -10,7 +10,7 @@ export const OFFICES: Readonly<Record<string, readonly Posting[]>> = {
     // Car park of the old gasworks, Viale della Libertà.
     { branch: null, x: 584.3, z: -1590.9, turn: -76 },
     // Car park in Via La Farina.
-    { branch: 'motorpool', x: 266.2, z: 985.9, turn: 121.5 },
+    { branch: 'motorpool', x: 264, z: 989.5, turn: 121.5 },
     // Empty ground between the tracks and Via San Raineri.
     { branch: 'foundry', x: 763.5, z: 858.1, turn: 134 },
     // Car park above Viale Principe Umberto. The way in to the clinic beside it stays free.
