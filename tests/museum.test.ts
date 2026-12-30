@@ -3,7 +3,7 @@ import { readFileSync, readdirSync } from 'node:fs';
 import { describe, expect, test, vi } from 'vitest';
 import { en } from '../src/lang/en';
 import { it as italian } from '../src/lang/it';
-import { COUNTED, HALLS, HINTS, KIN, MUSEUM_KEY, PIECES, ROOMS, SAME, UNASKED, dump, found, loadMuseum, openMuseum, parseMuseum, storeMuseum, swallow, today, type Museum } from '../src/museum';
+import { COUNTED, HALLS, HINTS, KIN, MUSEUM_KEY, PIECES, ROOMS, SAME, UNASKED, YEARLY, dump, found, loadMuseum, openMuseum, parseMuseum, storeMuseum, swallow, today, type Museum } from '../src/museum';
 import { calmed } from '../src/render/exhibit';
 import { shared } from '../src/render/materials';
 import { FLAT, SHOWN, TURN, above, aslant, facing } from '../src/render/facing';
@@ -14,7 +14,7 @@ import { alike, dress } from '../src/render/wardrobe';
 import { defaultSave, storeSave } from '../src/save';
 import type { Shelf } from '../src/shelf';
 import { ARCH, ARCHETYPES, type ArchKey } from '../src/sim/archetypes';
-import { CHRISTMAS_ONLY } from '../src/sim/calendar';
+import { CHRISTMAS_ONLY, FEASTS, FEAST_ONLY } from '../src/sim/calendar';
 import { DEPARTMENT } from '../src/sim/department';
 import { HELD, dropOf } from '../src/sim/folk';
 import { KINDS } from '../src/sim/fleet';
@@ -82,12 +82,18 @@ describe('every kind of thing', () => {
   test('from Christmas is there and says so, but nobody needs it', () => {
     expect(PIECES.filter((p) => p.hint === 'christmas').map((p) => p.key as string).sort()).toEqual([...CHRISTMAS_ONLY].sort());
     expect(COUNTED.filter((p) => CHRISTMAS_ONLY.includes(p.key))).toEqual([]);
-    expect(COUNTED.length).toBe(PIECES.length - CHRISTMAS_ONLY.length - UNASKED.length);
+    // The same for the events of the year.
+    for (const [feast, hint] of [['visits', 'april'], ['launches', 'july'], ['night', 'longnight']] as const) {
+      expect(PIECES.filter((p) => p.hint === hint).map((p) => p.key as string).sort(), hint).toEqual([...FEAST_ONLY[feast]].sort());
+    }
+    expect(FEASTS.length).toBe(3);
+    expect(COUNTED.filter((p) => YEARLY.includes(p.key))).toEqual([]);
+    expect(COUNTED.length).toBe(PIECES.length - YEARLY.length - UNASKED.length);
     // Nor does anybody have to wait for a visit.
     expect(PIECES.filter((p) => p.hint === 'visit').map((p) => p.key as string).sort()).toEqual([...UNASKED].sort());
     expect(COUNTED.filter((p) => UNASKED.includes(p.key))).toEqual([]);
     const m = openMuseum(defaultSave(), DAY);
-    for (const key of CHRISTMAS_ONLY) swallow(m, key, 'Gravelton', DAY);
+    for (const key of YEARLY) swallow(m, key, 'Gravelton', DAY);
     expect(found(m)).toBe(0);
     for (const p of COUNTED) swallow(m, p.key, 'Gravelton', DAY);
     expect(found(m)).toBe(COUNTED.length);

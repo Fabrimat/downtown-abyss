@@ -3,6 +3,7 @@
  * People, vehicles and everything in the air are set again. The format is described in docs/saving.md.
  */
 import { CATEGORIES, type Category } from './archetypes';
+import { FEASTS, type Feast } from './calendar';
 import { parseClosed, type Closed } from './department';
 import { formerMode, isMode, type ModeId } from './modes';
 import type { FerryLog } from './ferries';
@@ -22,6 +23,8 @@ export interface Frozen {
   year: number;
   /** Was it Christmas when the run began? Its city stays as it was: what was eaten is counted by its place in it. */
   christmas: boolean;
+  /** The event of the year that it began in, which stays as well. Older runs do not know any. */
+  feast?: Feast;
   /** State of the dice, so that nobody gets better cards by coming back. */
   dice: [cards: number, organs: number];
   /** Seconds until these work again, so that coming back is not a way around the wait. */
@@ -189,6 +192,7 @@ export function parseFrozen(v: unknown, world: number): Frozen | null {
   // Nor this one, from when every day was Christmas.
   const christmas = f['christmas'] ?? true;
   if (typeof christmas !== 'boolean') return null;
+  if (f['feast'] !== undefined && !FEASTS.includes(f['feast'] as Feast)) return null;
   // Nor this one, from before there was such a train.
   const golden = f['golden'] ?? false;
   if (typeof golden !== 'boolean') return null;

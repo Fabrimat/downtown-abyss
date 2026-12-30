@@ -82,6 +82,8 @@ export interface Item {
   hung?: readonly [number, number, number, number];
   /** A mast beside the track: the place at the end of its arm, where it holds the wire. */
   holds?: readonly [number, number];
+  /** It came with an event of the year, see feasts.ts. */
+  keepsake?: true;
 }
 
 /** Where a business opens onto a street. */

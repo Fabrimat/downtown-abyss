@@ -214,6 +214,12 @@ export class Solids {
     return null;
   }
 
+  /** The same for whoever plans a way: what an event has brought does not count, or its days would change who goes where. */
+  bars(x: number, z: number, r: number): boolean {
+    for (const w of this.at(x, z)) if (!w.o.keepsake && sunk(w, x, z, r) > 0) return true;
+    return false;
+  }
+
   /** The closest place to (x, z) where a circle has room, no further than `most` metres. `may` can turn places down. */
   free(x: number, z: number, r: number, most: number, may: (x: number, z: number) => boolean = () => true): [number, number] | null {
     if (!this.hit(x, z, r) && may(x, z)) return [x, z];
