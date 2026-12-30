@@ -43,6 +43,57 @@ const colours = (page: Page): Promise<number> =>
     return seen.size;
   });
 
+for (const red of [false, true]) {
+  test(`there is no lightning without rain in the plain light, also with showers switched off${red ? ', under the red sky' : ''}`, async ({ page }) => {
+    test.setTimeout(240_000);
+    await open(page, '&fixed=low&without=rain');
+    await page.waitForFunction(() => (window as unknown as { abyss: Abyss }).abyss.mode === 'title');
+    await page.locator('.title .primary').first().click();
+    await page.waitForFunction(() => (window as unknown as { abyss: Abyss }).abyss.mode === 'play');
+    const { calm, bolt, changed } = await page.evaluate((red) => {
+      interface Storm {
+        game: { hunger: number; attention: number; hole: object; occasions: { start(e: string, h: object): boolean; storm: { since: number } } };
+        view: { alarm: number; bolt: { mesh: { visible: boolean } }; shower: { mesh: { visible: boolean } }; render(g: object, dt: number): void; renderer: { getContext(): WebGL2RenderingContext } };
+      }
+      const a = (window as unknown as { abyss: Abyss & Storm }).abyss;
+      const { game, view } = a;
+      const { mesh } = view.shower;
+      const step = (draw: boolean): void => {
+        game.hunger = 90;
+        game.attention = 0;
+        a.advance(1 / 30, 1 / 30, draw);
+      };
+      step(true);
+      const calm = mesh.visible;
+      if (!game.occasions.start('storm', game.hole)) throw new Error('no storm');
+      const { storm } = game.occasions;
+      for (let k = 0; k < 1500 && storm.since > 0.1; k++) step(false);
+      const gl = view.renderer.getContext();
+      const [w, h] = [gl.drawingBufferWidth, gl.drawingBufferHeight];
+      const take = (): Uint8Array => {
+        if (red) view.alarm = 1;
+        view.render(game, 0);
+        const out = new Uint8Array(w * h * 4);
+        gl.readPixels(0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, out);
+        return out;
+      };
+      const wet = take();
+      const bolt = { bolt: view.bolt.mesh.visible, rain: mesh.visible };
+      // The same picture without the drops.
+      const { parent } = mesh as unknown as { parent: { add(o: object): void; remove(o: object): void } };
+      parent.remove(mesh);
+      const dry = take();
+      parent.add(mesh);
+      let changed = 0;
+      for (let i = 0; i < wet.length; i += 4) if (Math.abs(wet[i]! - dry[i]!) + Math.abs(wet[i + 1]! - dry[i + 1]!) + Math.abs(wet[i + 2]! - dry[i + 2]!) > 12) changed++;
+      return { calm, bolt, changed };
+    }, red);
+    expect(calm, 'no showers in this light').toBe(false);
+    expect(bolt).toEqual({ bolt: true, rain: true });
+    expect(changed, 'pixels with a drop').toBeGreaterThan(300);
+  });
+}
+
 test('a switch puts the new graphics on and off, Automatic leaves them alone, and the times can be saved', async ({ page }) => {
   test.setTimeout(480_000);
   const asked: string[] = [];
