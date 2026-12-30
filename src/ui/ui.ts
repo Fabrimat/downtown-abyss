@@ -1,4 +1,6 @@
 /** Screens and heads-up display, as plain DOM on top of the canvas. */
+import type { NoMap } from '../cities/maps';
+import type { RealName } from '../cities/names';
 import type { Look } from '../looks';
 import { EARLY, LANGS, date, distance, list, metres, number, t, type Key, type Lang, type Plain } from '../lang';
 import type { Kept } from '../kept';
@@ -32,12 +34,13 @@ import type { Goal } from './map';
 import { museumPage, type Keeper } from './museum';
 import { Figures, bar, choice as pickOne, fill, reserve, signButton } from './parts';
 import { Passing } from './passing';
+import { Loud, enqueue, interrupt, reading, same, slipTime, type News, type Rank, type Waiting } from './reading';
 import { DOOR, known, tools, turn } from '../tools';
 import { BUILD_LABEL, type Found } from '../update';
 import { lookPage, mutationPage, permitPage, recordPage, seal } from './pages';
 import { copies, messageSlip, pauseSlip, questionSlip, reportSlip } from './slips';
 import { areaName, clockText, offlineText, type Sounds } from './texts';
-import { titlePage, type Seat } from './title';
+import { mapSlip, titlePage, type Seat } from './title';
 
 export interface Actions extends Keeper {
   start(): void;
@@ -160,9 +163,7 @@ const grantText = (news: readonly Grant[]): [string, string] => {
 
 const POPS = 12;
 
-interface Slip {
-  title: string;
-  note: string;
+interface Slip extends Waiting {
   kind: 'plain' | 'pink' | 'yellow';
 }
 
@@ -171,9 +172,6 @@ const SLIP_ICON: Readonly<Record<Slip['kind'], string>> = { plain: ICON.legend, 
 
 /** Milliseconds for which the next bite is also there in words. */
 const BITE_NEWS = 5000;
-/** Seconds a slip stays, alone and when others are waiting. */
-const SLIP_TIME = 3.3;
-const SLIP_BUSY = 1.9;
 /** Milliseconds before new cards can be picked. */
 const FRESH = 500;
 
@@ -244,16 +242,17 @@ export class Ui {
   private readonly guideSlip = new GuideSlip((at) => this.part(at), this.live);
   private readonly pops: { el: HTMLElement; busy: number }[] = [];
   private popAt = 0;
-  private bannerTimer = 0;
+  private readonly loud = new Loud();
   private lastPop = 0;
   /** Slips waiting for their turn: only one is on screen at a time. */
   private readonly queue: Slip[] = [];
-  private slip: { title: string; note: string; el: HTMLElement; age: number } | null = null;
+  private slip: (Slip & { el: HTMLElement; age: number }) | null = null;
   private slipClock = 0;
   /** Stamps to be announced, and the slip that does it. */
   private readonly grants: Grant[] = [];
   private readonly grantSlip = el('div', 'grant');
   private grantAge = 0;
+  private grantTime = 0;
   /** What the device asks for, when the theme follows it. */
   private readonly dusk = matchMedia('(prefers-color-scheme: dark)');
   /** The same condition as for the small phones in hud.css. */
@@ -400,8 +399,8 @@ export class Ui {
     // What is only written when it changes has to be written too.
     this.shown = {};
     this.folder.words();
-    this.hush();
-    this.grantAge = SLIP_TIME;
+    this.hush(true);
+    this.grantAge = this.grantTime;
     if (!this.page) return;
     const controls = (): HTMLElement[] => [...this.screen.querySelectorAll<HTMLElement>('button, input, select, textarea, summary')];
     const { scrollTop } = this.screen;
@@ -542,10 +541,11 @@ export class Ui {
         this.alarm.classList.toggle('sale', sale);
       });
     }
-    const quiet = closing || now < this.bannerUntil;
-    this.notices.classList.toggle('quiet', quiet);
-    // A slip only ages while it can be read. Time spent paused shows up as one long gap.
+    // News only ages while it can be read. Time spent paused shows up as one long gap.
     const passed = this.hud.classList.contains('away') ? 0 : Math.min(0.25, (now - this.slipClock) / 1000);
+    if (this.loud.news && !this.loud.pass(passed)) this.lower();
+    const quiet = closing || this.loud.news !== null;
+    this.notices.classList.toggle('quiet', quiet);
     if (this.slip && !quiet) this.slip.age += passed;
     // Where there is only room for one slip above the hole, new stamps wait for the news, and a step
     // of the tutorial for the stamps, unless it is about them.
@@ -713,19 +713,47 @@ export class Ui {
 
   /** Paper slip from the Department or the city. Urgent ones jump the queue. */
   notice(title: string, note: string, kind: Slip['kind'] = 'plain', urgent = false): void {
-    const same = (s: { title: string; note: string } | null): boolean => s?.title === title && s.note === note;
-    if (same(this.slip) || this.queue.some(same)) return;
-    if (urgent) this.hush();
-    this.queue.push({ title, note, kind });
-    // Old news is no news.
-    if (this.queue.length > 2) this.queue.shift();
+    const next: Slip = { title, note, kind };
+    if (!urgent) return this.wait(next);
+    // Slips cannot be seen while there is large lettering, so that has to go as well.
+    const cut = this.loud.cut();
+    this.lower();
+    const { slip } = this;
+    // It is there already, and can be seen now.
+    if (slip && same(slip, next)) return this.keep(cut);
+    interrupt(this.queue, next, slip && slip.age < reading(slip) ? slip : null, cut && { ...cut, kind: 'yellow', kept: true });
+    this.passing.change(() => {
+      this.dropSlip();
+      this.nextSlip();
+    });
+  }
+
+  private wait(next: Slip): void {
+    if ((this.slip && same(this.slip, next)) || this.queue.some((q) => same(q, next))) return;
+    enqueue(this.queue, next);
     this.turnSlip();
   }
 
-  /** Takes away whatever is being said: the situation has changed. */
-  hush(): void {
-    this.queue.length = 0;
-    this.passing.change(() => this.dropSlip());
+  /**
+   * Takes away whatever is being said on slips: the situation has changed. What was in large letters before stays,
+   * as it tells what has happened. With `all` that goes too, and the large lettering, for a step of the tutorial that has to be seen now.
+   */
+  hush(all = false): void {
+    this.queue.splice(0, this.queue.length, ...(all ? [] : this.queue.filter((q) => q.kept)));
+    if (all || !this.slip?.kept) this.passing.change(() => this.dropSlip());
+    if (!all) return;
+    this.loud.cut();
+    this.lower();
+  }
+
+  /** What could not be read in large letters goes on as a slip. */
+  private keep(news: News | null): void {
+    if (news) this.wait({ ...news, kind: 'yellow', kept: true });
+  }
+
+  /** Lets the large lettering leave. */
+  private lower(): void {
+    this.banner.classList.replace('go', 'going');
   }
 
   private dropSlip(): void {
@@ -737,7 +765,7 @@ export class Ui {
 
   /** Replaces the slip on screen when its time is up. */
   private turnSlip(): void {
-    if (this.slip ? this.slip.age < (this.queue.length > 0 ? SLIP_BUSY : SLIP_TIME) : this.queue.length === 0) return;
+    if (this.slip ? this.slip.age < slipTime(this.slip, this.queue.length > 0) : this.queue.length === 0) return;
     this.passing.change(() => {
       this.dropSlip();
       this.nextSlip();
@@ -750,7 +778,7 @@ export class Ui {
     const e = el('div', `notice ${q.kind}`, icon(SLIP_ICON[q.kind]), el('div', '', el('strong', '', q.title), el('span', '', q.note)));
     this.passing.enter(e);
     this.slot.replaceChildren(e);
-    this.slip = { title: q.title, note: q.note, el: e, age: 0 };
+    this.slip = { ...q, el: e, age: 0 };
     this.live.textContent = t('hud.said', { title: q.title, note: q.note });
   }
 
@@ -798,7 +826,7 @@ export class Ui {
 
   private turnGrant(): void {
     const s = this.grantSlip;
-    if (s.hidden ? this.grants.length === 0 : this.grantAge < SLIP_TIME) return;
+    if (s.hidden ? this.grants.length === 0 : this.grantAge < this.grantTime) return;
     this.passing.change(() => {
       this.passing.leave(s);
       s.hidden = true;
@@ -815,20 +843,22 @@ export class Ui {
     this.passing.enter(s);
     s.hidden = false;
     this.grantAge = 0;
+    this.grantTime = slipTime({ title, note }, false);
     this.live.textContent = t('hud.said', { title, note });
   }
 
-  private bannerUntil = 0;
-
-  /** Large lettering in the middle of the screen. */
-  shout(text: string, note = ''): void {
-    this.banner.replaceChildren(lettering(text, { weight: 1.5 }), el('span', '', note));
-    this.banner.classList.remove('go');
+  /**
+   * Large lettering in the middle of the screen, for as long as it takes to read. If somebody may still be reading
+   * the last one, only one of them has the place, and the other goes on as a slip, see reading.ts.
+   */
+  shout(title: string, note = '', rank: Rank = 'news'): void {
+    const news = { title, note };
+    this.keep(this.loud.say(news, rank));
+    if (this.loud.news !== news) return;
+    this.banner.replaceChildren(lettering(title, { weight: 1.5 }), el('span', '', note));
+    this.banner.classList.remove('go', 'going');
     void this.banner.offsetWidth;
     this.banner.classList.add('go');
-    this.bannerUntil = performance.now() + 1700;
-    clearTimeout(this.bannerTimer);
-    this.bannerTimer = window.setTimeout(() => this.banner.classList.remove('go'), 1700);
   }
 
   /** Where the chosen destination lies: an arrow with the distance, and a flag once it is in sight. */
@@ -927,7 +957,8 @@ export class Ui {
     this.grants.length = 0;
     this.grantSlip.hidden = true;
     this.guide(null);
-    this.banner.classList.remove('go');
+    this.loud.cut();
+    this.banner.classList.remove('go', 'going');
     this.folk.classList.remove('go');
   }
 
@@ -1508,6 +1539,12 @@ export class Ui {
     this.page = () => this.over(i);
     const quit = (): void => this.actions.quit();
     this.open('dialog', quit, reportSlip(i, i.stamped.length > 0 ? stampLine(i.stamped) : null, this.tap(() => this.actions.start()), this.tap(() => this.museum(() => this.over(i))), this.tap(quit), installLine(this.actions.installer, () => this.actions.click(), () => this.howToInstall(() => this.over(i)))));
+  }
+
+  /** The map of a real city is on its way, or did not come. */
+  waitForMap(name: RealName, failed: NoMap | null, back: () => void, again: () => void): void {
+    this.page = () => this.waitForMap(name, failed, back, again);
+    this.open('dialog picker', back, mapSlip(name, failed, this.tap(back), this.tap(again)));
   }
 
   message(title: string, note: string, action?: [string, () => void]): void {

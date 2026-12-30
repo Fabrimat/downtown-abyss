@@ -389,6 +389,16 @@ test.each([0.5, 0.9])('a bus that waits for a hole of %s m further on leaves the
   expect(past, 'it creeps on over a hole that is smaller than itself').toBe(true);
 });
 
+test('the last stop of a tram has a platform on the shortest streets as well', { timeout: 60_000 }, () => {
+  const { cutter } = new World(11);
+  // Between the junctions these four have hardly more room than a tram, its switch and a platform need.
+  for (const [x, z] of [[4387, -2440], [6928, 5280], [-1021, -3829], [-1310, 791]] as const) {
+    const ends = [...linesAround({ cutter }, x, z, 1)].filter((l) => cutter.tramStops(l).some((h) => h.last));
+    expect(ends.length, `near ${x},${z}`).toBeGreaterThan(0);
+    for (const l of ends) expect(cutter.bays(l).map((b) => b.deck), `${l.length.toFixed(1)} m near ${x},${z}`).toEqual([true]);
+  }
+});
+
 test('no island reaches into the way in to a park', () => {
   const seek = ({ cutter }: World): Line => [...linesAround({ cutter }, 0, 0, 20)].find((l) => (l.right ?? l.left) && cutter.bays(l).some((b) => b.island))!;
   const old = new World(1);

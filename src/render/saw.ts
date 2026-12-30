@@ -1,6 +1,7 @@
 /** Takes a finished model apart, see joints.ts. Knows nothing of the game, only of corners and planes. */
 import { BufferAttribute, BufferGeometry, InstancedBufferAttribute, type TypedArray } from 'three';
 import type { Parts } from './geometry';
+import type { Slice } from '../sim/slices';
 import type { Joint } from './joints';
 
 /** All that a corner has, one attribute after the other, with its position first. */
@@ -84,6 +85,18 @@ export function saw(source: BufferGeometry, joints: readonly Joint[]): Piece[] {
     const step = steps.next();
     if (step.done) return step.value;
   }
+}
+
+/** The model of each piece of a long thing, around its own middle. */
+export function sliced(source: BufferGeometry, slices: readonly Slice[]): Piece[] {
+  const pieces = saw(source, slices.slice(0, -1).map(({ axis, to }): Joint => ({ [axis]: [-Infinity, to], cut: true })));
+  pieces.forEach(({ geometry }, k) => {
+    const { axis, from, to } = slices[k]!;
+    const position = geometry.getAttribute('position');
+    const n = axis === 'x' ? 0 : 2;
+    for (let i = 0; i < position.count; i++) position.setComponent(i, n, position.getComponent(i, n) - (from + to) / 2);
+  });
+  return pieces;
 }
 
 /** In many small steps, so that it can be spread over several pictures. */
