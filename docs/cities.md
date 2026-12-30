@@ -12,7 +12,7 @@ A map is a file of its own. It is fetched when a run begins in that city (`src/c
 
 In Messina one chooses where to begin: `PLACES` in `names.ts` has the places, and `placesOf` says which city has any. The next run after a report begins at the same one.
 
-They are first pieces. A run in one is not kept and does not count for the records, the streets are open in both directions, there is no tram, and only the landmarks look like themselves. Every other house has the right outline and a guessed height.
+They are first pieces. A run in one is not kept and does not count for the records, the streets are open in both directions, only Messina has a tram, and only the landmarks look like themselves. Every other house has the right outline and a guessed height.
 
 ## In the game
 
@@ -81,6 +81,21 @@ For Gent the terrain is the [1 m model of Flanders](https://www.vlaanderen.be/da
 The game needs clean streets: at most four at a junction, no sharp corners, no dead ends, no short stumps. `graph.ts` makes them so, joins the two carriageways of a wide street, and prints what it had to leave out. On a hill, a block of which less than 28 % is built on becomes green instead of paved. A coast has to run from north to south with the land in the west.
 
 The game itself can do more than that (`Line.free`, see `streets.ts` and `paving.ts`): streets of a map may meet at any angle down to about 9 degrees, five and more of them at one place, and a street may simply end, only as wide as it is (`round`). With more than four streets, or four that do not form a cross, those that point the same way or the opposite way share a green light. `tests/stars.test.ts` has maps with such junctions.
+
+## The tram
+
+```
+node tools/cities/transit.ts tools/cities/messina.json tram.json src/cities/messina.json tools/cities/messina_tram.json
+```
+
+lays the line of a tram into the streets of a city. It runs after `convert.ts`, every time, and changes nothing but the files of the city: `rails` and `halts` in the sheets, the number of the line as `tram`, and the corners of the streets with rails.
+
+- `tram.json` is an answer of the Overpass API with `out body geom`: `way["railway"="tram"]`, `node["railway"="tram_stop"]` and `relation["route"="tram"]` of the area, one relation for each direction.
+- `messina_tram.json` has the stops that are somewhere else now than in the map, with a reason and a date. It wins over the map, also over a newer one.
+
+The tracks do not become streets of their own. They lie in the middle of the streets closest to them, from one end of the streets to the other, and the script stops with the name of the place where there is a gap. Each street says how the tram runs there: `own` with a strip for itself, if the street is wide enough (`HALF.strip`), `shared` in the lane of the cars, `foot` among people, where it goes at walking pace. Sharp corners inside such a street are rounded, never by more than 3 metres. At a junction the track begins its bend earlier the more it turns (`sweep` in `tracks.ts`). The line ends outside of the part that one plays in, so nobody sees a tram turn back.
+
+The strip is paved with setts between low kerbs, with clipped hedges along it and dark masts in the middle. Only the tram of the city itself runs there (`straits` in `trams.ts`), with the number of its line on the front. What is different from the real line: where the tracks lie between two carriageways, the game has them in one of the two, there is no platform beside a strip, and the line ends with the streets.
 
 ## Licences
 
