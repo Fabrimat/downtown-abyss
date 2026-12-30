@@ -225,9 +225,7 @@ export class Car {
   /** Seconds that are left of its turn: they hold back for it. */
   due = 0;
   gives = false;
-  /** Has it waited long, and does it only let somebody drive out of the junction now? */
-  soon = false;
-  /** Would it drive now, or in a moment, if nobody on a bicycle were in the way? Only then is there any use in holding back for it. */
+  /** Would it drive now if nobody on a bicycle were in the way? Only then is there any use in holding back for it. */
   wants = false;
   yaw = 0;
   /** Sent by the Department: follows the hole. */
@@ -1546,7 +1544,7 @@ export class Traffic {
     // changed, as soon as the people in front are gone. The others see that and wait for them.
     const bound = !c.pass || front + (c.v * c.v) / (2 * SOFT) <= stopAt + 0.3 || (c.v < 0.5 && ((j.signal && box === 0) || front <= stopAt + 0.6));
     if (c.turn < 0 && !open && bound && front > stopAt - 34) {
-      c.gives = c.soon = false;
+      c.gives = false;
       c.due = Math.max(0, c.due - dt);
       const walled = this.walled(c, j, env);
       if (walled && c.queued > PATIENCE) {
@@ -1555,7 +1553,7 @@ export class Traffic {
         if (this.turnRound(c, env)) return;
       }
       c.pass = !walled && this.mayEnter(c, j, env);
-      c.wants = c.pass || c.gives || c.soon;
+      c.wants = c.pass || c.gives;
       if (!c.pass) {
         gap = Math.min(gap, stopAt - front);
         if (c.v < 0.5) {
@@ -2815,11 +2813,7 @@ export class Traffic {
       // From the moment it cannot stop any more, not only once it is in there.
       if (o.turn >= 0 || o.over) {
         // Never while somebody is still on a path that crosses this one, except for those who do not look.
-        if ((!c.blind || o.crash > 0) && this.meets(c, o)) {
-          // Else the next ones on bicycles set off meanwhile, and the light changes before they are across.
-          c.soon = o.v > 1 && c.queued > OWED;
-          return false;
-        }
+        if ((!c.blind || o.crash > 0) && this.meets(c, o)) return false;
         continue;
       }
       // Where no light says who goes, streams that never end would keep somebody from another side waiting for ever.
