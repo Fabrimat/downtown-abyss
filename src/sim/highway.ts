@@ -439,7 +439,9 @@ export class Highway {
       const dx = b.x - box.x;
       const dz = b.z - box.z;
       const f = dx * box.fx + dz * box.fz;
-      if (f <= 0 || f > 90) continue;
+      // Whoever wants to go to another lane also looks at what lies beside them there.
+      const past = off === c.off ? 0 : c.len / 2 + b.hw + b.hd + 1;
+      if (f <= -past || f > 90) continue;
       // As wide and as long as it lies there.
       const cos = Math.abs(b.fx * box.fx + b.fz * box.fz);
       const sin = Math.abs(b.fx * box.fz - b.fz * box.fx);
