@@ -46,6 +46,8 @@ interface Inks {
   paper: string;
   chalk: string;
   road: string;
+  state: string;
+  fast: string;
   cycle: string;
   /** The middle of a bus stop, and how far the bus lines go towards the dark. */
   stop: string;
@@ -55,9 +57,9 @@ interface Inks {
   height: string;
   dug: string;
 }
-const LIGHT: Inks = { ink: SOOT, paper: '#e2f1df', chalk: WHITE, road: WHITE, cycle: '#b0432f', stop: WHITE, bus: 0, field: 'rgb(38 26 63 / 0.22)', height: 'rgb(110 72 40 / 0.6)', dug: 'rgb(38 26 63 / 0.6)' };
+const LIGHT: Inks = { ink: SOOT, paper: '#e2f1df', chalk: WHITE, road: WHITE, state: '#2f6fb0', fast: '#1f7a45', cycle: '#b0432f', stop: WHITE, bus: 0, field: 'rgb(38 26 63 / 0.22)', height: 'rgb(110 72 40 / 0.6)', dug: 'rgb(38 26 63 / 0.6)' };
 /** The dark theme, with the colours of tokens.css. */
-const DARK: Inks = { ink: '#efe4cd', paper: '#20323a', chalk: '#1b1330', road: '#b8b0c9', cycle: '#ff9a84', stop: '#efe4cd', bus: 0.55, field: 'rgb(239 228 205 / 0.16)', height: 'rgb(222 178 138 / 0.4)', dug: 'rgb(239 228 205 / 0.45)' };
+const DARK: Inks = { ink: '#efe4cd', paper: '#20323a', chalk: '#1b1330', road: '#b8b0c9', state: '#2c4a86', fast: '#5fbf86', cycle: '#ff9a84', stop: '#efe4cd', bus: 0.55, field: 'rgb(239 228 205 / 0.16)', height: 'rgb(222 178 138 / 0.4)', dug: 'rgb(239 228 205 / 0.45)' };
 /** What every area is dyed with in the dark theme, and how much. */
 const DYE = '#191430';
 const DYED = 0.64;
@@ -173,6 +175,10 @@ interface Plate {
   rivers: Map<number, Path2D>;
   roads: Map<number, Path2D>;
   rails: Path2D;
+  /** State roads, which are streets as well. */
+  states: Path2D;
+  /** Motorways and expressways. */
+  fast: Path2D;
   /** Ways for cycles alone. */
   routes: Path2D;
   contours: Path2D;
@@ -185,7 +191,7 @@ function trace(path: Path2D, p: Pts): void {
 }
 
 function plateOf(s: Sheet): Plate {
-  const plate: Plate = { areas: new Map(), fields: new Path2D(), rivers: new Map(), roads: new Map(), rails: new Path2D(), routes: new Path2D(), contours: new Path2D(), bus: null };
+  const plate: Plate = { areas: new Map(), fields: new Path2D(), rivers: new Map(), roads: new Map(), rails: new Path2D(), states: new Path2D(), fast: new Path2D(), routes: new Path2D(), contours: new Path2D(), bus: null };
   const on = <K>(m: Map<K, Path2D>, key: K): Path2D => {
     let p = m.get(key);
     if (!p) m.set(key, (p = new Path2D()));
@@ -196,7 +202,8 @@ function plateOf(s: Sheet): Plate {
     trace(p, a.pts);
     p.closePath();
   }
-  for (const l of s.lines) trace(l.kind === 'river' ? on(plate.rivers, l.half) : l.kind === 'rail' ? plate.rails : l.kind === 'route' ? plate.routes : l.kind === 'edge' ? plate.fields : on(plate.roads, l.half), l.pts);
+  for (const l of s.lines) trace(l.kind === 'river' ? on(plate.rivers, l.half) : l.kind === 'rail' ? plate.rails : l.kind === 'route' ? plate.routes : l.kind === 'fast' ? plate.fast : l.kind === 'edge' ? plate.fields : on(plate.roads, l.half), l.pts);
+  for (const l of s.lines) if (l.rank === 'state') trace(plate.states, l.pts);
   const c = s.contours;
   for (let k = 0; k < c.length; k += 4) {
     plate.contours.moveTo(c[k]!, c[k + 1]!);
@@ -682,6 +689,8 @@ export class CityMap {
     if (FINDS.some((d) => this.secret(d))) row(el('span', 'map-swatch rumour', sign(UNKNOWN_PATH)), t('map.rumour'));
     const drawn = (cls: string): Node => el('span', `map-swatch ${cls}`);
     row(drawn('roads'), t('map.roads'));
+    row(drawn('fast'), t('map.fast'));
+    row(drawn('states'), t('map.states'));
     row(drawn('contours'), t('map.contours', { height: length(15) }));
     row(drawn('routes'), t('map.routes'));
     row(drawn('rails'), t('map.rails'));
@@ -972,6 +981,19 @@ export class CityMap {
         ctx.stroke(path);
       }
     }
+    // A state road is wider than the others, with a line in its middle, so that nobody needs the colour.
+    ctx.lineWidth = Math.max(9.4, thin * 3.2);
+    for (const p of plates) ctx.stroke(p.states);
+    ctx.strokeStyle = this.inks.state;
+    ctx.lineWidth = Math.max(3, thin * 1.1);
+    for (const p of plates) ctx.stroke(p.states);
+    // Two bands with a light gap between them: the carriageways of a motorway, above everything that it crosses.
+    ctx.strokeStyle = this.inks.fast;
+    ctx.lineWidth = Math.max(24, thin * 5.4);
+    for (const p of plates) ctx.stroke(p.fast);
+    ctx.strokeStyle = this.inks.road;
+    ctx.lineWidth = Math.max(5, thin * 1.2);
+    for (const p of plates) ctx.stroke(p.fast);
     // Ways for cycles in short dashes, so that nobody needs the colour to tell them from a bus line.
     ctx.strokeStyle = this.inks.cycle;
     ctx.lineCap = 'butt';

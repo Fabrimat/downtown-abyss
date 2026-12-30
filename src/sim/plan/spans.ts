@@ -1,0 +1,215 @@
+/**
+ * What stands on and along a motorway: bridges over whatever crosses it, and the rails at its edges.
+ *
+ * A bridge is made of piers with a span on each, like the letter T. The span lies on its own pier and on nothing else,
+ * so it comes down when the pier goes, and the next one stays. Hills keep away from crossings (see land.ts), so every
+ * deck lies `HIGH` metres above level ground.
+ */
+import { FOOT, HIGH, PLATFORM, SPAN, crosser, gapOf, opens, valley } from './earth';
+import type { Line, Node } from './net';
+import { BACK, FUEL, LOT, OUT, THROUGH, gantry, toll } from './rest';
+import { along, type Pts } from './shape';
+import { WALK } from './streets';
+
+/** From the middle of the motorway to the middle of a carriageway, and half of its width. */
+export const CARRIAGE = 6.6;
+export const WIDE = 5.7;
+/** Middles of the lanes, from the middle of the motorway: the fast one, the one for lorries, and the hard shoulder. */
+export const LANES = [3.2, 6.9] as const;
+export const SHOULDER = 10.3;
+/** Thickness of a deck. Its surface lies on `HIGH`. */
+export const DECK = 0.9;
+/** From the mouth of a tunnel to the middle of the gallery there. */
+export const GALLERY = 11;
+/** Metres of a rail, and from the middle to where the outer ones stand. */
+const RAIL = 8;
+const EDGE = PLATFORM - 0.6;
+
+/** One pier with its span. Metres from what is crossed. */
+export interface Part {
+  pier: number;
+  from: number;
+  to: number;
+}
+
+/** Half of a bridge, from what is crossed to the end of the dam. */
+export interface Half {
+  /** The first one stands beside what is crossed. A viaduct has more. */
+  parts: readonly Part[];
+  /** Where the deck ends. */
+  end: number;
+}
+
+/** The bridge at one end of a line, or null if nothing crosses there. */
+export function half(l: Line, start: boolean): Half | null {
+  const n: Node = start ? l.a : l.b;
+  const motorway = n.lines.some((q) => q.fast === 'motorway');
+  // Below a motorway an expressway stays on the ground.
+  if (motorway && l.fast === 'expressway') return null;
+  const c = crosser(n, motorway ? 'motorway' : 'expressway');
+  if (!c) return null;
+  const [, , ux, uz] = along(l.pts, start ? 0 : l.length);
+  const [, , vx, vz] = along(c.pts, c.a === n ? 0 : c.length);
+  // Whatever crosses at an angle takes more of the way, and most of it at one of the edges.
+  const sin = Math.max(0.5, Math.abs(ux * vz - uz * vx));
+  const most = l.length / 2;
+  const end = (gapOf(c) + FOOT + PLATFORM * Math.abs(ux * vx + uz * vz)) / sin;
+  const pier = Math.max((c.half + (c.kind === 'link' || c.kind === 'street' ? WALK : 0.6) + 0.9) / sin, end / 2);
+  const first = Math.min(Math.max(end, pier * 2), most);
+  const parts: Part[] = [{ pier: Math.min(pier, most), from: 0, to: first }];
+  const far = valley(n);
+  if (far <= first + 1) return { parts, end: first };
+  const k = Math.max(1, Math.round((far - first) / SPAN));
+  const long = (far - first) / k;
+  for (let q = 0; q < k; q++) parts.push({ pier: first + (q + 0.5) * long, from: first + q * long, to: first + (q + 1) * long });
+  return { parts, end: far };
+}
+
+/** Is this place along a line on a bridge? */
+export function bridged(l: Line, s: number): boolean {
+  const a = half(l, true);
+  if (a && s < a.end) return true;
+  const b = half(l, false);
+  return b !== null && s > l.length - b.end;
+}
+
+export interface Stand {
+  key: 'roadpier' | 'roadspan' | 'crashrail' | 'jersey' | 'gallery' | 'signbridge' | 'tollgate' | 'servicehouse' | 'fuelroof' | 'pump' | 'priceboard' | 'truck' | 'tanker' | 'car' | 'estate' | 'van' | 'lamp';
+  tint?: number;
+  x: number;
+  z: number;
+  /** Direction of travel there. */
+  dx: number;
+  dz: number;
+  /** Length, as a share of the model. */
+  long: number;
+  /** A span lies on the pier before it in the list, so high above level ground. */
+  y?: number;
+  on?: boolean;
+  /** Where the road is that it stands on, if the ground below it is already higher. */
+  foot?: [number, number];
+}
+
+export function spans(l: Line): Stand[] {
+  const out: Stand[] = [];
+  const put = (key: Stand['key'], pts: Pts, s: number, o: number, long: number, y?: number): void => {
+    const [x, z, dx, dz] = along(pts, s);
+    const f = o < 0 ? -1 : 1;
+    const it: Stand = { key, x: x - dz * o, z: z + dx * o, dx: dx * f, dz: dz * f, long };
+    if (y !== undefined) {
+      it.y = y;
+      it.on = true;
+    }
+    out.push(it);
+  };
+  if (l.tunnel) {
+    for (const n of [l.a, l.b]) {
+      if (!opens(n)) continue;
+      const [x, z] = along(l.pts, n === l.a ? 0 : l.length);
+      // Its front looks at those who drive in.
+      for (const side of [-1, 1]) {
+        put('gallery', l.pts, n === l.a ? GALLERY : l.length - GALLERY, side * CARRIAGE, 1);
+        const it = out[out.length - 1]!;
+        const f = n === l.a ? -1 : 1;
+        const [, , dx, dz] = along(l.pts, n === l.a ? GALLERY : l.length - GALLERY);
+        Object.assign(it, { dx: dx * f, dz: dz * f, foot: [x, z] });
+      }
+    }
+    return out;
+  }
+  const a = half(l, true);
+  const b = half(l, false);
+  for (const [h, start] of [[a, true], [b, false]] as const) {
+    if (!h) continue;
+    const at = (d: number): number => (start ? d : l.length - d);
+    for (const { pier, from, to } of h.parts) {
+      // Both belong to one square of the city, so not even the last digit may differ.
+      const mid = Math.abs((from + to) / 2 - pier) < 0.01 ? pier : (from + to) / 2;
+      for (const side of [-1, 1]) {
+        put('roadpier', l.pts, at(pier), side * CARRIAGE, 1);
+        put('roadspan', l.pts, at(mid), side * CARRIAGE, (to - from) / SPAN, HIGH - DECK);
+      }
+    }
+  }
+  // Rails along both edges, and concrete in the middle. A gap is left where a ramp comes in.
+  const from = a ? a.end : ramped(l.a) || opens(l.a) ? 3 : 0;
+  const to = l.length - (b ? b.end : opens(l.b) ? 3 : 0);
+  const n = Math.floor((to - from) / RAIL);
+  for (let k = 0; k < n; k++) {
+    const s = from + ((k + 0.5) * (to - from)) / n;
+    put('jersey', l.pts, s, 0, (to - from) / n / RAIL);
+    if (l.service && s > OUT[0] - 4 && s < BACK[1] + 4) continue;
+    for (const side of [-1, 1]) if (!mouth(l, s, side)) put('crashrail', l.pts, s, side * EDGE, (to - from) / n / RAIL);
+  }
+  // Where a motorway ends, concrete stands across it.
+  for (const n of l.last ? [l.a, l.b] : []) {
+    if (n.lines.some((q) => q !== l && q.kind === 'fast')) continue;
+    const [x, z, dx, dz] = along(l.pts, n === l.a ? 1 : l.length - 1);
+    for (const o of [-8.4, 0, 8.4]) out.push({ key: 'jersey', x: x - dz * o, z: z + dx * o, dx: -dz, dz: dx, long: 1 });
+  }
+  return out;
+}
+
+/** Signs, toll gates and service areas. */
+export function extras(l: Line): Stand[] {
+  const out: Stand[] = [];
+  const put = (key: Stand['key'], s: number, o: number, turn: 'on' | 'back' | 'in' | 'out', tint?: number): void => {
+    const [x, z, dx, dz] = along(l.pts, s);
+    const f = o < 0 ? -1 : 1;
+    // On: as one drives on that side. In: it looks at the motorway.
+    const [tx, tz] = turn === 'on' ? [dx * f, dz * f] : turn === 'back' ? [-dx * f, -dz * f] : turn === 'in' ? [dz * f, -dx * f] : [-dz * f, dx * f];
+    out.push({ key, x: x - dz * o, z: z + dx * o, dx: tx, dz: tz, long: 1, ...(tint === undefined ? {} : { tint }) });
+  };
+  if (l.kind === 'ramp') {
+    const s = toll(l);
+    if (s >= 0) put('tollgate', s, 0.001, 'on');
+    return out;
+  }
+  for (const dir of [1, -1]) {
+    const s = gantry(l, dir);
+    if (s >= 0) put('signbridge', s, dir * CARRIAGE, 'back', l.fast === 'motorway' ? GREEN : BLUE);
+  }
+  if (!l.service) return out;
+  // By the place, so that every chunk finds the same.
+  const roll = Math.abs(Math.floor(l.a.x) * 31 + Math.floor(l.a.z) * 17);
+  for (const side of [1, -1]) {
+    // As one drives on this side.
+    const at = (s: number): number => (side > 0 ? s : l.length - s);
+    const brand = BRANDS[(roll + (side > 0 ? 0 : 2)) % BRANDS.length]!;
+    put('fuelroof', at(FUEL), side * (THROUGH + 3.1), 'in', brand);
+    for (const d of [-3.4, 3.4]) put('pump', at(FUEL + d), side * (THROUGH + 3.1), 'in', brand);
+    put('priceboard', at(OUT[0] - 9), side * (EDGE + 1.6), 'back', brand);
+    put('servicehouse', at(FUEL + 6), side * (LOT[3] - 5.1), 'in');
+    // Cars before the house, lorries behind it, and never the same ones.
+    for (let k = 0; k < 4; k++) if ((roll >> k) & 1) put((['car', 'estate', 'van', 'car'] as const)[k]!, at(LOT[0] + 4 + k * 3.4), side * (LOT[3] - 4.5), 'in', PAINTS[(roll >> (k + 2)) % PAINTS.length]!);
+    for (let k = 0; k < 2; k++) if ((roll >> (k + 4)) & 1) put(k ? 'tanker' : 'truck', at(LOT[1] - 6 - k * 4.4), side * (LOT[3] - 6), 'in', PAINTS[(roll >> (k + 5)) % PAINTS.length]!);
+    for (const s of [LOT[0] + 2, LOT[1] - 2]) put('lamp', at(s), side * (EDGE + 1.9), 'out');
+    // Concrete between the lane and the hard shoulder.
+    for (const s of [FUEL - 16, FUEL - 8, FUEL, FUEL + 8, FUEL + 16]) put('jersey', at(s), side * (EDGE + 1), 'on');
+  }
+  return out;
+}
+
+const GREEN = 0x2f7d4f;
+const BLUE = 0x2f62a8;
+const BRANDS = [0xd9574a, 0x3f8f86, 0xf0b63c, 0x4a74c9] as const;
+const PAINTS = [0xf4efe2, 0xc9443a, 0x3f6f9a, 0x8a929c, 0x2f343d, 0xe0a83c] as const;
+
+const ramped = (n: Node): boolean => n.lines.some((q) => q.kind === 'ramp');
+
+/** Does a ramp come in close to this place on this side? It takes its time to get here, so the rail has a long gap. */
+function mouth(l: Line, s: number, side: number): boolean {
+  const [x, z, dx, dz] = along(l.pts, s);
+  for (const n of [l.a, l.b]) {
+    for (const r of n.lines) {
+      if (r.kind !== 'ramp') continue;
+      for (let d = 0; d < r.length; d += 6) {
+        const [px, pz] = along(r.pts, r.a === n ? d : r.length - d);
+        const o = (px - x) * -dz + (pz - z) * dx;
+        if (o * side > 0 && o * side < EDGE + 5 && Math.abs((px - x) * dx + (pz - z) * dz) < RAIL) return true;
+        if (o * side > EDGE + 8) break;
+      }
+    }
+  }
+  return false;
+}

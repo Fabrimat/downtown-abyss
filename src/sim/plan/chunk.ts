@@ -41,6 +41,8 @@ import { along, away, centroid, inside, locate, offset, slice, type Pts } from '
 import { TURN, turning, WALK, forget, junction, type Junction } from './streets';
 import { railed, tramArms, tramStops, type TramStop } from './tracks';
 import { hang, hangOver } from './tramway';
+import { HIGH, PLATFORM as TOP, RAMPED } from './earth';
+import { DECK, extras, spans, type Stand } from './spans';
 import { VILLAGES, fair, hearts, type Heart } from './villages';
 
 export type { Item } from './fill';
@@ -281,30 +283,57 @@ export class Cutter {
     }
   }
 
-  /** What stands along a line. */
+  /** What stands along a line. Nothing of it stands on a motorway or a ramp that crosses the line, and nothing that is too high below a bridge. */
   private dress(l: Line): LineItems {
     return this.dressed.get(l.id, () => {
-      // What stands along a line depends on its ends, which have to be known first.
-      this.junction(l.a);
-      this.junction(l.b);
-      const trams =this.tramStops(l).map(({ side, s }) => ({ side, s, tint: TRAMS, tram: true }));
-      // No hedge grows across the way to a station, and nothing stands on the pavement where it arrives.
-      const [mx, mz] = along(l.pts, l.length / 2);
-      const gates = this.plan.around(mx - 2, mz - 2, mx + 2, mz + 2).flatMap((f) => f.net.lines).flatMap((q) => q.layout?.gate?.pts ?? []);
-      const way = (x: number, z: number): boolean => {
-        for (let k = 0; k < gates.length; k += 4) if (away(gates.slice(k, k + 4), x, z) < GATE_WIDE * 0.6 + 0.5) return true;
-        return false;
-      };
-      const all = fillLine(l, this.plan.seed, this.plan.areaOf, trams.length > 0 ? trams : this.halts(l), l.kind === 'shore' ? (x, z) => this.ports.at(x, z) !== null : gates.length > 0 ? way : undefined, paved(l) ? this.doorsteps(l) : undefined, this.drives(l), this.bays(l), ROADS[l.kind] ? guide(l, this.plan.seed, this.plan.sights(l)) : null);
-      // At a dam the shore is the wall itself: no boats and nobody with a rod there.
-      if (l.kind === 'shore') return { ...all, items: all.items.filter((it) => !this.land.dam(it.x, it.z)) };
-      // A lane has no pavement between its trees and a car park.
-      const yards = l.kind === 'lane' ? this.drives(l).map((d) => this.yard(d)) : [];
-      if (yards.length === 0) return all;
-      // Beside the lane of a yard 1.2 m stay free, also of the corners of a large tree.
-      const room = ({ arch, sx, sz }: Item): number => (arch.cat === 'nature' ? Math.max(0.6, Math.sqrt(arch.w * sx * arch.w * sx + arch.d * sz * arch.d * sz) / 2 - 0.29) : 0.6);
-      return { ...all, items: all.items.filter((it) => yards.every((y) => !y || clearOf(y, it.x, it.z, room(it)))) };
+      const all = this.beside(l);
+      if (l.kind === 'fast' || l.kind === 'ramp') return all;
+      const over = [...l.a.lines, ...l.b.lines].filter((q) => (q.kind === 'fast' && !q.tunnel) || q.kind === 'ramp');
+      if (over.length === 0) return all;
+      const clear = (it: Item): boolean => over.every((q) => away(q.pts, it.x, it.z) > (q.kind === 'fast' ? TOP : RAMPED) + Math.max(it.arch.w * it.sx, it.arch.d * it.sz) / 2 || (q.kind === 'fast' && ROADS[l.kind] && it.arch.h * it.sy < HIGH - DECK - 0.5));
+      const stays = all.items.map(clear);
+      // Whatever tells where a stop is counts the things before it.
+      const at = (k: number): number => stays.slice(0, k).filter(Boolean).length;
+      return { items: all.items.filter((_, k) => stays[k]), stops: all.stops.filter((s) => stays[s.item]).map((s) => ({ ...s, item: at(s.item) })) };
     });
+  }
+
+  private beside(l: Line): LineItems {
+    if (l.kind === 'ramp') return { items: extras(l).map((s) => this.span(s)), stops: [] };
+    if (l.kind === 'fast') return { items: [...spans(l), ...extras(l)].map((s) => this.span(s)), stops: [] };
+    // What stands along a line depends on its ends, which have to be known first.
+    this.junction(l.a);
+    this.junction(l.b);
+    const trams =this.tramStops(l).map(({ side, s }) => ({ side, s, tint: TRAMS, tram: true }));
+    // No hedge grows across the way to a station, and nothing stands on the pavement where it arrives.
+    const [mx, mz] = along(l.pts, l.length / 2);
+    const gates = this.plan.around(mx - 2, mz - 2, mx + 2, mz + 2).flatMap((f) => f.net.lines).flatMap((q) => q.layout?.gate?.pts ?? []);
+    const way = (x: number, z: number): boolean => {
+      for (let k = 0; k < gates.length; k += 4) if (away(gates.slice(k, k + 4), x, z) < GATE_WIDE * 0.6 + 0.5) return true;
+      return false;
+    };
+    const all = fillLine(l, this.plan.seed, this.plan.areaOf, trams.length > 0 ? trams : this.halts(l), l.kind === 'shore' ? (x, z) => this.ports.at(x, z) !== null : gates.length > 0 ? way : undefined, paved(l) ? this.doorsteps(l) : undefined, this.drives(l), this.bays(l), ROADS[l.kind] ? guide(l, this.plan.seed, this.plan.sights(l)) : null);
+    // At a dam the shore is the wall itself: no boats and nobody with a rod there.
+    if (l.kind === 'shore') return { ...all, items: all.items.filter((it) => !this.land.dam(it.x, it.z)) };
+    // A lane has no pavement between its trees and a car park.
+    const yards = l.kind === 'lane' ? this.drives(l).map((d) => this.yard(d)) : [];
+    if (yards.length === 0) return all;
+    // Beside the lane of a yard 1.2 m stay free, also of the corners of a large tree.
+    const room = ({ arch, sx, sz }: Item): number => (arch.cat === 'nature' ? Math.max(0.6, Math.sqrt(arch.w * sx * arch.w * sx + arch.d * sz * arch.d * sz) / 2 - 0.29) : 0.6);
+    return { ...all, items: all.items.filter((it) => yards.every((y) => !y || clearOf(y, it.x, it.z, room(it)))) };
+  }
+
+  /** A pier is as high as it has to be, and what lies on it is at the height of the deck, whatever the ground does below. */
+  private span(s: Stand): Item {
+    const it: Item = { arch: ARCH[s.key], x: s.x, z: s.z, yaw: Math.atan2(s.dx, s.dz), sx: 1, sy: 1, sz: s.long, tint: s.tint ?? 0xffffff };
+    const ground = this.land.ground(s.x, s.z);
+    if (s.key === 'roadpier') it.sy = (HIGH - DECK - ground) / ARCH.roadpier.h;
+    if (s.foot) it.y = this.land.ground(...s.foot) - ground;
+    if (s.y !== undefined) {
+      it.y = s.y - Math.max(ground, this.land.surface(s.x, s.z));
+      it.on = true;
+    }
+    return it;
   }
 
   /**
@@ -514,8 +543,11 @@ export class Cutter {
     for (const l of near) {
       const made = this.dress(l);
       const first = new Map<number, number>();
+      let last = false;
       made.items.forEach((it, k) => {
-        if (!here(it)) {
+        // A span goes with its pier, even if its middle lies in the next square.
+        if (!it.on) last = here(it);
+        if (!last) {
           if (close(it)) beside.push(it);
           return;
         }
@@ -528,7 +560,13 @@ export class Cutter {
         const item = first.get(s.item);
         if (item !== undefined) out.stops.push(s.tram ? { item, line: l, side: s.side, s: s.s, tram: true } : { item, line: l, side: s.side, s: s.s });
       }
-      for (const it of hang(l)) if (here(it)) items.push(it);
+      const over = [...l.a.lines, ...l.b.lines].filter((q) => q.kind === 'fast' && !q.tunnel);
+      for (const it of hang(l)) {
+        if (!here(it)) continue;
+        // A mast below the bridge of a motorway ends under the deck.
+        if (it.arch === ARCH.trammast && over.some((q) => away(q.pts, it.x, it.z) < TOP + it.arch.w / 2)) it.sy = Math.min(it.sy, (HIGH - DECK - 0.1) / it.arch.h);
+        items.push(it);
+      }
     }
     for (const n of knots) if (tramArms(this.junction(n)).length > 1) for (const it of hangOver(n)) if (here(it)) items.push(it);
     for (const n of knots) {
@@ -852,6 +890,9 @@ function room(l: Line): number {
       return l.half + 1.5;
     case 'shore':
       return 4;
+    case 'fast':
+    case 'ramp':
+      return l.half;
     default:
       return 0.4;
   }

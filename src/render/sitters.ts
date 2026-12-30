@@ -34,6 +34,7 @@ export const PAINT: Partial<Record<ArchKey, number>> = {
   bin: 0x3f7d6e,
   postbox: 0xe0a52e,
   sign: BLUE,
+  routesign: 0x2f6fb0,
   bike: 0x2f8f9d,
   railing: 0xe9e2d2,
   planter: GREEN,
@@ -41,6 +42,7 @@ export const PAINT: Partial<Record<ArchKey, number>> = {
   stopsign: 0xe4574c,
   barrel: 0x9d6b45,
   billboard: YELLOW,
+  signbridge: 0x2f7d4f,
   // Shops
   table: RED,
   stall: RED,

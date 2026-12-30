@@ -9,7 +9,7 @@
  */
 import { hash01 } from '../../core/rng';
 import type { Area } from './face';
-import { LAYER, REPEAT, SURFACE, type Painter } from './ground';
+import { LAYER, REPEAT, SURFACE, TRACK, verge, type Painter } from './ground';
 import type { Block, Line } from './net';
 import { broad, laneFor, motorLane } from './profile';
 import { along, offset, slice, type Pts } from './shape';
@@ -200,6 +200,12 @@ export function pave(g: Painter, l: Line, areaOf: AreaOf, plain: (from: number, 
     const kind = look(LOOK.walk, own);
     const near = side * l.half;
     const far = side * (l.half + WALK);
+    const beside = side > 0 ? l.right : l.left;
+    if (beside && verge(l, areaOf(beside))) {
+      // Between two places there is a strip of earth. At a junction with a pavement it goes on below that.
+      g.ribbon(mid, near, far, LAYER.shoulder, SURFACE.loose, TRACK);
+      continue;
+    }
     const walk = begin(side);
     g.ribbon(mid, near, far, LAYER.slab, SURFACE.paving, colour, { wide: WALK, look: kind, u: walk + from, from: near, side });
     const e = side > 0 ? a.right : a.left;

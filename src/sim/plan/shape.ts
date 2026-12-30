@@ -271,3 +271,14 @@ export function triangles(p: Pts): number[] {
   if (left.length === 3 && turn(left[0]!, left[1]!, left[2]!) > 0) out.push(left[0]!, left[1]!, left[2]!);
   return out;
 }
+
+/** The side of a mountain, rounded at the foot and at the top: 1 in the middle, 0 from t = 1 on. */
+export function flank(t: number): number {
+  const top = 0.05;
+  const foot = 0.26;
+  if (t >= 1) return 0;
+  const area = 1 - (top + foot) / 2;
+  if (t < top) return 1 - (t * t) / (2 * top) / area;
+  if (t < 1 - foot) return 1 - (t - top / 2) / area;
+  return ((1 - t) * (1 - t)) / (2 * foot) / area;
+}

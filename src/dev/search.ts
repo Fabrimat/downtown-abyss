@@ -54,7 +54,7 @@ const mid = (test: (w: World, l: Line) => boolean) => (w: World, x: number, z: n
 const node = (test: (kinds: Record<Line['kind'], number>, n: Line['a'], w: World) => boolean) => (w: World, x: number, z: number, reach: number): At[] =>
   [...new Set(lines(w, x, z, reach).flatMap((l) => [l.a, l.b]))]
     .filter((n) => {
-      const kinds = { link: 0, street: 0, lane: 0, route: 0, edge: 0, rail: 0, river: 0, shore: 0, open: 0 };
+      const kinds = { link: 0, street: 0, lane: 0, route: 0, edge: 0, rail: 0, river: 0, shore: 0, open: 0, fast: 0, ramp: 0 };
       for (const l of n.lines) kinds[l.kind]++;
       return test(kinds, n, w);
     })
@@ -71,6 +71,10 @@ const LARGE = {
   crossing: ['Level crossing', node((k, n, w) => k.rail === 2 && k.link + k.street + k.lane > 0 && w.cutter.junction(n).rail)],
   buffers: ['End of a railway', node((k) => k.rail === 1)],
   turning: ['End of a road', node((k) => k.street + k.lane === 1 && k.link === 0 && k.rail === 0)],
+  motorway: ['Motorway', mid((_, l) => l.fast === 'motorway')],
+  expressway: ['Expressway', mid((_, l) => l.fast === 'expressway')],
+  overpass: ['Motorway over a road', node((k) => k.fast === 2 && k.link === 2)],
+  junction: ['Motorway junction', node((k) => k.ramp > 0 && k.link === 2)],
   climb: ['Mountain road', mid((_, l) => l.climb === true)],
   river: ['River', (w, x, z, reach) => lines(w, x, z, reach).filter((l) => l.kind === 'river').map((l) => beside(l, l.length / 2, 0))],
   shore: ['Shore', mid((_, l) => l.kind === 'shore')],

@@ -42,7 +42,7 @@ export const LEGEND: Readonly<Record<Layer, string>> = {
   patches: 'The outline of every soft patch, with its margin dashed.',
 };
 
-const COLOURS: Readonly<Record<LineKind, string>> = { link: '#fff', street: '#fff', lane: '#e0c9a0', route: '#e0705a', edge: '#8888', rail: '#c98a5a', river: '#5ab4ff', shore: '#5ab4ff', open: '#5ab4ff' };
+const COLOURS: Readonly<Record<LineKind, string>> = { link: '#fff', street: '#fff', lane: '#e0c9a0', route: '#e0705a', edge: '#8888', rail: '#c98a5a', river: '#5ab4ff', shore: '#5ab4ff', open: '#5ab4ff', fast: '#6fe08a', ramp: '#b8e06f' };
 /** Metres between two points of a line, so that it follows the land. */
 const STEP = 9;
 /** So far from the hole things are drawn, whatever can be seen. */
@@ -324,6 +324,11 @@ export class Overlay {
         this.stroke(colour, 1, [2, 5]);
       }
     }
+    for (const c of g.highway.list) {
+      if (!c.active) continue;
+      this.path([[c.obj.x, c.obj.z], ...(c.bend ? [] : this.along(c.line, c.dir, c.want, c.s, c.line.length))]);
+      this.stroke('#8fd0ff', 2, c.exit ? [] : [6, 4]);
+    }
     for (const w of g.people.list) {
       if (!w.active || w.mode === 'idle') continue;
       const points: [number, number][] = [[w.obj.x, w.obj.z]];
@@ -411,6 +416,7 @@ export class Overlay {
   private shapes(g: Game): void {
     for (const o of this.closest(g, standing(g.world), (k) => [k.x, k.z])) this.box(o, o.arch.solid ? '#ff5a5a' : '#fffa', o.arch.solid);
     for (const c of g.traffic.cars) if (c.active) this.box(c.obj, '#fff', true);
+    for (const c of g.highway.list) if (c.active) this.box(c.obj, '#fff', true);
     for (const w of g.people.list) if (w.active) this.box(w.obj, '#fffa', false);
     for (const t of g.trains.list) if (t.active) for (const o of t.cars) this.box(o, '#fff', true);
     for (const t of g.trams.list) if (t.active) for (const c of t.coaches) this.box(c.obj, '#fff', true);

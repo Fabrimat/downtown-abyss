@@ -234,6 +234,14 @@
   background: linear-gradient(transparent 20%, var(--map-road) 20% 50%, transparent 50% 70%, var(--map-road) 70% 84%, transparent 84%) var(--map-street);
 }
 
+.map-swatch.fast {
+  background: linear-gradient(transparent 18%, var(--map-fast) 18% 42%, var(--map-road) 42% 58%, var(--map-fast) 58% 82%, transparent 82%) var(--map-lawn);
+}
+
+.map-swatch.states {
+  background: linear-gradient(transparent 28%, var(--map-road) 28% 42%, var(--map-state) 42% 58%, var(--map-road) 58% 72%, transparent 72%) var(--map-lawn);
+}
+
 .map-swatch.routes {
   background: repeating-linear-gradient(90deg, var(--map-cycle) 0 0.5rem, transparent 0.5rem 0.78rem) center / 100% 20% no-repeat var(--map-lawn);
 }

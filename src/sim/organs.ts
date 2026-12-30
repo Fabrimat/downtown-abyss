@@ -721,6 +721,7 @@ export class Organs {
     const k = all ? 0 : reach / 2;
     this.around(h.x + this.dx * k, h.z + this.dz * k, all ? reach : reach * 0.6, pull);
     game.traffic.offer(pull);
+    game.highway.offer(pull);
     for (const c of game.cycles.list) if (c.active && pull(c.obj)) game.cycles.release(c);
     for (const b of game.boats.list) game.sip(b, pull);
     for (const w of game.people.list) if (w.active && pull(w.obj)) game.people.release(w);
@@ -885,6 +886,7 @@ export class Organs {
     this.mouth = g;
     this.around(g.x, g.z, g.r + Math.hypot(g.ax, g.az), this.taste);
     game.traffic.offer(this.taste);
+    game.highway.offer(this.taste);
     for (const c of game.cycles.list) if (c.active && this.taste(c.obj)) game.cycles.release(c);
     for (const b of game.boats.list) game.sip(b, this.taste);
     for (const w of game.people.list) if (w.active && this.taste(w.obj)) game.people.release(w);
@@ -951,6 +953,7 @@ export class Organs {
     });
     const reach = h.r * 4 + 60;
     for (const c of game.traffic.cars) if (c.active && !c.hunter && Math.hypot(c.obj.x - h.x, c.obj.z - h.z) < reach) near.vehicles++;
+    for (const c of game.highway.list) if (c.active && Math.hypot(c.obj.x - h.x, c.obj.z - h.z) < reach) near.vehicles++;
     for (const b of game.boats.list) {
       if (!b.active || Math.hypot(b.obj.x - h.x, b.obj.z - h.z) >= reach) continue;
       near[b.obj.arch.cat]++;

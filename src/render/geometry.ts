@@ -14,6 +14,7 @@ import { FIGURES } from './models/figures';
 import { FOOD } from './models/food';
 import { FUNFAIR } from './models/funfair';
 import { GENT } from './models/gent';
+import { HIGHWAY } from './models/highway';
 import { LAUNCH } from './models/launch';
 import { LORRIES } from './models/lorries';
 import { MALL } from './models/mall';
@@ -536,6 +537,7 @@ const MODELS: Record<ArchKey, (g: Geo) => void> = {
   ...LORRIES,
   ...CYCLES,
   ...TRAMS,
+  ...HIGHWAY,
   ...FOOD,
   ...FIGURES,
   ...RETAIL,
