@@ -487,3 +487,19 @@ describe('two states become one', () => {
     expect([save.totals.runs, runs.length]).toEqual([0, 1]);
   });
 });
+
+test('the previous single group save keeps losses by kind and drops distant object indices', () => {
+  const kept = keptRun('old');
+  const taken = packTaken([[0, 0, Uint8Array.of(1)], [300, 0, Uint8Array.of(2)]]);
+  for (const parts of [0, 5, 15]) {
+    const department = { gone: ['foundry', 'motorpool'], parts, stand: 0, asked: parts === 15 };
+    const f = parseKept({ ...kept, run: { ...kept.run, world: 60, department, taken } })!.run;
+    expect(f.world).toBe(WORLD);
+    expect(unpackTaken(f.taken)).toEqual([[0, 0, Uint8Array.of(1)]]);
+    const g = new Game({ seed: f.seed, from: f });
+    expect(g.department.without('foundry')).toBe(true);
+    expect(g.department.without('motorpool')).toBe(true);
+    expect(g.department.closed).toBe(parts === 15);
+    expect(g.department.freeze()).toEqual(department);
+  }
+});

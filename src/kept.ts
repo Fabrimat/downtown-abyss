@@ -5,7 +5,8 @@
 import { joinLearned } from './guide';
 import { FILED, bestRecords, WORLD, atLeast, cityOf, recordRun, type Mark, type RunSummary, type Save, type Totals } from './save';
 import type { Shelf } from './shelf';
-import { RUN_FORMAT, parseFrozen, type Frozen } from './sim/frozen';
+import { RUN_FORMAT, packTaken, unpackTaken, parseFrozen, type Frozen } from './sim/frozen';
+import { CH } from './sim/terrain';
 import { MODE_IDS } from './sim/modes';
 
 export const RUN_KEY = 'downtown-abyss run';
@@ -57,11 +58,24 @@ function parseBooks(v: unknown): Books {
   };
 }
 
+/** Only this change of plan keeps the original town. Chunk bits count objects
+ * by position in a list, so discard distant bits before using the new plan. */
+const compatible = (world: unknown): boolean => world === WORLD || (WORLD === 76 && world === 60);
+
+function resume(run: unknown): Frozen | null {
+  const version = (run as Partial<Frozen> | null)?.world;
+  if (version === undefined || !compatible(version)) return null;
+  const f = parseFrozen(run, version);
+  if (!f || version === WORLD) return f;
+  const taken = packTaken(unpackTaken(f.taken).filter(([x, z]) => Math.hypot(x, z) * CH < 4000));
+  return { ...f, world: WORLD, taken };
+}
+
 /** Reads a kept run. Null if there is something wrong with it, or if this version builds another city. */
 export function parseKept(v: unknown): Kept | null {
   if (typeof v !== 'object' || v === null) return null;
   const { id, device, at, n, city, run, books, stamped } = v as Loose;
-  const frozen = parseFrozen(run, WORLD);
+  const frozen = resume(run);
   if (!frozen || typeof id !== 'string' || id === '') return null;
   return {
     id: id.slice(0, 40),
@@ -87,7 +101,7 @@ export function readKept(shelf: Shelf): Kept | null {
 export function foreignRun(shelf: Shelf): boolean {
   try {
     const { run } = JSON.parse(shelf.read(RUN_KEY) ?? '{}') as { run?: { v?: unknown; world?: unknown } };
-    return typeof run === 'object' && (run.world !== WORLD || run.v !== RUN_FORMAT);
+    return typeof run === 'object' && (!compatible(run.world) || run.v !== RUN_FORMAT);
   } catch {
     return false;
   }
