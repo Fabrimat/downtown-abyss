@@ -723,6 +723,7 @@ export class Traffic {
     c.foe = null;
     c.duty = null;
     c.visit = c.scouted = null;
+    this.visits.fresh(c);
     c.tow = null;
     c.fresh = false;
     c.stop = Infinity;

@@ -585,7 +585,8 @@ export class Cycles {
     const b = this.probe;
     for (const o of this.traffic.cars) {
       // While others still ride through in front of that car it cannot go anyway: whoever has waited very long as well uses that time.
-      const idle = o.gives && c.queued > LONG;
+      // Not when the car has waited for much longer, or one after the other would ride past it.
+      const idle = o.gives && c.queued > LONG && o.queued < c.queued + LONG;
       if (!o.active || o.ahead !== c.ahead || o.turn >= 0 || o.over || !(o.wants && !idle && Cycles.yields(c, o, siren)) && !(o.rushing && o.line.length - o.s < NEARBY && !(o.line === c.line && o.dir === c.dir))) continue;
       // It cannot get past those in the box in front of it, nor past somebody beside it where it wants to turn off.
       if (o.line === c.line && o.dir === c.dir && (c.slot >= 0 || this.traffic.leads(o, c.box))) continue;

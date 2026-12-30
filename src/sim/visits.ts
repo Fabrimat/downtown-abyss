@@ -497,6 +497,11 @@ export class Visits {
     return w.active && w.n === v.who && w.mode === 'busy';
   }
 
+  /** Another car takes the place of this one, and has been in no yard yet. */
+  fresh(c: Car): void {
+    this.past.delete(c);
+  }
+
   /** Back to what it was doing. */
   drop(v: Visit): number {
     this.past.set(v.car, v.into.line);
