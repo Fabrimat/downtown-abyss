@@ -41,6 +41,39 @@ function doors(g: Geo, w: number, z: number, hex: number): void {
   g.box(0, 0.36, z, w + 0.08, 2.3, 1.3, hex).box(0, 1.1, z - 0.31, w + 0.14, 1.4, 0.46, GLASS, 0, LAMP).box(0, 1.1, z + 0.31, w + 0.14, 1.4, 0.46, GLASS, 0, LAMP);
 }
 
+interface TramPaint {
+  body: number;
+  cap: number;
+  door: number;
+  board(g: Geo): void;
+}
+
+// The end of a modern tram, with the driver behind a large leaning window.
+export function tramCab(g: Geo, paint?: TramPaint): void {
+  g.box(0, 0.22, -0.3, 2.46, 0.5, 6.0, SLATE).box(0, 0.72, -0.6, 2.5, 0.75, 5.6, paint?.body ?? WHITE, paint ? 0 : T);
+  windows(g, 2.42, 1.47, 1.1, -3.3, 1.4, 4, RUBBER);
+  g.box(0, 2.57, -0.75, 2.5, 0.4, 5.3, paint?.cap ?? WHITE, paint ? 0 : T).box(0, 2.97, -0.8, 2.1, 0.26, 4.9, CREAM, 0, 0, 0.9, 0.96);
+  // The nose, narrower towards the top.
+  g.box(0, 0.3, 2.65, 2.42, 1.15, 1.1, paint?.body ?? WHITE, paint ? 0 : T, 0, 0.98, 0.86).box(0, 1.45, 2.35, 2.36, 1.3, 1.5, 0x35506b, 0, 0, 0.86, 0.62).box(0, 2.75, 2.1, 2.1, 0.2, 0.9, paint?.cap ?? WHITE, paint ? 0 : T);
+  if (paint) paint.board(g);
+  else g.box(0, 2.3, 2.92, 1.3, 0.28, 0.1, AMBER, 0, ALWAYS);
+  for (const s of [-1, 1]) g.box(s * 0.85, 0.72, 3.2, 0.42, 0.16, 0.06, LIGHT, 0, LAMP).box(s * 0.85, 0.94, 3.18, 0.42, 0.08, 0.05, 0xe23b30, 0, LAMP);
+  doors(g, 2.5, 0.6, paint?.door ?? CREAM);
+  // Half of the bellows.
+  g.box(0, 0.5, -3.4, 2.2, 2.3, 0.3, RUBBER);
+  truck(g, -1.4);
+}
+
+export function tramCar(g: Geo, paint?: TramPaint): void {
+  g.box(0, 0.22, 0, 2.46, 0.5, 5.6, SLATE).box(0, 0.72, 0, 2.5, 0.75, 5.8, paint?.body ?? WHITE, paint ? 0 : T);
+  windows(g, 2.42, 1.47, 1.1, -2.85, 2.85, 5, RUBBER);
+  g.box(0, 2.57, 0, 2.5, 0.4, 5.8, paint?.cap ?? WHITE, paint ? 0 : T).box(0, 2.97, 0, 2.1, 0.26, 5.4, CREAM, 0, 0, 0.9, 0.96);
+  for (const z of [-1.6, 1.6]) doors(g, 2.5, z, paint?.door ?? CREAM);
+  for (const s of [-1, 1]) g.box(0, 0.5, s * 3.05, 2.2, 2.3, 0.3, RUBBER);
+  truck(g, 0);
+  arm(g, 3.23, 0);
+}
+
 export const TRAMS: Record<Key, (g: Geo) => void> = {
   // A single car with a platform at both ends, a raised roof and a round lamp.
   oldtram: (g) => {
@@ -56,29 +89,8 @@ export const TRAMS: Record<Key, (g: Geo) => void> = {
     truck(g, 0, 0.4);
     arm(g, 3.26, 0);
   },
-  // The end of a modern tram, with the driver behind a large leaning window.
-  tramcab: (g) => {
-    g.box(0, 0.22, -0.3, 2.46, 0.5, 6.0, SLATE).box(0, 0.72, -0.6, 2.5, 0.75, 5.6, WHITE, T);
-    windows(g, 2.42, 1.47, 1.1, -3.3, 1.4, 4, RUBBER);
-    g.box(0, 2.57, -0.75, 2.5, 0.4, 5.3, WHITE, T).box(0, 2.97, -0.8, 2.1, 0.26, 4.9, CREAM, 0, 0, 0.9, 0.96);
-    // The nose, narrower towards the top.
-    g.box(0, 0.3, 2.65, 2.42, 1.15, 1.1, WHITE, T, 0, 0.98, 0.86).box(0, 1.45, 2.35, 2.36, 1.3, 1.5, 0x35506b, 0, 0, 0.86, 0.62).box(0, 2.75, 2.1, 2.1, 0.2, 0.9, WHITE, T);
-    g.box(0, 2.3, 2.92, 1.3, 0.28, 0.1, AMBER, 0, ALWAYS);
-    for (const s of [-1, 1]) g.box(s * 0.85, 0.72, 3.2, 0.42, 0.16, 0.06, LIGHT, 0, LAMP).box(s * 0.85, 0.94, 3.18, 0.42, 0.08, 0.05, 0xe23b30, 0, LAMP);
-    doors(g, 2.5, 0.6, CREAM);
-    // Half of the bellows.
-    g.box(0, 0.5, -3.4, 2.2, 2.3, 0.3, RUBBER);
-    truck(g, -1.4);
-  },
-  tramcar: (g) => {
-    g.box(0, 0.22, 0, 2.46, 0.5, 5.6, SLATE).box(0, 0.72, 0, 2.5, 0.75, 5.8, WHITE, T);
-    windows(g, 2.42, 1.47, 1.1, -2.85, 2.85, 5, RUBBER);
-    g.box(0, 2.57, 0, 2.5, 0.4, 5.8, WHITE, T).box(0, 2.97, 0, 2.1, 0.26, 5.4, CREAM, 0, 0, 0.9, 0.96);
-    for (const z of [-1.6, 1.6]) doors(g, 2.5, z, CREAM);
-    for (const s of [-1, 1]) g.box(0, 0.5, s * 3.05, 2.2, 2.3, 0.3, RUBBER);
-    truck(g, 0);
-    arm(g, 3.23, 0);
-  },
+  tramcab: tramCab,
+  tramcar: tramCar,
   // Grinds the rails and mends the wire: a cab, a flat bed, a cage on a lift.
   worktram: (g) => {
     g.box(0, 0.45, 0, 2.3, 0.35, 8.2, DARK).box(0, 0.8, 2.6, 2.4, 1.3, 2.6, WHITE, T).box(0, 2.1, 2.6, 2.26, 0.85, 2.4, GLASS, 0, LAMP).box(0, 2.95, 2.6, 2.5, 0.18, 2.8, CREAM);

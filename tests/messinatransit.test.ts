@@ -1,0 +1,57 @@
+import { expect, test } from 'vitest';
+import { en } from '../src/lang/en';
+import { it } from '../src/lang/it';
+import { buildModel } from '../src/render/geometry';
+import { JOINTS } from '../src/render/joints';
+import { FIRST_LIGHT, lineLetter } from '../src/render/models/lineboard';
+import { CityStage } from '../src/render/stage';
+import { ARCH } from '../src/sim/archetypes';
+import { State, World } from '../src/sim/world';
+
+test.each(['bus', 'tramcab', 'tramcar', 'tramshelter', 'tramdeck'] as const)('Messina %s fits the same place', (original) => {
+  const key = `strait${original}` as const;
+  const { w, h, d, need, cat, upright } = ARCH[original];
+  expect(ARCH[key]).toMatchObject({ w, h, d, need, cat, upright });
+  expect(en.thing[key]).toMatch(/\S/);
+  expect(it.thing[key]).toMatch(/\S/);
+  const { geometry, triangles } = buildModel(key);
+  geometry.computeBoundingBox();
+  const { min, max } = geometry.boundingBox!;
+  expect(min.y).toBeCloseTo(0, 3);
+  expect(Math.abs(max.y - h)).toBeLessThan(0.1);
+  expect(Math.abs(max.x - min.x - w)).toBeLessThan(0.1);
+  expect(Math.abs(max.z - min.z - d)).toBeLessThan(0.1);
+  if (original === 'tramdeck') expect(max.x - min.x).toBeCloseTo(w, 5);
+  expect(triangles).toBeLessThan(original === 'bus' ? 420 : original === 'tramcab' || original === 'tramcar' ? 520 : 160);
+  if (original !== 'tramshelter') expect(JOINTS[key]).toBeUndefined();
+  const fx = geometry.getAttribute('aFx');
+  const lamps = Array.from({ length: fx.count }, (_, n) => fx.getX(n)).filter((v) => v >= FIRST_LIGHT);
+  expect(new Set(lamps).size).toBe(original === 'bus' || original === 'tramcab' ? 45 : 0);
+  geometry.dispose();
+});
+
+test('the line board has a blank and distinct letters, numbers and slash', () => {
+  const alphabet = '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ/';
+  const masks = [...alphabet].map((c) => lineLetter(c, 1));
+  expect(new Set(masks).size).toBe(alphabet.length);
+  expect(masks.every((v) => v > 0 && v < 1)).toBe(true);
+  expect(lineLetter('1', 0)).toBe(0);
+  expect(lineLetter('', 1)).toBe(0);
+});
+
+test('routes can change after spawn and clear when the vehicle is reused', () => {
+  const stage = new CityStage();
+  const world = new World(1, stage);
+  const spawn = () => world.spawn(ARCH.straitbus, 0, 0, 0, 1, 1, 1, 0xffffff, State.Driven);
+  const bus = spawn();
+  const tint = stage.pools[bus.arch.id]!.mesh.instanceColor!;
+  for (const line of ['28', 'ST', '16/', '1', '']) {
+    bus.line = line;
+    stage.moved(bus);
+    expect([tint.getX(0), tint.getY(0), tint.getZ(0)]).toEqual([0, 1, 2].map((i) => lineLetter(line, i)));
+  }
+  bus.line = 'ST';
+  world.destroy(bus);
+  expect(spawn()).toBe(bus);
+  expect(bus.line).toBe('');
+});

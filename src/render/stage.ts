@@ -26,6 +26,7 @@ import { ENGINES } from '../sim/trains';
 import { LARGE } from '../sim/founder';
 import { SLICES, slicesOf } from '../sim/slices';
 import { State, type Chunk, type Obj, type Stage } from '../sim/world';
+import { lineLetter } from './models/lineboard';
 import { buildModel, KIT, type Parts } from './geometry';
 import { bulkOf, type Bulk } from './curtain';
 import { drape } from './drape';
@@ -294,6 +295,18 @@ export class Pool {
 
   write(o: Obj): void {
     if (this.ghost) return;
+    if (this.arch.key === 'straitbus' || this.arch.key === 'straittramcab') {
+      // A route may be assigned after spawn. Keep the lamp flag in the blue channel.
+      const c = this.mesh.instanceColor!.array as Float32Array;
+      for (let n = 0; n < 3; n++) {
+        const k = o.slot * 3 + n;
+        const value = lineLetter(o.line, n) + (n === 2 && c[k]! > 1.5 ? 2 : 0);
+        if (value !== c[k]) {
+          c[k] = value;
+          this.tintDirty = true;
+        }
+      }
+    }
     this.light(o);
     const m = this.mesh.instanceMatrix.array as Float32Array;
     const i = o.slot * 16;
