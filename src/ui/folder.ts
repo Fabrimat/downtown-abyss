@@ -1,7 +1,9 @@
 /** The Department during a run: the folder in the corner, and the case file it opens into. */
 import { number, t } from '../lang';
 import { CATEGORIES } from '../sim/archetypes';
+import { BUILDINGS } from '../sim/department';
 import type { Game } from '../sim/game';
+import { BRANCHES } from '../sim/plan/offices';
 import { caseStatus, type CaseStatus } from './casefile';
 import { el, icon } from './dom';
 import { Eye } from './eye';
@@ -16,7 +18,7 @@ type Step = (typeof STEPS)[number];
 /** Who comes with each stamp. */
 const SIGNS: Readonly<Record<Step, string>> = { 1: path(MAP_PATH.mixer), 2: ICON.police, 3: path(MAP_PATH.heli), 4: ICON.minister, 5: PERMIT_ICON['cork']! };
 
-const statusOf = (g: Game): CaseStatus => caseStatus(g.attention, g.attentionLevel, g.crews.air.truce);
+const statusOf = (g: Game): CaseStatus => caseStatus(g.attention, g.attentionLevel, g.department.closed ? Infinity : g.crews.air.truce);
 
 /** One exclamation mark for each step of alarm: louder is also longer, not only another colour. */
 const alarmMarks = (alarm: number): HTMLElement => {
@@ -83,16 +85,36 @@ export class Folder {
 
 type When = 'now' | 'next' | 'before';
 
+/** What comes with a stamp in this run: it may be less than usual, once the Department has lost an office. */
+function details(g: Game, n: Step): string {
+  const { department } = g;
+  // Without hunger the operation can end the run.
+  if (n === 5 && g.crews.air.plugging) return t('casefile.step_5_plug');
+  if (n === 2 && department.without('motorpool')) return t('casefile.step_2_few');
+  if (n === 3 && department.without('heliport')) return t('casefile.step_3_late');
+  return t(`casefile.step_${n}_note`);
+}
+
 /** What a stamp brings, and what helps against it in a few words. The rest comes with a tap. */
-function card(n: Step, when: When, plug: boolean): HTMLElement {
+function card(g: Game, n: Step, when: When): HTMLElement {
   const e = el(
     'details',
     `case-card ${when}`,
     el('summary', '', icon(SIGNS[n], 'icon case-sign'), el('div', '', el('span', 'case-when', t(`casefile.${when}`)), el('strong', '', t(`casefile.step_${n}`)), el('span', '', t(`casefile.step_${n}_do`))), icon(ICON.plus, 'icon case-more')),
-    el('p', '', t(n === 5 && plug ? 'casefile.step_5_plug' : `casefile.step_${n}_note`)),
+    el('p', '', details(g, n)),
   );
   if (when === 'now') e.setAttribute('aria-current', 'true');
   return e;
+}
+
+/** What the Department has lost, and what that means. Nothing is said about places that are still there: they are for finding. */
+function losses(g: Game): HTMLElement[] {
+  const { department } = g;
+  // Once nobody comes any more, it does not matter how many fewer they would be.
+  const lines = BRANCHES.filter((b) => department.without(b)).map((b) => el('li', '', el('b', '', t(`casefile.lost_${b}`)), department.closed ? '' : ` ${t(`casefile.lost_${b}_note`)}`));
+  const n = department.buildings;
+  if (n > 0) lines.push(el('li', '', el('b', '', t('area.bureau')), ' ', t('casefile.lost_part', { n, all: BUILDINGS })));
+  return lines.length > 0 ? [el('h4', '', t('casefile.losses')), el('ul', 'case-losses', ...lines)] : [];
 }
 
 /** The open file. `run` is the number on it. */
@@ -109,15 +131,13 @@ export function caseSheet(g: Game, run: number, shut: HTMLElement, resume: HTMLE
       return el('li', '', icon(CATEGORY_ICON[c]), name, el('b', '', number(g.counts[c])));
     }),
   );
-  // Without hunger the operation can end the run.
-  const plug = g.crews.air.plugging;
   const cards = STEPS.filter((n) => n < s.stamps)
     .reverse()
-    .map((n) => card(n, 'before', plug));
+    .map((n) => card(g, n, 'before'));
   const now = STEPS.find((n) => n === s.stamps);
   const next = STEPS.find((n) => n === s.stamps + 1);
-  if (next && s.state !== 'closed') cards.unshift(card(next, 'next', plug));
-  if (now) cards.unshift(card(now, 'now', plug));
+  if (next && s.state !== 'closed') cards.unshift(card(g, next, 'next'));
+  if (now) cards.unshift(card(g, now, 'now'));
   const state = el('h3', 'case-word', lettering(t(`casefile.${s.state}`)));
   const { truce } = g.crews.air;
   return el(
@@ -130,10 +150,11 @@ export function caseSheet(g: Game, run: number, shut: HTMLElement, resume: HTMLE
       el('div', 'case-top', el('p', '', t('casefile.number', { n: String(run).padStart(4, '0') })), shut),
       state,
       stamps.el,
-      el('p', '', truce > 0 ? t('casefile.truce', { n: Math.ceil(truce) }) : t(s.stamps === 0 ? 'casefile.none' : 'casefile.open')),
+      el('p', '', g.department.closed ? t('casefile.dissolved') : truce > 0 ? t('casefile.truce', { n: Math.ceil(truce) }) : t(s.stamps === 0 ? 'casefile.none' : 'casefile.open')),
       el('p', 'case-eye', icon(ICON.look), el('span', '', t('casefile.eye'))),
       eaten.length > 0 ? el('h4', '', t('casefile.proof')) : null,
       eaten.length > 0 ? proof : null,
+      ...losses(g),
     ),
     el('div', 'case-cards', ...cards),
     resume,

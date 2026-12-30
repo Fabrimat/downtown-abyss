@@ -10,6 +10,7 @@ import { ARCH, FLAT } from './archetypes';
 import { Boarding, SILL, tilt } from './boarding';
 import type { Boats } from './boats';
 import { Ferries, type Call, type Crossing } from './ferries';
+import { shoals } from './founder';
 import type { People } from './people';
 import type { Berth, Route } from './plan/ferries';
 import { WATER } from './terrain';
@@ -236,6 +237,8 @@ export class CarFerries {
       if (!Number.isNaN(b.asked) && this.near(s, b.obj, b.r + ROUND + 3)) b.leave = s.yaw;
     }
     for (const w of this.people.list) if (w.active && w.mode === 'swim' && this.ahead(s, w.obj.x, w.obj.z, 1)) busy = true;
+    // What is left of another ship, until it is deep enough down.
+    for (const o of this.world.strays) if (o.stands && o.arch.cat === 'vehicles' && shoals(o) && this.athwart(s, o)) busy = true;
     // Where two ways cross the older route goes first, unless the other ship already lies there.
     for (const o of this.ships) if (o !== s && o.obj && (o.route.id < s.route.id ? this.ahead(s, o.obj.x, o.obj.z, HALF) : this.athwart(s, o.obj))) busy = true;
     s.waited = (busy || hole) && s.v === 0 ? s.waited + dt : 0;
@@ -349,7 +352,7 @@ export class CarFerries {
       this.world.stage.moved(q);
     }
     for (const q of this.world.strays) {
-      if (q.stands || q.y < -2 || q.state !== State.Still || q.arch.cat === 'people' || FLAT.has(q.arch.key)) continue;
+      if (q.y < -2 || q.stands || q.state !== State.Still || q.arch.cat === 'people' || FLAT.has(q.arch.key)) continue;
       const dx = q.x - o.x;
       const dz = q.z - o.z;
       const on = dx * sin + dz * cos;

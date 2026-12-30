@@ -24,9 +24,7 @@ const SOIL = 0x9c4f4a;
  */
 export const PAINT: Partial<Record<ArchKey, number>> = {
   // The terminal
-  shipbow: BLUE,
-  shipmid: BLUE,
-  shipstern: BLUE,
+  containership: BLUE,
   boxbay: RED,
   quaycrane: 0xe07f3a,
   yardcrane: BLUE,
@@ -62,6 +60,9 @@ export const PAINT: Partial<Record<ArchKey, number>> = {
   saleboard: RED,
   palmpot: GREEN,
   clothesrack: 0x6a4c93,
+  // The offices of the Department
+  guardhut: YELLOW,
+  flagpole: YELLOW,
   // The stadium
   stand: 0xd9483b,
   stadiumwall: 0xd9483b,
@@ -286,6 +287,11 @@ export const PAINT: Partial<Record<ArchKey, number>> = {
   walltower: 0xd9382e,
   towngate: 0xf3ead3,
   belfry: 0xd9382e,
+  banner: 0xd9382e,
+  stonehouse: 0xd9382e,
+  chapel: 0xd9382e,
+  roundtower: 0xd9382e,
+  keep: 0xd9382e,
   onionchurch: 0x4f8a72,
   cheesestand: 0xf4c95a,
   pretzelcart: 0xd9574a,
@@ -332,6 +338,8 @@ export const PAINT: Partial<Record<ArchKey, number>> = {
   bunker: 0x3f8f9d,
   rocketcarrier: YELLOW,
   spyglass: 0x3f8f9d,
+  // Visitors from far away
+  alien: 0xf2b07c,
 };
 
 /** The colour of a thing on its pedestal. What a run paints always has a colour of the run: from the list above, or else the first one. */

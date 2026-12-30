@@ -13,6 +13,12 @@ interface Abyss {
 const abyss = <T>(page: Page, f: (a: Abyss) => T): Promise<T> => page.evaluate(`(${f.toString()})(window.abyss)`);
 const glow = (page: Page): Promise<string> => abyss(page, (a) => a.view.glow);
 
+/**
+ * Milliseconds until the new graphics are on. They need about seventy programs, and get a little further with every picture.
+ * Without a graphics card that takes half a minute, and several times as long where two tests share a slow machine.
+ */
+const COMING = 180_000;
+
 async function open(page: Page, more = ''): Promise<void> {
   // Small, because the strong levels are slow without a graphics card.
   await page.setViewportSize({ width: 480, height: 640 });
@@ -38,7 +44,7 @@ const colours = (page: Page): Promise<number> =>
   });
 
 test('a switch puts the new graphics on and off, Automatic leaves them alone, and the times can be saved', async ({ page }) => {
-  test.setTimeout(300_000);
+  test.setTimeout(480_000);
   const asked: string[] = [];
   page.on('request', (r) => asked.push(r.url()));
   await open(page);
@@ -51,7 +57,7 @@ test('a switch puts the new graphics on and off, Automatic leaves them alone, an
   expect(await glow(page)).toBe('off');
   expect(heavy(), 'nothing heavy is loaded for the others').toBe(false);
   await choose(page, t('settings.quality'), 'high');
-  await expect(page.getByText(t('settings.rich_on'))).toBeVisible({ timeout: 90_000 });
+  await expect(page.getByText(t('settings.rich_on'))).toBeVisible({ timeout: COMING });
   expect(await colours(page)).toBeGreaterThan(12);
   await page.getByRole('switch', { name: t('settings.meter') }).check();
   await page.getByRole('button', { name: t('progress.file') }).click();
@@ -88,7 +94,7 @@ test('a switch puts the new graphics on and off, Automatic leaves them alone, an
 });
 
 test('they come back whole after a while on a lower level', async ({ page }) => {
-  test.setTimeout(300_000);
+  test.setTimeout(480_000);
   await open(page);
   // High is drawn twice here, and a smaller window has half as much to draw.
   await page.setViewportSize({ width: 320, height: 480 });
@@ -97,12 +103,12 @@ test('they come back whole after a while on a lower level', async ({ page }) => 
   await page.getByRole('button', { name: t('page.settings') }).click();
   await choose(page, t('settings.quality'), 'high');
   await page.getByRole('switch', { name: t('settings.rich') }).check();
-  await expect.poll(() => glow(page), { timeout: 90_000 }).toBe('on');
+  await expect.poll(() => glow(page), { timeout: COMING }).toBe('on');
   await choose(page, t('settings.quality'), 'low');
   await expect.poll(() => glow(page)).toBe('off');
   await colours(page);
   await choose(page, t('settings.quality'), 'high');
-  await expect.poll(() => glow(page), { timeout: 90_000 }).toBe('on');
+  await expect.poll(() => glow(page), { timeout: COMING }).toBe('on');
   expect(await colours(page)).toBeGreaterThan(12);
   const bare = await page.evaluate(() => {
     const { view } = (window as unknown as { abyss: { view: { scene: { traverse(f: (o: { material?: object }) => void): void }; renderer: { properties: { get(m: object): { currentProgram?: { cacheKey: string }; uniforms?: object } } } } } }).abyss;

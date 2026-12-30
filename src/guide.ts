@@ -59,7 +59,7 @@ export interface Step {
   done(s: Scene, from: Scene): boolean;
   /** Whether the player does it without having been told. Then it is never shown. */
   known?(s: Scene): boolean;
-  /** Seconds until it goes away by itself. What was not done is only shown again if `again` says so. */
+  /** Seconds until it goes away by itself. With `again` it comes back, until it is done. */
   limit: number;
   again?: boolean;
   /** Cannot wait: it takes the place of what can, and is gone with its reason. */
@@ -70,8 +70,6 @@ export interface Step {
 /** Seconds a step can be read at least, and the rest between two of them. */
 const LEAST = 2.2;
 const REST = 1.6;
-/** Times a step that was not done is shown, over all runs. */
-const TRIES = 2;
 /** Seconds until such a step comes back within the same run. */
 const LATER = 60;
 /** Metres that count as having steered. */
@@ -81,14 +79,14 @@ const STEERED = 6;
 export const STEPS: readonly Step[] = [
   { id: 'move', at: 'hole', core: true, limit: Infinity, when: () => true, done: (s) => s.moved > STEERED, known: (s) => s.moved > STEERED },
   { id: 'eat', at: 'fits', core: true, limit: Infinity, when: (s) => s.fits > 0, done: (s, f) => s.eaten >= f.eaten + 2, known: (s) => s.eaten >= 3 },
-  { id: 'signs', at: 'fits', core: true, limit: 9, needs: 'marks', when: (s) => s.fits > 0, done: (s, f) => s.eaten >= f.eaten + 3 },
-  { id: 'hunger', at: 'fullness', core: true, limit: 9, needs: 'hunger', when: (s) => s.hunger < 88, done: (s, f) => s.eaten >= f.eaten + 3 },
-  { id: 'gulp', at: 'gulp', core: true, limit: 14, again: true, when: (s) => s.reach > 0, done: (s, f) => s.gulps > f.gulps, known: (s) => s.gulps > 1 },
-  { id: 'grow', at: 'level', core: true, limit: 12, when: (s) => s.eaten >= 8, done: (s, f) => s.larger > f.larger || s.level > f.level },
-  { id: 'chain', at: 'chain', core: true, limit: 10, when: (s) => s.variety > 1, done: (s, f) => s.variety > Math.max(2, f.variety), known: (s) => s.variety > 3 },
+  { id: 'signs', at: 'fits', core: true, limit: Infinity, needs: 'marks', when: (s) => s.fits > 0, done: (s, f) => s.eaten >= f.eaten + 3 },
+  { id: 'hunger', at: 'fullness', core: true, limit: Infinity, needs: 'hunger', when: (s) => s.hunger < 88, done: (s, f) => s.eaten >= f.eaten + 3 },
+  { id: 'gulp', at: 'gulp', core: true, limit: 20, again: true, when: (s) => s.reach > 0, done: (s, f) => s.gulps > f.gulps, known: (s) => s.gulps > 1 },
+  { id: 'grow', at: 'level', core: true, limit: 20, again: true, when: (s) => s.eaten >= 8, done: (s, f) => s.larger > f.larger || s.level > f.level },
+  { id: 'chain', at: 'chain', core: true, limit: 20, again: true, when: (s) => s.variety > 1, done: (s, f) => s.variety > Math.max(2, f.variety), known: (s) => s.variety > 3 },
   // The game rests behind the cards, so there is all the time in the world.
   { id: 'cards', at: 'cards', core: true, limit: Infinity, needs: 'cards', when: (s) => s.cards, done: (s) => !s.cards },
-  { id: 'map', at: 'map', core: true, limit: 14, again: true, when: (s) => s.time > 70, done: (s, f) => s.maps > f.maps, known: (s) => s.maps > 0 },
+  { id: 'map', at: 'map', core: true, limit: 20, again: true, when: (s) => s.time > 70, done: (s, f) => s.maps > f.maps, known: (s) => s.maps > 0 },
 
   { id: 'lid', at: 'threat', core: false, limit: 7, urgent: true, when: (s) => s.threat === 'lid', done: () => false },
   { id: 'crawler', at: 'threat', core: false, limit: 7, urgent: true, when: (s) => s.threat === 'crawler', done: () => false },
@@ -189,7 +187,8 @@ export class Guide {
       this.step = next;
       this.age = 0;
       this.from = { ...s };
-      this.learned[next.id] = (this.learned[next.id] ?? 0) + 1;
+      // However often it was shown: only doing it makes it learned.
+      this.learned[next.id] = Math.min(OVER - 1, (this.learned[next.id] ?? 0) + 1);
       return true;
     }
     if (seen) this.age += dt;
@@ -201,9 +200,9 @@ export class Guide {
     // Done while something else covered it: then it need not come out again.
     if (step.done(s, this.from!) && (this.age >= LEAST || !seen)) return this.close(true);
     if (this.age < step.limit) return false;
-    const over = !step.again || this.learned[step.id]! >= TRIES;
-    if (!over) this.missed.set(step.id, s.time);
-    return this.close(over);
+    // Nobody has learned it yet, so it is shown again later. Meanwhile the others get their turn.
+    if (step.again) this.missed.set(step.id, s.time);
+    return this.close(!step.again);
   }
 
   /** What cannot wait, if there is something of that kind. */

@@ -22,6 +22,10 @@ export interface Slice extends Archetype {
 const PIECES: Readonly<Partial<Record<ArchKey, number | readonly number[]>>> = {
   // Between the benches, in front of the roof, and once through the roof between two posts.
   platform: [-10, -4.2, -0.2, 3.9, 11],
+  // Between the hatches, and in front of the bridge. What is left of a ship sinks, see founder.ts.
+  containership: [-35.9, -12, 12, 35.9],
+  // Between the lifeboats, on both sides of the funnels.
+  carferry: [-16, -7.4, 7.4, 16],
   // Beside a picket, a post or a pilaster, and between the clothes and the planks. Every piece keeps something that it stands on.
   fence: [0.3],
   railing: 2,
