@@ -36,6 +36,8 @@ const SCENES: Scene[] = [
   { name: 'street', at: [28, 28], mass: 150, clock: 36 },
   { name: 'street-night', at: [28, 28], mass: 150, clock: 135 },
   { name: 'street-dusk', at: [28, 28], mass: 150, clock: 72 },
+  { name: 'petrol-night', at: [548, 156],mass: 150, clock: 135 },
+  { name: 'floodlight-night', at: [874, -115],mass: 150, clock: 135 },
   { name: 'port', at: 'port', mass: 2500, clock: 40 },
   { name: 'port-dusk', at: 'port', mass: 2500, clock: 72 },
   { name: 'port-night', at: 'port', mass: 2500, clock: 135 },
@@ -92,7 +94,11 @@ for (const s of SCENES) {
       // From here on nothing is drawn that was not asked for.
       await page.evaluate(() => void (window.requestAnimationFrame = () => 0));
       await page.setViewportSize(size);
-      await page.waitForFunction((w) => document.querySelector<HTMLCanvasElement>('#scene')!.width >= w, size.width, { polling: 100 });
+      // The canvas gets its size right before a picture, and some levels draw fewer points than the screen has.
+      await page.waitForFunction((w) => {
+        (window as never as { abyss: Hook }).abyss.advance(0);
+        return document.querySelector<HTMLCanvasElement>('#scene')!.width > w / 2;
+      }, size.width, { polling: 500, timeout: 90_000 });
       const cost = await page.evaluate((o) => {
         const a = (window as never as { abyss: Hook }).abyss;
         if (!o.title) [...document.querySelectorAll('button')].find((b) => b.textContent.includes(o.start))!.click();

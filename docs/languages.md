@@ -33,6 +33,7 @@ Open the game with `?debug&lang=it` to try a language without choosing it in the
 - A text that depends on a number has a form for each case the language knows: `{ one: '{n} car', other: '{n} cars' }`. `other` is always needed. The names of the cases are those of [`Intl.PluralRules`](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Intl/PluralRules).
 - `*bold*` is bold.
 - Numbers, lengths, times and days come from `Intl`. Do not write units or separators yourself.
+- The player chooses metric or imperial units. A length that the game knows is filled in, and `src/measures.ts` decides about its unit and its digits. Where a measure is part of a joke, the text comes in two versions: `{ metric: 'Twenty kilos, on ice', imperial: 'Forty-four pounds, on ice' }`. A test finds measures that stay the same in both.
 - Straight apostrophes and quotation marks, and no long dashes.
 - The large headings are drawn, not set in a font. `src/ui/lettering.ts` has the letters A to Z, digits and the usual accents. A script it does not know needs its letters there first.
 
@@ -69,6 +70,7 @@ These words stay the same everywhere. *Downtown Abyss* is never translated.
 | fullness | sazietà | |
 | hunger | fame | |
 | square meal | pasto completo | |
+| short ton | write pounds: libbre | |
 | chain | catena | |
 | run | partita | |
 | mode | modalità | |

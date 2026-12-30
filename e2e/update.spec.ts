@@ -14,6 +14,8 @@ import { either, like, t } from './words';
 
 /** The game lives in a folder of its host, not at the top. Everything outside is missing. */
 const BASE = '/downtown-abyss/';
+/** A folder below it with a copy of its own, which is always the second build. */
+const FRIEND = '/friend/';
 const TYPES: Record<string, string> = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.png': 'image/png', '.json': 'application/json', '.webmanifest': 'application/manifest+json' };
 
 let work = '';
@@ -43,11 +45,13 @@ test.beforeAll(async () => {
   server = createServer((req, res) => {
     const full = decodeURIComponent(new URL(req.url!, 'http://x').pathname);
     if (!full.startsWith(BASE)) return void res.writeHead(404).end();
-    const path = full.slice(BASE.length - 1);
-    asked.push(path);
+    const asks = full.slice(BASE.length - 1);
+    const below = asks.startsWith(FRIEND);
+    const path = below ? asks.slice(FRIEND.length - 1) : asks;
+    asked.push(asks);
     if (down) return void req.socket.destroy();
     const answer = async (): Promise<void> => {
-      let from = current;
+      let from = below ? folder('beta') : current;
       const t = trouble(path);
       if (typeof t === 'number') await new Promise((r) => setTimeout(r, t));
       else if (t === 'fail') return void res.writeHead(500).end();
@@ -146,6 +150,27 @@ test('a new version starts by itself on the title screen, once, with everything 
   await expect(page.getByText(t('settings.version_is', { version: 'beta' }))).toBeVisible();
   await page.getByRole('button', { name: t('settings.check') }).tap();
   await expect(page.getByText(t('settings.check_current', { version: 'beta' }))).toBeVisible();
+});
+
+test('a second copy in a folder below opens as itself, and both go on without the host', async ({ page, context }) => {
+  const seen = await install(page, 'alpha');
+  await page.goto(`${home}friend/`);
+  expect(await running(page)).toBe(buildOf('beta'));
+  await expect.poll(() => page.evaluate(() => navigator.serviceWorker.controller?.scriptURL ?? ''), { timeout: 40_000 }).toBe(`${home}friend/sw.js`);
+  await quiet(page);
+  // The worker of the other copy has another version. That is no reason to load this page again.
+  expect(seen.loads).toBe(1);
+  down = true;
+  await context.setOffline(true);
+  for (const [path, name] of [['friend/', 'beta'], ['', 'alpha'], ['index.html', 'alpha']] as const) {
+    await page.goto(`${home}${path}`);
+    expect(await running(page), path).toBe(buildOf(name));
+  }
+  await page.goto(`${home}licences.txt`);
+  await expect(page.locator('body')).toContainText('MIT');
+  // What nobody has is missing, and not the game under another address.
+  await expect(page.goto(`${home}nowhere/`)).rejects.toThrow();
+  await context.setOffline(false);
 });
 
 test('an open game that comes back to the front switches on the title screen', async ({ page }) => {
@@ -444,7 +469,7 @@ test('an update that was cut off leaves the old version to play offline', async 
 });
 
 /** The map of a real city. That of a large one comes in several files. */
-const MAP = /assets\/(messina|gent)(_\d+)?-[^/]*\.json$/;
+const MAP = /assets\/(messina|gent)(_\d+|_around)?-[^/]*\.json$/;
 const FILES = 7;
 
 /** Writes the name of a city into the form of the title. */
