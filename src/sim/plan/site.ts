@@ -4,6 +4,7 @@
  */
 import { hash01 } from '../../core/rng';
 import { always } from './drives';
+import { RAMP_TOE, TOE } from './earth';
 import type { Area } from './face';
 import { paved } from './ground';
 import type { Macro } from './macro';
@@ -76,7 +77,7 @@ export function chosen(macro: Macro, i: number, j: number, salt: number, share: 
   return true;
 }
 
-const margin = (l: Line): number => (paved(l) ? l.half + WALK : l.kind === 'river' ? l.half + 14 : wheeled(l) || l.kind === 'rail' ? l.half + 1.6 : 0.6) + 0.6;
+const margin = (l: Line): number => (l.kind === 'fast' ? TOE : l.kind === 'ramp' ? RAMP_TOE : paved(l) ? l.half + WALK : l.kind === 'river' ? l.half + 14 : wheeled(l) || l.kind === 'rail' ? l.half + 1.6 : 0.6) + 0.6;
 
 /** The best spot among the blocks of a region, or null if there is no room for it. */
 export function* seek(macro: Macro, blocks: readonly Block[], area: ReadonlyMap<number, Area>, taken: ReadonlySet<Block>, w: Wish): Generator<undefined, [Site, Block] | null> {

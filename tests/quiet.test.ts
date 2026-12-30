@@ -82,7 +82,10 @@ describe('closed for inspection', () => {
     expect(quiet.gates.length).toBeGreaterThanOrEqual(3);
     expect(quiet.gates.length).toBeLessThanOrEqual(GATES);
     expect(quiet.holds(hole.x, hole.z), 'the hole stands outside').toBe(false);
-    for (const g of quiet.gates) for (const o of g.masts) expect(world.cutter.onRoad(o!.x, o!.z), 'the masts stand beside the asphalt').toBe(false);
+    // At the edge of what is loaded a mast goes with its chunk, and something else gets its place in the pool.
+    const masts = quiet.gates.flatMap((g) => g.masts).filter((o) => o && quiet.stands(o));
+    expect(masts.length).toBeGreaterThan(2);
+    for (const o of masts) expect(world.cutter.onRoad(o!.x, o!.z), 'the masts stand beside the asphalt').toBe(false);
     z.until(() => false, 24);
     // Mixers and those who are called may still drive in. A few on foot take their time.
     const later = z.moving();

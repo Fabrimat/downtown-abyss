@@ -33,6 +33,9 @@ const LANE_HALF = 2.5;
 export const AVENUE = 7;
 /** Half of the ground that a motorway takes, with the slopes of its dam. */
 export const DAM = 25;
+/** Square metres of a block beside a motorway from which on it may be too deep for a town, and how many there are then for every metre of road. */
+const EMPTY = 20000;
+const DEEP = 50;
 /** How far a ramp swings out, and how much it turns towards the motorway where it arrives. The first one that fits is taken. */
 const SHAPES = [[1.1, 0], [0.8, 0], [0.8, 0.15], [0.8, 0.3], [0.6, 0.15], [0.6, 0.3], [0.45, 0.3], [0.45, 0.5]] as const;
 /** Metres along a motorway from the road to where its ramps begin, and half of the width that one takes. */
@@ -746,9 +749,7 @@ export class FaceBuilder {
     for (const { rank, from, to } of this.macro.highways.passes(this.i, this.j)) {
       const [p, q] = [this.borders[from]!, this.borders[to]!];
       if (!p.link.fast || !q.link.fast) continue;
-      const a = this.inward(from, p.link.fast.s);
-      const b = this.inward(to, q.link.fast.s);
-      const path = curve(a[0], a[1], a[2], a[3], b[0], b[1], -b[2], -b[3], 1.25);
+      const path = this.macro.course(this.i, this.j, from, to)!;
       const made = this.net.draw(path, this.slot(p, 'fast')!, this.slot(q, 'fast')!, 'fast', DAM);
       if (!made) {
         this.failed.push(`${rank}: ${this.net.why}`);
@@ -1348,7 +1349,11 @@ export class FaceBuilder {
         this.area.set(c.id, area);
         const next = pattern && this.divide(c, pattern);
         if (next) todo.push(c, next);
-        else done.add(c.id);
+        else {
+          done.add(c.id);
+          // A motorway lets no street through. What it leaves without roads belongs to nobody.
+          if (pattern && ROADS[pattern.kind] && c.area > EMPTY && c.ring.some((s) => s.line.kind === 'fast' || s.line.kind === 'ramp') && c.area > DEEP * c.ring.reduce((sum, s) => sum + (ROADS[s.line.kind] ? s.line.length : 0), 0)) this.area.set(c.id, 'forest');
+        }
       }
     }
   }
