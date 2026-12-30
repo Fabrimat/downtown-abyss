@@ -87,6 +87,7 @@ const LARGE = {
   mall: ['Large shopping centre', area('mall')],
   bureau: ['Headquarters of the Department', area('bureau')],
   branch: ['Branch office of the Department', area('branch')],
+  stadium: ['Stadium', area('stadium')],
   water: ['Open water', area('water')],
 } satisfies Record<string, [string, Finder]>;
 

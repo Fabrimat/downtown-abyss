@@ -11,6 +11,14 @@ import { siteOf } from './plan/site';
 import { CH } from './terrain';
 import type { Chunk, Obj, World } from './world';
 
+/** The colours in which the Department sends its things. The models are white where these belong. */
+export const DEPARTMENT = {
+  mixer: 0xf08a2c,
+  lid: 0xf0b63c,
+  crawler: 0xf2a03a,
+  stake: 0xf2703a,
+} as const;
+
 /** `branch`: an office is gone. `stand`: the headquarters are hit for the first time, or again after a while. `part`: one of its buildings is gone. `closed`: the last one is. */
 export type DepartmentEvent = 'branch' | 'stand' | 'part' | 'closed';
 

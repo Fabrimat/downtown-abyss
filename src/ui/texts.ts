@@ -6,6 +6,7 @@ import type { Kitchen } from '../sim/eateries';
 import type { Ending } from '../sim/game';
 import type { Mutation } from '../sim/mutations';
 import type { Area } from '../sim/plan/face';
+import { sportOf, type Sport } from '../sim/plan/stadium';
 import type { Season } from '../sim/seasons';
 
 export type Slip = [title: string, note: string];
@@ -24,7 +25,13 @@ export function tip(hunger: boolean): string {
   return t(`tip.${all[Math.floor(Math.random() * all.length)]!}`);
 }
 
-export const areaNews = (a: Area): Slip => [t(`area.${a}`), t(`area.${a}_note`)];
+/** What a part of the city is called. A stadium goes by what is played there, which is up to the city. */
+const nameOf = (a: Area, seed: number): Area | Exclude<Sport, 'football'> => {
+  const sport = sportOf(seed);
+  return a === 'stadium' && sport !== 'football' ? sport : a;
+};
+export const areaName = (a: Area, seed: number): string => t(`area.${nameOf(a, seed)}`);
+export const areaNews = (a: Area, seed: number): Slip => [areaName(a, seed), t(`area.${nameOf(a, seed)}_note`)];
 export const seasonNews = (s: Season): Slip => [t(`season.${s}`), t(`season.${s}_note`)];
 
 /** The name over the door of a restaurant. */

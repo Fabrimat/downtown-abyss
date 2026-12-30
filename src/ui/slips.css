@@ -84,6 +84,43 @@
   padding-left: 1.4rem;
 }
 
+/* Beside each step what to look for on the screen. */
+.drawn-steps {
+  padding: 0;
+  list-style: none;
+}
+
+.drawn-steps li {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: var(--gap-3);
+}
+
+.drawn {
+  display: grid;
+  place-items: center;
+  width: 3.5rem;
+  height: 3.5rem;
+  border: var(--line) solid var(--ink);
+  border-radius: var(--corner);
+  background: var(--sheet);
+}
+
+.drawn svg {
+  width: 2.25rem;
+  height: 2.25rem;
+}
+
+/* The offer to install the game, after a run: a line and no more. */
+.get-line {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--gap-3);
+  font-size: var(--text-s);
+}
+
 /* A new version is waiting: yellow, like all news. */
 .offer {
   display: grid;

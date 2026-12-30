@@ -65,7 +65,7 @@ export interface ServiceHooks {
   doused(f: Fire, by: Service | 'hole' | 'none'): void;
 }
 
-const LOOKS: Readonly<Record<Service, { readonly key: ArchKey; readonly tint: number; readonly riders: number }>> = {
+export const LOOKS: Readonly<Record<Service, { readonly key: ArchKey; readonly tint: number; readonly riders: number }>> = {
   ambulance: { key: 'ambulance', tint: 0xf4d35e, riders: 2 },
   police: { key: 'police', tint: 0x2f6fb5, riders: 2 },
   engine: { key: 'engine', tint: 0xd63a2f, riders: 4 },

@@ -115,6 +115,8 @@ const EARN: Record<string, (d: Desk) => void> = {
   bullseye: (d) => d.ledger.meteor('caught'),
   goldtrain: (d) => d.ledger.gold('all'),
   bolts: (d) => times(10, () => d.ledger.storm('charged')),
+  matches: (d) => times(5, () => d.ledger.match('won')),
+  sector: (d) => d.eat('stand', 1, 40),
   farm: (d) => d.eat('wheat', 100),
   camp: (d) => {
     d.game.time = NIGHT;

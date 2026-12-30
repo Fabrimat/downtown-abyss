@@ -82,7 +82,7 @@ export function pauseSlip(g: Game, to: PauseDoors): HTMLElement {
 }
 
 /** What a run came to. The stamps of the run are one line that is made elsewhere. */
-export function reportSlip(i: OverInfo, stamps: HTMLElement | null, again: Run, museum: Run, quit: Run): HTMLElement {
+export function reportSlip(i: OverInfo, stamps: HTMLElement | null, again: Run, museum: Run, quit: Run, install: HTMLElement | null = null): HTMLElement {
   const total = new Figures('total');
   total.set(number(i.score));
   const rank = i.rank === 1 ? t('over.first') : i.rank > 1 ? t('over.rank', { n: i.rank }) : t('over.best', { n: i.best });
@@ -105,6 +105,7 @@ export function reportSlip(i: OverInfo, stamps: HTMLElement | null, again: Run, 
     el('dl', 'facts', ...facts),
     stamps,
     ...i.unlocked.map((l) => el('p', 'unlock', swatch(l), el('span', '', t('over.look', { look: t(`look.${l.id}`) })))),
+    install,
     el('div', 'go', signature(t('over.again'), again), button(t('page.museum'), museum, { sign: ICON.museum }), button(t('over.quit'), quit)),
   );
 }

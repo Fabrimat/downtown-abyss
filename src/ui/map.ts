@@ -17,7 +17,8 @@ import { CH } from '../sim/terrain';
 import { el, icon, marked, onPress } from './dom';
 import { DISTRICT_PATH, ICON, MAP_PATH, UNKNOWN_PATH, svg } from './icons';
 import { lettering } from './lettering';
-import { signText } from './texts';
+import { sportOf } from '../sim/plan/stadium';
+import { areaName, signText } from './texts';
 
 export interface Goal {
   x: number;
@@ -106,10 +107,11 @@ export const TINT: Record<Area, string> = {
   mall: '#f0b27a',
   bureau: '#8f9bc4',
   branch: '#b3bbd6',
+  stadium: '#6fcf97',
 };
 
 /** How much of the season shows in an area: trees and grass, and snow. All water stays as it is, since the sea does not freeze. */
-const GREEN: Partial<Record<Area, number>> = { suburbs: 0.7, park: 1, village: 0.6, fields: 0.35, forest: 1, meadow: 0.6, shore: 0.25, mountain: 0.4, beach: 0.1, fishing: 0.3, camping: 0.9, landfill: 0.2, prison: 0.3, power: 0.2, school: 0.3, sports: 0.8, cemetery: 0.9, airfield: 0.6, walled: 0.2, alpine: 0.8, yule: 0.6, dam: 0.5, funfair: 0.2, launch: 0.5, mall: 0.2, bureau: 0.2, branch: 0.2 };
+const GREEN: Partial<Record<Area, number>> = { suburbs: 0.7, park: 1, village: 0.6, fields: 0.35, forest: 1, meadow: 0.6, shore: 0.25, mountain: 0.4, beach: 0.1, fishing: 0.3, camping: 0.9, landfill: 0.2, prison: 0.3, power: 0.2, school: 0.3, sports: 0.8, cemetery: 0.9, airfield: 0.6, walled: 0.2, alpine: 0.8, yule: 0.6, dam: 0.5, funfair: 0.2, launch: 0.5, mall: 0.2, bureau: 0.2, branch: 0.2, stadium: 0.3 };
 
 const mix = (a: string, b: string, t: number): string => {
   const at = (hex: string, k: number): number => parseInt(hex.slice(k, k + 2), 16);
@@ -632,8 +634,8 @@ export class CityMap {
     const real = this.survey!.at(at.x, at.z);
     const rumour = this.secret(real) && this.rumoured(real, at.x, at.z);
     const d = this.shown(real);
-    const a = appetite(d, hole.r);
-    const place = t(rumour ? 'map.rumour' : `area.${d}`);
+    const a = appetite(d, hole.r, sportOf(g.seed));
+    const place = rumour ? t('map.rumour') : areaName(d, g.seed);
     const way = this.goal ? t(`way.${heading(at.x - hole.x, at.z - hole.z)}`, { distance: distance(Math.hypot(at.x - hole.x, at.z - hole.z)) }) : t('map.here');
     const go = el('button', 'btn main map-go', el('span', 'btn-text', t('map.go')));
     const clear = el('button', 'btn plain map-clear', el('span', 'btn-text', t('map.clear')));
@@ -664,12 +666,12 @@ export class CityMap {
 
   private fillLegend(): void {
     const rows = el('ul');
-    const row = (mark: Node, text: string): void => rows.append(el('li', '', mark, text));
+    const row = (mark: Node, text: string | Node): void => rows.append(el('li', '', mark, text));
     for (const d of AREAS) {
       if (this.secret(d) || (d === 'yule' && !this.game?.plan.christmas)) continue;
       const s = el('span', 'map-swatch', sign(DISTRICT_PATH[d]));
       s.style.background = this.tint[d];
-      row(s, t(`area.${d}`));
+      row(s, this.game ? areaName(d, this.game.seed) : t(`area.${d}`));
     }
     if (FINDS.some((d) => this.secret(d))) row(el('span', 'map-swatch rumour', sign(UNKNOWN_PATH)), t('map.rumour'));
     const drawn = (cls: string): Node => el('span', `map-swatch ${cls}`);
@@ -1026,6 +1028,7 @@ export class CityMap {
     ctx.textAlign = 'left';
     ctx.lineJoin = 'round';
     const names: Name[] = [];
+    const sport = sportOf(g.seed);
     for (const s of this.survey!.drawn(...this.view(260))) names.push(...s.names);
     // Large areas first, also those just out of view, so that names do not hop around while panning.
     // Question marks come before all of them: they are small, and a name in their place would hide them.
@@ -1039,7 +1042,7 @@ export class CityMap {
         this.block(p.x, p.y, 15, 15);
         continue;
       }
-      const name = t(`area.${d}`);
+      const name = areaName(d, g.seed);
       ctx.font = `800 ${px}px ${this.family}`;
       let tw = this.widths.get(name);
       if (tw === undefined) this.widths.set(name, (tw = ctx.measureText(name).width));
@@ -1060,7 +1063,7 @@ export class CityMap {
       ctx.strokeText(name, left + mark + 4, top);
       ctx.fillStyle = this.inks.ink;
       ctx.fillText(name, left + mark + 4, top);
-      const full = GRADE_PIPS[appetite(d, g.hole.r).grade];
+      const full = GRADE_PIPS[appetite(d, g.hole.r, sport).grade];
       for (let k = 0; k < 3; k++) {
         const cx = left + mark + 8 + k * px * 0.72;
         ctx.beginPath();

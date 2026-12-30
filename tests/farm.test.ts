@@ -62,9 +62,10 @@ const LEAST: Readonly<Record<Exclude<Area, 'water' | 'shore'>, readonly [mean: n
   mall: [30, 0.04, 1],
   bureau: [25, 0.04, 0.8],
   branch: [25, 0.04, 0.8],
+  stadium: [25, 0.04, 0.8],
 };
 /** Small, and only here and there: every one of them is looked at. */
-const RARE: ReadonlySet<Area> = new Set<Area>(['beach', 'fishing', 'food', 'camping', 'dam', 'funfair', 'launch', 'mall', 'bureau', 'branch', ...CIVIC, ...VILLAGES]);
+const RARE: ReadonlySet<Area> = new Set<Area>(['beach', 'fishing', 'food', 'camping', 'dam', 'funfair', 'launch', 'mall', 'bureau', 'branch', 'stadium', ...CIVIC, ...VILLAGES]);
 const SIZES = [
   ['the smallest hole', 0, 0.8],
   ['a hole of 1 to 2 m', 0.8, 1.6],
@@ -98,6 +99,7 @@ describe('no area is ever empty', () => {
           if (b.pad) for (const u of [-34, 26]) for (const v of [20, 60]) look(...(siteOf(b.pad, u, v).map((v) => Math.floor(v / CH)) as [number, number]));
           if (b.office) for (const u of [-12, 12]) for (const v of [8, 28]) look(...(siteOf(b.office, u, v).map((v) => Math.floor(v / CH)) as [number, number]));
           if (b.mall) for (const u of [-28, 28]) for (const v of [14, 54]) look(...(siteOf(b.mall, u, v).map((v) => Math.floor(v / CH)) as [number, number]));
+          if (b.arena) for (const u of [-20, 20]) for (const v of [30, 60]) look(...(siteOf(b.arena, u, v).map((v) => Math.floor(v / CH)) as [number, number]));
           for (const { line, ahead } of b.ring) {
             if (line.kind !== 'shore' || area !== 'beach') continue;
             for (let s = 30; s < line.length; s += 60) {

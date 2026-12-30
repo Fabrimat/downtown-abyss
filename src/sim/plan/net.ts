@@ -69,6 +69,8 @@ export interface Block {
   mall?: Site;
   /** The headquarters of the Department or one of its branch offices, see offices.ts. */
   office?: Office;
+  /** The stadium in it, see stadium.ts. */
+  arena?: Site;
   /** One of its restaurants may have a large sign on the roof. No two such blocks are close to each other. */
   figure?: boolean;
   /** Belongs to a village that keeps Christmas, whatever the date. See villages.ts. */

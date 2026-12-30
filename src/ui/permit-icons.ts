@@ -55,6 +55,9 @@ export const PERMIT_ICON: Readonly<Record<string, string>> = {
   // A bag with a crack in it, and a price tag
   malls: path('M4 8h16l-1.500 13h-13zM8 11V7a4 4 0 0 1 8 0v4M13 8l-2 4 3 2-2 3 1 4'),
   bargain: path('M3 4h8l10 10-7 7L4 11zM7.500 7.500a1 1 0 0 1 0 2a1 1 0 0 1 0-2M11 16l5-3M11.500 12.500v.1M15.500 16.500v.1'),
+  // A ball above a hole, and a row of seats
+  matches: path('M12 2a5 5 0 0 1 0 10a5 5 0 0 1 0-10M12 5l2 1.500-1 2.500h-2l-1-2.500zM3 18c3 5 15 5 18 0c-3-3-15-3-18 0M4 13l2 2M20 13l-2 2'),
+  sector: path('M2 21h20V6h-5v5h-5v5H7v5M4.500 12v5M9.500 8v5M14.500 3v5M4.500 9a1 1 0 0 1 0 2a1 1 0 0 1 0-2M9.500 5a1 1 0 0 1 0 2a1 1 0 0 1 0-2'),
   lighthouse: path('M9 21l1-12h4l1 12zM9.500 9V5h5v4M9.500 5L12 2.500 14.500 5M8.500 9h7M9.500 14.500h5M6.500 6L2.500 4.500M6.500 8l-4 1.500M17.500 6l4-1.500M17.500 8l4 1.500'),
   menu: path('M6 3v6a2 2 0 0 0 4 0V3M8 3v18M17 21v-7M17 14c-3 0-3-11 0-11z'),
   towels: path('M12 4v13M4 11c.500-4.500 4-7 8-7s7.500 2.500 8 7zM12 4c-2 2-3 4-3 7M12 4c2 2 3 4 3 7M3 20h18M5 17h6'),

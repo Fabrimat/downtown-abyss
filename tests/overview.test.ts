@@ -42,6 +42,7 @@ const FILL: Record<Area, string> = {
   mall: '#ff7a00',
   bureau: '#1a2cff',
   branch: '#8a96ff',
+  stadium: '#101010',
 };
 
 const SEEDS = (process.env.SEEDS ?? '1,2,3,4').split(',').map(Number);

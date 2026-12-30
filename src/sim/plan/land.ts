@@ -9,6 +9,7 @@ import { CH, STEEPEST, Terrain, WATER } from '../terrain';
 import { BASIN, REALM, beyond, frameOf, gorge, owner, type Dam } from './dam';
 import { DEEP as PARK_DEEP, HALF as PARK_HALF } from './funfair';
 import { DEEP as PAD_DEEP, HALF as PAD_HALF } from './launch';
+import { DEEP as ARENA_DEEP, HALF as ARENA_HALF } from './stadium';
 import { TERMINAL, type Quay } from './macro';
 import { DEEP as MALL_DEEP, HALF as MALL_HALF } from './mall';
 import { ROADS, type Line } from './net';
@@ -66,6 +67,7 @@ interface Around {
   pads: Site[];
   malls: Site[];
   offices: Office[];
+  arenas: Site[];
 }
 
 /** Is this a place where ships land? */
@@ -154,7 +156,7 @@ export class Land extends Terrain {
 
   private gather(x: number, z: number): Around {
     const { plan } = this;
-    const out: Around = { rivers: [], shores: [], quays: [], wharves: [], wet: [], lakes: [], decks: [], dams: [], fairs: [], pads: [], malls: [], offices: [] };
+    const out: Around = { rivers: [], shores: [], quays: [], wharves: [], wet: [], lakes: [], decks: [], dams: [], fairs: [], pads: [], malls: [], offices: [], arenas: [] };
     const x0 = x - VALLEY;
     const z0 = z - VALLEY;
     const x1 = x + CH + VALLEY;
@@ -194,6 +196,7 @@ export class Land extends Terrain {
         if (b.pad) out.pads.push(b.pad);
         if (b.mall) out.malls.push(b.mall);
         if (b.office) out.offices.push(b.office);
+        if (b.arena) out.arenas.push(b.arena);
         if (f.area.get(b.id) !== 'water') continue;
         out.wet.push(b.pts);
         if (lake) out.lakes.push(b.pts);
@@ -251,7 +254,7 @@ export class Land extends Terrain {
     return this.around(cx, cz).dams;
   }
 
-  /** All amusement parks in or close to a chunk, and all launch sites. */
+  /** All amusement parks in or close to a chunk, all launch sites and all stadiums. */
   fairsAt(cx: number, cz: number): readonly Site[] {
     return this.around(cx, cz).fairs;
   }
@@ -268,6 +271,10 @@ export class Land extends Terrain {
   /** And all places of the Department. */
   officesAt(cx: number, cz: number): readonly Office[] {
     return this.around(cx, cz).offices;
+  }
+
+  arenasAt(cx: number, cz: number): readonly Site[] {
+    return this.around(cx, cz).arenas;
   }
 
   /** Metres to the closest shore or quay, at most VALLEY. */
@@ -352,6 +359,7 @@ export class Land extends Terrain {
     for (const q of a.pads) level = Math.min(level, outside(q, PAD_HALF, PAD_DEEP, x, z));
     for (const q of a.malls) level = Math.min(level, outside(q, MALL_HALF, MALL_DEEP, x, z));
     for (const q of a.offices) level = Math.min(level, outside(q, sizeOf(q).half, sizeOf(q).deep, x, z));
+    for (const q of a.arenas) level = Math.min(level, outside(q, ARENA_HALF, ARENA_DEEP, x, z));
     const off = Math.min(d, level + BANK);
     let y = 0;
     if (off > BANK) {
