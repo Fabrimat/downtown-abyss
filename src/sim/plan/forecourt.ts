@@ -52,6 +52,8 @@ export function forecourt(line: Line, seed: number, open: (x: number, z: number,
   };
   let n = 0;
   for (const side of [1, -1]) {
+    // There the first platform lies.
+    if (y.wall !== undefined && side === y.house) continue;
     for (const [row, by] of ROWS.entries()) {
       for (let s = 8; s < line.length - 4; s += STEP) {
         n++;

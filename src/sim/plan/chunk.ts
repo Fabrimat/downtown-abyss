@@ -537,7 +537,7 @@ export class Cutter {
         if (!touches(b.id, b.pts, FRINGE)) continue;
         (touches(b.id, b.pts, 0) ? blocks : fringe).push({ block: b, area: f.area.get(b.id) ?? 'fields' });
       }
-      for (const l of plan.lines(f)) if (touches(l.id, l.pts, l.layout ? YARD_HALF + GATE + 14 : REACH)) lines.set(l.id, l);
+      for (const l of plan.lines(f)) if (touches(l.id, l.pts, l.layout ? Math.max(YARD_HALF + GATE + 14, l.layout.wall ?? 0) : REACH)) lines.set(l.id, l);
     }
     // The order decides which number everything gets, and the city remembers what was eaten by its number.
     blocks.sort((a, b) => a.block.id - b.block.id);

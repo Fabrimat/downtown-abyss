@@ -277,10 +277,10 @@ export class RealPlan extends Plan {
   /** Lays the tracks and platforms of a large station along a line, and the way from its door to the street. */
   private station(l: Line, given: NonNullable<Sheet['stations']>[number] | undefined, street: (k: number) => Line): void {
     if (!given) return;
-    const [, house, at, s] = given;
+    const [, house, at, s, , own] = given;
     l.half = YARD_HALF;
-    l.layout = { ...layout('loop', 0, house, l), turns: true };
-    const [x, z] = entrance(l);
+    l.layout = { ...layout('loop', 0, house, l), turns: true, ...(own ? { wall: own.wall } : {}) };
+    const [x, z] = own?.door ?? entrance(l);
     const line = street(at);
     const [px, pz] = along(line.pts, s);
     l.layout.gate = { pts: [x, z, px, pz], line, s };

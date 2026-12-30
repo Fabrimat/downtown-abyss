@@ -7,6 +7,9 @@ export const STATION = [104, -104] as const;
 export const QUAY = -520;
 const [WEST, STREET, EAST, SOUTH, NORTH] = [-220, 80, 300, 1100, -620];
 
+/** Of a building that belongs to the map: metres from the tracks to its wall, and the way through it. */
+export const OWN = { wall: 48, door: [46, 0] as [number, number] };
+
 const map: CityMap = {
   notice: 'made up',
   name: 'railtown',
@@ -41,3 +44,4 @@ const map: CityMap = {
 };
 
 export const railtown = (seed = 7): RealPlan => new RealPlan(map, seed);
+export const withOwn = (seed = 7): RealPlan => new RealPlan({ ...map, stations: [[12, 1, 9, 40, 'Railtown', OWN]] }, seed);

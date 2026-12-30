@@ -24,8 +24,8 @@ export interface Sheet {
   rails?: [line: number, way: Way][];
   /** Where they stop: 1 on the right of the line, for those who drive along it, and -1 on the left. Metres from its beginning, and 1 at the end if the stop has no shelter. */
   halts?: [line: number, side: number, s: number, name: string, open?: 1][];
-  /** Large stations: the railway line that is one from end to end, and begins where the trains come from that turn back here, the side of its building, 1 on the right and -1 on the left, and the street in front of the door, metres from its beginning. */
-  stations?: [line: number, house: 1 | -1, street: number, s: number, name: string][];
+  /** Large stations: the railway line that is one from end to end, and begins where the trains come from that turn back here, the side of its building, 1 on the right and -1 on the left, and the street in front of the door, metres from its beginning. `own` if the building is one of the map: metres from the line to its wall, and where the way to the street begins. */
+  stations?: [line: number, house: 1 | -1, street: number, s: number, name: string, own?: { wall: number; door: [x: number, z: number] }][];
   /** Whose work it is, and under which licence. */
   notice?: string;
   /** Heights in the square of the sheet, see `CityMap.land`. */

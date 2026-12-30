@@ -2,9 +2,10 @@
 import { expect, test } from 'vitest';
 import { hypot } from '../src/core/exact';
 import { Game } from '../src/sim/game';
-import { aside, courses, gate, semaphores } from '../src/sim/plan/yards';
+import { ARCH } from '../src/sim/archetypes';
+import { aside, courses, furnish, gate, semaphores } from '../src/sim/plan/yards';
 import { MAKES, type Train } from '../src/sim/trains';
-import { QUAY, STATION, railtown } from './railtown';
+import { OWN, QUAY, STATION, railtown, withOwn } from './railtown';
 
 const station = (plan = railtown()) => plan.face().net.lines.find((l) => l.layout)!;
 
@@ -16,6 +17,15 @@ test('the map says where a large station is, on which side its building stands a
   // From the building in the east to the street in front of it.
   expect(pts[0]).toBeGreaterThan(20);
   expect(pts.slice(2)).toEqual([line.a.x, line.a.z - s]);
+});
+
+test('where the map has the building itself the game puts none, and the way begins at its door', () => {
+  const count = (plan: ReturnType<typeof railtown>): number => furnish(station(plan), 7).filter((it) => it.arch === ARCH.station).length;
+  expect(count(railtown())).toBe(1);
+  expect(count(withOwn())).toBe(0);
+  const { gate: way, wall } = station(withOwn()).layout!;
+  expect(wall).toBe(OWN.wall);
+  expect(way!.pts.slice(0, 2)).toEqual(OWN.door);
 });
 
 test('a switch leads back from the platform of the trains that come in, with a signal before it', () => {
