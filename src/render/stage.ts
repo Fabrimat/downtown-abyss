@@ -23,6 +23,7 @@ import type { Weather } from '../sim/seasons';
 import { spoken, t } from '../lang';
 import { CH, Level, type Terrain } from '../sim/terrain';
 import { ENGINES } from '../sim/trains';
+import { LARGE } from '../sim/founder';
 import { SLICES, slicesOf } from '../sim/slices';
 import { State, type Chunk, type Obj, type Stage } from '../sim/world';
 import { buildModel, KIT, type Parts } from './geometry';
@@ -65,9 +66,12 @@ const PERCH = 1.2;
 /**
  * How far something over water goes along with it, from 0 to 1. Ships, buoys and animals float, and so does whatever
  * lies in the water loose. What stands on the bottom stays where it is until it falls over, and so does what grows there.
+ * A large ship spans the dip around the hole. If it leaned like a boat, its bow would be metres below the water, and
+ * each piece of a broken one would lean by itself.
  */
 export function floats(o: Obj): number {
   const { key, cat, upright } = o.arch;
+  if (LARGE.has(key)) return 0;
   if (BIRDS.has(key)) return Math.max(0, 1 - Math.max(0, o.y) / PERCH);
   if (cat === 'people' || cat === 'animals' || (AFLOAT.has(key) && !FOOTED.has(key))) return 1;
   return upright ? o.lean : key === 'hedge' ? 0 : 1;

@@ -6,9 +6,11 @@ import { MOVES } from '../src/render/models/parts';
 import { REACH } from '../src/render/models/terminal';
 import { sliced } from '../src/render/saw';
 import { SHAPE_BODY } from '../src/render/season';
-import { ARCH, type ArchKey } from '../src/sim/archetypes';
+import { floats } from '../src/render/stage';
+import { ARCH, type ArchKey, type Archetype } from '../src/sim/archetypes';
 import { SOFT_CAP } from '../src/sim/rules';
 import { slicesOf } from '../src/sim/slices';
+import { Obj } from '../src/sim/world';
 import { clash, facesOf, seen } from './planes';
 
 const LARGE = ['containership', 'boxbay', 'quaycrane', 'yardcrane', 'straddle', 'carferry', 'ferryflap'] as const satisfies readonly ArchKey[];
@@ -136,4 +138,10 @@ test.each(['quaycrane', 'yardcrane'] as const)('the trolley of a %s and its lift
   const touch = 0.06;
   const hit = room(true,9.9 * k, 1.4 * k).filter((a) => still.some((b) => [0, 2, 4].every((i) => a[i]! + touch < b[i + 1]! && b[i]! + touch < a[i + 1]!)));
   expect(hit.map((a) => a.map((v) => v.toFixed(2)).join(' '))).toEqual([]);
+});
+
+test('a large ship and its pieces do not lean into the dip around the hole, and a boat does', () => {
+  const of = (arch: Archetype): Obj => Object.assign(new Obj(), { arch });
+  for (const key of ['containership', 'carferry'] as const) for (const arch of [ARCH[key], ...slicesOf(ARCH[key])!]) expect(floats(of(arch)), key).toBe(0);
+  for (const key of ['boat', 'ferry', 'freighter'] as const) expect(floats(of(ARCH[key])), key).toBe(1);
 });

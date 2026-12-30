@@ -156,7 +156,7 @@ function veilOf(key: ArchKey): Veil {
 }
 
 /** What is left out of a spot of a thing, seen from the usual place. x and z are metres from the hole. */
-function cutAt(key: 'tree' | 'house' | 'tower' | 'containership', r: number, x: number, y: number, z: number, zoom: number = ZOOM.usual): number {
+function cutAt(key: 'tree' | 'house' | 'tower' | 'containership', r: number, x: number, y: number, z: number, zoom: number = ZOOM.usual, long?: boolean): number {
   const lens = new Lens();
   const hole = { x: 0, z: 0, r, vx: 0, vz: 0 };
   lens.wish = zoom;
@@ -164,7 +164,7 @@ function cutAt(key: 'tree' | 'house' | 'tower' | 'containership', r: number, x: 
   lens.follow(hole, 0, 390 / 844);
   const o = new Obj();
   o.arch = ARCH[key];
-  return NOW({ x, y, z, high: y, veil: veilOf(key), open: lies(o) ? -1 : 1, gone: 0 }, { eye: new Vector3(lens.x, lens.y, lens.z), hole, lift: 0, need: 1 });
+  return NOW({ x, y, z, high: y, veil: veilOf(key), open: (long ?? lies(o)) ? -1 : 1, gone: 0 }, { eye: new Vector3(lens.x, lens.y, lens.z), hole, lift: 0, need: 1 });
 }
 
 test('a tree is a screen only where it covers the hole', () => {
@@ -174,13 +174,20 @@ test('a tree is a screen only where it covers the hole', () => {
 });
 
 test('a ship opens above the hole, and keeps the end that is closer to the camera', () => {
+  const lost: string[] = [];
   for (const zoom of [ZOOM.min, ZOOM.usual, ZOOM.max]) {
     for (const r of [5, 8, 11]) {
       // The stacks on deck are 12 m high.
       expect(cutAt('containership', r, 0, 12, 7, zoom)).toBeGreaterThan(0.9);
-      for (let z = r * 2 + 16; z < 60; z += 4) for (const y of [2, 12]) expect(cutAt('containership', r, 0, y, z, zoom), `${y} m high, ${z} m along, r ${r}`).toBe(0);
+      for (let z = r * 2 + 16; z < 60; z += 4) for (const y of [2, 12]) {
+        expect(cutAt('containership', r, 0, y, z, zoom), `${y} m high, ${z} m along, r ${r}`).toBe(0);
+        if (cutAt('containership', r, 0, y, z, zoom, false) > 0.5) lost.push(`${zoom} r ${r}: ${y} m high, ${z} m along`);
+      }
     }
   }
+  // A tower of that size would lose it.
+  console.log(lost.join('\n'));
+  expect(lost.length).toBeGreaterThan(0);
 });
 
 test('a porthole has no hard edge', () => {
