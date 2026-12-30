@@ -10,7 +10,7 @@ import { ROADS, rampEnd } from '../src/sim/plan/net';
 import { Plan } from '../src/sim/plan/plan';
 import { rankOf } from '../src/sim/plan/ranks';
 import { along, away } from '../src/sim/plan/shape';
-import { DECK, bridged, half } from '../src/sim/plan/spans';
+import { DECK, bridged, half, spans } from '../src/sim/plan/spans';
 import { CH } from '../src/sim/terrain';
 import { State, type Obj } from '../src/sim/world';
 import { massFor } from './places';
@@ -323,11 +323,19 @@ describe('a tunnel', () => {
     const [ix, iz] = l.a === mouth ? [ax, az] : [-ax, -az];
     for (const side of [-1, 1]) {
       // The land is higher there than the road, but the lanes stay free.
-      expect(land.ground(mx + ix * 12 - iz * side * 33, mz + iz * 12 + ix * side * 33) - road).toBeGreaterThan(4);
+      const at = (u: number, v: number): number => land.height(mx + ix * u - iz * side * v, mz + iz * u + ix * side * v);
+      expect(at(12, 33) - road).toBeGreaterThan(4);
+      // No ditch between the wall of the tunnel and the hill, and no step where the hill begins.
+      expect(at(8, 18) - road).toBeGreaterThan(5);
+      for (const v of [16, 24, 33, 45, 58, 68]) for (let u = -30; u < 60; u++) expect(Math.abs(at(u + 1, v) - at(u, v)), `${u} m in, ${v} m aside`).toBeLessThan(2.5);
       const wild = [...g.world.chunks.values()].flatMap((c) => c.objs).filter((o): o is Obj => !!o && ['crag', 'rock', 'pine'].includes(o.arch.key) && Math.hypot(o.x - mx, o.z - mz) < 45 && side * ((o.z - mz) * ix - (o.x - mx) * iz) > 10);
+      // All that belongs to the tunnel, wherever the border of a chunk runs.
+      const own = spans(l).filter((q) => q.size && Math.hypot(q.x - mx, q.z - mz) < 45);
+      const found = own.filter((q) => wild.some((o) => Math.hypot(o.x - q.x, o.z - q.z) < 0.1));
+      expect(found.length, `side ${side}`).toBeGreaterThanOrEqual(own.filter((q) => side * ((q.z - mz) * ix - (q.x - mx) * iz) > 10).length - 1);
       expect(wild.length, `side ${side}`).toBeGreaterThan(5);
     }
-    for (let s = -20; s < 9; s += 2) for (const o of [-9, -5, 5, 9]) expect(Math.abs(land.ground(mx + ix * s - iz * o, mz + iz * s + ix * o) - road)).toBeLessThan(1.8);
+    for (let s = -20; s < 9; s += 2) for (const o of [-9, -5, 5, 9]) expect(Math.abs(land.ground(mx + ix * s - iz * o, mz + iz * s + ix * o) - land.ground(mx + ix * s, mz + iz * s))).toBeLessThan(1);
   });
 
   test('takes in who drives there and lets others out, far below the hole', { timeout: 60_000 }, () => {

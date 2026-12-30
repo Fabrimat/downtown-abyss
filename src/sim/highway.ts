@@ -254,7 +254,7 @@ export class Highway {
     if (this.list.some((o) => o.active && o.box.fx * dx + o.box.fz * dz > 0 && Math.hypot(o.box.x - x, o.box.z - z) < (arch.d + o.len) / 2 + (Math.abs(o.off - LANES[lane]!) < 2.4 ? (this.rush ? ROOM.rush : ROOM.day) : 1))) return;
     if (!this.carries(line, s, dir)) return;
     this.start(c, line, dir, s, LANES[lane]!, world.spawn(arch, x, z, Math.atan2(dx, dz), 1, 1, 1, paint(rng, key, 0), State.Driven), top * rng.range(0.92, 1.08));
-    c.v = (this.rush ? Math.min(c.top, CRAWL) : c.top) * 0.9;
+    c.v = this.limit(c) * 0.9;
     c.obj.riders = aboard(rng, key);
     this.pose(c, x, z, dx, dz);
   }
@@ -443,7 +443,7 @@ export class Highway {
         return this.fall(o, c.vx * 0.7, c.vz * 0.7);
       }
     }
-    let cap = c.line.kind === 'fast' ? (this.rush ? Math.min(c.top, CRAWL) : c.top) : RAMP;
+    let cap = c.line.kind === 'fast' ? this.limit(c) : RAMP;
     // Slowly round the corner to and from the road, and at the pace of the ramp between it and the motorway.
     if (c.bend) cap = c.then === 'road' || (c.then === 'ramp' && c.s <= FOOT) ? WALKING : RAMP;
     this.ahead(c, env, c.off);
@@ -488,6 +488,11 @@ export class Highway {
     this.go(c, dt, env);
   }
 
+  /** As fast as this one wants to go now. */
+  private limit(c: Driver): number {
+    return this.rush ? Math.min(c.top, CRAWL) : c.top;
+  }
+
   /** Which lane? To the right again as soon as there is room, and to the left past whoever is slower. */
   private keep(c: Driver, env: TrafficEnv, far: number, pace: number): void {
     if (c.exit) {
@@ -497,7 +502,7 @@ export class Highway {
       return;
     }
     if (c.want !== c.off) return;
-    const blocked = far < 12 + c.v * 2.2 && pace < c.top * 0.85;
+    const blocked = far < 12 + c.v * 2.2 && pace < this.limit(c) * 0.85;
     if (blocked) {
       for (const lane of ASIDE) {
         // The hard shoulder is for those who would wait there for ever.
