@@ -114,7 +114,8 @@ export class Relief {
         const at = texel(a, b);
         if (this.keys[at] === keyOf(a, b)) continue;
         this.keys[at] = keyOf(a, b);
-        const y = land.node(a, b);
+        // At the edge of a yard this is a slope. What a shader lays there is seen from above.
+        const y = land.ground(a * NODE, b * NODE);
         if (y < WATER) this.wet = true;
         // Only shores and water ask for more: everything else is dry, and most of it level.
         const still = y < 0 ? land.still(a * NODE, b * NODE) : -1;

@@ -22,6 +22,7 @@ import { FEAST_THINGS } from './models/feasts';
 import { VISITORS } from './models/visitors';
 import { MESSINA_TRANSIT } from './models/messinatransit';
 import { MESSINA } from './models/messina';
+import { MESSINASQUARE } from './models/messinasquare';
 import { ODDITIES } from './models/oddities';
 import { BOXED, MOVES, SLICE } from './models/parts';
 import { PORT } from './models/port';
@@ -532,6 +533,7 @@ const MODELS: Record<ArchKey, (g: Geo) => void> = {
   ...MESSINA,
   ...TERRACES,
   ...MESSINA_TRANSIT,
+  ...MESSINASQUARE,
   ...GENT,
   ...PORT,
   ...SHORE,
