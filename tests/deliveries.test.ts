@@ -162,6 +162,32 @@ function loose(game: Game): string | null {
   return null;
 }
 
+test('a vehicle that somebody comes back for is not cleared away, however much lies around', { timeout: 120_000 }, () => {
+  const game = start(1);
+  const { world, deliveries } = game;
+  let r: Round | undefined;
+  for (let k = 0; k < 120 * 30 && !r; k++) {
+    game.update(DT, 0, 0);
+    r = deliveries.rounds.find((q) => q.away && q.obj.awaited && world.strays.includes(q.obj));
+  }
+  const { obj } = r!;
+  const { x, z } = obj;
+  for (let k = 0; k < 120; k++) world.abandon(world.spawn(ARCH.cone, x + 300 + k, z, 0, 1, 1, 1, 0xffffff, State.Still));
+  // Nobody sees any of it. First the vehicle is the only one that could go.
+  world.hidden = () => true;
+  world.tidy((o) => o !== obj);
+  expect(world.strays).toContain(obj);
+  world.tidy();
+  expect(world.strays.length).toBeLessThanOrEqual(80);
+  expect(obj.state).toBe(State.Still);
+  expect(world.strays).toContain(obj);
+  // Once nobody waits for it any more it is like anything else.
+  obj.awaited = false;
+  world.abandon(world.spawn(ARCH.cone, x + 300, z, 0, 1, 1, 1, 0xffffff, State.Still));
+  world.tidy((o) => o !== obj);
+  expect(world.strays).not.toContain(obj);
+});
+
 type Blow = 'vehicle' | 'rider' | 'fright' | 'landing' | 'pushed';
 
 describe('when something happens', () => {
@@ -204,6 +230,8 @@ describe('when something happens', () => {
             people.shoo(w.obj.x, w.obj.z, 1);
             people.pad.r = 0;
           } else (people as unknown as { scare(w: Walker): void }).scare(w);
+          const { obj } = r;
+          const unseen = world.hidden(obj.x, obj.z, obj.reach, obj.arch.h * obj.sy);
           game.update(DT, 0, 0);
           const things = bodies.list.filter((b) => b.active && b.obj.arch.key === INSIDE[r.goods]).length;
           if ((what.startsWith('vehicle') || what.startsWith('pushed')) && load > 0) {
@@ -213,7 +241,9 @@ describe('when something happens', () => {
           if (what.startsWith('vehicle')) expect(deliveries.eaten(r.obj)).toBe(load);
           if (what.startsWith('fright') || what.startsWith('landing')) {
             expect(w.mode).toBe('flee');
-            // Nobody comes back for it: its lamps stay off, and the traffic may push it aside.
+            // Nobody comes back for it: where nobody sees it, and too much lies around, it may be cleared away at once.
+            if (unseen && world.strays.length >= 80 && r.obj.state === State.Gone) break;
+            // Its lamps stay off, and the traffic may push it aside.
             expect(r.obj.state).toBe(State.Still);
             expect(r.obj.awaited).toBe(false);
             if (r.obj.riders === 0) expect(vacant(r.obj)).toBe(true);

@@ -427,11 +427,12 @@ export class World {
 
   /**
    * Clears away what has been lying around out of sight for longest, when there is too much of it. Once in a step and
-   * not in `abandon`: whoever leaves several things one after the other still has them in hand. `needed` are spared.
+   * not in `abandon`: whoever leaves several things one after the other still has them in hand. `needed` are spared,
+   * and so is the vehicle of somebody who is at a door and comes back for it.
    */
   tidy(needed: (o: Obj) => boolean = () => false): void {
     while (this.strays.length > LITTER) {
-      const old = this.strays.find((k) => k.arch !== ARCH.woolball && !needed(k) && this.hidden(k.x, k.z, k.reach, k.arch.h * k.sy));
+      const old = this.strays.find((k) => k.arch !== ARCH.woolball && !k.awaited && !needed(k) && this.hidden(k.x, k.z, k.reach, k.arch.h * k.sy));
       if (!old) return;
       this.destroy(old);
     }
