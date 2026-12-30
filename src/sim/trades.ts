@@ -89,12 +89,15 @@ export interface Front {
   w: number;
 }
 
-/** Where the businesses of a building are: middle and width along its front, and how far in front of its middle. */
-export const SHOPFRONTS: Readonly<Partial<Record<ArchKey, { z: number; at: readonly (readonly [x: number, w: number])[] }>>> = {
+/** Where the businesses of a building are: middle and width along its front, and how far in front of its middle. With `level` the floor at the street is as high in a low building as in a high one. */
+export const SHOPFRONTS: Readonly<Partial<Record<ArchKey, { z: number; level?: true; at: readonly (readonly [x: number, w: number])[] }>>> = {
   rowhouse: { z: 4.39, at: [[0, 7.3]] },
   cornershop: { z: 4.42, at: [[0, 8.3]] },
   office: { z: 6.32, at: [[-4.75, 4.7], [4.75, 4.7]] },
   palazzo: { z: 4.87, at: [[-2.95, 5.6], [2.95, 5.6]] },
+  casa: { z: 5.42, level: true, at: [[-2.7, 5], [2.7, 5]] },
+  canto: { z: 5.42, level: true, at: [[-2, 5.4]] },
+  condominio: { z: 5.42, level: true, at: [[-2.7, 5], [2.7, 5]] },
   tower: { z: 7.32, at: [[-4.75, 4.7], [4.75, 4.7]] },
   spire: { z: 8.32, at: [[-5.4, 5.2], [5.4, 5.2]] },
   slab: { z: 4.32, at: [[-6.2, 5.8], [0, 5.8], [6.2, 5.8]] },

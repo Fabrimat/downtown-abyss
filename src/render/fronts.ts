@@ -337,10 +337,11 @@ export class Fronts {
     const k = i * 16;
     spot.set(sx, 0, 0).applyQuaternion(turn).toArray(m, k);
     // A low building has low floors: the sign stays under the first balcony.
-    spot.set(0, Math.min(1, o.sy), 0).applyQuaternion(turn).toArray(m, k + 4);
+    const spec = SHOPFRONTS[o.arch.key]!;
+    spot.set(0, spec.level ? 1 : Math.min(1, o.sy), 0).applyQuaternion(turn).toArray(m, k + 4);
     spot.set(0, 0, 1).applyQuaternion(turn).toArray(m, k + 8);
     m[k + 3] = m[k + 7] = m[k + 11] = 0;
-    spot.set(f.x * o.sx, 0, SHOPFRONTS[o.arch.key]!.z * o.sz).applyQuaternion(turn);
+    spot.set(f.x * o.sx, 0, spec.z * o.sz).applyQuaternion(turn);
     m[k + 12] = spot.x + o.x - this.origin.x;
     m[k + 13] = spot.y + bed.y + o.y;
     m[k + 14] = spot.z + o.z - this.origin.z;
