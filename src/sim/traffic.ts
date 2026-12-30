@@ -102,6 +102,8 @@ const RIM = 0.4;
 /** Most looks ahead, and how many of them have to be free before somebody steers to the side. */
 const WAY = 40;
 const BESIDE = 3;
+/** Metres per second from which on somebody on two wheels, or on foot, is one who comes past. */
+const ROLLS = 1.5;
 /** Seconds after a crash until a car that still cannot move is given up and becomes a wreck. */
 const WRITTEN_OFF = 7;
 /** Metres in front of and behind a new car that nobody may be in. */
@@ -1407,7 +1409,8 @@ export class Traffic {
   /** Whoever is inside this box and moves against it with some speed: how fast, and where to. A driver gets a fright. */
   bump(b: Box, not: (g: Guest | null) => boolean, least: number, vx: number, vz: number, jolt: number): [number, number] | null {
     for (const o of this.cars) {
-      if (!o.active || depth(b, o.box) < least) continue;
+      // Beside somebody who goes the same way they pull in their elbows, and ride on as close as that.
+      if (!o.active || depth(b, o.box) < least + (o.box.fx * b.fx + o.box.fz * b.fz > 0.94 ? ELBOWS : 0)) continue;
       const by: [number, number] = [o.box.fx * o.v, o.box.fz * o.v];
       if (Math.hypot(by[0] - vx, by[1] - vz) < jolt) continue;
       o.shock = 1.6;
@@ -1446,12 +1449,31 @@ export class Traffic {
       }
     }
     for (let k = 0; k < this.filled; k++) {
-      const { box, from } = this.things[k]!;
+      const { box, from, vx, vz } = this.things[k]!;
       if (c.tow && from === c.tow) continue;
-      const now = depth(c.box, box);
-      this.reach(1, b);
-      const d = depth(b, box);
-      if (d > GRAZE && d > now + 0.01) return false;
+      const v = k < this.littered ? 0 : Math.hypot(vx, vz);
+      if (v < ROLLS) {
+        const now = depth(c.box, box);
+        this.reach(1, b);
+        const d = depth(b, box);
+        if (d > GRAZE && d > now + 0.01) return false;
+        continue;
+      }
+      // Whoever rides beside it goes on, and it cannot straighten up at once: that takes as much foresight as a car.
+      if ((box.x - c.box.x) * c.box.fx + (box.z - c.box.z) * c.box.fz > b.hd + box.hd) continue;
+      const by = this.other;
+      by.fx = box.fx;
+      by.fz = box.fz;
+      by.x = box.x + (vx * MOMENT) / 2;
+      by.z = box.z + (vz * MOMENT) / 2;
+      by.hw = box.hw;
+      by.hd = box.hd + (v * MOMENT) / 2;
+      const now = depth(c.box, by);
+      for (let n = 1; n <= BESIDE; n++) {
+        this.reach(n, b);
+        const d = depth(b, by);
+        if (d > GRAZE && d > now + 0.01) return false;
+      }
     }
     return true;
   }

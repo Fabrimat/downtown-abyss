@@ -12,7 +12,7 @@ import { laneFor } from '../src/sim/plan/profile';
 import { locate } from '../src/sim/plan/shape';
 import { ride } from '../src/sim/plan/streets';
 import { State, type Obj } from '../src/sim/world';
-import { herds, massFor } from './places';
+import { driver, herds, massFor, onStreet } from './places';
 
 const DT = 1 / 30;
 const SEEDS = (process.env['SEEDS'] ?? '1,2,3').split(',').map(Number);
@@ -35,6 +35,27 @@ function step(game: Game, r = 0.85, ix = 0, iz = 0): void {
 }
 
 const deep = (a: Obj, b: Obj): number => depth(cover(a, new Box()), cover(b, new Box()));
+
+test('a cyclist rides on beside a car that only brushes their elbow, and is thrown off by one that gets further in or comes across', () => {
+  const { game, line } = onStreet(7);
+  const { traffic } = game;
+  const c = driver(game, 'car', line, 1, line.length / 2);
+  c.v = 6;
+  const { box } = c;
+  // Their middle beside that of the car, with so many metres of the two inside each other.
+  const hit = (inside: number, across: boolean): boolean => {
+    const b = new Box();
+    Object.assign(b, { hw: 0.31, hd: 0.9, fx: across ? box.fz : box.fx, fz: across ? -box.fx : box.fz });
+    const by = box.hw + (across ? b.hd : b.hw) - inside;
+    b.x = box.x + box.fz * by;
+    b.z = box.z - box.fx * by;
+    expect(depth(b, box)).toBeCloseTo(inside, 5);
+    return traffic.bump(b, () => true, 0.12, 0, 0, 1.6) !== null;
+  };
+  expect(hit(0.18, false)).toBe(false);
+  expect(hit(0.26, false)).toBe(true);
+  expect(hit(0.18, true)).toBe(true);
+});
 
 describe.each(SEEDS)('city %i', (seed) => {
   // In town, and out in the country.
