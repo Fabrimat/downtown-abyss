@@ -77,6 +77,9 @@ export const KINDS = Object.keys(MAKES) as Kind[];
 
 const make = (key: ArchKey): Make | undefined => (MAKES as Partial<Record<ArchKey, Make>>)[key];
 
+/** The colours in which a kind of vehicle leaves the factory. */
+export const paints = (key: ArchKey): readonly number[] => make(key)?.paint ?? [];
+
 export type Mix = Readonly<Partial<Record<Kind, number>>>;
 
 /**
@@ -120,6 +123,7 @@ export const MIXES: Readonly<Record<Area, Mix>> = {
   funfair: { scooter: 1.6, motorbike: 0.8, estate: 3, car: 3.2, suv: 2, minibus: 1.4, coach: 1.6, mini: 1.4, taxi: 1.2, van: 1, truck: 0.6, bus: 3 },
   launch: { motorbike: 0.6, car: 3, sedan: 2, estate: 2, suv: 1.4, coach: 1, minibus: 0.8, van: 1.8, truck: 1.4, tanker: 1.4, electric: 0.8, bus: 1 },
   mall: { scooter: 1.4, motorbike: 0.6, car: 3.4, estate: 2.8, sedan: 2, suv: 2, mini: 1.6, electric: 1.2, taxi: 1.4, van: 1.4, truck: 1, bus: 3 },
+  stadium: { scooter: 1.6, motorbike: 0.8, car: 3.4, estate: 2.4, sedan: 1.6, suv: 1.6, mini: 1.4, taxi: 1.6, minibus: 1.6, coach: 2, van: 0.8, bus: 3 },
 };
 
 /** What the time of the year does to them. `snow` is how much of it lies on this road, 0 to 1. */
@@ -239,7 +243,7 @@ export const PARKED = {
   yard: { truck: 4, tipper: 2.4, van: 1.2, pickup: 1.2, tanker: 1, transporter: 0.8 },
   beach: { car: 3, estate: 2, cabrio: 1.2, suv: 1.4, mini: 1.2, electric: 0.6, caravan: 0.7 },
   town: { mini: 3, car: 2, classic: 1, van: 0.8, electric: 0.4 },
-  /** At a dam, an amusement park or a launch site. Nothing that is longer than the spaces there. */
+  /** At a dam, an amusement park, a launch site or a stadium. Nothing that is longer than the spaces there. */
   visit: { car: 3, estate: 2.4, sedan: 2, suv: 1.6, mini: 1.4, electric: 0.8, van: 0.7, cabrio: 0.5, classic: 0.3 },
 } as const satisfies Record<string, Mix>;
 
