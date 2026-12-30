@@ -61,6 +61,7 @@ In the recipe:
 - `also` and `absent` belong to `exact`: paths of the map that are streets there, and ways that are not, each with a reason. The script stops when a street of the map is missing there without one. What it found is in `messina_streets.json`, and `messina_ways.json` has the ways of the map behind each line, by its number.
 - `corrections` are places that are not any more, or not yet, as the map has them: why, since when it is known, and in `foot` the ways that are for people alone. They win over the map, also over a newer one, and the script stops when it does not find such a way any more.
 - A street that a tram of the map runs along is wide enough for two tracks. `trams` are ways that carry it in the game where the real one has a way of its own.
+- `gardens` have the beds and trees of a garden that the map only has as an outline, and which ways they stand for.
 - `views` are lines of sight that nothing is put into.
 - `tarred` means asphalt also in the old town.
 
