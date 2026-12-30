@@ -45,7 +45,7 @@ import { Lost, noPicture } from './ui/gone';
 import { CityMap, type Goal } from './ui/map';
 import { forget } from './ui/museum';
 import { stepNote, type Hand } from './ui/steps';
-import { areaNews, epitaph, news, seasonNews, signText } from './ui/texts';
+import { areaName, areaNews, epitaph, news, seasonNews, signText } from './ui/texts';
 import { Ui } from './ui/ui';
 import { loadMuseum, openMuseum, storeMuseum, swallow } from './museum';
 import { Exhibits } from './render/exhibit';
@@ -219,7 +219,7 @@ async function boot(): Promise<void> {
     for (const [cue, rate, gain = 0] of CHANGE[id]) sound.play(cue, { ...where, rate, gain });
   };
   const hooks: GameHooks = {
-    swallowed(o, points, mult, ratio, people) {
+    swallowed(o, points, mult, ratio, people, unseen) {
       if (mode === 'play' && ledger) {
         // First, because a stamp writes down everything there and then.
         swallow(museum, o.arch.key, city);
@@ -250,7 +250,7 @@ async function boot(): Promise<void> {
         if (view.project(h.x, h.r * 0.4, h.z - h.r, spot)) ui.people(spot.x, spot.y - 34, people);
       }
       if (ratio > 0.2 && view.project(h.x, h.r * 0.4, h.z, spot)) {
-        ui.pop(spot.x + (Math.random() - 0.5) * 70, spot.y - 20, mult > 1 ? `${number(points / mult)} x${mult}` : `+${number(points)}`, big);
+        ui.pop(spot.x + (Math.random() - 0.5) * 70, spot.y - 20, mult > 1 ? `${number(points / mult)} x${mult}` : `+${number(points)}`, big, unseen);
       }
       const { sign } = o;
       if (sign &&view.project(h.x, h.r * 0.4, h.z + h.r, spot)) ui.pop(spot.x, spot.y + 10, t('news.shut', { name: signText(sign) }), true);
@@ -296,7 +296,7 @@ async function boot(): Promise<void> {
     district(d) {
       if (mode !== 'play') return;
       sound.play('paper');
-      ui.notice(...areaNews(d));
+      ui.notice(...areaNews(d, game.seed));
     },
     attention(n, up) {
       if (mode !== 'play') return;
@@ -617,6 +617,29 @@ async function boot(): Promise<void> {
         ui.shout(title, note);
       } else ui.notice(title, note, e === 'alarm' || e === 'creak' ? 'pink' : 'yellow', e === 'alarm' || e === 'creak');
     },
+    match(e, x, z, n) {
+      if (e === 'panic') view.shake(0.6);
+      if (mode !== 'play') return;
+      ledger?.match(e);
+      if (e === 'goal') {
+        // Not the only one who heard it.
+        sound.play('cheer', from(x, z));
+        return;
+      }
+      const { sport } = game.match;
+      // The stands move in the same way, whatever is played.
+      const [title, note] = news(e === 'panic' || sport === 'football' ? `match_${e}` : `${sport}_${e}`);
+      if (n === 0) {
+        sound.play(e === 'dark' ? 'fall' : 'closed', from(x, z));
+        ui.notice(title, note, 'yellow', false);
+        return;
+      }
+      sound.play(e === 'panic' ? 'people-many' : 'cheer', from(x, z));
+      if (e !== 'ball') sound.play(e === 'panic' ? 'rumble' : 'win', from(x, z));
+      ui.hush();
+      ui.shout(title, t('hud.earned', { note, points: n }));
+      buzz(e === 'ball' ? [30] : [60, 30, 120]);
+    },
     wrecked(x, z, size) {
       view.crumble(x, z, size, 0xc9c5ba, size);
       const { land } = game.world;
@@ -835,7 +858,7 @@ async function boot(): Promise<void> {
     coach = auto ? null : new Coach(game, save.learned, save.settings.marks);
     if (coach?.guide.finished) coach = null;
     if (save.taught) ui.notice(...seasonNews(game.season));
-    if (save.taught) ui.notice(...(game.rules.hunger ? areaNews(game.district) : news('endless')));
+    if (save.taught) ui.notice(...(game.rules.hunger ? areaNews(game.district, game.seed) : news('endless')));
     // The cards that were on the table still are.
     if (game.choice && !auto) {
       input.release();
@@ -1060,9 +1083,9 @@ async function boot(): Promise<void> {
       check: () => updater.check(),
       updateReady: () => updater.ready,
       language: () => speak(wanted(save.settings.lang)),
-      offline: () => ({ now: updater.copy.now, retry: updater.copy.canRetry, silent: sound.lacking, install: installer.way }),
+      offline: () => ({ now: updater.copy.now, retry: updater.copy.canRetry, silent: sound.lacking }),
       full,
-      install: () => void installer.ask(),
+      installer,
       farthest: () => level().zoom,
       light: () => (refused && !rich() ? 'failed' : view.glow),
       report: () => {
@@ -1428,11 +1451,11 @@ async function boot(): Promise<void> {
       teach(dt);
       ui.update(game, input.stick, ground);
       if (goal && Math.hypot(goal.x - game.hole.x, goal.z - game.hole.z) < arrival(game.hole.r)) {
-        ui.notice(...news('arrived', { place: t(`area.${goal.area}`) }), 'yellow');
+        ui.notice(...news('arrived', { place: areaName(goal.area, game.seed) }), 'yellow');
         sound.play('notice');
         goal = null;
       }
-      ui.heading(goal, game.hole, ground);
+      ui.heading(goal, game.hole, ground, game.seed);
     }
     const spent = performance.now() - t0;
     if (metered) meter?.tick(real, spent, mode === 'play');

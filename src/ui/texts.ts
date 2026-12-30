@@ -5,6 +5,7 @@ import type { Permit } from '../permits';
 import type { Kitchen } from '../sim/eateries';
 import type { Mutation } from '../sim/mutations';
 import type { Area } from '../sim/plan/face';
+import { sportOf, type Sport } from '../sim/plan/stadium';
 import type { Season } from '../sim/seasons';
 
 export type Slip = [title: string, note: string];
@@ -14,7 +15,7 @@ type News = Exclude<{ [K in Name<'news'>]: `${K}_note` extends Name<'news'> ? K 
 
 export const news = <K extends News>(key: K, ...given: Given<`news.${K}_note`>): Slip => [t(`news.${key}` as `news.${News}`), t<`news.${K}_note`>(`news.${key}_note`, ...given)];
 
-const TIPS = ['diet', 'long', 'lid', 'snack', 'cement', 'file', 'train', 'timing', 'aboard', 'freight', 'map', 'platforms', 'tape', 'plug', 'police'] as const;
+const TIPS = ['diet', 'long', 'lid', 'snack', 'cement', 'file', 'unseen', 'train', 'timing', 'aboard', 'freight', 'map', 'platforms', 'tape', 'plug', 'police'] as const;
 /** These only make sense while there is something to starve of. */
 const HUNGRY_TIPS = ['hungry_cement', 'hungry_night', 'hungry_crumbs'] as const;
 
@@ -23,7 +24,13 @@ export function tip(hunger: boolean): string {
   return t(`tip.${all[Math.floor(Math.random() * all.length)]!}`);
 }
 
-export const areaNews = (a: Area): Slip => [t(`area.${a}`), t(`area.${a}_note`)];
+/** What a part of the city is called. A stadium goes by what is played there, which is up to the city. */
+const nameOf = (a: Area, seed: number): Area | Exclude<Sport, 'football'> => {
+  const sport = sportOf(seed);
+  return a === 'stadium' && sport !== 'football' ? sport : a;
+};
+export const areaName = (a: Area, seed: number): string => t(`area.${nameOf(a, seed)}`);
+export const areaNews = (a: Area, seed: number): Slip => [areaName(a, seed), t(`area.${nameOf(a, seed)}_note`)];
 export const seasonNews = (s: Season): Slip => [t(`season.${s}`), t(`season.${s}_note`)];
 
 /** The name over the door of a restaurant. */

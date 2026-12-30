@@ -15,7 +15,7 @@ import { NODE, NODES, type Terrain } from '../sim/terrain';
 const SLUSH_LAYER = 5.5;
 /** Right above the block, below all that is laid out on it. */
 const THAW_LAYER = 1;
-export const SLUSH = 9;
+export const SLUSH = 10;
 /**
  * Metres between two layers. This is only what is seen from very near: further away it is far
  * less than the depth buffer can tell apart, and the order comes from `LAYERED` in materials.ts.
