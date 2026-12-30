@@ -1,7 +1,8 @@
 /**
  * The survey sheet: a map of the city around the hole. The run stands still while it is
- * open. Streets and districts are painted into tiles, a few per frame, and every tile is
- * given back when the map closes, so looking around costs no lasting memory.
+ * open. Streets and districts are painted into tiles, a few per frame, region by region as
+ * they are surveyed. Every tile is given back when the map closes. The outlines of the survey
+ * stay with the run, so that nothing is planned twice.
  */
 import { TAU, clamp, lerp } from '../core/math';
 import { distance, holeSize, list, measuredIn, t, thingSize, type Plain } from '../lang';
@@ -12,6 +13,7 @@ import type { Game } from '../sim/game';
 import { AREAS, type Area } from '../sim/plan/face';
 import type { Route } from '../sim/plan/ferries';
 import { FINDS, RUMOUR, isFind, isListed } from '../sim/plan/finds';
+import { OLDTOWN, RURAL } from '../sim/plan/macro';
 import type { Pts } from '../sim/plan/shape';
 import type { Weather } from '../sim/seasons';
 import { CH } from '../sim/terrain';
@@ -163,6 +165,12 @@ const TAP_SLOP = 10;
 const TAP_TIME = 450;
 /** Milliseconds per frame for the survey, and again for painting tiles. The run stands still meanwhile. */
 const BUDGET = 12;
+/** The same for the survey while nothing on the sheet moves, so that nobody can see a frame that comes late. */
+const STILL = 24;
+/** Painting for the first picture: what is surveyed already is there at once. */
+const FIRST = 50;
+/** Metres between two looks at the ground where nothing is surveyed yet, at the first zoom. */
+const COARSE = 120;
 /** Pixels from the middle of the sign of an office to its sides. */
 const POST = 13;
 /** From this scale on the offices show their names. */
@@ -173,6 +181,18 @@ const SEA = 800;
 interface Tile {
   canvas: HTMLCanvasElement;
   used: number;
+  /** The faces that are on it, as long as some are missing. Null once it is complete. */
+  has: Set<number> | null;
+}
+
+/** Where a tile goes on the paper. */
+interface Place {
+  tx: number;
+  tz: number;
+  px: number;
+  py: number;
+  pw: number;
+  ph: number;
 }
 
 /** A sheet of the survey, ready to be painted at any scale. */
@@ -281,12 +301,21 @@ export class CityMap {
   private cross = false;
 
   private survey: Survey | null = null;
+  /** One survey for each run, for as long as the run lasts. */
+  private readonly surveys = new WeakMap<Game, Survey>();
+  /** Nothing has been painted since the map opened. */
+  private fresh = false;
+  /** The rough ground that was drawn last, and what it shows. */
+  private wash: { key: string; canvas: HTMLCanvasElement } | null = null;
+  private readonly ground = new Map<string, string>();
   private plates = new WeakMap<Sheet, Plate>();
   private surveyed = false;
   private readonly ways = new Map<string, readonly Route[]>();
   private readonly tiles = new Map<string, Tile>();
   private readonly spare: HTMLCanvasElement[] = [];
   private clock = 0;
+  /** How many times a tile was painted, whole or in part. */
+  private painted = 0;
 
   private readonly fingers = new Map<number, { x: number; y: number }>();
   private downAt = 0;
@@ -384,8 +413,11 @@ export class CityMap {
 
   open(game: Game, goal: Goal | null, calm: boolean, keyboard: boolean): void {
     this.game = game;
-    this.survey = new Survey(game.seed, game.plan.christmas, game.plan.again());
+    let survey = this.surveys.get(game);
+    if (!survey) this.surveys.set(game, (survey = new Survey(game.seed, game.plan.christmas, game.plan.again(), game.plan)));
+    this.survey = survey;
     this.surveyed = false;
+    this.fresh = true;
     this.goal = goal;
     const dark = document.documentElement.classList.contains('dark');
     this.inks = dark ? DARK : LIGHT;
@@ -419,6 +451,9 @@ export class CityMap {
     this.survey = null;
     this.plates = new WeakMap();
     this.ways.clear();
+    this.ground.clear();
+    if (this.wash) this.wash.canvas.width = this.wash.canvas.height = 0;
+    this.wash = null;
     // Hand the memory back right away instead of waiting for the garbage collector.
     for (const t of this.tiles.values()) t.canvas.width = t.canvas.height = 0;
     for (const c of this.spare) c.width = c.height = 0;
@@ -428,8 +463,8 @@ export class CityMap {
   }
 
   /** What the tests want to know. */
-  get stats(): { tiles: number; x: number; z: number; scale: number; pending: boolean } {
-    return { tiles: this.tiles.size + this.spare.length, x: this.x, z: this.z, scale: this.scale, pending: this.dirty };
+  get stats(): { tiles: number; x: number; z: number; scale: number; pending: boolean; painted: number; drawn: number; planned: number } {
+    return { tiles: this.tiles.size + this.spare.length, x: this.x, z: this.z, scale: this.scale, pending: this.dirty, painted: this.painted, drawn: this.survey?.work.drawn ?? 0, planned: this.survey?.work.planned ?? 0 };
   }
 
   /** Screen position of a place, in CSS pixels. */
@@ -916,49 +951,60 @@ export class CityMap {
     const { ctx, scale } = this;
     const { level, n, x0, z0, x1, z1, reach: wide, deep } = cover(this.x, this.z, this.w, this.h, this.mid, scale);
     const size = n * scale * this.ratio;
-    const t0 = performance.now();
-    this.surveyed = this.survey!.prepare(this.x, this.z, wide, BUDGET, clock, deep);
+    const moving = this.fingers.size > 0 || this.flight !== null || this.vx !== 0 || this.vz !== 0;
+    this.surveyed = this.survey!.prepare(this.x, this.z, wide, moving || this.fresh ? BUDGET : STILL, clock, deep, this.view(0));
     if (!this.surveyed) this.dirty = true;
+    const budget = this.fresh ? FIRST : BUDGET;
+    this.fresh = false;
+    const t0 = performance.now();
     this.clock++;
-    let shown = 0;
     let painted = 0;
     const cz = Math.floor((z0 + z1) / 2);
     const cx = Math.floor((x0 + x1) / 2);
     const reach = Math.max(cx - Math.floor(x0), Math.floor(x1) - cx, cz - Math.floor(z0), Math.floor(z1) - cz);
+    const places: Place[] = [];
     // From the middle outwards, so that what you look at is there first.
     for (let ring = 0; ring <= reach; ring++) {
       for (let tz = cz - ring; tz <= cz + ring; tz++) {
         const edge = Math.abs(tz - cz) === ring;
         for (let tx = cx - ring; tx <= cx + ring; tx += edge || ring === 0 ? 1 : ring * 2) {
           if (tx < Math.floor(x0) || tx > Math.floor(x1) || tz < Math.floor(z0) || tz > Math.floor(z1)) continue;
-          shown++;
           const px = Math.round((tx - x0) * size);
           const py = Math.round((tz - z0) * size);
-          const pw = Math.round((tx + 1 - x0) * size) - px;
-          const ph = Math.round((tz + 1 - z0) * size) - py;
-          const key = `${level}:${tx}:${tz}`;
-          let t = this.tiles.get(key);
-          // At least one tile per frame, however slow the survey was.
-          if (!t && (painted === 0 || performance.now() - t0 < BUDGET)) {
-            const m = n * CH;
-            const sheets = this.survey!.sheets(tx * m - MARGIN, tz * m - MARGIN, (tx + 1) * m + MARGIN, (tz + 1) * m + MARGIN);
-            if (sheets) {
-              painted++;
-              t = { canvas: this.paint(level, tx, tz, sheets), used: 0 };
-              this.tiles.set(key, t);
-            }
-          }
-          if (t) {
-            t.used = this.clock;
-            ctx.drawImage(t.canvas, px, py, pw, ph);
-          } else {
-            this.dirty = true;
-            this.stopgap(level, tx, tz, px, py, pw, ph);
-          }
+          places.push({ tx, tz, px, py, pw: Math.round((tx + 1 - x0) * size) - px, ph: Math.round((tz + 1 - z0) * size) - py });
         }
       }
     }
-    const keep = shown * 2 + 6;
+    let washed = false;
+    for (const { tx, tz, px, py, pw, ph } of places) {
+      const key = `${level}:${tx}:${tz}`;
+      let t = this.tiles.get(key);
+      // At least one tile per frame, however slow the machine is.
+      if ((!t || t.has) && (painted === 0 || performance.now() - t0 < budget)) {
+        const m = n * CH;
+        const { have, all } = this.survey!.under(tx * m - MARGIN, tz * m - MARGIN, (tx + 1) * m + MARGIN, (tz + 1) * m + MARGIN);
+        const news = all ? have : have.filter(([k]) => !t?.has?.has(k));
+        if (all || news.length > 0) {
+          painted++;
+          if (!t) this.tiles.set(key, (t = { canvas: this.blank(), used: 0, has: new Set() }));
+          this.paint(t.canvas, level, tx, tz, news.map((h) => h[1]), all);
+          if (all) t.has = null;
+          else for (const [k] of news) t.has!.add(k);
+        }
+      }
+      if (!t || t.has) {
+        this.dirty = true;
+        // Under all that is missing: the ground as far as it is known without a plan.
+        if (!washed) this.rough(places);
+        washed = true;
+        this.stopgap(level, tx, tz, px, py, pw, ph);
+      }
+      if (t) {
+        t.used = this.clock;
+        ctx.drawImage(t.canvas, px, py, pw, ph);
+      }
+    }
+    const keep = places.length * 2 + 6;
     if (this.tiles.size > keep) {
       for (const [k, t] of [...this.tiles].sort((a, b) => a[1].used - b[1].used).slice(0, this.tiles.size - keep)) {
         if (t.used === this.clock) break;
@@ -970,6 +1016,63 @@ export class CityMap {
         c.width = c.height = 0;
       }
     }
+  }
+
+  /** A canvas for one more tile, empty. */
+  private blank(): HTMLCanvasElement {
+    const c = this.spare.pop() ?? document.createElement('canvas');
+    const px = Math.round(TILE * Math.min(this.ratio, 1.5));
+    if (c.width !== px) c.width = c.height = px;
+    else c.getContext('2d')!.clearRect(0, 0, px, px);
+    return c;
+  }
+
+  /**
+   * Water, town and country roughly, from the big plan alone, which costs next to nothing. It lies
+   * under the tiles that are not complete. A real city is surveyed at once and needs none.
+   */
+  private rough(places: readonly Place[]): void {
+    const { ctx } = this;
+    const { plan } = this.game!;
+    if (plan.fence) return;
+    const [x0, z0, x1, z1] = this.view(0);
+    const step = COARSE * 2 ** Math.max(0, Math.round(Math.log2(HOME / this.scale)));
+    const i0 = Math.floor(x0 / step);
+    const j0 = Math.floor(z0 / step);
+    const cols = Math.ceil(x1 / step) - i0;
+    const rows = Math.ceil(z1 / step) - j0;
+    const key = `${step}:${i0}:${j0}:${cols}:${rows}`;
+    if (this.wash?.key !== key) {
+      const canvas = this.wash?.canvas ?? document.createElement('canvas');
+      canvas.width = cols;
+      canvas.height = rows;
+      const small = canvas.getContext('2d')!;
+      const { macro } = plan;
+      for (let j = 0; j < rows; j++) {
+        for (let i = 0; i < cols; i++) {
+          const at = `${step}:${i0 + i}:${j0 + j}`;
+          let colour = this.ground.get(at);
+          if (!colour) {
+            const x = (i0 + i + 0.5) * step;
+            const z = (j0 + j + 0.5) * step;
+            const built = macro.density(x, z);
+            colour = this.tint[macro.site(...macro.nearest(x, z)).sea ? 'water' : built > OLDTOWN ? 'oldtown' : built > RURAL ? 'suburbs' : 'fields'];
+            this.ground.set(at, colour);
+          }
+          small.fillStyle = colour;
+          small.fillRect(i, j, 1, 1);
+        }
+      }
+      this.wash = { key, canvas };
+    }
+    const at = this.locate(i0 * step, j0 * step);
+    const wide = (step / CH) * this.scale * this.ratio;
+    ctx.save();
+    ctx.beginPath();
+    for (const q of places) ctx.rect(q.px, q.py, q.pw, q.ph);
+    ctx.clip();
+    ctx.drawImage(this.wash.canvas, at.x * this.ratio, at.y * this.ratio, cols * wide, rows * wide);
+    ctx.restore();
   }
 
   /** Until a tile is painted, a part of a coarser one will do. */
@@ -987,15 +1090,17 @@ export class CityMap {
     }
   }
 
-  /** Paints one tile: areas, relief, visited ground, water, roads and rails, all from the same outlines as the city itself. */
-  private paint(level: number, tx: number, tz: number, sheets: readonly Sheet[]): HTMLCanvasElement {
+  /**
+   * Paints a tile: areas, relief, visited ground, water, roads and rails, all from the same outlines
+   * as the city itself. Until all of its sheets are there, they are added to what is on it, without
+   * the hatching. The last time the whole tile is painted over.
+   */
+  private paint(c: HTMLCanvasElement, level: number, tx: number, tz: number, sheets: readonly Sheet[], whole: boolean): void {
     const { trail } = this.game!;
     const n = 32 >> level;
-    const px = Math.round(TILE * Math.min(this.ratio, 1.5));
-    const c = this.spare.pop() ?? document.createElement('canvas');
-    if (c.width !== px) c.width = c.height = px;
-    const ctx = c.getContext('2d', { alpha: false })!;
-    const s = px / n;
+    const ctx = c.getContext('2d')!;
+    const s = c.width / n;
+    this.painted++;
     const x0 = tx * n;
     const z0 = tz * n;
     // From here on everything is in metres.
@@ -1009,8 +1114,10 @@ export class CityMap {
       if (!p) this.plates.set(q, (p = plateOf(q)));
       return p;
     });
-    ctx.fillStyle = this.tint.fields;
-    ctx.fillRect(x0 * CH, z0 * CH, n * CH, n * CH);
+    if (whole) {
+      ctx.fillStyle = this.tint.fields;
+      ctx.fillRect(x0 * CH, z0 * CH, n * CH, n * CH);
+    }
     ctx.lineWidth = thin;
     for (const p of plates) {
       for (const [area, path] of p.areas) {
@@ -1040,7 +1147,7 @@ export class CityMap {
     ctx.strokeStyle = this.inks.dug;
     ctx.lineWidth = Math.max(1, s / 22);
     ctx.beginPath();
-    for (let j = 0; j < n; j++) {
+    for (let j = 0; j < (whole ? n : 0); j++) {
       for (let i = 0; i < n; i++) {
         if (!trail.has(x0 + i, z0 + j)) continue;
         for (let k = 1; k < 6; k += 2) {
@@ -1094,7 +1201,6 @@ export class CityMap {
     ctx.lineWidth = Math.max(2.6, thin * 1.5);
     for (const p of plates) ctx.stroke(p.rails);
     ctx.setTransform(1, 0, 0, 1, 0, 0);
-    return c;
   }
 
   // Labels and symbols

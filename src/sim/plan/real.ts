@@ -174,6 +174,14 @@ export class RealPlan extends Plan {
     return this.home;
   }
 
+  override planned(): Face {
+    return this.home;
+  }
+
+  override cells(x0: number, z0: number, x1: number, z1: number): [i: number, j: number][] {
+    return this.around(x0, z0, x1, z1).map((f) => [f.i, f.j]);
+  }
+
   override at(): Face {
     return this.home;
   }

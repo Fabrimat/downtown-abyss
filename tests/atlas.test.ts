@@ -154,6 +154,47 @@ describe('the map and the streets', () => {
   });
 });
 
+describe('the work of the map', () => {
+  const now = (): number => performance.now();
+  const view = cover(0, 0, 412, 860, 318, 17);
+  const all = (survey: Survey, x = 0): void => {
+    while (!survey.prepare(x, 0, view.reach, 1000, now, view.deep));
+  };
+
+  it('plans nothing that the run has planned already', () => {
+    const run = new Plan(7);
+    run.around(-1700, -1700, 1700, 1700);
+    const survey = new Survey(7, false, run.again(), run);
+    all(survey);
+    expect(survey.work.drawn).toBeGreaterThan(0);
+    expect(survey.work.planned).toBe(0);
+  });
+
+  it('draws nothing twice, and only what is new after a move', () => {
+    const survey = new Survey(7);
+    all(survey);
+    const first = { ...survey.work };
+    all(survey);
+    expect(survey.work).toEqual(first);
+    all(survey, 2000);
+    all(survey);
+    const there = survey.work.drawn;
+    expect(survey.work.planned).toBe(there);
+    all(survey, 2000);
+    expect(survey.work.drawn).toBe(there);
+  });
+
+  it('knows which part of a tile is drawn', () => {
+    const survey = new Survey(7);
+    const box = [-900, -900, 900, 900] as const;
+    expect(survey.under(...box)).toEqual({ have: [], all: false });
+    all(survey);
+    const { have, all: whole } = survey.under(...box);
+    expect(whole).toBe(true);
+    expect(new Set(have.map((h) => h[0])).size).toBe(have.length);
+  });
+});
+
 /** Chunks that hold each thing, and chunks looked at, by area. */
 const found = new Map<string, number>();
 const chunks = new Map<Area, number>();

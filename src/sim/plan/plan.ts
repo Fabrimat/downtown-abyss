@@ -159,6 +159,13 @@ export class Plan {
     this.job = null;
   }
 
+  /** The numbers of the faces that may touch a rectangle, built or not. */
+  cells(x0: number, z0: number, x1: number, z1: number): [i: number, j: number][] {
+    const out: [number, number][] = [];
+    this.each(x0, z0, x1, z1, (i, j) => out.push([i, j]));
+    return out;
+  }
+
   /** The faces that may touch a rectangle, or null if some of them are not there yet. */
   ready(x0: number, z0: number, x1: number, z1: number): Face[] | null {
     const out: Face[] = [];
@@ -246,7 +253,7 @@ export class Plan {
   }
 
   /** Forgets faces that are far away. They come back the same. */
-  private sweep(x: number, z: number, far: number): void {
+  sweep(x: number, z: number, far = FAR): void {
     if (this.faces.size <= KEEP) return;
     for (const [k, f] of this.faces) {
       const q = f.bounds;
