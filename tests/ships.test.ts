@@ -3,14 +3,17 @@ import type { BufferAttribute } from 'three';
 import { describe, expect, test } from 'vitest';
 import { buildModel } from '../src/render/geometry';
 import { MOVES } from '../src/render/models/parts';
-import { HATCH } from '../src/render/models/ships';
 import { REACH } from '../src/render/models/terminal';
+import { sliced } from '../src/render/saw';
 import { SHAPE_BODY } from '../src/render/season';
-import { ARCH, type ArchKey } from '../src/sim/archetypes';
+import { floats } from '../src/render/stage';
+import { ARCH, type ArchKey, type Archetype } from '../src/sim/archetypes';
 import { SOFT_CAP } from '../src/sim/rules';
+import { slicesOf } from '../src/sim/slices';
+import { Obj } from '../src/sim/world';
 import { clash, facesOf, seen } from './planes';
 
-const LARGE = ['shipbow', 'shipmid', 'shipstern', 'boxbay', 'quaycrane', 'yardcrane', 'straddle', 'carferry', 'ferryflap'] as const satisfies readonly ArchKey[];
+const LARGE = ['containership', 'boxbay', 'quaycrane', 'yardcrane', 'straddle', 'carferry', 'ferryflap'] as const satisfies readonly ArchKey[];
 
 interface Corner {
   x: number;
@@ -51,7 +54,7 @@ describe.each(LARGE)('%s', (key) => {
   });
 
   test('is cheap enough to be drawn many times', () => {
-    expect(buildModel(key).triangles).toBeLessThan(key === 'carferry' ? 1800 : key === 'shipmid' ? 1300 : 900);
+    expect(buildModel(key).triangles).toBeLessThan(key === 'carferry' ? 1800 : key === 'containership' ? 5400 : 900);
   });
 
   test('has no two faces in one plane', { timeout: 120_000 }, () => {
@@ -71,13 +74,28 @@ describe.each(LARGE)('%s', (key) => {
   });
 });
 
-test('the sections of a ship have the same outline where they meet', () => {
-  const cut = (key: ArchKey, z: number): string[] => [...new Set(corners(key).filter((c) => Math.abs(c.z - z) < 0.001 && c.y < HATCH - 0.9).map((c) => `${c.x.toFixed(2)} ${c.y.toFixed(2)}`))].sort();
-  const front = cut('shipmid', 12);
-  expect(front.length).toBeGreaterThanOrEqual(6);
-  expect(cut('shipmid', -12)).toEqual(front);
-  expect(cut('shipbow', -12)).toEqual(front);
-  expect(cut('shipstern', 12)).toEqual(front);
+test('a container ship is closed on both sides of every place where it breaks', () => {
+  const pieces = sliced(buildModel('containership').geometry, slicesOf(ARCH.containership)!);
+  expect(pieces).toHaveLength(5);
+  pieces.forEach(({ geometry }, k) => {
+    const { from, to } = slicesOf(ARCH.containership)![k]!;
+    const pos = geometry.getAttribute('position') as BufferAttribute;
+    const nor = geometry.getAttribute('normal') as BufferAttribute;
+    for (const [end, look] of [[(from - to) / 2, -1], [(to - from) / 2, 1]] as const) {
+      if ((k === 0 && look < 0) || (k === 4 && look > 0)) continue;
+      // The lid of the hull reaches from one side to the other, and from the keel to the deck.
+      let [x, lo, hi] = [0, 0, 0];
+      for (let i = 0; i < pos.count; i++) {
+        if (Math.abs(pos.getZ(i) - end) > 0.01 || nor.getZ(i) * look < 0.9) continue;
+        x = Math.max(x, Math.abs(pos.getX(i)));
+        lo = Math.min(lo, pos.getY(i));
+        hi = Math.max(hi, pos.getY(i));
+      }
+      expect(x, `piece ${k}`).toBeGreaterThan(8.5);
+      expect(lo, `piece ${k}`).toBeLessThan(-1.3);
+      expect(hi, `piece ${k}`).toBeGreaterThan(6.9);
+    }
+  });
 });
 
 test('a ferry looks the same from both ends', () => {
@@ -120,4 +138,10 @@ test.each(['quaycrane', 'yardcrane'] as const)('the trolley of a %s and its lift
   const touch = 0.06;
   const hit = room(true,9.9 * k, 1.4 * k).filter((a) => still.some((b) => [0, 2, 4].every((i) => a[i]! + touch < b[i + 1]! && b[i]! + touch < a[i + 1]!)));
   expect(hit.map((a) => a.map((v) => v.toFixed(2)).join(' '))).toEqual([]);
+});
+
+test('a large ship and its pieces do not lean into the dip around the hole, and a boat does', () => {
+  const of = (arch: Archetype): Obj => Object.assign(new Obj(), { arch });
+  for (const key of ['containership', 'carferry'] as const) for (const arch of [ARCH[key], ...slicesOf(ARCH[key])!]) expect(floats(of(arch)), key).toBe(0);
+  for (const key of ['boat', 'ferry', 'freighter'] as const) expect(floats(of(ARCH[key])), key).toBe(1);
 });

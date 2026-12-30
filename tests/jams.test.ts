@@ -8,7 +8,7 @@ import { Game } from '../src/sim/game';
 import { GROWTH_BASE, GROWTH_POWER, START_RADIUS } from '../src/sim/rules';
 import { ARCH } from '../src/sim/archetypes';
 import type { Arm } from '../src/sim/plan/streets';
-import type { Line, Node } from '../src/sim/plan/net';
+import { ROADS, type Line, type Node } from '../src/sim/plan/net';
 import type { Car } from '../src/sim/traffic';
 import { State } from '../src/sim/world';
 import { clear as emptied, driver, empty, linesAround, live } from './places';
@@ -85,7 +85,8 @@ describe.each(SEEDS)('city %i', (seed) => {
     // Two tracks are 4.6 m apart. Anything closer is one train inside another.
     expect(apart).toBeGreaterThan(4.2);
     for (const [what, limit] of Object.entries(LIMIT)) expect(worst[what], where[what] ?? what).toBeLessThan(limit);
-    expect(game.traffic.count).toBeGreaterThan(5);
+    // The player follows ferries as well, and out at sea nobody drives.
+    if ([...linesAround(game.world, game.hole.x, game.hole.z, 1)].some((l) => ROADS[l.kind])) expect(game.traffic.count).toBeGreaterThan(5);
   });
 });
 

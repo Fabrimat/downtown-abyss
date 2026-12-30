@@ -14,11 +14,34 @@ export interface Need {
   z: number;
 }
 
+/** What is different from one kind of place to another. */
+interface Kind {
+  /** Metres of the shortest and of the longest vehicle that goes there. */
+  from: number;
+  to: number;
+  /** Half the width and half the length of whatever may stand in one that somebody else drives past. */
+  parked: readonly [number, number];
+  /** Seconds that somebody stays, from and to. */
+  stay: readonly [number, number];
+  /** Of those who come past and fit in, so many turn in. Where it can be seen all of them do, if there is a place. */
+  share: number;
+  /** One only goes in there in reverse, to be loaded from behind. */
+  tail: boolean;
+}
+
+export const KINDS: Readonly<Record<Stand['kind'], Kind>> = {
+  space: { from: 0, to: 4.7, parked: [0.95, 2.3], stay: [25, 80], share: 0.7, tail: false },
+  pump: { from: 0, to: 4.7, parked: [0.95, 2.3], stay: [14, 26], share: 0.7, tail: false },
+  dock: { from: 6.5, to: 7.4, parked: [1.3, 3.75], stay: [40, 110], share: 0.75, tail: true },
+  // Nobody turns in there from the road: a coach stands in it from the beginning, or nothing does.
+  coach: { from: 8, to: 13, parked: [1.3, 4.8], stay: [40, 110], share: 0, tail: false },
+};
+
 export interface Stand {
   /** The same number in every run of a city. */
   id: number;
   /** The bay of a coach has its way out in front, like a pump. */
-  kind: 'space' | 'pump' | 'coach';
+  kind: 'space' | 'pump' | 'dock' | 'coach';
   /** The middle of what stands there, and where its nose points when it has driven in forwards. */
   x: number;
   z: number;
@@ -61,15 +84,19 @@ export const STANDS = 64;
 
 /** The places of a yard for something this long and wide. */
 export function places(y: Yard, long: number, wide: number, kind?: Stand['kind']): Stand[] {
-  return y.stands.filter((s) => s.long >= long && s.wide >= wide && (!kind || s.kind === kind));
+  return y.stands.filter((s) => s.long >= long && s.wide >= wide && KINDS[s.kind].from <= long && KINDS[s.kind].to >= long && (!kind || s.kind === kind));
 }
+
+/** Metres before a dock that a lorry needs to back into it. */
+const SWING = 8;
 
 /** Is something this large at (x, z) clear of all stands, lanes and ways in of a yard? Trees and people keep off them. */
 export function clearOf(y: Yard, x: number, z: number, r: number): boolean {
   for (const s of y.stands) {
     const dx = x - s.x;
     const dz = z - s.z;
-    if (Math.abs(dx * s.fx + dz * s.fz) < s.long / 2 + r && Math.abs(dx * s.fz - dz * s.fx) < s.wide / 2 + r) return false;
+    const by = dx * s.fx + dz * s.fz;
+    if (by < s.long / 2 + r && by > -s.long / 2 - r - (KINDS[s.kind].tail ? SWING : 0) && Math.abs(dx * s.fz - dz * s.fx) < s.wide / 2 + r) return false;
   }
   // Across the pavement, and what a car needs on both sides of it to turn in.
   for (const d of y.drives) {

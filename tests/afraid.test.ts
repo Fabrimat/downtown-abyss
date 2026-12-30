@@ -67,6 +67,8 @@ test.each(SEEDS)('city %i: nobody stays where they are', { timeout: 240_000 }, (
       const o = game.world.chunkAt(c.x, c.z)?.objs.find((q) => q && (q.arch.cat === 'people' || q.arch.cat === 'animals') && Math.hypot(q.x - c.x, q.z - c.z) < 0.6);
       if (!o) continue;
       seen++;
+      // Up on a tower or a scaffold there is nowhere to run. They fall when it goes.
+      if (o.state === State.Aloft) continue;
       const from = Math.hypot(o.x - game.hole.x, o.z - game.hole.z);
       let most = from;
       // Animals stay on their own ground, so what counts is that they run.
