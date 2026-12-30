@@ -223,7 +223,7 @@ describe('what an area has to offer', () => {
   }, 400_000);
 
   // Moving things are placed by the traffic, the crowd, the match and the water instead.
-  const roaming = new Set(['person', 'matchball', 'javelin', 'baseball', 'puck', 'gridball', 'basketball', 'tennisball', 'worker', 'jogger', 'car', 'taxi', 'truck', 'boat', 'barge', 'trawler', 'ferry', 'freighter']);
+  const roaming = new Set(['person', 'matchball', 'javelin', 'baseball', 'puck', 'gridball', 'courtball', 'tennisball', 'worker', 'jogger', 'car', 'taxi', 'truck', 'boat', 'barge', 'trawler', 'ferry', 'freighter']);
 
   it('is really found there', () => {
     const rare: string[] = [];

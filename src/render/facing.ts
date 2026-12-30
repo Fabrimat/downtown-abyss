@@ -43,7 +43,7 @@ export const SHOWN: Record<Side, readonly PieceKey[]> = {
     lid stake parksign
     stand stadiummast matchboard stadiumgate matchball
     baseball puck finisharch cauldron highbar padwall foulpole dugout rinkboard hockeygoal hallroof hallcorner
-    basketball tennisball goalfork hoop tennisnet umpirechair
+    courtball tennisball goalfork courthoop tennisnet umpirechair
     fashionshop toyshop soundshop gardenshop stockroom mallgate mallend glassroof glasspost mallfountain saleboard podium palmpot clothesrack`),
   side: words(`
     gazer farmer
