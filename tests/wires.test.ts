@@ -225,6 +225,13 @@ describe.each(SEEDS)('tram wires in city %i', (seed) => {
     expect(look({ world: again } as Game)).toEqual(before);
   });
 
+  test('are high above the street, in nobody\'s way', () => {
+    const game = start(seed, ...street);
+    const list = pieces(game);
+    expect(list.length).toBeGreaterThan(3);
+    expect(list.filter(({ o }) => game.world.solids.of(o))).toEqual([]);
+  });
+
   test('tear above a hole, and the ends hang from the masts, get shorter and come down with them', () => {
     const far = ({ it }: Piece): number => Math.hypot(it.x - street[0], it.z - street[1]);
     const { it } = pieces(start(seed, ...street)).filter((k) => k.it.sz > 1.5).sort((a, b) => far(a) - far(b))[0]!;

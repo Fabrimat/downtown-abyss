@@ -2,7 +2,7 @@
 import type { BufferAttribute } from 'three';
 import { expect, test } from 'vitest';
 import { buildModel } from '../src/render/geometry';
-import { MOVES } from '../src/render/models/parts';
+import { MOVES, SLICE } from '../src/render/models/parts';
 import { SHAPE_BODY } from '../src/render/season';
 import { ARCH, type ArchKey } from '../src/sim/archetypes';
 import { Plan } from '../src/sim/plan/plan';
@@ -22,7 +22,8 @@ function corners(key: ArchKey): Map<number, [y: number, z: number][]> {
 }
 
 test('only cranes and birds have parts that move', () => {
-  const moving = (Object.keys(ARCH) as ArchKey[]).filter((k) => [...corners(k).keys()].some((m) => m > 0));
+  // From `SLICE.plain` on it is a house made to size, and stands still.
+  const moving = (Object.keys(ARCH) as ArchKey[]).filter((k) => [...corners(k).keys()].some((m) => m > 0 && m < SLICE.plain));
   expect(moving.sort()).toEqual(['crane', 'gantry', 'gull', 'hen', 'quaycrane', 'swan', 'yardcrane']);
 });
 

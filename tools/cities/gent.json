@@ -372,5 +372,6 @@
       "room": [16, 12],
       "what": "countshouse"
     }
-  ]
+  ],
+ "surroundings": {"box": [[51.0445, 3.706], [51.0655, 3.7415]], "unit": 2, "cell": 14, "rise": 0}
 }

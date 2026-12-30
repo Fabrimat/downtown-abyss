@@ -21,11 +21,12 @@ import { CRUMB } from '../sim/game';
 import { ROOTED } from '../sim/plan/dam';
 import type { Weather } from '../sim/seasons';
 import { spoken, t } from '../lang';
-import { CH, Level, type Terrain } from '../sim/terrain';
+import { CH, Level, NODE, inYard, onStrip, type Terrain } from '../sim/terrain';
 import { ENGINES } from '../sim/trains';
 import { LARGE } from '../sim/founder';
 import { SLICES, slicesOf } from '../sim/slices';
 import { State, type Chunk, type Obj, type Stage } from '../sim/world';
+import { lineLetter } from './models/lineboard';
 import { buildModel, KIT, type Parts } from './geometry';
 import { bulkOf, type Bulk } from './curtain';
 import { drape } from './drape';
@@ -33,7 +34,7 @@ import { Folk, type Bed } from './folk';
 import { Fronts } from './fronts';
 import { paintSigns, signTexture } from './signs';
 import { footprintOf, type Footprint } from './footprint';
-import { ANCHORED, ASIDE, DECAL, DECK, FOOTING, cityMaterial, cityShadowMaterial, decalMaterial, groundMaterial } from './materials';
+import { ANCHORED, ASIDE, DECAL, DECK, FLAT, FOOTING, cityMaterial, cityShadowMaterial, decalMaterial, groundMaterial } from './materials';
 import { LAMP } from './models/parts';
 import { Breaking } from './breaking';
 import { Relief } from './relief';
@@ -49,6 +50,8 @@ const colour = new Color();
 const RAISE = 0.7;
 /** Things with next to no ground under them. */
 const THIN: ReadonlySet<ArchKey> = new Set<ArchKey>(['bike', 'fence', 'railing', 'sign', 'stopsign', 'cyclesign', 'sightsign', 'washline', 'netrack']);
+/** At the edge of a yard: half of their shadow would hang in the air. */
+const LINING: ReadonlySet<ArchKey> = new Set<ArchKey>(['yardrail', 'yardsteps']);
 /** Shadow slots from here on belong to the decals that bend. */
 export const BENT = 65536;
 /** Deepest foundation in metres. */
@@ -113,7 +116,7 @@ function settle(o: Obj, land: Terrain): void {
   land.slope(x, z);
   seat.gx = land.gx;
   seat.gz = land.gz;
-  if (!wide || (!wet && land.gx === 0 && land.gz === 0)) return;
+  if (!wide || (!wet && land.gx === 0 && land.gz === 0 && land.yards.length === 0)) return;
   // A foundation: level, close to the highest corner of the plot, and down to the lowest one.
   const cos = 1 - 2 * (o.qy * o.qy + o.qz * o.qz);
   const sin = 2 * (o.qx * o.qz + o.qw * o.qy);
@@ -121,14 +124,18 @@ function settle(o: Obj, land: Terrain): void {
   const hd = (arch.d * o.sz) / 2;
   let lo = seat.y;
   let hi = seat.y;
+  let sunk = 0;
   for (let k = 0; k < 4; k++) {
     const a = k & 1 ? hw : -hw;
     const b = k & 2 ? hd : -hd;
     const y = land.ground(x + a * cos + b * sin, z - a * sin + b * cos);
     lo = Math.min(lo, y);
     hi = Math.max(hi, y);
+    if (land.yards.length > 0 && land.yard(x + a * cos + b * sin, z - a * sin + b * cos)) sunk++;
   }
-  if (arch.cat === 'buildings' && (land.gx !== 0 || land.gz !== 0)) seat.y += (hi - seat.y) * RAISE * (1 - o.lean);
+  // At the edge of a yard a house stands on the street, and its foundation goes down to the floor of the yard.
+  if (arch.cat === 'buildings' && sunk > 0 && sunk < 4) seat.y += (hi - seat.y) * (1 - o.lean);
+  else if (arch.cat === 'buildings' && (land.gx !== 0 || land.gz !== 0)) seat.y += (hi - seat.y) * RAISE * (1 - o.lean);
   // Rocks have roots of their own, and a tunnel starts at the rails.
   if (arch.key !== 'crag' && arch.key !== 'portal') seat.drop = Math.min(DEEPEST, seat.y - lo + 0.05);
 }
@@ -274,7 +281,8 @@ export class Pool {
     colour.setHex(o.tint);
     colour.toArray(this.mesh.instanceColor!.array as Float32Array, o.slot * 3);
     // The last bits of its colour, which nobody can see, say what it carries. The shader wants to know that exactly.
-    if ((this.geometry.userData as Parts).kits) this.mesh.instanceColor!.array[o.slot * 3]! += 2 * (o.tint & 7);
+    const parts = this.geometry.userData as Parts;
+    if (parts.kits || parts.sliced) this.mesh.instanceColor!.array[o.slot * 3]! += 2 * (o.tint & (parts.sliced ? 15 : 7));
     this.tintDirty = true;
     this.write(o);
   }
@@ -294,6 +302,18 @@ export class Pool {
 
   write(o: Obj): void {
     if (this.ghost) return;
+    if (this.arch.key === 'straitbus' || this.arch.key === 'straittramcab') {
+      // A route may be assigned after spawn. Keep the lamp flag in the blue channel.
+      const c = this.mesh.instanceColor!.array as Float32Array;
+      for (let n = 0; n < 3; n++) {
+        const k = o.slot * 3 + n;
+        const value = lineLetter(o.line, n) + (n === 2 && c[k]! > 1.5 ? 2 : 0);
+        if (value !== c[k]) {
+          c[k] = value;
+          this.tintDirty = true;
+        }
+      }
+    }
     this.light(o);
     const m = this.mesh.instanceMatrix.array as Float32Array;
     const i = o.slot * 16;
@@ -737,7 +757,7 @@ export class CityStage implements Stage {
       margin = 0.4;
       x += (sin / n) * 8;
       z += (cos / n) * 8;
-    } else if (a.key === 'campfire' || a.key === 'garland') {
+    } else if (a.key === 'campfire' || a.key === 'garland' || (a.key === 'globelamp' && Math.abs(o.qx) + Math.abs(o.qz) < 0.05)) {
       // A fire, or strings of little lights: a warm patch on the ground after dark.
       kind = DECAL.lamp;
       hw = hd = a.key === 'campfire' ? 5 : 4.2;
@@ -795,7 +815,23 @@ export class CityStage implements Stage {
       }
     }
     const into = o.shadowSlot >= BENT ? this.bent : this.decals;
-    into.set(o.shadowSlot % BENT, x, z, hw, hd, sin / n, cos / n, kind, margin, r, g, even || fade === 0 ? DECK.none : this.deck(o, x, z, hw, hd, sin / n, cos / n), alpha);
+    const yard = this.land.yards.length > 0 || this.land.strips.length > 0 ? this.beside(o, wide) : 0;
+    if (LINING.has(a.key)) alpha = 0;
+    into.set(o.shadowSlot % BENT, x, z, hw, hd, sin / n, cos / n, kind, margin, r, g, yard > 0 ? yard : even || fade === 0 ? DECK.none : this.deck(o, x, z, hw, hd, sin / n, cos / n), alpha);
+  }
+
+  /** Where a shadow lies level because a yard is so close: its height and `FLAT`, or 0. `far` is how wide it is. */
+  private beside({ x, z }: Obj, far: number): number {
+    const { land } = this;
+    const s = land.strip(x, z);
+    // The street goes up or down a little below it, so it lies as high as its higher end.
+    if (s) return onStrip(s, x, z) + Math.hypot(s.gx, s.gz) * Math.min(far, 2.5) + FLAT;
+    for (const y of land.yards) {
+      if (inYard(y, x, z)) return y.floor + FLAT;
+      // What is larger lies on the street, which leans.
+      if (far < 4 && inYard(y, x, z, far + NODE * 1.5)) return land.streets(x, z) + FLAT;
+    }
+    return 0;
   }
 
   /** Is the land level as far as `far` around a place? */

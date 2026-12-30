@@ -10,11 +10,15 @@ import { along, cross, dist } from './shape';
 /** No block is smaller than this, in square metres, and no road shorter than this. */
 const SLIVER = 40;
 const STUMP = 9;
+/** The same for a street for people alone, where nobody waits and nothing is painted. */
+const STEPS = 7;
 /** Cosine of the smallest angle between two roads. */
 const SHARP = 0.975;
+/** The same where the streets of a real city stay as they are, and how many roads may meet there. */
+const REAL = { sharp: 0.9925, ways: 6 };
 const CELL = 48;
 
-export function faults(f: Face): string[] {
+export function faults(f: Face, real = false): string[] {
   const out = [...f.failed];
   const lines = new Set<Line>();
   const water = new Set<Line>();
@@ -29,7 +33,7 @@ export function faults(f: Face): string[] {
     }
   }
   for (const l of lines) if (l.kind === 'shore' && !water.has(l)) out.push(`dry shore at ${place(l.a.x, l.a.z)}`);
-  corners(lines, out);
+  corners(lines, out, real ? REAL : { sharp: SHARP, ways: 4 });
   crossings(lines, out);
   return out;
 }
@@ -37,19 +41,19 @@ export function faults(f: Face): string[] {
 const place = (x: number, z: number): string => `${x.toFixed(0)},${z.toFixed(0)}`;
 
 /** Roads that meet: not too many, not too close together, at open angles. */
-function corners(lines: ReadonlySet<Line>, out: string[]): void {
+function corners(lines: ReadonlySet<Line>, out: string[], { sharp, ways: most }: typeof REAL): void {
   const nodes = new Map<Node, number[]>();
   for (const l of lines) {
     if (!ROADS[l.kind]) continue;
-    if (l.length < STUMP) out.push(`${l.kind} of ${l.length.toFixed(1)} m at ${place(l.a.x, l.a.z)}`);
+    if (l.length < (l.foot ? STEPS : STUMP)) out.push(`${l.kind} of ${l.length.toFixed(1)} m at ${place(l.a.x, l.a.z)}`);
     for (const n of [l.a, l.b]) {
       const [, , dx, dz] = along(l.pts, l.a === n ? 0 : l.length);
       const f = l.a === n ? 1 : -1;
       let ways = nodes.get(n);
       if (!ways) nodes.set(n, (ways = []));
-      for (let k = 0; k < ways.length; k += 2) if ((ways[k]! * dx + ways[k + 1]! * dz) * f > SHARP) out.push(`sharp corner at ${place(n.x, n.z)}`);
+      for (let k = 0; k < ways.length; k += 2) if ((ways[k]! * dx + ways[k + 1]! * dz) * f > sharp) out.push(`sharp corner at ${place(n.x, n.z)}`);
       ways.push(dx * f, dz * f);
-      if (ways.length > 8) out.push(`more than four roads at ${place(n.x, n.z)}`);
+      if (ways.length > most * 2) out.push(`more than ${most === 4 ? 'four' : most} roads at ${place(n.x, n.z)}`);
     }
   }
 }

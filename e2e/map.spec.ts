@@ -65,3 +65,41 @@ for (const [mode, size, big] of [
     await context.close();
   });
 }
+
+test('the map of a real city ends in grey, and nobody sets a course there', async ({ browser }) => {
+  const context = await browser.newContext({ viewport: { width: 360, height: 740 }, hasTouch: true, isMobile: true });
+  const page = await context.newPage();
+  const errors: string[] = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  await page.addInitScript((s) => localStorage.setItem('downtown-abyss', JSON.stringify(s)), { version: 1, taught: true });
+  const asked: string[] = [];
+  page.on('request', (r) => asked.push(r.url()));
+  const around = (): number => asked.filter((u) => /gent_around[^/]*\.json$/.test(u)).length;
+  await page.goto('./?debug&nosw&fixed=low&place=gent');
+  await page.getByRole('button', { name: t('title.start') }).click();
+  await page.waitForFunction('window.abyss.mode === "play"');
+  expect(around()).toBe(0);
+  await page.evaluate(() => document.querySelector<HTMLElement>('.chart')!.click());
+  await settled(page);
+  for (let k = 0; k < 3; k++) await page.getByRole('button', { name: t('map.out') }).click();
+  await page.waitForTimeout(500);
+  await settled(page);
+  expect(around()).toBe(1);
+  await page.screenshot({ path: 'shots/map-gent.png' });
+  await page.touchscreen.tap(330, 260);
+  await expect(page.locator('.map-card')).toContainText(t('map.beyond'));
+  await expect(page.locator('.map [aria-live]')).toHaveText(t('map.beyond'));
+  await expect(page.locator('.map-go')).toBeHidden();
+  // However far one pulls, the city stays in reach.
+  for (let k = 0; k < 6; k++) {
+    await page.mouse.move(330, 260);
+    await page.mouse.down();
+    await page.mouse.move(180, 260, { steps: 5 });
+    await page.mouse.move(30, 260, { steps: 5 });
+    await page.mouse.up();
+  }
+  await page.waitForTimeout(800);
+  expect(await page.evaluate(() => (window as never as { abyss: { chart: { stats: { x: number } } } }).abyss.chart.stats.x)).toBeLessThan(900);
+  expect(errors).toEqual([]);
+  await context.close();
+});
