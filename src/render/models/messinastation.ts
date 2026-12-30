@@ -27,7 +27,7 @@ function slab(g: Geo, z: number, d: number, y = TOP): void {
 /** A window with a frame, bars and a sill in a wall that looks along z. `s` is the side. */
 function pane(g: Geo, x: number, y: number, z: number, w: number, h: number, s: number, bars: number): void {
   g.box(x, y - 0.12, z, w + 0.4, h + 0.32, 0.12, EDGE).box(x, y, z + s * 0.03, w, h, 0.16, GLASS, 0, LAMP);
-  for (let k = 1; k < bars; k++) g.box(x - w / 2 + (w * k) / bars, y, z + s * 0.06, 0.09, h, 0.18, FRAME);
+  for (let k = 1; k < bars; k++) g.box(x - w / 2 + (w * k) / bars, y + 0.03, z + s * 0.06, 0.09, h - 0.06, 0.18, FRAME);
   g.box(x, y + h * 0.68, z + s * 0.055, w - 0.04, 0.09, 0.16, FRAME);
 }
 
@@ -89,7 +89,7 @@ export const MESSINASTATION: Record<StationKey, (g: Geo) => void> = {
     g.box(0, TOP, 6, WIDE, 0.5, 5.6, PALE).box(0, TOP + 0.5, 6, WIDE, 0.12, 5.1, ROOF);
     for (const x of [-5, 5]) g.box(x, 0, 7.4, 0.9, TOP, 0.9, EDGE).box(x, 0, 7.4, 1.02, 0.45, 1.02, FOOT);
     for (const x of [-5.4, -1.8, 1.8, 5.4]) {
-      g.box(x, 0.5, 2.84, 2.9, 4.6, 0.16, DARK, 0, LAMP).box(x, 0.5, 2.88, 0.12, 4.6, 0.2, FRAME).box(x, 2.9, 2.87, 2.94, 0.12, 0.18, FRAME);
+      g.box(x, 0.5, 2.84, 2.9, 4.6, 0.16, DARK, 0, LAMP).box(x, 0.53, 2.88, 0.12, 4.54, 0.2, FRAME).box(x, 2.9, 2.87, 2.94, 0.12, 0.18, FRAME);
       pane(g, x, 1.6, -8.62, 2.4, 3.6, -1, 2);
     }
     pane(g, 0, 7, 2.82, 13, 1.7, 1, 9);
@@ -119,13 +119,13 @@ export const MESSINASTATION: Record<StationKey, (g: Geo) => void> = {
     const h = CURVE.bay / 2;
     const { inner, outer } = CURVE;
     ring(g, -h, h, inner, outer - 2.6, 0, 6.4, 4, WHITE, T);
-    ring(g, -h, h, inner - 0.1, outer - 2.5, 0, 0.5, 4, FOOT);
+    ring(g, -h + 0.03, h - 0.03, inner - 0.1, outer - 2.5, 0, 0.5, 4, FOOT);
     upper(g, h, 4);
     ring(g, -h, h, outer - 0.6, outer + 2.8, 5.7, 6.1, 4, PALE);
     for (const a of [-3.75, -1.25, 1.25, 3.75]) {
       ring(g, a - 0.28, a + 0.28, outer - 1, outer - 0.1, 0, 6.4, 1, EDGE);
       ring(g, a - 0.95, a + 0.95, outer - 2.7, outer - 2.46, 0.7, 5.2, 1, GLASS, 0, LAMP);
-      ring(g, a - 0.05, a + 0.05, outer - 2.7, outer - 2.4, 0.7, 5.2, 1, FRAME);
+      ring(g, a - 0.05, a + 0.05, outer - 2.7, outer - 2.4, 0.73, 5.17, 1, FRAME);
       ring(g, a - 0.8, a + 0.8, inner - 0.12, inner + 0.1, 1.5, 4.6, 1, GLASS, 0, LAMP);
       ring(g, a - 0.95, a + 0.95, inner - 0.2, inner + 0.1, 1.2, 1.42, 1, EDGE);
     }
@@ -139,7 +139,7 @@ export const MESSINASTATION: Record<StationKey, (g: Geo) => void> = {
     for (const s of [-1, 1]) {
       const [a, b] = s < 0 ? [-h, -h + 0.9] : [h - 0.9, h];
       ring(g, a, b, inner + 0.2, outer - 0.2, 0, 6.1, 1, EDGE);
-      ring(g, a, b, inner + 0.1, outer - 0.1, 0, 0.5, 1, FOOT);
+      ring(g, a + 0.03, b - 0.03, inner + 0.1, outer - 0.1, 0, 0.5, 1, FOOT);
     }
   },
   // The straight part towards the berths.
