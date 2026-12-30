@@ -51,6 +51,8 @@ export interface Line {
   service?: boolean;
   /** With the large kind of house. */
   grand?: boolean;
+  /** It belongs to the bicycles, and cars are guests, see cyclestreets.ts. */
+  guests?: boolean;
   /** Nobody has painted anything for cyclists at its lights. */
   bare?: boolean;
   /** Part of the road up a mountain. */

@@ -46,6 +46,7 @@ export function rankOf(line: Line): Rank | null {
     case 'bus':
     case 'cycle':
     case 'tram':
+    case 'setts':
       return 'main';
     case 'state':
       return 'state';

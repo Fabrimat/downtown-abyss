@@ -39,9 +39,11 @@ export const FILED = 40;
  * 60: a zoo, the odd things that a town is proud of, and three more sports. The scooters in front of a pizzeria
  * are longer, and take other room, and all browsers build the same city.
  * 63: four more of those odd things: a pan, a garden gnome, a house on its roof and the smallest museum.
- * 73: motorways and expressways with junctions, state roads from town to town, and narrower provincial ones.
+ * 74: motorways and expressways with junctions, state roads from town to town, and narrower provincial ones.
+ * 74: streets in old towns where the tram shares its lane with the cars and the bicycles, and
+ * streets that belong to the bicycles.
  */
-export const WORLD = 73;
+export const WORLD = 74;
 
 export const TEXT_SIZES = [1, 1.25, 1.5, 2] as const;
 export type TextSize = (typeof TEXT_SIZES)[number];
