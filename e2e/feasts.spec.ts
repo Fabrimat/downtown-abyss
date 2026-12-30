@@ -42,6 +42,7 @@ interface Thing {
 interface Hook {
   game: {
     time: number;
+    choice: unknown;
     attention: number;
     hunger: number;
     hole: { x: number; z: number; vx: number; vz: number };
@@ -71,6 +72,8 @@ for (const s of SCENES) {
         const { game } = abyss;
         const { x, z } = game.hole;
         for (let k = 0; game.time < end; k++) {
+          if (k > 3000) throw new Error(`time stands still at ${game.time}`);
+          game.choice = null;
           Object.assign(game.hole, { x, z, vx: 0, vz: 0 });
           game.attention = 0;
           game.hunger = 90;

@@ -60,6 +60,9 @@ export class Flyby {
   private readonly rocket: Mesh;
   private readonly beam: Mesh<CylinderGeometry, MeshBasicMaterial>;
   private turn = -1;
+  /** The run it belongs to, and whether there was room for this one. */
+  private run: Game | null = null;
+  private room = false;
   private readonly from = new Vector3();
   private readonly to = new Vector3();
   private readonly v = new Vector3();
@@ -84,6 +87,10 @@ export class Flyby {
   /** `ox`, `oz`: where scene space starts. `ground`: how high the land is there. */
   update(game: Game, aspect: number, ox: number, oz: number, calm: boolean, effects: number, ground: (x: number, z: number) => number, puff: Puff): void {
     const { feast, time } = game;
+    if (game !== this.run) {
+      this.run = game;
+      this.turn = -1;
+    }
     const which = feast === 'visits' || feast === 'launches' ? feast : null;
     this.craft.visible = this.rocket.visible = this.beam.visible = this.on = false;
     if (!which) return;
@@ -93,9 +100,10 @@ export class Flyby {
     if (at < 0 || t > 1) return;
     if (n !== this.turn) {
       // Whoever comes back in the middle of one sees the next one.
-      if (t > 0.1 || !this.plan(game, which, n, aspect, ground)) return;
       this.turn = n;
+      this.room = t < 0.1 && this.plan(game, which, n, aspect, ground);
     }
+    if (!this.room) return;
     this.on = true;
     const { from, to, v, size } = this;
     if (which === 'visits') {

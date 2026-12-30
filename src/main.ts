@@ -287,7 +287,8 @@ async function boot(): Promise<void> {
       view.crumble(hole.x, hole.z, o.arch.need * o.sx, o.tint === 0xffffff ? 0xb98556 : o.tint, hole.r);
       view.bump(0.12);
       if (mode !== 'play') return;
-      if (ledger) swallow(museum, o.arch.key, city);
+      // People are in the museum for those of the city.
+      if (ledger && o.arch.cat !== 'people') swallow(museum, o.arch.key, city);
       sound.swallow({ key: o.arch.key, cat: o.arch.cat, need: o.need, ratio, chain: game.chain.count, people: 0 }, from(o.x, o.z));
       // Instead of points.
       if (ratio > 0.2 && o.arch.cat !== 'people' && view.project(hole.x, hole.r * 0.4, hole.z, spot)) ui.pop(spot.x, spot.y - 20, t('hud.kept'), false);
@@ -1091,8 +1092,8 @@ async function boot(): Promise<void> {
     coach = auto ? null : new Coach(game, save.learned, save.settings.marks);
     if (coach?.guide.finished) coach = null;
     if (save.taught) ui.notice(...seasonNews(game.season));
-    // Once, when an event is met for the first time in a year.
-    const event = game.feast && feastName(new Date().getFullYear(), game.feast);
+    // Once, when an event is met for the first time in a year. Not when a run of another month goes on.
+    const event = game.feast && feastOn(...day()) === game.feast && feastName(new Date().getFullYear(), game.feast);
     if (save.taught && game.feast && event && event !== save.feast) {
       ui.notice(...news(`feast_${game.feast}`), 'yellow');
       save.feast = event;

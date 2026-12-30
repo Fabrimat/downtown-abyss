@@ -78,7 +78,7 @@ export function furnishFeast(data: Tile, cutter: Cutter, feast: Feast, season: r
     WATCH.forEach((far, j) => {
       const b = yaw + (j === 0 ? 0.35 : -0.45);
       const [px, pz] = [x + Math.sin(b) * far, z + Math.cos(b) * far];
-      if (free(px, pz, 0.4) && out.every((it) => it.arch.key === one || Math.hypot(it.x - px, it.z - pz) > 1.9)) put('person', px, pz, b + Math.PI, 0xffffff, { act: j === 0 ? Act.Point : Act.Film, held: j === 0 ? 'none' : 'film', day: true });
+      if (free(px, pz, 0.4) && out.every((it) => it.arch.key === one || Math.hypot(it.x - px, it.z - pz) > 1.9)) put('person', px, pz, b + Math.PI, 0xffffff, { act: j === 0 ? Act.Point : Act.Rest, held: 'none', day: true });
     });
   }
   return out;

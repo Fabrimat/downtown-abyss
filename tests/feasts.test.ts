@@ -57,6 +57,8 @@ describe('what they put into the city', () => {
         const label = `${it.arch.key} at ${it.x.toFixed(1)}, ${it.z.toFixed(1)}`;
         found.set(it.arch.key, (found.get(it.arch.key) ?? 0) + 1);
         expect(it.keepsake, label).toBe(true);
+        // Nothing that somebody could drop: that would be worth something.
+        if (it.arch.cat === 'people') expect(it.folk?.held, label).toBe('none');
         expect(own.has(it.arch.key), label).toBe(true);
         expect([Math.floor(it.x / CH), Math.floor(it.z / CH)], label).toEqual([tile.cx, tile.cz]);
         expect(cutter.onRoad(it.x, it.z, 0.4), label).toBe(false);
@@ -99,6 +101,25 @@ describe('a run during an event', () => {
     expect(said.sort()).toEqual(all.map((o) => o.arch.key).sort());
     expect(eaten).toEqual([]);
     expect(JSON.stringify([game.score, game.mass, game.hunger, game.attention, game.counts, game.chain.count, game.meals, game.biggest])).toBe(before);
+  });
+
+  test('those who watch the sky stay where they are', () => {
+    const game = start(7, 'launches');
+    const folk = kept(game).filter((o) => o.arch.cat === 'people');
+    expect(folk.length).toBeGreaterThan(0);
+    for (const o of folk) expect(game.people.startle(o)).toBeNull();
+    expect(folk.every((o) => o.chunk && o.state === State.Still)).toBe(true);
+  });
+
+  test('lightning and its dice pass by what an event has brought', () => {
+    const [plain, festive] = [start(7, null, {}, 900), start(7, 'night', {}, 900)];
+    const strike = (g: Game): unknown => {
+      const storm = g.occasions.storm as unknown as { tall(h: object, seen: boolean): boolean; mark: Obj | null; rng: { state: number } };
+      const there = storm.tall(g.hole, false);
+      return [there, storm.mark?.arch.key, storm.mark?.x, storm.mark?.z, storm.rng.state];
+    };
+    expect(kept(festive).some((o) => o.arch.h > 3)).toBe(true);
+    expect(strike(festive)).toEqual(strike(plain));
   });
 
   test('keeps its event, and what was taken from it, when it is put away', () => {

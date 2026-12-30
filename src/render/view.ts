@@ -2027,6 +2027,8 @@ export class View {
       this.markScore.length = 0;
       const reach = h.r * 2.6 + 6;
       const consider = (o: Obj): void => {
+        // The signs are for what feeds the hole.
+        if (o.keepsake) return;
         // What is left of a ship, once the water is over its decks.
         if (o.whole && o.y + o.arch.h * o.sy * 0.7 < 0) return;
         const ratio = o.need / (h.r * game.bite);

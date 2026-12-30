@@ -299,7 +299,7 @@ export class Ufo {
       if (this.t > 0) return;
       this.enter('lift', LIFT);
       this.grab();
-      this.people.gape(this.hx, this.hz);
+      if (!this.guest) this.people.gape(this.hx, this.hz);
       this.hooks.ufo('beam', this.hx, this.hz);
     } else if (this.phase === 'lift') {
       this.light = this.t > 1 / GLOW ? 1 : 0;
@@ -319,15 +319,15 @@ export class Ufo {
       this.up = hover * q * q;
       this.place(this.x, this.z, bob * q);
       // Also whoever walks in below it now.
-      this.people.shoo(this.x, this.z, r + 1);
+      if (!this.guest) this.people.shoo(this.x, this.z, r + 1);
       if (this.t > 0) return;
       this.up = 0;
       this.people.pad.r = 0;
       this.place(this.x, this.z);
-      this.world.solids.add(this.craft!);
+      if (!this.guest) this.world.solids.add(this.craft!);
       this.enter('stay', STAY + (this.relaxed ? PATIENT : 0));
       this.board();
-      this.people.gape(this.x, this.z);
+      if (!this.guest) this.people.gape(this.x, this.z);
       this.hooks.ufo('land', this.x, this.z);
     } else if (this.phase === 'stay') {
       if (close) this.recall(HURRY);
