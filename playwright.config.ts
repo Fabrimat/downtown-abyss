@@ -5,7 +5,7 @@ const port = Number(process.env['PORT'] ?? 4173);
 const angle = process.env['ANGLE'] ?? 'swiftshader';
 
 /** What has to pass before anything is merged. */
-const SMOKE = ['smoke.spec.ts', 'update.spec.ts', 'permits.spec.ts', 'picture.spec.ts', 'rich.spec.ts', 'parts.spec.ts', 'title.spec.ts', 'pages.spec.ts', 'slips.spec.ts', 'ring.spec.ts', 'fullscreen.spec.ts', 'install.spec.ts', 'guide.spec.ts', 'tutorial.spec.ts', 'acting.spec.ts', 'access.spec.ts', 'dark.spec.ts', 'museum.spec.ts', 'languages.spec.ts', 'dev.spec.ts', 'blank.spec.ts', 'passing.spec.ts', 'steady.spec.ts', 'craving.spec.ts', 'gaze.spec.ts', 'contrast.spec.ts', 'online.spec.ts', 'boards.spec.ts', 'saves.spec.ts'];
+const SMOKE = ['smoke.spec.ts', 'update.spec.ts', 'permits.spec.ts', 'picture.spec.ts', 'rich.spec.ts', 'parts.spec.ts', 'title.spec.ts', 'pages.spec.ts', 'slips.spec.ts', 'ring.spec.ts', 'fullscreen.spec.ts', 'install.spec.ts', 'guide.spec.ts', 'tutorial.spec.ts', 'acting.spec.ts', 'access.spec.ts', 'dark.spec.ts', 'museum.spec.ts', 'languages.spec.ts', 'dev.spec.ts', 'blank.spec.ts', 'passing.spec.ts', 'steady.spec.ts', 'craving.spec.ts', 'gaze.spec.ts', 'contrast.spec.ts', 'online.spec.ts', 'boards.spec.ts', 'saves.spec.ts', 'units.spec.ts'];
 
 export default defineConfig({
   testDir: 'e2e',

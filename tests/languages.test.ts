@@ -3,12 +3,13 @@ import { readFileSync, readdirSync } from 'node:fs';
 import ts from 'typescript';
 import { afterEach, describe, expect, test } from 'vitest';
 import { seedFromText, seedOfCity } from '../src/core/rng';
-import { EARLY, LANGS, date, distance, duration, length, list, metres, number, pretend, speak, spoken, t, type Entry, type Words } from '../src/lang';
+import { EARLY, LANGS, date, distance, duration, goalLength, goalWritten, holeSize, list, measureIn, number, reached, pretend, speak, spoken, t, type Entry, type Words } from '../src/lang';
 import { pick } from '../src/lang/early';
 import { en } from '../src/lang/en';
 import { it as italian } from '../src/lang/it';
 import { stretch } from '../src/lang/stretch';
 import { LOOKS } from '../src/looks';
+import { SYSTEMS } from '../src/measures';
 import { PERMITS } from '../src/permits';
 import { defaultSave, parseSave } from '../src/save';
 import { ARCH } from '../src/sim/archetypes';
@@ -27,9 +28,15 @@ function texts(words: Words): [key: string, text: string, form: string][] {
   );
 }
 
+/** The two versions of a text in which a measure is written out. */
+const PAIR = new Set<string>(SYSTEMS);
+
 const slots = (text: string): string[] => [...new Set([...text.matchAll(/\{(\w+)\}/g)].map((m) => m[1]!))].sort();
 
-afterEach(() => speak('en'));
+afterEach(() => {
+  measureIn('metric');
+  return speak('en');
+});
 
 describe('every language', () => {
   test('is in the list, and the list is all there is', () => {
@@ -43,7 +50,7 @@ describe('every language', () => {
     const source = new Map(texts(en).map(([key]) => [key, new Set<string>()]));
     for (const [key, text] of texts(en)) for (const s of slots(text)) source.get(key)!.add(s);
     expect([...new Set(texts(words).map(([key]) => key))].sort()).toEqual([...source.keys()].sort());
-    const plurals = new Set(texts(words).filter(([, , form]) => form).map(([key]) => key));
+    const plurals = new Set(texts(words).filter(([, , form]) => form && !PAIR.has(form)).map(([key]) => key));
     const known = new Intl.PluralRules(lang).resolvedOptions().pluralCategories;
     for (const [key, text, form] of texts(words)) {
       const wants = source.get(key)!;
@@ -51,13 +58,35 @@ describe('every language', () => {
       // A single one may be written out: "one more bite".
       if (form !== 'one' && form !== 'zero') expect(slots(text), `${lang} ${key}`).toEqual([...wants].sort());
       if (plurals.has(key)) expect(wants.has('n') || [...wants].length === 0, `${lang} ${key} is counted by {n}`).toBe(true);
-      if (form) expect(known, `${lang} ${key}`).toContain(form);
+      if (form && !PAIR.has(form)) expect(known, `${lang} ${key}`).toContain(form);
       expect(text, `${lang} ${key}`).not.toMatch(/[\u2013\u2014\u2018\u2019\u201c\u201d]/);
       expect(text, `${lang} ${key}`).toBe(text.trim().normalize('NFC'));
       expect(text, `${lang} ${key}`).not.toMatch(/ {2}|^$/);
       expect(text.split('*').length % 2, `${lang} ${key} closes every *`).toBe(1);
       // The slip on the title has one bold line and shows what follows it, up to the next *.
       if (/^title\.(news$|stamps$|spoilt_)/.test(key)) expect(text, `${lang} ${key} is one bold line and a text`).toMatch(/^\*[^*]+\*[^*]+$/);
+    }
+  });
+
+  /**
+   * A measure in a text is filled in by the game, see src/measures.ts. One that is written out has a version for
+   * each system: { metric: 'Twenty kilos', imperial: 'Forty-four pounds' }.
+   */
+  test.each(Object.keys(ALL))('%s has no measure that stays the same in other units', (lang) => {
+    const METRIC = /\d ?(?:m|km|cm|mm|g|kg|t|l|ha)\b|km\/h|[²³°]|(?<!\p{L})(?:(?:kilo|centi|milli)?met(?:re|er)s?|kilo(?:gram)?s?|tonnes?|(?:milli)?lit(?:re|er)s?|hectares?|celsius|(?:chilo|centi|milli)?metr[oi]|chil[oi]|chilogramm[oi]|quintal[ei]|tonnellat[ae]|litr[oi]|ettar[oi])(?!\p{L})/iu;
+    const IMPERIAL = /\d ?(?:ft|in|mi|lb|oz|mph)\b|(?<!\p{L})(?:feet|inch(?:es)?|miles?|pounds?|ounces?|gallons?|acres?|yards|tons?|fahrenheit|piedi|pollici|migli[ao]|libbr[ae]|gallon[ei]|acr[oi]|iard[ae])(?!\p{L})/iu;
+    /** Not a measure: a sport with a unit of its own, a phrase, feet that somebody stands on, and what a restaurant is called. */
+    const PHRASES = new Set(['mode.gridiron_note', 'area.gridiron_note', 'settings.meter', 'settings.units_note', 'piece.taxi', 'piece.giraffe', 'piece.corn', 'eateries.burgerbar', 'eateries.beachbar']);
+    const STANDING = /(?:in|a) piedi?(?: libero)?(?!\p{L})/giu;
+    const wrong = texts(ALL[lang]!).filter(([key, text, form]) => {
+      if (PHRASES.has(key)) return false;
+      const rest = text.replace(STANDING, '');
+      // Neither may the wrong system stand in a version.
+      return (form !== 'metric' && METRIC.test(rest)) || (form !== 'imperial' && IMPERIAL.test(rest));
+    });
+    expect(wrong.map(([key, text]) => `${key}: ${text}`)).toEqual([]);
+    for (const [key, entry] of Object.entries(ALL[lang]!).flatMap(([s, all]) => Object.entries(all as Record<string, Entry>).map(([k, e]) => [`${s}.${k}`, e] as const))) {
+      if (typeof entry !== 'string' && 'metric' in entry) expect([Object.keys(entry), METRIC.test(entry.metric), IMPERIAL.test(entry.imperial)], `${lang} ${key}`).toEqual([[...SYSTEMS], true, true]);
     }
   });
 
@@ -289,12 +318,24 @@ describe('speaking', () => {
   });
 
   test('writes numbers, lengths, times and days', async () => {
-    expect([metres(3), metres(12.34), length(5.99), length(6), distance(1234), number(98_765)]).toEqual(['3.0 m', '12.3 m', '5.9 m', '6 m', '1.2 km', '98,765']);
+    expect([holeSize(3), holeSize(12.34), reached(5.99), reached(6), distance(1234), number(98_765)]).toEqual(['3.0 m', '12.3 m', '5.9 m', '6 m', '1.2 km', '98,765']);
     expect([duration(600), duration(60), duration(3600), duration(5400)]).toEqual(['10 minutes', '1 minute', '1 hour', '1.5 hours']);
     expect(list(['a', 'b', 'c'])).toBe('a, b, c');
     expect(date('2026-01-31')).toBe('Jan 31, 2026');
     await speak('it');
-    expect([metres(3.4), distance(1234), duration(5400)]).toEqual(['3,4 m', '1,2 km', '1,5 ore']);
+    expect([holeSize(3.4), distance(1234), duration(5400)]).toEqual(['3,4 m', '1,2 km', '1,5 ore']);
+  });
+
+  test('writes lengths in the units of the player, whichever language it is', async () => {
+    measureIn('imperial');
+    expect([holeSize(0.4), holeSize(1.8), holeSize(3.6), reached(6), goalLength(6), goalWritten(3000), distance(280), distance(1234)]).toEqual(['16 in', '5.9 ft', '12 ft', '19 ft', '20 ft', '1.9 miles', '900 ft', '0.8 mi']);
+    expect(t('piece.weights')).toBe(en.piece.weights.imperial);
+    await speak('it');
+    expect([holeSize(1.8), goalWritten(6), goalWritten(3000)]).toEqual(['5,9 ft', '20 piedi', '1,9 miglia']);
+    expect(t('piece.weights')).toMatch(/libbre/);
+    measureIn('metric');
+    expect([goalWritten(6), goalWritten(3000)]).toEqual(['6 metri', '3 chilometri']);
+    expect(t('piece.weights')).toMatch(/chili/);
   });
 
   test('chooses what the player wants, then what the device speaks, then English', () => {
