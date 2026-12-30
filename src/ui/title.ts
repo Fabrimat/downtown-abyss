@@ -1,3 +1,4 @@
+import { levelName } from './difficulty';
 /**
  * The title screen: the name of the game, the form for the next run, and the files with everything
  * else. The city behind it is the picture, so the hole stands in whatever the papers leave free.
@@ -90,7 +91,7 @@ function modes(h: Host): HTMLElement {
     });
     const line = el('small', '', t(`mode.${m.id}_line`));
     line.id = `mode-${m.id}-line`;
-    const top = m.records(h.save)[0];
+    const top = m.records(h.save).find(r => (r.lowest ?? 'normal') === s.difficulty);
     const best = top ? el('span', 'best', t('title.best', { n: top.score })) : null;
     if (best) best.id = `mode-${m.id}-best`;
     pick.setAttribute('aria-describedby', best ? `${line.id} ${best.id}` : line.id);
@@ -219,6 +220,7 @@ function form(h: Host, again: () => void): HTMLElement[] {
   const season = s.season === 'next' ? nextSeason(h.save.season) : s.season;
   return [
     modes(h),
+    el('small', '', levelName(s.difficulty)),
     el(
       'div',
       'options',

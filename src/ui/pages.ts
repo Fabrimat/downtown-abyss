@@ -1,3 +1,5 @@
+import { LEVELS } from '../sim/difficulty';
+import { levelName } from './difficulty';
 /** What is in the files on the title screen: permits, mutations, sights, looks and records. */
 import { holeSize, number, t } from '../lang';
 import { LOOKS, type Look } from '../looks';
@@ -221,7 +223,12 @@ export function recordPage(save: Save): HTMLElement[] {
   const results = (m: Mode): HTMLElement[] => {
     const list = m.records(save);
     const own = split(save, m.id);
-    const page: HTMLElement[] = [list.length ? el('ol', 'records', ...list.map(row)) : el('p', 'empty', t('records.none'))];
+    const page: HTMLElement[] = [];
+    for (const level of LEVELS) {
+      const runs = list.filter(r => (r.lowest ?? 'normal') === level);
+      if (runs.length) page.push(el('h3', 'leaf', levelName(level)), el('ol', 'records', ...runs.map(row)));
+    }
+    if (!list.length) page.push(el('p', 'empty', t('records.none')));
     if (!several || (list.length === 0 && own.runs === 0)) return page;
     page.push(el('dl', 'facts', ...sums(own)));
     if (own.since) page.push(el('p', 'aside', t('records.since')));
