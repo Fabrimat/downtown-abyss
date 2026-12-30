@@ -568,6 +568,21 @@ export class Macro {
     return hash01(this.seed, i, j, south ? 833 : 832) < 0.6 ? 'bus' : 'avenue';
   }
 
+  /** Between two small places there may be no road at all, if both of them can do without it. */
+  private bare(i: number, j: number, south: boolean): boolean {
+    if (this.trunk(i, j, south)) return false;
+    const a = this.site(i, j);
+    const b = south ? this.site(i, j + 1) : this.site(i + 1, j);
+    return !a.sea && !b.sea && Math.max(a.pop, b.pop) < 0.42 && hash01(this.seed, i, j, south ? 563 : 562) < 0.4;
+  }
+
+  /** Roads that lead away from a place whatever happens. With one alone it would end in nothing. */
+  private open(i: number, j: number): number {
+    let n = 0;
+    for (let d = 0; d < 4; d++) if (!this.bare(...edge(i, j, d))) n++;
+    return n;
+  }
+
   private build(i: number, j: number, south: boolean): Link {
     const a = this.site(i, j);
     const b = south ? this.site(i, j + 1) : this.site(i + 1, j);
@@ -611,7 +626,7 @@ export class Macro {
       length,
       road: !a.sea || !b.sea,
       state,
-      quiet: both && !state && Math.max(a.pop, b.pop) < 0.42 && r01(1) < 0.4,
+      quiet: this.bare(i, j, south) && [a, b].every((s) => this.open(s.i, s.j) > 1),
       avenue: Math.min(a.pop, b.pop) > 0.5,
       rail: both && this.connected(i, j, south),
       beside: false,

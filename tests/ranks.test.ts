@@ -61,19 +61,31 @@ describe.each(SEEDS)('roads of world %i', (seed) => {
       if (giving.length === 0) continue;
       waits++;
       expect(signal).toBe(false);
-      const first = arms.filter((a) => !a.gives);
-      expect(first.length).toBeGreaterThan(1);
-      for (const a of giving) expect(first.some((b) => above(rankOf(b.line)!, rankOf(a.line)!)), `${n.x} ${n.z}`).toBe(true);
+      // At least two arms are of one larger road, so it comes here and goes on.
+      for (const a of giving) {
+        const larger = arms.map((b) => rankOf(b.line)!).filter((r) => above(r, rankOf(a.line)!));
+        expect(larger.some((r, k) => larger.indexOf(r) !== k), `${n.x} ${n.z}`).toBe(true);
+      }
+    }
+    // And the other way round: nobody forgets to give way to a road that goes on.
+    for (const n of seen) {
+      const { arms, signal, rail } = junction(n);
+      if (signal || rail || arms.length < 3) continue;
+      const ranks = arms.map((a) => rankOf(a.line)!);
+      for (const a of arms) if (ranks.some((r, k) => ranks.indexOf(r) !== k && meeting(rankOf(a.line)!, r) === 'yield' && above(r, rankOf(a.line)!))) expect(a.gives, `${n.x} ${n.z}`).toBe(true);
     }
     expect(waits).toBeGreaterThan(0);
   });
 
   test('no state or provincial road ends in nothing', () => {
-    // A road between two places ends at the coast road, at a place with another road, or where cars can turn round.
+    // A road between two places leads to another one. Only at the water it may stop, and cars turn round there.
+    const wet = (n: Node): boolean => [n, ...n.lines.flatMap((q) => (q.kind === 'edge' && q.length < 80 ? [q.a, q.b] : []))].some((e) => e.lines.some((q) => q.kind === 'shore' || q.kind === 'open'));
+    // A place only knows all of its roads once every field around it is there.
+    for (let j = 0; j < 6; j++) for (let i = 0; i < 6; i++) plan.face(i, j);
     for (let j = 1; j < 5; j++) {
       for (let i = 1; i < 5; i++) {
         for (const l of plan.lines(plan.face(i, j)).filter((q: Line) => q.kind === 'link')) {
-          for (const n of [l.a, l.b]) expect(n.lines.filter((q) => ROADS[q.kind]).length > 1 || turning(n), `${n.x} ${n.z}`).toBe(true);
+          for (const n of [l.a, l.b]) expect(n.lines.filter((q) => ROADS[q.kind]).length > 1 || (turning(n) && wet(n)), `${n.x} ${n.z}: ${rankOf(l)}, ${n.lines.map((q) => q.kind).join()}`).toBe(true);
         }
       }
     }
@@ -111,7 +123,7 @@ test('whoever comes from a small road lets those on a state road pass, and gets 
       for (const l of plan.lines(plan.face(i, j))) {
         if (rankOf(l) !== 'state') continue;
         const d = Math.hypot(l.a.x, l.a.z);
-        if (d < near && junction(l.a).arms.some((a) => a.gives)) [near, at] = [d, l.a];
+        if (d < near && junction(l.a).arms.some((a) => a.gives && ['provincial', 'street'].includes(rankOf(a.line)!))) [near, at] = [d, l.a];
       }
     }
   }
@@ -121,7 +133,12 @@ test('whoever comes from a small road lets those on a state road pass, and gets 
   g.range = 90;
   g.prepare();
   let crossed = 0;
+  let small = 0;
   let longest = 0;
+  // Somebody from the small road sets off right in front of somebody on the large one.
+  let rude = 0;
+  const { arms } = junction(at!);
+  const armOf = (c: (typeof g.traffic.cars)[number]): (typeof arms)[number] | undefined => arms.find((a) => a.line.id === c.line.id && a.start === c.dir < 0);
   const inside = new Set<unknown>();
   for (let t = 0; t < 120; t += 1 / 30) {
     g.update(1 / 30, 0, 0);
@@ -134,9 +151,16 @@ test('whoever comes from a small road lets those on a state road pass, and gets 
       if (c.turn >= 0 && !inside.has(c)) {
         inside.add(c);
         crossed++;
+        if (!armOf(c)?.gives) continue;
+        small++;
+        const close = g.traffic.cars.some((o) => o.active && o !== c && o.turn < 0 && o.ahead?.id === id && armOf(o)?.gives === false && o.v > 4 && o.line.length - armOf(o)!.clear - o.s - o.len / 2 < o.v && c.queued < 10);
+        if (close) rude++;
       }
     }
   }
+  if (process.env.TELL) console.log(`${crossed} crossed, ${small} of them from the small road, ${rude} right in front of others, longest ${longest.toFixed(1)} s`);
   expect(crossed).toBeGreaterThan(5);
+  expect(small).toBeGreaterThan(0);
+  expect(rude).toBeLessThanOrEqual(small / 4);
   expect(longest).toBeLessThan(60);
 });

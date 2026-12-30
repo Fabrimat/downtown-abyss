@@ -487,7 +487,7 @@ export class Traffic {
     let alive = 0;
     this.filled = 0;
     for (const o of this.world.strays) {
-      if ((o.need < HINDERS && !saddled(o.arch.key)) || o.arch.cat === 'people') continue;
+      if (o.stands || (o.need < HINDERS && !saddled(o.arch.key)) || o.arch.cat === 'people') continue;
       // A fallen lamp has its foot on the pavement and its head on the road.
       const lies = this.world.solids.of(o);
       if (lies ? this.world.cutter.ridden(lies.x, lies.z, Math.max(lies.hw, lies.hd)) : this.world.cutter.ridden(o.x, o.z, o.reach)) this.note(o);
@@ -2761,7 +2761,8 @@ export class Traffic {
     let group = 0;
     let lit = false;
     let bold = rush;
-    const gives = !j.signal && j.arms.some((a) => a.gives && a.line === c.line && a.start === c.dir < 0);
+    let gives = false;
+    if (!j.signal) for (const a of j.arms) if (a.gives && a.line === c.line && a.start === c.dir < 0) gives = true;
     if (j.signal) {
       const k = j.arms.findIndex((a) => a.line === c.line && a.start === c.dir < 0);
       group = j.arms[k]!.group;

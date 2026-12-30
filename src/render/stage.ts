@@ -23,6 +23,7 @@ import type { Weather } from '../sim/seasons';
 import { spoken, t } from '../lang';
 import { CH, Level, type Terrain } from '../sim/terrain';
 import { ENGINES } from '../sim/trains';
+import { SLICES, slicesOf } from '../sim/slices';
 import { State, type Chunk, type Obj, type Stage } from '../sim/world';
 import { buildModel, KIT, type Parts } from './geometry';
 import { bulkOf, type Bulk } from './curtain';
@@ -35,6 +36,7 @@ import { ANCHORED, DECAL, DECK, FOOTING, cityMaterial, cityShadowMaterial, decal
 import { LAMP } from './models/parts';
 import { Breaking } from './breaking';
 import { Relief } from './relief';
+import { sliced } from './saw';
 import type { Veil } from './veil';
 import { climateOf } from './wardrobe';
 
@@ -605,6 +607,12 @@ export class CityStage implements Stage {
       const { geometry, triangles, veil } = buildModel(a.key);
       return new Pool(a, geometry, triangles, mat, shadow, this.group, veil);
     });
+    // The pieces of long things, in the order of their numbers.
+    for (const arch of SLICES) {
+      if (this.pools.length > arch.id) continue;
+      const { mesh, veil } = this.pools[arch.of.id]!;
+      for (const { geometry, triangles } of sliced(mesh.geometry, slicesOf(arch.of)!)) this.pools.push(new Pool(SLICES[this.pools.length - ARCHETYPES.length]!, geometry, triangles, mat, shadow, this.group, veil, 4));
+    }
     const sights = this.pools.map(({ see }) => see);
     this.breaking = new Breaking(this, this.group, mat, shadow);
     this.fronts = new Fronts(this.group, (o) => lay(o, this.land), (o) => sights[o.arch.id]!, origin);
