@@ -298,7 +298,7 @@ describe('two devices', () => {
 
     phone.change(wipe);
     phone.shelf.remove(MUSEUM_KEY);
-    phone.saves.replaced();
+    phone.saves.replaced(true);
     // Also when the answer gets lost.
     service.next = ['ok', 'answer lost'];
     expect(await phone.settle()).toBe('away');
@@ -331,11 +331,36 @@ test('deleting is said to be for all devices whenever it is', async () => {
   expect(await tablet.settle('together')).toBe('away');
   expect(tablet.saves.shared).toBe(true);
   tablet.change(wipe);
-  tablet.saves.replaced();
+  tablet.saves.replaced(true);
   expect(await tablet.settle()).toBe('same');
   expect(account().save.totals.runs).toBe(0);
   tablet.kept.delete(SESSION_KEY);
   expect(tablet.saves.shared).toBe(false);
+});
+
+test('what the question did not say does not happen to the account', async () => {
+  const [phone, tablet] = [new Device('p1'), new Device()];
+  phone.play(1000);
+  await phone.settle();
+  tablet.play(2000);
+  tablet.signIn('p1');
+  expect(await tablet.settle()).toBe('both');
+  // The question is open now. It says nothing about the account, and then the answer of before gets there.
+  const told = tablet.saves.shared;
+  expect(told).toBe(false);
+  service.next = ['ok', 'answer lost'];
+  expect(await tablet.settle('together')).toBe('away');
+  expect(tablet.saves.shared).toBe(true);
+  tablet.change(wipe);
+  tablet.saves.replaced(told);
+  expect(account().save.totals.runs).toBe(2);
+  // Somebody is asked again, and what is sent now gets a number that the account has not seen.
+  tablet.play(5);
+  expect(await tablet.settle()).toBe('both');
+  service.next = ['ok', 'lost'];
+  expect(await tablet.settle('together')).toBe('away');
+  expect(await tablet.settle()).toBe('same');
+  for (const { save } of [account(), tablet]) expect(save.modes.hungry.records.map((r) => r.score)).toEqual([2000, 1000, 5]);
 });
 
 describe('a window with a run in it', () => {
@@ -654,7 +679,7 @@ describe('somebody who is signed out', () => {
     await shared.saves.left();
     shared.change(wipe);
     shared.shelf.remove(MUSEUM_KEY);
-    shared.saves.replaced();
+    shared.saves.replaced(false);
     shared.play(5);
     shared.signIn('p1');
     expect(await shared.settle()).toBe('both');
@@ -787,7 +812,7 @@ describe('a run in progress that the account knows', () => {
     phone.change(wipe);
     phone.shelf.remove(RUN_KEY);
     phone.shelf.remove(MUSEUM_KEY);
-    phone.saves.replaced();
+    phone.saves.replaced(true);
     await phone.settle();
     await tablet.settle();
     await phone.settle();

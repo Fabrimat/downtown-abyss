@@ -192,13 +192,14 @@ export class Saves {
     if (m) this.remember({ ...m, ended: [...m.ended.filter((r) => r.id !== run.id), run].slice(-FILED) });
   }
 
-  /** Somebody has deleted all progress, or brought in another one. */
-  replaced(): void {
+  /** Somebody has deleted all progress, or brought in another one. `told`: the question said that this is about the account too. */
+  replaced(told: boolean): void {
     const m = this.memory;
     if (!m) return;
-    if (this.shared) this.remember({ ...m, instead: m.n });
-    // Nobody is signed in, so the account is not meant. It keeps what it has.
-    else if (this.apart) this.remember({ ...m, gone: true });
+    if (told && this.shared) return void this.remember({ ...m, instead: m.n });
+    // Nobody is signed in, or the progress became that of the account while the question was open. So the account is not meant. It keeps what it has.
+    this.agreed = '';
+    if (this.apart) this.remember({ ...m, gone: true });
     else this.shelf.remove(SYNC_KEY);
   }
 
@@ -346,6 +347,8 @@ export class Saves {
     const arrived = m.sent.filter((s) => Number(seen[s.by] ?? 0) >= s.n).at(-1);
     const { was, ran: ranThen } = arrived ?? m;
     for (const raw of arrived?.over ?? []) this.count(who, raw);
+    // The memory may be younger than this device in the account. A number that was there before would seem to have arrived.
+    m.n = Math.max(m.n, Number(seen[by] ?? 0));
     const instead = m.instead !== undefined && (arrived?.n ?? 0) <= m.instead;
     // Nobody misses it yet, and the next device should not have to ask.
     if (parts.length === 0 && there.revision === 0 && !instead && !played(here)) return 'same';

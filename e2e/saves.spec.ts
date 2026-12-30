@@ -197,3 +197,17 @@ test('of two runs one is chosen, and without the service nothing changes', async
   expect((await kept(page)).run!.id).not.toBe(run!.id);
   expect(await runs(page)).toBe(2);
 });
+
+test('deleting all progress is said to be about the account too, and is', async ({ page, context }) => {
+  const state = await service(context);
+  await open(page, 3);
+  await expect.poll(() => state.save?.progress.totals.runs, PATIENT).toBe(3);
+  await press(page, t('page.settings'));
+  await press(page, t('settings.progress_open'));
+  await expect(page.locator('.screen').getByText(en.progress_where)).toBeVisible();
+  await press(page, t('progress.wipe'));
+  await expect(page.locator('.question').getByText(en.progress_all)).toBeVisible();
+  await press(page, t('progress.wipe_do'));
+  await expect.poll(() => state.save!.progress.totals.runs, PATIENT).toBe(0);
+  expect(await runs(page)).toBe(0);
+});
