@@ -52,7 +52,7 @@ const APART = 70;
 /** So far behind its mouth a road above lies on the mountain itself. */
 const UNDER = 45;
 /** How many of the fields with a motorway may have a service area, and metres from there to the next ramps, bridges and tunnels. */
-const SERVICES = 0.35;
+const SERVICES = 0.7;
 /** And how many of those are the large kind. */
 const GRAND = 0.42;
 const BEFORE = 125;
