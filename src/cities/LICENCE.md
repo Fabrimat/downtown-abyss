@@ -12,4 +12,4 @@ Heights of Gent: Digitaal Hoogtemodel Vlaanderen II, DTM 1 m. Bron: Digitaal Vla
 
 The files `*_around.json` show what lies around the cities. They are made from the same sources with `tools/cities/around.ts`, in simpler shapes.
 
-What was changed: `tools/cities/convert.ts` cuts out a part, joins carriageways outside of the centre, leaves out streets that the game cannot use, cuts buildings into rectangles and guesses the floors where nobody measured and the map does not know them. The same files give the same map again.
+What was changed: `tools/cities/convert.ts` cuts out a part, joins carriageways outside of the centre, leaves out streets that the game cannot use, cuts buildings into rectangles and guesses the floors where nobody measured and the map does not know them. `tools/cities/transit.ts` lays the tram into the streets and rounds their corners, with the corrections in `tools/cities/messina_tram.json`. The same files give the same map again.
