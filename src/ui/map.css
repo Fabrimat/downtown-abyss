@@ -244,6 +244,14 @@
     repeating-linear-gradient(90deg, transparent 0 0.35rem, var(--ink) 0.35rem 0.47rem) center / 100% 45% no-repeat;
 }
 
+.map-swatch.trams {
+  background:
+    linear-gradient(var(--map-stop), var(--map-stop)) center / 0.36rem 0.36rem no-repeat,
+    linear-gradient(var(--map-tram), var(--map-tram)) center / 0.62rem 0.62rem no-repeat,
+    linear-gradient(transparent 34%, var(--map-tram) 34% 43%, var(--map-stop) 43% 57%, var(--map-tram) 57% 66%, transparent 66%),
+    var(--map-bed);
+}
+
 .map-swatch.buses {
   background:
     radial-gradient(circle at 25% 50%, var(--map-stop) 0 0.13rem, var(--map-bus) 0.14rem 0.24rem, transparent 0.25rem),
