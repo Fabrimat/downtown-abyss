@@ -7,7 +7,7 @@
  * belongs to a side is only there if nobody has built against it, so that pieces in a row are one house.
  */
 import type { ArchKey } from '../../sim/archetypes';
-import { SIDE, TERRACE } from '../../sim/plan/terraces';
+import { NOTCH, SIDE, TERRACE } from '../../sim/plan/terraces';
 import type { Geo } from '../geometry';
 import { SLICE, T, WHITE } from './parts';
 
@@ -24,6 +24,7 @@ const DECK = 0xc79f86;
 const GREY = 0xb5b0a6;
 const TILE = 0xc06a48;
 const IRON = 0x4a5358;
+const DARK = 0x8f8778;
 const TANK = 0xe8edf0;
 
 const { size, high, street, attic } = TERRACE;
@@ -32,8 +33,6 @@ const H = size / 2;
 const WALL = high - attic;
 /** Floors with balconies. Higher up nobody misses them. */
 const ROWS = [2, 3, 4, 5] as const;
-/** Metres that are missing at a cut corner, on either street. */
-const CUT = 2.2;
 
 /** A wall seen from above, with its outside on the right of the way from (x0, z0) to (x1, z1), and which side it is. */
 interface Edge {
@@ -57,9 +56,9 @@ const BOX: readonly Edge[] = [
 ];
 const SLANT = Math.tan(Math.PI / 8);
 const CORNER: readonly Edge[] = [
-  { x0: -H, z0: H, x1: H - CUT, z1: H, side: 0, from: 0, to: SLANT },
-  { x0: H - CUT, z0: H, x1: H, z1: H - CUT, side: 0, from: SLANT, to: SLANT },
-  { x0: H, z0: H - CUT, x1: H, z1: -H, side: 0, from: SLANT, to: 0 },
+  { x0: -H, z0: H, x1: H - NOTCH, z1: H, side: 0, from: 0, to: SLANT },
+  { x0: H - NOTCH, z0: H, x1: H, z1: H - NOTCH, side: 0, from: SLANT, to: SLANT },
+  { x0: H, z0: H - NOTCH, x1: H, z1: -H, side: 0, from: SLANT, to: 0 },
   { x0: H, z0: -H, x1: -H, z1: -H, side: SIDE.back, from: 0, to: 0 },
   { x0: -H, z0: -H, x1: -H, z1: H, side: SIDE.left, from: 0, to: 1 },
 ];
@@ -93,14 +92,17 @@ function ledge(g: Geo, e: Edge, y0: number, y1: number, inn: number, out: number
   }
 }
 
-/** Walls, from the street up to the cornice. */
+/** Walls from the street up to the cornice, and what one sees from below when they fall. */
 function walls(g: Geo, edges: readonly Edge[], modern: boolean): void {
-  g.moving = () => (modern ? SLICE.modern : SLICE.plain);
-  for (const { x0, z0, x1, z1 } of edges) {
+  for (const { x0, z0, x1, z1, side } of edges) {
+    const cut = edges === CORNER && side === 0;
+    g.moving = () => (modern ? SLICE.modern : cut ? SLICE.cut : SLICE.plain);
     g.quad([x0, 0, z0], [x1, 0, z1], [x1, street, z1], [x0, street, z0], modern ? PLAIN : STONE, T, GATES);
     g.quad([x0, street, z0], [x1, street, z1], [x1, WALL, z1], [x0, WALL, z0], WHITE, T, STOREYS);
   }
   g.moving = () => SLICE.plain;
+  const [a, ...rest] = edges.map(({ x0, z0 }) => [x0, 0, z0]);
+  for (let k = 0; k + 1 < rest.length; k++) g.tri3(a!, rest[k + 1]!, rest[k]!, DARK, 0);
 }
 
 /** A lid over all walls. */
@@ -160,6 +162,8 @@ export const TERRACES: Record<Key, (g: Geo) => void> = {
     only(g, SIDE.tiles, 0, () => {
       g.quad([-H, EAVES, H + 0.55], [H, EAVES, H + 0.55], [H, RIDGE, 0], [-H, RIDGE, 0], TILE);
       g.tri3([H, EAVES, H + 0.55], [H, EAVES, -H], [H, RIDGE, 0], WHITE, 0, T).tri3([-H, EAVES, -H], [-H, EAVES, H + 0.55], [-H, RIDGE, 0], WHITE, 0, T);
+      // Up to the ridge at the back: the whole wall where that is the highest place, and under the tiles where it is not.
+      g.quad([H, EAVES, -H], [-H, EAVES, -H], [-H, RIDGE, 0], [H, RIDGE, 0], WHITE, T);
     });
     only(g, SIDE.tiles | SIDE.back, 0, () => g.quad([H, EAVES, -H - 0.55], [-H, EAVES, -H - 0.55], [-H, RIDGE, 0], [H, RIDGE, 0], TILE));
     for (const n of ROWS) only(g, 0, n, () => balcony(g, 2, n === 2 ? 1 : 0.8, IRON));

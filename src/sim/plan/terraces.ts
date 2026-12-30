@@ -15,6 +15,9 @@ import type { ArchKey } from '../archetypes';
  */
 export const TERRACE = { size: 11, high: 13, street: 4.2, floor: 4, later: 3.1, attic: 1 } as const;
 
+/** Metres that are missing at a cut corner, on either street. */
+export const NOTCH = 2.2;
+
 /** Floors of a house of that height. */
 export const floorsOf = (high: number, modern = false): number => Math.max(1, Math.floor((high - TERRACE.street - TERRACE.attic) / (modern ? TERRACE.later : TERRACE.floor) + 1.5));
 

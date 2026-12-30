@@ -200,7 +200,7 @@ vec3 sliceAt(vec3 at, int move){
     if (move == ${SLICE.some} && ownNumber() > .35) return vec3(0.);
     vec2 q = position.xz, half_ = full.xz * .5;
     vec2 m = mix(q, sign(q) * (half_ + abs(q) - ${(TERRACE.size / 2).toFixed(1)}), step(${(TERRACE.size / 4).toFixed(2)}, abs(q)));
-    float y = move == ${SLICE.left} || move == ${SLICE.right} || move >= ${SLICE.storey} ? ${TERRACE.street.toFixed(1)} + up.y * float(least - 2) + position.y
+    float y = move == ${SLICE.left} || move == ${SLICE.right} || move == ${SLICE.storey} || move == ${SLICE.level} ? ${TERRACE.street.toFixed(1)} + up.y * float(least - 2) + position.y
       : position.y < ${(TERRACE.high / 2).toFixed(1)} ? position.y : full.y + position.y - ${TERRACE.high.toFixed(1)};
     if (move == ${SLICE.left} || move == ${SLICE.right}) {
       // At the second window from the middle, or beside it if there is one right there.

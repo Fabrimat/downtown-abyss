@@ -12,7 +12,7 @@ import { NODE, WATER, type Pool } from '../sim/terrain';
 import { MOST } from './curtain';
 import { TIER } from './drape';
 import { GAPS, GAP_CITY, GAP_GROUND, GAP_WATER, gapUniforms } from './openings';
-import { TERRACE } from '../sim/plan/terraces';
+import { NOTCH, TERRACE } from '../sim/plan/terraces';
 import { MOVES, SLICE } from './models/parts';
 import { FLOOD, RIDE_HEAD, rideUniforms } from './rides';
 import { FALL, LEAF_HEAD, NOISE, SHAPE_BODY, SHAPE_HEAD, SNOW_AT, TINT, climate, glsl } from './season';
@@ -355,9 +355,14 @@ flat varying float vUpright;
     if (vGlow > 5.5) {
       // Counted in windows and floors instead of metres, so that no window is cut off at a corner. Above 1 is a number that all walls of a house share, above 2 it is a plain block.
       float along = vFacade.x, wide = (abs(normal.x) > .5 ? scl.z : scl.x) * ${TERRACE.size.toFixed(1)};
+      if (int(aFx.z + .5) == ${SLICE.cut}) {
+        // Its other end is at the corner that is cut off.
+        wide -= ${NOTCH.toFixed(1)};
+        along += ${(NOTCH / 2).toFixed(1)};
+      }
       bool slant = min(abs(normal.x), abs(normal.z)) > .3;
       float bays = slant ? 1. : baysOf(wide);
-      vFacade.x = slant ? .5 * sign(position.x - ${(TERRACE.size / 2 - 1.1).toFixed(1)}) : along / wide * bays + (mod(bays, 2.) < .5 ? .5 : 0.);
+      vFacade.x = slant ? .5 * sign(position.x - ${((TERRACE.size - NOTCH) / 2).toFixed(1)}) : along / wide * bays + (mod(bays, 2.) < .5 ? .5 : 0.);
       vFacade.y = vGlow < 6.5 ? (vFacade.y - ${TERRACE.street.toFixed(1)}) / storeysOf(scl.y * ${TERRACE.high.toFixed(1)}, int(aFx.z + .5)).y : vFacade.y / ${TERRACE.street.toFixed(1)};
       #ifdef USE_INSTANCING_COLOR
         vFacade.z = (int(aFx.z + .5) == ${SLICE.modern} ? 2. : 1.) + (floor(31. * fract(dot(vec2(mod(instanceColor.r, 2.), instanceColor.g), vec2(57.3, 91.7)))) + .5) / 32.;
