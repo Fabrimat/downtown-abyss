@@ -78,6 +78,8 @@ export interface Frozen {
   ferries?: FerryLog;
   /** Chunks of the stadiums in which the match is over, packed as well. Older runs have none. */
   matches?: string;
+  /** The second at which somebody from far away comes, see ufo.ts. Below zero nobody does any more. Older runs do not know it. */
+  ufo?: number;
 }
 
 const toText = (bytes: Uint8Array): string => {
@@ -199,6 +201,7 @@ export function parseFrozen(v: unknown, world: number): Frozen | null {
   if (matches !== undefined && typeof matches !== 'string') return null;
   if (typeof trail !== 'string' || typeof taken !== 'string' || typeof biggest !== 'string') return null;
   if (f['ferries'] !== undefined && !sunk(f['ferries'])) return null;
+  if (f['ufo'] !== undefined && !(finite(f['ufo']) && Math.abs(f['ufo']) <= 1e6)) return null;
   try {
     unpackPairs(trail);
     if (matches !== undefined) unpackPairs(matches as string);

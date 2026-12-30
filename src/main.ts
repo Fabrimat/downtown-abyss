@@ -752,6 +752,17 @@ async function boot(): Promise<void> {
       ui.verdict(game);
       keep();
     },
+    },
+    ufo(e, x, z) {
+      // It may turn round in the air.
+      if (e === 'land' || (e === 'leave' && game.ufo.low)) view.dust(x, z, game.ufo.r);
+      if (mode !== 'play') return;
+      const at = from(x, z);
+      if (e === 'beam') return sound.play('grow', at);
+      const [title, note] = news(`ufo_${e}`);
+      sound.play(e === 'land' ? 'air' : e === 'eaten' ? 'crunch' : 'steam', at);
+      ui.notice(title, note, 'yellow');
+    },
     match(e, x, z, n) {
       if (e === 'panic') view.shake(0.6);
       if (mode !== 'play') return;
@@ -848,7 +859,7 @@ async function boot(): Promise<void> {
     plans.delete(key);
     game = new Game({ ...opts, plan, stage: view.stage, hooks, season: shown, christmas: christmas(), cards: save.settings.cards, shuffle, density: level().density });
     game.crowd = level().crowd;
-    game.birds.still = game.animals.still = view.reducedMotion;
+    game.birds.still = game.animals.still = game.ufo.still = view.reducedMotion;
     game.lens.wish = distance();
     view.reset(game);
     game.prepare();
@@ -955,6 +966,8 @@ async function boot(): Promise<void> {
       shelf.remove(RUN_KEY);
       settle(save);
       newGame({ seed: seedFor(), mode: save.settings.mode, ...debugStart(), ...tools?.opening() });
+      // To see it at once, without waiting for a run in which it comes.
+      if (debug && params.has('ufo')) game.ufo.due = 1;
       running = { id: runId(), n: 0, since: 0 };
     }
     save.season = game.season;
@@ -1373,7 +1386,7 @@ async function boot(): Promise<void> {
     input.reach = s.reach;
     view.shakeOn = s.shake;
     view.charmsOn = s.charms;
-    view.reducedMotion = game.birds.still = game.animals.still = ui.reduced;
+    view.reducedMotion = game.birds.still = game.animals.still = game.ufo.still = ui.reduced;
     if (mode !== 'title') view.marksOn = s.marks;
     else if (shown !== planned()) {
       // Only when another one has been chosen: the title may have moved on by itself.

@@ -1041,6 +1041,26 @@ export class People {
     }
   }
 
+  /** Where something large comes down. Whoever runs from there runs away from its middle. Nothing does while `r` is 0. */
+  readonly pad = { x: 0, z: 0, r: 0 };
+
+  /** Something large comes down there. Whoever is in the way gets out of it. */
+  shoo(x: number, z: number, r: number): void {
+    this.pad.x = x;
+    this.pad.z = z;
+    this.pad.r = r;
+    for (const w of this.list) {
+      if (!w.active || w.base > 0 || w.mode === 'flee' || (w.mode !== 'walk' && w.mode !== 'idle' && w.mode !== 'stare' && w.mode !== 'gawk' && w.mode !== 'busy')) continue;
+      if (Math.hypot(w.obj.x - x, w.obj.z - z) >= r) continue;
+      w.mode = 'flee';
+      w.under = null;
+      w.friend = null;
+      w.timer = 1.5;
+      w.obj.act = Act.Flee;
+      this.screams++;
+    }
+  }
+
   /** Drops a dancing crowd around a point. */
   party(x: number, z: number, n: number): void {
     for (let k = 0; k < n; k++) {
@@ -1943,9 +1963,20 @@ export class People {
       }
       // Not everyone runs in a perfectly sensible direction.
       const wobble = Math.sin(w.phase * 0.35) * 0.7;
-      const k = 1 / Math.max(d, 0.01);
-      vx = (dx * k - dz * k * wobble) * pace;
-      vz = (dz * k + dx * k * wobble) * pace;
+      let ax = dx;
+      let az = dz;
+      let k = 1 / Math.max(d, 0.01);
+      const { pad } = this;
+      if (pad.r > 0) {
+        const far = Math.hypot(o.x - pad.x, o.z - pad.z);
+        if (far < pad.r + 1) {
+          ax = o.x - pad.x;
+          az = o.z - pad.z;
+          k = 1 / Math.max(far, 0.01);
+        }
+      }
+      vx = (ax * k - az * k * wobble) * pace;
+      vz = (az * k + ax * k * wobble) * pace;
       if (w.mode === 'flee') w.timer -= dt;
       if (w.mode === 'flee' && d > fear * 1.7 && w.timer <= 0) {
         w.calm += dt;

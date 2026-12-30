@@ -390,6 +390,21 @@ Pictures of people: `npx playwright test --project=shots people.spec.ts folk.spe
 
 `tests/finds.test.ts` follows the arrows. `npx playwright test --project=shots finds.spec.ts` takes pictures of the page, a sign and the map.
 
+
+
+## Visitors from far away
+
+| What | Where | Now |
+| --- | --- | --- |
+| In how many runs somebody is on the way, and when they arrive | `CHANCE`, `ARRIVAL` in `sim/ufo.ts` | 30 %, between minute 4 and minute 12. Runs that end before see nobody |
+| What has to be over before they come | the call of `ufo.update` in `game.ts` | a lid on its way, the big operation, a tape around the hole, a plug, a truce, a dam, a wheel or a rocket on the move, a shopping centre that is about to fall, the last stand of the Department, a meteor, a storm or the golden train, an empty hole. After `WAITS`, 90 s, they give up |
+| How long each part takes | `COME`, `LIFT`, `SHIFT`, `DOWN`, `STAY`, `BOARD` in `sim/ufo.ts` | 9, 8, 3, 3, 18 and up to 12 s. A relaxed run has `PATIENT`, 12 s, more to look at them |
+| How large the craft is | `SHARE`, `LARGEST`, `SMALLER` in `sim/ufo.ts` | 0.75 of what the hole can swallow, 7 to 24 m across. The crew grows along. Without room for one of that size it is one of 70 or 50 % |
+| When the hole can eat it | `LOW` in `sim/ufo.ts` | on the ground and just above it |
+| What the beam lifts, and what the crew measures | `LIFTS`, `MEASURED` in `sim/ufo.ts` | animals and street furniture that stand alone |
+
+They come at most once in a run, no permit asks for them, and the museum does not count them. `tests/ufo.test.ts` counts over many runs how often they come and goes through a whole visit. In the developer tools there is the event "Visitors from far away". `?debug&ufo` in the address sends them right after the start.
+
 ## Mutations (`src/sim/mutations.ts`)
 
 The table in that file is the source of every number below. Each level of a mutation has one number, its dose, and the card shows exactly that number. What it does is in `organs.ts`, how it looks on the rim in `render/charms.ts`, its icon in `ui/mutations.ts` and its sound in `audio/changes.ts`. The compiler complains if one of them is missing.

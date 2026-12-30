@@ -45,8 +45,8 @@ export const SHOWN: Record<Side, readonly PieceKey[]> = {
     baseball puck finisharch cauldron highbar padwall foulpole dugout rinkboard hockeygoal hallroof hallcorner
     fashionshop toyshop soundshop gardenshop stockroom mallgate mallend glassroof glasspost mallfountain saleboard podium palmpot clothesrack
     motorhall helihangar corkworks bigcork guardhut flagpole bigstamp hqwing hqarchive hqtower sightsign meteorite
-    fashionshop toyshop soundshop gardenshop stockroom mallgate mallend glassroof glasspost mallfountain saleboard podium palmpot clothesrack
-    official riser trestle zonepost balloon`),
+    official riser trestle zonepost balloon
+    ufo alien`),
   side: words(`
     gazer farmer
     crimson crimsoncar escalator

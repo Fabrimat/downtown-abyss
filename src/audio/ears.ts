@@ -156,6 +156,9 @@ export class Ears {
     if (match.middle) near.stands = match.noise * strength(Ears.where(game, ...match.middle).far * 0.6);
     const { heli, lid } = game.crews;
     if (heli.active) near.helicopter = strength(Ears.where(game, heli.x, heli.z).far * 0.8);
+    // It hums rather than roars, and hardly at all once it stands.
+    const { craft, phase } = game.ufo;
+    if (craft) near.engine = Math.max(near.engine ?? 0, strength(Ears.where(game, craft.x, craft.z).far) * (phase === 'stay' || phase === 'board' ? 0.2 : 0.7));
     if (lid.phase === 'tug') this.to.play('strain', { rate: 1 + 0.25 * game.crews.air.strain });
     this.rim(game);
     this.country(step, game, near);

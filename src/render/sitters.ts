@@ -335,6 +335,8 @@ export const PAINT: Partial<Record<ArchKey, number>> = {
   bunker: 0x3f8f9d,
   rocketcarrier: YELLOW,
   spyglass: 0x3f8f9d,
+  // Visitors from far away
+  alien: 0xf2b07c,
 };
 
 /** The colour of a thing on its pedestal. What a run paints always has a colour of the run: from the list above, or else the first one. */
