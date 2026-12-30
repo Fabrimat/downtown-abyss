@@ -1151,7 +1151,8 @@ export class CityMap {
   /** Trams run on two lines with light between them, their stops are square. Nothing else on the map looks like that, whatever its colour. */
   private tramway(ctx: CanvasRenderingContext2D, plates: readonly Plate[], sheets: readonly Sheet[], thin: number, level: number): void {
     const dark = TRAMS[this.inks === DARK ? 1 : 0];
-    ctx.lineCap = 'butt';
+    // Every street is a line of its own: round ends leave no notch where two of them meet at a corner.
+    ctx.lineCap = 'round';
     for (const [colour, wide, least] of [[dark, 9, 5], [this.inks.stop, 4.6, 2]] as const) {
       ctx.strokeStyle = colour;
       ctx.lineWidth = Math.max(wide, thin * least);
