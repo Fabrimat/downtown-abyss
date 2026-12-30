@@ -4,7 +4,8 @@ import { LAYER, drape } from '../src/render/drape';
 import { Cutter } from '../src/sim/plan/chunk';
 import { LAYERS } from '../src/sim/plan/ground';
 import { RealPlan } from '../src/sim/plan/real';
-import { CH, inYard, onStrip, stripOf } from '../src/sim/terrain';
+import { clamp } from '../src/core/math';
+import { CH, STEEPEST, inYard, onStrip, stripOf } from '../src/sim/terrain';
 import { messina as map, parts } from './cities';
 
 const plan = new RealPlan(map, 7, false, parts());
@@ -23,15 +24,36 @@ describe('a street with walls', () => {
 
   it('is found at every place in it, and nowhere else', () => {
     expect(strips.length).toBeGreaterThan(30);
+    let [all, much] = [0, 0];
     for (const s of strips) {
       const [x, z] = [0, 1].map((q) => (s.pts[q]! + s.pts[q + 2]! + s.pts[q + 4]!) / 3) as [number, number];
       expect(land.ground(x, z)).toBeCloseTo(onStrip(s, x, z));
       land.slope(x, z);
-      expect([land.gx, land.gz]).toEqual([s.gx, s.gz]);
-      // Nobody drives up a wall, but the inside of a hairpin bend is steep.
-      expect(Math.hypot(s.gx, s.gz), `${x}, ${z}`).toBeLessThan(0.8);
+      // Everything that rolls or walks is told no more than that.
+      expect([land.gx, land.gz]).toEqual([s.gx, s.gz].map((g) => clamp(g, -STEEPEST, STEEPEST)));
+      const [ax, az, bx, bz, cx, cz] = s.pts as [number, number, number, number, number, number];
+      const area = ((bx - ax) * (cz - az) - (bz - az) * (cx - ax)) / 2;
+      const steep = Math.hypot(s.gx, s.gz);
+      expect(steep, `${x}, ${z}`).toBeLessThan(0.9);
+      all += area;
+      if (steep > 0.25) much += area;
     }
+    // Nobody drives up a wall. Only the inside of a hairpin bend and a few corners at the ends are steep.
+    expect(much / all).toBeLessThan(0.04);
     expect(land.strip(0, 0)).toBeNull();
+  });
+
+  it('never lies on another one', () => {
+    const twice: string[] = [];
+    for (const s of strips) {
+      const [ax, az, bx, bz, cx, cz] = s.pts as [number, number, number, number, number, number];
+      for (const [u, v] of [[0.1, 0.1], [0.8, 0.1], [0.1, 0.8], [0.33, 0.33], [0.45, 0.45]] as const) {
+        const [x, z] = [ax + (bx - ax) * u + (cx - ax) * v, az + (bz - az) * u + (cz - az) * v];
+        const other = strips.find((q) => q !== s && inYard(q, x, z, -0.1));
+        if (other) twice.push(`${x.toFixed(1)}, ${z.toFixed(1)}: ${onStrip(s, x, z).toFixed(1)} and ${onStrip(other, x, z).toFixed(1)}`);
+      }
+    }
+    expect(twice).toEqual([]);
   });
 
   it('meets the land at both of its ends, and has a wall somewhere', () => {
@@ -58,7 +80,7 @@ describe('a street with walls', () => {
   it('is drawn without a gap, right where everybody walks', () => {
     const cutter = new Cutter(plan, land);
     const chunks = new Set(strips.map(({ pts }) => `${Math.floor((pts[0]! + pts[2]! + pts[4]!) / 3 / CH)},${Math.floor((pts[1]! + pts[3]! + pts[5]!) / 3 / CH)}`));
-    for (const [cx, cz] of [...chunks].slice(0, 8).map((c) => c.split(',').map(Number) as [number, number])) {
+    for (const [cx, cz] of [...chunks].map((c) => c.split(',').map(Number) as [number, number])) {
       const tile = cutter.cut(cx, cz);
       const polys: number[] = [];
       for (let q = 0; q < tile.polys.length; q += 5 + tile.polys[q]! * 2) if (tile.polys[q + 1] === 0) polys.push(...tile.polys.slice(q, q + 5 + tile.polys[q]! * 2));
