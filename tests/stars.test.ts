@@ -9,7 +9,7 @@ import { LAYER } from '../src/sim/plan/ground';
 import { along, away, inside } from '../src/sim/plan/shape';
 import { RealPlan, type CityMap } from '../src/sim/plan/real';
 import { loose } from '../src/sim/plan/paving';
-import { junction } from '../src/sim/plan/streets';
+import { inner, junction } from '../src/sim/plan/streets';
 import { PHASE, signalPhase } from '../src/sim/signals';
 import { CH } from '../src/sim/terrain';
 
@@ -245,5 +245,120 @@ describe('two junctions side by side', () => {
       const [x, z, dx, dz] = along(a.line.pts, a.start ? a.clear : a.line.length - a.clear);
       for (const side of [-a.half, 0, a.half]) expect(away(other.line.pts, x - dz * side, z + dx * side)).toBeGreaterThan(other.half);
     }
+  });
+});
+
+/** A street around a square with two more through its middle, like Piazza Antonello: five nodes 20 m apart are one junction. */
+describe('a ring', () => {
+  const [FAR, RING] = [150, 20];
+  const TO = [20, 110, 200, 290] as const;
+  const WIDE = [7, 3.6, 7, 3.6] as const;
+  const next = (k: number): number => (k + 1) % 4;
+  const rim = TO.map((to) => place(to, RING));
+  const ends = TO.map((to) => place(to, FAR));
+  const map: CityMap = {
+    name: 'ring',
+    notice: '',
+    bounds: [X - FAR, Z - FAR, X + FAR, Z + FAR],
+    nodes: [X, Z, ...rim.flat(), ...ends.flat()],
+    lines: [
+      ...TO.map((_, k): CityMap['lines'][number] => ['street', 0, k + 1, WIDE[k]!]),
+      ...TO.map((_, k): CityMap['lines'][number] => ['street', k + 1, k + 5, WIDE[k]!]),
+      ...TO.map((to, k): CityMap['lines'][number] => ['street', k + 1, next(k) + 1, 3, ...place(to + 30, RING), ...place(to + 60, RING)]),
+      ...TO.map((_, k): CityMap['lines'][number] => ['edge', k + 5, next(k) + 5, 0]),
+    ],
+    blocks: [
+      ...TO.map((_, k) => ({ area: 'oldtown' as const, ring: [k + 1, k + 9, -(next(k) + 1)] })),
+      ...TO.map((_, k) => ({ area: 'oldtown' as const, ring: [k + 5, k + 13, -(next(k) + 5), -(k + 9)] })),
+    ],
+    landmarks: [],
+    fence: ends.flat(),
+    wet: [0, 0],
+    land: { x: X - 200, z: Z - 200, step: 400, wide: 2, heights: [0, 0, 0, 0] },
+  };
+  const plan = new RealPlan(map, 7);
+  const { nodes, lines } = plan.face().net;
+  const around = nodes.filter((n) => Math.hypot(n.x - X, n.z - Z) < RING + 1);
+  const cutter = new Cutter(plan, plan.land());
+  const tiles = [-1, 0, 1].flatMap((i) => [-1, 0, 1].map((k) => cutter.cut(i, k)));
+
+  test('is one junction, whichever of its nodes one asks, and four streets come in', () => {
+    expect(around.length).toBe(5);
+    expect(new Set(around.map((n) => junction(n).clock)).size).toBe(1);
+    const outer = around.flatMap((n) => junction(n).arms.filter((a) => !a.inner));
+    expect(outer.length).toBe(4);
+    expect(lines.filter((l) => l.kind === 'street' && inner(l)).length).toBe(8);
+    // Those on one straight line have green together.
+    for (const a of outer) for (const b of outer) expect(a.group === b.group).toBe(Math.abs(a.dx * b.dx + a.dz * b.dz) > 0.7);
+  });
+
+  test('has lines, crossings and lamps only where a street comes in from outside', () => {
+    const lamps = tiles.flatMap((t) => t.signals.map((q) => t.items[q.item]!)).filter((it) => Math.hypot(it.x - X, it.z - Z) < 60);
+    expect(lamps.length).toBe(4);
+    for (const it of lamps) expect(Math.hypot(it.x - X, it.z - Z)).toBeGreaterThan(RING);
+    const marks: string[] = [];
+    for (const t of tiles) {
+      for (let q = 0; q < t.polys.length; q += 5 + t.polys[q]! * 2) {
+        if (t.polys[q + 1] !== LAYER.mark) continue;
+        const [x, z] = [t.polys[q + 5]! + t.cx * CH, t.polys[q + 6]! + t.cz * CH];
+        if (Math.hypot(x - X, z - Z) < RING) marks.push(`${x.toFixed(1)},${z.toFixed(1)}`);
+      }
+    }
+    expect(marks).toEqual([]);
+  });
+
+  test('has one surface', () => {
+    const seen = new Map<number, number>();
+    const plain: string[] = [];
+    const roads = lines.filter((l) => l.kind === 'street');
+    for (let x = X - 26; x < X + 26; x += 0.83) {
+      for (let z = Z - 26; z < Z + 26; z += 0.79) {
+        if (Math.hypot(x - X, z - Z) > 26 || !roads.some((l) => away(l.pts, x, z) < l.half - 0.3)) continue;
+        const t = tiles.find((q) => q.cx === Math.floor(x / CH) && q.cz === Math.floor(z / CH))!;
+        let [layer, colour] = [-1, 0];
+        for (let q = 0; q < t.polys.length; q += 5 + t.polys[q]! * 2) {
+          const at = t.polys[q + 1]!;
+          if (at > LAYER.top || at <= layer) continue;
+          if (inside(t.polys.slice(q + 5, q + 5 + t.polys[q]! * 2), x - t.cx * CH, z - t.cz * CH)) [layer, colour] = [at, t.polys[q + 3]!];
+        }
+        if (layer !== LAYER.top) plain.push(`${x.toFixed(1)},${z.toFixed(1)}: ${layer}`);
+        else seen.set(colour, (seen.get(colour) ?? 0) + 1);
+      }
+    }
+    expect(plain).toEqual([]);
+    expect([...seen.keys()].length).toBe(1);
+  });
+
+  test('cars get through, from every street', { timeout: 120_000 }, () => {
+    const game = new Game({ seed: 7, plan: new RealPlan(map, 7), mass: 8, x: place(65, 60)[0], z: place(65, 60)[1] });
+    const ids = new Set(lines.filter((l) => l.kind === 'street' && !inner(l)).map((l) => l.id));
+    const from = new Map<number, number>();
+    const came = new Map<object, number>();
+    let [long, out] = [0, 0];
+    for (let t = 0; t < 150; t += 1 / 30) {
+      game.hunger = 100;
+      if (game.choice) game.choose(game.choice[0]!);
+      game.update(1 / 30, 0, 0);
+      for (const c of game.traffic.cars) {
+        if (!c.active) {
+          came.delete(c);
+          continue;
+        }
+        long = Math.max(long, c.queued);
+        const old = came.get(c);
+        if (ids.has(c.line.id) && old !== c.line.id) {
+          if (old !== undefined) {
+            out++;
+            from.set(old, (from.get(old) ?? 0) + 1);
+          }
+          came.set(c, c.line.id);
+        }
+      }
+    }
+    console.info(`ring: ${out} cars got to another street, from each ${[...from.values()].join(', ')}, nobody waited longer than ${long.toFixed(0)} s`);
+    expect(game.over).toBe(false);
+    expect(from.size).toBe(4);
+    expect(out).toBeGreaterThan(15);
+    expect(long).toBeLessThan(60);
   });
 });

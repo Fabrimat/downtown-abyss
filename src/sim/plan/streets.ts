@@ -44,6 +44,8 @@ export interface Arm {
   clear: number;
   /** Which of the two groups has green here: 0 or 1. */
   group: number;
+  /** It leads to another part of the same junction, see `inner`: nobody waits here, and nothing is painted. */
+  inner?: boolean;
 }
 
 export interface Junction {
@@ -55,8 +57,12 @@ export interface Junction {
   /** The railway crosses here. */
   rail: boolean;
   signal: boolean;
+  /** Its lights go by the clock of this node: its own, or that of the first one of several that are one junction together. */
+  clock: number;
   /** The road just goes on. */
   through: boolean;
+  /** If it is only a part of one, see `inner`: all streets that come in from outside, anywhere. */
+  outer?: readonly Arm[];
 }
 
 /** Grows with the angle from north west, clockwise, without any trigonometry. */
@@ -95,6 +101,12 @@ function parted(a: Arm, b: Arm, by: number, most: number): [number, number] {
  */
 function pair(arms: Arm[]): void {
   const n = arms.length;
+  if (n > 10) {
+    // So many are a whole row of junctions: those that go more or less the way of the widest one, and the others.
+    const main = arms.reduce((m, a) => (a.half > m.half ? a : m));
+    for (const a of arms) a.group = (a.dx * main.dx + a.dz * main.dz) * (a.dx * main.dx + a.dz * main.dz) > 0.5 ? 0 : 1;
+    return;
+  }
   let best = Infinity;
   let least = 0;
   // The first arm is always in the first group, and the second group is never empty.
@@ -218,14 +230,73 @@ export function glide(line: Line, dir: number, s: number, off: number, out: { x:
 }
 
 const cache = new WeakMap<Node, { lines: readonly Line[]; j: Junction }>();
+/** The same for those of a real city that are one together, and how many lines there were around them. */
+const whole = new WeakMap<Node, { alone: Junction; near: readonly Node[]; lines: number; j: Junction }>();
 
 /** A face went away, and its streets with it. */
 export function forget(node: Node): void {
   cache.delete(node);
+  whole.delete(node);
 }
+
+/** With less open road than this between their lines two junctions of a real city are one: no car could wait there. */
+const ROOM = 8;
+/** Longer than this no street inside of a junction is. */
+export const INSIDE = 45;
+
+/** Is there no room to wait on this street between two junctions? */
+function tight(l: Line): boolean {
+  if (!l.free || l.length > INSIDE || !ROADS[l.kind]) return false;
+  const [a, b] = [alone(l.a), alone(l.b)];
+  if (a.rail || b.rail || a.arms.length < 3 || b.arms.length < 3) return false;
+  const clear = (j: Junction, start: boolean): number => j.arms.find((q) => q.line === l && q.start === start)?.clear ?? 0;
+  return l.length - clear(a, true) - clear(b, false) < ROOM;
+}
+
+/** All nodes that are one junction with this one, the first number first. */
+function group(node: Node): Node[] {
+  const all = [node];
+  for (const n of all) for (const l of n.lines) if (tight(l)) for (const q of [l.a, l.b]) if (!all.includes(q)) all.push(q);
+  return all.sort((p, q) => p.id - q.id);
+}
+
+/**
+ * Does a street lie inside of a junction? A ring with a street through its middle has several nodes a few metres apart.
+ * They are one junction: with one surface, and with lines, crossings and lights only where one comes in from outside.
+ */
+export function inner(l: Line): boolean {
+  return junction(l.a).arms.some((a) => a.inner && a.line === l);
+}
+
+const count = (nodes: readonly Node[]): number => nodes.reduce((n, q) => n + q.lines.length, 0);
 
 /** The junction at a node. All faces around it have to be there. */
 export function junction(node: Node): Junction {
+  const own = alone(node);
+  if (!own.arms.some((a) => a.line.free && a.line.length <= INSIDE)) return own;
+  const old = whole.get(node);
+  if (old && old.alone === own && count(old.near) === old.lines) return old.j;
+  const nodes = group(node);
+  const near = [...new Set(nodes.flatMap((n) => [n, ...n.lines.filter((l) => l.free && l.length <= INSIDE).flatMap((l) => [l.a, l.b])]))];
+  let j = own;
+  if (nodes.length > 1) {
+    const between = (l: Line): boolean => tight(l) || (l.length <= INSIDE && !!l.free && nodes.includes(l.a) && nodes.includes(l.b));
+    const parts = nodes.map(alone);
+    // Who comes in from outside shares the two green phases with all others who do.
+    const outer = parts.flatMap((p) => p.arms.filter((a) => !between(a.line)).map((a) => ({ ...a })));
+    if (outer.length > 1) pair(outer);
+    const arms = own.arms.map((a) => {
+      const o = outer.find((q) => q.line === a.line && q.start === a.start);
+      return o ?? { ...a, inner: true };
+    });
+    j = { ...own, arms, outer, clock: nodes[0]!.id, signal: outer.length > 2 && parts.some((p) => p.signal) && arms.some((a) => !a.inner) };
+  }
+  whole.set(node, { alone: own, near, lines: count(near), j });
+  return j;
+}
+
+/** The junction at a node, whatever lies beside it. */
+function alone(node: Node): Junction {
   const old = cache.get(node);
   // The same number is not enough: a road that is divided leaves one end to another line.
   if (old && old.lines.length === node.lines.length && old.lines.every((l, k) => l === node.lines[k])) return old.j;
@@ -277,14 +348,14 @@ export function junction(node: Node): Junction {
   if (rail) for (const a of arms) a.clear = Math.max(a.clear, Math.min(7.6, a.line.length * 0.42));
   let wide = 0;
   for (const a of arms) if (broad(a.line)) wide++;
-  const j: Junction = { node, arms, corners, rail, signal: !rail && ((n >= 3 && wide >= 2) || ((n === 4 || (free && n > 4)) && node.x !== 0 && arms.every((a) => a.line.kind !== 'lane' && !a.line.foot))), through };
+  const j: Junction = { node, arms, corners, rail, signal: !rail && ((n >= 3 && wide >= 2) || ((n === 4 || (free && n > 4)) && node.x !== 0 && arms.every((a) => a.line.kind !== 'lane' && !a.line.foot))), clock: node.id, through };
   cache.set(node, { lines: node.lines.slice(), j });
   return j;
 }
 
 /** Where the open road begins at one end of a line. */
 export function clearance(line: Line, atStart: boolean): number {
-  const j = junction(atStart ? line.a : line.b);
+  const j = alone(atStart ? line.a : line.b);
   for (const a of j.arms) if (a.line === line && a.start === atStart) return a.clear;
   return 0;
 }

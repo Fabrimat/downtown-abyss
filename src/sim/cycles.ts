@@ -642,7 +642,7 @@ export class Cycles {
     if (j.rail && env.railClosed(node)) return false;
     if (j.signal) {
       const k = j.arms.findIndex((a) => a.line === c.line && a.start === c.dir < 0);
-      if (this.world.lit(node, k) && signalPhase(this.world.seed, node.id, env.time) !== j.arms[k]!.group) return false;
+      if (this.world.lit(node, k) && signalPhase(this.world.seed, j.clock, env.time) !== j.arms[k]!.group) return false;
     }
     if (this.derailed(c, node)) return false;
     // Not to where the hole lies, if there is another road.
@@ -766,7 +766,10 @@ export class Cycles {
       b.hd = o.box.hd + apart;
       for (let k = done; k < POINTS; k++) {
         trail(o.path, k / (POINTS - 1), b);
-        if (this.traffic.leads(c, b)) return true;
+        if (!this.traffic.leads(c, b)) continue;
+        // On a long way it is enough that they are gone when the car gets there.
+        if (o.turn < 0 || o.v < 2 || !this.traffic.distant(c)) return true;
+        if ((((k + 1) / (POINTS - 1)) * o.turnLen - o.turn + o.box.hd) / (o.v * 0.8) + 1 > this.traffic.reaches(c)) return true;
       }
     }
     return false;

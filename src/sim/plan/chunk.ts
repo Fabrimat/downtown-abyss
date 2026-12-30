@@ -40,7 +40,7 @@ import type { Plan } from './plan';
 import { PLATFORM, PLATFORM_AT, apart, buffer, crossing, footway, stations } from './rails';
 import { YARD_HALF, furnish, semaphores, type Semaphore } from './yards';
 import { along, away, centroid, inside, locate, offset, slice, type Pts } from './shape';
-import { FAR, round, turning, WALK, forget, junction, type Junction } from './streets';
+import { FAR, INSIDE, round, turning, WALK, forget, junction, type Junction } from './streets';
 import { railed, tramArms, tramStops, type TramStop } from './tracks';
 import { hang, hangOver } from './tramway';
 import { VILLAGES, fair, hearts, type Heart } from './villages';
@@ -225,7 +225,9 @@ export class Cutter {
     this.refresh();
     let j = this.knots.get(n);
     if (!j) {
-      this.plan.around(n.x - 1, n.z - 1, n.x + 1, n.z + 1);
+      // Those of a real city may be one junction with others close by.
+      const by = n.lines.some((l) => l.free) ? INSIDE * 2 : 1;
+      this.plan.around(n.x - by, n.z - by, n.x + by, n.z + by);
       // Whoever looked for a place while the city was being built may have asked before all of its roads were there.
       forget(n);
       this.knots.set(n, (j = junction(n)));

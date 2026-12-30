@@ -1302,7 +1302,10 @@ export class View {
     };
     for (const c of this.stage.chunks) {
       if (showSignals) {
-        for (const s of c.data.signals) lamps(c.objs[s.item], signalPhase(g.seed, s.node.id, g.time) === (g.world.cutter.junction(s.node).arms[s.arm]?.group ?? 0), LAMPS.signal, !g.world.dimmed(s.node.x, s.node.z));
+        for (const s of c.data.signals) {
+          const j = g.world.cutter.junction(s.node);
+          lamps(c.objs[s.item], signalPhase(g.seed, j.clock, g.time) === (j.arms[s.arm]?.group ?? 0), LAMPS.signal, !g.world.dimmed(s.node.x, s.node.z));
+        }
         for (const s of c.data.semaphores) lamps(c.objs[s.item], g.trains.clear(s), LAMPS.railsignal);
       }
       for (const s of c.data.gates) {
