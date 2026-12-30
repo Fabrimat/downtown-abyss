@@ -407,7 +407,7 @@ const NERVE = 1.2;
 const BRINK = 4;
 
 /** Things smaller than this are driven over. A fallen lamp is not. */
-const HINDERS = 0.6;
+export const HINDERS = 0.6;
 /** And what is larger than this a car cannot push away. */
 const HEAVY = 2;
 /** From this length on a vehicle swings out far when it turns. How far others stop back for it at the most, and the size that they usually have. */

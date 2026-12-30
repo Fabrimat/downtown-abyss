@@ -7,12 +7,13 @@ import { HIGH, PLATFORM, crosser } from '../src/sim/plan/earth';
 import type { Line, Node } from '../src/sim/plan/net';
 import { ROADS, rampEnd } from '../src/sim/plan/net';
 import { Plan } from '../src/sim/plan/plan';
+import { rankOf } from '../src/sim/plan/ranks';
 import { along, away } from '../src/sim/plan/shape';
-import { bridged } from '../src/sim/plan/spans';
+import { DECK, bridged } from '../src/sim/plan/spans';
 import { State, type Obj } from '../src/sim/world';
 import { massFor } from './places';
 
-const SEEDS = (process.env.SEEDS ?? '2,7').split(',').map(Number);
+const SEEDS = (process.env.SEEDS ?? '4,13').split(',').map(Number);
 const R = 6;
 const DT = 1 / 30;
 
@@ -49,9 +50,16 @@ const standing = (g: Game, key: 'roadpier' | 'roadspan'): Obj[] => [...g.world.c
 describe.each(SEEDS)('motorways of world %i', (seed) => {
   const nodes = new Set<Node>();
   const lines = new Set<Line>();
+  const bad: string[] = [];
   beforeAll(() => {
     const plan = new Plan(seed);
-    for (let j = -R; j < R; j++) for (let i = -R; i < R; i++) for (const l of plan.lines(plan.face(i, j))) if (l.kind === 'fast' || l.kind === 'ramp') lines.add(l);
+    for (let j = -R; j < R; j++) {
+      for (let i = -R; i < R; i++) {
+        const f = plan.face(i, j);
+        for (const l of plan.lines(f)) if (l.kind === 'fast' || l.kind === 'ramp') lines.add(l);
+        bad.push(...f.failed.filter((w) => /motorway|expressway|ramp/.test(w)).map((w) => `${i},${j}: ${w}`));
+      }
+    }
     for (const l of lines) nodes.add(l.a).add(l.b);
   }, 120_000);
 
@@ -74,6 +82,59 @@ describe.each(SEEDS)('motorways of world %i', (seed) => {
       expect(rampEnd(r, 'fast'), `${r.a.x} ${r.a.z}`).not.toBeNull();
       // On its way it crosses nothing but the borders of fields.
       for (const n of [r.a, r.b]) if (!n.lines.some((l) => l.kind === 'link' || l.kind === 'fast')) expect(n.lines.every((l) => l.kind === 'ramp' || l.kind === 'edge' || l.kind === 'open')).toBe(true);
+    }
+  });
+
+  test('they end only at a large road, where two ramps lead down to it', () => {
+    expect(bad).toEqual([]);
+    const inner = (n: Node): boolean => n.lines.some((l) => l.kind === 'edge') || n.lines.length === 1;
+    for (const n of nodes) {
+      const fast = n.lines.filter((l) => l.kind === 'fast');
+      // At the edge of what this test looks at the next field is missing.
+      if (fast.length !== 1 || !(fast[0]!.last || inner(n))) continue;
+      const [l] = fast as [Line];
+      expect(l.last, `${n.x} ${n.z}`).toBe(true);
+      // Back to the ramps, a border of a field may cross in between.
+      let [from, length, on] = [n, 0, l as Line | undefined];
+      while (on) {
+        const line: Line = on;
+        length += line.length;
+        from = line.a === from ? line.b : line.a;
+        on = from.lines.find((q) => q !== line && q.last);
+      }
+      expect(length).toBeGreaterThan(80);
+      const ramps = from.lines.filter((q) => q.kind === 'ramp');
+      expect(ramps.length, `${n.x} ${n.z}`).toBe(2);
+      for (const r of ramps) expect(rampEnd(r, 'link')!.lines.some((q) => ['state', 'main'].includes(rankOf(q) ?? ''))).toBe(true);
+    }
+  });
+
+  test('none of them is short', () => {
+    // Along the borders of fields, as far as this test looks. Those that leave it may be of any length.
+    const plan = new Plan(seed);
+    const far = (i: number, j: number): boolean => Math.max(Math.abs(i), Math.abs(j)) > 14;
+    const seen = new Set<string>();
+    for (const rank of ['motorway', 'expressway'] as const) {
+      for (let j = -14; j <= 14; j++) {
+        for (let i = -14; i <= 14; i++) {
+          const todo = [[i, j]];
+          let n = 0;
+          let open = false;
+          while (todo.length > 0) {
+            const [a, b] = todo.pop() as [number, number];
+            const p = plan.macro.highways.passes(a, b).find((q) => q.rank === rank);
+            if (!p || seen.has(`${rank} ${a} ${b}`)) continue;
+            seen.add(`${rank} ${a} ${b}`);
+            n++;
+            if (far(a, b)) {
+              open = true;
+              continue;
+            }
+            todo.push([a, b - 1], [a + 1, b], [a, b + 1], [a - 1, b]);
+          }
+          if (n > 0 && !open) expect(n, `${rank} at ${i},${j}`).toBeGreaterThan(4);
+        }
+      }
     }
   });
 
@@ -100,7 +161,7 @@ describe.each(SEEDS)('motorways of world %i', (seed) => {
 
 describe('a bridge of a motorway', () => {
   test('lies high above a road that stays level, on piers of its own', () => {
-    const { g, n } = beside(7, 24, 30);
+    const { g, n } = beside(4, 24, 30);
     const { land } = g.world;
     const spans = standing(g, 'roadspan');
     expect(spans.length).toBeGreaterThan(3);
@@ -115,7 +176,7 @@ describe('a bridge of a motorway', () => {
   });
 
   test('falls when its pier goes, with whoever drives there, and the others stay', () => {
-    const { g, n } = beside(7, 24, 30);
+    const { g, n } = beside(4, 24, 30);
     for (let t = 0; t < 60 && !g.highway.list.some((c) => c.active && c.high); t += DT) g.update(DT, 0, 0);
     const c = g.highway.list.find((k) => k.active && k.high)!;
     expect(c).toBeDefined();
@@ -124,10 +185,12 @@ describe('a bridge of a motorway', () => {
     const span = near(before);
     const car = c.obj;
     g.bodies.add(span.base!);
+    const alone = g.highway.list.filter((k) => k.active && k.high && Math.hypot(k.obj.x - span.x, k.obj.z - span.z) > 5).map((k) => k.obj);
     expect(standing(g, 'roadspan').length).toBe(before.length - 1);
     expect(standing(g, 'roadspan')).not.toContain(span);
     for (let t = 0; t < 1; t += DT) g.update(DT, 0, 0);
     expect(car.state, `${n.x} ${n.z}`).not.toBe(State.Driven);
+    if (process.env.TELL) console.log(`${alone.length} others were on the bridge`);
     // Nobody drives onto what is no longer there.
     for (let t = 0; t < 20; t += DT) {
       g.update(DT, 0, 0);
@@ -136,8 +199,43 @@ describe('a bridge of a motorway', () => {
   });
 });
 
-test.each([[0, 1], [1, 0], [0.7, 0.7]])('the smallest hole gets under and over a motorway, heading %f %f', (x, z) => {
-  const { g, n } = beside(7, -x * 70, -z * 70);
+test('nothing stands on the asphalt', () => {
+  const { g } = beside(4, 24, 30);
+  const lines = [...g.highway.around(g.hole.x, g.hole.z, 190)];
+  let n = 0;
+  for (const o of [...g.world.chunks.values()].flatMap((c) => c.objs)) {
+    if (!o || ['roadpier', 'roadspan', 'crashrail', 'jersey'].includes(o.arch.key) || o.base) continue;
+    for (const l of lines) {
+      if (away(l.pts, o.x, o.z) > PLATFORM - 1) continue;
+      // Low things below a bridge are fine: they stand beside the road down there.
+      let near = Infinity;
+      for (let s = 0; s <= l.length; s += 2) if (bridged(l, s)) near = Math.min(near, Math.hypot(along(l.pts, s)[0] - o.x, along(l.pts, s)[1] - o.z));
+      expect(near < PLATFORM + 3 && o.arch.h * o.sy <= HIGH - DECK, `${o.arch.key} at ${o.x.toFixed(0)} ${o.z.toFixed(0)}`).toBe(true);
+      n++;
+    }
+  }
+  if (process.env.TELL) console.log(`${n} things below the bridges`);
+});
+
+test('the smallest hole gets over a motorway where it lies on its dam', () => {
+  const { g: g0, n } = beside(4, 0, 60);
+  const f = g0.highway.around(n.x, n.z, 5).find((l) => l.a.id === n.id || l.b.id === n.id)!;
+  const [x, z, dx, dz] = along(f.pts, f.a.id === n.id ? 150 : f.length - 150);
+  const g = new Game({ seed: 4, x: x - dz * 30, z: z + dx * 30, mass: massFor(0.85), mode: 'sated' });
+  g.range = 200;
+  g.prepare();
+  expect(g.world.land.ground(x, z) - g.world.land.ground(x - dz * 40, z + dx * 40)).toBeGreaterThan(0.6);
+  let far = 30;
+  for (let t = 0; t < 60 && far > -30; t += DT) {
+    g.update(DT, dz, -dx);
+    if (g.choice) g.choose(g.choice[0]!);
+    far = (g.hole.x - x) * -dz + (g.hole.z - z) * dx;
+  }
+  expect(far).toBeLessThan(-29);
+});
+
+test.each([[0, 1], [1, 0], [0.7, 0.7]])('the smallest hole gets past the bridge of a motorway, heading %f %f', (x, z) => {
+  const { g, n } = beside(4, -x * 70, -z * 70);
   const from = [g.hole.x - n.x, g.hole.z - n.z] as const;
   expect(Math.hypot(...from)).toBeGreaterThan(40);
   let far = 0;
@@ -150,7 +248,7 @@ test.each([[0, 1], [1, 0], [0.7, 0.7]])('the smallest hole gets under and over a
 });
 
 test('traffic flows on it: apart from each other, on the right, and with nothing on two wheels', { timeout: 120_000 }, () => {
-  const { g } = beside(7, 24, 30);
+  const { g } = beside(4, 24, 30);
   g.range = 240;
   const two = new Set(['cycle', 'racer', 'cargobike', 'motorbike', 'scooter', 'moped', 'tractor']);
   let metres = 0;
@@ -188,7 +286,7 @@ test('traffic flows on it: apart from each other, on the right, and with nothing
 });
 
 test('over the ramps vehicles leave for the road, and come from it', { timeout: 120_000 }, () => {
-  const { g } = beside(7, 24, 30);
+  const { g } = beside(4, 24, 30);
   g.range = 260;
   let left = 0;
   let came = 0;
@@ -208,7 +306,7 @@ test('over the ramps vehicles leave for the road, and come from it', { timeout: 
 });
 
 test('nobody walks or cycles on it', { timeout: 120_000 }, () => {
-  const { g, n } = beside(7, 24, 30);
+  const { g, n } = beside(4, 24, 30);
   const fast = [...g.highway.around(n.x, n.z, 260)];
   expect(fast.length).toBeGreaterThan(0);
   for (let t = 0; t < 60; t += DT) {

@@ -12,9 +12,9 @@ import { along } from './shape';
 export const PLATFORM = 13;
 /** The same of a ramp. */
 export const RAMPED = 4;
-/** Metres above the land out in the open, and over whatever it crosses. */
+/** Metres above the land out in the open, and over whatever it crosses. The wire of a tram fits below. */
 const LOW = 1.2;
-export const HIGH = 6.2;
+export const HIGH = 6.5;
 /** So far from a crossing it is still as high, and so many metres it takes to come down. */
 const TOP = 34;
 const FALL = 116;

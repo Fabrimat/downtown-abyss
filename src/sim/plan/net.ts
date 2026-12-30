@@ -40,6 +40,8 @@ export interface Line {
   profile?: Profile;
   /** Which of the two sorts a line of the kind `fast` is. */
   fast?: Fast;
+  /** Behind the last ramps of a motorway, which stops soon. Everybody has left it before. */
+  last?: boolean;
   /** Part of the road up a mountain. */
   climb?: boolean;
   /** Block on the right hand side when looking from a to b, and on the left. */
@@ -139,6 +141,7 @@ export class Net {
     const tail = this.line(n, l.b, slice(l.pts, s, l.length), l.kind, l.half, l.lanes, l.open);
     if (l.profile) tail.profile = l.profile;
     if (l.fast) tail.fast = l.fast;
+    if (l.last) tail.last = true;
     l.b.lines.splice(l.b.lines.indexOf(l), 1);
     l.b = n;
     l.pts = slice(l.pts, 0, s);

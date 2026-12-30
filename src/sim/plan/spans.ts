@@ -41,10 +41,10 @@ export function half(l: Line, start: boolean): Half | null {
   if (!c) return null;
   const [, , ux, uz] = along(l.pts, start ? 0 : l.length);
   const [, , vx, vz] = along(c.pts, c.a === n ? 0 : c.length);
-  // Whatever crosses at an angle takes more of the way.
+  // Whatever crosses at an angle takes more of the way, and most of it at one of the edges.
   const sin = Math.max(0.5, Math.abs(ux * vz - uz * vx));
   const most = l.length / 2;
-  const end = (gapOf(c) + FOOT) / sin;
+  const end = (gapOf(c) + FOOT + PLATFORM * Math.abs(ux * vx + uz * vz)) / sin;
   const pier = Math.max((c.half + (c.kind === 'link' || c.kind === 'street' ? WALK : 0.6) + 0.9) / sin, end / 2);
   return { pier: Math.min(pier, most), end: Math.min(Math.max(end, pier * 2), most) };
 }
@@ -107,6 +107,12 @@ export function spans(l: Line): Stand[] {
     const s = from + ((k + 0.5) * (to - from)) / n;
     put('jersey', l.pts, s, 0, (to - from) / n / RAIL);
     for (const side of [-1, 1]) if (!mouth(l, s, side)) put('crashrail', l.pts, s, side * EDGE, (to - from) / n / RAIL);
+  }
+  // Where a motorway ends, concrete stands across it.
+  for (const n of l.last ? [l.a, l.b] : []) {
+    if (n.lines.some((q) => q !== l && q.kind === 'fast')) continue;
+    const [x, z, dx, dz] = along(l.pts, n === l.a ? 1 : l.length - 1);
+    for (const o of [-8.4, 0, 8.4]) out.push({ key: 'jersey', x: x - dz * o, z: z + dx * o, dx: -dz, dz: dx, long: 1 });
   }
   return out;
 }

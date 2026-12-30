@@ -83,7 +83,7 @@ export interface Link {
   /** On which side along the quay of the harbour the containers are: 1 or -1. The ferry is on the other. */
   hand: 1 | -1;
   slots: Slot[];
-  /** The motorway or the expressway that crosses it. `ends`: it only comes from one side. `joined`: there are ramps. */
+  /** The motorway or the expressway that crosses it. `ends`: it only comes from one side, and stops before it gets here. `joined`: there are ramps. */
   fast?: { rank: Fast; s: number; ends: boolean; joined: boolean };
 }
 
@@ -389,7 +389,7 @@ export class Macro {
   }
 
   /** State roads follow every third row and every third column, whatever lies there. So each of them goes on until the sea. */
-  private trunk(i: number, j: number, south: boolean): boolean {
+  trunk(i: number, j: number, south: boolean): boolean {
     const n = south ? i + (hash(this.seed, 6, 0, 835) % 3) : j + (hash(this.seed, 7, 0, 835) % 3);
     return n % 3 === 0;
   }
@@ -823,9 +823,9 @@ export class Macro {
     const cross = l.coast < 0 && l.road ? this.highways.crossing(l.i, l.j, l.south) : null;
     if (cross) {
       const s = overpass(l);
-      l.fast = { rank: cross.rank, s, ends: cross.ends, joined: cross.ends || ((l.state || l.avenue) && !l.quiet) };
+      l.fast = { rank: cross.rank, s, ends: cross.ends, joined: !cross.tail && !l.quiet && (l.state || l.avenue || cross.ends) };
       fixed.push({ s, what: 'fast' });
-      if (l.fast.joined && !cross.ends) fixed.push({ s: s - RAMP_AT, what: 'ramp' }, { s: s + RAMP_AT, what: 'ramp' });
+      if (l.fast.joined) fixed.push({ s: s - RAMP_AT, what: 'ramp' }, { s: s + RAMP_AT, what: 'ramp' });
     }
     const lo = l.a.sea ? l.coast : 0;
     const hi = l.b.sea ? l.coast : length;

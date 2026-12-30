@@ -10,7 +10,7 @@ import { NODE } from '../terrain';
 import { EDGE } from './goods';
 import { SLOPE, docks, type Deck } from './land';
 import { ROADS, wheeled, type Block, type Line, type Node } from './net';
-import { along, away, offset, reversed, slice, triangles, type Pts } from './shape';
+import { along, away, dist, offset, reversed, slice, triangles, type Pts } from './shape';
 import { laneFor, type Lane as Strip } from './profile';
 import { first, reach } from './routes';
 import { aside, courses, type Gate } from './yards';
@@ -406,9 +406,18 @@ function paintFast(g: Painter, l: Line): void {
   const [a, b] = [half(l, true)?.end ?? 0, half(l, false)?.end ?? 0];
   if (l.length - a - b < 1) return;
   const p = slice(l.pts, a, l.length - b);
-  g.ribbon(p, -TARMAC[0], TARMAC[0], LAYER.road, SURFACE.concrete, STONE);
+  // A little longer where the next piece begins, which may point another way.
+  const wide = p.slice();
+  const n = p.length;
+  for (const [k, q, more] of [[0, 2, a], [n - 2, n - 4, b]] as const) {
+    if (more > 0) continue;
+    const d = dist(p[q]!, p[q + 1]!, p[k]!, p[k + 1]!);
+    wide[k] = p[k]! + (p[k]! - p[q]!) / d;
+    wide[k + 1] = p[k + 1]! + (p[k + 1]! - p[q + 1]!) / d;
+  }
+  g.ribbon(wide, -TARMAC[0], TARMAC[0], LAYER.road, SURFACE.concrete, STONE);
   for (const side of [-1, 1]) {
-    g.ribbon(p, side * TARMAC[0], side * TARMAC[1], LAYER.road, SURFACE.asphalt, ASPHALT);
+    g.ribbon(wide, side * TARMAC[0], side * TARMAC[1], LAYER.road, SURFACE.asphalt, ASPHALT);
     for (const o of EDGES) g.ribbon(p, side * (o - 0.1), side * (o + 0.1), LAYER.mark, SURFACE.plain, MARKING);
   }
   for (let s = a + 3; s + 4 < l.length - b; s += 12) {

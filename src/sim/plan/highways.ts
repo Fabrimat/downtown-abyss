@@ -6,6 +6,11 @@
  * Motorways run from west to east, one in every band of rows, and expressways from north to south, closer to the
  * towns. A band is divided into stretches between two faces that everybody can find without knowing the rest, and
  * each stretch is the cheapest way between them that never turns back. Where water leaves no way there is none.
+ *
+ * The first and the last stretch in a row are cut short at a state road, where ramps lead down to it. What is too
+ * short then is not built at all. The ramps need the side of that road where no
+ * railway can run, which is the western or the northern one. So in the east a motorway ends before that road. In the
+ * west it passes over it, and ends in the next face: its tail.
  */
 import { hash01 } from '../../core/rng';
 import type { Fast } from './ranks';
@@ -20,26 +25,37 @@ export interface Ground {
   lofty(i: number, j: number): boolean;
   density(x: number, z: number): number;
   centre(i: number, j: number): [number, number];
+  /** Does a state road follow this link? */
+  trunk(i: number, j: number, south: boolean): boolean;
 }
 
 /** Faces from one band to the next, faces across in which a road may look for its way, and faces from one fixed place to the next. */
 const BAND = 7;
 const WIDE = 5;
 const REACH = 6;
-/** The first town keeps its middle face and those around it. */
+/** The first town keeps its middle face and those around it. A band begins right behind them, so that a road is not too far away. */
 const HOME = 1;
+const FIRST = HOME + 1;
+/** What a face costs more for each row between it and the first town, up to so many of them. */
+const FAR = 0.2;
+const ROWS = 8;
+/** Faces that a road has to pass through to be worth it. */
+const LEAST = 5;
 
 /** A road that passes through a face: over which border it comes in, and over which it leaves. North, east, south, west. */
 export interface Pass {
   readonly rank: Fast;
   readonly from: number;
   readonly to: number;
+  /** It only comes in over `to`, and ends soon after its ramps. */
+  readonly tail: boolean;
 }
 
-/** What one stretch does in each of its columns: the row where it comes in from the west, and the one where it leaves to the east. */
-type Stretch = readonly (readonly [number, number])[];
+/** What one stretch does in each of its columns: the row where it comes in from the west, and the one where it leaves to the east. Null where it was cut short. */
+type Stretch = readonly (readonly [number, number, tail: boolean] | null)[];
 
 export class Highways {
+  private readonly ways = new Map<string, Stretch | null>();
   private readonly stretches = new Map<string, Stretch | null>();
   private readonly known = new Map<string, number>();
 
@@ -49,64 +65,92 @@ export class Highways {
   passes(i: number, j: number): Pass[] {
     const out: Pass[] = [];
     const m = this.pass('motorway', i, j);
-    if (m) out.push({ rank: 'motorway', from: m[0], to: m[1] });
+    if (m) out.push({ rank: 'motorway', from: m[0], to: m[1], tail: m[2] });
     // An expressway is a motorway on a mirrored map: north and west change places, and east and south.
     const e = this.pass('expressway', j, i);
-    if (e) out.push({ rank: 'expressway', from: 3 - e[0], to: 3 - e[1] });
+    if (e) out.push({ rank: 'expressway', from: 3 - e[0], to: 3 - e[1], tail: e[2] });
     return out;
   }
 
-  /** What crosses a link: the same for the faces on both sides. `ends` if it is only there on one of them. */
-  crossing(i: number, j: number, south: boolean): { rank: Fast; ends: boolean } | null {
+  /** What crosses a link: the same for the faces on both sides. `ends` if it is only there on one of them, `tail` if not even that is left of it. */
+  crossing(i: number, j: number, south: boolean): { rank: Fast; ends: boolean; tail: boolean } | null {
     // The faces on both sides, and which of their borders this is.
     const a = south ? this.passes(i - 1, j) : this.passes(i, j - 1);
     const b = this.passes(i, j);
     const [p, q] = south ? [1, 3] : [2, 0];
     for (const rank of ['motorway', 'expressway'] as const) {
-      const one = a.some((c) => c.rank === rank && (c.from === p || c.to === p));
-      const two = b.some((c) => c.rank === rank && (c.from === q || c.to === q));
-      if (one || two) return { rank, ends: one !== two };
+      const one = a.find((c) => c.rank === rank && (c.from === p || c.to === p));
+      const two = b.find((c) => c.rank === rank && (c.from === q || c.to === q));
+      if (one || two) return { rank, ends: !one || !two, tail: (one?.tail === true && one.from === p) || (two?.tail === true && two.from === q) };
     }
     return null;
   }
 
-  /** On a map where the road runs from west to east: the borders over which it comes into a face and leaves it. */
-  private pass(rank: Fast, u: number, v: number): [number, number] | null {
-    const band = Math.floor(v / BAND);
+  /** On a map where the road runs from west to east: the borders over which it comes into a face and leaves it, and whether that is its tail. */
+  private pass(rank: Fast, u: number, v: number): [number, number, boolean] | null {
+    const band = Math.floor((v - FIRST) / BAND);
     const last = Math.floor(u / REACH);
     for (const n of [last, last - 1]) {
       const run = this.stretch(rank, band, n)?.[u - this.fixed(rank, band, n)[0]];
       if (!run) continue;
-      const [a, b] = run;
-      if (v < Math.min(a, b) || v > Math.max(a, b)) continue;
-      return [v === a ? 3 : b > a ? 0 : 2, v === b ? 1 : b > a ? 2 : 0];
+      const [a, b, tail] = run;
+      if (v < Math.min(a, b) || v > Math.max(a, b) || (tail && v !== b)) continue;
+      return [v === a ? 3 : b > a ? 0 : 2, v === b ? 1 : b > a ? 2 : 0, tail];
     }
     return null;
   }
 
   /** The face where one stretch ends and the next begins. */
   private fixed(rank: Fast, band: number, n: number): [number, number] {
-    let best: [number, number] = [n * REACH, band * BAND];
+    const low = band * BAND + FIRST;
+    let best: [number, number] = [n * REACH, low];
     let least = Infinity;
     for (let a = 0; a < 2; a++) {
       for (let b = 0; b < WIDE; b++) {
-        const c = this.cost(rank, n * REACH + a, band * BAND + b);
+        const c = this.cost(rank, n * REACH + a, low + b);
         if (c >= least) continue;
         least = c;
-        best = [n * REACH + a, band * BAND + b];
+        best = [n * REACH + a, low + b];
       }
     }
     return best;
   }
 
-  /** The cheapest way from one fixed face to the next. */
+  /** What is built between one fixed face and the next. */
   private stretch(rank: Fast, band: number, n: number): Stretch | null {
-    const key = `${rank} ${band} ${n}`;
-    const old = this.stretches.get(key);
+    return this.keep(this.stretches, `${rank} ${band} ${n}`, () => {
+      const way = this.way(rank, band, n);
+      const before = this.way(rank, band, n - 1) !== null;
+      const after = this.way(rank, band, n + 1) !== null;
+      if (!way) return null;
+      const [u0] = this.fixed(rank, band, n);
+      // Is there a state road along the western border of this column?
+      const grand = (k: number, v: number): boolean => (rank === 'motorway' ? this.land.trunk(u0 + k, v, true) : this.land.trunk(v, u0 + k, false));
+      let [first, last] = [0, way.length - 1];
+      if (!before) do first++;
+      while (first < way.length && !grand(first, way[first]![0]));
+      if (!after) while (last >= 0 && !grand(last + 1, way[last]![1])) last--;
+      if (first >= way.length || last < 0) return null;
+      if (!before && !after) {
+        let n = 0;
+        for (let k = first; k <= last; k++) n += 1 + Math.abs(way[k]![0] - way[k]![1]);
+        if (n < LEAST) return null;
+      }
+      return way.map((c, k) => (k > last || k < first - 1 ? null : !before && k === first - 1 ? [c![0], c![1], true] : c));
+    });
+  }
+
+  /** The cheapest way from one fixed face to the next. */
+  private way(rank: Fast, band: number, n: number): Stretch | null {
+    return this.keep(this.ways, `${rank} ${band} ${n}`, () => this.search(rank, band, n));
+  }
+
+  private keep(all: Map<string, Stretch | null>, key: string, make: () => Stretch | null): Stretch | null {
+    const old = all.get(key);
     if (old !== undefined) return old;
-    const made = this.search(rank, band, n);
-    if (this.stretches.size > 200) this.stretches.delete(this.stretches.keys().next().value!);
-    this.stretches.set(key, made);
+    const made = make();
+    if (all.size > 200) all.delete(all.keys().next().value!);
+    all.set(key, made);
     return made;
   }
 
@@ -114,7 +158,7 @@ export class Highways {
   private search(rank: Fast, band: number, n: number): Stretch | null {
     const [u0, v0] = this.fixed(rank, band, n);
     const [u1, v1] = this.fixed(rank, band, n + 1);
-    const low = band * BAND;
+    const low = band * BAND + FIRST;
     let now = Array.from({ length: WIDE }, (_, k) => (low + k === v0 ? 0 : Infinity));
     const back: number[][] = [];
     for (let u = u0; u < u1; u++) {
@@ -137,10 +181,10 @@ export class Highways {
     }
     let v = v1 - low;
     if (!(now[v]! < Infinity)) return null;
-    const out: [number, number][] = [];
+    const out: [number, number, boolean][] = [];
     for (let k = back.length - 1; k >= 0; k--) {
       const a = back[k]![v]!;
-      out.unshift([low + a, low + v]);
+      out.unshift([low + a, low + v, false]);
       v = a;
     }
     return out;
@@ -169,6 +213,6 @@ export class Highways {
     const m = rank === 'expressway' ? this.pass('motorway', i, j) : null;
     if (m && (m[0] !== 3 || m[1] !== 1)) return Infinity;
     const town = rank === 'motorway' ? d * d * 9 : (d < 0.35 ? 0.35 - d : d - 0.35) * 3;
-    return 1 + town + (land.lofty(i, j) ? 4 : 0) + 0.4 * hash01(land.seed, i, j, rank === 'motorway' ? 850 : 851);
+    return 1 + town + (land.lofty(i, j) ? 40 : 0) + FAR * Math.min(Math.abs(rank === 'motorway' ? j : i), ROWS) + 0.4 * hash01(land.seed, i, j, rank === 'motorway' ? 850 : 851);
   }
 }

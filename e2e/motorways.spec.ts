@@ -1,11 +1,11 @@
 /**
  * Pictures of motorways and expressways in the running game: the road, a bridge, a junction, and a bridge that falls.
- * Output goes to shots/motorways-*.png. SCENE=over,ramp picks some of them, SEED=3 another city.
+ * Output goes to shots/motorways-*.png. SCENE=over,ramp picks some of them, SEED=13 another city.
  */
 import { expect, test, type Page } from '@playwright/test';
 import { t } from './words';
 
-const SEED = Number(process.env['SEED'] ?? 7);
+const SEED = Number(process.env['SEED'] ?? 4);
 const only = process.env['SCENE']?.split(',');
 const WIDE = { width: 1280, height: 800 };
 
@@ -21,8 +21,11 @@ interface Scene {
   clock?: number;
   /** Takes away the closest pier, and looks this many seconds later. */
   falls?: number;
+  /** Waits until so many vehicles are beside the hole, wherever the crossing is. */
+  busy?: number;
 }
 const SCENES: Scene[] = [
+  { name: 'traffic', along: 130, aside: 25, mass: 24000, size: WIDE, busy: 6 },
   { name: 'over', along: 0, aside: 22, mass: 2500, size: WIDE },
   { name: 'phone', along: 6, aside: 20, mass: 900 },
   { name: 'open', along: 150, aside: 20, mass: 2500, size: WIDE },
@@ -114,7 +117,7 @@ for (const s of SCENES) {
     const [x, z, dx, dz] = await find(page, s.rank ?? 'motorway');
     await load(page, `&at=${(x + dx * s.along - dz * s.aside).toFixed(0)},${(z + dz * s.along + dx * s.aside).toFixed(0)}&mass=${s.mass}&season=summer`);
     await page.getByRole('button', { name: t('title.start') }).click();
-    const seen = await page.evaluate(({ clock, x, z, falls }) => {
+    const seen = await page.evaluate(({ clock, x, z, falls, busy }) => {
       const a = (window as never as { abyss: Hook }).abyss;
       const { game } = a;
       if (clock !== undefined) game.time = clock;
@@ -123,7 +126,7 @@ for (const s of SCENES) {
       for (let k = 0; k < 600; k++) {
         a.advance(0.1, 1 / 30, false);
         game.hunger = 90;
-        if (k > 60 && near(falls ? 9 : 45) > (falls ? 0 : 1)) break;
+        if (k > 60 && near(falls ? 9 : busy ? 35 : 45) >= (falls ? 1 : busy ?? 2)) break;
       }
       if (falls) {
         const piers = [...game.world.chunks.values()].flatMap((c) => c.objs).filter((o): o is Obj => o?.arch.key === 'roadpier');
@@ -133,7 +136,7 @@ for (const s of SCENES) {
       }
       a.advance(0.05, 1 / 30, true);
       return game.highway.list.filter((c) => c.active).length;
-    }, { clock: s.clock, x, z, falls: s.falls });
+    }, { clock: s.clock, x: s.busy ? x + dx * s.along : x, z: s.busy ? z + dz * s.along : z, falls: s.falls, busy: s.busy });
     expect(seen, 'there is traffic').toBeGreaterThan(0);
     await page.waitForTimeout(400);
     await page.screenshot({ path: `shots/motorways-${s.name}.png` });
