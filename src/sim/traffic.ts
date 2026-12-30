@@ -109,6 +109,8 @@ const BESIDE = 3;
 const PASSES = 1.5;
 /** Half the width of the widest of them. */
 const RIDER = 0.6;
+/** Metres ahead at which a driver begins to follow a bend of the lane: the wheels need a moment. */
+const LEAD = (v: number): number => 1 + v * 0.35;
 /** Seconds after a crash until a car that still cannot move is given up and becomes a wreck. */
 const WRITTEN_OFF = 7;
 /** Metres in front of and behind a new car that nobody may be in. */
@@ -1463,6 +1465,8 @@ export class Traffic {
         if (d > GRAZE && d > now + 0.01) return false;
       }
     }
+    // Where the lane moves over for a platform everybody has to follow it, see `skirting`.
+    const bends = this.bent(c, LEAD(c.v)) > 0;
     for (let k = 0; k < this.filled; k++) {
       const { box, from, vx, vz } = this.things[k]!;
       if (c.tow && from === c.tow) continue;
@@ -1472,7 +1476,7 @@ export class Traffic {
       const nearer = ((b.x - c.box.x) * rx + (b.z - c.box.z) * rz) * ((box.x - c.box.x) * rx + (box.z - c.box.z) * rz) > 0;
       // Only cyclists, who go where they look, are longer by their way, and only for those who come closer to them:
       // moving away from one is never wrong, and a tram has its own track.
-      if (v < PASSES || box.hw > RIDER || !nearer || Math.abs(vx * box.fx + vz * box.fz) < v * 0.94) {
+      if (bends || v < PASSES || box.hw > RIDER || !nearer || Math.abs(vx * box.fx + vz * box.fz) < v * 0.94) {
         const now = depth(c.box, box);
         this.reach(1, b);
         const d = depth(b, box);
@@ -1524,8 +1528,7 @@ export class Traffic {
   /** Around the platform of a tram: behind it in the bend of the lane, or on the track like a siren that has somebody in front of it. */
   private skirting(c: Car): void {
     if (c.turn >= 0) return;
-    // The wheels need a moment to follow.
-    const by = this.bent(c, 1 + c.v * 0.35);
+    const by = this.bent(c, LEAD(c.v));
     if (by <= 0) return;
     const inner = TRACKSIDE - 0.1 - c.wide / 2 - laneAt(c.line, c.lane);
     const s = c.dir > 0 ? c.s : c.line.length - c.s;
