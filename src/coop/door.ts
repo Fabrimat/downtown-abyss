@@ -66,7 +66,7 @@ function called(click: () => void): HTMLElement {
 const LORRY = /* @__PURE__ */ svg('<path d="M2.500 16V6H14v10zM14 9.500h4l3.500 3.500v3H14"/><circle cx="7" cy="17.500" r="2"/><circle cx="17.500" cy="17.500" r="2"/>');
 
 function rules(): HTMLElement {
-  const rows = ([[ICON.eat, 'why'], [ICON.again, 'why_closed'], [LORRY, 'why_dept'], [ICON.cards, 'not_yet']] as const).map(([sign, key]) => el('li', '', icon(sign), el('span', '', say(key))));
+  const rows = ([[ICON.eat, 'why'], [ICON.again, 'why_closed'], [LORRY, 'why_dept'], [ICON.cards, 'why_cards'], [ICON.records, 'untouched']] as const).map(([sign, key]) => el('li', '', icon(sign), el('span', '', say(key))));
   return el('details', 'rules', el('summary', '', say('how')), el('ul', '', ...rows));
 }
 

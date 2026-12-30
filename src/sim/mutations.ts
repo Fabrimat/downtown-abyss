@@ -32,6 +32,8 @@ export interface Situation {
   steep: number;
   /** Boats, buoys and whatever else swims or floats around. */
   adrift: number;
+  /** Others play in the same city. */
+  shared: boolean;
 }
 
 /** Numbers that never change while a mutation is worn. Everything else happens in organs.ts. */
@@ -55,6 +57,8 @@ interface Extra {
   hungry?: true;
   /** Evolves once both of these are worn. */
   from?: readonly [string, string];
+  /** Not in a shared city: the friends would have to see it, or whoever drives the streets would have to know of it. */
+  alone?: true;
   /** Would it do something here and now? */
   fits?: (s: Situation) => boolean;
   /** `d` is the dose. */
@@ -73,26 +77,26 @@ const rows = {
   legs: ['move', 1, [80, 140]],
   ice: ['move', 1, [20, 35], { traits: (t, d) => void (t.speed += d / 100) }],
   runup: ['move', 1, [35, 55]],
-  glide: ['move', 1, [40, 70], { fits: ashore }],
+  glide: ['move', 1, [40, 70], { alone: true, fits: ashore }],
   // The shape of the hole.
-  jaw: ['body', 1, [15, 25, 35]],
-  grin: ['body', 2, [2, 2.6], { fits: (s) => s.r > 1.1 }],
-  pup: ['body', 3, [1, 2], { fits: (s) => s.r > 1.05 }],
-  seam: ['body', 2, [3, 5], { fits: (s) => s.r > 1.1 }],
+  jaw: ['body', 1, [15, 25, 35], { alone: true }],
+  grin: ['body', 2, [2, 2.6], { alone: true, fits: (s) => s.r > 1.1 }],
+  pup: ['body', 3, [1, 2], { alone: true, fits: (s) => s.r > 1.05 }],
+  seam: ['body', 2, [3, 5], { alone: true, fits: (s) => s.r > 1.1 }],
   rim: ['body', 1, [3, 6]],
   digestion: ['body', 1, [20, 35, 50], { hungry: true }],
   // Kinds of gulps.
   lungs: ['gulp', 1, [1, 2]],
-  cone: ['gulp', 2, [1.8, 2.3]],
+  cone: ['gulp', 2, [1.8, 2.3], { alone: true }],
   echo: ['gulp', 2, [1, 2]],
-  trap: ['gulp', 2, [70, 100]],
+  trap: ['gulp', 2, [70, 100], { alone: true }],
   helping: ['gulp', 3, [1, 2]],
   // Prey.
-  crowd: ['taste', 2, [1, 2], { fits: (s) => s.near.people > 4 }],
-  fare: ['taste', 2, [2, 3], { fits: (s) => s.near.rail > 0 && s.r > 1.6 }],
+  crowd: ['taste', 2, [1, 2], { alone: true, fits: (s) => s.near.people > 4 }],
+  fare: ['taste', 2, [2, 3], { alone: true, fits: (s) => s.near.rail > 0 && s.r > 1.6 }],
   green: ['taste', 1, [60, 40], { fits: (s) => s.hunted && s.near.nature > 8 }],
   octane: ['taste', 1, [2.5, 4.5], { fits: (s) => s.near.vehicles > 3 && s.r > 1.45 }],
-  rot: ['taste', 2, [3, 1.8], { fits: (s) => s.almost > 0 }],
+  rot: ['taste', 2, [3, 1.8], { alone: true, fits: (s) => s.almost > 0 }],
   crumbs: ['taste', 1, [10, 13], { fits: (s) => s.near.street > 8 }],
   seafood: ['taste', 2, [2, 3], { fits: (s) => s.adrift > 5 }],
   // Against the Department.
@@ -108,30 +112,30 @@ const rows = {
   finale: ['chain', 2, [4, 3]],
   // Something for something.
   metabolism: ['dare', 2, [25, 45], { hungry: true, traits: (t, d) => void ((t.growth = 1 + d / 100), (t.drain = 1.1)) }],
-  gluttony: ['dare', 2, [60, 110], { hungry: true }],
+  gluttony: ['dare', 2, [60, 110], { alone: true, hungry: true }],
   poster: ['dare', 1, [60, 120], { traits: (t, d) => void ((t.score = 1 + d / 100), (t.notice = 2)) }],
   lean: ['dare', 2, [30, 45], { hungry: true }],
   // Time and place. Whatever needs a place asks for it in `fits`, with a field in Situation.
-  owl: ['place', 1, [30, 60], { fits: (s) => s.dusk }],
+  owl: ['place', 1, [30, 60], { alone: true, fits: (s) => s.dusk }],
   sight: ['place', 1, [2, 3]],
-  slide: ['place', 1, [6, 12], { fits: (s) => s.steep > 0.25 }],
+  slide: ['place', 1, [6, 12], { alone: true, fits: (s) => s.steep > 0.25 }],
   // The rest.
   tremor: ['odd', 1, [9, 5], { traits: (t, d) => void (t.tremor = d) }],
   decoy: ['odd', 2, [5, 8], { fits: hunted }],
   hiccups: ['odd', 1, [8, 5]],
   eye: ['odd', 3, [2.5, 4]],
   // Evolved: dealt as soon as both halves are worn.
-  litter: ['body', 4, [3], { from: ['pup', 'rim'] }],
-  croc: ['body', 4, [50], { from: ['grin', 'jaw'] }],
-  joyride: ['move', 4, [25], { from: ['legs', 'octane'] }],
-  horizon: ['gulp', 4, [1.4], { from: ['cone', 'echo'] }],
-  minefield: ['gulp', 4, [3], { from: ['trap', 'seam'] }],
-  headliner: ['taste', 4, [40], { from: ['crowd', 'memory'] }],
-  fault: ['taste', 4, [25], { from: ['rot', 'tremor'] }],
+  litter: ['body', 4, [3], { alone: true, from: ['pup', 'rim'] }],
+  croc: ['body', 4, [50], { alone: true, from: ['grin', 'jaw'] }],
+  joyride: ['move', 4, [25], { alone: true, from: ['legs', 'octane'] }],
+  horizon: ['gulp', 4, [1.4], { alone: true, from: ['cone', 'echo'] }],
+  minefield: ['gulp', 4, [3], { alone: true, from: ['trap', 'seam'] }],
+  headliner: ['taste', 4, [40], { alone: true, from: ['crowd', 'memory'] }],
+  fault: ['taste', 4, [25], { alone: true, from: ['rot', 'tremor'] }],
   owngoal: ['guard', 4, [1], { from: ['acid', 'breath'] }],
   licence: ['guard', 4, [1], { from: ['rubber', 'tongue'] }],
   critic: ['chain', 4, [1], { from: ['eye', 'dish'] }],
-  kraken: ['gulp', 4, [2], { from: ['glide', 'seafood'], fits: ashore }],
+  kraken: ['gulp', 4, [2], { alone: true, from: ['glide', 'seafood'], fits: ashore }],
 } satisfies Record<string, Row>;
 
 export type MutationId = keyof typeof rows;
@@ -146,6 +150,7 @@ export interface Mutation {
   dose: readonly number[];
   hungry: boolean;
   from: readonly [MutationId, MutationId] | null;
+  alone: boolean;
   /** Works at once and is gone: only dealt when there is nothing left to grow. */
   treat: boolean;
   fits(s: Situation): boolean;
@@ -162,6 +167,7 @@ function build(id: Mutation['id'], row: Row, treat = false): Mutation {
     dose,
     hungry: extra.hungry ?? false,
     from: (extra.from as [MutationId, MutationId] | undefined) ?? null,
+    alone: extra.alone ?? false,
     treat,
     fits: extra.fits ?? (() => true),
     traits: (t, level) => {
@@ -180,7 +186,7 @@ export type Owned = ReadonlyMap<string, number>;
 /** Which cards could be dealt now? */
 export function open(owned: Owned, s: Situation): Mutation[] {
   return MUTATIONS.filter((m) => {
-    if ((owned.get(m.id) ?? 0) >= m.max || (!s.hunger && m.hungry)) return false;
+    if ((owned.get(m.id) ?? 0) >= m.max || (!s.hunger && m.hungry) || (s.shared && m.alone)) return false;
     if (m.from) return m.from.every((k) => owned.has(k)) && m.fits(s);
     // The litter takes the place of the pups.
     return m.fits(s) && !(m.id === 'pup' && owned.has('litter'));

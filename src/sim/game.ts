@@ -529,6 +529,8 @@ export class Game {
   private watched = 0;
   /** Waiting for the player to pick one of these. */
   choice: Mutation[] | null = null;
+  /** In a shared city: somebody looks at the cards. The city goes on, but the hole stands still and does not get hungry. */
+  picking = false;
   /** The cards on offer are a gift, not a new level. */
   gifted = false;
   /** New levels come with cards to pick from. */
@@ -562,7 +564,7 @@ export class Game {
   private menuIndex = 0;
   /** In a shared city: who drives and walks there. Then nobody of our own does. */
   cast: Cast | null = null;
-  private readonly guest: boolean;
+  readonly guest: boolean;
   private attentionStep = 0;
   private eventWait = 38;
   private lastEvent = -1;
@@ -585,7 +587,7 @@ export class Game {
     this.mode = opts.mode ?? 'hungry';
     this.rules = RULES[this.mode];
     this.guest = !!opts.joined;
-    this.cards = !opts.joined && (opts.cards ?? true);
+    this.cards = opts.cards ?? true;
     const room = opts.room ?? 1;
     this.hooks = opts.hooks ?? NO_HOOKS;
     this.density = opts.density ?? 1;
@@ -1058,8 +1060,13 @@ export class Game {
     this.people.target = Math.round(Math.min(of(38, 22, 90) * this.density, this.crowd * wide.length) * (1 - 0.6 * night) * crowdOf(this.weather));
   }
 
+  /** Does the run wait for an answer? In a shared city it never does. */
+  private get asks(): boolean {
+    return this.verdict || (this.choice !== null && !this.guest);
+  }
+
   gulp(): void {
-    if (this.over || this.choice || this.verdict || this.stun > 0) return;
+    if (this.over || this.asks || this.picking || this.stun > 0) return;
     const { organs } = this;
     if (this.gulpWait <= 0) this.gulpWait = this.gulpCooldown;
     else if (organs.spare > 0 && this.gulpTime <= 0) organs.spare--;
@@ -1092,6 +1099,14 @@ export class Game {
     const n = whole.pay(share, this.shopping.factor * this.traits.score);
     this.score += n;
     return n;
+  }
+
+  /** How many times there are cards to pick from: those on the table, and what comes after them. */
+  get waiting(): number {
+    if (!this.choice) return 0;
+    let n = 1;
+    while (this.mass >= massForLevel(this.level + n)) n++;
+    return n + this.gifts;
   }
 
   /** Deals the cards on the table again, if there is a try left. */
@@ -1158,7 +1173,8 @@ export class Game {
   /** Advances the run. (ix, iz) is the wanted direction, with a length of at most 1. */
   update(dt: number, ix: number, iz: number): void {
     if (this.over && this.guest) return this.look(dt);
-    if (this.over || this.choice || this.verdict) return;
+    if (this.over || this.asks) return;
+    if (this.picking) ix = iz = 0;
     this.time += dt;
     this.turnYear();
     this.move(dt, ix, iz);
@@ -1950,14 +1966,14 @@ export class Game {
     const wasClosing = this.hunger <= 0;
     this.larder.update(dt, this.hole.x, this.hole.z, this.hole.r, this.hunger);
     if (!this.rules.hunger) this.hunger = 100;
-    else if (!this.fasting) {
+    else if (!this.fasting && !this.picking) {
       const least = this.gentle && time < SHELTER ? Math.min(this.hunger, SPARED) : 0;
       this.hunger = Math.max(least, this.hunger - dt * (drainRate(time, this.traits.drain * steady(this.without), this.night, this.larder.plenty) + this.stuck * 2.2 + (this.field.taped ? 1.2 : 0)));
     }
     if (this.hunger <= 0) this.hunger = this.organs.reserve();
     if (this.hunger <= 0) {
       if (!wasClosing) this.hooks.closing(true);
-      this.closing -= dt;
+      if (!this.picking) this.closing -= dt;
       if (this.closing <= 0) {
         this.over = true;
         this.hooks.over();
@@ -2281,7 +2297,7 @@ export class Game {
   private ponder(dt: number): void {
     if (this.department.asked || this.crews.air.final || this.crews.lid.phase === 'tug' || this.crews.lid.phase === 'crash') return;
     this.ruins -= dt;
-    if (this.ruins > 0 || this.choice) return;
+    if (this.ruins > 0 || (this.choice && !this.guest)) return;
     if (this.guest) {
       // A shared run goes on until everybody has closed.
       this.department.asked = true;

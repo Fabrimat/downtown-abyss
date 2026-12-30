@@ -45,7 +45,7 @@ import { Loud, enqueue, interrupt, reading, same, slipTime, type News, type Rank
 import { DOOR, known, tools, turn } from '../tools';
 import { BUILD_LABEL, type Found } from '../update';
 import { findPage, lookPage, mutationPage, permitPage, recordPage, seal } from './pages';
-import { copies, messageSlip, pauseSlip, questionSlip, reportSlip, slip, verdictSlip } from './slips';
+import { copies, messageSlip, pauseSlip, questionSlip, reportSlip, slip, verdictSlip, type Aside } from './slips';
 import { areaName, clockText, offlineText, type Sounds } from './texts';
 import { mapSlip, titlePage, type Seat } from './title';
 
@@ -1559,9 +1559,9 @@ export class Ui {
     this.open('casefile', again, caseSheet(g, this.save.totals.runs + 1, shut, resume));
   }
 
-  /** The three carbon copies: pick a mutation. */
-  choose(g: Game): void {
-    this.page = () => this.choose(g);
+  /** The three carbon copies: pick a mutation. `later` puts them aside, where the city goes on meanwhile. */
+  choose(g: Game, later?: Aside): void {
+    this.page = () => this.choose(g, later);
     const { actions } = this;
     const { head, table } = copies(g, {
       pick: (m) => actions.choose(m),
@@ -1569,8 +1569,9 @@ export class Ui {
       stay: () => actions.stay(),
       enough: this.tap(() => actions.cards(false)),
       known: this.save.feats.mutations,
+      ...(later && { later: { ...later, run: this.tap(later.run) } }),
     });
-    this.open('mutate', null, head, table);
+    this.open('mutate', later?.run ?? null, head, table);
     this.settled(table);
     this.seatGuide();
   }

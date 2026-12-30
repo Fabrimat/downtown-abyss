@@ -16,7 +16,8 @@ const en = {
   why: 'Each hole has its own hunger, and the points are added up. What one of you eats is gone for both.',
   why_closed: 'Whoever closes opens again beside the other after 15 seconds. When both are closed it is over.',
   why_dept: 'When the Department brings the cork to your friend, eat the orange trucks around that hole.',
-  not_yet: 'There are no cards yet. Your records and your own run stay as they are.',
+  why_cards: 'Each of you picks cards of your own, whenever you like. The city does not wait.',
+  untouched: 'Your records and your own run stay as they are.',
 };
 
 const it: typeof en = {
@@ -34,7 +35,8 @@ const it: typeof en = {
   why: 'Ogni buco ha la sua fame, e i punti si sommano. Quello che mangia uno sparisce per tutti e due.',
   why_closed: "Chi si chiude si riapre accanto all'altro dopo 15 secondi. Quando siete chiusi tutti e due è finita.",
   why_dept: 'Quando il Dipartimento porta il tappo dal tuo amico, mangia i camion arancioni intorno a quel buco.',
-  not_yet: 'Non ci sono ancora le carte. I tuoi record e la tua partita restano come sono.',
+  why_cards: 'Ognuno sceglie le proprie carte, quando vuole. La città non aspetta.',
+  untouched: 'I tuoi record e la tua partita restano come sono.',
 };
 
 export const DOOR: Record<Lang, typeof en> = { en, it };

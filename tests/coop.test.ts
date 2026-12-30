@@ -8,6 +8,9 @@ import { LONGEST_NAME, NAMES, distinct, written } from '../src/net/names';
 import { Referee } from '../src/net/referee';
 import { HOLD, REOPEN } from '../src/net/session';
 import { scratch } from '../src/net/scratch';
+import { CATEGORIES } from '../src/sim/archetypes';
+import { MUTATIONS, open } from '../src/sim/mutations';
+import { massForLevel, massForRadius } from '../src/sim/rules';
 import { State, chunkKey, type Obj } from '../src/sim/world';
 import { Fold, caseStatus } from '../src/ui/casefile';
 import { Table } from './table';
@@ -64,6 +67,96 @@ test('a shared city leaves the saves alone', () => {
   s.remove('a');
   expect(s.read('a')).toBeNull();
   expect(kept.get('a')).toBe('1');
+});
+
+test('cards wait until somebody has time for them, and the city goes on', () => {
+  const table = new Table();
+  table.sit(0.7);
+  table.sit(3.8);
+  const [{ game }, { game: other }] = table.pages as [(typeof table.pages)[0], (typeof table.pages)[0]];
+  game.hunger = 50;
+  game.mass = massForLevel(3);
+  table.pages.forEach((p) => (p.auto.update = () => undefined));
+  // As after a bite.
+  (game as unknown as { checkLevel(): void }).checkLevel();
+  expect(game.choice).toHaveLength(3);
+  expect(game.level).toBe(2);
+  expect(game.waiting).toBe(2);
+  // Nobody has looked at them: the hole moves and gets hungry as before.
+  const { x } = game.hole;
+  let hunger = game.hunger;
+  table.pages[0]!.auto.ix = 1;
+  table.play(1);
+  expect(Math.abs(game.hole.x - x)).toBeGreaterThan(2);
+  expect(game.hunger).toBeLessThan(hunger);
+  // Now somebody does.
+  game.picking = true;
+  hunger = game.hunger;
+  const { time } = game;
+  table.play(1);
+  const at = game.hole.x;
+  table.play(1);
+  expect(Math.abs(game.hole.x - at)).toBeLessThan(0.1);
+  expect(game.hunger).toBeGreaterThanOrEqual(hunger);
+  expect(game.time - time).toBeCloseTo(2, 1);
+  expect(other.time).toBeCloseTo(game.time, 1);
+  game.choose(game.choice![0]!);
+  // The next level comes at once.
+  expect(game.level).toBe(3);
+  expect(game.waiting).toBe(1);
+  expect(other.owned.size).toBe(0);
+});
+
+test('only cards that both can see or that nobody has to are dealt', () => {
+  const table = new Table();
+  table.sit(0.7);
+  const [{ game }] = table.pages as [(typeof table.pages)[0]];
+  const s = { ...game.organs.situation(), hunted: true, airborne: true, dusk: true, almost: 5, water: 0.5, steep: 0.5, adrift: 9, r: 4 };
+  expect(s.shared).toBe(true);
+  for (const c of CATEGORIES) s.near[c] = 40;
+  // Whatever is worn already.
+  const worn = new Map(MUTATIONS.map((m) => [m.id as string, 1]));
+  for (const owned of [new Map<string, number>(), worn]) for (const m of open(owned, s)) expect(m.alone, m.id).toBe(false);
+  expect(open(new Map(), s).length).toBeGreaterThan(20);
+  // Enough of them for three different kinds on a quiet morning on land.
+  const calm = { ...s, hunted: false, airborne: false, dusk: false, almost: 0, water: 0, steep: 0, adrift: 0 };
+  expect(new Set(open(new Map(), calm).map((m) => m.kind)).size).toBeGreaterThanOrEqual(5);
+});
+
+test('a hole with every card stays within what the session believes', () => {
+  const table = new Table();
+  // Alone, so that nobody else can have been first.
+  table.sit(0.7);
+  const [{ id, game, company }] = table.pages as [(typeof table.pages)[0]];
+  game.cards = false;
+  game.wear(MUTATIONS.filter((m) => !m.alone).map((m) => [m.id, m.max] as const));
+  game.mass = massForRadius(3);
+  // What is refused although it was still there. People may have got up a moment before the page hears of it.
+  const refused: string[] = [];
+  const { referee } = table;
+  const judge = referee as unknown as { take(p: { spot: Own['spot'] }, b: Bite): boolean; taken: Map<number, { bits: Uint8Array }> };
+  const take = judge.take.bind(referee);
+  judge.take = (p, b) => {
+    const gone = ((judge.taken.get(chunkKey(b.cx, b.cz))?.bits[b.index >> 3] ?? 0) >> (b.index & 7)) & 1;
+    if (take(p, b)) return true;
+    if (gone) return false;
+    const it = referee.street.game.world.chunks.get(chunkKey(b.cx, b.cz))?.data.items[b.index];
+    refused.push(`${it?.arch.key} fate ${b.fate}, ${it ? Math.hypot(it.x - p.spot.x, it.z - p.spot.z).toFixed(1) : '?'} m away, needs ${it?.arch.need}, radius ${p.spot.r}`);
+    return false;
+  };
+  let off = 0;
+  for (let k = 0; k < 40 * 30; k++) {
+    table.play(1 / 30);
+    if (k % 45 === 0) game.gulp();
+    const { spot } = table.referee.players.get(id)!;
+    off = Math.max(off, Math.hypot(spot.x - game.hole.x, spot.z - game.hole.z));
+  }
+  table.rest();
+  // What it moves between two reports, and not more.
+  expect(off).toBeLessThan(6);
+  expect(company.stats.told).toBeGreaterThan(60);
+  expect(refused).toEqual([]);
+  expect(company.stats.strange).toBe(0);
 });
 
 test('two holes eat from one city', () => {

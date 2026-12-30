@@ -11,7 +11,7 @@ import { SIGNS, readCode, type Hello, type News } from '../net/protocol';
 import type { Frozen } from '../sim/frozen';
 import type { Game } from '../sim/game';
 import { el, icon, type Child } from '../ui/dom';
-import { svg } from '../ui/icons';
+import { ICON, svg } from '../ui/icons';
 import { button } from '../ui/parts';
 import { KEY, visit } from './door';
 import { qr } from './qr';
@@ -51,6 +51,8 @@ export interface Stage {
   begin(company: Company, run: Frozen | null): void;
   /** The hole has opened somewhere else. */
   moved(): void;
+  /** Shows the cards that wait. */
+  pick(): void;
   /** The report. Whatever is given is added to it. */
   finish(...kids: Child[]): void;
   notice(title: string, note: string): void;
@@ -139,6 +141,11 @@ export class Together {
   private readonly bar = el('div', 'team');
   private readonly rows = el('dl');
   private readonly state = el('p', 'team-state');
+  /** The cards that wait, how many of them, and whether that has been explained. */
+  private readonly cards = el('div', 'team-cards');
+  private readonly card: HTMLButtonElement;
+  private held = 0;
+  private explained = false;
   private readonly marks = new Map<number, Mark>();
   private written = '';
   private readonly names = new Map<number, string>();
@@ -164,7 +171,9 @@ export class Together {
         }),
       );
     });
-    this.bar.append(this.rows, signs, this.state);
+    this.card = button('', () => stage.pick(), { kind: 'main', sign: ICON.cards });
+    this.cards.setAttribute('role', 'status');
+    this.bar.append(this.rows, signs, this.cards, this.state);
     stage.root.classList.add('shared-city');
     stage.root.append(this.bar);
     window.addEventListener('pagehide', () => this.keep());
@@ -428,6 +437,7 @@ export class Together {
     const left = Number.isFinite(c.opens) ? Math.max(0, Math.ceil(c.opens - now)) : 15;
     const state = this.trying ? say('lost') : c.opens ? say('you_open', { n: left }) : '';
     if (this.state.textContent !== state) this.state.textContent = state;
+    this.offer(c);
     const rows = [...c.friends].map(([id, f]): [string, string] => [this.name(id), number(f.score)]);
     rows.push([say('team'), number(c.total)]);
     const text = rows.flat().join('|');
@@ -436,6 +446,26 @@ export class Together {
       this.rows.replaceChildren(...rows.map(([a, b]) => el('div', '', el('dt', '', a), el('dd', '', b))));
     }
     for (const id of c.friends.keys()) this.point(id, now * 1000);
+  }
+
+  /** The button that puts the cards aside. */
+  get aside(): { name: string; note: string } {
+    return { name: say('card_later'), note: say('card_kept') };
+  }
+
+  /** The button for the cards, as long as there are any. */
+  private offer(c: Company): void {
+    const game = this.stage.game();
+    const n = c.opens || this.trying || game.over || game.picking ? 0 : game.waiting;
+    if (n === this.held) return;
+    this.held = n;
+    if (n === 0) return this.cards.replaceChildren();
+    const words = this.card.querySelector('.btn-text') ?? this.card;
+    words.textContent = n > 1 ? say('cards', { n }) : say('card');
+    if (!this.card.isConnected) this.cards.append(this.card);
+    if (this.explained) return;
+    this.explained = true;
+    this.stage.notice(say('card_new'), say('card_note'));
   }
 
   /** Where a friend is: the name above the hole, or beside an arrow at the edge. */

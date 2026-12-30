@@ -25,14 +25,16 @@ SESSION=1 npm run dev -- --host 127.0.0.1
 - Whoever closes opens again after 15 seconds beside the other, at most half as large as that one, with all points. When all are closed the run is over.
 - There are four signs and no other way to talk: here, help, thanks, look.
 - Whoever loses the connection has two minutes to come back. The hole stands still and is safe. A page that is loaded again finds its place as well. For the rules somebody who is away still counts as open.
-- Nothing stops the city: it goes on behind the map and the pause.
+- Nothing stops the city: it goes on behind the map, the pause and the cards.
+- Each player has mutation cards of their own. At a new level no page opens: a button says how many times there is something to choose, and waits (or Enter, or the left shoulder of a gamepad). Whoever looks at the cards stands still and does not get hungry, but everything else goes on, the Department as well. They can be put aside again, and a hole that closes keeps them. There is no time limit.
+- Not every card is dealt. Those that open a second hole, reach further than a gulp, take what is too large, or change what people, trains and boats do are only there for somebody who plays alone (`alone` in `src/sim/mutations.ts`): the friends would have to see it, and the session would have to know of it. However many cards make a hole faster, it gets no further than 2.2 times its usual speed.
 - Each hole has a file of its own and pursuers of its own. Whoever hides is lost only for themselves. The page alone decides how much somebody is wanted, and the session only sends as many mixers as it is told. They are called back at 0.65 of 5 and not at 1, or the same mixer would come and go around the first stamp. A hole that is closed, or whose page is away or in the background, is not hunted.
 - When the big operation begins around one hole, three orange trucks come to it. Each one that a friend eats holds the cork up for ten seconds, and with the last one the operation is over. Those that the hunted hole eats itself are replaced. The trucks are smaller when the friend is small, but never less than 0.6 of their size.
 - Meanwhile vans drive to the friend and put fences across the way there. A fence holds a hole back until it is eaten, or one goes round.
 - When two are highly wanted at once (4 of 5), the Department opens one file for both and wants to close them together: the big operation begins around each of them. None of them is kept away then. As long as they are less than 40 metres apart, everything comes at them: four mixers each, and corks that follow each other quickly. Further apart than 60 metres it has to divide itself: two mixers each, and slower corks. A truck that one eats around the other holds up both corks, and with the last truck it is over for both.
 - If the operation was on around one of them already, it gets reinforcements: all of its time again, and a cork that takes two more bites. It does not get new trucks.
 - Whoever brings down the helicopter or holds out is through with it. If only one is left, that is a big operation like any other, and the friend can help.
-- There are no cards yet. Points, permits and records are those of playing alone and stay as they are. Only the museum gets what was eaten.
+- Points, permits and records are those of playing alone and stay as they are. Only the museum gets what was eaten.
 
 A shared city has a page load of its own, with `#play=` and the code behind the address, and a storage that writes nothing (`src/net/scratch.ts`). So it cannot touch the run that somebody has left. Until the window is closed the place and the state of the hole are in the session storage, under `downtown-abyss visit`.
 
@@ -111,6 +113,7 @@ The police, the harbour tender, the balloon and the inspection that closes stree
 
 ## What is missing on purpose
 
+- What a card changes about the look of a hole is only seen on its own page.
 - Fires, ambulances and the police do not come. Nor do meteorites, thunderstorms, the golden train, the visitors from above, the streets that are closed on quiet days, the events of the year and those who bring something to a door. The animals of a zoo stay behind their fences when those are gone, and the largest ball of wool, the cuckoo clock and the row of dominoes stay as they are. Dams, amusement parks, rockets, matches and the shopping centre are still a matter of each page: what falls over there is gone for all, but each page sees it happen by itself.
 - The prisoners who run and the lamps that go out are only there on the page of whoever ate the prison or the power station. Nobody dances in the street, and there are no gravy trains.
 - Long things and large ships do not break up. They go down whole, or not at all.

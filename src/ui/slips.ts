@@ -142,12 +142,21 @@ export const questionSlip = (title: string, lines: readonly string[], yes: strin
 export const messageSlip = (title: string, note: string, action?: [string, Run]): HTMLElement =>
   slip('', title, el('p', '', note), action ? el('div', 'go', signature(...action)) : null);
 
+/** A way to put the cards aside. */
+export interface Aside {
+  name: string;
+  note: string;
+  run: Run;
+}
+
 export interface Deal {
   pick: (m: Mutation) => void;
   again: Run;
   stay: Run;
   /** No more cards in this run. */
   enough: Run;
+  /** Puts them aside. Only where the city does not wait. */
+  later?: Aside;
   /** Mutations that have been worn in any run. */
   known: readonly string[];
 }
@@ -176,8 +185,9 @@ export function copies(g: Game, to: Deal): { head: HTMLElement; table: HTMLEleme
   again.classList.add('again');
   const stay = button(t('cards.stay'), to.stay, { sign: ICON.back, note: t(g.choice!.some((m) => m.treat) ? 'cards.stay_treat' : 'cards.stay_note') });
   const enough = button(t('cards.enough'), to.enough, { kind: 'quiet' });
+  const later = to.later ? button(to.later.name, to.later.run, { sign: ICON.pause, note: to.later.note }) : null;
   return {
     head: el('div', 'mutate-head', el('h2', '', lettering(t('cards.title'), { weight: 1.2 })), el('p', '', g.gifted ? t('cards.gift') : t('cards.level', { n: g.level }))),
-    table: el('div', 'table', row, el('div', 'others', g.rerolls > 0 ? again : null, stay, enough)),
+    table: el('div', 'table', row, el('div', 'others', later, g.rerolls > 0 ? again : null, stay, enough)),
   };
 }

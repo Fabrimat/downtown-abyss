@@ -36,6 +36,8 @@ const WASTE = 9;
 const STARE = 16;
 /** Something for the solver to keep free for what the hole itself takes. */
 const SPARE_BODIES = 30;
+/** In a shared city: how much faster than usual a hole can get. The session believes a little more, for going downhill. */
+const FASTEST = 2.2;
 /** Metres up per metre that make a slope. */
 const STEEP = 0.12;
 
@@ -173,7 +175,8 @@ export class Organs {
     if (this.boost > 0) k *= 4 / 3;
     if (this.mean) k *= 1.25;
     if (level.glide && this.afloat) k *= 1 + this.dose('glide') / 100;
-    return k * game.traits.speed;
+    k *= game.traits.speed;
+    return game.guest ? Math.min(FASTEST, k) : k;
   }
 
   /** How quickly the hole follows the steering, with and without a direction. */
@@ -734,9 +737,11 @@ export class Organs {
    * Loosens up to n things around a point so that they slide into the hole, or another opening.
    * `hop` throws them into the air first. Returns how many it were.
    */
-  private shake(x: number, z: number, reach: number, n: number, most: number, tow: number, hop: number, home: Gap | null): number {
+  private shake(x: number, z: number, far: number, n: number, most: number, tow: number, hop: number, home: Gap | null): number {
     const { game } = this;
     const least = game.hole.r * 0.08;
+    // What comes from further away would not count in a shared city.
+    const reach = game.guest ? Math.min(far, game.hole.r * 2.5 + 4) : far;
     let left = n;
     let count = game.bodies.count;
     this.around(x, z, reach, (o) => {
@@ -973,6 +978,7 @@ export class Organs {
       else if (land.ground(x, z) >= 0 && land.steepness(x, z) > STEEP) steep++;
     }
     for (const w of game.people.list) if (w.active && Math.hypot(w.obj.x - h.x, w.obj.z - h.z) < reach) near.people++;
+    for (const w of game.people.visitors) if (Math.hypot(w.obj.x - h.x, w.obj.z - h.z) < reach) near.people++;
     for (const t of game.trains.list) if (t.active) near.rail += t.cars.length;
     for (const t of game.trams.list) if (t.active) near.rail += t.coaches.length;
     const p = game.dayPhase;
@@ -987,6 +993,7 @@ export class Organs {
       water: water / 24,
       steep: steep / 24,
       adrift,
+      shared: game.guest,
     };
   }
 }

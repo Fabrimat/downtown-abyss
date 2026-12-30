@@ -246,6 +246,16 @@ async function boot(): Promise<void> {
   const change = (id: MutationId, where: { side?: number; far?: number } = {}): void => {
     for (const [cue, rate, gain = 0] of CHANGE[id]) sound.play(cue, { ...where, rate, gain });
   };
+  /** There are cards on the table. In a shared city they wait until somebody has time for them. */
+  const dealt = (): void => {
+    if (!game.choice || auto) return;
+    sound.play('cards');
+    if (!company) {
+      input.release();
+      ask();
+    }
+    keep();
+  };
   const hooks: GameHooks = {
     swallowed(o, points, mult, ratio, people, unseen) {
       if (mode === 'play' && ledger) {
@@ -324,22 +334,12 @@ async function boot(): Promise<void> {
       if (mode !== 'play') return;
       sound.play('level');
       buzz(30);
-      if (game.choice && !auto) {
-        sound.play('cards');
-        input.release();
-        ui.choose(game);
-        keep();
-      }
+      dealt();
     },
     gift() {
       if (mode !== 'play') return;
       sound.play('notice');
-      if (game.choice && !auto) {
-        sound.play('cards');
-        input.release();
-        ui.choose(game);
-        keep();
-      }
+      dealt();
     },
     menu(key) {
       if (mode !== 'play') return;
@@ -917,6 +917,7 @@ async function boot(): Promise<void> {
       sound.play('dawn');
     },
     over() {
+      if (game.picking) later();
       if (together) return together.closed();
       if (mode !== 'play') return;
       finish();
@@ -1175,9 +1176,23 @@ async function boot(): Promise<void> {
   };
 
   /** Does the run wait for an answer: for one of the cards, or for what comes after the Department? */
-  const asking = (): boolean => game.choice !== null || game.verdict;
+  const asking = (): boolean => (company ? game.picking : game.choice !== null) || game.verdict;
+  /** In a shared city: back to the run, and the cards stay where they are. */
+  const later = (): void => {
+    game.picking = false;
+    ui.close();
+    canvas.focus();
+  };
+  /** In a shared city: somebody wants to look at the cards that wait. */
+  const pick = (): void => {
+    if (!company || mode !== 'play' || !game.choice || game.over || game.picking || auto || together?.still) return;
+    game.picking = true;
+    sound.play('cards');
+    input.release();
+    ask();
+  };
   const ask = (): void => {
-    if (game.choice) ui.choose(game);
+    if (game.choice) ui.choose(game, company && together ? { ...together.aside, run: later } : undefined);
     else ui.verdict(game);
   };
 
@@ -1313,6 +1328,7 @@ async function boot(): Promise<void> {
   const answered = (): void => {
     // The arrows that went through the cards have not steered.
     if (input.stays) input.release();
+    if (!game.choice) game.picking = false;
     // The run may have been paused behind the cards, for example by a phone call.
     if (mode === 'paused') resume();
     else if (asking()) ask();
@@ -1380,7 +1396,7 @@ async function boot(): Promise<void> {
         if (!game.reroll()) return;
         keep();
         sound.play('cards');
-        ui.choose(game);
+        ask();
       },
       settle: (done) => {
         sound.play('stamp');
@@ -1585,6 +1601,11 @@ async function boot(): Promise<void> {
     else if (act === 'map') openMap();
     else if (act === 'case') openCase();
     else if (e.code === 'KeyF' && !(e.target instanceof HTMLInputElement && e.target.type === 'text') && !(e.target instanceof HTMLTextAreaElement)) full.set(!full.on);
+    else if (e.code === 'Enter' && !(e.target instanceof Element && e.target.matches('button, summary, input, textarea'))) {
+      // Or the same key picks a card.
+      if (company) e.preventDefault();
+      pick();
+    }
     else if (act === 'pause' && isOwn(e.code) && mode === 'paused' && !asking() && !(e.target instanceof HTMLInputElement)) resume();
   });
   // Nobody plays in a window that is not in front.
@@ -1871,8 +1892,10 @@ async function boot(): Promise<void> {
         moved() {
           view.reset(game);
         },
+        pick,
         finish(...kids) {
           file();
+          game.picking = false;
           if (mode === 'map') closeMap();
           finish();
           // It is compared with nothing, and is in no list.
