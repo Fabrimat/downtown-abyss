@@ -80,6 +80,8 @@ const FURTHER = 45;
 const ASIDE = [LANES[0], LANES[1], SHOULDER] as const;
 /** Seconds after which whoever cannot get off a ramp may go, once nobody sees it. */
 const GIVEN_UP = 25;
+/** Between two who stand one behind the other at the pumps: from one place to the next, less than this is too close to drive up. */
+const UP = 2;
 
 export class Driver {
   active = false;
@@ -286,7 +288,7 @@ export class Highway {
     const [key, , top] = FLEET.find(([, share]) => (left -= share) < 0) ?? FLEET[0]!;
     const lane = LORRIES.has(key) || rng.chance(0.65) ? 1 : 0;
     // Some have been at the service area for a while.
-    const place = line.service && rng.chance(0.6) ? this.choose(line, dir, key) : null;
+    const place = line.service && rng.chance(0.6) ? this.choose(line, dir, key, true) : null;
     if (place) return this.settle(c, env, line, dir, place, key, top, from);
     const [x, z, dx, dz] = ride(line, dir, s, LANES[lane]!);
     const d = Math.hypot(x - env.x, z - env.z);
@@ -553,8 +555,8 @@ export class Highway {
   /** The places of each half never change. */
   private readonly known = new WeakMap<Half, readonly Place[]>();
 
-  /** A place for somebody with such a vehicle, or null if all of them are taken. */
-  private choose(line: Line, dir: number, key: ArchKey): Place | null {
+  /** A place for somebody with such a vehicle, or null if all of them are taken. `there`: for somebody who stands there at once. */
+  private choose(line: Line, dir: number, key: ArchKey, there = false): Place | null {
     const half = this.half(line, dir);
     let all = this.known.get(half);
     if (!all) this.known.set(half, (all = places(line, half.side)));
@@ -562,10 +564,21 @@ export class Highway {
     const large = LORRIES.has(key);
     const free = all.filter((p) => !p.taken && !this.list.some((c) => c.active && c.place === p));
     // A coach never fills up here, and a lorry has no room on the far side of the pumps.
-    const pumps = key === 'coach' ? [] : free.filter((p) => p.kind === 'fuel' && (!large || p.o < ISLAND));
+    const pumps = key === 'coach' ? [] : free.filter((p) => p.kind === 'fuel' && (!large || p.o < ISLAND) && this.reaches(line, dir, p, all, ARCH[key].d, there));
     if (pumps.length > 0 && this.rng.chance(0.35)) return pumps[0]!;
     const spaces = free.filter((p) => p.kind === (large ? 'lorry' : 'car'));
     return spaces.length > 0 ? this.rng.pick(spaces) : null;
+  }
+
+  /** Two places at the pumps lie one behind the other. Can somebody that long get to this one, and does the other one still get away? */
+  private reaches(line: Line, dir: number, place: Place, all: readonly Place[], long: number, there: boolean): boolean {
+    for (const c of this.list) {
+      const p = c.active ? c.place : null;
+      if (!p || p === place || p.kind !== 'fuel' || p.o !== place.o || c.line !== line || c.dir !== dir || !all.includes(p)) continue;
+      // Nobody gets past the one behind, and nobody appears in the way of the one in front.
+      if (p.u < place.u || (there && c.rest !== 'stay') || (c.len + long) / 2 + UP > p.u - place.u) return false;
+    }
+    return true;
   }
 
   private turnIn(c: Driver, place: Place): void {
@@ -583,6 +596,8 @@ export class Highway {
     if (d > env.range + FURTHER || d < env.r + 12 || (from > 0.5 && !world.hidden(x, z, arch.d, arch.h))) return;
     // Something has come to lie there.
     if (world.solids.hit(x, z, arch.w / 2)) return;
+    // Or somebody is just driving past.
+    if (this.list.some((o) => o.active && o.way && o.rest !== 'stay' && Math.hypot(o.obj.x - x, o.obj.z - z) < (o.len + arch.d) / 2 + 2)) return;
     this.start(c, line, dir, line.length / 2 + place.u, place.o, world.spawn(arch, x, z, Math.atan2(dx, dz), 1, 1, 1, paint(rng, key, 0), State.Driven), top);
     Object.assign(c, { way, stop, gone: stop, long: lengthOf(way), place, rest: 'in', v: 0 });
     c.obj.riders = aboard(rng, key);
@@ -592,10 +607,20 @@ export class Highway {
   /** From the hard shoulder to a place of a service area, and back to it once everybody is on board again. */
   private stopover(c: Driver, dt: number, env: TrafficEnv): void {
     const o = c.obj;
-    c.waits = 0;
+    if (c.waits > GIVEN_UP && this.world.hidden(o.x, o.z, o.reach, o.arch.h)) {
+      // Something has come to lie in the way for good.
+      this.world.destroy(o);
+      return this.release(c);
+    }
     if (c.rest === 'stay') {
       c.v = c.vx = c.vz = 0;
-      if ((c.stays -= dt) > 0 || this.stopovers.away(o) || !this.clear(c, env)) return;
+      if ((c.stays -= dt) > 0 || this.stopovers.away(o)) return;
+      if (!this.clear(c, env)) {
+        c.stays = 0.4;
+        c.waits += 0.4;
+        return;
+      }
+      c.waits = 0;
       c.rest = 'out';
       o.idle = false;
       this.world.stage.moved(o);
@@ -608,6 +633,7 @@ export class Highway {
       if (to < 0.12) {
         c.rest = 'stay';
         c.stays = this.rng.range(5, 9);
+        c.waits = 0;
         c.v = c.vx = c.vz = 0;
         o.idle = true;
         this.world.stage.moved(o);
@@ -627,6 +653,7 @@ export class Highway {
     const goal = Math.min(cap, room <= 0 ? 0 : Math.sqrt(2 * SOFT * room));
     c.v = goal > c.v ? Math.min(goal, c.v + PULL * dt) : Math.max(goal, c.v - (room < 3 ? HARD : EASY * 1.6) * dt);
     if (c.v < 0.05) c.v = 0;
+    c.waits = c.v < 0.4 ? c.waits + dt : 0;
     c.gone += c.v * dt;
     if (c.gone >= c.long) {
       // Back on the motorway, on its hard shoulder.

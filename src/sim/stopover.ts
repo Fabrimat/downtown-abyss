@@ -318,7 +318,8 @@ export class Stopovers {
         this.turn(g, 'eats', rng.range(...EATS));
         return true;
       case 'eats':
-        if (g.t < g.takes) return true;
+        // Without a table nobody goes on sitting.
+        if (g.t < g.takes && w.seat && w.seat === this.world.solids.hit(o.x, o.z, 0.3)) return true;
         this.put(g, g.seat!.u + g.seat!.f * RISEN, g.seat!.o);
         o.act = Act.Free;
         o.held = HOLD.none;

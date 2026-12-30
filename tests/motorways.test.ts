@@ -498,7 +498,8 @@ describe('a service area', () => {
     const been = new Set<Obj>();
     const on = new Set<Obj>();
     const seen = new Map<string, number>();
-    let [deepest, worst] = [0, 0];
+    const sat = new Map<object, number>();
+    let [deepest, worst, longest] = [0, 0, 0];
     for (let t = 0; t < 260 && !(t > 150 && on.size > 3 && (seen.get('eats') ?? 0) > 30 && (seen.get('back') ?? 0) > 0); t += DT) {
       g.update(DT, 0, 0);
       const all = g.highway.list.filter((c) => c.active);
@@ -507,6 +508,7 @@ describe('a service area', () => {
         if (c.rest === 'stay') been.add(c.obj);
         if (been.has(c.obj) && !c.way && c.off < 11) on.add(c.obj);
         if (c.way && c.rest !== 'stay' && c.v < 0.05) still++;
+        if (c.way) longest = Math.max(longest, c.waits);
         for (const o of all) {
           if (o === c || o.high !== c.high) continue;
           const d = depth(c.box, o.box);
@@ -516,13 +518,18 @@ describe('a service area', () => {
       worst = Math.max(worst, still);
       for (const q of g.highway.stopovers.guests) {
         seen.set(q.phase, (seen.get(q.phase) ?? 0) + DT);
+        if (q.phase === 'eats') sat.set(q, q.t);
         // Nobody on foot is on the carriageways.
         if (q.who) expect(away(l.pts, q.who.obj.x, q.who.obj.z)).toBeGreaterThan(PLATFORM + 2);
       }
     }
-    if (process.env.TELL) console.log(`${been.size} vehicles stood there, ${on.size} are on their way again, deepest ${deepest.toFixed(2)} m, at most ${worst} waited, ${JSON.stringify([...seen].map(([k, v]) => [k, Math.round(v)]))}`);
+    if (process.env.TELL) console.log(`${been.size} vehicles stood there, ${on.size} are on their way again, deepest ${deepest.toFixed(2)} m, at most ${worst} waited and ${longest.toFixed(0)} s, ${sat.size} sat down, ${JSON.stringify([...seen].map(([k, v]) => [k, Math.round(v)]))}`);
     expect(on.size).toBeGreaterThan(1);
-    expect(seen.get('eats') ?? 0).toBeGreaterThan(5);
+    // Whoever has sat down eats up, and nobody is locked in between others.
+    const guests = g.highway.stopovers.guests as readonly object[];
+    expect(sat.size).toBeGreaterThan(1);
+    for (const [q, s] of sat) if (!guests.includes(q)) expect(s).toBeGreaterThan(10.5);
+    expect(longest).toBeLessThan(25);
     expect(seen.get('shops') ?? 0).toBeGreaterThan(1);
     expect(deepest).toBeLessThan(0.4);
   });

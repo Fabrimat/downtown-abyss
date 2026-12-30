@@ -1853,7 +1853,8 @@ export class People {
     if ((w.glance -= dt) > 0) return;
     const { obj } = w;
     const wall = this.world.solids.hit(obj.x, obj.z, BODY - 0.05);
-    if (!wall) {
+    // Whoever sits at a table touches it.
+    if (!wall || wall === w.seat) {
       w.glance = GLANCE;
       return;
     }
