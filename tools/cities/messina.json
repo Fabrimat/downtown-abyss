@@ -185,6 +185,17 @@
    "stone": [148, -7, 158, -7.4, 158, -2.6, 151, -0.5]
   }
  ],
+ "walls": [
+  { "why": "the street below runs right beside it, 8 metres lower", "at": [-618, 644] },
+  { "why": "the ground falls away on its south side", "at": [-318, -813] },
+  { "why": "a bend, with the lower street inside of it", "at": [-627, 309] },
+  { "why": "the hillside falls away towards the west", "at": [-70, -1384] },
+  { "why": "the land rises behind it", "at": [-696, -514] },
+  { "why": "between two streets of different heights", "at": [-179, -897] },
+  { "why": "two bends of the same street, 10 metres apart in height", "at": [-790, -178] },
+  { "why": "the ground falls away on its east side", "at": [-183, -871] },
+  { "why": "a wall 11 metres high along the street", "at": [-74, -833] }
+ ],
  "raised": [
   {
    "why": "the terrace of the sanctuary of Montalto with its retaining walls, above the street that passes south of it; the walls are in the map, the heights were measured from the air",

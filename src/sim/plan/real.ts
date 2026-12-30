@@ -7,7 +7,7 @@
 import { atan2, cos, hypot, sin } from '../../core/exact';
 import { clamp } from '../../core/math';
 import { AFLOAT, ARCH, type ArchKey } from '../archetypes';
-import { BANK, CH } from '../terrain';
+import { BANK, CH, stripOf } from '../terrain';
 import type { Area, Border, Face } from './face';
 import type { Berth, Route } from './ferries';
 import type { Item } from './fill';
@@ -90,6 +90,8 @@ export interface CityMap extends Sheet {
   levels?: number[][];
   /** Yards below the streets and terraces above them, see terrain.ts: the floor in metres above the quays, then the corners, x and z in turn. */
   yards?: number[][];
+  /** Streets with walls beside them, in triangles, see `stripOf` in terrain.ts. */
+  strips?: number[][];
   /** The rest of a large city. */
   sheets?: Index;
   /** The number of the tram line. */
@@ -555,6 +557,7 @@ class RealLand extends Land {
     super(city);
     if (city.map.sheets) this.steepest = BANK;
     this.yards = (city.map.yards ?? []).map(([floor, ...pts]) => ({ floor: floor!, pts }));
+    this.pave((city.map.strips ?? []).map(stripOf));
   }
 
   override rise(): number {
