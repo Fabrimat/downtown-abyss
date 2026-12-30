@@ -53,6 +53,8 @@ const KEEP = 700;
 const FRINGE = 3;
 /** Nothing that belongs to a line or a node reaches further than this from it. */
 const REACH = 16;
+/** The trees around the mouth of a tunnel stand further away from it. */
+const WILDS = 36;
 
 export interface SignalSpot {
   item: number;
@@ -282,6 +284,8 @@ export class Cutter {
   private dress(l: Line): LineItems {
     return this.dressed.get(l.id, () => {
       const all = this.beside(l);
+      // The road that crosses a mountain above a tunnel stays free.
+      if (l.tunnel) return { ...all, items: all.items.filter((it) => it.arch.cat !== 'nature' || !this.plan.around(it.x, it.z, it.x, it.z).some((f) => this.plan.lines(f).some((q) => (ROADS[q.kind] || q.kind === 'rail') && away(q.pts, it.x, it.z) < q.half + 2))) };
       if (l.kind === 'fast' || l.kind === 'ramp') return all;
       const over = [...l.a.lines, ...l.b.lines].filter((q) => (q.kind === 'fast' && !q.tunnel) || q.kind === 'ramp');
       if (over.length === 0) return all;
@@ -477,7 +481,7 @@ export class Cutter {
         if (!touches(b.id, b.pts, FRINGE)) continue;
         (touches(b.id, b.pts, 0) ? blocks : fringe).push({ block: b, area: f.area.get(b.id) ?? 'fields' });
       }
-      for (const l of plan.lines(f)) if (touches(l.id, l.pts, l.layout ? YARD_HALF + GATE + 14 : REACH)) lines.set(l.id, l);
+      for (const l of plan.lines(f)) if (touches(l.id, l.pts, l.layout ? YARD_HALF + GATE + 14 : l.tunnel ? WILDS : REACH)) lines.set(l.id, l);
     }
     // The order decides which number everything gets, and the city remembers what was eaten by its number.
     blocks.sort((a, b) => a.block.id - b.block.id);
