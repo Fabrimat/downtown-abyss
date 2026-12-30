@@ -3,9 +3,10 @@ import { expect, test } from 'vitest';
 import { hypot } from '../src/core/exact';
 import { Game } from '../src/sim/game';
 import { ARCH } from '../src/sim/archetypes';
+import { Cutter } from '../src/sim/plan/chunk';
 import { RAMP, aside, courses, furnish, gate, semaphores } from '../src/sim/plan/yards';
 import { MAKES, type Train } from '../src/sim/trains';
-import { OWN, QUAY, STATION, railtown, withOwn } from './railtown';
+import { OWN, QUAY, STATION, planted, railtown, withOwn } from './railtown';
 
 /** Metres from the middle of one vehicle to the next. */
 const PITCH = 12.7;
@@ -29,6 +30,17 @@ test('where the map has the building itself the game puts none, and the way begi
   const { gate: way, wall } = station(withOwn()).layout!;
   expect(wall).toBe(OWN.wall);
   expect(way!.pts.slice(0, 2)).toEqual(OWN.door);
+});
+
+test('nothing stands between the tracks and the building of the map', () => {
+  const trees = (own: boolean): number[] => {
+    const plan = planted(own);
+    const cutter = new Cutter(plan, plan.land());
+    const items = plan.face().net.blocks.flatMap((b) => cutter.fill(b, plan.areaOf(b)).items);
+    return items.filter((it) => it.arch.cat === 'nature' && Math.abs(it.z - 30) < 1).map((it) => Math.round(it.x)).filter((x) => x === 36 || x === 62).sort();
+  };
+  expect(trees(false)).toEqual([36, 62]);
+  expect(trees(true)).toEqual([62]);
 });
 
 test('a switch leads back from the platform of the trains that come in, with a signal before it', () => {

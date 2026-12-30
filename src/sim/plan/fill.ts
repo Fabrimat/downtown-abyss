@@ -1011,12 +1011,25 @@ export interface Filled {
   yards: readonly Yard[];
 }
 
+/** Metres before the wall of a building that may belong to its front. */
+const FRONT = 0.4;
+
 /** Fills a block of a real city in many small pieces: each `next` does one. */
 export function* fillGiven(b: Block, given: Given, area: Area, seed: number, obstacles: readonly Pts[], berths?: (l: Line) => readonly Berth[]): Generator<undefined, Filled> {
   const l = new Lot(b, area, seed, obstacles, berths);
   yield* real(l, given);
   yield* settleIn(l.out, area, seed, (x, z) => l.yards.every((y) => clearOf(y, x, z, 0.4)));
-  return { items: l.out, boxes: l.boxes, doorsteps: l.doorsteps, pads: l.pads, heaps: l.heaps, drives: l.drives, yards: l.yards };
+  const items = l.out.filter((it) => it.arch.cat === 'buildings' || it.arch.cat === 'people' || !forecourt(b, it.x, it.z));
+  return { items, boxes: l.boxes, doorsteps: l.doorsteps, pads: l.pads, heaps: l.heaps, drives: l.drives, yards: l.yards };
+}
+
+/** Is this between the tracks of a large station and its building on the map? Nobody puts tables or trees there. */
+function forecourt(b: Block, x: number, z: number): boolean {
+  return b.ring.some(({ line: { layout, pts, length } }) => {
+    if (layout?.wall === undefined) return false;
+    const [d, s, side] = locate(pts, x, z);
+    return s > 0 && s < length && side === layout.house && d < layout.wall - FRONT;
+  });
 }
 
 /** Does what is left of some work in one go. */
