@@ -994,8 +994,8 @@ export class Traffic {
         if (this.holed(j, a, c, env)) v -= 3.5;
         if (c.obj.arch === ARCH.truck && this.docks(a.line, a.start ? 1 : -1)) v += DELIVERY;
       }
-      // Inside of a junction of several nodes one takes the next way out, and otherwise goes straight on. Nobody goes round and round.
-      if (from.inner && !goal) v += a.inner ? (w === 0 ? 2 : 0) : 12;
+      // Inside of a junction of several nodes one takes the next way out, and otherwise goes straight on. Nobody goes round and round. For a bus its line counts more.
+      if (from.inner && !goal) v += a.inner ? (w === 0 ? 2 : 0) : c.route ? 3 : 12;
       // Nobody drives into a dead end without a reason, nor where the vehicle hardly fits.
       if (roads(a.start ? a.line.b : a.line.a) < 2) v -= 4;
       if (a.line.length - a.clear * 2 < c.span + 2) v -= 2;

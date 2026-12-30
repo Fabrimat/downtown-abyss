@@ -102,9 +102,27 @@ function parted(a: Arm, b: Arm, by: number, most: number): [number, number] {
 function pair(arms: Arm[]): void {
   const n = arms.length;
   if (n > 10) {
-    // So many are a whole row of junctions: those that go more or less the way of the widest one, and the others.
-    const main = arms.reduce((m, a) => (a.half > m.half ? a : m));
-    for (const a of arms) a.group = (a.dx * main.dx + a.dz * main.dz) * (a.dx * main.dx + a.dz * main.dz) > 0.5 ? 0 : 1;
+    // For so many it would take too long to try all ways. In order of their direction, whichever way they go, each group is a stretch of the row.
+    const row = arms.map((a) => ({ a, dx: a.dz < 0 || (a.dz === 0 && a.dx < 0) ? -a.dx : a.dx })).sort((p, q) => q.dx - p.dx || p.a.line.id - q.a.line.id).map((r) => r.a);
+    let low = Infinity;
+    let cut: [number, number] = [0, 1];
+    for (let from = 0; from < n; from++) {
+      for (let to = from + 1; to <= n && to - from < n; to++) {
+        let sum = 0;
+        for (let i = 0; i < n; i++) {
+          for (let k = i + 1; k < n; k++) {
+            if ((i >= from && i < to) !== (k >= from && k < to)) continue;
+            const d = row[i]!.dx * row[k]!.dx + row[i]!.dz * row[k]!.dz;
+            sum += (1 - d * d) * (1 - d * d);
+          }
+        }
+        if (sum < low - 1e-9) {
+          low = sum;
+          cut = [from, to];
+        }
+      }
+    }
+    row.forEach((a, k) => (a.group = k >= cut[0] && k < cut[1] ? 0 : 1));
     return;
   }
   let best = Infinity;
@@ -253,8 +271,8 @@ function tight(l: Line): boolean {
   return l.length - clear(a, true) - clear(b, false) < ROOM;
 }
 
-/** All nodes that are one junction with this one, the first number first. */
-function group(node: Node): Node[] {
+/** All nodes that are one junction with this one, as far as the map is there. The first number comes first. */
+export function group(node: Node): Node[] {
   const all = [node];
   for (const n of all) for (const l of n.lines) if (tight(l)) for (const q of [l.a, l.b]) if (!all.includes(q)) all.push(q);
   return all.sort((p, q) => p.id - q.id);
