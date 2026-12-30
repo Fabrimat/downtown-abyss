@@ -7,6 +7,7 @@ import { RealPlan, type CityMap } from '../src/sim/plan/real';
 import { NEAR, Sights, apart, boxOf, buildings } from '../src/sim/sights';
 import { NULL_STAGE, World } from '../src/sim/world';
 import { distances } from '../src/render/tour';
+import { parts } from './cities';
 
 const DT = 1 / 60;
 const map = (name: string): CityMap => JSON.parse(readFileSync(`src/cities/${name}.json`, 'utf8')) as CityMap;
@@ -216,7 +217,7 @@ describe('landmarks of real cities', () => {
     for (const key of ['niklaastower', 'baafstower', 'gothicstump']) expect(all.filter((b) => b.parts.some((p) => p.key === key))).toHaveLength(1);
   });
 
-  const world = (): World => new World(1, NULL_STAGE, new RealPlan(messina, 1));
+  const world = (): World => new World(1, NULL_STAGE, new RealPlan(messina, 1, false, parts()));
 
   test('it is found close by, and kept until the hole is well away', () => {
     const sights = new Sights(world());
