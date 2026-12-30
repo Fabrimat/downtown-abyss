@@ -40,7 +40,7 @@ const MUD = 0.16;
 /** Metres of water above a wreck that nobody notices any more. */
 const CLEAR = 2;
 /** Seconds between two places where air comes up. */
-const BUBBLE = 0.22;
+const BUBBLE = 0.04;
 
 interface End {
   /** Metres that it has gone down, and that it can go down before it is aground. */
@@ -204,21 +204,26 @@ export class Founder {
     return true;
   }
 
-  /** Air comes up along its sides, most of it where it is broken. */
+  /** The water foams where it is broken, and air comes up along its sides. */
   private breathe(w: Wreck, dt: number): void {
-    w.fizz -= dt;
-    if (w.fizz > 0) return;
-    w.fizz += BUBBLE;
-    const n = w.bubbles++;
-    const long = w.to - w.from;
-    const [aft, fore] = w.ends;
-    const some = hash01(n, Math.round(w.x), Math.round(w.z));
-    const torn = n % 2 === 0 && aft.broken !== fore.broken;
-    const by = torn ? (aft.broken ? w.from + some * 5 : w.to - some * 5) : w.from + long * some;
-    const wide = (w.parts[0]!.arch.w * w.parts[0]!.sx) / 2 + 0.6;
-    const out = (hash01(n, 7) < 0.5 ? -1 : 1) * wide;
-    const [x, z] = this.along(w, by);
-    this.hooks.bubbles(x + Math.cos(w.yaw) * out, z - Math.sin(w.yaw) * out, torn ? 2.4 : 1.3);
+    const wide = (w.parts[0]!.arch.w * w.parts[0]!.sx) / 2;
+    const torn = w.ends[0].broken ? (w.ends[1].broken ? 2 : 1) : w.ends[1].broken ? 1 : 0;
+    for (w.fizz -= dt; w.fizz <= 0; w.fizz += BUBBLE) {
+      const n = w.bubbles++;
+      const some = hash01(n, Math.round(w.x), Math.round(w.z));
+      const other = hash01(n, 7);
+      if (torn > 0 && n % 4 > 0) {
+        // In front of the wall that is open to the sea.
+        const aft = torn === 2 ? n % 2 === 0 : w.ends[0].broken;
+        const [x, z] = this.along(w, aft ? w.from - 1.5 : w.to + 1.5);
+        const out = (some * 2 - 1) * wide;
+        this.hooks.bubbles(x + Math.cos(w.yaw) * out, z - Math.sin(w.yaw) * out, 2 + 3 * other);
+        continue;
+      }
+      const [x, z] = this.along(w, w.from + (w.to - w.from) * some);
+      const out = (other < 0.5 ? -1 : 1) * (wide + 0.6);
+      this.hooks.bubbles(x + Math.cos(w.yaw) * out, z - Math.sin(w.yaw) * out, 1.3);
+    }
   }
 
   /** Every piece on the line between the two ends, all turned the same way. */
