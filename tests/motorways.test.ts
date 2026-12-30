@@ -357,23 +357,6 @@ describe('a tunnel', () => {
     expect(ins).toBeGreaterThan(1);
     expect(outs).toBeGreaterThan(1);
   });
-
-  test('is closed once a gallery is gone', { timeout: 60_000 }, () => {
-    const g = around(mouth, 40);
-    const gone = standing(g, 'gallery').reduce((a, b) => (Math.hypot(a.x - mouth.x, a.z - mouth.z) < Math.hypot(b.x - mouth.x, b.z - mouth.z) ? a : b));
-    g.bodies.add(gone);
-    const was = new Map<Obj, boolean>();
-    for (let t = 0; t < 40; t += DT) {
-      g.update(DT, 0, 0);
-      for (const c of g.highway.list) {
-        if (!c.active) continue;
-        const inside = c.line.tunnel === true;
-        // Whoever is too close to stop still gets in.
-        if (t > 6 && was.get(c.obj) === false && inside) expect(Math.hypot(c.obj.x - gone.x, c.obj.z - gone.z)).toBeGreaterThan(30);
-        was.set(c.obj, inside);
-      }
-    }
-  });
 });
 
 test('nothing stands on the asphalt', () => {

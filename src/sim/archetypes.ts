@@ -14,7 +14,7 @@ export interface Archetype {
   readonly w: number;
   readonly h: number;
   readonly d: number;
-  /** Hole radius needed to swallow it at scale 1. */
+  /** Hole radius needed to swallow it at scale 1. Infinity: it belongs to the land, and nobody ever takes it. */
   readonly need: number;
   /** Extra worth multiplier. */
   readonly worth: number;
@@ -285,7 +285,7 @@ const rows = {
   stairs: ['rail', 3.8, 3.6, 2.1, { need: 1.6 }],
   station: ['buildings', 30.0, 11.0, 9.0, { solid: true, need: 7 }],
   terminus: ['buildings', 46.0, 17.0, 13.0, { solid: true, need: 10.5 }],
-  portal: ['rail', 26.0, 7.6, 13.0, S],
+  portal: ['rail', 26.0, 7.6, 13.0, { need: Infinity, solid: true }],
   // Buildings
   shed: ['buildings', 3.0, 2.6, 2.6, S],
   coop: ['buildings', 2.4, 2.0, 2.0, S],
@@ -597,7 +597,7 @@ const rows = {
   roadspan: ['street', 11.6, 1.9, 20, { need: 4.2, worth: 1.6 }],
   crashrail: ['street', 0.3, 0.8, 8, { need: 0.9 }],
   jersey: ['street', 0.6, 0.9, 8, { need: 1.1, solid: true }],
-  gallery: ['street', 13.4, 15.6, 26, { need: 7.4, worth: 1.6 }],
+  gallery: ['street', 13.4, 15.6, 26, { need: Infinity }],
   // Messina, see docs/cities.md. The cathedral comes in parts.
   duomofront: ['buildings', 36.0, 35.0, 5.2, { need: 9, solid: true, worth: 2 }],
   duomonave: ['buildings', 16.7, 27.4, 11.6, { solid: true, worth: 1.6 }],
@@ -676,6 +676,9 @@ export const ARCHETYPES: readonly Archetype[] = (Object.entries(rows) as [ArchKe
   upright: r[0] === 'people' || r[0] === 'buildings' || UPRIGHT.has(key),
   round: ROUND.has(key),
 }));
+
+/** Does it belong to the land, like the mouth of a tunnel? Whatever happens to it, it stays where it is. */
+export const rooted = (a: Archetype): boolean => a.need === Infinity;
 
 export const ARCH = Object.fromEntries(ARCHETYPES.map((a) => [a.key, a])) as Readonly<Record<ArchKey, Archetype>>;
 

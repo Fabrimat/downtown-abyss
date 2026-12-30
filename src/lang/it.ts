@@ -3199,7 +3199,6 @@ export const it: Words = {
     roadspan: 'Un ponte sopra una strada. Per un attimo, una strada sopra un buco.',
     crashrail: 'Collaudato contro i camion in corsa. Mai dal basso.',
     jersey: 'Separa i due sensi di marcia. Giù è il terzo.',
-    gallery: 'In fondo si vedeva la luce. Adesso si vede solo il fondo.',
     flowerkiosk: 'Chiede scusa in quaranta colori.',
     marketstall: 'Signora, ultimo giro, si chiude.',
     xmasstall: 'Profuma di cannella. Il buco intero, fino a marzo.',

@@ -13,7 +13,7 @@ import { DYE } from '../src/render/tailor';
 import { alike, dress } from '../src/render/wardrobe';
 import { defaultSave, storeSave } from '../src/save';
 import type { Shelf } from '../src/shelf';
-import { ARCH, ARCHETYPES, type ArchKey } from '../src/sim/archetypes';
+import { ARCH, ARCHETYPES, rooted, type ArchKey } from '../src/sim/archetypes';
 import { CHRISTMAS_ONLY } from '../src/sim/calendar';
 import { DEPARTMENT } from '../src/sim/department';
 import { HELD, dropOf } from '../src/sim/folk';
@@ -42,9 +42,9 @@ describe('every kind of thing', () => {
   test('has a place, unless no city has it any more', () => {
     const shown = new Set<string>(PIECES.map((p) => p.key));
     // Something that nobody can meet must not be missing, and something new must not be forgotten.
-    // These only stand in real cities, where nothing counts.
+    // These only stand in real cities, where nothing counts. And nobody eats what belongs to the land.
     const abroad = new Set<string>(['palazzo', 'palazzata', 'zanca', 'stepgable', 'bellgable', 'longhouse', 'tilehouse', 'cityhall', 'postwing']);
-    expect(ARCHETYPES.filter((a) => shown.has(SAME[a.key] ?? a.key) !== (made(a.key) && !abroad.has(a.key))).map((a) => a.key)).toEqual([]);
+    expect(ARCHETYPES.filter((a) => shown.has(SAME[a.key] ?? a.key) !== (made(a.key) && !abroad.has(a.key) && !rooted(a))).map((a) => a.key)).toEqual([]);
     expect(new Set(PIECES.map((p) => p.key)).size).toBe(PIECES.length);
   });
 

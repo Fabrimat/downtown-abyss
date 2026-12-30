@@ -40,7 +40,7 @@ export const SHOWN: Record<Side, readonly PieceKey[]> = {
     damwall buttress damblock powerhouse winchhouse sirenmast steeple
     fairgate ticketbooth fairstall balloonstand carousel droptower coaster coasterpost ferriswheel wheelframe fusebox
     rocket rocketstage launcharm launchtower fueltank launchbutton launchboard bunker assemblyhall rocketcarrier radardish spyglass
-    lid stake parksign roadpost routesign roadpier gallery
+    lid stake parksign roadpost routesign roadpier
     stand stadiummast matchboard stadiumgate matchball
     puck finisharch cauldron highbar padwall foulpole dugout rinkboard hockeygoal hallroof hallcorner
     courtball courthoop tennisball goalfork tennisnet umpirechair

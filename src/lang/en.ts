@@ -3246,7 +3246,6 @@ export const en = {
     roadspan: 'A bridge over a road. Briefly, a road over a hole.',
     crashrail: 'Rated for a lorry at speed. Nobody tested it from below.',
     jersey: 'Keeps the two directions apart. Down is a third one.',
-    gallery: 'There was light at the end of it. Now there is no end.',
     flowerkiosk: 'Says sorry in forty colours.',
     marketstall: 'The last kilo is always the cheapest.',
     xmasstall: 'Smells of cinnamon. The whole hole does, until March.',

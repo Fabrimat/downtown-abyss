@@ -45,7 +45,6 @@ export const JOINTS: Readonly<Partial<Record<ArchKey, readonly Joint[]>>> = {
   roadspan: [{ z: [3.4, MAX], cut: true }, { z: [-MAX, -3.4], cut: true }, { x: [0, MAX], cut: true }],
   roadpier: [over(3.7, { x: [0, MAX], cut: true }), over(3.7, CUT)],
   crashrail: [{ z: [2, MAX], cut: true }, { z: [-MAX, -2], cut: true }, { z: [0, MAX], cut: true }],
-  gallery: [{ z: [4, MAX], cut: true }, { z: [-MAX, -5], cut: true }, { x: [0, MAX], cut: true }],
   jersey: [{ z: [2, MAX], cut: true }, { z: [-MAX, -2], cut: true }, { z: [0, MAX], cut: true }],
   stopsign: [over(2.1), over(1, CUT)],
   busstop: [over(2.35), { x: [-1.84, 1.84], y: [0.25, 2.2], z: [-MAX, -0.45] }, { x: [-1.4, 1.4], y: [0.3, 0.6] }, { x: [1.6, 1.8] }, right(0)],
