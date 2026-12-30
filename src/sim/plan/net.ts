@@ -42,6 +42,8 @@ export interface Line {
   profile?: Profile;
   /** Nobody has painted anything for cyclists at its lights. */
   bare?: boolean;
+  /** For people alone: paved from wall to wall, without traffic, parked cars or deliveries. Only a real city says so. */
+  foot?: boolean;
   /** Part of the road up a mountain. */
   climb?: boolean;
   /** Block on the right hand side when looking from a to b, and on the left. */

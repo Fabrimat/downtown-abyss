@@ -51,6 +51,7 @@ export const walkOf = (line: Line): number => (line.kind === 'link' || line.kind
 
 /** Can a drive open onto this side of a road here? Two at one place are fine if they have some pavement between them. */
 export function room(line: Line, side: number, s: number, wide: number, berths: readonly Berth[] = [], drives: readonly Drive[] = []): boolean {
+  if (line.foot) return false;
   if ((line.kind !== 'link' && line.kind !== 'street' && line.kind !== 'lane') || line.climb) return false;
   const half = wide / 2 + FLARE;
   if (s - half < clearance(line, true) + boxAt(line, true) + CROSSING || s + half > line.length - clearance(line, false) - boxAt(line, false) - CROSSING) return false;
@@ -67,6 +68,7 @@ const WIDEST = 17;
  * came first.
  */
 export function always(line: Line, s: number, wide: number): boolean {
+  if (line.foot) return false;
   if ((line.kind !== 'link' && line.kind !== 'street' && line.kind !== 'lane') || line.climb) return false;
   const half = wide / 2 + FLARE + CROSSING;
   const box = line.kind === 'lane' ? 0 : BOX;

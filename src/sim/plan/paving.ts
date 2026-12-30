@@ -165,6 +165,9 @@ function straight(l: Line, s: number, o: number): [number, number] {
   return [x + dx * (s - from) - dz * o, z + dz * (s - from) + dx * o];
 }
 
+/** Metres from the kerb at which a pavement without one begins, for the pattern. */
+const SEAMLESS = 3;
+
 /** The road and both pavements of a street. False if it is too short for that: then it has to be painted plainly. */
 export function pave(g: Painter, l: Line, areaOf: AreaOf, plain: (from: number, to: number) => void): boolean {
   const a = endOf(l, true);
@@ -180,7 +183,7 @@ export function pave(g: Painter, l: Line, areaOf: AreaOf, plain: (from: number, 
   /** The same cracks at the same distances on every road would be seen. So the metres of each road, and of each of its pavements, begin somewhere else, but not so late that they would jump back to 0 before its end. */
   const begin = (salt: number): number => Math.floor(hash01(730 + salt, l.id % 4294967296, Math.floor(l.id / 4294967296)) * Math.max(0, REPEAT - 12 - l.length));
   const road = begin(0);
-  g.ribbon(mid, -l.half, l.half, LAYER.top, SURFACE.asphalt, make.colour, { wide: l.half, look: make.look, u: road + from });
+  if (!l.foot) g.ribbon(mid, -l.half, l.half, LAYER.top, SURFACE.asphalt, make.colour, { wide: l.half, look: make.look, u: road + from });
   /** From a slanted edge to a square one, between two distances from the middle. */
   const wedge = (s0: number, o0: number, s1: number, o1: number, full: number, layer: number, surface: typeof SURFACE.asphalt | typeof SURFACE.paving, colour: number, o: number, side: 1 | -1, w: number, kind: number, u: number): void => {
     // The same corners as those of the ribbon that goes on from here.
@@ -193,19 +196,29 @@ export function pave(g: Painter, l: Line, areaOf: AreaOf, plain: (from: number, 
     const [, , dx, dz] = along(l.pts, full);
     g.piece([...straight(l, s0, o0), ...straight(l, s1, o1), ...cut(o1), ...cut(o0)], layer, surface, colour, { x, z, ux: dx, uz: dz, u: u + full, side, wide: w, look: kind });
   };
-  wedge(a.left[0], -l.half, a.right[0], l.half, from, LAYER.top, SURFACE.asphalt, make.colour, 0, 1, l.half, make.look, road);
-  wedge(l.length - b.right[0], -l.half, l.length - b.left[0], l.half, to, LAYER.top, SURFACE.asphalt, make.colour, 0, 1, l.half, make.look, road);
+  if (l.foot) {
+    // The same stones from wall to wall. There is no kerb, so its first metres are left out.
+    const [colour, own] = WALKS[at(areaOf, l.right)] ?? CITY_WALK;
+    const [kind, o] = [look(LOOK.walk, own), -l.half - SEAMLESS];
+    g.ribbon(mid, -l.half, l.half, LAYER.slab, SURFACE.paving, colour, { wide: WALK, look: kind, u: road + from, from: o });
+    wedge(a.left[0], -l.half, a.right[0], l.half, from, LAYER.slab, SURFACE.paving, colour, o, 1, WALK, kind, road);
+    wedge(l.length - b.right[0], -l.half, l.length - b.left[0], l.half, to, LAYER.slab, SURFACE.paving, colour, o, 1, WALK, kind, road);
+  } else {
+    wedge(a.left[0], -l.half, a.right[0], l.half, from, LAYER.top, SURFACE.asphalt, make.colour, 0, 1, l.half, make.look, road);
+    wedge(l.length - b.right[0], -l.half, l.length - b.left[0], l.half, to, LAYER.top, SURFACE.asphalt, make.colour, 0, 1, l.half, make.look, road);
+  }
   for (const side of [1, -1] as const) {
     const [colour, own] = WALKS[at(areaOf, side > 0 ? l.right : l.left)] ?? CITY_WALK;
     const kind = look(LOOK.walk, own);
     const near = side * l.half;
     const far = side * (l.half + WALK);
+    const zero = l.foot ? near - side * SEAMLESS : near;
     const walk = begin(side);
-    g.ribbon(mid, near, far, LAYER.slab, SURFACE.paving, colour, { wide: WALK, look: kind, u: walk + from, from: near, side });
+    g.ribbon(mid, near, far, LAYER.slab, SURFACE.paving, colour, { wide: WALK, look: kind, u: walk + from, from: zero, side });
     const e = side > 0 ? a.right : a.left;
     const f = side > 0 ? b.left : b.right;
-    wedge(e[0], near, e[1], far, from, LAYER.slab, SURFACE.paving, colour, near, side, WALK, kind, walk);
-    wedge(l.length - f[0], near, l.length - f[1], far, to, LAYER.slab, SURFACE.paving, colour, near, side, WALK, kind, walk);
+    wedge(e[0], near, e[1], far, from, LAYER.slab, SURFACE.paving, colour, zero, side, WALK, kind, walk);
+    wedge(l.length - f[0], near, l.length - f[1], far, to, LAYER.slab, SURFACE.paving, colour, zero, side, WALK, kind, walk);
   }
   return true;
 }
@@ -223,18 +236,23 @@ export function knot(g: Painter, j: Junction, areaOf: AreaOf): void {
     const b = arms[(k + 1) % n]!;
     rim.push(node.x + a.dx * m[0] - a.dz * a.half, node.z + a.dz * m[0] + a.dx * a.half);
     rim.push(node.x + b.dx * m[1] + b.dz * b.half, node.z + b.dz * m[1] - b.dx * b.half);
-    if (a.line.kind === 'lane') continue;
+    if (a.line.kind === 'lane' || a.line.foot) continue;
     // The road that is made for the most traffic goes on over the junction.
     const own = makeOf(a.line, areaOf);
     if (!make || own.look < make.look) make = own;
   }
-  if (!make) return;
-  const frame: Frame = { x: node.x, z: node.z, ux: arms[0]!.dx, uz: arms[0]!.dz, u: 0, side: 1, wide: 0, look: make.look };
+  // Where only people meet it is paved like their streets.
+  const [first] = arms;
+  const [tint, own] = WALKS[at(areaOf, first!.line.right)] ?? CITY_WALK;
+  const foot = arms.every((a) => a.line.foot);
+  if (!make && !foot) return;
+  const [away, colour] = foot ? [80, tint] : [0, make!.colour];
+  const frame: Frame = { x: node.x + first!.dz * away, z: node.z - first!.dx * away, ux: first!.dx, uz: first!.dz, u: away, side: 1, wide: 0, look: foot ? look(LOOK.walk, own) : make!.look };
   for (let k = 0; k < rim.length; k += 2) {
     const q = (k + 2) % rim.length;
     // Two edges that meet in a corner leave nothing between them.
     const [ax, az, bx, bz] = [rim[k]! - node.x, rim[k + 1]! - node.z, rim[q]! - node.x, rim[q + 1]! - node.z];
-    if (ax * bz - az * bx > 0.01) g.piece([node.x, node.z, rim[k]!, rim[k + 1]!, rim[q]!, rim[q + 1]!], LAYER.top, SURFACE.asphalt, make.colour, frame);
+    if (ax * bz - az * bx > 0.01) g.piece([node.x, node.z, rim[k]!, rim[k + 1]!, rim[q]!, rim[q + 1]!], foot ? LAYER.slab : LAYER.top, foot ? SURFACE.paving : SURFACE.asphalt, colour, frame);
   }
 }
 

@@ -14,6 +14,8 @@ export interface Sheet {
   lines: [kind: LineKind, a: number, b: number, half: number, ...between: number[]][];
   /** `ring`: numbers of lines from 1 on, below zero if they are seen from their end. */
   blocks: { area: Area; ring: number[]; houses?: number[]; trees?: number[] }[];
+  /** Lines that are for people alone. */
+  foot?: number[];
   /** Which ones of the whole city these are, if it has more. A line between two sheets is in both, with the same number. */
   numbers?: { nodes: number[]; lines: number[]; blocks: number[] };
   /** Whose work it is, and under which licence. */

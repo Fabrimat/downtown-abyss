@@ -38,6 +38,86 @@
    15.5445
   ]
  ],
+ "exact": [
+  [
+   38.1965,
+   15.5522
+  ],
+  [
+   38.1965,
+   15.5562
+  ],
+  [
+   38.1977,
+   15.5562
+  ],
+  [
+   38.1977,
+   15.5582
+  ],
+  [
+   38.1864,
+   15.5582
+  ],
+  [
+   38.1864,
+   15.5558
+  ],
+  [
+   38.1902,
+   15.5552
+  ],
+  [
+   38.1902,
+   15.5522
+  ]
+ ],
+ "also": [
+  167349766,
+  240769719
+ ],
+ "absent": [
+  {
+   "why": "leads to the doors of the gallery",
+   "ways": [162110710, 162110711, 162110712]
+  },
+  {
+   "why": "leads into a passage through a house",
+   "ways": [162113537, 162113538]
+  },
+  {
+   "why": "path in the garden of the cathedral, part of the square",
+   "ways": [1485491082, 1485491084]
+  },
+  {
+   "why": "steps, which the game does not have as a street yet",
+   "ways": [155558747, 155559044, 290642469, 290642472]
+  },
+  {
+   "why": "road on the quay inside of the port, comes with the harbour",
+   "ways": [360114469, 1353395630, 1353395631, 1469798556]
+  },
+  {
+   "why": "shorter than the junction it belongs to",
+   "ways": [326728046, 1290238818]
+  },
+  {
+   "why": "pavement beside a street",
+   "ways": [1290238816, 1485493927, 1485493929, 1485494497, 1566453715]
+  }
+ ],
+ "corrections": [
+  {
+   "why": "Piazza Duomo is for people alone, also around the fountain of Orion, as somebody from Messina says",
+   "date": "2026-12-30",
+   "foot": [48540359, 438779454, 696098905, 696098525, 696098975]
+  },
+  {
+   "why": "Viale San Martino is for people alone from Piazza Cairoli to Via Santa Cecilia, as somebody from Messina says, and the newspapers of autumn 2026",
+   "date": "2026-12-30",
+   "foot": [241224327, 347921097]
+  }
+ ],
  "across": [
   [
    38.19486,
@@ -55,6 +135,7 @@
  "scenery": 170,
  "far": 700,
  "quay": 2,
+ "measured": "Ministero dell'Ambiente e della Sicurezza Energetica, Piano Straordinario di Telerilevamento, LiDAR, CC BY 4.0",
  "heights": "Regione Siciliana, SITR, modello digitale del terreno 2013, CC BY 4.0",
  "paved": [
   1290242846,

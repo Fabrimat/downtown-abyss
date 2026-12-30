@@ -490,9 +490,11 @@ export function paintLine(g: Painter, l: Line, areaOf: (b: Block) => Area, bays:
       const plain = (from: number, to: number): void => {
         const p = slice(l.pts, from, to);
         g.ribbon(p, -l.half - WALK, l.half + WALK, LAYER.walk, SURFACE.paving, PAVING);
-        g.ribbon(p, -l.half, l.half, LAYER.road, SURFACE.asphalt, ASPHALT);
+        if (!l.foot) g.ribbon(p, -l.half, l.half, LAYER.road, SURFACE.asphalt, ASPHALT);
       };
       if (!pave(g, l, areaOf, plain)) plain(0, l.length);
+      // Nothing is painted where nobody drives.
+      if (l.foot) return;
       g.worn = { x: l.a.x, z: l.a.z, ux: 1, uz: 0, u: 0, side: 1, wide: makeOf(l, areaOf).worn, look: LOOK.mark };
       // At a stop on a street with cycle paths the kerb lies further in, and the path takes the place of the gutter.
       detail(g, l, areaOf, (s, side) => bays.some((q) => q.side === side && Math.abs(q.s - s) < (q.island ? ISLE + SWING : RAISED) + 1));
@@ -1227,7 +1229,7 @@ export function paintNode(g: Painter, n: Node, areaOf: (b: Block) => Area): void
   if (turning(n)) half = Math.max(half, TURN);
   if (town) g.disc(n.x, n.z, half + WALK, LAYER.walk, SURFACE.paving, PAVING);
   if (town) {
-    g.disc(n.x, n.z, half, LAYER.road, SURFACE.asphalt, ASPHALT);
+    if (roads.some((l) => !l.foot)) g.disc(n.x, n.z, half, LAYER.road, SURFACE.asphalt, ASPHALT);
     const j = junction(n);
     for (const a of j.arms) if (a.line.kind === 'lane') mouth(g, n, a, half);
     knot(g, j, areaOf);

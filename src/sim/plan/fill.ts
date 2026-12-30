@@ -1413,7 +1413,7 @@ export function fillLine(l: Line, seed: number, areaOf: (b: Block | null) => Are
     }
     if (area === 'downtown') for (let s = a + 9; s < b - 4; s += 14) drop('planter', s, side * (l.half + WALK - 0.65), ...face(s, true), rng.pick(LEAVES));
     if ((area === 'suburbs' || area === 'park' || area === 'village' || area === 'yule') && rng.chance(0.8)) for (let s = a + 6; s < b - 3; s += 12 + rng.range(0, 5)) drop('tree', s, side * (l.half + WALK - 0.25), 0, 1, rng.pick(LEAVES), rng.range(0.75, 1));
-    if (rng.chance(0.12) && !laneFor(l, 'cycle')) {
+    if (rng.chance(0.12) && !laneFor(l, 'cycle') && !l.foot) {
       const s = any();
       for (let k = 0; k < 4 && s + k * 1.3 < b; k++) {
         const n = drop('cone', s + k * 1.3, side * (l.half - 0.6), 0, 1);

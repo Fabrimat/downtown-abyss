@@ -35,12 +35,13 @@ On its map the city lies in grey surroundings. `src/ui/around.ts` lays them over
 ## Making a map
 
 ```
-node tools/cities/convert.ts tools/cities/messina.json osm.json terrain.tif src/cities/messina.json
+node tools/cities/convert.ts tools/cities/messina.json osm.json terrain.tif src/cities/messina.json [surface.tif terrain.tif ...]
 ```
 
 - `messina.json` is the recipe: where the run begins, which part can be played in, how much scenery is around it, and what is placed by hand (see below).
 - `osm.json` is an answer of the [Overpass API](https://wiki.openstreetmap.org/wiki/Overpass_API) for the area with `out geom`: ways and relations with `building`, ways with `highway`, `natural`, `leisure` and `landuse`, nodes with `natural`.
 - `terrain.tif` are heights in metres, in UTM or in degrees. Those of Messina are from the [map services of the Region of Sicily](https://map.sitr.regione.sicilia.it/gis/rest/services) (`modelli_digitali/mdt_2013`, `exportImage` with `format=tiff` and `pixelType=F32`).
+- Pairs of a model of the surface and one of the terrain say how high the houses are. A house has the floors that fit under three quarters of what was measured inside of its outline, and a wing that is two floors lower or higher has its own. Those of Messina are DSM Last and DTM from the [download of the ministry](https://gn.mase.gov.it/portale/distribuzione-dati-pst), in tiles of 2 metres. Without them the floors are guessed.
 
 ```
 node tools/cities/around.ts tools/cities/messina.json osm-around.json terrain-around.tif src/cities/messina_around.json
@@ -57,6 +58,8 @@ In the recipe:
 - `paved` are ways that are not streets here, because they cross a square that should stay whole.
 - `rivers` are outlines of water inside the city. Then there is no coast: the banks are quays, streets that cross the water become bridges at the level of the quays, and houses may stand right beside the water. In the map this is `calm`.
 - `gables` makes narrow houses that look at their street with a gable, in steps or in curves.
+- `exact` is an outline in which the streets stay as they are: dead ends, both carriageways of an avenue with the strip between them, junctions of up to six roads and at sharp angles. Outside of it they are made simpler. An avenue has to lie in it with its whole length.
+- `measured` says whose heights of houses these are.
 - `sheets` divides the map into several files. The ground becomes a little softer there, because no slope may be too steep for a hole, and long quays are divided into several blocks.
 - `across` are places from where a line goes from the closest junction to the water, so that a quay is not one long block. `mouth` are two points between which the border crosses the water.
 - `quay` is the height of the quay above the sea, `heights` whose heights these are.

@@ -233,6 +233,17 @@ export function tightest(p: Pts): number {
 
 /** Cuts a simple polygon (positive order) into triangles. Returns point numbers. */
 export function triangles(p: Pts): number[] {
+  const out = ears(p, false);
+  // An outline that touches itself, as around a dead end, has corners that lie on each other.
+  let left = area2(p);
+  for (let k = 0; k < out.length; k += 3) {
+    const [a, b, c] = [out[k]! * 2, out[k + 1]! * 2, out[k + 2]! * 2];
+    left -= (p[b]! - p[a]!) * (p[c + 1]! - p[a + 1]!) - (p[c]! - p[a]!) * (p[b + 1]! - p[a + 1]!);
+  }
+  return left > 1 ? ears(p, true) : out;
+}
+
+function ears(p: Pts, touching: boolean): number[] {
   const left: number[] = [];
   for (let k = 0; k < p.length / 2; k++) left.push(k);
   const out: number[] = [];
@@ -249,6 +260,7 @@ export function triangles(p: Pts): number[] {
     if (ear) {
       for (const q of left) {
         if (q === a || q === b || q === c) continue;
+        if (touching && blocksNot(p, left, q, a, b, c)) continue;
         if (turn(a, b, q) >= 0 && turn(b, c, q) >= 0 && turn(c, a, q) >= 0) {
           ear = false;
           break;
@@ -270,4 +282,19 @@ export function triangles(p: Pts): number[] {
   }
   if (left.length === 3 && turn(left[0]!, left[1]!, left[2]!) > 0) out.push(left[0]!, left[1]!, left[2]!);
   return out;
+}
+
+/** Does corner q lie on one of the corners of an ear, with nothing of its own two sides inside of the ear? */
+function blocksNot(p: Pts, left: readonly number[], q: number, a: number, b: number, c: number): boolean {
+  const same = (n: number): boolean => p[n * 2] === p[q * 2] && p[n * 2 + 1] === p[q * 2 + 1];
+  if (!same(a) && !same(b) && !same(c)) return false;
+  const right = (n: number, m: number, o: number): boolean =>
+    (p[m * 2]! - p[n * 2]!) * (p[o * 2 + 1]! - p[n * 2 + 1]!) - (p[o * 2]! - p[n * 2]!) * (p[m * 2 + 1]! - p[n * 2 + 1]!) > 0;
+  const at = left.indexOf(q);
+  for (const by of [1, left.length - 1]) {
+    const o = left[(at + by) % left.length]!;
+    const [ab, bc, ca] = [right(a, b, o), right(b, c, o), right(c, a, o)];
+    if ((same(a) && ca && ab) || (same(b) && ab && bc) || (same(c) && bc && ca)) return false;
+  }
+  return true;
 }

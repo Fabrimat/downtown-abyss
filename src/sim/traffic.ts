@@ -672,7 +672,7 @@ export class Traffic {
     if (!c) return null;
     const a = rng.range(0, 6.283);
     const d = env.range * rng.range(from, 1.02);
-    const roads = world.cutter.lines(env.x + Math.cos(a) * d, env.z + Math.sin(a) * d).filter((l) => ROADS[l.kind]);
+    const roads = world.cutter.lines(env.x + Math.cos(a) * d, env.z + Math.sin(a) * d).filter((l) => ROADS[l.kind] && !l.foot);
     if (roads.length === 0) return null;
     let line = rng.pick(roads);
     if (!hunter && !call && this.closed(line)) return null;
@@ -802,7 +802,7 @@ export class Traffic {
     let best: Entry | null = null;
     let near = ENTRY;
     for (const line of this.world.cutter.lines(x, z)) {
-      if (!ROADS[line.kind]) continue;
+      if (!ROADS[line.kind] || line.foot) continue;
       for (const dir of [1, -1]) {
         const end = dir > 0 ? line.a : line.b;
         const d = Math.hypot(end.x - x, end.z - z);
@@ -957,6 +957,8 @@ export class Traffic {
     let score = -Infinity;
     for (const a of j.arms) {
       if (a === from) continue;
+      // Only those who are called drive in among the people.
+      if (a.line.foot && !c.line.foot && !c.duty && !c.hunter) continue;
       const dot = -(from.dx * a.dx + from.dz * a.dz);
       const right = -(from.dx * a.dz - from.dz * a.dx);
       const w = dot > 0.8 ? 0 : right > 0 ? 1 : -1;
@@ -973,7 +975,7 @@ export class Traffic {
         // On avenues the inner lane goes straight or left, the outer lane straight or right.
         if (c.line.lanes > 1 && j.arms.length > 2 && ((w === 1 && c.lane === 0) || (w === -1 && c.lane > 0))) v -= 3;
         if (a.line.kind === 'lane') v -= c.span > 7 ? 6 : 0.3;
-        if (this.closed(a.line)) v -= 40;
+        if (this.closed(a.line) || a.line.foot) v -= 40;
         if (plan) v += plan.line === a.line && plan.dir === (a.start ? 1 : -1) ? 20 : 0;
         else if (c.route && this.leg(c.route, a.line, a.start ? 1 : -1) >= 0) v += 6;
         else v += this.visits.lure(c, a.line, a.start ? 1 : -1);
@@ -1864,7 +1866,7 @@ export class Traffic {
     c.forked = true;
     c.turn = 0;
     for (const a of j.arms) {
-      if (a.line === next || (a.line === c.line && a.start === c.dir < 0) || (a.line.kind === 'lane' && c.span > 7)) continue;
+      if (a.line.foot || a.line === next || (a.line === c.line && a.start === c.dir < 0) || (a.line.kind === 'lane' && c.span > 7)) continue;
       if (turning(a.start ? a.line.b : a.line.a) || this.holed(j, a, c, env)) continue;
       c.way = a.dx * box.fx + a.dz * box.fz > 0.8 ? 0 : box.fx * a.dz - box.fz * a.dx > 0 ? 1 : -1;
       c.next = a.line;
@@ -3195,6 +3197,6 @@ function clears(c: Car, at: number, o: Car): boolean {
 /** How many roads meet at a node. */
 function roads(n: Node): number {
   let k = 0;
-  for (const l of n.lines) if (ROADS[l.kind]) k++;
+  for (const l of n.lines) if (ROADS[l.kind] && !l.foot) k++;
   return k;
 }

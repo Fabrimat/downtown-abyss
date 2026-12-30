@@ -87,7 +87,7 @@ export const it: Words = {
   },
 
   hud: {
-    source_messina: 'Mappa © OpenStreetMap contributors · Altezze: Regione Siciliana',
+    source_messina: 'Mappa © OpenStreetMap contributors · Altezze: Regione Siciliana, MASE',
     source_gent: 'Mappa © OpenStreetMap contributors · Altezze: Digitaal Vlaanderen',
     pause: 'Pausa',
     map: 'Mappa della città',
@@ -277,7 +277,7 @@ export const it: Words = {
     refused: 'Questa parte della mappa non è arrivata',
     refused_note: 'Forse c\'è una nuova versione del gioco. Parte alla prossima visita',
     messina: 'Messina, dalle colline al porto',
-    messina_note: 'Dati della mappa © OpenStreetMap contributors (ODbL), openstreetmap.org/copyright. Altezze: Regione Siciliana (CC BY 4.0), modificate',
+    messina_note: 'Dati della mappa © OpenStreetMap contributors (ODbL), openstreetmap.org/copyright. Altezze: Regione Siciliana e, per gli edifici, Ministero dell\'Ambiente e della Sicurezza Energetica (entrambi CC BY 4.0), modificate',
     gent: 'Gand, tra le tre torri e il castello',
     gent_note: 'Dati della mappa © OpenStreetMap contributors (ODbL), openstreetmap.org/copyright. Altezze: fonte Digitaal Vlaanderen, modificate',
     arrived: 'Destinazione raggiunta',

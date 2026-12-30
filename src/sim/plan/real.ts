@@ -74,7 +74,7 @@ export interface CityMap extends Sheet {
 
 /** Number of the only face, and the first one of what is in it. */
 const HOME = 32768 * 65536 + 32768;
-const FIRST = HOME * 16384;
+export const FIRST = HOME * 16384;
 /** Metres between two barriers, and between two buoys. */
 const BARRIER = 7;
 const BUOY = 16;
@@ -218,6 +218,7 @@ export class RealPlan extends Plan {
       const profile = PROFILES.find((w) => HALF[w] === half);
       if (profile) l.profile = profile;
       if (!laneFor(l, 'cycle')) l.bare = true;
+      if (sheet.foot?.includes(k)) l.foot = true;
       this.streets.set(n, l);
       // The same order, whichever tile came first.
       for (const e of [a, b]) {

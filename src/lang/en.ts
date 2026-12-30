@@ -95,7 +95,7 @@ export const en = {
   },
 
   hud: {
-    source_messina: 'Map © OpenStreetMap contributors · Heights: Regione Siciliana',
+    source_messina: 'Map © OpenStreetMap contributors · Heights: Regione Siciliana, MASE',
     source_gent: 'Map © OpenStreetMap contributors · Heights: Digitaal Vlaanderen',
     pause: 'Pause',
     map: 'City map',
@@ -292,7 +292,7 @@ export const en = {
     refused: 'This part of the map did not arrive',
     refused_note: 'There may be a new version of the game. It begins with the next visit',
     messina: 'Messina, from the hills to the harbour',
-    messina_note: 'Map data © OpenStreetMap contributors (ODbL), openstreetmap.org/copyright. Heights: Regione Siciliana (CC BY 4.0), modified',
+    messina_note: 'Map data © OpenStreetMap contributors (ODbL), openstreetmap.org/copyright. Heights: Regione Siciliana and, for buildings, Ministero dell\'Ambiente e della Sicurezza Energetica (both CC BY 4.0), modified',
     gent: 'Gent, between the three towers and the castle',
     gent_note: 'Map data © OpenStreetMap contributors (ODbL), openstreetmap.org/copyright. Heights: source Digitaal Vlaanderen, modified',
     arrived: 'You have arrived',
