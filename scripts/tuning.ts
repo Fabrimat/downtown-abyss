@@ -137,7 +137,8 @@ export class Uses {
   constructor(root: string) {
     for (const f of readdirSync(root, { recursive: true, encoding: 'utf8' })) {
       const file = f.replaceAll('\\', '/').replace(/\.ts$/, '');
-      if (f.endsWith('.ts') && !f.endsWith('.d.ts') && !file.startsWith('dev/')) this.read(file, parse(f, readFileSync(join(root, f), 'utf8')));
+      // The online part is only in some builds, and the tools are the same in all of them.
+      if (f.endsWith('.ts') && !f.endsWith('.d.ts') && !/^(dev|online)\//.test(file)) this.read(file, parse(f, readFileSync(join(root, f), 'utf8')));
     }
   }
 

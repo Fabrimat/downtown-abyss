@@ -4,6 +4,7 @@ import type { RealName } from '../cities/names';
 import type { Look } from '../looks';
 import { EARLY, LANGS, date, distance, list, metres, number, t, type Key, type Lang, type Plain } from '../lang';
 import type { Kept } from '../kept';
+import type { Online } from '../online';
 import type { Copy } from '../transfer';
 import type { Installer, OfflineState } from '../offline';
 import type { Fullscreen } from '../fullscreen';
@@ -123,6 +124,8 @@ export interface OfflineInfo {
 }
 
 export interface OverInfo {
+  /** The name of the run. */
+  id?: string;
   score: number;
   best: number;
   rank: number;
@@ -279,6 +282,8 @@ export class Ui {
   private onBack: (() => void) | null = null;
   /** Writes the current screen anew. */
   private page: (() => void) | null = null;
+  /** Only in a build with an address for it, see docs/online.md. Declared, so that other builds have no trace of it. */
+  declare online?: Online;
 
   constructor(
     parent: HTMLElement,
@@ -1076,6 +1081,15 @@ export class Ui {
         else this.untold.backlog = 0;
       },
     });
+    if (__ONLINE__)
+      this.online?.entry(this.screen, {
+        open: (again, name, out, ...kids) => {
+          this.page = again;
+          this.open('sheet account-page', out ?? back, this.header(name, out ?? back), ...kids);
+        },
+        ask: (...given) => this.ask(...given),
+        tap: (run) => this.tap(run),
+      });
   }
 
   /** The papers dim with the city, and the step back is a small one, or they would flicker at dusk. */
@@ -1208,6 +1222,7 @@ export class Ui {
         this.actions.bringIn(by);
         this.permits(() => this.title());
       });
+      if (__ONLINE__) this.online?.warn(this.screen, true);
     };
     const pick = el('input', 'sr-only');
     pick.type = 'file';
@@ -1236,8 +1251,10 @@ export class Ui {
           this.actions.wipe();
           this.title();
         });
+        if (__ONLINE__) this.online?.warn(this.screen, true);
       })),
     );
+    if (__ONLINE__) this.online?.warn(this.screen, false);
   }
 
   /** A question before something that cannot be undone. The safe answer comes first. */
@@ -1596,6 +1613,7 @@ export class Ui {
     this.page = () => this.over(i);
     const quit = (): void => this.actions.quit();
     this.open('dialog', quit, reportSlip(i, i.stamped.length > 0 ? stampLine(i.stamped) : null, this.tap(() => this.actions.start()), this.tap(() => this.museum(() => this.over(i))), this.tap(quit), installLine(this.actions.installer, () => this.actions.click(), () => this.howToInstall(() => this.over(i)))));
+    if (__ONLINE__) this.online?.report(this.screen, i.id ?? '');
   }
 
   /** The map of a real city is on its way, or did not come. */

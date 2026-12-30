@@ -21,6 +21,15 @@ function label(): string {
 
 const LABEL = label();
 
+/** Where the online part asks. Nobody has to set it, and without it the game has no online part at all: see docs/online.md. */
+function online(): string {
+  const address = process.env['ONLINE_ADDRESS'] ?? '';
+  if (!address) return '';
+  const { protocol, hostname, origin } = new URL(address);
+  if (origin !== address || (protocol !== 'https:' && hostname !== 'localhost')) throw new Error('ONLINE_ADDRESS has to be like https://example.com, without anything behind it');
+  return address;
+}
+
 /** Every file below a folder, with forward slashes. */
 function filesIn(folder: string): string[] {
   if (!folder || !existsSync(folder)) return [];
@@ -140,7 +149,7 @@ function firstWords(): Plugin {
 export default defineConfig({
   // Relative paths: the build runs from any folder of any static host.
   base: './',
-  define: { __BUILD_LABEL__: JSON.stringify(LABEL) },
+  define: { __BUILD_LABEL__: JSON.stringify(LABEL), __ONLINE__: JSON.stringify(online()) },
   plugins: [tuning(), shortShaders(), firstWords(), offline()],
   build: {
     target: 'es2022',

@@ -36,6 +36,7 @@ import { View } from './render/view';
 import { RUN_KEY, fileOpen, foreignRun, readKept, takeUp, writeKept, type Kept } from './kept';
 import { modeOf } from './modes';
 import { WORLD, loadSave, overtaken, recordRun, runId, storeSave, type RunSummary } from './save';
+import type { Result, Ticket } from './online/client';
 import { shelf } from './shelf';
 import { arrival } from './sim/atlas';
 import { Autoplayer, CALM_TITLE } from './sim/autoplayer';
@@ -88,6 +89,8 @@ const save = loadSave(shelf);
 const PLANNED = 500;
 /** The run to go on with, and whether there was one of which only the score is left. */
 const foreign = foreignRun(shelf);
+/** What stood in the save about a run in progress. If nobody can go on with it here, it has been counted. */
+const open = __ONLINE__ ? save.open : null;
 let { left, lost: spoilt } = takeUp({ save, kept: readKept(shelf) });
 if (!left) shelf.remove(RUN_KEY);
 /** Stamps for what older versions had counted already, and for a run that was cut off. */
@@ -902,6 +905,7 @@ async function boot(): Promise<void> {
 
   /** Is it Christmas for a run that begins now? By the date of the device, or by the one asked for with `date`. */
   const christmas = (): boolean => {
+    if (__ONLINE__ && given) return christmasOn(...given.on);
     const now = new Date();
     return christmasOn(...((debug && monthAndDay(params.get('date') ?? '')) || ([now.getMonth() + 1, now.getDate()] as const)));
   };
@@ -912,6 +916,9 @@ async function boot(): Promise<void> {
   /** Plans of the cities where the next run may begin. A run that was left may be of another day than the next one in the same city. */
   const plans = new Map<string, Plan>();
   const planOf = (seed: number, festive: boolean): string => `${seed}/${festive}`;
+
+  /** The city of a run that counts for the boards, see src/online. Only while such a run begins. */
+  let given: Pick<Ticket, 'seed' | 'season' | 'on'> | null = null;
 
   /** Is this run in a real city? It ends with the page: it is not kept, and does not count for the records. */
   let visiting: RealName | null = null;
@@ -930,7 +937,7 @@ async function boot(): Promise<void> {
     cite();
     const opts = visiting ? { ...asked, seed: seedOfCity(visiting) } : asked;
     view.stage.clear();
-    shown = planned();
+    shown = __ONLINE__ ? (given?.season ?? planned()) : planned();
     const shuffle = debug ? 0 : (Math.random() * 0x7fffffff) | 0;
     const key = planOf(opts.seed, opts.from?.christmas ?? christmas());
     const plan = map ? new RealPlan(map, opts.seed, christmas()) : plans.get(key);
@@ -1057,7 +1064,8 @@ async function boot(): Promise<void> {
     if (save.settings.fullscreen) full.set(true);
     sound.unlock();
     // A run that was left goes on in its own city, also when that has the name of a real one.
-    const real = from ? null : called();
+    // One that counts for the boards is in the city that everybody has there.
+    const real = from ? null : __ONLINE__ && given ? null : called();
     if (real && !maps.get(real)) return void fetchMap(real);
     // Nothing of a visit to a real city is kept.
     if (!real) save.world = WORLD;
@@ -1067,12 +1075,17 @@ async function boot(): Promise<void> {
       running = { id: from.id, n: from.n, since: 0 };
     } else {
       if (!real) {
+        if (__ONLINE__ && save.open) ui.online?.ended(save.open);
         fileOpen(save);
         left = null;
         shelf.remove(RUN_KEY);
+        if (__ONLINE__) ui.online?.started();
         settle(save);
       }
-      newGame({ seed: seedFor(), mode: save.settings.mode, ...debugStart(), ...tools?.opening() }, real);
+      if (__ONLINE__ && given) {
+        city = '';
+        newGame({ seed: given.seed, mode: 'hungry' }, null);
+      } else newGame({ seed: seedFor(), mode: save.settings.mode, ...debugStart(), ...tools?.opening() }, real);
       // To see it at once, without waiting for a run in which it comes.
       if (debug && params.has('ufo')) game.ufo.due = 1;
       running = { id: runId(), n: 0, since: 0 };
@@ -1081,6 +1094,7 @@ async function boot(): Promise<void> {
     storeSave(shelf, save);
     lockUp();
     mode = 'play';
+    if (__ONLINE__) ui.online?.playing();
     auto = autoplay ? new Autoplayer(game) : null;
     wardrobe = new Set(LOOKS.filter((l) => l.unlocked(save)).map((l) => l.id));
     stamped = (from?.stamped ?? []).flatMap(([id, step, stamps]) => {
@@ -1188,6 +1202,12 @@ async function boot(): Promise<void> {
 
   const summary = (): RunSummary => ({ id: running.id, score: game.score, time: game.time, radius: game.widest, city, world: WORLD, day: game.day, meals: game.meals, mode: game.mode, downs: game.downs, corks: game.corks, counts: { ...game.counts }, ...(game.completed && { completed: true }) });
 
+  /** The same for the boards. Of a build without them nothing is left of it. */
+  const result = (): Result => {
+    const { score, time, mass, level, meals, downs, corks, counts } = game;
+    return { score: Math.round(score), time, mass, level, meals, downs, corks, counts: { ...counts }, world: WORLD };
+  };
+
   /** Whether there was room for the run when it was last kept. */
   let stored = true;
   /** Phones throw away hidden pages without asking, and batteries run out. Keeps the run and what has been achieved so far. */
@@ -1200,10 +1220,12 @@ async function boot(): Promise<void> {
       left = { id: running.id, device: save.device, at: Date.now(), n: ++running.n, city, run: game.freeze(WORLD), books: ledger.books, stamped: stamped.map((g) => [g.permit.id, g.step, g.stamps]) };
       // The run first: without it the summary would be counted, and with it the summary is only a note.
       stored = writeKept(shelf, left);
+      if (__ONLINE__) ui.online?.note(running.id, result());
     } else if (!left) save.open = null;
     storeSave(shelf, save);
     storeMuseum(shelf, museum);
     if (log.caution > 0) log.keep();
+    if (__ONLINE__) ui.online?.kept(document.hidden || mode === 'paused');
   };
 
   function finish(): void {
@@ -1216,10 +1238,15 @@ async function boot(): Promise<void> {
     if (!visiting) save.open = left = null;
     const { rank } = tools?.marked || visiting ? { rank: 0 } : recordRun(save, run);
     const unlocked = LOOKS.filter((l) => l.unlocked(save) && !wardrobe.has(l.id));
+    if (__ONLINE__ && !visiting) ui.online?.ended(run);
     // First it counts, then it goes. The other way round it could be lost in between.
     storeSave(shelf, save);
     storeMuseum(shelf, museum);
     if (!visiting) shelf.remove(RUN_KEY);
+    if (__ONLINE__ && !visiting) {
+      if (!tools?.marked) ui.online?.note(running.id, result(), true);
+      ui.online?.sync();
+    }
     // From now on there is something to lose.
     if (run.score > 0) void persist();
     mode = 'over';
@@ -1401,6 +1428,7 @@ async function boot(): Promise<void> {
         if (left) stored = writeKept(shelf, left);
         else shelf.remove(RUN_KEY);
         changed();
+        if (__ONLINE__) ui.online?.replaced();
       },
       wipe: () => {
         if (!upToDate()) return;
@@ -1409,6 +1437,7 @@ async function boot(): Promise<void> {
         left = null;
         shelf.remove(RUN_KEY);
         changed();
+        if (__ONLINE__) ui.online?.replaced();
       },
       relearn: () => {
         if (!upToDate()) return;
@@ -1779,6 +1808,49 @@ async function boot(): Promise<void> {
   view.setLook(lookById(save.look));
   attract();
   if (place && typeof missing === 'string') void fetchMap(place, missing);
+  if (__ONLINE__)
+    void import('./online').then(({ connect }) => {
+      ui.online = connect(__ONLINE__, shelf, {
+        begin(city) {
+          // Not a run that somebody else plays, or in which the numbers can be changed.
+          if (autoplay || tools) return '';
+          given = city;
+          try {
+            start();
+          } finally {
+            given = null;
+          }
+          return mode === 'play' ? running.id : '';
+        },
+        // Another window may have begun one since.
+        left: () => (overtaken(shelf, save) ? readKept(shelf) : left)?.id ?? '',
+        cut: left ? null : open,
+        // On the title or the page of the account, and nobody is writing or choosing something there.
+        idle: () => mode === 'title' && !leaving && !overtaken(shelf, save) && !!app.querySelector('.screen.title, .account-page .progress') && !document.querySelector('.picker') && !(document.activeElement instanceof HTMLInputElement),
+        playing: () => mode === 'play' || mode === 'map' || mode === 'paused',
+        take(now, other) {
+          // Everybody keeps the same object. It is written below, and from then on this window knows what is on the shelf.
+          Object.assign(save, now);
+          Object.assign(museum, loadMuseum(shelf, save));
+          ({ left } = takeUp({ save, kept: readKept(shelf) }));
+          if (!left) shelf.remove(RUN_KEY);
+          if (other) changed();
+          else {
+            // What there was to tell stays, and what both have earned together may be worth a stamp.
+            backlog.push(...settle(save));
+            storeSave(shelf, save);
+            storeMuseum(shelf, museum);
+            void speak(wanted(save.settings.lang));
+            view.setLook(lookById(save.look));
+            ui.applySettings();
+            applySettings();
+          }
+          if (app.querySelector('.screen.title')) ui.words();
+        },
+      });
+      // Not over a slip in which somebody may be writing. The way back from there draws the title again.
+      if (mode === 'title' && app.querySelector('.screen.title')) ui.words();
+    }, () => undefined);
   applySettings();
   if (autoplay) start();
   requestAnimationFrame(frame);

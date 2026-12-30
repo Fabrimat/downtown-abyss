@@ -100,6 +100,7 @@ The browser tests need a build first, and `npx playwright install chromium` once
 - [docs/tuning.md](docs/tuning.md): the numbers behind the game
 - [docs/modes.md](docs/modes.md): the game modes, and how to add one
 - [docs/museum.md](docs/museum.md): the museum of everything that was eaten, and how to add something
+- [docs/online.md](docs/online.md): the account, which only a build with an address for it has
 - [docs/tools.md](docs/tools.md): changing them while playing, with `?dev`
 - [docs/accessibility.md](docs/accessibility.md): aids for seeing, hearing and moving, and what does not work yet
 - [docs/languages.md](docs/languages.md): texts, and how to add a language

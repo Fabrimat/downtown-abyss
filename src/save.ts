@@ -38,7 +38,7 @@ export const FILED = 40;
  * 60: a zoo, the odd things that a town is proud of, and three more sports. The scooters in front of a pizzeria
  * are longer, and take other room, and all browsers build the same city.
  */
-export const WORLD = 60;
+export const WORLD = 70;
 
 export const TEXT_SIZES = [1, 1.25, 1.5, 2] as const;
 export type TextSize = (typeof TEXT_SIZES)[number];

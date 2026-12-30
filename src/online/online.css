@@ -1,0 +1,170 @@
+/*
+  The online part: the entry on the title, and the pages of the account, the name and the boards.
+  Everything else about them comes from title.css and pages.css. See index.ts.
+*/
+
+/* A phone on its side: the column has no room for a sixth line, so the last two files share one. With huge text the column scrolls anyway. */
+@media (orientation: landscape) and (max-height: 560px) {
+  :root:not(.huge-text) .title .files:has(.account) {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  :root:not(.huge-text) .title .files:has(.account) .dossier:nth-child(-n + 4) {
+    grid-column: 1 / -1;
+  }
+
+  /* The sign stands above the name: beside it there is no room. */
+  :root:not(.huge-text) .title .files:has(.account) .dossier:nth-child(n + 5):not(.settings) {
+    grid-template-columns: minmax(0, 1fr);
+    justify-items: center;
+    gap: 0;
+    padding: 0 var(--gap-1);
+  }
+
+  :root:not(.huge-text) .title .files:has(.account) .dossier:nth-child(n + 5):not(.settings) .icon {
+    display: block;
+    grid-row: 1;
+  }
+
+  :root:not(.huge-text) .title .files:has(.account) .dossier:nth-child(n + 5):not(.settings) .icon svg {
+    width: 1.15rem;
+    height: 1.15rem;
+  }
+
+  :root:not(.huge-text) .title .files:has(.account) .dossier:nth-child(n + 5):not(.settings) small {
+    grid-column: 1;
+  }
+
+  /* Whether somebody is signed in is on the page itself. Screen readers still hear it here. */
+  .title .account small {
+    position: absolute;
+    overflow: hidden;
+    width: 1px;
+    height: 1px;
+    clip-path: inset(50%);
+  }
+}
+
+/* Marked by words and a frame, not by the colour alone. */
+.test-mark {
+  padding: var(--gap-3);
+  border: var(--line) dashed currentcolor;
+  border-radius: var(--corner);
+  background: var(--sheet);
+}
+
+.account-page .form:focus {
+  outline: none;
+}
+
+.account-page .form > .btn {
+  margin-top: var(--gap-3);
+}
+
+.account-page .progress:focus {
+  outline: none;
+}
+
+.account-page .progress:has(> [role='status']:only-child:empty),
+.account-page .ways:empty {
+  display: none;
+}
+
+.account-page .who,
+.account-page .ways .line {
+  gap: var(--gap-2) var(--gap-3);
+}
+
+.account-page .line > div {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+/* A name may break anywhere, but these are words: the button goes below them instead. */
+.account-page .ways .line > div:first-child {
+  min-width: auto;
+  overflow-wrap: break-word;
+}
+
+.account-page .line > .avatar + div {
+  flex: 1 1 6rem;
+}
+
+.avatar {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 2.5rem;
+  height: 2.5rem;
+  border: var(--line) solid var(--ink);
+  border-radius: 50%;
+  background: var(--chalk);
+  color: var(--ink);
+  font-weight: var(--strong);
+}
+
+.avatar svg {
+  width: 1.6rem;
+  height: 1.6rem;
+}
+
+.ideas,
+.answers {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--gap-2);
+}
+
+.ideas {
+  flex: 1 1 100%;
+  margin-bottom: var(--gap-2);
+}
+
+.answers .btn {
+  flex: 1 1 8rem;
+}
+
+.board-page .empty:empty {
+  display: none;
+}
+
+.board-list:focus {
+  outline: none;
+}
+
+.board-page,
+.board-list {
+  display: grid;
+  gap: var(--gap-3);
+}
+
+/* Place, picture, name with the points below it, and the button for reporting. */
+.records.board li {
+  grid-template-columns: auto auto minmax(0, 1fr) auto;
+}
+
+.records.board .avatar {
+  grid-row: 1 / span 2;
+  grid-column: 2;
+}
+
+.records.board b {
+  grid-column: 3;
+  font-size: var(--text-m);
+  overflow-wrap: anywhere;
+}
+
+.records.board li > span:not(.avatar) {
+  grid-row: 2;
+  grid-column: 3;
+}
+
+.records.board .btn {
+  grid-row: 1 / span 2;
+  grid-column: 4;
+}
+
+.records.board .own {
+  outline: 3px solid var(--ink);
+  outline-offset: -3px;
+}

@@ -1,6 +1,6 @@
 # What is kept, and how
 
-Everything is on the device of the player, in the local storage of the browser. There is no account and no server, and the game is complete without them. This page describes the format, and the rules for making one state of two, so that another place can be added later without losing anything.
+Everything is on the device of the player, in the local storage of the browser. The game is complete without an account and without a server. A build with [the online part](online.md) can also keep the progress with an account. This page describes the format, and the rules for making one state of two, so that another place can be added later without losing anything.
 
 | Key | Holds | File |
 | --- | --- | --- |
@@ -96,7 +96,7 @@ Each window remembers the save as it last read or wrote it (`overtaken()` in `sa
 
 ## Making one state of two
 
-`join()` in `kept.ts` does this. Nothing uses it yet, and nothing goes over the network. The order does not matter, and doing it twice changes nothing.
+`join()` in `kept.ts` does this. Nothing uses it yet, and nothing goes over the network. An account knows more about both sides, so [the online part](online.md) has rules of its own. The order does not matter, and doing it twice changes nothing.
 
 | Part | Rule |
 | --- | --- |
