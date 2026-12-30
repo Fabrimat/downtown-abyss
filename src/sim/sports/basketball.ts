@@ -45,7 +45,7 @@ export class Basketball extends Play {
   private bounce = 0;
 
   constructor(m: Field, q: Stadium) {
-    super(m, q, 'basketball', [COURT[0] + 1.6, COURT[1] + 1.2]);
+    super(m, q, 'courtball', [COURT[0] + 1.6, COURT[1] + 1.2]);
   }
 
   protected override bar(p: Player): void {

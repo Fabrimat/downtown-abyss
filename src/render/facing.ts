@@ -43,7 +43,7 @@ export const SHOWN: Record<Side, readonly PieceKey[]> = {
     lid stake parksign
     stand stadiummast matchboard stadiumgate matchball
     puck finisharch cauldron highbar padwall foulpole dugout rinkboard hockeygoal hallroof hallcorner
-    basketball tennisball goalfork hoop tennisnet umpirechair
+    courtball tennisball goalfork courthoop tennisnet umpirechair
     penguin parrot zoofence zoosign zoowall zoomural zooservice zoogate birdhouse
     fashionshop toyshop soundshop gardenshop stockroom mallgate mallend glassroof glasspost mallfountain saleboard podium palmpot clothesrack
     woolball woolroof cuckoohouse domino prideboard`),

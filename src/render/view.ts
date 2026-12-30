@@ -118,7 +118,7 @@ const SHOWS: Partial<Record<MutationId, readonly [colour: number, bits: 0 | 1 | 
 
 const MAX_PUFFS = 220;
 /** What has a ring around it to be found, and its colour. */
-const TRACKED: Readonly<Partial<Record<ArchKey, number>>> = { puck: 0x18a35a, baseball: 0xffffff, gridball: 0xffffff, basketball: 0xffe08a, tennisball: 0xe9f25a };
+const TRACKED: Readonly<Partial<Record<ArchKey, number>>> = { puck: 0x18a35a, baseball: 0xffffff, gridball: 0xffffff, courtball: 0xffe08a, tennisball: 0xe9f25a };
 /** Where smoke comes out: to the side, up and forward from the middle of the thing, and how large the puffs are. */
 const FLUES: Readonly<Partial<Record<ArchKey, readonly [number, number, number, number]>>> = {
   pizzeria: [3, 6.9, -2.6, 0.42],

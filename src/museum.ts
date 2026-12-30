@@ -571,10 +571,10 @@ const PLACES = {
   fishgate: null,
   bridgelantern: null,
   gridball: ['public', 'sport', 'rare'],
-  basketball: ['public', 'sport', 'rare'],
+  courtball: ['public', 'sport', 'rare'],
   tennisball: ['public', 'sport', 'rare'],
   goalfork: ['public', 'sport', 'rare'],
-  hoop: ['public', 'sport', 'rare'],
+  courthoop: ['public', 'sport', 'rare'],
   tennisnet: ['public', 'sport', 'rare'],
   umpirechair: ['public', 'sport', 'rare'],
   // What a small town is proud of. The bird never leaves its clock.
