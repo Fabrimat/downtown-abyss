@@ -5,7 +5,7 @@
 import type { Save } from './save';
 import type { Shelf } from './shelf';
 import { ARCHETYPES, type ArchKey } from './sim/archetypes';
-import { CHRISTMAS_ONLY } from './sim/calendar';
+import { CHRISTMAS_ONLY, FEASTS, FEAST_ONLY } from './sim/calendar';
 
 export const ROOMS = ['people', 'animals', 'wild', 'farm', 'street', 'food', 'shops', 'vehicles', 'lorries', 'rail', 'port', 'beach', 'camp', 'homes', 'villages', 'city', 'public', 'fair', 'launch', 'odd', 'office'] as const;
 export type Room = (typeof ROOMS)[number];
@@ -34,7 +34,7 @@ export const HINTS = [
   'charging', 'snow', 'food', 'dish', 'errands', 'petrol', 'market', 'beach_road', 'country', 'tram',
   'walled', 'alpine', 'christmas', 'spill', 'power', 'landfill', 'site', 'hospital', 'precinct', 'firestation', 'prison', 'school', 'sports', 'cemetery', 'crypt', 'airfield',
   'branch', 'headquarters', 'sights', 'gold', 'meteor',
-  'dam', 'breach', 'fair', 'launch', 'flight', 'mall', 'stadium', 'sport', 'zoo', 'visit',
+  'dam', 'breach', 'fair', 'launch', 'flight', 'mall', 'stadium', 'sport', 'zoo', 'visit', 'april', 'july', 'longnight',
   'odd_wool', 'odd_thread', 'odd_cuckoo', 'odd_domino', 'odd_board',
   'stamp_1', 'crawler', 'stamp_3', 'stamp_4', 'stamp_5', 'tender', 'emergency', 'worried',
 ] as const;
@@ -544,6 +544,13 @@ const PLACES = {
   // Visitors from far away
   ufo: ['office', 'visit', 'rare'],
   alien: ['office', 'visit', 'rare'],
+  // The events of the year
+  wokdish: ['office', 'april', 'rare'],
+  starpost: ['office', 'april', 'rare'],
+  cardrocket: ['launch', 'july', 'rare'],
+  stargazer: ['launch', 'july', 'rare'],
+  moonlantern: ['street', 'longnight', 'rare'],
+  broomrack: ['street', 'longnight', 'rare'],
   // The stadium
   stand: ['public', 'stadium', 'rare'],
   stadiumwall: ['public', 'stadium', 'rare'],
@@ -680,8 +687,11 @@ export const PIECES: readonly Piece[] = [...ARCHETYPES]
 /** What comes in few runs and only by itself. */
 export const UNASKED: readonly ArchKey[] = ['ufo', 'alien'];
 
-/** What it takes to be complete. Whoever does not play around Christmas misses nothing, and nobody has to wait for a visit. */
-export const COUNTED: readonly Piece[] = PIECES.filter((p) => !CHRISTMAS_ONLY.includes(p.key) && !UNASKED.includes(p.key));
+/** What belongs to a few weeks of the year, and is back in the next one. */
+export const YEARLY: readonly ArchKey[] = [...CHRISTMAS_ONLY, ...FEASTS.flatMap((f) => FEAST_ONLY[f])];
+
+/** What it takes to be complete. Whoever does not play around Christmas or during an event misses nothing, and nobody has to wait for a visit. */
+export const COUNTED: readonly Piece[] = PIECES.filter((p) => !YEARLY.includes(p.key) && !UNASKED.includes(p.key));
 
 /** What is known about one kind. */
 export interface Memory {

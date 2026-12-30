@@ -14,6 +14,18 @@ export interface Need {
   z: number;
 }
 
+/** A way into a shop for somebody on foot. It is only a note: the building is put there without it. */
+export interface Door {
+  /** On the pavement in front of the door. */
+  x: number;
+  z: number;
+  /** Into the building. */
+  dx: number;
+  dz: number;
+  /** Metres from there to where somebody is out of sight. */
+  deep: number;
+}
+
 /** What is different from one kind of place to another. */
 interface Kind {
   /** Metres of the shortest and of the longest vehicle that goes there. */
@@ -68,6 +80,8 @@ export interface Yard {
   drives: Drive[];
   /** What the yard belongs to. When one of them is gone nobody comes any more. */
   needs: Need[];
+  /** Where those who have parked go in. None where there is no shop. */
+  doors: Door[];
   /** Thin things that no list knows, such as the posts of a roof: pairs of x and z. */
   posts: Pts;
   /** The middle of the ground, its direction along the road, half of its width and half of its depth. */

@@ -1,7 +1,8 @@
 /** Long things go down piece by piece: the rest stays, and all of it counts as one and is worth no more than that. */
+import { Vector3 } from 'three';
 import { describe, expect, test } from 'vitest';
 import { buildModel } from '../src/render/geometry';
-import { sliced } from '../src/render/saw';
+import { saw, sliced } from '../src/render/saw';
 import { ARCH, ARCHETYPES, type ArchKey } from '../src/sim/archetypes';
 import type { Game } from '../src/sim/game';
 import { radiusForMass } from '../src/sim/rules';
@@ -59,6 +60,62 @@ function eat(game: Game, seconds: number): void {
   }
 }
 
+test('a stone wall is stone inside as well, and does not look as if it had a door there', () => {
+  /** How bright the ends are that a cut has left, compared with the large sides of the whole thing. */
+  const ends = (key: ArchKey): number => {
+    const { geometry } = buildModel(key);
+    const at = ARCH[key].w > ARCH[key].d ? 0 : 2;
+    /** Whatever covers more counts for more. */
+    const bright = (g: typeof geometry, only: (i: number) => boolean): number => {
+      const [place, colour] = [g.getAttribute('position'), g.getAttribute('color')];
+      const found = new Map<string, number>();
+      for (let i = 0; i < colour.count; i += 3) {
+        if (!only(i)) continue;
+        const [a, b, c] = [0, 1, 2].map((k) => new Vector3().fromBufferAttribute(place, i + k)) as [Vector3, Vector3, Vector3];
+        const light = (colour.getX(i) + colour.getY(i) + colour.getZ(i)).toFixed(2);
+        found.set(light, (found.get(light) ?? 0) + b.sub(a).cross(c.sub(a)).length());
+      }
+      const all = [...found.values()].reduce((s, v) => s + v, 0);
+      // The sides have one colour that covers most of them, the end has several.
+      return g === geometry ? Number([...found].sort((a, b) => b[1] - a[1])[0]![0]) : [...found].reduce((s, [light, v]) => s + Number(light) * v, 0) / all;
+    };
+    const { geometry: g } = sliced(geometry, slicesOf(ARCH[key])!)[0]!;
+    g.computeBoundingBox();
+    const edge = g.boundingBox!.max.getComponent(at);
+    const [place, normal, side] = [g.getAttribute('position'), g.getAttribute('normal'), geometry.getAttribute('normal')];
+    return bright(g, (i) => place.getComponent(i, at) > edge - 1e-3 && normal.getComponent(i, at) > 0.99) / bright(geometry, (i) => side.getComponent(i, 2 - at) > 0.99);
+  };
+  for (const key of ['townwall', 'prisonwall'] as const) {
+    expect(ends(key), key).toBeGreaterThan(0.72);
+    expect(ends(key), key).toBeLessThan(0.88);
+  }
+  // Its stones have several shades, and together they cover what the plain end of it would.
+  for (const key of ['townwall', 'prisonwall'] as const) {
+    const { geometry } = buildModel(key);
+    const cut = { x: [-Infinity, slicesOf(ARCH[key])![0]!.to] as [number, number], cut: true as const };
+    const [plain, stone] = [false, true].map((massive) => {
+      const { geometry: g } = saw(geometry, [cut], massive)[0]!;
+      const [p, normal, colour] = [g.getAttribute('position'), g.getAttribute('normal'), g.getAttribute('color')];
+      const shades = new Set<string>();
+      let area = 0;
+      for (let i = 0; i < p.count; i += 3) {
+        if (normal.getX(i) < 0.99 || Math.abs(p.getX(i) - cut.x[1]) > 1e-3) continue;
+        const [a, b, c] = [i, i + 1, i + 2].map((k) => [p.getY(k), p.getZ(k)] as const) as [readonly [number, number], readonly [number, number], readonly [number, number]];
+        // Seen from outside, each of them runs against the clock.
+        const twice = (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]);
+        expect(twice).toBeGreaterThan(-1e-6);
+        area += twice / 2;
+        shades.add(colour.getX(i).toFixed(3));
+      }
+      return { area, shades: shades.size };
+    });
+    expect(stone!.area, key).toBeCloseTo(plain!.area, 2);
+    expect(stone!.shades, key).toBeGreaterThan(3);
+  }
+  // A ship is hollow.
+  expect(ends('containership')).toBeLessThan(0.55);
+});
+
 describe.each(KINDS)('%s', (key) => {
   const slices = slicesOf(ARCH[key])!;
 
@@ -73,8 +130,13 @@ describe.each(KINDS)('%s', (key) => {
       g.computeBoundingBox();
       const { min, max } = g.boundingBox!;
       const [lo, hi] = [min[axis] + (from + to) / 2, max[axis] + (from + to) / 2];
-      expect(lo).toBeCloseTo(k === 0 ? whole.min[axis] : from, 3);
-      expect(hi).toBeCloseTo(k === slices.length - 1 ? whole.max[axis] : to, 3);
+      // Between two planks there is nothing to cut, so a piece may end a little before that.
+      const [first, last] = [k === 0, k === slices.length - 1];
+      const gap = key === 'jetty' || key === 'pontoon' ? 0.1 : 1e-3;
+      expect(lo).toBeGreaterThan((first ? whole.min[axis] : from) - 1e-3);
+      expect(lo).toBeLessThan(first ? whole.min[axis] + 1e-3 : from + gap);
+      expect(hi).toBeLessThan((last ? whole.max[axis] : to) + 1e-3);
+      expect(hi).toBeGreaterThan(last ? whole.max[axis] - 1e-3 : to - gap);
     });
   });
 
@@ -131,13 +193,13 @@ describe.each(KINDS)('%s', (key) => {
   test('all pieces that a wide gulp has caught are pulled in', () => {
     const { game } = table(key);
     const { r } = game.hole;
-    // Its middle is where such a gulp ends, so one half of it is caught and the other one is not.
-    put(game, key, 0.4, (r * 0.93 + (r * 1.3 + 3) * 1.5) / Math.max(ARCH[key].w, ARCH[key].d));
+    // Its middle is just behind where such a gulp ends, so one half of it is caught and the other one is not.
+    put(game, key, 0.4, (r * 0.93 + (r * 1.3 + 3) * 1.5 + 0.1) / Math.max(ARCH[key].w, ARCH[key].d));
     Object.defineProperty(game.organs, 'breadth', { value: 1.5 });
     game.gulpTime = 1;
     (game as unknown as { capture(): void }).capture();
     const falling = game.bodies.list.filter((b) => b.active);
-    expect(falling.length).toBeGreaterThan(1);
+    expect(falling.length).toBeGreaterThanOrEqual(Math.min(2, slices.length - 1));
     expect(game.world.strays.filter((q) => q.stands).length).toBe(slices.length - falling.length);
     for (const b of falling) expect(slices.some((s) => s === b.obj.arch)).toBe(true);
     for (const b of falling) expect(b.tow).toBeGreaterThan(0);

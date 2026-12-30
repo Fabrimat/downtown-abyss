@@ -1,6 +1,7 @@
 /** Takes a finished model apart, see joints.ts. Knows nothing of the game, only of corners and planes. */
 import { BufferAttribute, BufferGeometry, InstancedBufferAttribute, type TypedArray } from 'three';
 import type { Parts } from './geometry';
+import type { ArchKey } from '../sim/archetypes';
 import type { Slice } from '../sim/slices';
 import type { Joint } from './joints';
 
@@ -27,8 +28,13 @@ const AXES = ['x', 'y', 'z'] as const;
 const EPS = 1e-4;
 /** So many triangles are looked at in one step. */
 const FEW = 60;
-/** What it looks like inside. */
+/** How bright it is inside, compared with outside. */
 const INSIDE = 0.35;
+/** These are stone all through, and a cut shows it. */
+const SOLID: ReadonlySet<ArchKey> = new Set<ArchKey>(['townwall', 'prisonwall']);
+/** How high and how long a stone in there is, in metres. */
+const COURSE = 0.52;
+const BLOCK = 0.68;
 
 const middle = (f: Face, k: number): number => (f.corners[0][k]! + f.corners[1][k]! + f.corners[2][k]!) / 3 + (f.nudge?.[0] === k ? f.nudge[1] : 0);
 const blend = (a: Corner, b: Corner, t: number): Corner => a.map((v, k) => v + (b[k]! - v) * t);
@@ -49,6 +55,50 @@ function hull(points: readonly (readonly [u: number, v: number, n: number])[]): 
     return out.slice(0, -1);
   };
   return [...half(sorted), ...half(sorted.reverse())].map((p) => p[2]);
+}
+
+/** The part of an area with corners all around that is above this place on an axis, or below it. */
+function clip(area: readonly Corner[], axis: number, at: number, side: 1 | -1): Corner[] {
+  return area.flatMap((a, k) => {
+    const b = area[(k + 1) % area.length]!;
+    const [da, db] = [(a[axis]! - at) * side, (b[axis]! - at) * side];
+    return [...(da >= 0 ? [a] : []), ...(da * db < 0 ? [blend(a, b, da / (da - db))] : [])];
+  });
+}
+
+/** The colour that most of these cuts run through: that of the wall, and not that of its plinth. */
+function body(ends: readonly (readonly Corner[])[], colour: number): readonly number[] {
+  const found = new Map<string, { long: number; rgb: readonly number[] }>();
+  for (const [a, b] of ends) {
+    if (!a || !b) continue;
+    const rgb = [0, 1, 2].map((k) => (a[colour + k]! + b[colour + k]!) / 2);
+    const key = rgb.map((v) => v.toFixed(2)).join();
+    const one = found.get(key) ?? { long: 0, rgb };
+    one.long += Math.hypot(a[0]! - b[0]!, a[1]! - b[1]!, a[2]! - b[2]!);
+    found.set(key, one);
+  }
+  return [...found.values()].sort((a, b) => b.long - a.long)[0]!.rgb;
+}
+
+/** Divides the end of a wall of this colour into stones, each a little lighter or darker than the next one. They lie in one plane. */
+function stones(area: readonly Corner[], across: number, colour: number, rgb: readonly number[]): Corner[][] {
+  const span = (list: readonly Corner[], axis: number, size: number, by = 0): number[] => {
+    const all = list.map((c) => c[axis]! / size - by);
+    const [from, to] = [Math.floor(Math.min(...all)), Math.ceil(Math.max(...all))];
+    return Array.from({ length: to - from }, (_, k) => from + k);
+  };
+  return span(area, 1, COURSE).flatMap((row) => {
+    const course = clip(clip(area, 1, row * COURSE, 1), 1, (row + 1) * COURSE, -1);
+    if (course.length < 3) return [];
+    // Every other course is moved by half a stone.
+    const by = row % 2 ? 0.5 : 0;
+    return span(course, across, BLOCK, by).flatMap((n) => {
+      const stone = clip(clip(course, across, (n + by) * BLOCK, 1), across, (n + 1 + by) * BLOCK, -1);
+      if (stone.length < 3) return [];
+      const shade = 0.66 + 0.07 * ((((row * 7 + n * 3) % 5) + 5) % 5);
+      return [stone.map((c) => c.map((v, k) => (k >= colour && k < colour + 3 ? rgb[k - colour]! * shade : v)))];
+    });
+  });
 }
 
 interface Outline {
@@ -79,8 +129,8 @@ function outlines(ends: readonly (readonly Corner[])[], u: number, v: number): C
 }
 
 /** In one go. */
-export function saw(source: BufferGeometry, joints: readonly Joint[]): Piece[] {
-  const steps = sawing(source, joints);
+export function saw(source: BufferGeometry, joints: readonly Joint[], massive = false): Piece[] {
+  const steps = sawing(source, joints, massive);
   for (;;) {
     const step = steps.next();
     if (step.done) return step.value;
@@ -89,7 +139,7 @@ export function saw(source: BufferGeometry, joints: readonly Joint[]): Piece[] {
 
 /** The model of each piece of a long thing, around its own middle. */
 export function sliced(source: BufferGeometry, slices: readonly Slice[]): Piece[] {
-  const pieces = saw(source, slices.slice(0, -1).map(({ axis, to }): Joint => ({ [axis]: [-Infinity, to], cut: true })));
+  const pieces = saw(source, slices.slice(0, -1).map(({ axis, to }): Joint => ({ [axis]: [-Infinity, to], cut: true })), SOLID.has(slices[0]!.key));
   pieces.forEach(({ geometry }, k) => {
     const { axis, from, to } = slices[k]!;
     const position = geometry.getAttribute('position');
@@ -100,7 +150,7 @@ export function sliced(source: BufferGeometry, slices: readonly Slice[]): Piece[
 }
 
 /** In many small steps, so that it can be spread over several pictures. */
-export function* sawing(source: BufferGeometry, joints: readonly Joint[]): Generator<undefined, Piece[]> {
+export function* sawing(source: BufferGeometry, joints: readonly Joint[], massive = false): Generator<undefined, Piece[]> {
   // Attributes of single things belong to whoever draws many of them.
   const names = Object.keys(source.attributes).filter((n) => !(source.getAttribute(n) instanceof InstancedBufferAttribute));
   names.sort((a, b) => Number(b === 'position') - Number(a === 'position'));
@@ -117,7 +167,7 @@ export function* sawing(source: BufferGeometry, joints: readonly Joint[]): Gener
   }
 
   /** Closes an outline. `up` is the side of the axis from which the lid can be seen. */
-  const lid = (points: readonly Corner[], axis: number, up: 1 | -1, shade: number, own: boolean): Face[] => {
+  const lid = (points: readonly Corner[], axis: number, up: 1 | -1, shade: number, own: boolean, wall?: readonly number[]): Face[] => {
     const [u, v] = [(axis + 1) % 3, (axis + 2) % 3];
     const ring = hull(points.map((p, n) => [p[u]!, p[v]!, n] as const)).map((n) => {
       const c = [...points[n]!];
@@ -129,7 +179,8 @@ export function* sawing(source: BufferGeometry, joints: readonly Joint[]): Gener
       return c;
     });
     if (up < 0) ring.reverse();
-    return ring.slice(2).map((c, k) => ({ corners: [ring[0]!, ring[k + 1]!, c], band: 1, nudge: [axis, -up * 0.01] }) as const);
+    const areas = wall ? stones(ring, 2 - axis, colour, wall) : [ring];
+    return areas.flatMap((area) => area.slice(2).map((c, k) => ({ corners: [area[0]!, area[k + 1]!, c], band: 1, nudge: [axis, -up * 0.01] }) as const));
   };
 
   /** Saws through whatever `touches`, and closes the ends on both sides. */
@@ -165,7 +216,10 @@ export function* sawing(source: BufferGeometry, joints: readonly Joint[]): Gener
     }
     left = out;
     yield;
-    for (const o of outlines(ends, (axis + 1) % 3, (axis + 2) % 3)) left.push(...lid(o, axis, 1, INSIDE, false), ...lid(o, axis, -1, INSIDE, false));
+    for (const o of outlines(ends, (axis + 1) % 3, (axis + 2) % 3)) {
+      const wall = massive && axis !== 1 ? body(ends.filter((e) => e.some((c) => o.includes(c))), colour) : undefined;
+      left.push(...lid(o, axis, 1, INSIDE, false, wall), ...lid(o, axis, -1, INSIDE, false, wall));
+    }
   };
 
   const pieces: Piece[] = [];

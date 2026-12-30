@@ -146,7 +146,7 @@ function pier(l: Lot, { quay: q }: Port, m: number, way: readonly number[]): voi
   const from = (lane[0]! - q.x) * q.vx + (lane[1]! - q.z) * q.vz;
   const [a0, a1] = [Math.min(g, m) - 14, Math.max(g, m) + 14];
   const [x, z] = at((a0 + a1) / 2, (from + PIER_DOCKS.to) / 2);
-  l.yards.push({ block: l.block.id, stands, drives: [d], needs: [], posts: [], x, z, ux: q.ux, uz: q.uz, hw: (a1 - a0) / 2, hd: (PIER_DOCKS.to - from) / 2 });
+  l.yards.push({ block: l.block.id, stands, drives: [d], needs: [], doors: [], posts: [], x, z, ux: q.ux, uz: q.uz, hw: (a1 - a0) / 2, hd: (PIER_DOCKS.to - from) / 2 });
 }
 
 /** Asphalt along a lane. */
@@ -251,7 +251,7 @@ function beside(l: Lot, d: Drive, n: number): boolean {
       if (full.has(k)) l.put('truck', px, pz, atan2(-ux, -uz), paint(rng, 'truck'));
     }
     l.boxes.push({ x, z, ux, uz, hw: wide / 2, hd: deep / 2 });
-    l.yards.push({ block: l.block.id, stands, drives: [d], needs: [], posts: [], x, z, ux, uz, hw: wide / 2, hd: deep / 2 });
+    l.yards.push({ block: l.block.id, stands, drives: [d], needs: [], doors: [], posts: [], x, z, ux, uz, hw: wide / 2, hd: deep / 2 });
     return true;
   }
   return false;
