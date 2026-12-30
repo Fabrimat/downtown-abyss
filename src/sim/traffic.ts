@@ -1304,8 +1304,8 @@ export class Traffic {
     return false;
   }
 
-  /** Is a car in this junction, or can it no longer stop in front of it, on the way of a cyclist who stands at `me`? */
-  inside(node: Node, path: Float64Array, hw: number, hd: number, me: Box): boolean {
+  /** Is a car in this junction, or can it no longer stop in front of it, on this way? A cyclist who asks stands at `me`. */
+  inside(node: Node, path: Float64Array, hw: number, hd: number, me?: Box): boolean {
     const reach = hd + hw;
     const b = this.other;
     const on = (): boolean => {
@@ -1323,7 +1323,7 @@ export class Traffic {
       // It has hardly begun and cannot go on, maybe because of the very one who asks: its tail would swing into them.
       if (o.turn < 1.5 && o.stuck > 2) continue;
       // Or it stands right behind them and cannot go before they do. Each would follow the other by a hand, and never be stuck for long.
-      if (o.turn < 1.5 && o.v < 0.5 && ahead(o.box, me)) continue;
+      if (me && o.turn < 1.5 && o.v < 0.5 && ahead(o.box, me)) continue;
       const done = o.turn < 0 || o.turnLen === 0 ? 0 : clamp(Math.floor((o.turn / o.turnLen) * (POINTS - 1)), 0, POINTS - 1);
       b.hw = o.wide / 2;
       b.hd = o.len / 2;

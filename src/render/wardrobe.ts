@@ -81,6 +81,7 @@ export const HABITS: Readonly<Record<Exclude<Held, 'none'>, Habit>> = {
   plate: { item: 'plate', hold: 'parcel' },
   hockeystick: { item: 'hockeystick', hold: 'carry' },
   bat: { item: 'bat', hold: 'shoulder' },
+  racket: { item: 'racket', hold: 'carry' },
   pizza: { item: 'pizza', hold: 'bite' },
   pizzabox: { item: 'pizzabox', hold: 'parcel' },
   hamburger: { item: 'hamburger', hold: 'bite' },

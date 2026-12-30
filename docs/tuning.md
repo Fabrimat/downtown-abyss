@@ -294,11 +294,14 @@ Pictures of people: `npx playwright test --project=shots people.spec.ts folk.spe
 | What | Where | Now |
 | --- | --- | --- |
 | Which regions have one | `SHARE` in `plan/stadium.ts` | 0.4 of those that have room for it, never two next to each other, not even at a corner. Some cities have none |
-| What is played | `sportOf` in `plan/stadium.ts` | One of the four in `SPORTS`, by the seed of the city, each as often as the others |
+| What is played | `sportOf` in `plan/stadium.ts` | One of the seven in `SPORTS`, by the seed of the city, each as often as the others |
 | Balls until the match is over | `BALLS` in `sim/stadium.ts` | 3 |
-| Players that are needed to go on | `least` in `sim/sports` | 5 of 12 in football, 5 of 10 in ice hockey, 7 of 16 in baseball, 4 of 9 in athletics |
+| Players that are needed to go on | `least` in `sim/sports` | 5 of 12 in football, 5 of 10 in ice hockey, 7 of 16 in baseball, 4 of 9 in athletics, 8 of 14 in American football, 5 of 10 in basketball, 2 of 4 in tennis |
 | How often a keeper holds a shot | `saved` in `sim/sports/football.ts` and `hockey.ts` | 0.7 and 0.58 |
 | Pitches missed, and hit over the fence | `MISSED`, `FAR` in `sim/sports/baseball.ts` | 0.3 and 0.17 |
+| Runs, catches and tackles in American football | `RUSH`, `CATCH`, `TACKLE` in `sim/sports/gridiron.ts` | 0.42, 0.86 and 0.4 |
+| How often a throw goes in | `SURE` in `sim/sports/basketball.ts` | 0.72 from below the ring, 0.36 from 7.6 m |
+| How often a tennis ball goes out, and into the net | `OUT`, `NETTED` in `sim/sports/tennis.ts` | 0.1 and 0.07 |
 | When a hole is too large to play around | `WIDE`, `PATIENCE` in `sim/stadium.ts` | 7 m, and 20 s on the pitch. The match is abandoned then |
 | How long everybody needs to leave | `ORDER`, `PANIC` in `sim/stadium.ts` | 55 s, and 20 s when a part of the stands went down |
 | How long the streets around are full after that | `AFTER` in `sim/stadium.ts` | 40 s, with half as many cars again |

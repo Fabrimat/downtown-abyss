@@ -304,6 +304,9 @@ const GAMES = {
   athletics: ['javelin', 'person', 'highbar', 'finisharch', 'stadiummast', 'cauldron', 'stand', 'stadiumwall'],
   baseball: ['baseball', 'person', 'padwall', 'foulpole', 'stadiummast', 'dugout', 'stand', 'stadiumwall'],
   hockey: ['puck', 'person', 'rinkboard', 'hockeygoal', 'icemachine', 'stand', 'hallcorner', 'hallwall'],
+  gridiron: ['gridball', 'person', 'goalfork', 'stadiummast', 'matchboard', 'stand', 'stadiumwall'],
+  basketball: ['basketball', 'person', 'hoop', 'stand', 'hallcorner', 'hallwall'],
+  tennis: ['tennisball', 'person', 'umpirechair', 'tennisnet', 'stadiummast', 'stand', 'stadiumwall'],
 } as const satisfies Record<Sport, readonly ArchKey[]>;
 
 /** The same thing by another name, where people call it that. */
