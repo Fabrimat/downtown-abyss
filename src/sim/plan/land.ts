@@ -7,7 +7,7 @@ import { clamp, smoothstep } from '../../core/math';
 import { hash } from '../../core/rng';
 import { CH, STEEPEST, Terrain, WATER } from '../terrain';
 import { BASIN, REALM, beyond, frameOf, gorge, owner, type Dam } from './dam';
-import { bare, collect, lift, type Earth } from './earth';
+import { bare, collect, hood, lift, type Earth } from './earth';
 import { DEEP as PARK_DEEP, HALF as PARK_HALF } from './funfair';
 import { DEEP as PAD_DEEP, HALF as PAD_HALF } from './launch';
 import { DEEP as ARENA_DEEP, HALF as ARENA_HALF } from './stadium';
@@ -15,7 +15,7 @@ import { TERMINAL, type Quay } from './macro';
 import { DEEP as MALL_DEEP, HALF as MALL_HALF } from './mall';
 import { wheeled, type Line, type Node } from './net';
 import type { Plan } from './plan';
-import { along, inside, slice, type Pts } from './shape';
+import { along, inside, slice, type Pts, flank } from './shape';
 import { outside, type Site } from './site';
 import { WALK } from './streets';
 
@@ -99,17 +99,6 @@ function closest(p: readonly number[], x: number, z: number): number {
   let best = VALLEY;
   for (let k = 0; k < p.length; k += 5) best = Math.min(best, gap(p[k]!, p[k + 1]!, p[k + 2]!, p[k + 3]!, x, z) - p[k + 4]!);
   return best;
-}
-
-/** Rounded at the foot and at the top: 1 in the middle, 0 from t = 1 on. */
-function flank(t: number): number {
-  const top = 0.05;
-  const foot = 0.26;
-  if (t >= 1) return 0;
-  const area = 1 - (top + foot) / 2;
-  if (t < top) return 1 - (t * t) / (2 * top) / area;
-  if (t < 1 - foot) return 1 - (t - top / 2) / area;
-  return ((1 - t) * (1 - t)) / (2 * foot) / area;
 }
 
 export class Land extends Terrain {
@@ -339,12 +328,23 @@ export class Land extends Terrain {
 
   override height(x: number, z: number): number {
     const a = this.around(Math.floor(x / CH), Math.floor(z / CH));
-    let y = this.natural(a, x, z) + (a.earth.fast.length + a.earth.ramps.length > 0 ? lift(a.earth, x, z) : 0);
+    let y = this.raised(a, x, z);
+    const { mouths } = a.earth;
+    for (let k = 0; k < mouths.length; k += 4) {
+      const up = hood(mouths, k, x, z);
+      // As high above the road as a tunnel needs it, whatever the mountain does there.
+      if (up > -Infinity) y = Math.max(y, this.raised(this.around(Math.floor(mouths[k]! / CH), Math.floor(mouths[k + 1]! / CH)), mouths[k]!, mouths[k + 1]!) + up);
+    }
     for (const q of a.dams) {
       const [u, v] = frameOf(q, x, z);
       if (Math.abs(u) < REALM && v > 0) y = Math.min(y, gorge(q, u, v));
     }
     return y;
+  }
+
+  /** The land with the dams of motorways and their ramps. */
+  private raised(a: Around, x: number, z: number): number {
+    return this.natural(a, x, z) + (a.earth.fast.length + a.earth.ramps.length > 0 ? lift(a.earth, x, z) : 0);
   }
 
   /** The land without any gorge, but level where a dam needs it. */

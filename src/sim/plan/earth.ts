@@ -49,15 +49,37 @@ export interface Earth {
   over: number[];
   /** ax, az, bx, bz, half of the width: what crosses there. */
   below: number[];
+  /** x, z, and the way in: mouths of tunnels. */
+  mouths: number[];
 }
 
-export const bare = (): Earth => ({ fast: [], ramps: [], over: [], below: [] });
+export const bare = (): Earth => ({ fast: [], ramps: [], over: [], below: [], mouths: [] });
+
+/** The earth over the mouth of a tunnel: where it begins to rise behind it, how high it gets, and how far it reaches. */
+const RISES = 10;
+const COVER = 8.5;
+const REACHES = 40;
+
+/** Metres that the ground lies above the road at the mouth of a tunnel at least, or -Infinity where that says nothing. */
+export function hood(m: readonly number[], k: number, x: number, z: number): number {
+  const dx = x - m[k]!;
+  const dz = z - m[k + 1]!;
+  const u = dx * m[k + 2]! + dz * m[k + 3]!;
+  if (u < RISES || u > 100) return -Infinity;
+  const v = Math.abs(dz * m[k + 2]! - dx * m[k + 3]!);
+  const up = Math.min(COVER, (u - RISES) * FACE) - Math.max(0, u - REACHES) * SIDE - Math.max(0, v - PLATFORM - 1) * SIDE;
+  return v > 60 ? -Infinity : up;
+}
+
+/** Does a tunnel begin at this node? */
+export const opens = (n: Node): boolean => n.lines.some((l) => l.tunnel) && n.lines.some((l) => l.kind === 'fast' && !l.tunnel);
 
 /** Goes through below a motorway? */
 const passes = (l: Line): boolean => ROADS[l.kind] || l.kind === 'rail' || l.kind === 'river' || l.kind === 'route';
 
 /** The line that goes on below at this node of a motorway or an expressway, or null if nothing does. */
 export function crosser(n: Node, rank: Line['fast']): Line | null {
+  if (n.lines.some((l) => l.tunnel)) return null;
   return n.lines.find((l) => passes(l)) ?? (rank === 'motorway' ? n.lines.find((l) => l.fast === 'expressway') : undefined) ?? null;
 }
 
@@ -92,6 +114,15 @@ export function collect(l: Line, to: Earth, seen: Set<Node>): void {
   if (l.kind === 'ramp') {
     const road = rampEnd(l, 'link') ?? l.a;
     for (let k = 2; k < p.length; k += 2) to.ramps.push(p[k - 2]!, p[k - 1]!, p[k]!, p[k + 1]!, road.x, road.z);
+    return;
+  }
+  if (l.tunnel) {
+    for (const n of [l.a, l.b]) {
+      if (!opens(n)) continue;
+      const [x, z, dx, dz] = along(p, n === l.a ? 0 : l.length);
+      const f = n === l.a ? 1 : -1;
+      to.mouths.push(x, z, dx * f, dz * f);
+    }
     return;
   }
   for (let k = 2; k < p.length; k += 2) to.fast.push(p[k - 2]!, p[k - 1]!, p[k]!, p[k + 1]!, l.fast === 'expressway' ? 1 : 0);

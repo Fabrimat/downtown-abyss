@@ -5,6 +5,7 @@
 import { Rng, hash, hash01 } from '../../core/rng';
 import { found } from './civic';
 import { dams } from './dam';
+import { crosser } from './earth';
 import { M, RAIL_OFF, RURAL, TERMINAL as WHARF, type Link, type Macro, type Site } from './macro';
 import { LANDING, STRAIGHT, type Jetty } from './ferries';
 import { fairs } from './funfair';
@@ -16,7 +17,7 @@ import { assign } from './places';
 import { GOODS, GOODS_HALF } from './goods';
 import { HALF } from './profile';
 import { CURVE, onward } from './rails';
-import { along, area2, away, centroid, cross, curve, dist, inside, join, lengthOf, offset, quarter, reversed, slice, type Pts } from './shape';
+import { along, area2, away, centroid, cross, curve, dist, flank, inside, join, lengthOf, offset, quarter, reversed, slice, type Pts } from './shape';
 import { TURN, turning, WALK } from './streets';
 import { dressUp } from './villages';
 import { LOOP, TERMINAL, YARD_HALF, entrance, layout, straight, type Gate, type Kind } from './yards';
@@ -35,6 +36,14 @@ const SHAPES = [[1.1, 0], [0.8, 0], [0.8, 0.15], [0.8, 0.3], [0.6, 0.15], [0.6, 
 /** Metres along a motorway from the road to where its ramps begin, and half of the width that one takes. */
 const RAMP = 210;
 const RAMP_HALF = 7;
+/** So high has a mountain to rise above its foot for a tunnel to begin, and so long is the shortest one. */
+const COVERED = 4;
+const SHORTEST = 110;
+/** Metres between the mouth of a tunnel and the next ramps, and to the next bridge. */
+const MERGES = 90;
+const APART = 70;
+/** So far behind its mouth a road above lies on the mountain itself. */
+const UNDER = 45;
 /** A ramp ends at a place where the motorway is divided already if it is as close as this. */
 const MOUTH = 40;
 /** Where a motorway ends, metres that it goes on after its last ramps. They only leave its asphalt there. */
@@ -740,8 +749,89 @@ export class FaceBuilder {
       if (p.link.fast.ends) this.stop(this.slot(p, 'fast')!, along(path, p.link.fast.joined ? at - TAIL : total - at - TAIL));
       if (q.link.fast.ends) this.stop(this.slot(q, 'fast')!, along(path, q.link.fast.joined ? total - at + TAIL : at + TAIL));
     }
+    this.tunnels();
     // Nothing else ever joins them on their way.
     for (const l of this.own) if (l.kind === 'fast' || l.kind === 'ramp') l.open = false;
+  }
+
+  /** Where a motorway comes to a mountain it goes through below. Not close to its ramps or to anything that it passes over. */
+  private tunnels(): void {
+    const m = this.macro.massif(this.i, this.j);
+    if (!m) return;
+    const start = this.net.lines.find((l) => l.kind === 'fast' && [l.a, l.b].some((n) => this.shared.has(n)));
+    if (!start) return;
+    // All of it, from one border or its end to the other.
+    const way: Line[] = [start];
+    for (let n = this.shared.has(start.a) ? start.b : start.a, l: Line | undefined = start; l; ) {
+      const last: Line = l;
+      l = n.lines.find((q) => q !== last && q.kind === 'fast' && q.fast === last.fast);
+      if (!l || way.includes(l)) break;
+      way.push(l);
+      n = l.a === n ? l.b : l.a;
+    }
+    // Metres from the start to where it comes under the mountain and out again.
+    let [from, to, s] = [Infinity, -Infinity, 0];
+    const lay: { l: Line; s: number; ahead: boolean }[] = [];
+    let n = this.shared.has(start.a) ? start.a : start.b;
+    for (const l of way) {
+      const ahead = l.a === n;
+      lay.push({ l, s, ahead });
+      for (let d = 0; d < l.length; d += 4) {
+        const [x, z] = along(l.pts, ahead ? d : l.length - d);
+        if (m.h * flank(dist(x, z, m.x, m.z) / m.r) < COVERED) continue;
+        from = Math.min(from, s + d);
+        to = Math.max(to, s + d);
+      }
+      s += l.length;
+      n = ahead ? l.b : l.a;
+    }
+    // It begins further in where a ramp or a bridge is in the way, and a road above needs enough earth below it.
+    const mid = (from + to) / 2;
+    const taken: [number, number][] = [];
+    for (const { l, s, ahead } of lay) {
+      if (l.last) return;
+      const [p, q] = ahead ? [l.a, l.b] : [l.b, l.a];
+      for (const [k, at] of [[p, s], [q, s + l.length]] as const) {
+        const solid = k.lines.some((r) => r.kind === 'ramp') ? MERGES : k.lines.some((r) => r.kind === 'fast' && r.fast !== l.fast) ? APART : 0;
+        if (solid > 0) taken.push(at < mid ? [-Infinity, at + solid] : [at - solid, Infinity]);
+        else if (crosser(k, l.fast)) taken.push(at < mid ? [at - UNDER, at + APART] : [at - APART, at + UNDER]);
+      }
+    }
+    for (let again = true; again; ) {
+      again = false;
+      for (const [u, v] of taken) {
+        if (v < Infinity && from > u && from < v) [from, again] = [v, true];
+        if (u > -Infinity && to > u && to < v) [to, again] = [u, true];
+      }
+    }
+    if (to - from < SHORTEST) return;
+    const places = [from, to].map((at) => {
+      const { l, s, ahead } = lay.filter((q) => q.s <= at).pop()!;
+      return along(l.pts, ahead ? at - s : l.length - at + s);
+    });
+    const [first, last] = places.map(([x, z]) => {
+      const all = this.net.lines.filter((q) => q.kind === 'fast' && q.fast === start.fast);
+      const l = all.reduce((u, q) => (away(q.pts, x!, z!) < away(u.pts, x!, z!) ? q : u));
+      return this.net.insert(l, Math.min(Math.max(nearest(l, x!, z!), 2), l.length - 2));
+    }) as [Node, Node];
+    // Which way in? The one that leads to the other mouth without the border.
+    for (const l of first.lines.filter((q) => q.kind === 'fast')) {
+      const part: Line[] = [];
+      let on: Line | undefined = l;
+      for (let k = first; on; ) {
+        part.push(on);
+        k = on.a === k ? on.b : on.a;
+        if (k === last) {
+          for (const q of part) {
+            q.tunnel = true;
+            q.half = 0;
+          }
+          return;
+        }
+        const before: Line = on;
+        on = k.lines.find((q) => q !== before && q.kind === 'fast' && q.fast === before.fast && !part.includes(q));
+      }
+    }
   }
 
   /** Ends a motorway at a place, and gives up what lies between there and the border. */

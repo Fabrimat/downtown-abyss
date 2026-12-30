@@ -15,6 +15,7 @@ import { laneFor, type Lane as Strip } from './profile';
 import { rankOf } from './ranks';
 import { first, reach } from './routes';
 import { aside, courses, type Gate } from './yards';
+import { opens } from './earth';
 import { half } from './spans';
 import { TURN, turning, WALK, clearance, junction, type Arm, type Junction } from './streets';
 import { GAUGE, bends, crossover, railed, terminus, trackAt, tracks, type TramStop } from './tracks';
@@ -404,9 +405,20 @@ function walked(roads: readonly Line[], areaOf: (b: Block | null) => Area): bool
 export const TARMAC = [0.9, 12.3] as const;
 const EDGES = [1.25, 8.75] as const;
 const BETWEEN = 5.05;
+/** Metres of the road inside a tunnel that show from outside. */
+const SEEN = 9;
 
 /** Two carriageways on their dam. Where the dam leaves a gap the bridge has its own. */
 function paintFast(g: Painter, l: Line): void {
+  if (l.tunnel) {
+    // As far as one can see into it.
+    for (const n of [l.a, l.b]) {
+      if (!opens(n)) continue;
+      const p = n === l.a ? slice(l.pts, 0, SEEN) : slice(l.pts, l.length - SEEN, l.length);
+      for (const side of [-1, 1]) g.ribbon(p, side * TARMAC[0], side * TARMAC[1], LAYER.road, SURFACE.asphalt, ASPHALT);
+    }
+    return;
+  }
   const [a, b] = [half(l, true)?.end ?? 0, half(l, false)?.end ?? 0];
   if (l.length - a - b < 1) return;
   const p = slice(l.pts, a, l.length - b);

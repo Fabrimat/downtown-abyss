@@ -10,10 +10,10 @@ import type { Rng } from '../core/rng';
 import { ARCH, type ArchKey } from './archetypes';
 import { Box, cover } from './boxes';
 import { aboard, paint, type Kind } from './fleet';
-import { HIGH, PLATFORM } from './plan/earth';
+import { HIGH, PLATFORM, opens } from './plan/earth';
 import { rampEnd, type Line, type Node } from './plan/net';
 import { along, away, curve, lengthOf, type Pts } from './plan/shape';
-import { CARRIAGE, LANES, SHOULDER, half } from './plan/spans';
+import { CARRIAGE, GALLERY, LANES, SHOULDER, half } from './plan/spans';
 import { ride } from './plan/streets';
 import { HINDERS, type Traffic, type TrafficEnv } from './traffic';
 import { State, type Obj, type World } from './world';
@@ -192,7 +192,7 @@ export class Highway {
       cover(o, b);
       for (const { line } of this.spots) {
         // Whatever lies under a bridge is in nobody's way.
-        if (away(line.pts, o.x, o.z) > PLATFORM + b.hd || this.below(line, o.x, o.z)) continue;
+        if (line.tunnel || away(line.pts, o.x, o.z) > PLATFORM + b.hd || this.below(line, o.x, o.z)) continue;
         this.littered++;
         break;
       }
@@ -229,7 +229,7 @@ export class Highway {
     const d = Math.hypot(x - env.x, z - env.z);
     if (d > env.range || d < env.range * from * 0.7 || d < env.r + 12) return;
     const arch = ARCH[key];
-    if (from > 0.5 && !world.hidden(x, z, arch.d, arch.h + HIGH)) return;
+    if (from > 0.5 && !(line.tunnel && Math.min(s, line.length - s) > 30) && !world.hidden(x, z, arch.d, arch.h + HIGH)) return;
     if (this.list.some((o) => o.active && o.box.fx * dx + o.box.fz * dz > 0 && Math.hypot(o.box.x - x, o.box.z - z) < (arch.d + o.len) / 2 + (Math.abs(o.off - LANES[lane]!) < 2.4 ? 16 : 1))) return;
     if (!this.carries(line, s, dir)) return;
     this.start(c, line, dir, s, LANES[lane]!, world.spawn(arch, x, z, Math.atan2(dx, dz), 1, 1, 1, paint(rng, key, 0), State.Driven), top * rng.range(0.92, 1.08));
@@ -277,6 +277,11 @@ export class Highway {
 
   /** Metres along a line to where the first bridge that is gone begins, or Infinity if all of them stand. */
   private broken(line: Line, dir: number, s: number): number {
+    if (line.tunnel) {
+      const [first, last] = dir > 0 ? [line.a, line.b] : [line.b, line.a];
+      if (s <= 0 && this.shut(line, first)) return 0;
+      return this.shut(line, last) ? line.length - s : Infinity;
+    }
     for (const c of this.crossings(line, dir)) if (c.to > s && !this.stands(c)) return Math.max(0, c.from - s);
     return Infinity;
   }
@@ -287,8 +292,32 @@ export class Highway {
     return null;
   }
 
+  /** Not on the ground that everybody else sees: on a bridge or in a tunnel. */
   private high(line: Line, s: number, dir: number): boolean {
-    return this.crossing(line, s, dir) !== null;
+    return line.tunnel === true || this.crossing(line, s, dir) !== null;
+  }
+
+  /** Is there a tunnel behind this end of a line, and has the hole taken one of its galleries? */
+  private shut(line: Line, n: Node): boolean {
+    if (!opens(n)) return false;
+    const [x, z] = along(line.pts, n === line.a ? GALLERY : line.length - GALLERY);
+    const chunk = this.world.chunkAt(x, z);
+    if (!chunk) return false;
+    const { items } = chunk.data;
+    for (let k = 0; k < items.length; k++) {
+      const it = items[k]!;
+      if (it.arch === ARCH.gallery && chunk.objs[k] === null && Math.abs(it.x - x) < 9 && Math.abs(it.z - z) < 9) return true;
+    }
+    return false;
+  }
+
+  /** Metres from the ground to the road inside a tunnel. Far inside nobody sees it. */
+  private deep(line: Line, dir: number, s: number, x: number, z: number): number {
+    const d = dir > 0 ? s : line.length - s;
+    const n = d < line.length / 2 ? line.a : line.b;
+    const { land } = this.world;
+    const near = Math.min(d, line.length - d) < 30 && opens(n);
+    return near ? Math.min(0, land.ground(n.x, n.z) - land.surface(x, z)) : -14;
   }
 
   /** Is there anything to drive on at this place? */
@@ -401,7 +430,7 @@ export class Highway {
     c.v = goal > c.v ? Math.min(goal, c.v + PULL * dt) : Math.max(goal, c.v - (far < 14 ? HARD : EASY * 1.4) * dt);
     if (c.v < 0.05) c.v = 0;
     c.waits = c.v < 0.4 ? c.waits + dt : 0;
-    if (c.waits > GIVEN_UP && c.line.kind === 'ramp' && world.hidden(o.x, o.z, o.reach, o.arch.h)) {
+    if (c.waits > GIVEN_UP && (c.line.tunnel ? c.s > 15 : c.line.kind === 'ramp' && world.hidden(o.x, o.z, o.reach, o.arch.h))) {
       world.destroy(o);
       return this.release(c);
     }
@@ -698,7 +727,7 @@ export class Highway {
     o.qx = o.qz = 0;
     o.qy = Math.sin(yaw / 2);
     o.qw = Math.cos(yaw / 2);
-    o.y = c.high ? Math.max(0, HIGH - this.world.land.surface(x, z)) : 0;
+    o.y = !c.high ? 0 : c.line.tunnel ? this.deep(c.line, c.dir, c.s, x, z) : Math.max(0, HIGH - this.world.land.surface(x, z));
     b.x = x;
     b.z = z;
     b.fx = fx;

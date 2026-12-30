@@ -43,6 +43,8 @@ export interface Line {
   fast?: Fast;
   /** Behind the last ramps of a motorway, which stops soon. Everybody has left it before. */
   last?: boolean;
+  /** A motorway inside a mountain. Whatever crosses it goes on high above. */
+  tunnel?: boolean;
   /** Nobody has painted anything for cyclists at its lights. */
   bare?: boolean;
   /** Part of the road up a mountain. */
@@ -147,6 +149,7 @@ export class Net {
     if (l.profile) tail.profile = l.profile;
     if (l.fast) tail.fast = l.fast;
     if (l.last) tail.last = true;
+    if (l.tunnel) tail.tunnel = true;
     l.b.lines.splice(l.b.lines.indexOf(l), 1);
     l.b = n;
     l.pts = slice(l.pts, 0, s);

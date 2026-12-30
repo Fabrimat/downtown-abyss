@@ -5,7 +5,7 @@
  * so it comes down when the pier goes, and the next one stays. Hills keep away from crossings (see land.ts), so every
  * deck lies `HIGH` metres above level ground.
  */
-import { FOOT, HIGH, PLATFORM, SPAN, crosser, gapOf, valley } from './earth';
+import { FOOT, HIGH, PLATFORM, SPAN, crosser, gapOf, opens, valley } from './earth';
 import type { Line, Node } from './net';
 import { along, type Pts } from './shape';
 import { WALK } from './streets';
@@ -18,6 +18,8 @@ export const LANES = [3.2, 6.9] as const;
 export const SHOULDER = 10.3;
 /** Thickness of a deck. Its surface lies on `HIGH`. */
 export const DECK = 0.9;
+/** From the mouth of a tunnel to the middle of the gallery there. */
+export const GALLERY = 11;
 /** Metres of a rail, and from the middle to where the outer ones stand. */
 const RAIL = 8;
 const EDGE = PLATFORM - 0.6;
@@ -71,7 +73,7 @@ export function bridged(l: Line, s: number): boolean {
 }
 
 export interface Stand {
-  key: 'roadpier' | 'roadspan' | 'crashrail' | 'jersey';
+  key: 'roadpier' | 'roadspan' | 'crashrail' | 'jersey' | 'gallery';
   x: number;
   z: number;
   /** Direction of travel there. */
@@ -82,6 +84,8 @@ export interface Stand {
   /** A span lies on the pier before it in the list, so high above level ground. */
   y?: number;
   on?: boolean;
+  /** Where the road is that it stands on, if the ground below it is already higher. */
+  foot?: [number, number];
 }
 
 export function spans(l: Line): Stand[] {
@@ -96,6 +100,21 @@ export function spans(l: Line): Stand[] {
     }
     out.push(it);
   };
+  if (l.tunnel) {
+    for (const n of [l.a, l.b]) {
+      if (!opens(n)) continue;
+      const [x, z] = along(l.pts, n === l.a ? 0 : l.length);
+      // Its front looks at those who drive in.
+      for (const side of [-1, 1]) {
+        put('gallery', l.pts, n === l.a ? GALLERY : l.length - GALLERY, side * CARRIAGE, 1);
+        const it = out[out.length - 1]!;
+        const f = n === l.a ? -1 : 1;
+        const [, , dx, dz] = along(l.pts, n === l.a ? GALLERY : l.length - GALLERY);
+        Object.assign(it, { dx: dx * f, dz: dz * f, foot: [x, z] });
+      }
+    }
+    return out;
+  }
   const a = half(l, true);
   const b = half(l, false);
   for (const [h, start] of [[a, true], [b, false]] as const) {
@@ -111,8 +130,8 @@ export function spans(l: Line): Stand[] {
     }
   }
   // Rails along both edges, and concrete in the middle. A gap is left where a ramp comes in.
-  const from = a ? a.end : ramped(l.a) ? 3 : 0;
-  const to = l.length - (b ? b.end : 0);
+  const from = a ? a.end : ramped(l.a) || opens(l.a) ? 3 : 0;
+  const to = l.length - (b ? b.end : opens(l.b) ? 3 : 0);
   const n = Math.floor((to - from) / RAIL);
   for (let k = 0; k < n; k++) {
     const s = from + ((k + 0.5) * (to - from)) / n;

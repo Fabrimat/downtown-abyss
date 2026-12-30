@@ -265,7 +265,7 @@ export class Cutter {
     return this.dressed.get(l.id, () => {
       const all = this.beside(l);
       if (l.kind === 'fast' || l.kind === 'ramp') return all;
-      const over = [...l.a.lines, ...l.b.lines].filter((q) => q.kind === 'fast' || q.kind === 'ramp');
+      const over = [...l.a.lines, ...l.b.lines].filter((q) => (q.kind === 'fast' && !q.tunnel) || q.kind === 'ramp');
       if (over.length === 0) return all;
       const clear = (it: Item): boolean => over.every((q) => away(q.pts, it.x, it.z) > (q.kind === 'fast' ? TOP : RAMPED) + Math.max(it.arch.w * it.sx, it.arch.d * it.sz) / 2 || (q.kind === 'fast' && ROADS[l.kind] && it.arch.h * it.sy < HIGH - DECK - 0.5));
       const stays = all.items.map(clear);
@@ -305,6 +305,7 @@ export class Cutter {
     const it: Item = { arch: ARCH[s.key], x: s.x, z: s.z, yaw: Math.atan2(s.dx, s.dz), sx: 1, sy: 1, sz: s.long, tint: 0xffffff };
     const ground = this.land.ground(s.x, s.z);
     if (s.key === 'roadpier') it.sy = (HIGH - DECK - ground) / ARCH.roadpier.h;
+    if (s.foot) it.y = this.land.ground(...s.foot) - ground;
     if (s.y !== undefined) {
       it.y = s.y - Math.max(ground, this.land.surface(s.x, s.z));
       it.on = true;
@@ -528,7 +529,7 @@ export class Cutter {
         const item = first.get(s.item);
         if (item !== undefined) out.stops.push(s.tram ? { item, line: l, side: s.side, s: s.s, tram: true } : { item, line: l, side: s.side, s: s.s });
       }
-      const over = [...l.a.lines, ...l.b.lines].filter((q) => q.kind === 'fast');
+      const over = [...l.a.lines, ...l.b.lines].filter((q) => q.kind === 'fast' && !q.tunnel);
       for (const it of hang(l)) {
         if (!here(it)) continue;
         // A mast below the bridge of a motorway ends under the deck.
