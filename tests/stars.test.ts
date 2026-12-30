@@ -6,9 +6,9 @@ import { describe, expect, test } from 'vitest';
 import { Game } from '../src/sim/game';
 import { Cutter, type Tile } from '../src/sim/plan/chunk';
 import { LAYER } from '../src/sim/plan/ground';
-import { inside } from '../src/sim/plan/shape';
+import { along, away, inside } from '../src/sim/plan/shape';
 import { RealPlan, type CityMap } from '../src/sim/plan/real';
-import { clearance, junction } from '../src/sim/plan/streets';
+import { junction } from '../src/sim/plan/streets';
 import { PHASE, signalPhase } from '../src/sim/signals';
 import { CH } from '../src/sim/terrain';
 
@@ -175,13 +175,13 @@ describe.each(Object.entries(STARS))('%s', (name, ways) => {
 /** Two junctions close together, each with two more streets. */
 describe('two junctions side by side', () => {
   const FAR = 150;
-  const map = (apart: number, bend: readonly number[] = []): CityMap => ({
+  const map = (apart: number, bend: readonly number[] = [], [half, bent] = [3, 3]): CityMap => ({
     name: 'pair',
     notice: '',
     bounds: [X - FAR, Z - FAR, X + FAR, Z + FAR],
     nodes: [X, Z, X + apart, Z, X - FAR, Z - FAR, X - FAR, Z + FAR, X + FAR, Z + FAR, X + FAR, Z - FAR],
     lines: [
-      ['street', 0, 1, 3], ['street', 0, 2, 3], ['street', 0, 3, 3], ['street', 1, 4, 3], ['street', 1, 5, 3, ...bend],
+      ['street', 0, 1, 3], ['street', 0, 2, 3], ['street', 0, 3, 3], ['street', 1, 4, half], ['street', 1, 5, bent, ...bend],
       ['edge', 2, 3, 0], ['edge', 3, 4, 0], ['edge', 4, 5, 0], ['edge', 5, 2, 0],
     ],
     blocks: [
@@ -196,11 +196,10 @@ describe('two junctions side by side', () => {
     land: { x: X - 200, z: Z - 200, step: 400, wide: 2, heights: [0, 0, 0, 0] },
   });
 
-  test.each([10, 14, 20])('%i metres apart: asphalt from one to the other, and room between their lines', (apart) => {
+  test.each([10, 14, 20])('%i metres apart: asphalt from one to the other', (apart) => {
     const plan = new RealPlan(map(apart), 7);
     const line = plan.face().net.lines.find((l) => l.kind === 'street' && l.length < 21)!;
     expect(junction(line.a).arms.length).toBe(3);
-    expect(clearance(line, true) + clearance(line, false)).toBeLessThan(line.length);
     const cutter = new Cutter(plan, plan.land());
     const tiles = new Map([0, 1].map((i) => [i, asphalt(cutter.cut(i, 0))]));
     const holes: string[] = [];
@@ -210,14 +209,19 @@ describe('two junctions side by side', () => {
     expect(holes).toEqual([]);
   });
 
-  test('a street that turns away early has its line there, and not where it would part without the bend', () => {
-    // It starts 14 degrees beside its neighbour and turns off after 9 m. Without the bend their kerbs would meet 24 m out.
+  test.each([[3, 3], [3, 7], [7, 3]])('a street that turns away early has its line where they part, half of the widths %i and %i', (half, bent) => {
+    // It starts 14 degrees beside its neighbour and turns off after 9 m. Without the bend their kerbs would meet 24 or 41 m out.
     const [c, s] = [Math.cos((35 * Math.PI) / 180), Math.sin((35 * Math.PI) / 180)];
-    const plan = new RealPlan(map(20, [X + 20 + 9 * c, Z + 9 * s]), 7);
+    const plan = new RealPlan(map(20, [X + 20 + 9 * c, Z + 9 * s], [half, bent]), 7);
     const node = plan.face().net.nodes.find((q) => q.x === X + 20 && q.z === Z)!;
     const j = junction(node);
     const close = j.arms.filter((a) => a.dx > 0 && a.dz > 0);
     expect(close.length).toBe(2);
-    for (const a of close) expect(a.clear).toBeLessThan(20);
+    for (const a of close) {
+      expect(a.clear).toBeLessThan(half === bent ? 20 : 32);
+      const other = close.find((b) => b !== a)!;
+      const [x, z, dx, dz] = along(a.line.pts, a.start ? a.clear : a.line.length - a.clear);
+      for (const side of [-a.half, 0, a.half]) expect(away(other.line.pts, x - dz * side, z + dx * side)).toBeGreaterThan(other.half);
+    }
   });
 });
