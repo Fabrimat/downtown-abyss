@@ -30,7 +30,7 @@ export const SHOWN: Record<Side, readonly PieceKey[]> = {
     bike car sedan taxi mini estate suv sports cabrio classic pickup electric police motorhome
     straddle harvester
     gate buffers platform points railsignal trammast tramsign tramshelter tramdeck station terminus
-    container containers buoy post mole lighthouse beacon ferryhall harbourmaster bollard fishhall icehouse smokehouse fishhut netrack nets pots fishbox boatlift crane shipmid shipstern boxbay ferryflap
+    container containers buoy post mole lighthouse beacon ferryhall harbourmaster bollard fishhall icehouse smokehouse fishhut netrack nets pots fishbox boatlift crane boxbay ferryflap
     parasol towel deckchair beachhut lifeguard beachbar sandcastle volleynet surfboards beachball driftwood
     campfire backpack washline bigtent awning campbar coolbox gasbottle grill pitchsign powerpost reception washhouse
     trampoline swing hedge shed cabin house villa rowhouse slab stilthouse
@@ -43,7 +43,11 @@ export const SHOWN: Record<Side, readonly PieceKey[]> = {
     lid stake parksign roadpost routesign
     stand stadiummast matchboard stadiumgate matchball
     baseball puck finisharch cauldron highbar padwall foulpole dugout rinkboard hockeygoal hallroof hallcorner
-    fashionshop toyshop soundshop gardenshop stockroom mallgate mallend glassroof glasspost mallfountain saleboard podium palmpot clothesrack`),
+    fashionshop toyshop soundshop gardenshop stockroom mallgate mallend glassroof glasspost mallfountain saleboard podium palmpot clothesrack
+    motorhall helihangar corkworks bigcork guardhut flagpole bigstamp hqwing hqarchive hqtower sightsign meteorite
+    official riser trestle zonepost balloon
+    ufo alien
+    basketball banner hoop weights inverter solarrow visitors roundtower stonehouse keep reactor`),
   side: words(`
     gazer farmer
     crimson crimsoncar escalator
@@ -53,11 +57,13 @@ export const SHOWN: Record<Side, readonly PieceKey[]> = {
     caravan campervan tourer minibus coach schoolbus bus ambulance
     van truck tractor trailer postvan icevan mover tipper tanker transporter refuse sweeper plough towtruck engine excavator stacker
     loco carriage gravy flatcar express expresscar railcar railcoach steamer oldcoach boxcar tankcar hopper shunter railcrane oldtram tramcab tramcar worktram tramwire
-    boat barge jetty rowboat pedalo sailboat tug trawler ferry freighter gantry shipbow quaycrane yardcrane carferry cradle pontoon yacht canoe
+    boat barge jetty rowboat pedalo sailboat tug trawler ferry freighter gantry containership quaycrane yardcrane carferry cradle pontoon yacht canoe
     church onionchurch sleigh tent
     towercrane coastercar swingship fuelhose
     javelin icemachine
-    mixer chopper carrier crawler tender`),
+    mixer chopper carrier crawler tender
+    goldwagon
+    chapel`),
   back: words('phone stadiumwall hallwall'),
   other: words('foodtruck silo stairs linkspan'),
 };

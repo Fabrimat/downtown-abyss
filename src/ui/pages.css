@@ -73,11 +73,11 @@
 }
 
 .permits-page,
-.mutations-page,
-.looks-page {
+.mutations-page {
   grid-template-rows: max-content max-content minmax(max-content, 1fr) max-content;
 }
 
+.finds-page,
 .looks-page {
   grid-template-rows: max-content minmax(max-content, 1fr) max-content;
 }
@@ -463,6 +463,10 @@ ul.cards li {
   overflow-wrap: anywhere;
 }
 
+.records .done {
+  font-weight: var(--strong);
+}
+
 .facts {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(min(100%, 9.5rem), 1fr));
@@ -603,11 +607,13 @@ ul.cards li {
 @media (orientation: landscape) and (min-width: 640px) {
   .permits-page,
   .mutations-page,
+  .finds-page,
   .looks-page {
     grid-template-columns: minmax(0, 40rem) minmax(11rem, 17rem);
     grid-template-rows: max-content max-content minmax(max-content, 1fr);
   }
 
+  .finds-page,
   .looks-page {
     grid-template-rows: max-content minmax(max-content, 1fr);
   }
@@ -622,6 +628,7 @@ ul.cards li {
 
   .permits-page > header,
   .mutations-page > header,
+  .finds-page > header,
   .looks-page > header,
   .binder-tabs,
   .mutations-page > .aside {
@@ -654,6 +661,7 @@ ul.cards li {
 
   :root.huge-text .permits-page,
   :root.huge-text .mutations-page,
+  :root.huge-text .finds-page,
   :root.huge-text .looks-page {
     grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
   }

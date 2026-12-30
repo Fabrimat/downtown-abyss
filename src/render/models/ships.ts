@@ -1,12 +1,12 @@
 /**
- * The large ships. A container ship is far too long for any hole, so it comes in sections of 24 m, each with
- * its cargo on the hatches. All sections share the same outline where they meet. Bows look towards +z.
+ * The large ships. A container ship is far too long for any hole, so it breaks between two of its hatches,
+ * see sim/slices.ts. Bows look towards +z.
  */
 import type { ArchKey } from '../../sim/archetypes';
 import type { Geo } from '../geometry';
 import { ALWAYS, BOXED, CREAM, DARK, GLASS, LAMP, LIGHT, PANES, RED, SLATE, STEEL, T, WHITE, WINDOWS, WOOD, YELLOW } from './parts';
 
-type Key = Extract<ArchKey, 'shipbow' | 'shipmid' | 'shipstern' | 'boxbay' | 'carferry' | 'ferryflap'>;
+type Key = Extract<ArchKey, 'containership' | 'boxbay' | 'carferry' | 'ferryflap'>;
 
 /** Paint below the water line, and the orange of everything that saves lives. */
 const RUST = 0x9c3b33;
@@ -16,6 +16,9 @@ const BAND = 0.6;
 const DECK = 7;
 export const HATCH = 8;
 const KEEL = -1.4;
+/** Where the middle of the first and of the last 24 m of a container ship lies. */
+const STERN = -48;
+const BOW = 48;
 
 /** A cut through a hull: where it is, how high the deck lies there, and half of its width at the deck, at the band and at the keel. */
 interface Rib {
@@ -64,7 +67,7 @@ function hull(g: Geo, ribs: readonly Rib[], paint: number, tint: number, deck: n
   }
 }
 
-/** The outline where two sections meet. */
+/** The outline along most of a container ship. */
 const MEET = { y: DECK, deck: 9, band: 8.8, keel: 8 } as const;
 
 /** A low wall along the edge of the deck, on both sides, from one place to another. */
@@ -102,58 +105,56 @@ function bay(g: Geo, y: number, z: number, high: readonly number[], mix?: number
 const COATS = [0xe4574c, 0xf4b942, 0x2f8f9d, 0x6a4c93, 0x5b8e55, 0xe98a6b] as const;
 
 export const SHIPS: Record<Key, (g: Geo) => void> = {
-  shipmid: (g) => {
-    hull(g, [{ z: -12, ...MEET }, { z: 12, ...MEET }], WHITE, T, SLATE);
-    rail(g, -11.98, 11.98);
-    for (const z of [-8, 0, 8]) hatch(g, z, 6.5);
-    for (const z of [-4, 4]) lashing(g, z);
-    bay(g, HATCH, -8, [3, 4, 4, 4, 3, 3], 1);
-    bay(g, HATCH, 0, [4, 4, 3, 4, 4, 2], 4);
-    bay(g, HATCH, 8, [2, 3, 4, 4, 4, 3], 6);
-  },
-  shipbow: (g) => {
+  containership: (g) => {
     hull(
       g,
       [
-        { z: -12, ...MEET },
-        { z: -3, y: 7.1, deck: 8.9, band: 8, keel: 6.6 },
-        { z: 4, y: 7.7, deck: 7.4, band: 5.2, keel: 3.4, rake: 0.8 },
-        { z: 9, y: 8.5, deck: 4.4, band: 2, keel: 1, rake: 1.9 },
-        { z: 12, y: 9.1, deck: 0, band: 0, keel: 0, rake: 3.2 },
+        { z: STERN - 12, y: DECK, deck: 7.6, band: 6.6, keel: 4.6, rake: -1.2 },
+        { z: STERN - 8, y: DECK, deck: 8.9, band: 8.2, keel: 6.8 },
+        { z: STERN - 2, ...MEET },
+        { z: BOW - 12, ...MEET },
+        { z: BOW - 3, y: 7.1, deck: 8.9, band: 8, keel: 6.6 },
+        { z: BOW + 4, y: 7.7, deck: 7.4, band: 5.2, keel: 3.4, rake: 0.8 },
+        { z: BOW + 9, y: 8.5, deck: 4.4, band: 2, keel: 1, rake: 1.9 },
+        { z: BOW + 12, y: 9.1, deck: 0, band: 0, keel: 0, rake: 3.2 },
       ],
       WHITE,
       T,
       SLATE,
     );
-    rail(g, -11.98, -3);
-    hatch(g, -8, 6.5);
-    lashing(g, -4);
+    rail(g, STERN - 7, BOW - 3);
+    // Three times the same row of hatches, each with other cargo.
+    for (const [at, mix] of [[-24, 0], [0, 3], [24, 5]] as const) {
+      for (const z of [-8, 0, 8]) hatch(g, at + z, 6.5);
+      for (const z of [-4, 4]) lashing(g, at + z);
+      bay(g, HATCH, at - 8, at ? [3, 4, 4, 4, 3, 3] : [3, 4, 4, 4, 3, 2], 1 + mix);
+      bay(g, HATCH, at, at ? [4, 4, 3, 4, 4, 2] : [2, 4, 4, 3, 4, 4], 4 + mix);
+      bay(g, HATCH, at + 8, at ? [2, 3, 4, 4, 4, 3] : [3, 3, 4, 4, 4, 3], 6 + mix);
+    }
+    hatch(g, BOW - 8, 6.5);
+    lashing(g, BOW - 4);
     // Low enough to look over from the bridge.
-    bay(g, HATCH, -8, [2, 3, 3, 2, 3, 2], 3);
+    bay(g, HATCH, BOW - 8, [2, 3, 3, 2, 3, 2], 3);
     // A wall against the waves, the windlass with its two chains, and a mast with a light.
-    g.box(0, 6.9, -1.6, 14.6, 3.1, 0.5, CREAM);
-    g.roll(0, 8.7, 4.4, 0.75, 4.4, 8, DARK, 0, true).box(0, 7.4, 4.4, 1, 1.3, 1.2, STEEL);
-    for (const x of [-1.5, 1.5]) g.box(x, 7.8, 7, 0.26, 0.95, 4, DARK);
-    g.cyl(0, 7.4, 1.2, 0.32, 0.2, 8.6, 6, CREAM).box(0, 13.2, 1.2, 2.8, 0.2, 0.3, CREAM).box(0, 16, 1.2, 0.45, 0.45, 0.45, LIGHT, 0, ALWAYS);
+    g.box(0, 6.9, BOW - 1.6, 14.6, 3.1, 0.5, CREAM);
+    g.roll(0, 8.7, BOW + 4.4, 0.75, 4.4, 8, DARK, 0, true).box(0, 7.4, BOW + 4.4, 1, 1.3, 1.2, STEEL);
+    for (const x of [-1.5, 1.5]) g.box(x, 7.8, BOW + 7, 0.26, 0.95, 4, DARK);
+    g.cyl(0, 7.4, BOW + 1.2, 0.32, 0.2, 8.6, 6, CREAM).box(0, 13.2, BOW + 1.2, 2.8, 0.2, 0.3, CREAM).box(0, 16, BOW + 1.2, 0.45, 0.45, 0.45, LIGHT, 0, ALWAYS);
     // Anchors, half in the hull, which leans inwards there.
-    for (const s of [-1, 1]) g.box(s * 5.67, 4.4, 5.2, 1.46, 1.3, 0.9, DARK);
-  },
-  shipstern: (g) => {
-    hull(g, [{ z: -12, y: DECK, deck: 7.6, band: 6.6, keel: 4.6, rake: -1.2 }, { z: -8, y: DECK, deck: 8.9, band: 8.2, keel: 6.8 }, { z: -2, ...MEET }, { z: 12, ...MEET }], WHITE, T, SLATE);
-    rail(g, -7, 11.98);
-    hatch(g, 8, 6.5);
-    lashing(g, 4);
-    bay(g, HATCH, 8, [3, 4, 3, 4, 4, 3], 2);
+    for (const s of [-1, 1]) g.box(s * 5.67, 4.4, BOW + 5.2, 1.46, 1.3, 0.9, DARK);
+    hatch(g, STERN + 8, 6.5);
+    lashing(g, STERN + 4);
+    bay(g, HATCH, STERN + 8, [3, 4, 3, 4, 4, 3], 2);
     // The house: six decks, the bridge from side to side, and the windows that look over the cargo.
-    g.box(0, DECK - 0.05, -0.6, 15, 14.1, 6.6, CREAM, 0, WINDOWS);
-    for (const y of [9.6, 12.4, 15.2]) g.box(0, y, -0.6, 15.6, 0.28, 7.2, WHITE, T);
-    g.box(0, 21, -0.4, 17.8, 0.45, 7.6, WHITE, T).box(0, 21.45, 0, 11.6, 2.4, 5.4, CREAM).box(0, 22, 0.1, 11.9, 1.2, 5.5, GLASS, 0, LAMP).box(0, 23.85, 0, 12.6, 0.4, 6.2, WHITE, T);
-    for (const s of [-1, 1]) g.box(s * 8.5, 21.4, 0.8, 0.7, 1.4, 3.4, CREAM).box(s * 8.5, 22.8, 0.8, 0.4, 0.4, 0.4, s > 0 ? 0x59d08a : 0xff6b57, 0, ALWAYS);
-    g.box(0, 24.2, 0, 0.5, 3.4, 0.5, STEEL).box(0, 26.4, 0.1, 4.4, 0.35, 0.5, CREAM).box(0, 27.55, 0, 0.45, 0.45, 0.45, LIGHT, 0, ALWAYS);
+    g.box(0, DECK - 0.05, STERN - 0.6, 15, 14.1, 6.6, CREAM, 0, WINDOWS);
+    for (const y of [9.6, 12.4, 15.2]) g.box(0, y, STERN - 0.6, 15.6, 0.28, 7.2, WHITE, T);
+    g.box(0, 21, STERN - 0.4, 17.8, 0.45, 7.6, WHITE, T).box(0, 21.45, STERN, 11.6, 2.4, 5.4, CREAM).box(0, 22, STERN + 0.1, 11.9, 1.2, 5.5, GLASS, 0, LAMP).box(0, 23.85, STERN, 12.6, 0.4, 6.2, WHITE, T);
+    for (const s of [-1, 1]) g.box(s * 8.5, 21.4, STERN + 0.8, 0.7, 1.4, 3.4, CREAM).box(s * 8.5, 22.8, STERN + 0.8, 0.4, 0.4, 0.4, s > 0 ? 0x59d08a : 0xff6b57, 0, ALWAYS);
+    g.box(0, 24.2, STERN, 0.5, 3.4, 0.5, STEEL).box(0, 26.4, STERN + 0.1, 4.4, 0.35, 0.5, CREAM).box(0, 27.55, STERN, 0.45, 0.45, 0.45, LIGHT, 0, ALWAYS);
     // The funnel in the colour of the line, with a boat on its slide beside it.
-    g.box(0, DECK - 0.05, -7, 6.4, 13, 4.2, WHITE, T, 0, 0.88).box(0, 19.9, -7, 5.9, 1.9, 3.9, DARK, 0, 0, 0.94).box(0, 14, -7, 6.1, 1.5, 4.24, CREAM, 0, 0, 0.99);
-    for (const x of [-1.3, 1.3]) g.cyl(x, 21.7, -7, 0.45, 0.45, 1.2, 7, STEEL);
-    g.box(5.6, DECK - 0.05, -7.2, 2.2, 2.6, 5.6, STEEL, 0, 0, 1, 0.8).box(5.6, 9.6, -7.6, 1.9, 1.6, 5, RESCUE, 0, 0, 0.7, 0.86).box(-5.6, DECK - 0.05, -7.2, 2.4, 1.8, 3.4, STEEL);
+    g.box(0, DECK - 0.05, STERN - 7, 6.4, 13, 4.2, WHITE, T, 0, 0.88).box(0, 19.9, STERN - 7, 5.9, 1.9, 3.9, DARK, 0, 0, 0.94).box(0, 14, STERN - 7, 6.1, 1.5, 4.24, CREAM, 0, 0, 0.99);
+    for (const x of [-1.3, 1.3]) g.cyl(x, 21.7, STERN - 7, 0.45, 0.45, 1.2, 7, STEEL);
+    g.box(5.6, DECK - 0.05, STERN - 7.2, 2.2, 2.6, 5.6, STEEL, 0, 0, 1, 0.8).box(5.6, 9.6, STERN - 7.6, 1.9, 1.6, 5, RESCUE, 0, 0, 0.7, 0.86).box(-5.6, DECK - 0.05, STERN - 7.2, 2.4, 1.8, 3.4, STEEL);
   },
   /** The same row in a yard, in other colours every time. */
   boxbay: (g) => bay(g, 0, 0, [3, 4, 4, 3, 4, 2]),

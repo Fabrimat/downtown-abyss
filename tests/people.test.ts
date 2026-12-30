@@ -490,7 +490,7 @@ describe('people of the plan', () => {
     for (let i = -6; i <= 6; i++)
       for (let j = -6; j <= 6; j++)
         for (const [x, z] of [[at.x, at.z], [0, 0]] as const)
-          for (const it of cutter.cut(Math.floor(x / 24) + i, Math.floor(z / 24) + j).items) if (it.arch.cat === 'people') out.push({ x: it.x, z: it.z, key: it.arch.key, act: it.folk?.act });
+          for (const it of cutter.cut(Math.floor(x / CH) + i, Math.floor(z / CH) + j).items) if (it.arch.cat === 'people') out.push({ x: it.x, z: it.z, key: it.arch.key, act: it.folk?.act });
     return out;
   };
 
