@@ -650,7 +650,8 @@ attacks and let a helicopter aim while the stakes or harbour plug are out.
 
 ### Shortest warnings in seconds
 
-These are the Merciless minima, before flight, swing or rise. The extra time
+These are the Merciless countdowns at announcement, before flight, swing or rise.
+The first rendered frame can already include one simulation step of elapsed time. The extra time
 in Between Meals is added before scaling. The last cork still stops tracking
 at least 1.3 seconds before impact. A gulp can catch a lid or harbour plug,
 or return wet cement. Pull against tape or swallow a stake to break it. Leave a marked street before the
