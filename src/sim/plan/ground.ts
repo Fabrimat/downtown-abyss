@@ -13,11 +13,11 @@ import { EDGE } from './goods';
 import { SLOPE, docks, type Deck } from './land';
 import { ROADS, wheeled, type Block, type Line, type Node } from './net';
 import { along, away, lengthOf, offset, reversed, slice, triangles, type Pts } from './shape';
-import { BOARDS, LOOK, detail, duct, knot, look, makeOf, pave, ramps, ruts, signs, stamp, type Frame } from './paving';
+import { BOARDS, LOOK, bed, detail, duct, knot, look, loose, makeOf, pave, ramps, ruts, signs, stamp, thresholds, type Frame } from './paving';
 import { laneFor, type Lane as Strip } from './profile';
 import { first, reach } from './routes';
 import { aside, courses, type Course, type Gate } from './yards';
-import { TURN, turning, WALK, clearance, junction, type Arm, type Junction } from './streets';
+import { round, turning, WALK, clearance, junction, type Arm, type Junction } from './streets';
 import { GAUGE, bends, crossover, railed, terminus, trackAt, tracks, type TramStop } from './tracks';
 
 /** Added to a surface, and to the corners of a drift: here lies snow in every season. */
@@ -50,13 +50,13 @@ export const REPEAT = 225;
 const PLOUGHED = 1.25;
 const KERB = 0.15;
 
-const ASPHALT = 0x5c606c;
+export const ASPHALT = 0x616367;
 const MARKING = 0xf3efe2;
 const YELLOW = 0xf0c04a;
 const WARNING = 0xd9483b;
 /** Length of one piece of the line around a city. */
 const DASH = 2.5;
-const PAVING = 0xd8d0c0;
+export const PAVING = 0xd8d0c0;
 const WATER = 0x2f94a3;
 const SAND = 0xead9a8;
 const STONE = 0xcfc9bb;
@@ -134,6 +134,8 @@ export class Painter {
    * value, 1 or -1 for the side to which the second one grows, half of the width, and the look.
    */
   readonly frames: number[] = [];
+  /** Metres that the green between two lanes has at least. Shorter ones are left out. */
+  green = 0;
   /** The look of the paint on the line that is being painted: how worn it is. */
   worn: Frame | undefined;
   /** See Tile. */
@@ -557,7 +559,7 @@ function paintDrive(g: Painter, d: Drive): void {
 /** Where the kerb on one side of a road begins: at the corner with the next road, or clear of the tracks. */
 function kerb(l: Line, start: boolean, side: number): number {
   const node = start ? l.a : l.b;
-  if (turning(node)) return Math.min(Math.sqrt(Math.max(0, TURN * TURN - l.half * l.half)), l.length * 0.42);
+  if (turning(node)) return Math.min(Math.sqrt(Math.max(0, round(node) * round(node) - l.half * l.half)), l.length * 0.42);
   const j = junction(node);
   if (j.rail) return clearance(l, start);
   if (j.through || j.arms.length < 2) return 0;
@@ -820,7 +822,7 @@ function marks(g: Painter, l: Line, bays: readonly Bay[]): void {
     const w = track.at + track.wide / 2;
     g.ribbon(mid, -w, w, LAYER.strip, SURFACE.grass, LAWN);
     for (const side of [-1, 1]) g.ribbon(mid, side * (w - 0.08), side * (w + 0.1), LAYER.mark, SURFACE.plain, MARKING);
-  } else if (l.lanes > 1) {
+  } else if (l.lanes > 1 && open - 4 >= g.green) {
     // The green in the middle begins behind a paved nose with a kerb around it.
     const nose = open > NOSE * 4 ? NOSE : 0;
     g.ribbon(slice(l.pts, a + 2 + nose, l.length - b - 2 - nose), -0.32, 0.32, LAYER.strip, SURFACE.grass, LAWN);
@@ -1211,6 +1213,23 @@ export function paintPits(g: Painter, roads: readonly Line[], items: readonly It
 }
 const PIT = 0.62;
 
+/** The outer side of a bend, where two roads that begin at the node leave a gap between their ends. */
+function elbow(g: Painter, { node, arms }: Junction, by: number, layer: number, surface: Surface, colour: number): void {
+  arms.forEach((a, k) => {
+    const b = arms[(k + 1) % arms.length]!;
+    const den = a.dx * b.dz - a.dz * b.dx;
+    // Only one gap can be wider than half a circle.
+    if (arms.length < 2 || den > -0.01) return;
+    const [p, q] = [a.half + by, b.half + by];
+    const [ax, az, bx, bz] = [-a.dz * p, a.dx * p, b.dz * q, -b.dx * q];
+    const t = ((bx - ax) * b.dz - (bz - az) * b.dx) / den;
+    const u = ((bx - ax) * a.dz - (bz - az) * a.dx) / den;
+    // Up to the corner in which their edges meet, if it is not too far behind the node.
+    const tip = t <= 0 && u <= 0 && t > -p && u > -q ? [node.x + ax + a.dx * t, node.z + az + a.dz * t] : [];
+    g.piece([node.x, node.z, node.x + ax, node.z + az, ...tip, node.x + bx, node.z + bz], layer, surface, colour);
+  });
+}
+
 /** Fills the wedge between the ends of the roads. */
 export function paintNode(g: Painter, n: Node, areaOf: (b: Block) => Area): void {
   g.deck = true;
@@ -1222,13 +1241,22 @@ export function paintNode(g: Painter, n: Node, areaOf: (b: Block) => Area): void
     if (l.half > half) half = l.half;
     if (paved(l)) town = true;
   }
-  if (turning(n)) half = Math.max(half, TURN);
-  if (town) g.disc(n.x, n.z, half + WALK, LAYER.walk, SURFACE.paving, PAVING);
+  if (turning(n)) half = Math.max(half, round(n));
   if (town) {
-    g.disc(n.x, n.z, half, LAYER.road, SURFACE.asphalt, ASPHALT);
     const j = junction(n);
+    if (!bed(g, j)) {
+      // Where roads lie over each other a disc only fills the gap behind a bend, and must not reach over a narrow one.
+      if (loose(j)) {
+        half = Math.min(...j.arms.map((a) => a.half));
+        elbow(g, j, WALK, LAYER.walk, SURFACE.paving, PAVING);
+        elbow(g, j, 0, LAYER.road, SURFACE.asphalt, ASPHALT);
+      }
+      g.disc(n.x, n.z, half + WALK, LAYER.walk, SURFACE.paving, PAVING);
+      g.disc(n.x, n.z, half, LAYER.road, SURFACE.asphalt, ASPHALT);
+    }
     for (const a of j.arms) if (a.line.kind === 'lane') mouth(g, n, a, half);
     knot(g, j, areaOf);
+    thresholds(g, j, areaOf);
     paintRoute(g, n, j);
     paths(g, j);
     for (const p of bends(n)) rails(g, p);
@@ -1334,15 +1362,38 @@ function boards(g: Painter, x: number, z: number, dx: number, dz: number, lean: 
   g.piece([...c(lean * half, half), ...c(BOARDS, half), ...c(BOARDS, -half), ...c(-lean * half, -half)], LAYER.mark, SURFACE.plain, 0x7b6f66, { x, z, ux: dx, uz: dz, u: 0, side: 1, wide: half, look: LOOK.boards });
 }
 
+/** Where the middles of the dashes are along a border: x and z of each. A large city has thousands of them, and they stay where they are. */
+const dashes = new WeakMap<Pts, readonly number[]>();
+
+function dashesOf(p: Pts, length: number, n: number): readonly number[] {
+  const known = dashes.get(p);
+  if (known) return known;
+  const out: number[] = [];
+  let k = 0;
+  // Metres up to the corner where the piece begins.
+  let done = 0;
+  for (let c = 2; c < p.length && k < n; c += 2) {
+    const [ax, az, bx, bz] = [p[c - 2]!, p[c - 1]!, p[c]!, p[c + 1]!];
+    const d = hypot(bx - ax, bz - az);
+    for (; k < n && (((k + 0.5) * length) / n <= done + d || c === p.length - 2); k++) {
+      const u = d > 0 ? (((k + 0.5) * length) / n - done) / d : 0;
+      out.push(ax + (bx - ax) * u, az + (bz - az) * u);
+    }
+    done += d;
+  }
+  dashes.set(p, out);
+  return out;
+}
+
 /** The line where a city ends, in red and white, over whatever lies there. */
 export function paintFence(g: Painter, parts: readonly Pts[]): void {
   g.deck = false;
   for (const p of parts) {
     const length = lengthOf(p);
     const n = Math.max(1, Math.round(length / DASH));
+    const at = dashesOf(p, length, n);
     for (let k = 0; k < n; k++) {
-      const [x, z] = along(p, ((k + 0.5) * length) / n);
-      if (g.near(x, z, DASH)) g.ribbon(slice(p, (k * length) / n, ((k + 1) * length) / n), -0.3, 0.3, LAYER.rail, SURFACE.plain, k % 2 ? MARKING : WARNING);
+      if (g.near(at[k * 2]!, at[k * 2 + 1]!, DASH)) g.ribbon(slice(p, (k * length) / n, ((k + 1) * length) / n), -0.3, 0.3, LAYER.rail, SURFACE.plain, k % 2 ? MARKING : WARNING);
     }
   }
 }

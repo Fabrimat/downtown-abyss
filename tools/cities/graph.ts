@@ -70,6 +70,18 @@ export function area2(p: readonly XZ[]): number {
   return n;
 }
 
+/** West, north, east and south of a line. */
+function around({ pts }: Edge): [number, number, number, number] {
+  const box: [number, number, number, number] = [Infinity, Infinity, -Infinity, -Infinity];
+  for (const [x, z] of pts) {
+    if (x < box[0]) box[0] = x;
+    if (z < box[1]) box[1] = z;
+    if (x > box[2]) box[2] = x;
+    if (z > box[3]) box[3] = z;
+  }
+  return box;
+}
+
 /** Leaves out corners that are less than `by` metres off a straight line. */
 export function simplify(p: readonly XZ[], by: number): XZ[] {
   if (p.length < 3) return p.slice();
@@ -84,6 +96,16 @@ export function simplify(p: readonly XZ[], by: number): XZ[] {
   }
   if (far < by) return [p[0]!, p[p.length - 1]!];
   return [...simplify(p.slice(0, at + 1), by).slice(0, -1), ...simplify(p.slice(at), by)];
+}
+
+/** A line as it was, and two moments: its last change, and when it was compared with all others. */
+interface Seen {
+  a: Knot;
+  b: Knot;
+  pts: XZ[];
+  box: [number, number, number, number];
+  changed: number;
+  done: number;
 }
 
 /** Junctions closer than this become one. */
@@ -137,21 +159,54 @@ export class Graph {
     return m;
   }
 
+  /** Lines as they were when they were last compared with the others, and when that was. */
+  private readonly seen = new WeakMap<Edge, Seen>();
+  /** When a line last changed. */
+  private latest = 0;
+
+  /** Finds out which lines are not what they were. */
+  private look(): Seen[] {
+    const tick = this.latest + 1;
+    return this.edges.map((e) => {
+      const old = this.seen.get(e);
+      if (old && old.a === e.a && old.b === e.b && old.pts.length === e.pts.length && old.pts.every((q, k) => q === e.pts[k])) return old;
+      const now = { a: e.a, b: e.b, pts: e.pts.slice(), box: around(e), changed: tick, done: 0 };
+      this.latest = tick;
+      this.seen.set(e, now);
+      return now;
+    });
+  }
+
   /** Makes a junction wherever two lines cross. */
   cross(): boolean {
     let found = false;
+    let now = this.look();
     for (let i = 0; i < this.edges.length; i++) {
-      for (let j = i + 1; j < this.edges.length; j++) {
-        const hit = this.meet(this.edges[i]!, this.edges[j]!);
-        if (!hit) continue;
-        const [e, f] = [this.edges[i]!, this.edges[j]!];
-        const n: Knot = { x: hit.x, z: hit.z, fixed: this.rivers && (e.kind === 'shore' || f.kind === 'shore') ? 2 : Math.max(e.kind === 'street' ? 0 : 1, f.kind === 'street' ? 0 : 1) };
-        this.split(e, hit.k, n);
-        this.split(f, hit.q, n);
-        found = true;
-        i = -1;
-        break;
+      const one = now[i]!;
+      const fresh = one.changed > one.done;
+      let hit: ReturnType<Graph['meet']> = null;
+      let j = i;
+      if (fresh || one.done < this.latest) {
+        const p = one.box;
+        while (!hit && ++j < now.length) {
+          const two = now[j]!;
+          if (!fresh && two.changed < one.done) continue;
+          const q = two.box;
+          if (p[2] < q[0] || q[2] < p[0] || p[3] < q[1] || q[3] < p[1]) continue;
+          hit = this.meet(this.edges[i]!, this.edges[j]!);
+        }
       }
+      if (!hit) {
+        one.done = this.latest + 0.5;
+        continue;
+      }
+      const [e, f] = [this.edges[i]!, this.edges[j]!];
+      const n: Knot = { x: hit.x, z: hit.z, fixed: this.rivers && (e.kind === 'shore' || f.kind === 'shore') ? 2 : Math.max(e.kind === 'street' ? 0 : 1, f.kind === 'street' ? 0 : 1) };
+      this.split(e, hit.k, n);
+      this.split(f, hit.q, n);
+      found = true;
+      now = this.look();
+      i = -1;
     }
     return found;
   }

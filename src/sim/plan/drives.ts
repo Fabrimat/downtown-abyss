@@ -8,7 +8,7 @@
 import type { Surface } from './ground';
 import type { Line } from './net';
 import { along, type Pts } from './shape';
-import { TURN, WALK, clearance, junction } from './streets';
+import { WALK, clearance, junction, round } from './streets';
 import { BOX, boxAt } from './waiting';
 
 export interface Drive {
@@ -95,7 +95,8 @@ export function spot(d: Pick<Drive, 'line' | 's' | 'side'>, u: number, v: number
   if (atEnd(d)) {
     const [x, z, dx, dz] = along(line.pts, s <= 0 ? 0 : line.length);
     const f = s <= 0 ? -1 : 1;
-    const out = Math.sqrt(Math.max(0, TURN * TURN - u * u)) + v;
+    const r = round(s <= 0 ? line.a : line.b);
+    const out = Math.sqrt(Math.max(0, r * r - u * u)) + v;
     return [x + dx * f * out - dz * u, z + dz * f * out + dx * u];
   }
   const [x, z, dx, dz] = along(line.pts, s + u);

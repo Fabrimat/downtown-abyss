@@ -4,13 +4,16 @@
  */
 import { ROADS, type Line, type Node } from './net';
 import { broad, motorLane } from './profile';
-import { along } from './shape';
+import { along, locate } from './shape';
 
 /** Width of a pavement. */
 export const WALK = 2.6;
 export const LANE = 3.4;
 /** Radius of the asphalt where a street ends and cars turn round. */
 export const TURN = 6.6;
+
+/** Up to so many metres from its node two roads of a real city may still be one. */
+export const FAR = 60;
 
 /** Does the only road here end? */
 export function turning(n: Node): boolean {
@@ -20,6 +23,12 @@ export function turning(n: Node): boolean {
     else if (l.kind === 'rail') return false;
   }
   return roads === 1;
+}
+
+/** Radius of the asphalt where a street ends. In a real city there is no room to turn, and it is only as wide as the street. */
+export function round(n: Node): number {
+  const l = n.lines.find((q) => ROADS[q.kind]);
+  return l?.free ? l.half : TURN;
 }
 
 /** One road as seen from a node. */
@@ -56,6 +65,57 @@ function turn(dx: number, dz: number): number {
   return dz < 0 ? p + 1 : 3 - p;
 }
 
+/** Does a road still go straight on so many metres from the node? */
+export function direct({ line, start, dx, dz }: Arm, s: number): boolean {
+  if (s <= 0) return true;
+  const n = start ? line.a : line.b;
+  const [x, z] = along(line.pts, start ? s : line.length - s);
+  const aside = dx * (z - n.z) - dz * (x - n.x);
+  return aside < 0.3 && aside > -0.3;
+}
+
+/** The same place for two roads that leave the node side by side, if one of them has a bend before they part: metre by metre. */
+function parted(a: Arm, b: Arm, by: number, most: number): [number, number] {
+  const out = a.half + by;
+  for (let s = 0; ; s += 1) {
+    const [x, z, dx, dz] = along(a.line.pts, a.start ? s : a.line.length - s);
+    // The edge on the clockwise side of who leaves the node.
+    const f = a.start ? out : -out;
+    const [ex, ez] = [x - dz * f, z + dx * f];
+    if (s >= most) return [ex, ez];
+    // The edge of a wide road begins on the far side of a narrow one, and has to come out on this side first.
+    const [d, , side] = locate(b.line.pts, ex, ez);
+    if (d >= b.half + by && side < 0 === b.start) return [ex, ez];
+  }
+}
+
+/**
+ * Which arms of a junction have green together: those that lie most nearly on one straight line, or go the same way.
+ * Of all ways to make two groups it is the one in which the fewest have to cross each other.
+ */
+function pair(arms: Arm[]): void {
+  const n = arms.length;
+  let best = Infinity;
+  let least = 0;
+  // The first arm is always in the first group, and the second group is never empty.
+  for (let set = 1; set < 1 << (n - 1); set++) {
+    let sum = 0;
+    for (let i = 0; i < n; i++) {
+      for (let k = i + 1; k < n; k++) {
+        if ((((set << 1) >> i) & 1) !== (((set << 1) >> k) & 1)) continue;
+        const d = arms[i]!.dx * arms[k]!.dx + arms[i]!.dz * arms[k]!.dz;
+        // Right angles count far more than flat ones.
+        sum += (1 - d * d) * (1 - d * d);
+      }
+    }
+    if (sum < best - 1e-9) {
+      best = sum;
+      least = set;
+    }
+  }
+  arms.forEach((a, i) => (a.group = ((least << 1) >> i) & 1));
+}
+
 /** Where the edges of arm k and the next one meet, `by` metres behind the kerb. */
 function meetAt(node: Node, arms: readonly Arm[], k: number, by: number): [number, number] {
   const n = arms.length;
@@ -68,6 +128,18 @@ function meetAt(node: Node, arms: readonly Arm[], k: number, by: number): [numbe
   const bx = b.dz * (b.half + by);
   const bz = -b.dx * (b.half + by);
   const den = a.dx * b.dz - a.dz * b.dx;
+  if (a.line.free && b.line.free) {
+    // Both go the same way for a while: up to where they part, or half of the way to the next junction.
+    const most = Math.min(FAR, Math.max(6, Math.min(a.line.length, b.line.length) * 0.45));
+    const same = a.dx * b.dx + a.dz * b.dz > 0;
+    if (same || den > 0.2 || den < -0.2) {
+      const t = den > 0.02 || den < -0.02 ? ((bx - ax) * b.dz - (bz - az) * b.dx) / den : most;
+      // One that turns by more than half a circle has its corner behind the node.
+      const s = t < -14 ? -14 : t > most ? most : t;
+      if (same && !(direct(a, s) && direct(b, s))) return parted(a, b, by, most);
+      return [node.x + ax + a.dx * s, node.z + az + a.dz * s];
+    }
+  }
   if (den < 0.2 && den > -0.2) return a.half > b.half ? [node.x + ax, node.z + az] : [node.x + bx, node.z + bz];
   let t = ((bx - ax) * b.dz - (bz - az) * b.dx) / den;
   t = t < -14 ? -14 : t > 14 ? 14 : t;
@@ -169,8 +241,10 @@ export function junction(node: Node): Junction {
   arms.sort((a, b) => turn(a.dx, a.dz) - turn(b.dx, b.dz) || a.line.id - b.line.id);
   const n = arms.length;
   const corners: [number, number][] = arms.map((_, k) => meetAt(node, arms, k, 0));
+  const free = n > 0 && arms.every((a) => a.line.free);
   // Opposite arms go together. Of three, the two that are closest to a straight line.
-  if (n === 4) arms.forEach((a, k) => (a.group = k % 2));
+  if (free && n >= 4) pair(arms);
+  else if (n === 4) arms.forEach((a, k) => (a.group = k % 2));
   else if (n === 3) {
     let best = Infinity;
     let side = 0;
@@ -190,14 +264,20 @@ export function junction(node: Node): Junction {
     for (let k = 0; k < n; k++) {
       const a = arms[k]!;
       for (const c of [corners[k]!, corners[(k + n - 1) % n]!]) a.clear = Math.max(a.clear, (c[0] - node.x) * a.dx + (c[1] - node.z) * a.dz);
-      a.clear = Math.min(a.clear + WALK, a.line.length * 0.42, 17);
+      a.clear += WALK;
+      if (free) {
+        // The lamp stands on the left, 1.2 m before the line and 0.6 m behind the kerb, and not on the road beside this one.
+        const [x, z] = meetAt(node, arms, (k + n - 1) % n, 0.6);
+        a.clear = Math.max(a.clear, (x - node.x) * a.dx + (z - node.z) * a.dz + 1.2);
+      }
+      a.clear = Math.min(a.clear, a.line.length * 0.42, free ? FAR : 17);
     }
   }
-  if (turning(node)) arms[0]!.clear = Math.min(TURN + 1, arms[0]!.line.length * 0.42);
+  if (turning(node)) arms[0]!.clear = Math.min(round(node) + 1, arms[0]!.line.length * 0.42);
   if (rail) for (const a of arms) a.clear = Math.max(a.clear, Math.min(7.6, a.line.length * 0.42));
   let wide = 0;
   for (const a of arms) if (broad(a.line)) wide++;
-  const j: Junction = { node, arms, corners, rail, signal: !rail && ((n >= 3 && wide >= 2) || (n === 4 && node.x !== 0 && arms.every((a) => a.line.kind !== 'lane'))), through };
+  const j: Junction = { node, arms, corners, rail, signal: !rail && ((n >= 3 && wide >= 2) || ((n === 4 || (free && n > 4)) && node.x !== 0 && arms.every((a) => a.line.kind !== 'lane'))), through };
   cache.set(node, { lines: node.lines.slice(), j });
   return j;
 }

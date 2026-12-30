@@ -29,7 +29,7 @@ import { ISLE, LANESIDE, PLATFORM, RAISED, SLIM, SWING as BENT, TRACKSIDE, ZEBRA
 import type { Route } from './plan/buses';
 import { ROADS, type Line, type Node } from './plan/net';
 import { away, locate as closest } from './plan/shape';
-import { glide, laneAt, ride, turning, type Arm, type Junction } from './plan/streets';
+import { TURN as TURNING_CIRCLE, glide, laneAt, ride, round, turning, type Arm, type Junction } from './plan/streets';
 import { boxAt } from './plan/waiting';
 import { Saddles, saddled, seatsOf } from './saddles';
 import { signalPhase } from './signals';
@@ -1051,7 +1051,8 @@ export class Traffic {
       this.adz = z * 0.8 + x * 0.6;
       this.bdx = -x * 0.8 - z * 0.6;
       this.bdz = -z * 0.8 + x * 0.6;
-      this.pull = 11;
+      // In a real city there is only the end of the street.
+      this.pull = 11 * (round(c.ahead) / TURNING_CIRCLE);
     }
   }
 
