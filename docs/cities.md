@@ -93,7 +93,7 @@ node tools/cities/transit.ts tools/cities/messina.json tram.json src/cities/mess
 lays the line of a tram into the streets of a city. It runs after `convert.ts`, every time, and changes nothing but the files of the city: `rails` and `halts` in the sheets, the number of the line as `tram`, and the corners of the streets with rails.
 
 - `tram.json` is an answer of the Overpass API with `out body geom`: `way["railway"="tram"]`, `node["railway"="tram_stop"]` and `relation["route"="tram"]` of the area, one relation for each direction.
-- `messina_tram.json` has the stops that are somewhere else now than in the map, with a reason and a date. It wins over the map, also over a newer one.
+- `messina_tram.json` has the stops that are somewhere else now than in the map, under `open` those without a roof, and under `buildings` the stations whose building is one of the map, each with a reason and a date. It wins over the map, also over a newer one.
 
 The tracks do not become streets of their own. They lie in the middle of the streets closest to them, from one end of the streets to the other, and the script stops with the name of the place where there is a gap. Each street says how the tram runs there: `own` with a strip for itself, if the street is wide enough (`HALF.strip`), `shared` in the lane of the cars, `foot` among people, where it goes at walking pace. Sharp corners inside such a street are rounded, never by more than 3 metres. At a junction the track begins its bend earlier the more it turns (`sweep` in `tracks.ts`). The line ends outside of the part that one plays in, so nobody sees a tram turn back.
 

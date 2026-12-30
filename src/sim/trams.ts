@@ -339,6 +339,9 @@ export class Trams {
   // The path
 
   private street(line: Line, dir: number, from: number): Piece {
+    // Whether the tracks go on behind it is only certain once the streets around both ends are there.
+    this.world.cutter.junction(line.a);
+    this.world.cutter.junction(line.b);
     const back = terminus(line, dir > 0);
     const ends = terminus(line, dir < 0);
     const lead = back ? back.buffers : easing(line, dir > 0);

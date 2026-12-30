@@ -8,7 +8,7 @@
  * streets that lie closest to them, all the way from one end of the map to the other. Sharp corners inside these streets
  * are rounded. Nothing depends on chance.
  *
- * `corrections.json` has what somebody who knows the place says about stops. It wins over the map, also over a newer one.
+ * `corrections.json` has what somebody who knows the place says about stops: where one is now, and which have no roof. It wins over the map, also over a newer one.
  * It also says which large stations have a building of the map, see `stations` in parts.ts.
  */
 import { readFileSync, writeFileSync } from 'node:fs';
@@ -20,7 +20,7 @@ const NEAR = 30;
 const ASIDE = 8;
 /** Metres from the tracks to a junction where the line can begin or end, and to a street beside a square that takes its stop. */
 const REACH = 60;
-/** Metres of tracks without a street that may be left at the end. */
+/** Metres of tracks without a street that may be left at the end, and between two pieces of the tracks. */
 const GAP = 60;
 /** Metres of straight street that a stop needs on each side of its middle, the junction included. */
 const ROOM = 22;
@@ -75,6 +75,7 @@ const things = read<{ elements: Thing[] }>(tramFile).elements;
 const { stops: moved, open, buildings } = correctionsFile ? read<{ stops: Moved[]; open: { stop: string }[]; buildings: { station: string; wall: number; door: [number, number] }[] }>(correctionsFile) : { stops: [], open: [], buildings: [] };
 /** Stops without a shelter. */
 const bare = new Set(open.map((o) => o.stop));
+for (const { stop } of [...moved, ...open]) if (!things.some((t) => t.type === 'node' && t.tags?.['name'] === stop)) throw new Error(`the map has no stop ${stop} to correct`);
 
 const files = [cityFile];
 const sheets = [read<Sheet>(cityFile)];
@@ -102,9 +103,26 @@ const routes = things.filter((t): t is Relation => t.type === 'relation' && t.ta
 if (routes.length !== 2) throw new Error(`there should be one relation for each direction, and there are ${routes.length}`);
 const nodes = new Map(things.filter((t) => t.type === 'node').map((t) => [t.id, t]));
 const stopsOf = (r: Relation): Thing[] => r.members.flatMap(({ type, ref, role }) => (type === 'node' && role.startsWith('stop') ? nodes.get(ref) ?? [] : []));
+/** One way out of pieces: at every step the piece that lies closest to one of its ends. Stops if there is a gap. */
+function joined(pieces: XZ[][]): XZ[] {
+  const [way, ...left] = pieces.sort((a, b) => b.length - a.length);
+  if (!way) throw new Error('a relation without tracks');
+  while (left.length > 0) {
+    const ends = left.flatMap((p, k) => [false, true].flatMap((front) => [false, true].map((turned) => {
+      const own = turned ? [...p].reverse() : p;
+      return { k, front, own, gap: front ? dist(own[own.length - 1]!, way[0]!) : dist(way[way.length - 1]!, own[0]!) };
+    }))).sort((a, b) => a.gap - b.gap);
+    const { k, front, own, gap } = ends[0]!;
+    if (gap > GAP) throw new Error(`a gap of ${Math.round(gap)} m in the tracks at ${(front ? way[0]! : way[way.length - 1]!).map(Math.round).join()}`);
+    if (front) way.unshift(...own);
+    else way.push(...own);
+    left.splice(k, 1);
+  }
+  return way;
+}
 /** The tracks of each direction, in the order in which its trams pass the stops. */
 const tracks = routes.map((r) => {
-  const way = r.members.filter((m) => m.type === 'way' && m.role === '').map((m) => line(m.geometry)).reduce((a, b) => (a.length > b.length ? a : b));
+  const way = joined(r.members.filter((m) => m.type === 'way' && m.role === '').map((m) => line(m.geometry)));
   const stops = stopsOf(r);
   const [from, to] = [stops[0]!, stops[stops.length - 1]!].map((n) => along(way, local(n.lat!, n.lon!)));
   return from! < to! ? way : [...way].reverse();
