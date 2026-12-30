@@ -6,6 +6,13 @@
       "date": "2026-12-30",
       "name": "Via La Farina",
       "at": [38.184902, 15.559089]
+    },
+    {
+      "stop": "Canottieri / Boccetta",
+      "why": "Trams to the south stop beyond the junction on the map, where the street beside them parts only after 45 m: there is no room for a tram between the two stop lines. So both directions stop before it, where the ones to the north do.",
+      "date": "2026-12-30",
+      "name": "Canottieri / Boccetta",
+      "at": [38.197769, 15.557859]
     }
   ],
   "open": [
