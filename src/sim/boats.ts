@@ -160,7 +160,7 @@ export class Boats {
   /** Things that came loose and lie on the water. */
   private readonly loose: Obj[] = [];
   /** Circles that the car ferries take up, and those in front of them: see carferries.ts. */
-  readonly wide: { x: number; z: number; r: number; soft: boolean }[] = [];
+  readonly wide: { x: number; z: number; r: number; soft: boolean; kept: boolean }[] = [];
 
   constructor(
     private readonly world: World,
@@ -288,7 +288,7 @@ export class Boats {
       });
     }
     const out = b !== null && !Number.isNaN(b.leave);
-    for (const o of this.wide) if (!(out && o.soft) && Math.hypot(o.x - x, o.z - z) < reach + o.r + r) this.add(o.x, o.z, o.r + r + APART);
+    for (const o of this.wide) if (!(out && o.soft) && !(b?.kind.lane && o.kept) && Math.hypot(o.x - x, o.z - z) < reach + o.r + r) this.add(o.x, o.z, o.r + r + APART);
     for (const o of this.loose) if (Math.hypot(o.x - x, o.z - z) < reach + o.reach + r) this.add(o.x, o.z, o.reach + r + 0.4);
   }
 

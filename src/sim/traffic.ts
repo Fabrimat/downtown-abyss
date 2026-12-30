@@ -399,6 +399,9 @@ export interface Entry {
 }
 /** Metres from a place to the end of its road, at most. */
 const ENTRY = 16;
+/** Metres to a road that goes past, at most, and from where somebody turns into it to where they are one of many. */
+const GOES_PAST = 85;
+const TURN_IN = 9;
 
 interface Thing extends Guest {
   box: Box;
@@ -821,6 +824,31 @@ export class Traffic {
         if (d >= near || roads(end) > 1 || s + len > line.length - this.clear(line, dir, true)) continue;
         near = d;
         best = { line, dir, s };
+      }
+    }
+    return best;
+  }
+
+  /** The road that crosses the way of somebody who comes from a place in this direction, where a way in opens onto it, and turns to the right there: with room for a car of this length on it, `TURN_IN` metres further on. */
+  goingPast(x: number, z: number, dx: number, dz: number, len: number): Entry | null {
+    let best: Entry | null = null;
+    let near = GOES_PAST;
+    for (const line of this.world.cutter.lines(x + dx * GOES_PAST * 0.8, z + dz * GOES_PAST * 0.8)) {
+      if (!ROADS[line.kind]) continue;
+      for (const dir of [1, -1]) {
+        const off = laneAt(line, 0);
+        for (let s = 0; s <= line.length; s += 0.5) {
+          const [px, pz, fx, fz] = ride(line, dir, s, off);
+          const on = (px - x) * dx + (pz - z) * dz;
+          // It has to go to the right, seen from there.
+          if (on <= 0 || on >= near || Math.abs((pz - z) * dx - (px - x) * dz) > 0.5 || fz * dx - fx * dz < 0.7) continue;
+          const from = dir > 0 ? s : line.length - s;
+          if (!this.world.cutter.drives(line).some((d) => d.side === dir && Math.abs(d.s - from) < d.wide)) continue;
+          const to = s + TURN_IN;
+          if (to - len < this.clear(line, dir, false) || to + len > line.length - this.clear(line, dir, true)) continue;
+          near = on;
+          best = { line, dir, s: to };
+        }
       }
     }
     return best;

@@ -12,6 +12,7 @@ import type { Berth, Route } from './ferries';
 import type { Item } from './fill';
 import { Land } from './land';
 import { Macro, type Climb, type Flow, type Hub, type Link, type Massif, type Quay, type Site } from './macro';
+import { landing, sailings } from './moorings';
 import { Net, type Block, type Line, type Node } from './net';
 import { Parts, tilesOf, type Index, type Sheet, type Tile } from './parts';
 import { Plan } from './plan';
@@ -27,6 +28,8 @@ export interface Given {
   trees: readonly number[];
   /** What was put there by hand. */
   marks: readonly Mark[];
+  /** Where ferries land. */
+  berths: readonly Berth[];
 }
 
 /** What it is, x, z, direction in degrees, and how much wider and higher than usual. Then the colour. */
@@ -80,6 +83,10 @@ const BUOY = 16;
 /** Metres from the hole within which tiles are made ahead, and from where on they are dropped. */
 const REACH = 800;
 const DROP = 1300;
+/** Metres from the edge of a berth to a place that is on land for sure. */
+const QUAY = 12;
+/** Metres from the middle of a ferry's way that stay free of buoys. */
+const PASSAGE = 12;
 /** The barriers stand so far outside of the line. */
 const BEHIND = 0.7;
 const RED = 0xd9483b;
@@ -95,7 +102,7 @@ const STILL: Flow = { down: -1, lake: false };
 
 /** There is no region around a real city: no other towns, no railways from elsewhere and no mountains. */
 class Alone extends Macro {
-  constructor(seed: number, private readonly bounds: CityMap['bounds'], private readonly inland: boolean) {
+  constructor(seed: number, private readonly bounds: CityMap['bounds'], private readonly inland: boolean, private readonly ways: Route[]) {
     super(seed);
   }
 
@@ -145,7 +152,7 @@ class Alone extends Macro {
   }
 
   override routes(): Route[] {
-    return [];
+    return this.ways;
   }
 
   override berths(): Berth[] {
@@ -178,7 +185,8 @@ export class RealPlan extends Plan {
   override readonly canals: boolean;
 
   constructor(readonly map: CityMap, seed: number, christmas = false, readonly parts = new Parts(map.sheets)) {
-    super(seed, christmas, new Alone(seed, map.bounds, map.calm ?? false));
+    const ways = sailings(map);
+    super(seed, christmas, new Alone(seed, map.bounds, map.calm ?? false, ways));
     this.canals = map.calm ?? false;
     this.count = map.sheets?.count ?? [map.nodes.length / 2, map.lines.length, map.blocks.length];
     this.home = { i: 0, j: 0, net: new Net(FIRST), area: new Map(), room: null, bounds: map.bounds, failed: [] };
@@ -191,7 +199,7 @@ export class RealPlan extends Plan {
     this.home.net.lines.push(...[...this.streets.values()].sort((a, b) => a.id - b.id));
     this.home.net.nodes.push(...[...this.nodes.values()].sort((a, b) => a.id - b.id));
     this.places = [...this.fixed];
-    this.fence = new Fence(map.fence, map.wet, map.landmarks.filter((m) => AFLOAT.has(m[0])));
+    this.fence = new Fence(map.fence, map.wet, map.landmarks.filter((m) => AFLOAT.has(m[0])), ways);
   }
 
   /** Makes a tile. */
@@ -226,13 +234,14 @@ export class RealPlan extends Plan {
       return l;
     };
     const marks = this.map.landmarks.filter((m) => m[1] >= bounds[0] && m[1] <= bounds[2] && m[2] >= bounds[1] && m[2] <= bounds[3]);
+    const berths = (this.map.berths ?? []).filter((m) => m.kind === 'ferry').map(landing);
     for (const k of blocks) {
       const q = sheet.blocks[k]!;
       const b = net.block(q.ring.map((n) => ({ line: street(Math.abs(n) - 1), ahead: n > 0 })));
       b.id = FIRST + this.count[0] + this.count[1] + (numbers?.blocks[k] ?? k);
       this.area.set(b.id, q.area);
       face.area.set(b.id, q.area);
-      b.given = { houses: q.houses ?? [], trees: q.trees ?? [], marks: marks.filter((m) => inside(b.pts, m[1], m[2])) };
+      b.given = { houses: q.houses ?? [], trees: q.trees ?? [], marks: marks.filter((m) => inside(b.pts, m[1], m[2])), berths: berths.filter((m) => inside(b.pts, m.x - m.dx * QUAY, m.z - m.dz * QUAY)) };
     }
     // Also those that a neighbour has made.
     const own = new Set(net.blocks.flatMap((b) => b.ring.map((s) => s.line)));
@@ -376,7 +385,7 @@ export class Fence {
   private lastZ = Infinity;
 
   /** `pts` is closed: after the last corner comes the first one. The city is on the right hand side. */
-  constructor(readonly pts: Pts, wet: readonly [number, number] = [0, 0], private readonly ships: readonly Mark[] = []) {
+  constructor(readonly pts: Pts, wet: readonly [number, number] = [0, 0], private readonly ships: readonly Mark[] = [], ways: readonly Route[] = []) {
     const posts: Item[] = [];
     const n = pts.length / 2;
     const corner = (k: number): [number, number] => [pts[(k % n) * 2]!, pts[(k % n) * 2 + 1]!];
@@ -384,6 +393,7 @@ export class Fence {
       const length = part.reduce((s, _, k) => (k >= 2 && k % 2 === 0 ? s + hypot(part[k]! - part[k - 2]!, part[k + 1]! - part[k - 1]!) : s), 0);
       for (let s = gap / 2; s < length; s += gap) {
         const [x, z, dx, dz] = along(part, s);
+        if (key === 'buoy' && ways.some((w) => away(w.pts, x, z) < PASSAGE)) continue;
         posts.push({ arch: ARCH[key], x: x + dz * by, z: z - dx * by, yaw: atan2(-dz, dx), sx: 1, sy: 1, sz: 1, tint });
       }
     };

@@ -60,6 +60,11 @@ const SIGHT = 120;
 const TURN = -12.3;
 const PAST = 11;
 const ROAD = -70;
+/** Where the road goes past behind the yard they turn into it through the way in, on their side of it. */
+const GATE_ROAD = -56.5;
+const KEEP = 2;
+/** Metres around a berth within which everybody finds their way. */
+const REACH = 100;
 /** How many come ashore, at least and at most, and what they drive. */
 const CARS = [2, 4] as const;
 const FEW = [3, 6] as const;
@@ -190,9 +195,14 @@ export class Boarding {
   /** The next ones, when a ship is coming or has let everybody off. */
   private call(s: Ship, shut: (id: number) => boolean): void {
     const b = s.berth === null ? (s.way > 0 ? s.route.to : s.route.from) : s.berth === s.route.from.id ? s.route.from : s.route.to;
-    if (shut(b.id) || s.left === Infinity || Math.hypot(s.obj!.x - b.x, s.obj!.z - b.z) > SIGHT) return;
+    if (b.sea || shut(b.id) || s.left === Infinity || Math.hypot(s.obj!.x - b.x, s.obj!.z - b.z) > SIGHT) return;
+    // Of a real city the land may still be on its way. Until it has come nobody goes anywhere.
+    if (!this.world.plan.here(b.x - REACH, b.z - REACH, b.x + REACH, b.z + REACH)) return;
     const cars = s.berth !== null && s.left <= OPEN;
     let folk = this.movers.filter((m) => m.walks && m.berth === b).length;
+    // Nor while nobody is close enough for the quay to be there.
+    const edge = place(b, GATE, 0);
+    if (!this.world.chunkAt(edge.x, edge.z)) return;
     const { x: fx, z: fz } = place(b, YARD / 2, 0);
     const near = Math.ceil(-YARD / CH);
     const found: [Obj, number, number][] = [];
@@ -240,7 +250,8 @@ export class Boarding {
     const { world, traffic } = this;
     const luck = hash(world.seed ^ 0xfe22, b.id, this.landed++);
     const end = place(b, ROAD, 0);
-    const entry = traffic.entry(end.x, end.z, ARCH.van.d);
+    const ends = traffic.entry(end.x, end.z, ARCH.van.d);
+    const entry = ends ?? traffic.goingPast(b.x + b.dz * KEEP, b.z - b.dx * KEEP, -b.dx, -b.dz, ARCH.van.d);
     if (!entry) return;
     const crowd = (side: number): boolean => found.some(([o, , w]) => o.arch.cat === 'people' && o.act !== Act.Sit && w * side > LINE) || this.movers.some((m) => m.berth === b && m.walks && (m.obj.z - b.z) * b.dx * side > (m.obj.x - b.x) * b.dz * side);
     const first = luck & 1 ? 1 : -1;
@@ -251,7 +262,8 @@ export class Boarding {
       const [tx, tz, dx, dz] = traffic.lane(entry, ARCH.van.w);
       const [tu, tw] = at(tx, tz);
       const [bu, bw] = at(tx - dx * 9, tz - dz * 9);
-      const way = round([INSIDE + 5, side * LANE, TURN, side * LANE, TURN, side * PAST, Math.max(ROAD + 5, bu + 3), side * PAST, bu, bw, tu, tw], 3.6);
+      const out = ends ? [Math.max(ROAD + 5, bu + 3), side * PAST] : [GATE_ROAD, side * PAST, GATE_ROAD, -KEEP];
+      const way = round([INSIDE + 5, side * LANE, TURN, side * LANE, TURN, side * PAST, ...out, bu, bw, tu, tw], 3.6);
       if (!cars && this.free(b, way, 1.1)) {
         cars = true;
         const n = CARS[0] + ((luck >>> 3) % (CARS[1] - CARS[0] + 1));
@@ -270,9 +282,10 @@ export class Boarding {
       for (let s0 = entry.s - 8; !folk && s0 < entry.s + 6; s0 += 2) {
         const [px, pz] = ride(entry.line, entry.dir, s0, walkAt(entry.line));
         const [qx, qz] = ride(entry.line, entry.dir, s0, -walkAt(entry.line));
-        const right = at(px, pz)[1] * side > at(qx, qz)[1] * side;
+        // Of a road that goes past the pavement on this side of it: nobody crosses the road.
+        const right = ends ? at(px, pz)[1] * side > at(qx, qz)[1] * side : at(px, pz)[0] > at(qx, qz)[0];
         const [ku, kw] = right ? at(px, pz) : at(qx, qz);
-        const path = [INSIDE + 1, side * EDGE, SPAN - 0.6, side * EDGE, SPAN - 0.6, side * LINE, ROAD + 7, side * LINE, ku, kw];
+        const path = [INSIDE + 1, side * EDGE, SPAN - 0.6, side * EDGE, SPAN - 0.6, side * LINE, ends ? ROAD + 7 : ku, side * LINE, ku, kw];
         if (!this.free(b, path, 0.32)) continue;
         folk = true;
         const n = FEW[0] + ((luck >>> 9) % (FEW[1] - FEW[0] + 1));
