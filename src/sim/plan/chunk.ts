@@ -18,8 +18,9 @@ import { GATE, type Area, type Face } from './face';
 import { signOf, type Kitchen } from '../eateries';
 import { BERTH, spot, type Berth, type Drive } from './drives';
 import { parks } from './carparks';
+import { carve } from './carve';
 import { clearOf, type Yard } from './stands';
-import { Lot, fillBlock, fillClimb, fillLine, fillNode, wild, type Doorstep, type Item, type LineItems } from './fill';
+import { Lot, fillBlock, fillClimb, fillGiven, fillLine, fillNode, finish, wild, type Doorstep, type Filled, type Item, type LineItems } from './fill';
 import { GATE_WIDE, Painter, paintBlock, paintClimb, paintFence, paintFootway, paintGate, paintLine, paintNode, paintPads, paintPits, paintRails, paintStop, paintTracks, paintWalls, paved } from './ground';
 import { WAY as PARK_WAY } from './funfair';
 import { WAY as PAD_WAY } from './launch';
@@ -33,6 +34,7 @@ import { blocksWay } from './site';
 import { guide } from './finds';
 import { forecourt } from './forecourt';
 import { ROADS, wheeled, type Block, type Line, type Node } from './net';
+import type { Given } from './real';
 import { letOut } from './penned';
 import type { Plan } from './plan';
 import { PLATFORM, PLATFORM_AT, apart, buffer, crossing, footway, stations } from './rails';
@@ -127,7 +129,13 @@ class Shelf<T> {
   }
 }
 
-type Filled = ReturnType<typeof fillBlock>;
+/** A block that is filled in small pieces, and which version of the plan it was begun with. */
+interface Begun {
+  block: Block;
+  version: number;
+  work: Generator<undefined, Filled>;
+}
+
 /** Areas with lanes and yards of their own. */
 const LAID: ReadonlySet<Area> = new Set<Area>(['camping', 'dam', 'funfair', 'launch', 'mall', 'bureau', 'branch', 'stadium', 'zoo', ...CIVIC, ...VILLAGES]);
 
@@ -173,6 +181,8 @@ function across(a: Item, b: Item): boolean {
 
 export class Cutter {
   private readonly blocks = new Shelf<Filled>();
+  /** A block of a real city that is not finished yet. */
+  private begun: Begun | null = null;
   private readonly villages = new Shelf<ReturnType<typeof hearts>>();
   private readonly dressed = new Shelf<LineItems>();
   private readonly boxes = new Shelf<Box>();
@@ -245,10 +255,57 @@ export class Cutter {
 
   fill(b: Block, area: Area): Filled {
     return this.blocks.get(b.id, () => {
+      // Whatever was done of it already need not be done again.
+      if (b.given) {
+        const { work } = this.begin(b, b.given, area);
+        if (this.begun?.block === b) this.begun = null;
+        return finish(work);
+      }
       const c = this.box(b.id, b.pts);
       const heart = area === 'walled' || b.festive ? this.heart(b) : null;
       return fillBlock(b, area, this.plan.seed, this.plan.macro.density((c.x0 + c.x1) / 2, (c.z0 + c.z1) / 2), this.bars(b), area === 'harbour' ? this.ports.around(c.x0, c.z0, c.x1, c.z1) : null, (l) => this.berths(l), { heart, town: (x, z) => this.plan.macro.towards(x, z) });
     });
+  }
+
+  /** The work on a block of a real city, from where it was left. */
+  private begin(block: Block, given: Given, area: Area): Begun {
+    if (this.begun?.block === block && this.begun.version === this.plan.version) return this.begun;
+    // This may add tiles, so it comes before the version is read.
+    const bars = this.bars(block);
+    return { block, version: this.plan.version, work: fillGiven(block, given, area, this.plan.seed, bars, (l) => this.berths(l)) };
+  }
+
+  /** Blocks of a real city that have to be filled before a chunk can be cut, and are not. */
+  private missing(cx: number, cz: number): Block | null {
+    const [x0, z0] = [cx * CH, cz * CH];
+    const near = (id: number, p: readonly number[], by: number): boolean => {
+      const b = this.box(id, p);
+      return b.x1 + by > x0 && b.x0 - by < x0 + CH && b.z1 + by > z0 && b.z0 - by < z0 + CH;
+    };
+    const open = (b: Block | null): b is Block => b?.given !== undefined && !this.blocks.has(b.id);
+    for (const f of this.plan.around(x0 - REACH, z0 - REACH, x0 + CH + REACH, z0 + CH + REACH)) {
+      for (const b of f.net.blocks) if (open(b) && near(b.id, b.pts, FRINGE)) return b;
+      // Whether cars turn into a yard from a street is only known on both sides of it.
+      for (const l of f.net.lines) if (near(l.id, l.pts, REACH)) for (const b of [l.left, l.right]) if (open(b)) return b;
+    }
+    return null;
+  }
+
+  /** Does a small piece of the work for a chunk of a real city. False if there is nothing left to do. */
+  advance(cx: number, cz: number): boolean {
+    // Another part of the map may have come or gone since it was begun.
+    if (this.begun?.version !== this.plan.version) this.begun = null;
+    if (!this.begun) {
+      const b = this.missing(cx, cz);
+      if (!b?.given) return false;
+      this.begun = this.begin(b, b.given, this.plan.areaOf(b));
+    }
+    const { block, work } = this.begun;
+    const { done, value } = work.next();
+    if (!done) return true;
+    this.begun = null;
+    this.blocks.get(block.id, () => value);
+    return true;
   }
 
   /** What nothing may be built on in a block: platforms, and the ways to stations. */
@@ -475,6 +532,7 @@ export class Cutter {
     const knots = [...nodes.values()].sort((a, b) => a.id - b.id);
 
     const g = new Painter(x0, z0, CH);
+    if (plan.fence) g.green = GREEN;
     for (const { block, area } of blocks) if (area !== 'water') paintBlock(g, block, area);
     for (const { block, area } of blocks) {
       const { pads, heaps } = this.fill(block, area);
@@ -609,13 +667,15 @@ export class Cutter {
     const grounds = blocks.flatMap(({ block, area }) => (block.use || block.given || block.odd || parks(area) || area === 'harbour' ? this.fill(block, area).yards : NO_YARDS));
     letOut(items, beside, (x, z) => here({ x, z }) && !barred(x, z) && grounds.every((y) => clearOf(y, x, z, 0.4)) && this.areaAt(x, z) !== null && near.every((l) => !(wheeled(l) || l.kind === 'rail') || away(l.pts, x, z) > l.half + 0.3));
     // Out on the water a buoy marks the border.
-    for (const it of plan.fence?.posts ?? []) if (here(it) && near.every((l) => !wheeled(l) || away(l.pts, it.x, it.z) > l.half + 2.2)) items.push(land.ground(it.x, it.z) < -0.2 && !land.deck(it.x, it.z) ? { ...it, arch: ARCH.buoy } : it);
+    for (const it of plan.fence?.postsIn(cx, cz) ?? []) if (near.every((l) => !wheeled(l) || away(l.pts, it.x, it.z) > l.half + 2.2)) items.push(land.ground(it.x, it.z) < -0.2 && !land.deck(it.x, it.z) ? { ...it, arch: ARCH.buoy } : it);
     // Now the trees are where they stay.
     paintPits(g, near.filter(paved), items);
     fillWater(items, cx, cz, plan, land, this.fairways, faces, near, plan.areaOf, (l) => this.dress(l).items, this.ports);
     items.forEach((it, k) => void (AFLOAT.has(it.arch.key) && out.floats.push(k)));
     out.area = this.main(blocks, x0, z0);
     out.beach = blocks.some((b) => b.area === 'beach');
+    // Invented streets never meet like that.
+    if (plan.fence) carve(out.polys, out.frames);
     return out;
   }
 
@@ -688,6 +748,10 @@ export class Cutter {
       const x = queue[k]! * CH;
       const z = queue[k + 1]! * CH;
       if (!this.plan.here(x - CH, z - CH, x + CH * 2, z + CH * 2)) continue;
+      if (this.plan.fence) {
+        if (this.advance(queue[k]!, queue[k + 1]!)) return true;
+        continue;
+      }
       for (const f of this.plan.around(x, z, x + CH, z + CH)) {
         for (const b of f.net.blocks) {
           const q = this.box(b.id, b.pts);
@@ -815,6 +879,9 @@ export class Cutter {
     const { land, plan } = this;
     const { seed } = plan;
     const ends = near.flatMap((l) => [l.a, l.b]).filter((n) => turning(n));
+    /** Only what stands in this chunk or right beside it. A hill of a real city has houses for many chunks. */
+    const [mx, mz, reach] = [(out.cx + 0.5) * CH, (out.cz + 0.5) * CH, CH / 2 + THICK];
+    const walls = new Map(blocks.map(({ block, area }) => [block, this.fill(block, area).boxes.filter((q) => Math.abs(q.x - mx) < reach + q.hw + q.hd && Math.abs(q.z - mz) < reach + q.hw + q.hd)]));
     for (let a = 0; a < CELLS; a++) {
       for (let b = 0; b < CELLS; b++) {
         const i = out.cx * CELLS + a;
@@ -834,7 +901,7 @@ export class Cutter {
         if (decks.some((p) => away(p, x, z) < 3.4 + r)) continue;
         if (near.some((l) => away(l.pts, x, z) < room(l) + r * 0.6)) continue;
         if (ends.some((n) => hypot(n.x - x, n.z - z) < TURN + 1 + r)) continue;
-        if (this.fill(home.block, home.area).boxes.some((q) => {
+        if (walls.get(home.block)!.some((q) => {
           const dx = x - q.x;
           const dz = z - q.z;
           return Math.abs(dx * q.ux + dz * q.uz) < q.hw + r && Math.abs(-dx * q.uz + dz * q.ux) < q.hd + r;
@@ -844,6 +911,11 @@ export class Cutter {
     }
   }
 }
+
+/** Wider than half of any tree that grows wild. */
+const THICK = 16;
+/** A strip of green between two lanes of a real street has at least this many metres. */
+const GREEN = 15;
 
 /** The road up a mountain. */
 interface Way {

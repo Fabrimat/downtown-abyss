@@ -224,6 +224,16 @@ export class Land extends Terrain {
    * the water and out on a jetty. Judged piece by piece, so that all chunks agree.
    */
   private raise(l: Line, a: Around, x0: number, z0: number): void {
+    // Most streets are nowhere near.
+    let [w, n0, e, s] = [Infinity, Infinity, -Infinity, -Infinity];
+    for (let k = 0; k < l.pts.length; k += 2) {
+      const [x, z] = [l.pts[k]!, l.pts[k + 1]!];
+      if (x < w) w = x;
+      if (x > e) e = x;
+      if (z < n0) n0 = z;
+      if (z > s) s = z;
+    }
+    if (e <= x0 - 20 || w >= x0 + CH + 20 || s <= z0 - 20 || n0 >= z0 + CH + 20) return;
     const half = l.half + (l.kind === 'link' || l.kind === 'street' ? WALK : 0.7);
     const n = Math.max(1, Math.ceil(l.length / STEP));
     let from = -1;
