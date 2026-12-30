@@ -184,6 +184,7 @@ Without hunger it can end the run (see [modes.md](modes.md)). There the circle f
 | What people walk through, and what is narrower at the ground than its box | `OPEN`, `FEET` in `solids.ts` |
 | How quickly loose things leave a wall, and those that have come to rest in one | `PUSH` in `bodies.ts`, `EASE` and `EASED` in `world.ts` |
 | What comes apart in the hole, and where | `JOINTS` in `render/joints.ts` |
+| What goes down piece by piece, in how many pieces, and how small it may be beside the hole | `PIECES`, `COARSE` in `slices.ts` |
 | How many parts there are at once and of one thing, how large a thing has to be, and how calm it is with reduced motion | `parts` in `render/quality.ts`, `VISIBLE` and `CALM` in `render/breaking.ts` |
 | When it cracks, how long the parts hang in the air and how fast they turn | `TIPS`, `HANG` and `SPIN` in `render/breaking.ts` |
 | What cars push away, and what they stop for | `HINDERS`, `HEAVY` in `traffic.ts` |
