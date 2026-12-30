@@ -191,6 +191,8 @@ export class Tram {
   resting = 0;
   blocked = 0;
   held = 0;
+  /** Stands right now with something directly in front of it. */
+  stopped = false;
   stranded = 0;
   /** Seconds in front of a junction with something on the track behind it, and seconds in front of it all in all. */
   barred = 0;
@@ -254,12 +256,13 @@ export class Trams {
   /**
    * The ground in a junction that trams are going to cover. Everybody else keeps out of it, except for those who are in
    * front of the tram in the lane that they share, `s` metres along it: it cannot go before they have gone.
+   * In a real city a line may lie on the track of another street. So there it is the same for `own`, wherever that stands.
    */
-  ways(node: Node, line: Line | null = null, dir = 1, s = 0): readonly Box[] {
+  ways(node: Node, line: Line | null = null, dir = 1, s = 0, own: Box | null = null): readonly Box[] {
     const out = this.claims;
     out.length = 0;
     for (const t of this.list) {
-      if (!t.active) continue;
+      if (!t.active || (own && this.faces(t, own))) continue;
       if (line && mixed(line) && t.path.some((p) => !p.node && p.line === line && p.dir === dir && t.at < p.from + p.length + LINE && p.lead + t.at - p.from < s)) continue;
       for (const p of t.path) {
         if (p.node !== node || !(p.claimed || p.bound)) continue;
@@ -269,16 +272,16 @@ export class Trams {
     return out.length > 0 ? out : NONE;
   }
 
-  /** Does one of them stand with this right in front of it? Then it cannot go first. */
-  faces(b: Box): boolean {
-    return this.list.some((t) => {
-      if (!t.active || t.v > 0.1 || t.blocked === 0) return false;
-      const { box } = t.coaches[0]!;
-      const dx = b.x - box.x;
-      const dz = b.z - box.z;
-      const on = dx * box.fx + dz * box.fz;
-      return on > 0 && on < box.hd + b.hd + NOSE && Math.abs(dx * box.fz - dz * box.fx) < box.hw + b.hd + BESIDE;
-    });
+  /** Does it stand because something is in its way, with this in front of it as well? Then it cannot go first. */
+  private faces(t: Tram, b: Box): boolean {
+    if (!t.stopped || t.v > 0.1) return false;
+    const { box } = t.coaches[0]!;
+    const dx = b.x - box.x;
+    const dz = b.z - box.z;
+    const on = dx * box.fx + dz * box.fz;
+    // Half of what it covers from side to side, however it is turned.
+    const wide = Math.abs(b.fx * box.fz - b.fz * box.fx) * b.hd + Math.abs(b.fx * box.fx + b.fz * box.fz) * b.hw;
+    return on > 0 && on < box.hd + b.hd + NOSE && Math.abs(dx * box.fz - dz * box.fx) < box.hw + wide + BESIDE;
   }
 
   /**
@@ -523,6 +526,7 @@ export class Trams {
     t.halt = null;
     t.dwell = t.zone = t.wired = -1;
     t.off = t.exit = t.resting = t.blocked = t.held = t.stranded = t.barred = t.waited = t.lent = 0;
+    t.stopped = false;
     t.broken = false;
   }
 
@@ -1073,7 +1077,8 @@ export class Trams {
       }
     }
     gap = Math.max(0, gap);
-    if (!what || t.v > 0.1 || gap > 1) {
+    t.stopped = what !== null && t.v <= 0.1 && gap <= 1;
+    if (!what || !t.stopped) {
       t.blocked = Math.max(0, t.blocked - dt);
       return gap;
     }
