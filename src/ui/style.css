@@ -54,6 +54,11 @@ canvas {
   outline: none;
 }
 
+/* The city that was behind the title before, while it fades. */
+.city-before {
+  pointer-events: none;
+}
+
 /* A slight vignette keeps attention on the hole and text readable. */
 #app::after {
   content: '';

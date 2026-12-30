@@ -1,0 +1,138 @@
+/**
+ * The city behind the title is the one that the next run begins in: it follows the name while somebody types, real
+ * cities as well, and changes nothing else. With SHOTS=1 it takes a few pictures.
+ */
+import { expect, test, type Page } from '@playwright/test';
+import { seedOfCity } from '../src/core/rng';
+import { t } from './words';
+
+interface Hook {
+  mode: string;
+  game: { seed: number; startX: number; startZ: number };
+  save: object;
+  museum: object;
+}
+
+const SHOTS = process.env['SHOTS'] !== undefined;
+const PHONE = { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true };
+const SLOW = { timeout: 120_000 };
+test.describe.configure({ timeout: 400_000 });
+test.use(PHONE);
+
+const shot = async (page: Page, name: string): Promise<void> => void (SHOTS && (await page.screenshot({ path: `shots/titlecity-${name}.png` })));
+const seed = (page: Page): Promise<number> => page.evaluate(() => (window as never as { abyss: Hook }).abyss.game.seed);
+const place = (page: Page): Promise<number[]> => page.evaluate(() => (({ seed, startX, startZ }) => [seed, startX, startZ])((window as never as { abyss: Hook }).abyss.game));
+const books = (page: Page): Promise<string> => page.evaluate(() => (({ save, museum }) => JSON.stringify([save, museum, { ...localStorage }]))((window as never as { abyss: Hook }).abyss));
+
+/** Opens the title, and writes down every city that is behind it from now on. */
+async function open(page: Page, more = ''): Promise<{ errors: string[]; seen: () => Promise<number[]> }> {
+  const errors: string[] = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  await page.goto(`./?debug&nosw&fixed=low&lang=en${more}`);
+  await expect(page.locator('.title .primary')).toBeVisible(SLOW);
+  await page.evaluate(() => {
+    const all: number[] = ((window as never as { cities: number[] }).cities = []);
+    const look = (): void => {
+      const { seed } = (window as never as { abyss: Hook }).abyss.game;
+      if (all.at(-1) !== seed) all.push(seed);
+      requestAnimationFrame(look);
+    };
+    look();
+  });
+  return { errors, seen: () => page.evaluate(() => (window as never as { cities: number[] }).cities) };
+}
+
+test('it follows the name that is typed, and the run begins in it', async ({ page }) => {
+  const { errors, seen } = await open(page);
+  const first = await seed(page);
+  const before = await books(page);
+  await page.locator('.title .city').tap();
+  await page.locator('#city-name').pressSequentially('Gravelton', { delay: 120 });
+  await expect.poll(() => seed(page), SLOW).toBe(seedOfCity('Gravelton'));
+  // Not one for every letter, and the slip is still open with what was written.
+  expect(await seen()).toEqual([first, seedOfCity('Gravelton')]);
+  await expect(page.locator('#city-name')).toHaveValue('Gravelton');
+  expect(await books(page)).toBe(before);
+  await expect(page.locator('.city-before')).toHaveCount(0);
+  await shot(page, 'typed');
+
+  // Who leaves without taking it over has the city from before again.
+  await page.locator('.picker .shut').tap();
+  await expect.poll(() => seed(page), SLOW).toBe(first);
+
+  await page.locator('.title .city').tap();
+  await page.locator('#city-name').fill('Gravelton');
+  await page.locator('#city-name').press('Enter');
+  await expect.poll(() => seed(page), SLOW).toBe(seedOfCity('Gravelton'));
+  const there = await place(page);
+  await page.locator('.title .primary').tap();
+  await expect.poll(() => page.evaluate(() => (window as never as { abyss: Hook }).abyss.mode), SLOW).toBe('play');
+  expect(await place(page)).toEqual(there);
+  expect(errors).toEqual([]);
+});
+
+test('without a name it is the city that comes next, and taking the name away brings it back', async ({ page }) => {
+  const { errors } = await open(page);
+  const first = await place(page);
+  await page.locator('.title .city').tap();
+  await page.locator('#city-name').fill('Gravelton');
+  await page.locator('#city-name').press('Enter');
+  await expect.poll(() => seed(page), SLOW).toBe(seedOfCity('Gravelton'));
+  await page.locator('.title .city').tap();
+  await page.locator('.picker .stamp-card').filter({ has: page.locator('b').getByText(t('title.city_new'), { exact: true }) }).tap();
+  await expect.poll(() => seed(page), SLOW).toBe(first[0]);
+  await page.locator('.title .primary').tap();
+  await expect.poll(() => page.evaluate(() => (window as never as { abyss: Hook }).abyss.mode), SLOW).toBe('play');
+  expect(await place(page)).toEqual(first);
+  expect(errors).toEqual([]);
+});
+
+test('a real city is there with its sources, once its map has come', async ({ page }) => {
+  let offline = true;
+  let asked = 0;
+  await page.route(/messina-[^/]*\.json$/, (r) => {
+    asked++;
+    return offline ? r.abort() : r.continue();
+  });
+  const { errors } = await open(page);
+  const first = await seed(page);
+  await page.locator('.title .city').tap();
+  await page.locator('#city-name').fill('Messina');
+  await expect.poll(() => asked).toBe(1);
+  await page.waitForTimeout(1500);
+  // Without a connection the old one stays, and nothing is said about it here.
+  expect([await seed(page), asked]).toEqual([first, 1]);
+  await expect(page.locator('.picker')).toHaveCount(1);
+  await expect(page.locator('.picker .cities')).toBeVisible();
+  await expect(page.locator('.source')).toBeHidden();
+
+  offline = false;
+  await page.locator('#city-name').press('Enter');
+  await expect.poll(() => seed(page), SLOW).toBe(seedOfCity('messina'));
+  await expect(page.locator('.source')).toContainText('OpenStreetMap');
+  await expect(page.locator('.city-before')).toHaveCount(0);
+  // It begins in front of the cathedral, where everybody knows which city it is.
+  const [, x, z] = await place(page);
+  expect(Math.hypot(x! - 28, z! - 17)).toBeLessThan(45);
+  await page.waitForTimeout(1000);
+  await shot(page, 'messina');
+  await page.locator('.title .primary').tap();
+  await expect.poll(() => page.evaluate(() => (window as never as { abyss: Hook }).abyss.mode), SLOW).toBe('play');
+  expect(await seed(page)).toBe(seedOfCity('messina'));
+  expect(errors).toEqual([]);
+});
+
+test('with less movement it changes at once', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  const { errors } = await open(page);
+  await page.evaluate(() => {
+    new MutationObserver((all) => {
+      if (all.some((m) => [...m.addedNodes].some((n) => n instanceof Element && n.matches('.city-before')))) document.body.dataset['faded'] = '';
+    }).observe(document.getElementById('app')!, { childList: true });
+  });
+  await page.locator('.title .city').tap();
+  await page.locator('#city-name').fill('Gravelton');
+  await expect.poll(() => seed(page), SLOW).toBe(seedOfCity('Gravelton'));
+  await expect(page.locator('body')).not.toHaveAttribute('data-faded');
+  expect(errors).toEqual([]);
+});
