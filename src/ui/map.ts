@@ -4,8 +4,9 @@
  * given back when the map closes, so looking around costs no lasting memory.
  */
 import { TAU, clamp, lerp } from '../core/math';
-import { distance, length, list, metres, t, type Plain } from '../lang';
+import { distance, holeSize, list, measuredIn, t, thingSize, type Plain } from '../lang';
 import type { Act } from '../keys';
+import { BARS } from '../measures';
 import { MARGIN, Survey, appetite, arrival, cover, heading, type Grade, type Name, type Sheet } from '../sim/atlas';
 import type { Game } from '../sim/game';
 import { AREAS, type Area } from '../sim/plan/face';
@@ -695,7 +696,7 @@ export class CityMap {
     });
     this.card.replaceChildren(
       el('h3', '', sign(rumour ? UNKNOWN_PATH : (post?.path ?? DISTRICT_PATH[d])), el('span', '', place), el('small', '', way)),
-      post ? el('p', 'map-grade', full(post)) : rumour ? el('p', 'map-grade', t('map.rumour_note')) : el('p', 'map-grade', pips(a.grade), t(`map.${a.grade}_at`, { size: metres(hole.r) })),
+      post ? el('p', 'map-grade', full(post)) : rumour ? el('p', 'map-grade', t('map.rumour_note')) : el('p', 'map-grade', pips(a.grade), t(`map.${a.grade}_at`, { size: holeSize(hole.r) })),
       ...(a.fits.length && !rumour && !post ? [el('p', 'map-fits', ...marked(t('map.fits', { what: list(a.fits.map((k) => t(`many.${k}`))) })))] : []),
       ...(a.tooBig.length && !rumour && !post ? [el('p', 'map-big', ...marked(t('map.big', { what: list(a.tooBig.map((k) => t(`many.${k}`))) })))] : []),
       this.goal ? el('div', 'map-act', go, clear) : el('p', 'map-hint', t('map.hint')),
@@ -736,7 +737,7 @@ export class CityMap {
     if (this.game?.plan.postings.any) row(el('span', 'map-swatch office', sign(DISTRICT_PATH.bureau)), t('map.post'));
     const drawn = (cls: string): Node => el('span', `map-swatch ${cls}`);
     row(drawn('roads'), t('map.roads'));
-    row(drawn('contours'), t('map.contours', { height: length(15) }));
+    row(drawn('contours'), t('map.contours', { height: thingSize(15) }));
     row(drawn('routes'), t('map.routes'));
     row(drawn('rails'), t('map.rails'));
     row(drawn('buses'), t('map.buses'));
@@ -872,7 +873,8 @@ export class CityMap {
       ctx.stroke();
     }
 
-    const bar = [50, 100, 200, 500, 1000, 2000].find((m) => (m / CH) * scale > 52) ?? 2000;
+    const bars = BARS[measuredIn()];
+    const bar = bars.find((m) => (m / CH) * scale > 52) ?? bars.at(-1)!;
     this.scaleBar.style.width = `${((bar / CH) * scale).toFixed(1)}px`;
     this.scaleText.textContent = distance(bar);
     const sx = Math.round(this.x / 1000);
