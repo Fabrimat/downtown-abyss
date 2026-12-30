@@ -928,7 +928,7 @@ export interface Filled {
 export function* fillGiven(b: Block, given: Given, area: Area, seed: number, obstacles: readonly Pts[], berths?: (l: Line) => readonly Berth[]): Generator<undefined, Filled> {
   const l = new Lot(b, area, seed, obstacles, berths);
   yield* real(l, given);
-  settleIn(l.out, area, seed, (x, z) => l.yards.every((y) => clearOf(y, x, z, 0.4)));
+  yield* settleIn(l.out, area, seed, (x, z) => l.yards.every((y) => clearOf(y, x, z, 0.4)));
   return { items: l.out, boxes: l.boxes, doorsteps: l.doorsteps, pads: l.pads, heaps: l.heaps, drives: l.drives, yards: l.yards };
 }
 
@@ -1008,7 +1008,7 @@ export function fillBlock(b: Block, area: Area, seed: number, grand: number, obs
       gardens(l);
     }
     settle(l);
-    settleIn(l.out, area, seed, (x, z) => l.yards.every((y) => clearOf(y, x, z, 0.4)));
+    finish(settleIn(l.out, area, seed, (x, z) => l.yards.every((y) => clearOf(y, x, z, 0.4))));
   }
   return { items: l.out, boxes: l.boxes, doorsteps: l.doorsteps, pads: l.pads, heaps: l.heaps, drives: l.drives, yards: l.yards };
 }
@@ -1126,7 +1126,7 @@ export function fillClimb(c: Climb, seed: number, i: number, j: number): Item[] 
   for (let k = 0; k < 4; k++) put('bench', length - 4 * (k >> 1), (k % 2 ? 1 : -1) * 8.6, 0xb98a5e);
   put('statue', length, 12.5, 0xcfc9bb);
   for (let k = 0; k < 5; k++) put('person', length - rng.range(0, 7), (k % 2 ? 1 : -1) * rng.range(7.2, 10.5), coat());
-  settleIn(items, 'mountain', seed);
+  finish(settleIn(items, 'mountain', seed));
   return items;
 }
 
