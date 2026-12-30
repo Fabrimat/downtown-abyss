@@ -326,7 +326,7 @@ describe('when something happens', () => {
     }
     const { obj, ride } = r!;
     // Nobody else has a place to give.
-    const free = traffic.cars.filter((c) => !c.active && c !== ride);
+    const free = traffic.cars.filter((c) => !c.active && !c.kept && c !== ride);
     for (const c of free) c.active = true;
     const comes = (): boolean => {
       for (const line of world.cutter.lines(obj.x, obj.z)) {
