@@ -488,6 +488,8 @@
     13
    ]
   },
+  {"what": "pierstatue", "at": [38.193332, 15.556337], "turn": 84, "room": [14, 9]},
+  {"what": "senatefountain", "at": [38.193395, 15.555666], "turn": 0, "room": [11, 11]},
   {
    "what": "carferry",
    "at": [

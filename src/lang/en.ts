@@ -2451,6 +2451,8 @@ export const en = {
     duomoarch: 'Cathedral archway',
     duomotower: 'Astronomical clock',
     orion: 'Fountain of Orion',
+    pierstatue: 'War memorial',
+    senatefountain: 'Fountain of the Senate',
     catalani: 'Church of the Catalans',
     palazzo: 'Town house',
     palazzata: 'Harbour front',

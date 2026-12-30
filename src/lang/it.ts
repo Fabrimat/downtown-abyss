@@ -2411,6 +2411,8 @@ export const it: Words = {
     duomoarch: 'Arco del Duomo',
     duomotower: 'Orologio astronomico',
     orion: 'Fontana di Orione',
+    pierstatue: 'Monumento ai Caduti',
+    senatefountain: 'Fontana Senatoria',
     catalani: 'Chiesa dei Catalani',
     palazzo: 'Palazzo',
     palazzata: 'Palazzata',

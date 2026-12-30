@@ -583,6 +583,8 @@ const PLACES = {
   duomoarch: null,
   duomotower: null,
   orion: null,
+  pierstatue: null,
+  senatefountain: null,
   catalani: null,
   palazzo: null,
   palazzata: null,
