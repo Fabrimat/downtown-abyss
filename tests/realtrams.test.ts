@@ -252,8 +252,16 @@ describe('the tram of Messina', () => {
     // Nor does it matter how long it has stood behind something else before.
     [t.v, t.stopped, t.blocked] = [0, false, 50];
     expect(faced(5, 0)).toBe(false);
+    // It sees by itself whether anything is there.
+    const eyes = trams as unknown as { near: Box[]; look(q: typeof t): void; obstacle(q: typeof t, dt: number, env: object): number };
+    const sees = (...what: Box[]): boolean => {
+      eyes.look(t);
+      eyes.near.splice(0, Infinity, ...what);
+      eyes.obstacle(t, 0, { x: 1e4, z: 1e4, r: 1 });
+      return t.stopped;
+    };
+    expect([sees(at(1.5, 0)), sees(), sees(at(1.5, 0))]).toEqual([true, false, true]);
     // Another one that comes through there still goes first.
-    t.stopped = true;
     Object.assign(other, { active: true, v: 5, stopped: false, path: t.path, at: t.at, coaches: t.coaches });
     expect(faced(5, 0)).toBe(false);
   });

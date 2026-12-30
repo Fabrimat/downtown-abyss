@@ -256,7 +256,7 @@ export class Trams {
   /**
    * The ground in a junction that trams are going to cover. Everybody else keeps out of it, except for those who are in
    * front of the tram in the lane that they share, `s` metres along it: it cannot go before they have gone.
-   * In a real city a line may lie on the track of another street. So there it is the same for `own`, wherever that stands.
+   * In a real city a line may lie on the track of another street. So there it is the same for `own`, whichever street it is on.
    */
   ways(node: Node, line: Line | null = null, dir = 1, s = 0, own: Box | null = null): readonly Box[] {
     const out = this.claims;
