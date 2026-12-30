@@ -13,6 +13,7 @@ import type { DamEvent } from './sim/dam';
 import type { FairEvent } from './sim/funfair';
 import type { LaunchEvent } from './sim/launch';
 import type { MallEvent } from './sim/mall';
+import type { MatchEvent } from './sim/stadium';
 import type { PlugEvent } from './sim/tender';
 import { MUTATIONS } from './sim/mutations';
 import { SEASONS } from './sim/seasons';
@@ -120,6 +121,7 @@ export class Ledger {
     if (kitchen >= 0) this.save.feats.n.kitchens |= 1 << kitchen;
     if (key === 'ferry' && people > 0) this.best('ferry', 1);
     if (key === 'bus' && people >= 12) this.best('bus', 1);
+    if (key === 'stand' && people >= 30) this.best('sector', 1);
     if (key === 'buffers') this.best('buffers', 1);
     if (key === 'mixer') {
       if (time - this.mixer <= 10) this.best('convoy', 1);
@@ -183,6 +185,10 @@ export class Ledger {
   mall(e: MallEvent): void {
     if (e === 'down') this.add('malls');
     else if (e === 'sale') this.best('bargain', 1);
+  }
+
+  match(e: MatchEvent): void {
+    if (e === 'won') this.add('matches');
   }
 
   doused(by: Service | 'hole' | 'none'): void {

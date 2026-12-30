@@ -22,6 +22,7 @@ import { RAIL } from './models/rail';
 import { RETAIL } from './models/retail';
 import { SHIPS } from './models/ships';
 import { SHORE } from './models/shore';
+import { STADIUM } from './models/stadium';
 import { TERMINAL } from './models/terminal';
 import { TRAMS } from './models/trams';
 import { VILLAGES } from './models/villages';
@@ -367,6 +368,17 @@ export class Geo {
     return this;
   }
 
+  /** Somebody in a crowd, seen from afar: a coat and a head with hair, in as few triangles as that takes. */
+  fan(x: number, y: number, z: number, hex: number, tint: number, skin: number, hair: number): this {
+    const at = (k: number, r: number, h: number): number[] => [x + (k % 4 === 0 || k % 4 === 3 ? -r : r), y + h, z + (k % 4 < 2 ? r : -r) * 0.72];
+    for (let k = 0; k < 4; k++) {
+      this.face(at(k, 0.27, 0), at(k + 1, 0.27, 0), at(k + 1, 0.2, 0.78), at(k, 0.2, 0.78), hex, tint, 0);
+      this.tri([x, y + 0.74, z], at(k + 1, 0.17, 0.96), at(k, 0.17, 0.96), skin, 0, 0);
+      this.tri(at(k, 0.17, 0.96), at(k + 1, 0.17, 0.96), [x, y + 1.18, z], hair, 0, 0);
+    }
+    return this;
+  }
+
   /** Whatever `draw` adds moves on its own, see rides.ts. */
   ride(part: number, draw: () => void): this {
     const before = this.extra;
@@ -500,6 +512,7 @@ const MODELS: Record<ArchKey, (g: Geo) => void> = {
   ...FUNFAIR,
   ...LAUNCH,
   ...MALL,
+  ...STADIUM,
   can: (g) => void g.cyl(0, 0, 0, 0.14, 0.14, 0.4, 6, WHITE, T),
   // Farmland
   scarecrow: (g) => {

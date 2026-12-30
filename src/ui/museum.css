@@ -118,10 +118,10 @@
   box-shadow: 0 0 0 3px var(--day-chalk);
 }
 
-/* Only its shape: dark on paper, and pale in the dark theme, see dark.css. */
+/* A shape without colours: dark on paper, and pale in the dark theme, see dark.css. The edges, windows and doors stay as faint relief, as a shop, a kiosk and a box are all the same from their outline alone. */
 .card.unknown canvas,
 .exhibit.large:not([role]) canvas {
-  filter: brightness(0) opacity(0.62);
+  filter: grayscale(1) contrast(0.35) brightness(0.5) opacity(0.85);
 }
 
 .tag {

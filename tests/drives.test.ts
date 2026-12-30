@@ -14,6 +14,10 @@ import { CH } from '../src/sim/terrain';
 
 /** So many ways in or out each of them has. */
 const NEEDS: Readonly<Record<string, readonly Drive['way'][]>> = { petrol: ['in', 'out'], supermarket: ['both'], retail: ['both'] };
+/** Small car parks have one for both, and the bay of a coach one at each end. */
+const SMALL: readonly (readonly Drive['way'][])[] = [['both'], ['in', 'out'], ['both', 'in', 'out']];
+/** So many small car parks of each kind of quarter in each city. */
+const FEW = 3;
 const LARGE: Readonly<Record<string, ArchKey>> = { petrol: 'fuelroof', supermarket: 'supermarket', retail: 'mall' };
 
 interface Yard {
@@ -30,9 +34,18 @@ function yards(seed: number): Yard[] {
   const out: Yard[] = [];
   const lines = new Map<number, Line>();
   const blocks = new Set<Block>();
+  const few = new Map<string, number>();
   for (const f of plan.around(-1000, -1000, 1000, 1000)) {
     for (const l of plan.lines(f)) lines.set(l.id, l);
-    for (const b of f.net.blocks) if (b.use && NEEDS[b.use]) blocks.add(b);
+    for (const b of f.net.blocks) {
+      if (b.use && NEEDS[b.use]) blocks.add(b);
+      // Schools, camp sites and others have ways in as well, but no yard with spaces. The shopping centre is tested on its own.
+      if (b.use || b.mall || !b.ring.some((s) => cutter.drives(s.line).some((d) => d.block === b.id && cutter.yard(d)))) continue;
+      const area = plan.areaOf(b);
+      const n = few.get(area) ?? 0;
+      few.set(area, n + 1);
+      if (n < FEW) blocks.add(b);
+    }
   }
   for (const block of blocks) {
     const near = new Map<string, Item[]>();
@@ -47,7 +60,7 @@ function yards(seed: number): Yard[] {
       }
     }
     // Not every block that was chosen has the room in the end. Then nothing of it is there.
-    if (!items.some((it) => (it.arch.key === LARGE[block.use!] || (block.use === 'retail' && it.arch.key === 'supermarket')) && inside(block.pts, it.x, it.z))) continue;
+    if (block.use && !items.some((it) => (it.arch.key === LARGE[block.use!] || (block.use === 'retail' && it.arch.key === 'supermarket')) && inside(block.pts, it.x, it.z))) continue;
     const drives = block.ring.flatMap((s) => cutter.drives(s.line)).filter((d) => d.block === block.id && cutter.yard(d));
     out.push({ seed, block, drives: [...new Set(drives)], items, cutter });
   }
@@ -55,7 +68,8 @@ function yards(seed: number): Yard[] {
 }
 
 const all = [1, 2, 3, 5, 7, 11, 23, 42].flatMap(yards);
-const name = (y: Yard): string => `${y.block.use} of city ${y.seed}, block ${y.block.id}`;
+const useOf = (y: Yard): string => y.block.use ?? 'car park';
+const name = (y: Yard): string => `${useOf(y)} of city ${y.seed}, block ${y.block.id}`;
 
 /** Metres between a place and the ground under a thing. */
 function gap(it: Item, x: number, z: number): number {
@@ -67,15 +81,17 @@ function gap(it: Item, x: number, z: number): number {
 test('every car park and every petrol station has its way in, from a road that others can reach', () => {
   const kinds = new Map<string, number>();
   for (const y of all) {
-    kinds.set(y.block.use!, (kinds.get(y.block.use!) ?? 0) + 1);
-    expect(y.drives.map((d) => d.way).sort(), name(y)).toEqual([...NEEDS[y.block.use!]!].sort());
+    kinds.set(useOf(y), (kinds.get(useOf(y)) ?? 0) + 1);
+    const ways = y.drives.map((d) => d.way).sort();
+    if (y.block.use) expect(ways, name(y)).toEqual([...NEEDS[y.block.use]!].sort());
+    else expect(SMALL, name(y)).toContainEqual(ways);
     for (const { line } of y.drives) {
       expect(ROADS[line.kind], name(y)).toBe(true);
       // The road goes on into the net at one end at least.
       expect([line.a, line.b].some((n) => n.lines.filter((l) => ROADS[l.kind]).length > 1), name(y)).toBe(true);
     }
   }
-  for (const use of Object.keys(NEEDS)) expect(kinds.get(use) ?? 0, use).toBeGreaterThan(4);
+  for (const use of [...Object.keys(NEEDS), 'car park']) expect(kinds.get(use) ?? 0, use).toBeGreaterThan(4);
 });
 
 test('a way in keeps clear of crossings and stops, and runs from the kerb into the yard', () => {
@@ -191,8 +207,10 @@ test('every parked car gets out into the lane, forwards or backwards', () => {
   const wrong: string[] = [];
   for (const y of all) {
     if (y.block.use === 'petrol') continue;
-    const [{ aisle }] = y.drives as [Drive];
-    const { stands } = y.cutter.yard(y.drives[0]!)!;
+    const way = y.drives.find((d) => d.way === 'both');
+    if (!way) continue;
+    const { aisle } = way;
+    const { stands } = y.cutter.yard(way)!;
     for (const it of y.items) {
       if ((it.arch.key !== 'car' && it.arch.key !== 'sedan') || !stands.some((s) => Math.hypot(s.x - it.x, s.z - it.z) < 0.5)) continue;
       cars++;
@@ -212,12 +230,12 @@ test('every parked car gets out into the lane, forwards or backwards', () => {
   expect(cars).toBeGreaterThan(60);
 });
 
-test('supermarkets and retail parks have their board beside the way in, clear of it', () => {
+test('supermarkets, retail parks and car parks have their board beside the way in, clear of it', () => {
   for (const y of all) {
-    if (y.block.use === 'petrol') continue;
-    const boards = y.items.filter((it) => it.arch.key === 'pylon' && inside(y.block.pts, it.x, it.z));
+    const d = y.drives.find((q) => q.way === 'both');
+    if (!d) continue;
+    const boards = y.items.filter((it) => it.arch.key === (y.block.use ? 'pylon' : 'parksign') && inside(y.block.pts, it.x, it.z) && Math.hypot(it.x - d.to[0]!, it.z - d.to[1]!) < 12);
     expect(boards.length, name(y)).toBe(1);
-    const [d] = y.drives as [Drive];
     const [x, z] = spot(d, 0, 1);
     const far = Math.hypot(boards[0]!.x - x, boards[0]!.z - z);
     expect(far, name(y)).toBeGreaterThan(d.wide / 2);

@@ -41,6 +41,7 @@ export const DISTRICT_PATH: Record<Area, string> = {
   funfair: 'M12 3a7 7 0 0 1 0 14a7 7 0 0 1 0-14M12 3v14M5 10h14M7 5l10 10M17 5L7 15M12 10l-5 11M12 10l5 11M5 21h14',
   launch: 'M12 2c3 3 4 6 4 10v4H8v-4c0-4 1-7 4-10M8 12l-3 4v3l3-2M16 12l3 4v3l-3-2M10 19v3M14 19v3M12 7v2',
   mall: 'M4 8h16l-1.500 13h-13zM8 11V7a4 4 0 0 1 8 0v4M9 18l6-4M9.500 14.200v.1M14.500 17.800v.1',
+  stadium: 'M12 6c5 0 9 2 9 5s-4 5-9 5-9-2-9-5 4-5 9-5M3 11v5c0 3 4 5 9 5s9-2 9-5v-5M12 9.500a4 1.600 0 0 1 0 3.200a4 1.600 0 0 1 0-3.200M5 7V2M19 7V2M3.500 2h3M17.500 2h3',
   water: 'M3 9c2-2 4-2 6 0s4 2 6 0 4-2 6 0M3 15c2-2 4-2 6 0s4 2 6 0 4-2 6 0',
 };
 
@@ -86,6 +87,10 @@ export const ICON = {
   pause: svg('<path d="M8.500 5v14M15.500 5v14"/>'),
   gulp: svg('<path d="M4 8c2 5 5 7 8 7s6-2 8-7M7 11l1 3M12 12.500V16M17 11l-1 3M9 4l3 3 3-3"/>'),
   back: svg('<path d="M14.500 5L7.500 12l7 7"/>'),
+  /** The menus of the browsers on Android, and a phone that gets something new. */
+  menuDots: svg('<path d="M11 5h2M11 12h2M11 19h2"/>'),
+  menuLines: svg('<path d="M4 6h16M4 12h16M4 18h16"/>'),
+  toHome: svg('<path d="M7 2.500h10v19H7zM10.500 19h3M12 7v7M8.800 10.500h6.400"/>'),
   close: svg('<path d="M6 6l12 12M18 6L6 18"/>'),
   plus: svg('<path d="M12 5v14M5 12h14"/>'),
   /** Round the year, to whatever comes next. */
