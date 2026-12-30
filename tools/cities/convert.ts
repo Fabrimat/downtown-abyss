@@ -250,6 +250,9 @@ function loops(parts: XZ[][]): XZ[][] {
   return out;
 }
 const NONE = new Set(['no', 'roof', 'carport', 'ruins', 'construction']);
+/** What the map draws as a building and is none that one lives or works in. */
+const noHouse = (t: Record<string, string>): boolean =>
+  t.ruins === 'yes' || t.artwork_type === 'statue' || t.artwork_type === 'sculpture' || /^(monument|memorial|ruins)$/.test(t.historic ?? '') || /^(storage_tank|silo|gasometer|water_tower|chimney|mast)$/.test(t.man_made ?? '');
 for (const q of osm.elements) {
   const kind = q.tags?.building;
   if (!kind || NONE.has(kind) || recipe.without.includes(q.id)) continue;
@@ -257,6 +260,10 @@ for (const q of osm.elements) {
   const holes = loops(parts.filter((m) => m.role === 'inner').map((m) => line(m.geometry)));
   for (const outer of loops(parts.filter((m) => m.role !== 'inner').map((m) => line(m.geometry)))) {
     if (Math.abs(area2(outer)) / 2 < 25 || !outer.some(([x, z]) => x > x0 && x < x1 && z > z0 && z < z1)) continue;
+    if (noHouse(q.tags!) && !recipe.styles?.some((s) => s.ways.includes(q.id))) {
+      console.log(`no house, left out: ${q.id} ${q.tags!.name ?? q.tags!.man_made ?? q.tags!.historic ?? kind} at ${outer[0]!.map(Math.round).join()}`);
+      continue;
+    }
     houses.push({ outer, holes, tags: q.tags!, id: q.id });
   }
 }
@@ -706,13 +713,59 @@ const FITTINGS: ((t: Record<string, string>) => boolean)[] = [
   (t) => t.amenity === 'waste_basket',
   (t) => t.highway === 'street_lamp',
   (t) => t.shop === 'newsagent' || t.shop === 'kiosk',
-  (t) => t.artwork_type === 'statue' || t.artwork_type === 'bust',
   (t) => t.amenity === 'post_box',
 ];
 const fittings = osm.elements.flatMap((q) => {
   const what = q.type === 'node' && q.tags ? FITTINGS.findIndex((f) => f(q.tags!)) : -1;
   return what < 0 ? [] : [{ what, at: local(q.lat!, q.lon!) }];
 });
+/** Fountains and statues of the source, where no landmark by hand stands for them and no street runs over them. */
+const monuments = osm.elements.flatMap((q) => {
+  const t = q.tags;
+  if (!t || q.type === 'relation') return [];
+  const wet = t.amenity === 'fountain';
+  if (!wet && t.artwork_type !== 'statue') return [];
+  const p = q.type === 'node' ? [local(q.lat!, q.lon!)] : line(q.geometry);
+  const [xs, zs] = [p.map((v) => v[0]), p.map((v) => v[1])];
+  const [x, z] = [(Math.min(...xs) + Math.max(...xs)) / 2, (Math.min(...zs) + Math.max(...zs)) / 2];
+  // Those that are only a place are of the usual size: 6 metres for a fountain, 2 for a statue.
+  const wide = q.type === 'node' ? 1 : Math.min(3, Math.max(0.4, Math.max(Math.max(...xs) - Math.min(...xs), Math.max(...zs) - Math.min(...zs)) / (wet ? 6 : 2.2)));
+  if (landmarks.some((l) => dist(l.xz, [x, z]) < 14)) return [];
+  if (g.edges.some((e, k) => e.kind === 'street' && away(e.pts, x, z) < (foot.has(k) ? 0 : halfOf.get(e)!) + (wet ? 3 * wide : 1.1) + 0.3)) {
+    console.log(`monument in the way of a street, left out: ${q.id} ${t.name ?? ''} at ${Math.round(x)},${Math.round(z)}`);
+    return [];
+  }
+  return [[wet ? 'fountain' : 'statue', round(x), round(z), 0, Math.round(wide * 100) / 100, wet ? 1 : Math.max(1, Math.round(wide * 80) / 100), 0xffffff]];
+});
+/** Trees on a pavement stand at its edge: the streets of the game are not as wide as the real ones everywhere. */
+const planted: XZ[] = [];
+let felled = 0;
+for (let [x, z] of trees) {
+  const near = g.edges.filter((e, k) => e.kind === 'street' && !foot.has(k)).map((e) => ({ e, d: away(e.pts, x, z) })).sort((p, q) => p.d - halfOf.get(p.e)! - (q.d - halfOf.get(q.e)!))[0];
+  const edge = near ? halfOf.get(near.e)! + WALK - 0.45 : 0;
+  if (near && near.d < edge) {
+    let best = { d: Infinity, x, z, nx: 1, nz: 0 };
+    for (let k = 1; k < near.e.pts.length; k++) {
+      const [a, b] = [near.e.pts[k - 1]!, near.e.pts[k]!];
+      const t = Math.min(1, Math.max(0, ((x - a[0]) * (b[0] - a[0]) + (z - a[1]) * (b[1] - a[1])) / (dist(a, b) ** 2 || 1)));
+      const [px, pz] = [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
+      const d = Math.hypot(x - px, z - pz);
+      if (d < best.d) best = { d, x: px, z: pz, nx: d > 0.05 ? (x - px) / d : -(b[1] - a[1]) / dist(a, b), nz: d > 0.05 ? (z - pz) / d : (b[0] - a[0]) / dist(a, b) };
+    }
+    [x, z] = [best.x + best.nx * edge, best.z + best.nz * edge];
+    // Moved into another street, a junction or a neighbour.
+    if (g.edges.some((e, k) => e !== near.e && e.kind === 'street' && !foot.has(k) && away(e.pts, x, z) < halfOf.get(e)! + 1)) {
+      felled++;
+      continue;
+    }
+  }
+  if (planted.some((q) => dist(q, [x, z]) < 2.5) || houses.some((h) => Math.abs(h.outer[0]![0] - x) < 200 && Math.abs(h.outer[0]![1] - z) < 200 && inside(h.outer, x, z))) {
+    felled++;
+    continue;
+  }
+  planted.push([x, z]);
+}
+console.log(`trees: ${trees.length} in the source and the recipe, ${planted.length} planted, ${felled} without a place`);
 const views = (recipe.views ?? []).map((v) => ({ line: [local(...v.from), local(...v.to)], half: v.wide / 2 }));
 /** Metres between two benches along the edge of a square, how far they stand from the pavement, and how much room makes it a square. */
 const ROW = 13;
@@ -758,7 +811,7 @@ function thingsIn(ring: Ring, pts: XZ[]): number[] {
         const [ix, iz] = [x - uz * OPEN, z + ux * OPEN];
         if (!inside(pts, x, z) || !inside(pts, ix, iz) || wall(x, z) < OPEN || wall(ix, iz) < 4) continue;
         if (ring.some((q) => q.e !== e && q.e.kind === 'street' && away(q.e.pts, x, z) < keep(q.e) + 4)) continue;
-        if (views.some((v) => away(v.line, x, z) < v.half) || seen.some((q) => dist(q, [x, z]) < 6) || trees.some((q) => dist(q, [x, z]) < 1.6) || taken(x, z)) continue;
+        if (views.some((v) => away(v.line, x, z) < v.half) || seen.some((q) => dist(q, [x, z]) < 6) || planted.some((q) => dist(q, [x, z]) < 1.6) || taken(x, z)) continue;
         put(0, x, z, (Math.atan2(-uz, ux) * 180) / Math.PI);
       }
       s -= d + ROW;
@@ -788,7 +841,7 @@ const blocks = sorted.map(({ ring, pts }) => {
     // Where the streets are exact there is only what the source has. The quay keeps its own.
     ...(real && exact && inside(exact, ...at) && !ring.some(({ e }) => e.kind === 'shore') ? { cars: Math.min(4, lots.filter((p) => inside(pts, ...p)).length), things: thingsIn(ring, pts) } : {}),
     ...(houseIn.length > 0 ? { houses: houseIn.flat() } : {}),
-    ...(real ? { trees: trees.filter(([x, z]) => inside(pts, x, z) && ring.every(({ e }) => away(e.pts, x, z) > keep(e) + 0.4)).flatMap((p) => p.map((v) => round(v))) } : {}),
+    ...(real ? { trees: planted.filter(([x, z]) => inside(pts, x, z) && !taken(x, z)).flatMap((p) => p.map((v) => round(v))) } : {}),
   };
 });
 
@@ -975,11 +1028,11 @@ const map = {
   ...(recipe.terraces ? { terraces: true } : {}),
   bounds: [F.w, F.n, F.e, F.s].map((v) => round(v)),
   ...(recipe.sheets ? part(always) : { nodes: nodes.flatMap((n) => [round(n.x), round(n.z)]), lines: lines.map((l) => [l.kind, l.a, l.b, l.half, ...l.pts.slice(2, -2)]), ...(foot.size > 0 ? { foot: [...foot] } : {}), blocks }),
-  landmarks: landmarks.flatMap(({ what, xz: [x, z], turn, tint = 'ffffff', parts = [] }) => {
+  landmarks: [...monuments, ...landmarks.flatMap(({ what, xz: [x, z], turn, tint = 'ffffff', parts = [] }) => {
     const [c, s] = [Math.cos((turn * Math.PI) / 180), Math.sin((turn * Math.PI) / 180)];
     const whole = what ? [[what, 0, 0, 0] as (typeof parts)[number]] : [];
     return [...whole, ...parts].map(([key, right, behind, more, wide = 1, high = 1]) => [key, round(x + c * right - s * behind), round(z - s * right - c * behind), (turn + more) % 360, wide, high, parseInt(tint, 16)]);
-  }),
+  })],
   ...(berths.length > 0 ? { berths } : {}),
   ...(lanes.length > 0 ? { lanes } : {}),
   fence: fence.flatMap((p) => p.map((v) => round(v))),
