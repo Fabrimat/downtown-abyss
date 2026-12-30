@@ -40,12 +40,14 @@ export const JOINTS: Readonly<Partial<Record<ArchKey, readonly Joint[]>>> = {
   lamp: [over(4.6), over(2.6, CUT)],
   signal: [over(2.85), over(1.45, CUT)],
   sign: [over(1.65)],
+  cyclesign: [over(1.6, CUT)],
   stopsign: [over(2.1), over(1, CUT)],
   busstop: [over(2.35), { x: [-1.84, 1.84], y: [0.25, 2.2], z: [-MAX, -0.45] }, { x: [-1.4, 1.4], y: [0.3, 0.6] }, { x: [1.6, 1.8] }, right(0)],
   // Both posts, and the wire of lights between them tears beside the bulb in the middle.
   garland: [right(3.8), { x: [-MAX, -3.8] }, right(-0.2)],
   // Along the rails. The tram mast loses its arms one by one.
   trammast: [{ x: [0, MAX], y: [4.8, 6] }, { x: [-MAX, 0], y: [4.8, 6] }, over(3.2, CUT)],
+  wirepole: [{ z: [0.2, MAX], y: [4.8, 6], cut: true }, over(3.2, CUT)],
   tramsign: [over(2.25), over(1.1, CUT)],
   tramlight: [over(2.4), over(1.2, CUT)],
   railsignal: [over(3.45, CUT), over(1.7, CUT)],

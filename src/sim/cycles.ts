@@ -12,7 +12,7 @@ import { ARCH, type ArchKey } from './archetypes';
 import { Box, cover, depth } from './boxes';
 import { LANESIDE, RAISED, SLIM, SWING, ZEBRA, crossAt, longOf, pathAt, reachOf, type Bay } from './plan/bays';
 import { wheeled, type Line, type Node } from './plan/net';
-import { laneFor } from './plan/profile';
+import { cyclable, laneFor, mixed } from './plan/profile';
 import { first, knot, routed } from './plan/routes';
 import { locate } from './plan/shape';
 import { glide, laneAt, ride, turning, type Arm, type Junction } from './plan/streets';
@@ -198,6 +198,7 @@ export class Cycles {
     traffic.crossing = (c) => this.crossing(c);
     traffic.cycling = this.passing;
     traffic.across = (c) => this.across(c);
+    traffic.riders = (line, dir) => this.rear(line, dir, (o) => o.v < WALKING && o.stop === Infinity);
   }
 
   /** The junction at a node, with the ways for cycles that end there. */
@@ -382,7 +383,8 @@ export class Cycles {
 
   /** Where somebody rides on a road. */
   private static side(line: Line): number {
-    return laneFor(line, 'cycle')?.at ?? line.half - KERB;
+    // On a street of their own they ride where the cars do, and these stay behind them.
+    return laneFor(line, 'cycle')?.at ?? (line.guests ? laneAt(line, 0) : line.half - KERB);
   }
 
   /** How far the path swings aside, behind a stop. */
@@ -452,7 +454,7 @@ export class Cycles {
     const roads = world.cutter.lines(env.x + Math.cos(a) * d, env.z + Math.sin(a) * d).filter((l) => wheeled(l) && !this.traffic.closed(l));
     if (roads.length === 0) return 0;
     // Most of them are where there is a path for them.
-    const own = roads.filter((l) => laneFor(l, 'cycle'));
+    const own = roads.filter(cyclable);
     const line = rng.pick(own.length > 0 && rng.chance(0.7) ? own : roads);
     const dir = rng.chance(0.5) ? 1 : -1;
     const lo = this.clear(line, dir, false) + 1.5;
@@ -527,13 +529,13 @@ export class Cycles {
       const from = j.arms.find((a) => a.line === c.line && a.start === c.dir < 0)!;
       let best = from;
       let score = -Infinity;
-      const own = laneFor(c.line, 'cycle') !== null;
+      const own = cyclable(c.line);
       for (const a of j.arms) {
         if (a === from) continue;
         const straight = -(from.dx * a.dx + from.dz * a.dz);
         let v = rng.next() + (straight > 0.8 ? 0.5 : 0);
         // Whoever is on a path likes to stay on one.
-        if (laneFor(a.line, 'cycle')) v += own ? 1.2 : 0.5;
+        if (cyclable(a.line)) v += own ? 1.2 : 0.5;
         const end = a.start ? a.line.b : a.line.a;
         if (turning(end)) v -= 3;
         if (a.line === not) v -= 5;
@@ -645,6 +647,8 @@ export class Cycles {
       if (this.world.lit(node, k) && signalPhase(this.world.seed, j.clock, env.time) !== j.arms[k]!.group) return false;
     }
     if (this.derailed(c, node)) return false;
+    // Nor into the room behind the junction for which a tram has waited so long, where it follows cycles too.
+    if (c.next && mixed(c.next) && this.traffic.trams?.owed(node, c.next, c.nextDir, c.line, c.s)) return false;
     // Not to where the hole lies, if there is another road.
     const to = j.arms.find((a) => a.line === c.next && a.start === c.nextDir > 0);
     if (c.turns < 2 && to && Cycles.holed(c, j, to, env) && j.arms.some((a) => a !== to && (a.line !== c.line || a.start !== c.dir < 0) && !Cycles.holed(c, j, a, env))) {
@@ -676,7 +680,7 @@ export class Cycles {
 
   /** Would it come into the way of a tram in this junction? */
   private derailed(c: Cycle, node: Node): boolean {
-    const ways = this.traffic.trams?.ways(node);
+    const ways = this.traffic.trams?.ways(node, c.line, c.dir, c.s);
     return !!ways && ways.length > 0 && this.leads(c, 0, ways);
   }
 
@@ -690,6 +694,18 @@ export class Cycles {
       if (ground.some((w) => depth(b, w) > 0)) return true;
     }
     return false;
+  }
+
+  /** Is one of them on this road, on its way to the junction, more than `s` metres from the beginning? */
+  before(line: Line, dir: number, s: number): boolean {
+    return this.list.some((o) => o.active && o.line === line && o.dir === dir && o.turn < 0 && o.s > s);
+  }
+
+  /** Metres from the beginning of a road to the back of the last of them on it, or of the last one that `fits`. */
+  rear(line: Line, dir: number, fits: (o: Cycle) => boolean = () => true): number {
+    let rear = Infinity;
+    for (const o of this.list) if (o.active && o.line === line && o.dir === dir && o.turn < 0 && fits(o)) rear = Math.min(rear, o.s - o.box.hd);
+    return rear;
   }
 
   /** Is one of them in this junction, or can no longer stop in front of it, on a way over this ground? */
@@ -848,7 +864,7 @@ export class Cycles {
       c.over = c.pass && left < (c.v * c.v) / (2 * HARD) + 0.3;
     }
     // Behind a tram with open doors, but not where the path goes on behind the island of the stop.
-    const tram = c.turn < 0 && traffic.trams && !this.world.cutter.bays(c.line).some((b) => b.island && b.side === c.dir) ? traffic.trams.behind(c.line, c.dir, c.s + box.hd) : Infinity;
+    const tram = c.turn < 0 && traffic.trams && !this.world.cutter.bays(c.line).some((b) => b.island && b.side === c.dir) ? traffic.trams.behind(c.line, c.dir, c.s + box.hd, mixed(c.line)) : Infinity;
     if (tram < gap) {
       gap = tram;
       waits = true;

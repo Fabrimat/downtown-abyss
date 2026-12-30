@@ -385,7 +385,8 @@ export class World {
       const it = o.chunk.data.items[o.index];
       this.forfeit(this.lend(o));
       if (SEATS.has(o.arch.key)) this.unseat(o.x, o.z);
-      if (o.arch === ARCH.trammast) this.wires.lost(o.x, o.z);
+      if (it?.holds) this.wires.lost(...it.holds);
+      else if (o.arch === ARCH.trammast) this.wires.lost(o.x, o.z);
       else if (it?.hung) this.wires.parted(it);
       return;
     }
