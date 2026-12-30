@@ -51,6 +51,7 @@ export const SHOWN: Record<Side, readonly PieceKey[]> = {
     official riser trestle zonepost balloon
     ufo alien
     wokdish starpost cardrocket stargazer moonlantern broomrack
+    pew candlestand font lectern pipeorgan
     basketball banner hoop weights inverter solarrow visitors roundtower stonehouse keep reactor`),
   side: words(`
     gazer farmer

@@ -130,6 +130,15 @@ interface Point {
   z: number;
 }
 
+/** A building that the hole is in, see rooms.ts: all of it, and what has to go for the inside to be seen. */
+export interface Room {
+  readonly inside: boolean;
+  readonly shell: ReadonlySet<Obj>;
+  readonly lifted: ReadonlySet<Obj>;
+}
+
+const EMPTY: Room = { inside: false, shell: new Set(), lifted: new Set() };
+
 export interface Pane {
   o: Obj;
   /** 0 closed, 1 open. */
@@ -184,7 +193,7 @@ export class Curtain {
   private fresh = true;
 
   /** `eye` is where the camera is, in the world. */
-  update(crowds: Iterable<Crowd>, land: Pick<Terrain, 'surface'>, eye: Point, hole: { x: number; z: number; r: number; vx: number; vz: number }, dt: number): void {
+  update(crowds: Iterable<Crowd>, land: Pick<Terrain, 'surface'>, eye: Point, hole: { x: number; z: number; r: number; vx: number; vz: number }, dt: number, room: Room = EMPTY): void {
     const { r } = hole;
     // What has been swallowed or left behind is gone, and so is what has come back somewhere else.
     for (let i = this.panes.length - 1; i >= 0; i--) {
@@ -193,7 +202,7 @@ export class Curtain {
       l.x = l.o.x;
       l.z = l.o.z;
     }
-    this.gather(crowds, land, eye, hole);
+    this.gather(crowds, land, eye, hole, room);
     const share = (h: Uint8Array): number => h.reduce((n, v) => n + v, 0) / SPOTS.length;
     this.covered = share(this.hits[0]);
     this.soon = share(this.hits[1]);
@@ -228,7 +237,7 @@ export class Curtain {
   }
 
   /** Finds everything between the camera and the hole, and which places in the hole it covers. */
-  private gather(crowds: Iterable<Crowd>, land: Pick<Terrain, 'surface'>, eye: Point, hole: { x: number; z: number; r: number; vx: number; vz: number }): void {
+  private gather(crowds: Iterable<Crowd>, land: Pick<Terrain, 'surface'>, eye: Point, hole: { x: number; z: number; r: number; vx: number; vz: number }, indoors: Room): void {
     const { x, z, r } = hole;
     this.found.length = 0;
     for (const h of this.hits) h.fill(0);
@@ -247,6 +256,7 @@ export class Curtain {
       const { behind } = c.veil;
       if (behind === 0) continue;
       for (const o of c.objs) {
+        if (indoors.inside && indoors.shell.has(o)) continue;
         const near = Math.hypot(o.x - eye.x, o.z - eye.z) < o.reach + far * LOOM.out;
         // What is too small to hide the hole can still reach up to the camera.
         const hides = behind * Math.max(o.sx, o.sz) > r && off(o.x, o.z) <= room + o.reach;
@@ -262,6 +272,7 @@ export class Curtain {
         if (own > 0) this.found.push({ o, own });
       }
     }
+    if (indoors.inside) for (const o of indoors.lifted) this.found.push({ o, own: 2 });
     // When there is not enough room for all, what covers the hole goes before what looms at the camera.
     this.found.sort((a, b) => (b.own % 2) - (a.own % 2));
   }

@@ -366,6 +366,12 @@ export const PAINT: Partial<Record<ArchKey, number>> = {
   stargazer: 0x3a7ca5,
   moonlantern: 0xf0a030,
   broomrack: 0x8a5aa8,
+  // In a church
+  pew: 0xb98556,
+  candlestand: 0xd9a93f,
+  font: 0xb9c4c9,
+  lectern: 0x8a5a38,
+  pipeorgan: 0x7d8a99,
 };
 
 /** The colour of a thing on its pedestal. What a run paints always has a colour of the run: from the list above, or else the first one. */

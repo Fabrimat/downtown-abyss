@@ -93,6 +93,9 @@ export const en = {
     source_gent: 'Map © OpenStreetMap contributors · Heights: Digitaal Vlaanderen',
     pause: 'Pause',
     map: 'City map',
+    /** The button that lets the camera go around a building, and what is read out when it does. */
+    sight: 'Go around: {building}',
+    sight_said: '{building}. Press any key or tap to go back',
     gulp: 'Gulp',
     gulp_spare: 'Gulp, {n} in reserve',
     fullness: 'Fullness',
@@ -827,6 +830,7 @@ export const en = {
     gulp: 'Gulp',
     map: 'City map',
     case: 'Case file',
+    sight: 'Go around a landmark',
     pause: 'Pause',
     change: '{what}: {key}. Change',
     press: 'Press a key',
@@ -1000,6 +1004,8 @@ export const en = {
     keys_open: 'Change',
     marks: 'Signs over food',
     marks_note: 'An arrow fits, a cross is too big',
+    sights: 'Step back for landmarks',
+    sights_note: 'Near a church or a tower you see all of it, once it fits beside the hole',
     charms: 'Mutations on the hole',
     charms_note: 'Shows what you wear around the rim. The pause menu always lists it',
     big: 'Text size',
@@ -1927,6 +1933,17 @@ export const en = {
     hqtower: 'headquarters',
   },
 
+  /** Buildings that stand in several parts, as a whole. */
+  sight: {
+    duomo: 'Cathedral of Messina',
+    niklaas: "Saint Nicholas' Church",
+    baafs: "Saint Bavo's Cathedral",
+    michiels: "Saint Michael's Church",
+    belfort: 'Belfry and Cloth Hall',
+    castle: 'Castle of the Counts',
+    meathall: 'Great meat hall',
+  },
+
   /** One of a kind, for the largest meal of a run. Stands alone. */
   thing: {
     can: 'Soda can',
@@ -2394,6 +2411,11 @@ export const en = {
     stargazer: 'Stargazing spot',
     moonlantern: 'Paper moon',
     broomrack: 'Broom sharing stand',
+    pew: 'Pew',
+    candlestand: 'Candlestick',
+    font: 'Font',
+    lectern: 'Lectern',
+    pipeorgan: 'Pipe organ',
     stand: 'Sector of the stands',
     stadiumwall: 'Stadium wall',
     elephant: 'Elephant',
@@ -3134,6 +3156,11 @@ export const en = {
     stargazer: 'The best seats for the launch. The view was better from below.',
     moonlantern: 'It slept through its own fall.',
     broomrack: 'Three brooms free, none of them returned.',
+    pew: 'Polished by two hundred years of Sundays.',
+    candlestand: 'It gave light to whoever came in.',
+    font: 'Half of the village has its name from here.',
+    lectern: 'The book was open at the right page.',
+    pipeorgan: 'Fifty-four keys, nine large pipes, one very low note.',
     stand: 'Forty seats, all of them sold. The view changed during the match.',
     stadiumwall: 'It kept out those without a ticket. Nobody asked you for one.',
     stadiummast: 'It turned every evening into day. Now it is evening.',

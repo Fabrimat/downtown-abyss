@@ -32,6 +32,7 @@ import { PERMITS, settle, type Grant } from './permits';
 import { PictureLog, firstLevel, openPicture, rendererName, siteStorage, troubleOf } from './picture';
 import { Pace, SPLENDOUR, type Extras } from './render/extras';
 import { Governor, LEVELS } from './render/quality';
+import { Tour } from './render/tour';
 import { View } from './render/view';
 import { RUN_KEY, fileOpen, foreignRun, readKept, takeUp, writeKept, type Kept } from './kept';
 import { modeOf } from './modes';
@@ -46,6 +47,7 @@ import type { MutationId } from './sim/mutations';
 import { Plan } from './sim/plan/plan';
 import { christmasOn, feastName, feastOn, monthAndDay } from './sim/calendar';
 import { SEASONS, nextSeason, yearOf, type Season } from './sim/seasons';
+import { Sights, type Sight } from './sim/sights';
 import { el } from './ui/dom';
 import { Lost, noPicture } from './ui/gone';
 import { CityMap, type Goal } from './ui/map';
@@ -64,6 +66,12 @@ import { Updater } from './update';
 const PATIENCE = 4000;
 /** Seconds of play after which the run is kept again. */
 const KEEPING = 20;
+/** Seconds after a danger until the camera steps back for a landmark again. */
+const WARY = 4;
+/** Graphics that let the camera so far out in the settings also let it go all the way for a landmark. */
+const FULL_VIEW = 1.45;
+/** Seconds of slow pictures until the camera stays closer to a landmark. */
+const TOIL = 1.2;
 
 /** So many pictures in the rich light are enough to trust it. */
 const PROOF = 180;
@@ -77,7 +85,7 @@ function hand(name: string, text: string): void {
   setTimeout(() => URL.revokeObjectURL(a.href), 10_000);
 }
 
-type Mode = 'title' | 'play' | 'map' | 'paused' | 'over';
+type Mode = 'title' | 'play' | 'map' | 'tour' | 'paused' | 'over';
 
 const params = new URLSearchParams(location.search);
 const debug = params.has('debug');
@@ -906,6 +914,36 @@ async function boot(): Promise<void> {
   /** What the player wants, as far as this device can draw it smoothly. */
   const distance = (): number => Math.min(save.settings.distance, level().zoom);
 
+  /** The landmark that the hole is near, and seconds until the camera steps back for it again after a danger. */
+  let sights: Sights | null = null;
+  let wary = 0;
+  /** How much of that way out this device has turned out to manage, and seconds of slow pictures out there. */
+  let nearer = 1;
+  let toiling = 0;
+  /** Seconds that the camera has stayed where it is although a landmark is near. */
+  let missed = 0;
+  /** Out there more has to be drawn. A device that is too slow for it stays closer, and keeps the graphics it has. */
+  const ease = (strain: number): void => {
+    if (strain > 0.25) return;
+    toiling = strain > 1 / 45 ? toiling + strain : Math.max(0, toiling - strain * 0.7);
+    if (toiling < TOIL) return;
+    toiling = 0;
+    nearer = Math.max(0.3, nearer * 0.75);
+  };
+  const sightName = (s: Sight): string => (s.name ? t(`sight.${s.name}`) : t(`thing.${s.kind}`));
+  const survey = (dt: number): void => {
+    if (!sights) return;
+    sights.update(dt, game.hole);
+    // Inside there is nothing to step back from.
+    const now = game.rooms.inside ? null : sights.now;
+    wary = now && (game.pressed || game.spectacle > 0) ? WARY : wary - dt;
+    game.lens.sight = save.settings.sights && !ui.reduced && wary <= 0 ? now : null;
+    game.lens.reach = Math.min(1, level().zoom / FULL_VIEW) * nearer;
+    // Where the camera does not show all of it, the button says that there is something to see.
+    missed = now && !game.lens.suits && wary <= 0 ? missed + dt : 0;
+    ui.sight(now && sightName(now), missed > 0.5);
+  };
+
   /** Season of the next run, as chosen on the title screen. */
   const planned = (): Season => {
     const asked = SEASONS.find((s) => debug && s === params.get('season'));
@@ -953,6 +991,8 @@ async function boot(): Promise<void> {
     game.crowd = level().crowd;
     game.birds.still = game.animals.still = game.ufo.still = view.reducedMotion;
     game.lens.wish = distance();
+    sights = new Sights(game.world);
+    wary = 0;
     view.reset(game);
     game.prepare();
     ears.reset();
@@ -1152,6 +1192,7 @@ async function boot(): Promise<void> {
   };
 
   const pause = (): void => {
+    if (mode === 'tour') endTour();
     if (mode !== 'play') return;
     mode = 'paused';
     input.enable(false);
@@ -1207,6 +1248,43 @@ async function boot(): Promise<void> {
     if (lost) pause();
   };
 
+  /** The camera goes around the landmark close by, and the run stands still. */
+  const openTour = (): void => {
+    if (mode !== 'play' || asking() || game.over || !sights?.now) return;
+    mode = 'tour';
+    input.enable(false);
+    sound.run(false);
+    ui.touring(sightName(sights.now));
+    view.tour = new Tour(sights.now, game.hole, ui.reduced);
+  };
+
+  const endTour = (): void => {
+    if (mode !== 'tour') return;
+    view.tour = null;
+    ui.touring(null);
+    mode = 'play';
+    sound.unlock();
+    sound.run(true);
+    input.enable(true, true);
+    canvas.focus();
+    last = 0;
+  };
+  // Whatever is pressed or touched only ends it.
+  for (const type of ['pointerdown', 'keydown'] as const) {
+    window.addEventListener(
+      type,
+      (e) => {
+        if (mode !== 'tour') return;
+        // Those of the browser and of the system keep their meaning.
+        if (e instanceof KeyboardEvent && (e.ctrlKey || e.metaKey || e.altKey || /^(F\d+|Shift|Control|Alt|Meta|Tab)$/.test(e.key))) return;
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        if (!(e instanceof KeyboardEvent && e.repeat)) view.tour?.leave();
+      },
+      { capture: true },
+    );
+  }
+
   const summary = (): RunSummary => ({ id: running.id, score: game.score, time: game.time, radius: game.widest, city, world: WORLD, day: game.day, meals: game.meals, mode: game.mode, downs: game.downs, corks: game.corks, counts: { ...game.counts }, ...(game.completed && { completed: true }) });
 
   /** Whether there was room for the run when it was last kept. */
@@ -1215,7 +1293,7 @@ async function boot(): Promise<void> {
   const keep = (): void => {
     // Nobody has to see a hidden page load again. It does when somebody comes back to it.
     if (document.hidden || leaving ? overtaken(shelf, save) : !upToDate()) return;
-    if ((mode === 'play' || mode === 'map' || mode === 'paused') && ledger && !game.over && game.score > 0) {
+    if ((mode === 'play' || mode === 'map' || mode === 'tour' || mode === 'paused') && ledger && !game.over && game.score > 0) {
       running.since = 0;
       save.open = summary();
       left = { id: running.id, device: save.device, at: Date.now(), n: ++running.n, city, run: game.freeze(WORLD), books: ledger.books, stamped: stamped.map((g) => [g.permit.id, g.step, g.stamps]) };
@@ -1323,6 +1401,8 @@ async function boot(): Promise<void> {
       },
       seen: () => sound.play('notice', { rate: 1.35, gain: -6 }),
       map: openMap,
+      sight: openTour,
+      sightDone: () => view.tour?.leave(),
       department: openCase,
       choose: (m) => {
         sound.play('stamp');
@@ -1553,6 +1633,7 @@ async function boot(): Promise<void> {
     } else if (e.repeat || e.metaKey || e.ctrlKey || e.altKey) return;
     else if (act === 'map') openMap();
     else if (act === 'case') openCase();
+    else if (act === 'sight') openTour();
     else if (e.code === 'KeyF' && !(e.target instanceof HTMLInputElement && e.target.type === 'text') && !(e.target instanceof HTMLTextAreaElement)) full.set(!full.on);
     else if (act === 'pause' && isOwn(e.code) && mode === 'paused' && !asking() && !(e.target instanceof HTMLInputElement)) resume();
   });
@@ -1654,6 +1735,7 @@ async function boot(): Promise<void> {
         // Not with the developer tools: there the picture has to stay where it is.
         const due = !tools && mode === 'play' && coach?.guide.step?.id === 'move' && ui.guideSeen;
         if (demo.update(dt, due, input.busy || padded, input.by, ui.reduced)) Object.assign(want, { x: demo.now!.x, z: demo.now!.z });
+        game.lens.steer(want);
       }
       game.fasting = demo.shows;
       game.update(dt, want.x, want.z);
@@ -1661,6 +1743,7 @@ async function boot(): Promise<void> {
         ledger?.update(dt);
         // The camera takes a few steps back when something large goes on. Slow devices see a little less of it.
         game.lens.event = ui.reduced ? 0 : (game.spectacle * level().zoom) / ZOOM.max;
+        survey(dt);
         if ((running.since += dt) > KEEPING) keep();
       }
       if (mode === 'title' && game.over) attract(true);
@@ -1720,7 +1803,7 @@ async function boot(): Promise<void> {
   const frame = (now: number): void => {
     requestAnimationFrame(frame);
     if (document.hidden) return;
-    pad.poll(clamp((now - polled) / 1000, 0, 0.1), mode === 'map' ? 'map' : mode === 'play' && !asking() ? 'play' : 'page', mode === 'map' ? chart.root : ui.layer);
+    pad.poll(clamp((now - polled) / 1000, 0, 0.1), mode === 'map' || mode === 'tour' ? mode : mode === 'play' && !asking() ? 'play' : 'page', mode === 'map' ? chart.root : ui.layer);
     polled = now;
     if (mode === 'map') chart.frame(now);
     if (lost || mode === 'map' || !pace.due(now, extras.pictures)) return;
@@ -1742,6 +1825,7 @@ async function boot(): Promise<void> {
       view.strain = mode === 'paused' ? 0 : Math.min(strain, 0.05);
       view.render(game, mode === 'paused' ? 0 : dt);
       if (metered) meter?.end();
+      if (view.tour?.over) endTour();
     }
     ui.dim(game.skyNight);
     if (frames === 60) log.worked();
@@ -1760,14 +1844,16 @@ async function boot(): Promise<void> {
         sound.play('notice');
         goal = null;
       }
-      ui.heading(goal, game.hole, ground, game.seed);
+      ui.heading(goal, game.hole, ground, game.seed, game.lens.yaw);
     }
     const spent = performance.now() - t0;
     if (metered) meter?.tick(real, spent, mode === 'play');
     cpu += (spent - cpu) * 0.05;
     worst = Math.max(worst * 0.995, spent);
     frames++;
-    if (mode === 'play' && save.settings.quality === 'auto' && !params.has('fixed') && governor.sample(strain)) {
+    if (mode === 'play' && game.lens.moved) {
+      if (!params.has('fixed')) ease(strain);
+    } else if (mode === 'play' && save.settings.quality === 'auto' && !params.has('fixed') && governor.sample(strain)) {
       view.applyQuality(level());
       game.density = level().density;
       game.crowd = level().crowd;

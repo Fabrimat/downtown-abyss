@@ -110,6 +110,8 @@ export const ICON = {
   legend: svg('<path d="M4 6h2M4 12h2M4 18h2M10 6h10M10 12h10M10 18h10"/>'),
   /** The hole itself, in cross hairs. */
   home: svg('<circle cx="12" cy="12" r="5"/><path d="M12 2.500v4M12 17.500v4M2.500 12h4M17.500 12h4"/>'),
+  /** A building with a way around it. */
+  sight: svg('<path d="M8.500 14.500V8L12 4l3.500 4v6.500M12 4V2M7 14.500h10M11 14.500v-3h2v3M6 12.500c-2 .700-3.500 1.800-3.500 3.200C2.500 18 6.500 19.500 12 19.500M18 12.500c2 .700 3.500 1.800 3.500 3.200 0 1.600-2 2.800-5 3.400M18.500 16.500l-2.500 2.600 3 1.900"/>'),
   course: svg('<path d="M4 12h15M13 5.500l6.500 6.500-6.500 6.500"/>'),
   flag: svg('<path d="M7 21V4l11 4-11 4"/>'),
   /** Three sliders: a cog would look like the sun of the summer. */

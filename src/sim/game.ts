@@ -84,6 +84,7 @@ import { UNSEEN, Witnesses, loud, watchers } from './watch';
 import { Trams } from './trams';
 import { Founder, LARGE } from './founder';
 import { FIRST, Ufo, type UfoEvent } from './ufo';
+import { Rooms } from './rooms';
 import { COARSE, Whole, slicesOf } from './slices';
 import { WIRE } from './wires';
 import { DAWN_OFFSET, State, World, type Obj, type Stage } from './world';
@@ -309,6 +310,8 @@ const ROLLING = 0.14;
 /** While a run is gentle, waiting makes nobody hungrier than this in its first seconds. */
 const SPARED = 35;
 const SHELTER = 120;
+/** Metres at which those who look for the hole are close, and three radii of the hole more. */
+const CLOSE_BY = 45;
 /** Attention just below the first stamp. */
 const UNNOTICED = 0.9;
 /** Most chunks remembered as visited. */
@@ -419,6 +422,8 @@ export class Game {
   readonly match: Match;
   /** Whoever has got out of the zoo. */
   readonly zoo: Zoo;
+  /** The inside of a church, while a small hole is close to one. */
+  readonly rooms: Rooms;
   /** What the mutations do. */
   readonly organs: Organs;
   /** What there is to eat around. */
@@ -635,6 +640,7 @@ export class Game {
     this.funfair = new Funfair(this.world, this.people, { fair: (e, x, z) => this.amused(e, x, z), thrown: (o, vx, vy, vz) => void this.claim(o, vx, vz, null, 0, vy), crushed: (o) => this.crushed(o) }, calm);
     this.launch = new Launch(this.world, this.people, { launch: (e, x, z) => this.launched(e, x, z), crushed: (o) => this.crushed(o) }, calm);
     this.match = new Match(this.world, this.people, { match: (e, x, z) => this.played(e, x, z) });
+    this.rooms = new Rooms(this.world);
     this.zoo = new Zoo(this.world, this.people, this.traffic, { zoo: (e, x, z, beast) => this.loose(e, x, z, beast) });
     this.reservoir = new Reservoir(this.world, this.people, { dam: (e, x, z) => this.dammed(e, x, z), swept: (o, vx, vz) => this.swept(o, vx, vz) }, calm);
     // Slowly at first: the water does the rest.
@@ -730,6 +736,7 @@ export class Game {
       ufo: this.ufo.due,
       matches: packPairs(this.match.ended),
       stones: this.oddities.save(),
+      rooms: this.rooms.save(),
     };
   }
 
@@ -789,6 +796,7 @@ export class Game {
     else if (this.ufo.due < f.time) this.ufo.due = -1;
     this.match.ended.push(...unpackPairs(f.matches ?? ''));
     if (f.stones) this.oddities.load(f.stones);
+    if (f.rooms) this.rooms.load(f.rooms);
     this.dealer.state = f.dice[0];
     this.organs.rng.state = f.dice[1];
     this.gulpWait = f.waits[0];
@@ -847,6 +855,17 @@ export class Game {
   /** From how many metres away one sees all of what goes on around the hole: a dam that breaks, a wheel that rolls, a rocket. 0 when there is nothing. */
   get spectacle(): number {
     return Math.max(this.reservoir.show(this.hole), this.funfair.show(this.hole), this.launch.show(this.hole), this.match.show(this.hole), this.zoo.show(this.hole), this.occasions.show(this.hole), this.ufo.show(this.hole));
+  }
+
+  /** Is somebody of the Department close, or something of theirs on its way to the hole? */
+  get pressed(): boolean {
+    const { crews, department, field, inspection, lookout, services, hole } = this;
+    const { heli, lid, siege } = crews.air;
+    if (siege.phase !== 'none' || lid.phase !== 'idle' || department.stand > 0 || this.struck || inspection.warning || inspection.closed) return true;
+    if ((heli.active && !crews.air.away) || lookout.sees) return true;
+    const near = (o: { x: number; z: number }): boolean => Math.hypot(o.x - hole.x, o.z - hole.z) < CLOSE_BY + hole.r * 3;
+    if (field.rover.obj && !field.rover.leaving && near(field.rover.obj)) return true;
+    return this.traffic.cars.some((c) => c.active && c.hunter && near(c.obj)) || services.lookingOn().some(near);
   }
 
   /** Does something large go on that the hole has begun itself? Also while there is nothing to see of it yet, or no longer. */
@@ -1144,6 +1163,7 @@ export class Game {
     this.traffic.visits.alarmed = this.shopping.shut;
     this.match.update(dt, this.hole, this.pull(true));
     this.zoo.update(dt, this.hole, this.range);
+    this.rooms.update(dt, this.hole);
     this.department.update(dt);
     // Nothing large begins while the Department is at work or has closed a street, falls, or something else is coming down, and not for somebody who is about to close.
     const falling = this.department.stand > 0 || (this.department.closed && !this.department.asked);
@@ -1404,6 +1424,10 @@ export class Game {
       if (o.need < crumb) this.world.destroy(o);
       else if (!this.take(o, vx, vz)) continue;
       this.zoo.eaten(o);
+    }
+    // From outside nothing is taken through a wall.
+    if (this.rooms.inside) {
+      for (const o of this.rooms.things) if (o && canSwallow(o.need, h.r, bite) && this.under(o, rim) && this.take(o, 0, 0)) this.rooms.eaten(o);
     }
     for (const w of this.people.list) {
       if (!w.active || !this.under(w.obj, rim)) continue;

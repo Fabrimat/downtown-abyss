@@ -543,6 +543,12 @@ const PLACES = {
   stargazer: ['launch', 'july', 'rare'],
   moonlantern: ['street', 'longnight', 'rare'],
   broomrack: ['street', 'longnight', 'rare'],
+  // In a church
+  pew: ['city', 'village', 'rare'],
+  candlestand: ['city', 'village', 'rare'],
+  font: ['city', 'village', 'rare'],
+  lectern: ['city', 'village', 'rare'],
+  pipeorgan: ['city', 'village', 'rare'],
   // The stadium
   stand: ['public', 'stadium', 'rare'],
   stadiumwall: ['public', 'stadium', 'rare'],

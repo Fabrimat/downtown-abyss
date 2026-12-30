@@ -14,7 +14,7 @@ export interface Handle {
   readonly view: View;
   readonly save: Save;
   readonly game: Game;
-  readonly mode: 'title' | 'play' | 'map' | 'paused' | 'over';
+  readonly mode: 'title' | 'play' | 'map' | 'tour' | 'paused' | 'over';
   /** Name of the city, if it has one. */
   readonly city: string;
   /** Begins a new run. */

@@ -214,6 +214,8 @@ export class World {
   private lastX = NaN;
   private lastZ = NaN;
   private lastRadius = 0;
+  /** Where the hole is, for what there is only one of at a time. */
+  private home = { x: NaN, z: NaN };
   /** The dam whose water `land.pool` is: the one closest by, of those the city has been built around. */
   dam: Dam | null = null;
   /** The amusement park, the launch site, the large shopping centre, the stadium and the zoo closest by, of those the city has been built around. */
@@ -569,12 +571,14 @@ export class World {
 
   /**
    * Keeps every chunk within `radius` of (x, z) loaded. Builds at most `budget`
-   * chunks per call, closest first.
+   * chunks per call, closest first. The place can be another one than that of the hole.
    */
-  stream(x: number, z: number, radius: number, budget: number): void {
+  stream(x: number, z: number, radius: number, budget: number, hole = { x, z }): void {
     if (!(Math.hypot(x - this.lastX, z - this.lastZ) < STRIDE && Math.abs(radius - this.lastRadius) < 4)) {
       this.lastX = x;
       this.lastZ = z;
+      this.home.x = hole.x;
+      this.home.z = hole.z;
       this.lastRadius = radius;
       this.plan_(x, z, radius);
     }
@@ -606,12 +610,13 @@ export class World {
     const cx = Math.floor(x / CH);
     const cz = Math.floor(z / CH);
     // Back at a place whose streets never went away, while another of its kind was closer.
-    this.fair = this.land.fairsAt(cx, cz)[0] ?? this.fair;
-    this.pad = this.land.padsAt(cx, cz)[0] ?? this.pad;
-    this.mall = this.land.mallsAt(cx, cz)[0] ?? this.mall;
-    this.arena = this.land.arenasAt(cx, cz)[0] ?? this.arena;
-    this.zoo = this.land.zoosAt(cx, cz)[0] ?? this.zoo;
-    for (const q of this.land.oddsAt(cx, cz)) this.odds[q.kind] = q;
+    const [hx, hz] = [Math.floor(this.home.x / CH), Math.floor(this.home.z / CH)];
+    this.fair = this.land.fairsAt(hx, hz)[0] ?? this.fair;
+    this.pad = this.land.padsAt(hx, hz)[0] ?? this.pad;
+    this.mall = this.land.mallsAt(hx, hz)[0] ?? this.mall;
+    this.arena = this.land.arenasAt(hx, hz)[0] ?? this.arena;
+    this.zoo = this.land.zoosAt(hx, hz)[0] ?? this.zoo;
+    for (const q of this.land.oddsAt(hx, hz)) this.odds[q.kind] = q;
     const wanted: [number, number, number][] = [];
     const want = radius + CH * 0.8;
     for (let i = cx - n; i <= cx + n; i++) {
@@ -677,8 +682,8 @@ export class World {
 
   /** Is the first of them closer to the hole than the other one? */
   private nearer(a: { x: number; z: number }, b: { x: number; z: number }): boolean {
-    const { lastX, lastZ } = this;
-    return Math.hypot(a.x - lastX, a.z - lastZ) < Math.hypot(b.x - lastX, b.z - lastZ);
+    const { x, z } = this.home;
+    return Math.hypot(a.x - x, a.z - z) < Math.hypot(b.x - x, b.z - z);
   }
 
   /** Looks after the water of a dam, before anything is put down there. */

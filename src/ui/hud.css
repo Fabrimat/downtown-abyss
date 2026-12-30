@@ -179,6 +179,58 @@
   box-shadow: 0 3px 0 var(--drop);
 }
 
+/* All of the building does not fit into the picture from here: then the way around it is what shows it. */
+.hud .sight.loud {
+  position: relative;
+  background: var(--hazard);
+}
+
+.sight-label {
+  display: none;
+  position: absolute;
+  right: calc(100% + 0.35rem);
+  top: 50%;
+  width: max-content;
+  max-width: 9rem;
+  padding: 0.3rem 0.6rem;
+  border-radius: var(--corner);
+  background: var(--hazard);
+  color: var(--ink);
+  font-weight: var(--strong);
+  font-size: var(--text-s);
+  line-height: 1.15;
+  transform: translateY(-50%);
+  box-shadow: 0 3px 0 var(--drop);
+}
+
+.loud .sight-label {
+  display: block;
+}
+
+:root.left-hand .sight-label {
+  right: auto;
+  left: calc(100% + 0.35rem);
+}
+
+/* What the camera goes around. Everything else is hidden then. */
+.tour-name {
+  position: absolute;
+  z-index: 2;
+  left: 50%;
+  bottom: calc(var(--bottom, 1rem) + 1.2rem);
+  max-width: min(90%, 24rem);
+  margin: 0;
+  padding: 0.45rem 0.9rem;
+  border-radius: var(--corner);
+  background: var(--ledger);
+  color: var(--ink);
+  font-weight: var(--strong);
+  font-size: var(--text-l);
+  text-align: center;
+  transform: translateX(-50%);
+  box-shadow: 0 3px 0 var(--drop);
+}
+
 .hud .pause {
   position: absolute;
   top: var(--top);
@@ -970,7 +1022,8 @@
     justify-items: end;
   }
 
-  .course {
+  .course,
+  .hud .sight {
     grid-column: 1 / -1;
   }
 }
@@ -1131,6 +1184,12 @@
   .hud .pause {
     top: calc(var(--top) / 1.25);
     right: calc(var(--right) / 1.25);
+  }
+
+  .tour-name {
+    bottom: calc(var(--bottom, 1rem) + 0.6rem);
+    padding: 0.3rem 0.8rem;
+    font-size: var(--text-m, 1rem);
   }
 
   .hud .fresh {

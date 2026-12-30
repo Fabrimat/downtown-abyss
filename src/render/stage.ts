@@ -24,9 +24,10 @@ import { spoken, t } from '../lang';
 import { CH, Level, type Terrain } from '../sim/terrain';
 import { ENGINES } from '../sim/trains';
 import { LARGE } from '../sim/founder';
+import { PIECES, type Piece } from '../sim/rooms';
 import { SLICES, slicesOf } from '../sim/slices';
 import { State, type Chunk, type Obj, type Stage } from '../sim/world';
-import { buildModel, KIT, type Parts } from './geometry';
+import { buildModel, buildPiece, KIT, type Parts } from './geometry';
 import { bulkOf, type Bulk } from './curtain';
 import { drape } from './drape';
 import { Folk, type Bed } from './folk';
@@ -619,6 +620,11 @@ export class CityStage implements Stage {
       const { mesh, veil } = this.pools[arch.of.id]!;
       for (const { geometry, triangles } of sliced(mesh.geometry, slicesOf(arch.of)!)) this.pools.push(new Pool(SLICES[this.pools.length - ARCHETYPES.length]!, geometry, triangles, mat, shadow, this.group, veil, 4));
     }
+    // Buildings that one can go into.
+    for (const p of PIECES) {
+      const { geometry, triangles, veil } = buildPiece(p);
+      this.pools.push(new Pool(p, geometry, triangles, mat, shadow, this.group, veil, 2));
+    }
     const sights = this.pools.map(({ see }) => see);
     this.breaking = new Breaking(this, this.group, mat, shadow);
     this.fronts = new Fronts(this.group, (o) => lay(o, this.land), (o) => sights[o.arch.id]!, origin);
@@ -626,6 +632,14 @@ export class CityStage implements Stage {
     this.decals = new Decals(6144, flat);
     this.bent = new Decals(1024, flat, 6, BENT);
     this.group.add(this.decals.mesh, this.bent.mesh, this.folk.group);
+  }
+
+  /** What is out of the picture throws no shadow either: the light falls in through the roof. */
+  bright(lifted: ReadonlySet<Obj>): void {
+    for (const { id } of PIECES) {
+      const { mesh, objs } = this.pools[id]!;
+      mesh.castShadow = !objs.some((o) => lifted.has(o));
+    }
   }
 
   /** The height at which a thing is drawn, with its foundation on a slope. */
@@ -706,6 +720,9 @@ export class CityStage implements Stage {
   /** Contact shadow, plus the light pool of lamps and headlights. */
   private shade(o: Obj): void {
     const a = o.arch;
+    // Only the foot of a building in pieces stands on the ground: it has a floor.
+    const piece = a.id >= PIECES[0]!.id ? (a as Piece) : null;
+    if (piece && piece.name !== 'foot') return this.unshade(o);
     // Heading of the local x axis on the ground.
     const sin = 2 * (o.qx * o.qz + o.qw * o.qy);
     const cos = 1 - 2 * (o.qy * o.qy + o.qz * o.qz);
@@ -760,6 +777,13 @@ export class CityStage implements Stage {
       hw = hd = 18 * Math.max(0.01, 1 - o.y / 45);
       margin = 0.4;
       alpha = 0;
+    } else if (piece) {
+      kind = DECAL.floor;
+      hw *= 0.84;
+      hd *= 0.97;
+      margin = 0;
+      alpha = 1;
+      r = hw;
     } else if (lamps && a.cat === 'vehicles' && !AFLOAT.has(a.key) && a.key !== 'caravan' && a.key !== 'canoe' && !vacant(o)) {
       kind = DECAL.car;
       margin = 7;
