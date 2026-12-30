@@ -680,8 +680,8 @@ export class Cycles {
 
   /** Would it come into the way of a tram in this junction? */
   private derailed(c: Cycle, node: Node): boolean {
-    const ways = this.traffic.trams?.ways(node, c.line, c.dir, c.s);
-    return !!ways && ways.length > 0 && this.leads(c, 0, ways) && !(c.line.free && this.traffic.trams!.faces(c.box));
+    const ways = this.traffic.trams?.ways(node, c.line, c.dir, c.s, c.line.free ? c.box : null);
+    return !!ways && ways.length > 0 && this.leads(c, 0, ways);
   }
 
   /** Does its way through the junction, from point `done` on, lead over one of these pieces of ground? */
