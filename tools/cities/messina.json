@@ -52,7 +52,20 @@
   167349766,
   240769719
  ],
+ "railway": {
+  "why": "the two tracks from the south to the central station and on to the ferries, as straight as the trains of the game need them",
+  "radius": 60,
+  "lines": [
+   {"along": [[210, 1590], [283, 1464], [312, 1414], [345, 1341], [395, 1232], [462, 1085], [556, 921]], "free": 7},
+   {"along": [[556, 921], [663, 738]], "free": 25, "station": {"name": "Messina Centrale", "house": -1, "street": [500, 800]}},
+   {"along": [[663, 738], [706, 697], [733, 650], [757, 560], [756, 458]], "free": 7}
+  ]
+ },
  "absent": [
+  {
+   "why": "a bridge with a car park over the platforms of the central station: the game has no street above a station",
+   "ways": [27563836, 1108392883]
+  },
   {
    "why": "leads to the doors of the gallery",
    "ways": [162110710, 162110711, 162110712]

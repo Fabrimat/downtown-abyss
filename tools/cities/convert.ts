@@ -35,9 +35,16 @@ interface Recipe {
   own?: { why: string; along: [number, number][] }[];
   /** Ways that carry the trams of the game where the real ones have a way of their own. */
   trams?: number[];
+  /**
+   * The railway, in metres of the game, one line after the other: each begins where the one before ends, and the first
+   * one at the frame. `free` is how many metres beside its middle nothing is built. Corners become bends of that radius.
+   * A station is straight. `house` says on which side of it the building stands, 1 is the right, and `street` is the
+   * place on a street from where one walks in.
+   */
+  railway?: { why: string; radius: number; lines: { along: [number, number][]; free: number; station?: { name: string; house: 1 | -1; street: [number, number] } }[] };
   /** Paths and service roads of the map that are streets there. */
   also?: number[];
-  /** Ways that are not in the game there, and why. */
+  /** Ways that are not in the game, and why. */
   absent?: { why: string; ways: number[] }[];
   /** What is not like this any more, or not yet like this in the map: said by somebody who knows the place, and when. It wins over the map, also over a newer one. `foot` are ways that are for people alone. */
   corrections?: { why: string; date: string; foot?: number[] }[];
@@ -357,7 +364,7 @@ function reason(q: Thing): string | null {
   if (t.access === 'private') return 'private ground';
   return null;
 }
-const streets = osm.elements.filter((q) => q.type === 'way' && q.nodes && q.tags?.highway && (within(q) ? (RANK[q.tags.highway] !== undefined || recipe.also?.includes(q.id)) && reason(q) === null : RANK[q.tags.highway] !== undefined && q.tags.area !== 'yes' && q.tags.tunnel === undefined && !recipe.paved.includes(q.id)));
+const streets = osm.elements.filter((q) => q.type === 'way' && q.nodes && q.tags?.highway && (within(q) ? (RANK[q.tags.highway] !== undefined || recipe.also?.includes(q.id)) && reason(q) === null : RANK[q.tags.highway] !== undefined && q.tags.area !== 'yes' && q.tags.tunnel === undefined && !recipe.paved.includes(q.id) && !recipe.absent?.some((r) => r.ways.includes(q.id))));
 const uses = new Map<number, number>();
 for (const s of streets) s.nodes!.forEach((n, k) => uses.set(n, (uses.get(n) ?? 0) + (k === 0 || k === s.nodes!.length - 1 ? 2 : 1)));
 const knots = new Map<number, Knot>();
@@ -490,6 +497,64 @@ straight(low, fs!, coast ? 'shore' : 'edge');
 for (const [a, b] of [[fn, ne], [ne, se], [se, fs]]) straight(a!, b!, coast ? 'open' : 'edge');
 for (const [a, b] of [[fn, fnw], [fnw, fsw], [fsw, fs]]) straight(a!, b!, 'edge');
 
+/** The lines of the railway, and how much room each of them needs to either side. */
+const railway = new Map<Edge, NonNullable<Recipe['railway']>['lines'][number]>();
+/** Half of what two tracks need. */
+const TRACKS = 5.4;
+/** Bends instead of corners, a corner every few metres. */
+function bent(p: XZ[], radius: number): XZ[] {
+  const out: XZ[] = [p[0]!];
+  for (let k = 1; k < p.length - 1; k++) {
+    const [a, b, c] = [p[k - 1]!, p[k]!, p[k + 1]!];
+    const [m, n] = [dist(a, b), dist(b, c)];
+    const [ux, uz, vx, vz] = [(b[0] - a[0]) / m, (b[1] - a[1]) / m, (c[0] - b[0]) / n, (c[1] - b[1]) / n];
+    const turn = Math.atan2(ux * vz - uz * vx, ux * vx + uz * vz);
+    const reach = radius * Math.tan(Math.abs(turn) / 2);
+    if (reach > Math.min(m, n) + 0.01) throw new Error(`no room for a bend of the railway at ${b.map(Math.round).join()}`);
+    const steps = Math.max(1, Math.ceil((radius * Math.abs(turn)) / 6));
+    const side = Math.sign(turn);
+    for (let i = 0; i <= steps; i++) {
+      const w = Math.abs(turn) * (i / steps);
+      // Along the way in, and to the side of the bend.
+      const [f, o] = [radius * Math.sin(w) - reach, side * radius * (1 - Math.cos(w))];
+      out.push([b[0] + ux * f - uz * o, b[1] + uz * f + ux * o]);
+    }
+  }
+  return [...out, p[p.length - 1]!].filter((q, k, all) => k === 0 || dist(q, all[k - 1]!) > 0.5);
+}
+if (recipe.railway) {
+  const { lines: all, radius } = recipe.railway;
+  const [x, z] = all[0]!.along[0]!;
+  const frameLine = g.edges.find((e) => e.kind === 'edge' && away(e.pts, x, z) < 1);
+  if (!frameLine) throw new Error('the railway does not begin at the frame');
+  let at: Knot = { x, z: Math.abs(z - z1) < 1 ? z1 : z, fixed: 3 };
+  g.split(frameLine, 1, at);
+  all.forEach((l, k) => {
+    const end = l.along[l.along.length - 1]!;
+    const to: Knot = { x: end[0], z: end[1], fixed: 3 };
+    const p = l.along.slice();
+    // A line that leaves a station goes straight on for a little, so that its bend begins behind the station.
+    const before = all[k - 1];
+    if (before?.station) {
+      const [a, b] = before.along.slice(-2) as [XZ, XZ];
+      const [ux, uz] = [(b[0] - a[0]) / dist(a, b), (b[1] - a[1]) / dist(a, b)];
+      const c = p[1]!;
+      let more = 0;
+      for (let i = 0; i < 20; i++) {
+        const q: XZ = [b[0] + ux * more, b[1] + uz * more];
+        const turn = Math.atan2(ux * (c[1] - q[1]) - uz * (c[0] - q[0]), ux * (c[0] - q[0]) + uz * (c[1] - q[1]));
+        more = radius * Math.tan(Math.abs(turn) / 2);
+      }
+      p.splice(1, 0, [b[0] + ux * (more + 0.1), b[1] + uz * (more + 0.1)]);
+    }
+    if (l.station && p.length !== 2) throw new Error(`the station ${l.station.name} is not straight`);
+    railway.set(g.add(at, to, bent(p, radius), 'rail', 9), l);
+    at = to;
+  });
+  const many = g.edges.length;
+  if (g.cross() || g.edges.length !== many) throw new Error(`something crosses the railway: ${g.edges.slice(many).map((e) => `${e.kind} at ${e.pts[0]!.map(Math.round).join()}`).join('; ')}`);
+}
+
 const rings = g.blocks();
 // Every line has a block on both sides, but for those around the whole world.
 const sides = new Set(rings.flatMap((ring) => ring.map(({ e, ahead }) => `${g.edges.indexOf(e)} ${ahead}`)));
@@ -607,6 +672,10 @@ for (const e of g.edges) {
   halfOf.set(e, tracks(e) ? Math.max(half, 3.6) : half);
 }
 
+for (const e of railway.keys()) halfOf.set(e, TRACKS);
+/** Is this place too close to the railway? */
+const atRailway = (x: number, z: number): boolean => [...railway].some(([e, l]) => away(e.pts, x, z) < l.free);
+
 /** The middle of each car park at the surface. */
 const lots = osm.elements.filter((q) => q.type === 'way' && q.tags?.amenity === 'parking' && (q.tags.parking ?? 'surface') === 'surface').map((q) => middle(line(q.geometry)));
 const greens = osm.elements.filter((q) => q.type === 'way' && (q.tags?.leisure === 'park' || q.tags?.leisure === 'garden' || q.tags?.landuse === 'grass')).map((q) => line(q.geometry)).filter((p) => p.length > 3);
@@ -632,7 +701,7 @@ for (const { every, along } of recipe.rows ?? []) {
 }
 
 /** Metres from a line that nothing may be built on. */
-const keep = (e: Edge): number => (e.kind === 'street' ? halfOf.get(e)! + WALK : e.kind === 'shore' ? (coast ? 6 : 0.4) : 1);
+const keep = (e: Edge): number => (e.kind === 'street' ? halfOf.get(e)! + WALK : e.kind === 'shore' ? (coast ? 6 : 0.4) : (railway.get(e)?.free ?? 1));
 
 /** x, z, direction in degrees, width, depth, floors, colour. */
 type Piece = [number, number, number, number, number, number, number];
@@ -804,7 +873,7 @@ for (let [x, z] of trees) {
       continue;
     }
   }
-  if (planted.some((q) => dist(q, [x, z]) < 2.5) || g.edges.some((e, k) => foot.has(k) && waysOf[k]!.some((q) => q.id < 0) && away(e.pts, x, z) < 4) || houses.some((h) => Math.abs(h.outer[0]![0] - x) < 200 && Math.abs(h.outer[0]![1] - z) < 200 && inside(h.outer, x, z))) {
+  if (planted.some((q) => dist(q, [x, z]) < 2.5) || atRailway(x, z) || g.edges.some((e, k) => foot.has(k) && waysOf[k]!.some((q) => q.id < 0) && away(e.pts, x, z) < 4) || houses.some((h) => Math.abs(h.outer[0]![0] - x) < 200 && Math.abs(h.outer[0]![1] - z) < 200 && inside(h.outer, x, z))) {
     felled++;
     continue;
   }
@@ -827,7 +896,7 @@ function thingsIn(ring: Ring, pts: XZ[]): number[] {
     out.push(what, round(x), round(z), Math.round((turn + 360) % 360));
   };
   for (const { what, at: [x, z] } of fittings) {
-    if (!inside(pts, x, z) || ring.some(({ e }) => away(e.pts, x, z) < (foot.has(g.edges.indexOf(e)) ? 1.5 : keep(e)))) continue;
+    if (!inside(pts, x, z) || atRailway(x, z) || ring.some(({ e }) => away(e.pts, x, z) < (foot.has(g.edges.indexOf(e)) ? 1.5 : keep(e)))) continue;
     // A bench turns its back to the closest wall or street.
     const by = ring.reduce((p, { e }) => (away(e.pts, x, z) < away(p.e.pts, x, z) ? { e } : p), { e: ring[0]!.e }).e;
     let best = { d: Infinity, nx: 0, nz: 1 };
@@ -1006,10 +1075,32 @@ function part(which: number[]): object {
   const ownNodes = [...new Set(ownLines.flatMap((l) => [lines[l]!.a, lines[l]!.b]))].sort((a, b) => a - b);
   const [lineAt, nodeAt] = [ownLines, ownNodes].map((q) => new Map(q.map((n, k) => [n, k]))) as [Map<number, number>, Map<number, number>];
   const own = ownLines.flatMap((l, k) => (foot.has(l) ? [k] : []));
+  // A station, and the place on a street from where one walks in.
+  const stations = ownLines.flatMap((l, k) => {
+    const s = railway.get(g.edges[l]!)?.station;
+    if (!s) return [];
+    const [street, d] = ownLines.reduce<[number, number]>((best, q, i) => {
+      const d = g.edges[q]!.kind === 'street' ? away(g.edges[q]!.pts, ...s.street) : Infinity;
+      return d < best[1] ? [i, d] : best;
+    }, [-1, 12]);
+    if (street < 0) throw new Error(`no street in front of ${s.name}`);
+    const p = g.edges[ownLines[street]!]!.pts;
+    let [along, before, near] = [0, 0, Infinity];
+    for (let i = 1; i < p.length; i++) {
+      const [a, b] = [p[i - 1]!, p[i]!];
+      const t = Math.min(1, Math.max(0, ((s.street[0] - a[0]) * (b[0] - a[0]) + (s.street[1] - a[1]) * (b[1] - a[1])) / (dist(a, b) ** 2 || 1)));
+      const e = Math.hypot(a[0] + (b[0] - a[0]) * t - s.street[0], a[1] + (b[1] - a[1]) * t - s.street[1]);
+      if (e < near) [near, along] = [e, before + dist(a, b) * t];
+      before += dist(a, b);
+    }
+    console.log(`station ${s.name}: line ${k}, street ${street}, ${d.toFixed(1)} m from the place asked for, ${along.toFixed(1)} m along it`);
+    return [[k, s.house, street, round(along), s.name]];
+  });
   return {
     nodes: ownNodes.flatMap((n) => [round(nodes[n]!.x), round(nodes[n]!.z)]),
     lines: ownLines.map((n) => lines[n]!).map((l) => [l.kind, nodeAt.get(l.a), nodeAt.get(l.b), l.half, ...l.pts.slice(2, -2)]),
     ...(own.length > 0 ? { foot: own } : {}),
+    ...(stations.length > 0 ? { stations } : {}),
     blocks: which.map((b) => ({ ...blocks[b]!, ring: blocks[b]!.ring.map((q) => Math.sign(q) * (lineAt.get(Math.abs(q) - 1)! + 1)) })),
     numbers: { nodes: ownNodes, lines: ownLines, blocks: which },
   };
