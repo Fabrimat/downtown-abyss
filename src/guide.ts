@@ -176,11 +176,11 @@ export class Guide {
   }
 
   /** True when what is shown has changed. `seen` is false while something else stands in its place: nobody can read it then. */
-  update(dt: number, s: Scene, seen = true): boolean {
+  update(dt: number, s: Scene, seen = true, hints = 1): boolean {
     const { step } = this;
     for (const t of STEPS) if (t !== step && t.known?.(s)) this.learned[t.id] = OVER;
     if (!step) {
-      this.rest -= dt;
+      this.rest -= dt * hints;
       const next = this.next(s);
       // Cards do not wait, or they would be gone. Neither does a lid.
       if (!next || (this.rest > 0 && next !== CARDS && !next.urgent)) return false;
@@ -191,7 +191,7 @@ export class Guide {
       this.learned[next.id] = Math.min(OVER - 1, (this.learned[next.id] ?? 0) + 1);
       return true;
     }
-    if (seen) this.age += dt;
+    if (seen) this.age += dt / hints;
     if (step === CARDS) return s.cards ? false : this.close(true);
     // Those take the place of whatever can wait. That comes back later.
     const sooner = this.sooner(s);

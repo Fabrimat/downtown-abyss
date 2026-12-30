@@ -1,3 +1,4 @@
+import { defaults, type Source } from './difficulty';
 /**
  * The Department in the air. A helicopter carries a lid on a cable and tries to drop it on
  * the hole. The cable works both ways: whoever swallows the lid while it is still attached
@@ -106,6 +107,7 @@ export const craftScale = (r: number, big: boolean): number => (0.45 + r * 0.11)
 export const craftReach = (r: number, big: boolean): number => craftScale(r, big) * 9 + (big ? r : 0);
 
 export class Airlift {
+  settings: Source = defaults;
   readonly heli = { active: false, big: false, x: 0, z: 0, y: 60, yaw: 0, cooldown: 6 };
   readonly lid: Lid = { phase: 'idle', x: 0, z: 0, r: 1, t: 0, big: false, hx: 0, hy: 40, hz: 0, ready: 1, fresh: false };
   readonly siege = { phase: 'none' as 'none' | 'warn' | 'on', t: 0, bites: 0, need: 3, wave: 0, hits: 0, limit: 0 };
@@ -222,7 +224,7 @@ export class Airlift {
       if (!this.pending || this.wait || lid.phase !== 'idle') return;
       this.pending = false;
       siege.phase = 'warn';
-      siege.t = WARNING;
+      siege.t = WARNING * this.settings.tuning.warning;
       siege.bites = 0;
       siege.need = Math.min(this.scarce ? SCARCE_NEED : 5, 3 + siege.wave);
       siege.limit = this.plugging ? LIMITS[Math.min(siege.wave, LIMITS.length - 1)]! : 0;
@@ -238,7 +240,7 @@ export class Airlift {
       this.grounded = 0;
       this.hooks.siege('start');
     } else {
-      if (lid.phase !== 'tug' && lid.phase !== 'crash') siege.t -= dt;
+      if (lid.phase !== 'tug' && lid.phase !== 'crash') siege.t -= dt / this.settings.tuning.force;
       if (siege.t > 0 || lid.phase !== 'idle') return;
       siege.phase = 'none';
       this.truce = TRUCE_HELD;
@@ -349,10 +351,10 @@ export class Airlift {
       lid.ready = Math.min(1, lid.ready + dt * 0.7);
       lid.r = this.size(h);
       this.hang();
-      heli.cooldown -= dt;
+      heli.cooldown -= dt * this.settings.tuning.pace;
       if (heli.cooldown > 0 || leaving || lid.ready < 1) return;
       lid.phase = 'aim';
-      lid.t = heli.big ? Math.max(1.5, 2.1 - 0.2 * siege.wave) : LID_AIM;
+      lid.t = (heli.big ? Math.max(1.5, 2.1 - 0.2 * siege.wave) : LID_AIM) * this.settings.tuning.warning;
       this.aim(h, lid.big && siege.limit > 0 ? this.settled : 0.6, 1);
       this.hooks.lidAim(lid);
       return;

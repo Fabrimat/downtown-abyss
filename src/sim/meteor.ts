@@ -1,3 +1,4 @@
+import { defaults, type Source } from './difficulty';
 /**
  * Something falls from the sky. A mark on the ground says where, long before it is there, and it never aims at the hole.
  * Whoever waits right below it gets it whole. Otherwise it digs itself in, throws about what is light, breaks what is
@@ -39,6 +40,7 @@ const MOST = 14;
 const AFTER = 4;
 
 export class Meteor implements Occasion {
+  settings: Source = defaults;
   phase: 'none' | 'fall' | 'after' = 'none';
   /** Where it will hit, and its radius. */
   x = 0;
@@ -84,7 +86,7 @@ export class Meteor implements Occasion {
     [this.x, this.z] = at;
     this.r = r;
     this.phase = 'fall';
-    this.t = this.long = WARNING + (this.relaxed ? PATIENT : 0);
+    this.t = this.long = (WARNING + (this.relaxed ? PATIENT : 0)) * this.settings.tuning.warning;
     const a = this.rng.range(0, TAU);
     this.dx = Math.sin(a);
     this.dz = Math.cos(a);
@@ -160,7 +162,7 @@ export class Meteor implements Occasion {
       else if (o.need < r * 0.6 && thrown < MOST) {
         if (!o.keepsake) thrown++;
         const v = 4 + 7 * (1 - d / far);
-        this.hooks.thrown(o, ((o.x - x) / d) * v, v * 0.8, ((o.z - z) / d) * v);
+        this.hooks.thrown(o, ((o.x - x) / d) * v, v * 0.8 * this.settings.tuning.force, ((o.z - z) / d) * v);
       }
     }
     for (const w of this.people.list) {

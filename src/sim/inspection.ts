@@ -1,3 +1,4 @@
+import { defaults, type Source } from './difficulty';
 /**
  * The inspection by the ministry: what the Department does at level 4 where there are streets. An inspector comes
  * in a black car, keeps a distance, and has the street in front of the hole closed. A line on the asphalt says
@@ -101,6 +102,7 @@ const BRAKES = 7;
 const FLOOR = 0.03;
 
 export class Inspection {
+  settings: Source = defaults;
   readonly blocks: Block[] = Array.from({ length: BLOCKS }, () => ({ phase: 'none' as const, line: null, x: 0, z: 0, ux: 0, uz: 1, half: 1, t: 0, notice: NOTICE_TIME, tear: 0, pieces: [] }));
   readonly visit = { car: null as Car | null, obj: null as Obj | null, orders: 0, t: 0, fall: 0, there: false };
   private readonly duty: Duty = { x: 0, z: 0, near: 0, there: false };
@@ -229,7 +231,7 @@ export class Inspection {
     }
     if (quiet || attention < UNTIL) return this.home(THIN);
     if (visit.t > (visit.there ? STAY : TRYING)) return this.home();
-    this.pause -= dt;
+    this.pause -= dt * this.settings.tuning.pace;
     if (busy || this.pause > 0 || this.warning || d > duty.near + 40) return;
     // Orders are out, and nothing is left to look at.
     if (visit.orders <= 0) return this.blocks.every((b) => b.phase === 'none') ? this.home() : undefined;
@@ -308,7 +310,7 @@ export class Inspection {
     if (this.taken(b)) return false;
     b.phase = 'mark';
     b.line = line;
-    b.t = b.notice = NOTICE_TIME;
+    b.t = b.notice = NOTICE_TIME * this.settings.tuning.warning;
     b.tear = 0;
     b.pieces.length = 0;
     this.hooks.inspection('mark', x, z);
@@ -316,7 +318,7 @@ export class Inspection {
   }
 
   private stand(b: Block, dt: number, h: Target): void {
-    b.t -= dt;
+    b.t -= b.phase === 'shut' ? dt / this.settings.tuning.force : dt;
     if (b.phase === 'mark') {
       if (b.t > 0) return;
       // The hole has passed, or somebody stands on the line. Then not here.

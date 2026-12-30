@@ -1,3 +1,4 @@
+import { defaults, type Source } from './difficulty';
 /**
  * Cars that keep to their lane, queue, obey the lights, wait for trains and brake for people.
  * Buses follow their line and pull in at its stops. Nothing here can wait forever: every reason to stand still
@@ -460,6 +461,7 @@ export const ELBOWS = 0.1;
 const LONGEST = 24;
 
 export class Traffic {
+  settings: Source = defaults;
   readonly cars: Car[] = [];
   /** Wanted number of ordinary cars. */
   target = 30;
@@ -1752,7 +1754,7 @@ export class Traffic {
     let looks = false;
     if (c.hunter) {
       if (Math.hypot(hx, hz) < env.r + 9) gap = Math.min(gap, 0);
-    } else if (ahead > 0 && beside < env.r + 1.4 && ahead < env.r + 9 + c.len / 2 && !(c.turn >= 0 && this.skirts(c, env))) {
+    } else if (ahead > 0 && beside < env.r + 1.4 && ahead < env.r + 9 * this.settings.tuning.flee + c.len / 2 && !(c.turn >= 0 && this.skirts(c, env))) {
       // Whoever has looked into it for long enough tries another road, or else creeps across if it is small.
       if (c.v < 0.1) c.faced += dt;
       looks = true;

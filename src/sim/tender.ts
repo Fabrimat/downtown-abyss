@@ -1,3 +1,4 @@
+import { defaults, type Source } from './difficulty';
 /**
  * The Department on the water. To a harbour office a hole in the sea is a drain, and a drain needs a plug.
  * The tender stops at some distance and swings one around itself on its chain. The arc it will take is drawn
@@ -36,6 +37,7 @@ const NOTICE = 5;
 const REST = 40;
 
 export class Tender {
+  settings: Source = defaults;
   boat: Boat | null = null;
   leaving = false;
   readonly plug = {
@@ -114,7 +116,7 @@ export class Tender {
     const o = boat.obj;
     plug.t -= dt;
     if (plug.phase === 'idle') {
-      this.reload -= dt;
+      this.reload -= dt * this.settings.tuning.pace;
       const tx = h.x + h.vx * 0.8;
       const tz = h.z + h.vz * 0.8;
       const d = Math.hypot(tx - o.x, tz - o.z);
@@ -135,7 +137,7 @@ export class Tender {
         return;
       }
       plug.phase = 'aim';
-      plug.t = AIM_TIME;
+      plug.t = AIM_TIME * this.settings.tuning.warning;
       this.at(boat, this.angle(0));
       this.hooks.plug('aim', tx, tz);
       return;

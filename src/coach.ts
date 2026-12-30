@@ -62,7 +62,7 @@ export class Coach {
       this.wait = LOOK;
       this.look();
     }
-    const changed = guide.update(dt, scene, seen);
+    const changed = guide.update(dt, scene, seen, game.tuning.hints);
     game.gentle = !guide.basic || (guide.early && game.time < FIRST);
     return changed;
   }

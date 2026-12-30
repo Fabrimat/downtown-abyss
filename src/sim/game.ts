@@ -512,6 +512,7 @@ export class Game {
   private gulpAge = 99;
   gulpWait = 0;
   stun = 0;
+  private dent = 0;
   /** 0 to 1, how much cement is holding the hole back. */
   stuck = 0;
   /** Radius of the living and loaded area. Set by the camera. */
@@ -679,6 +680,9 @@ export class Game {
     }
     this.startX = this.hole.x;
     this.startZ = this.hole.z;
+    for (const part of [this.occasions.storm, this.occasions.meteor, this.reservoir, this.funfair,
+      this.launch, this.shopping, this.crews.air, this.crews, this.inspection, this.field, this.tender,
+      this.people, this.traffic, this.services]) part.settings = this;
     this.mass = opts.mass ?? 0;
     this.hole.r = radiusForMass(this.mass);
     while (this.mass >= massForLevel(this.level + 1)) this.level++;
@@ -1165,7 +1169,7 @@ export class Game {
     this.birds.update(dt, env);
     // One thing at a time. The helicopter waits for the others, they wait for its lid, and during the big operation they stay away.
     const { heli, lid } = this.crews;
-    if (this.struck || this.inspection.warning) heli.cooldown = Math.max(heli.cooldown, 2.5);
+    if ((!this.tuning.combine && this.struck) || this.inspection.warning) heli.cooldown = Math.max(heli.cooldown, 2.5);
     // However long it lasts, only the beginning of a gulp catches a lid or a plug.
     this.gulpAge += dt;
     const snap = this.gulpTime > 0 && this.gulpAge < GULP;
@@ -1179,10 +1183,10 @@ export class Game {
     this.field.update(dt, this.hole, this.attention, quiet, busy || this.inspection.warning, this.range);
     this.lookout.update(dt, this.hole, this.attention, quiet, snap);
     this.tender.update(dt, this.hole, this.attention, quiet, busy || this.inspection.warning, snap, env);
-    this.inspection.update(dt, this.hole, this.attention, quiet, busy || this.struck || this.occasions.now !== null || this.ufo.engaged, env);
+    this.inspection.update(dt, this.hole, this.attention, quiet, (!this.tuning.combine && (busy || this.struck)) || this.occasions.now !== null || this.ufo.engaged, env);
     this.quiet.update(dt, this.hole, this.attention, this.crews.air.truce > 0, this.range);
     if (this.witnesses.update(dt, this)) this.noticed = watchers(this).length > 0;
-    if (active && !this.fasting) this.known += dt * (this.noticed ? CLOCK.seen : CLOCK.unseen);
+    if (active && !this.fasting) this.known += dt * (this.noticed ? CLOCK.seen : CLOCK.unseen) * this.tuning.notice;
     this.reservoir.update(dt, this.hole);
     this.funfair.update(dt, this.hole);
     this.launch.update(dt, this.hole);
@@ -1192,7 +1196,7 @@ export class Game {
     this.traffic.visits.alarmed = this.shopping.shut;
     this.match.update(dt, this.hole, this.pull(true));
     this.zoo.update(dt, this.hole, this.range);
-    this.department.update(dt);
+    this.department.update(dt / this.tuning.force);
     // Nothing large begins while the Department is at work or has closed a street, falls, or something else is coming down, and not for somebody who is about to close.
     const falling = this.department.stand > 0 || (this.department.closed && !this.department.asked);
     const shut = this.inspection.warning || this.inspection.closed;
@@ -1265,11 +1269,12 @@ export class Game {
 
   private move(dt: number, ix: number, iz: number): void {
     const h = this.hole;
-    const target = filledRadius(radiusForMass(this.mass), this.filled) * (this.hunger <= 0 ? 0.72 + 0.28 * (this.closing / CLOSING_TIME) : 1);
+    const target = (1 - this.dent) * filledRadius(radiusForMass(this.mass), this.filled) * (this.hunger <= 0 ? 0.72 + 0.28 * (this.closing / CLOSING_TIME) : 1);
     h.r += (target - h.r) * damp(3.5, dt);
-    this.stun = Math.max(0, this.stun - dt);
+    this.dent = Math.max(0, this.dent - dt * 0.012 * this.tuning.recovery);
+    this.stun = Math.max(0, this.stun - dt * this.tuning.recovery / this.tuning.force);
     this.stuck = this.crews.grip(h) * this.organs.stick;
-    let top = speedFor(h.r, this.organs.pace) * (1 - 0.62 * this.stuck);
+    let top = speedFor(h.r, this.organs.pace) * (1 - 0.62 * this.stuck * this.tuning.force);
     if (this.crews.lid.phase === 'tug') top *= 0.8;
     if (this.stun > 0) top = 0;
     const len = Math.hypot(ix, iz);
@@ -1664,7 +1669,7 @@ export class Game {
     const unseen = !loud(a, o.need) && !this.reported(o);
     // A street that is closed for inspection and nobody there who would tell are the same half, not a quarter.
     const part = Math.min(unseen ? UNSEEN : 1, this.quiet.holds(o.x, o.z) ? HUSH : 1);
-    this.attention = Math.min(5, this.attention + attentionGain(a.cat, o.need, h.r) * this.traits.notice * part);
+    this.attention = Math.min(5, this.attention + attentionGain(a.cat, o.need, h.r) * this.traits.notice * part * this.tuning.notice);
     if (a === ARCH.lid) this.crews.air.eaten(o);
     if (a === ARCH.stake) this.field.eaten(o);
     if (a === ARCH.goldwagon) this.occasions.gold.wagon(o);
@@ -1738,7 +1743,7 @@ export class Game {
   }
 
   feed(points: number): void {
-    this.filled = Math.max(0, this.filled - Math.max(points * DIG, this.sought > 0 ? DIG_LEAST : 0));
+    this.filled = Math.max(0, this.filled - Math.max(points * DIG * this.tuning.recovery, this.sought > 0 ? DIG_LEAST : 0));
     const full = Math.max(0, this.hunger) + points * this.tuning.food;
     this.hunger = Math.min(100, full);
     if (full > 100) this.organs.surplus(full - 100);
@@ -1768,7 +1773,7 @@ export class Game {
     const time = this.time - this.watched;
     // Somebody who is still learning is spared at first, and during the big operation everybody else stands back.
     const spared = this.fasting || (this.gentle && time < SHELTER);
-    if (this.rules.fill && !spared && this.crews.air.siege.phase === 'none') this.filled = Math.min(1, this.filled + dt / FILL_TIME);
+    if (this.rules.fill && !spared && this.crews.air.siege.phase === 'none') this.filled = Math.min(1, this.filled + dt * this.tuning.force / FILL_TIME);
     if (this.corked || this.filled >= 1) {
       this.over = true;
       this.hooks.over();
@@ -1784,7 +1789,7 @@ export class Game {
     if (this.hunger <= 0) this.hunger = this.organs.reserve();
     if (this.hunger <= 0) {
       if (!wasClosing) this.hooks.closing(true);
-      this.closing -= dt;
+      this.closing -= dt * (CLOSING_TIME / this.tuning.seconds);
       if (this.closing <= 0) {
         this.over = true;
         this.hooks.over();
@@ -1803,7 +1808,7 @@ export class Game {
     else {
       // Only steering and deliberate gulps keep the clock running. After the same
       // respite as digging, even a balloon loses interest in an idle hole.
-      const eased = attentionDecay(this.attention, active ? this.known : 0, this.night, dt);
+      const eased = attentionDecay(this.attention, active ? this.known : 0, this.night, dt * this.tuning.forget);
       const held = active ? this.lookout.sees : this.sought > 0;
       const slow = held ? 0 : this.services.watched ? 0.35 : 1;
       this.attention += (eased - this.attention) * (eased < this.attention ? slow : 1);
@@ -1926,8 +1931,9 @@ export class Game {
   private lidLanded(l: Lid, how: Landing): void {
     if (how === 'hit') {
       // Without hunger a lid costs time instead.
+      this.dent = Math.max(0, (this.tuning.force - 1) * 0.25);
       this.stun = (this.rules.hunger ? 1.1 : 1.8) + (l.big ? 0.5 : 0);
-      if (this.rules.hunger) this.hunger = Math.max(4, this.hunger - (l.big ? 26 : 18));
+      if (this.rules.hunger) this.hunger = Math.max(4, this.hunger - (l.big ? 26 : 18) * this.tuning.force);
       this.chain.reset();
       this.organs.chainBroken();
     } else if (how === 'miss') this.organs.wasted(l.x, l.z);
@@ -1970,8 +1976,9 @@ export class Game {
   private plugged(e: PlugEvent, x: number, z: number): void {
     let points = 0;
     if (e === 'hit') {
+      this.dent = Math.max(0, (this.tuning.force - 1) * 0.25);
       this.stun = this.rules.hunger ? 1 : 1.4;
-      if (this.rules.hunger) this.hunger = Math.max(4, this.hunger - 12);
+      if (this.rules.hunger) this.hunger = Math.max(4, this.hunger - 12 * this.tuning.force);
       this.chain.reset();
       this.organs.chainBroken();
     }
