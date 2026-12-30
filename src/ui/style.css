@@ -982,6 +982,20 @@ textarea::placeholder {
   color: var(--ink);
 }
 
+/* A brown road sign, in both themes, and only its shadow as long as nobody has been there. */
+.sticker.place {
+  border-radius: 0.5rem;
+}
+
+.sticker.place:not(.unknown) {
+  background: #7a4a2b;
+  color: #fffdf3;
+}
+
+.sticker.place.unknown path {
+  fill: currentColor;
+}
+
 .flag {
   position: absolute;
   left: -0.6rem;

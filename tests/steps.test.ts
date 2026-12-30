@@ -3,6 +3,7 @@ import { afterEach, describe, expect, test } from 'vitest';
 import { STEPS } from '../src/guide';
 import { USUAL_KEYS } from '../src/keys';
 import { LANGS, speak } from '../src/lang';
+import { sceneOf } from '../src/ui/scenes';
 import { stepNote, type Hand } from '../src/ui/steps';
 
 const HANDS: readonly Hand[] = ['touch', 'mouse', 'keys', 'pad'];
@@ -43,4 +44,21 @@ test('names the keys that the player has chosen', () => {
   const step = (id: string) => stepNote(STEPS.find((s) => s.id === id)!, 'keys', own);
   expect(step('map')).toMatchObject({ text: 'Press T for the city map', how: { key: 'T' } });
   expect(step('stamp').how).toEqual({ key: 'G' });
+});
+
+test('every step has a picture, and its poses are in order and belong to a part that is drawn', () => {
+  for (const { id } of STEPS) {
+    const scene = sceneOf(id);
+    // Steering is shown over the game itself, and the cards lie there already.
+    if (id === 'move' || id === 'cards') {
+      expect(scene).toBeNull();
+      continue;
+    }
+    for (const [name, poses] of Object.entries(scene!.parts)) {
+      expect(scene!.body, `${id}: ${name}`).toContain(`data-part="${name}"`);
+      const times = poses.map(([at]) => at);
+      expect(times, `${id}: ${name}`).toEqual([...times].sort((a, b) => a - b));
+      expect([times[0], times.at(-1)], `${id}: ${name}`).toEqual([0, 1]);
+    }
+  }
 });

@@ -49,7 +49,7 @@ export function letOut(items: Item[], beside: readonly Item[], free: (x: number,
   /** Nobody gets up into somebody else. */
   const taken = (x: number, z: number, p: Item): boolean => items.some((q) => q !== p && q.arch.cat === 'people' && Math.abs(q.x - x) < 0.7 && Math.abs(q.z - z) < 0.7);
   items.forEach((p, n) => {
-    if (p.arch.cat !== 'people' || p.y || p.on) return;
+    if (p.arch.cat !== 'people' || p.y || p.on || p.ring) return;
     const things = solid.filter((it) => Math.hypot(it.x - p.x, it.z - p.z) < 5 + Math.hypot(it.arch.w * it.sx, it.arch.d * it.sz) / 2);
     if (wayOut(things, p.x, p.z, p.folk?.act === Act.Sit)) return;
     for (let r = 0.8; r < 3.4; r += 0.4) {

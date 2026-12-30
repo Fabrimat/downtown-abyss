@@ -54,11 +54,13 @@ test('waits for ever for the first two, and shows nothing else before them', () 
   expect(play(g, s, 60)).toEqual(['eat']);
 });
 
-test('what was not done goes away, and comes at most once more, after a while', () => {
+test('what was not done makes room for the others, and comes back until it is done, also in the next run', () => {
   const learned: Learned = { move: 9, eat: 9, signs: 9, hunger: 9, grow: 9, chain: 9, cards: 9 };
   const s = { ...NOTHING, reach: 1 };
-  expect(play(new Guide(learned, ALL), s, 200)).toEqual(['gulp', 'map', 'gulp', 'map']);
-  expect(play(new Guide(learned, ALL), s, 200)).toEqual([]);
+  expect(play(new Guide(learned, ALL), { ...s }, 200)).toEqual(['gulp', 'map', 'gulp', 'map', 'gulp']);
+  expect(play(new Guide(learned, ALL), { ...s }, 100)).toEqual(['gulp', 'map', 'gulp']);
+  expect(play(new Guide(learned, ALL), { ...s }, 200, obey)).toEqual(['gulp', 'map']);
+  expect(play(new Guide(learned, ALL), { ...s }, 200)).toEqual([]);
 });
 
 test('one thing at a time, with a rest in between', () => {
@@ -161,12 +163,12 @@ test('no danger is explained before moving and eating', () => {
 });
 
 test('time only counts while the step can be read', () => {
-  const g = new Guide({ move: 9, eat: 9 }, ALL);
-  const s = { ...NOTHING };
+  const g = new Guide({ move: 9, eat: 9, signs: 9 }, ALL);
+  const s = { ...NOTHING, reach: 1 };
   play(g, s, 2);
   for (let t = 0; t < 30; t += 0.1) g.update(0.1, s, false);
-  expect(g.step?.id).toBe('signs');
-  play(g, s, 10);
+  expect(g.step?.id).toBe('gulp');
+  play(g, s, 20);
   expect(g.step).toBeNull();
 });
 
