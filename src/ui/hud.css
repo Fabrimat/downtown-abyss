@@ -196,7 +196,6 @@
   text-align: center;
   transform: translateX(-50%);
   box-shadow: 0 3px 0 var(--drop);
-  pointer-events: none;
 }
 
 .hud .pause {

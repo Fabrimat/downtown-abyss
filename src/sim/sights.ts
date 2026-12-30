@@ -189,6 +189,7 @@ export class Sights {
   }
 
   private stands(p: Part): boolean {
+    if (this.world.gone(p.key, p.x, p.z)) return false;
     const c = this.world.chunkAt(p.x, p.z);
     return !c || c.objs.some((o) => o?.arch.key === p.key && o.state === State.Still && Math.abs(o.x - p.x) + Math.abs(o.z - p.z) < 1);
   }

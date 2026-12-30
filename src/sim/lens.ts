@@ -110,6 +110,8 @@ export class Lens {
   private extra = 0;
   /** A landmark close by that should be in the picture as a whole, or null. */
   sight: Box | null = null;
+  /** How much of the way out it may go for that on this device, from 0 to 1. More city in the picture is more to draw. */
+  reach = 1;
   /** How far the camera is from its usual place because of it, how much less it looks down, and how fast that changes. */
   private readonly off = { x: 0, y: 0, z: 0, tip: 0 };
   private readonly drift = { x: 0, y: 0, z: 0, tip: 0 };
@@ -226,7 +228,7 @@ export class Lens {
         points[k + 2] = sight.points[k + 2]! - h.z;
       }
       const e: Edges = { side: this.tanX * FREE.side, up: this.tanY * lerp(FREE.up.wide, FREE.up.tall, portrait), down: this.tanY * lerp(FREE.down.wide, FREE.down.tall, portrait) };
-      const most = Math.max(dist, Math.min(VISTA, h.r / (SPECK * Math.min(this.tanX, this.tanY))));
+      const most = Math.max(dist, Math.min(VISTA * this.reach, h.r / (SPECK * Math.min(this.tanX, this.tanY))));
       const room = h.r * 1.4 + 2;
       const place = (pitch: number): Spot => ({ x: this.leadX, y: Math.sin(pitch) * dist, z: ahead + Math.cos(pitch) * dist });
       const far = frame(points, room, this.pitch, e, place(this.pitch), most, spot);

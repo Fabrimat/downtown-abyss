@@ -835,7 +835,7 @@ export class Game {
     if ((heli.active && !crews.air.away) || lookout.sees) return true;
     const near = (o: { x: number; z: number }): boolean => Math.hypot(o.x - hole.x, o.z - hole.z) < CLOSE_BY + hole.r * 3;
     if (field.rover.obj && !field.rover.leaving && near(field.rover.obj)) return true;
-    return crews.inReach(hole).length > 0 || services.lookingOn().some(near);
+    return this.traffic.cars.some((c) => c.active && c.hunter && near(c.obj)) || services.lookingOn().some(near);
   }
 
   /** Does something large go on that the hole has begun itself? Also while there is nothing to see of it yet, or no longer. */

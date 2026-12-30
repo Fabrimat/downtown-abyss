@@ -94,8 +94,8 @@ export const en = {
     pause: 'Pause',
     map: 'City map',
     /** The button that lets the camera go around a building, and what is read out when it does. */
-    sight: 'Look around: {building}',
-    sight_said: '{building}. Any key or a touch goes back',
+    sight: 'Go around: {building}',
+    sight_said: '{building}. Press any key or tap to go back',
     gulp: 'Gulp',
     gulp_spare: 'Gulp, {n} in reserve',
     fullness: 'Fullness',
@@ -822,7 +822,7 @@ export const en = {
     gulp: 'Gulp',
     map: 'City map',
     case: 'Case file',
-    sight: 'Look around a landmark',
+    sight: 'Go around a landmark',
     pause: 'Pause',
     change: '{what}: {key}. Change',
     press: 'Press a key',
@@ -1921,7 +1921,6 @@ export const en = {
     hqtower: 'headquarters',
   },
 
-  /** One of a kind, for the largest meal of a run. Stands alone. */
   /** Buildings that stand in several parts, as a whole. */
   sight: {
     duomo: 'Cathedral of Messina',
@@ -1930,9 +1929,10 @@ export const en = {
     michiels: "Saint Michael's Church",
     belfort: 'Belfry and Cloth Hall',
     castle: 'Castle of the Counts',
-    meathall: 'Great Butchers\' Hall',
+    meathall: 'Great meat hall',
   },
 
+  /** One of a kind, for the largest meal of a run. Stands alone. */
   thing: {
     can: 'Soda can',
     boxes: 'Cardboard box',

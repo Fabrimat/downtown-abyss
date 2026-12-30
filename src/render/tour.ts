@@ -86,7 +86,7 @@ export class Tour {
 
   constructor(
     readonly sight: Sight,
-    hole: { x: number; z: number },
+    private readonly hole: { x: number; z: number },
     /** With less motion it stands still. */
     readonly still: boolean,
   ) {
@@ -112,8 +112,10 @@ export class Tour {
   /** `fov` in degrees is that of the lens: the picture does not zoom. */
   update(dt: number, world: World, lens: Lens, aspect: number): void {
     const { sight, pose, still } = this;
-    world.stream(sight.x, sight.z, this.around, EACH);
-    if (this.aspect !== aspect) {
+    // A still picture is complete from the start, so that nothing moves in it.
+    const fresh = this.aspect !== aspect;
+    world.stream(sight.x, sight.z, this.around, still && fresh ? Infinity : EACH, this.hole);
+    if (fresh) {
       this.aspect = aspect;
       const tanY = Math.tan((lens.fov * Math.PI) / 360);
       this.far = distances(sight, USUAL, tanY * aspect, tanY);
@@ -124,7 +126,7 @@ export class Tour {
     if (this.leaving >= 1) this.over = true;
     const yaw = this.yaw;
     const dist = this.away(yaw);
-    this.climb(dt, world, yaw, dist);
+    if (!still || fresh) this.climb(dt, world, yaw, dist);
     const y = lerp(sight.low, sight.high, 0.5);
     if (still) return void Object.assign(pose, { x: sight.x, y, z: sight.z, dist, pitch: this.pitch, yaw });
     // On the way there and back it is somewhere between that and its place above the hole.
@@ -150,15 +152,14 @@ export class Tour {
   private climb(dt: number, world: World, yaw: number, dist: number): void {
     const { sight, still } = this;
     const aim = still ? this.clear(world, yaw, dist, 0.35) : this.clear(world, yaw, dist, AHEAD);
-    if (this.t <= dt || still) {
-      this.pitch = aim;
-      return;
+    if (this.t <= dt || still) this.pitch = aim;
+    else {
+      const fade = Math.exp(-1.3 * dt);
+      const d = this.pitch - aim;
+      const n = (this.rise + 1.3 * d) * dt;
+      this.pitch = aim + (d + n) * fade;
+      this.rise = (this.rise - 1.3 * n) * fade;
     }
-    const fade = Math.exp(-1.3 * dt);
-    const d = this.pitch - aim;
-    const n = (this.rise + 1.3 * d) * dt;
-    this.pitch = aim + (d + n) * fade;
-    this.rise = (this.rise - 1.3 * n) * fade;
     // Not below the ground on a slope.
     const ground = world.land.surface(sight.x + Math.sin(yaw) * Math.cos(this.pitch) * dist, sight.z + Math.cos(yaw) * Math.cos(this.pitch) * dist);
     this.pitch = Math.max(this.pitch, Math.min(HIGH, Math.asin(clamp((ground + 3 - (sight.low + sight.high) / 2) / dist, 0, 0.9))));

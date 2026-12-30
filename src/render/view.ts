@@ -1048,7 +1048,8 @@ export class View {
     shared.uEye.value.copy(cam.position);
 
     const { range } = lens;
-    if (this.fitted !== cam.aspect) {
+    // While the camera is somewhere else, the streets of the new corners can wait until it is back.
+    if (this.tour === null && this.fitted !== cam.aspect) {
       // Turned, resized or moved away: the new corners of the picture need their streets right now.
       const first = this.fitted === 0;
       this.fitted = cam.aspect;

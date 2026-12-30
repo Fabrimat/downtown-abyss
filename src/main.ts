@@ -68,6 +68,8 @@ const PATIENCE = 4000;
 const KEEPING = 20;
 /** Seconds after a danger until the camera steps back for a landmark again. */
 const WARY = 4;
+/** Seconds of slow pictures until the camera stays closer to a landmark. */
+const TOIL = 1.2;
 
 /** So many pictures in the rich light are enough to trust it. */
 const PROOF = 180;
@@ -900,6 +902,17 @@ async function boot(): Promise<void> {
   /** The landmark that the hole is near, and seconds until the camera steps back for it again after a danger. */
   let sights: Sights | null = null;
   let wary = 0;
+  /** How much of that way out this device has turned out to manage, and seconds of slow pictures out there. */
+  let nearer = 1;
+  let toiling = 0;
+  /** Out there more has to be drawn. A device that is too slow for it stays closer, and keeps the graphics it has. */
+  const ease = (strain: number): void => {
+    if (strain > 0.25) return;
+    toiling = strain > 1 / 45 ? toiling + strain : Math.max(0, toiling - strain * 0.7);
+    if (toiling < TOIL) return;
+    toiling = 0;
+    nearer = Math.max(0.3, nearer * 0.75);
+  };
   const sightName = (s: Sight): string => (s.name ? t(`sight.${s.name}`) : t(`thing.${s.kind}`));
   const survey = (dt: number): void => {
     if (!sights) return;
@@ -907,6 +920,7 @@ async function boot(): Promise<void> {
     const { now } = sights;
     wary = now && (game.pressed || game.spectacle > 0) ? WARY : wary - dt;
     game.lens.sight = save.settings.sights && !ui.reduced && wary <= 0 ? now : null;
+    game.lens.reach = (level().zoom / ZOOM.max) * nearer;
     ui.sight(now && sightName(now));
   };
 
@@ -1233,6 +1247,8 @@ async function boot(): Promise<void> {
       type,
       (e) => {
         if (mode !== 'tour') return;
+        // Those of the browser and of the system keep their meaning.
+        if (e instanceof KeyboardEvent && (e.ctrlKey || e.metaKey || e.altKey || /^(F\d+|Shift|Control|Alt|Meta|Tab)$/.test(e.key))) return;
         e.preventDefault();
         e.stopImmediatePropagation();
         if (!(e instanceof KeyboardEvent && e.repeat)) view.tour?.leave();
@@ -1358,6 +1374,7 @@ async function boot(): Promise<void> {
       seen: () => sound.play('notice', { rate: 1.35, gain: -6 }),
       map: openMap,
       sight: openTour,
+      sightDone: () => view.tour?.leave(),
       department: openCase,
       choose: (m) => {
         sound.play('stamp');
@@ -1805,7 +1822,9 @@ async function boot(): Promise<void> {
     cpu += (spent - cpu) * 0.05;
     worst = Math.max(worst * 0.995, spent);
     frames++;
-    if (mode === 'play' && save.settings.quality === 'auto' && !params.has('fixed') && governor.sample(strain)) {
+    if (mode === 'play' && game.lens.moved) {
+      if (!params.has('fixed')) ease(strain);
+    } else if (mode === 'play' && save.settings.quality === 'auto' && !params.has('fixed') && governor.sample(strain)) {
       view.applyQuality(level());
       game.density = level().density;
       game.crowd = level().crowd;

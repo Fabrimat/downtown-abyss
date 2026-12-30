@@ -85,8 +85,8 @@ export const it: Words = {
     source_gent: 'Mappa © OpenStreetMap contributors · Altezze: Digitaal Vlaanderen',
     pause: 'Pausa',
     map: 'Mappa della città',
-    sight: 'Guarda intorno: {building}',
-    sight_said: '{building}. Con un tasto o un tocco si torna indietro',
+    sight: 'Giro intorno: {building}',
+    sight_said: '{building}. Premi un tasto o tocca per tornare indietro',
     gulp: 'Risucchia',
     gulp_spare: 'Risucchia, {n} di riserva',
     fullness: 'Sazietà',
@@ -792,7 +792,7 @@ export const it: Words = {
     gulp: 'Risucchia',
     map: 'Mappa della città',
     case: 'Fascicolo',
-    sight: 'Guarda un monumento',
+    sight: 'Giro intorno a un monumento',
     pause: 'Pausa',
     change: '{what}: {key}. Cambia',
     press: 'Premi un tasto',
@@ -1888,7 +1888,7 @@ export const it: Words = {
     michiels: 'Chiesa di San Michele',
     belfort: 'Torre civica e mercato dei tessuti',
     castle: 'Castello dei Conti',
-    meathall: 'Mercato della carne',
+    meathall: 'Grande macelleria',
   },
 
   thing: {

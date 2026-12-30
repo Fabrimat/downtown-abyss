@@ -64,6 +64,8 @@ export interface Actions extends Keeper {
   map(): void;
   /** Goes once around the landmark close by. */
   sight(): void;
+  /** And back again. */
+  sightDone(): void;
   /** Opens the case file and stops the run. */
   department(): void;
   choose(m: Mutation): void;
@@ -239,8 +241,8 @@ export class Ui {
   private readonly arrow = el('div', 'arrow', el('i'));
   private readonly chart = el('button', 'round chart', icon(ICON.map));
   private readonly sightButton = el('button', 'round sight', icon(ICON.sight));
-  /** What the camera goes around. */
-  private readonly tourName = el('p', 'tour-name');
+  /** What the camera goes around. Pressing it goes back, like everything else then: it is there for those who need something to press. */
+  private readonly tourName = el('button', 'tour-name');
   private readonly course: HTMLButtonElement;
   private readonly courseArrow = icon(ICON.course);
   private readonly courseText = el('span');
@@ -387,7 +389,9 @@ export class Ui {
     this.hud.append(this.fresh, this.guideSlip.ring, this.acting.el);
     this.crowd.setAttribute('role', 'img');
     this.screen = el('div', 'screen');
+    this.tourName.type = 'button';
     this.tourName.hidden = true;
+    this.tourName.addEventListener('click', () => this.actions.sightDone());
     this.root.append(this.stick, this.hud, this.tourName, this.screen, this.live);
     this.hud.hidden = true;
     this.words();
@@ -944,8 +948,10 @@ export class Ui {
   touring(name: string | null): void {
     this.tourName.hidden = name === null;
     this.tourName.textContent = name ?? '';
-    if (name !== null) this.live.textContent = t('hud.sight_said', { building: name });
     this.cover(name !== null);
+    if (name === null) return;
+    this.tourName.setAttribute('aria-label', t('hud.sight_said', { building: name }));
+    this.tourName.focus({ preventScroll: true });
   }
 
   /** Hides everything that belongs to the run while something else covers the screen. */
