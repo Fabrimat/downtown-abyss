@@ -58,7 +58,7 @@ export const THREATS = {
 } as const;
 export type Threat = keyof typeof THREATS;
 
-export const EVENTS = { rush: 'Rush hour', party: 'Street party', gravy: 'Gravy train', dam: 'Dam gives way', wheel: 'Big wheel comes loose', launch: 'Countdown', mall: 'Shopping centre gives way', meteor: 'Something falls from the sky', gold: 'The golden train', storm: 'Thunderstorm', office: 'The Department loses a building', ufo: 'Visitors from far away', match: 'Stands in panic', zoo: 'A gap in a fence of the zoo', wool: 'Ball of wool rolls away', domino: 'Dominoes fall' } as const;
+export const EVENTS = { rush: 'Rush hour', party: 'Street party', gravy: 'Gravy train', dam: 'Dam gives way', wheel: 'Big wheel comes loose', launch: 'Countdown', mall: 'Shopping centre gives way', meteor: 'Something falls from the sky', gold: 'The golden train', storm: 'Thunderstorm', office: 'The Department loses a building', ufo: 'Visitors from far away', match: 'Stands in panic', zoo: 'A gap in a fence of the zoo', wool: 'Ball of wool rolls away', domino: 'Dominoes fall', pan: 'Pancake flies', topsy: 'House turns over', tiny: 'Smallest museum closes' } as const;
 export type Event = keyof typeof EVENTS;
 
 export class Actions {
@@ -174,6 +174,9 @@ export class Actions {
     if (e === 'zoo') return g.zoo.release(g.hole);
     if (e === 'wool') return g.oddities.wool.push(g.hole);
     if (e === 'domino') return g.oddities.dominoes.push();
+    if (e === 'pan') return g.oddities.pan.toss(g.hole);
+    if (e === 'topsy') return g.oddities.topsy.push(g.hole);
+    if (e === 'tiny') return g.oddities.museum.ring();
     return e === 'party' ? inside(g).game.party() : inside(g).game.gravy();
   }
 

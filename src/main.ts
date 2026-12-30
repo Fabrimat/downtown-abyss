@@ -10,6 +10,7 @@ import './ui/museum.css';
 import './ui/title.css';
 import './ui/slips.css';
 import './ui/map.css';
+import type { CueName } from './audio/cues';
 import { Ears } from './audio/ears';
 import { Sound } from './audio/sound';
 import { CHANGE } from './audio/changes';
@@ -41,6 +42,7 @@ import { arrival } from './sim/atlas';
 import { Autoplayer, CALM_TITLE } from './sim/autoplayer';
 import { BUILDINGS } from './sim/department';
 import { Game, type GameHooks, type GameOptions } from './sim/game';
+import type { OddEvent } from './sim/oddplace';
 import { ZOOM } from './sim/lens';
 import type { MutationId } from './sim/mutations';
 import { Plan } from './sim/plan/plan';
@@ -97,6 +99,21 @@ storeSave(shelf, save);
 const museum = loadMuseum(shelf, save);
 const sound = new Sound();
 const ears = new Ears(sound);
+
+/** What the odd things that a town is proud of sound like, where that is not a crash. */
+const ODD_SOUNDS: Readonly<Partial<Record<OddEvent, CueName>>> = {
+  roll: 'tumble',
+  push: 'stone-l',
+  caught: 'soft-s',
+  swansong: 'wood-l',
+  thread: 'win',
+  flip: 'metal-l',
+  flop: 'splat',
+  treat: 'win',
+  mourn: 'gasp',
+  tilt: 'wood-l',
+  crowd: 'people-many',
+};
 
 /** Milliseconds that the start waits for its language. English fills in after that. */
 const GREETING = 4000;
@@ -830,7 +847,18 @@ async function boot(): Promise<void> {
         view.shake(0.7);
         view.crumble(x, z, 12, 0xd8d0c0, 9);
       }
+      if (e === 'flop' || e === 'upright') {
+        view.shake(0.5);
+        view.crumble(x, z, 8, e === 'flop' ? 0xe0a34f : 0xc9c5ba, 7);
+      }
       if (mode !== 'play') return;
+      if (e === 'hop') return sound.play('bonk', from(x, z));
+      if (e === 'guest') {
+        sound.play('people', from(x, z));
+        // From here on it is more than there is room for.
+        if (n > 5) ui.shout(String(n));
+        return;
+      }
       if (e === 'stone') return sound.play('stone-m', from(x, z));
       if (e === 'call') {
         sound.play('cuckoo', from(x, z));
@@ -840,14 +868,14 @@ async function boot(): Promise<void> {
       }
       const [title, note] = news(`odd_${e}`);
       if (n === 0) {
-        sound.play('notice', e === 'rest' || e === 'chime' ? from(x, z) : undefined);
+        sound.play(e === 'alarm' ? 'siren' : 'notice', e === 'rest' || e === 'chime' || e === 'alarm' ? from(x, z) : undefined);
         ui.notice(title, note, 'yellow', false);
         return;
       }
-      sound.play(e === 'roll' ? 'tumble' : e === 'push' ? 'stone-l' : e === 'caught' ? 'soft-s' : e === 'swansong' ? 'wood-l' : e === 'thread' ? 'win' : 'crash', from(x, z));
+      sound.play(ODD_SOUNDS[e] ?? 'crash', from(x, z));
       ui.hush();
       ui.shout(title, t('hud.earned', { note, points: n }));
-      buzz(e === 'row' || e === 'slam' ? [60, 30, 120] : [40, 30, 80]);
+      buzz(e === 'row' || e === 'slam' || e === 'flop' || e === 'upright' ? [60, 30, 120] : [40, 30, 80]);
     },
     wrecked(x, z, size) {
       view.crumble(x, z, size, 0xc9c5ba, size);

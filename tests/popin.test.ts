@@ -111,6 +111,7 @@ const TURNS: Readonly<Record<string, readonly [into: string, by: number]>> = {
   rocket: ['fallenrocket', 14],
   stagedrop: ['rocketstage', 0.5],
   woolball: ['woolball', 0.5],
+  topsyhouse: ['feethouse', 0.5],
 };
 
 /** What comes out of something that is in view already: the thread of a ball of wool, and the bird of a clock. */

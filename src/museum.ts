@@ -35,7 +35,7 @@ export const HINTS = [
   'walled', 'alpine', 'christmas', 'spill', 'power', 'landfill', 'site', 'hospital', 'precinct', 'firestation', 'prison', 'school', 'sports', 'cemetery', 'crypt', 'airfield',
   'branch', 'headquarters', 'sights', 'gold', 'meteor',
   'dam', 'breach', 'fair', 'launch', 'flight', 'mall', 'stadium', 'sport', 'zoo', 'visit',
-  'odd_wool', 'odd_thread', 'odd_cuckoo', 'odd_domino', 'odd_board',
+  'odd_wool', 'odd_thread', 'odd_cuckoo', 'odd_domino', 'odd_pan', 'odd_gnome', 'odd_topsy', 'odd_tiny', 'odd_board',
   'stamp_1', 'crawler', 'stamp_3', 'stamp_4', 'stamp_5', 'tender', 'emergency', 'worried',
 ] as const;
 export type Hint = (typeof HINTS)[number];
@@ -637,6 +637,13 @@ const PLACES = {
   cuckoobird: null,
   domino: ['odd', 'odd_domino', 'rare'],
   prideboard: ['odd', 'odd_board', 'rare'],
+  frypan: ['odd', 'odd_pan', 'rare'],
+  pancake: ['odd', 'odd_pan', 'rare'],
+  tallgnome: ['odd', 'odd_gnome', 'rare'],
+  gnome: ['odd', 'odd_gnome', 'rare'],
+  topsyhouse: ['odd', 'odd_topsy', 'rare'],
+  feethouse: null,
+  tinymuseum: ['odd', 'odd_tiny', 'rare'],
 } as const satisfies Record<ArchKey, Place | null>;
 
 /** What is only another state of something else, and counts as that. A tram wire hangs, or lies there, and so may a rocket. */
@@ -648,6 +655,7 @@ export const SAME: Partial<Record<ArchKey, PieceKey>> = {
   fallenrocket: 'rocket',
   stagedrop: 'rocketstage',
   cuckoobird: 'cuckoohouse',
+  feethouse: 'topsyhouse',
   meteor: 'meteorite',
 };
 

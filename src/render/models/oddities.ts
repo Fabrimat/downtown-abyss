@@ -1,12 +1,12 @@
-/** What a small town is proud of: a ball of wool with a roof of its own, a clock as large as a house, and a row of stones. */
+/** What a small town is proud of: a ball of wool with a roof of its own, a clock as large as a house, a row of stones, and more of that kind. */
 import { TAU } from '../../core/math';
 import type { ArchKey } from '../../sim/archetypes';
-import { NEST, ROUND } from '../../sim/plan/oddities';
+import { DISH, HOUSE_SIZE, NEST, PANCAKE, ROUND } from '../../sim/plan/oddities';
 import type { Geo } from '../geometry';
 import { PART } from '../rides';
-import { ALWAYS, CREAM, DARK, LAMP, LIGHT, RED, STEEL, T, TEAL, WHITE, YELLOW } from './parts';
+import { ALWAYS, CREAM, DARK, LAMP, LIGHT, RED, STEEL, STONE, T, TEAL, WHITE, WOOD, YELLOW } from './parts';
 
-type Key = Extract<ArchKey, 'woolball' | 'woolroof' | 'yarn' | 'cuckoohouse' | 'cuckoobird' | 'domino' | 'prideboard'>;
+type Key = Extract<ArchKey, 'woolball' | 'woolroof' | 'yarn' | 'cuckoohouse' | 'cuckoobird' | 'domino' | 'prideboard' | 'frypan' | 'pancake' | 'tallgnome' | 'gnome' | 'topsyhouse' | 'feethouse' | 'tinymuseum'>;
 
 const BEAM = 0x5d3f2c;
 const PLINTH = 0xb8b3a6;
@@ -29,6 +29,81 @@ function wrap(g: Geo, lean: number, turn: number, hex: number): void {
     return [(u * Math.cos(turn) - w * Math.sin(turn)) * r, ROUND + v * r, (u * Math.sin(turn) + w * Math.cos(turn)) * r];
   };
   for (let k = 0; k < n; k++) g.limb(...at(k), ...at(k + 1), 0.13, hex, 0.13, T);
+}
+
+const IRON = 0x3a3d46;
+const SEASONED = 0x2c2e36;
+const CRUST = 0xc27a34;
+const GOLDEN = 0xe9b660;
+const PALE = 0xf3d79a;
+const SKIN = 0xf0b58f;
+const GINGER = 0xc96a35;
+const PLUM = 0x7a4a7c;
+const MOSS = 0x6f8f4a;
+const MUSTARD = 0xe2a93b;
+const BOOT = 0x4a382e;
+
+/** A gnome of `s` times eight metres. `fine`: he is tall enough for buttons and dots. */
+function gnome(g: Geo, s: number, n: number, hat: number, tint: number, fine: boolean): void {
+  const y = (v: number): number => v * s;
+  g.cyl(0, 0, 0, y(1.6), y(1.5), y(0.22), n, MOSS);
+  for (const k of [-1, 1]) {
+    g.box(y(k * 0.62), y(0.22), y(0.25), y(0.85), y(0.6), y(1.5), BOOT);
+    g.limb(y(k * 1.15), y(3.1), 0, y(k * 1.38), y(1.95), y(0.7), y(0.36), MUSTARD, y(0.3));
+    g.ball(y(k * 1.34), y(1.9), y(0.8), y(0.3), y(0.3), y(0.3), SKIN);
+  }
+  g.cyl(0, y(0.75), 0, y(1.2), y(1.35), y(0.9), n, PLUM).cyl(0, y(1.65), 0, y(1.35), y(0.85), y(1.95), n, MUSTARD);
+  g.ball(0, y(4.05), 0, y(0.98), y(0.95), y(0.92), SKIN);
+  // His beard is parted in the middle and ends in two tips.
+  for (const k of [-1, 1]) g.cyl(y(k * 0.36), y(2.1), y(0.78), y(0.08), y(0.55), y(1.75), Math.max(5, n - 4), GINGER);
+  g.ball(0, y(4.05), y(0.98), y(0.3), y(0.26), y(0.28), 0xe58f72);
+  // The hat has slipped to one side, and its tip hangs down.
+  g.cyl(0, y(4.5), 0, y(1.4), y(1.25), y(0.24), n, CREAM).cyl(0, y(4.74), 0, y(1.18), y(0.72), y(1.5), n, hat, tint);
+  g.limb(0, y(6), 0, y(0.55), y(7.5), y(-0.1), y(0.86), hat, y(0.42), tint).limb(y(0.5), y(7.45), y(-0.1), y(1.35), y(7), y(-0.1), y(0.42), hat, y(0.12), tint);
+  g.ball(y(1.4), y(6.85), y(-0.1), y(0.26), y(0.26), y(0.26), CREAM);
+  if (!fine) return;
+  for (const k of [-1, 1]) {
+    g.ball(k * 0.36 * s, y(4.32), y(0.84), y(0.13), y(0.15), y(0.1), INK).box(k * 0.36 * s, y(4.47), y(0.88), y(0.36), y(0.09), y(0.12), GINGER);
+    g.box(k * 0.62 * s, y(0.82), y(0.26), y(0.95), y(0.12), y(1.1), CREAM);
+  }
+  g.cyl(0, y(1.62), 0, y(1.4), y(1.38), y(0.26), n, BOOT).box(0, y(1.6), y(1.34), y(0.5), y(0.32), y(0.14), YELLOW);
+  for (const [u, v] of [[-0.5, 5.2], [0.35, 5.5], [0.75, 5.05], [-0.15, 5.95]] as const) g.ball(u * s, y(v), y(1.02 - (v - 5) * 0.34), y(0.17), y(0.17), y(0.1), CREAM);
+  // A lantern, for whoever is afraid of him at night.
+  g.box(y(1.4), y(1.7), y(1.05), y(0.07), y(0.4), y(0.07), DARK).cyl(y(1.4), y(1.62), y(1.05), y(0.34), y(0.06), y(0.2), 6, DARK);
+  g.box(y(1.4), y(1), y(1.05), y(0.42), y(0.62), y(0.42), LIGHT, 0, LAMP).box(y(1.4), y(0.9), y(1.05), y(0.56), y(0.1), y(0.56), DARK);
+}
+
+/** A house with a door, four windows and a roof that is flat on top. On its head it is the same house, turned by half a turn. */
+function cottage(g: Geo, feet: boolean): void {
+  const H = HOUSE_SIZE.h;
+  const box = (x: number, y: number, z: number, w: number, h: number, d: number, hex: number, tint = 0, glow = 0, top = 1): void => {
+    if (feet) g.box(x, y, z, w, h, d, hex, tint, glow, top);
+    else g.box(-x, H - y - h, z, w * top, h, d * top, hex, tint, glow, 1 / top);
+  };
+  box(0, 0, 0, 7.4, 0.4, 6.4, PLINTH);
+  box(0, 0.4, 0, 7, 4.4, 6, WHITE, T);
+  box(0, 4.66, 0, 7.5, 0.2, 6.5, CREAM);
+  box(0, 4.86, 0, 8, 2.9, 7, SHINGLE, 0, 0, 0.7);
+  box(0, 7.76, 0, 5.8, 0.84, 5.1, 0x5c3f2f, 0, 0, 0.82);
+  // The door, its step, and a lamp beside it.
+  box(0, 0.4, 3.04, 1.5, 2.6, 0.12, CREAM);
+  box(0, 0.4, 3.1, 1.2, 2.4, 0.12, TEAL);
+  box(0.4, 1.5, 3.2, 0.14, 0.14, 0.1, YELLOW);
+  box(0, 0, 3.32, 1.8, 0.26, 0.36, PLINTH);
+  box(1.05, 2.3, 3.1, 0.24, 0.4, 0.24, LIGHT, 0, LAMP);
+  for (const s of [-1, 1]) {
+    box(s * 2.2, 1.6, 3.03, 1.6, 1.8, 0.1, CREAM);
+    box(s * 2.2, 1.75, 3.08, 1.3, 1.5, 0.1, LIGHT, 0, LAMP);
+    box(s * 2.2, 2.45, 3.14, 1.3, 0.09, 0.06, CREAM);
+    box(s * 2.2, 1.24, 3.24, 1.7, 0.34, 0.44, WOOD);
+    for (const u of [-0.5, 0, 0.5]) box(s * 2.2 + u, 1.56, 3.24, 0.32, 0.3, 0.32, u === 0 ? YELLOW : RED);
+    // One on each side of the house, and one in the roof.
+    box(s * 3.52, 1.7, 0, 0.1, 1.6, 1.5, CREAM);
+    box(s * 3.57, 1.85, 0, 0.1, 1.3, 1.2, LIGHT, 0, LAMP);
+  }
+  box(0, 5.2, 2.7, 1.9, 1.7, 1.3, WHITE, T);
+  box(0, 5.45, 3.34, 1.2, 1.15, 0.1, LIGHT, 0, LAMP);
+  box(0, 6.86, 2.7, 2.2, 0.2, 1.6, 0x5c3f2f);
 }
 
 export const ODDITIES: Record<Key, (g: Geo) => void> = {
@@ -116,6 +191,44 @@ export const ODDITIES: Record<Key, (g: Geo) => void> = {
     const pip = (x: number, y: number): Geo => g.roll(x, y, 0, 0.2, 0.56, 8, INK);
     for (const s of [-1, 1]) for (const y of [0.45, 1, 1.55]) pip(s * 0.55, y);
     for (const k of [-1, 0, 1]) pip(k * 0.55, 3 + k * 0.55);
+  },
+  // It stands on three feet over a fire that has gone out, and its handle points at +z.
+  frypan: (g) => {
+    const n = 20;
+    for (const a of [0.5, 2.6, 4.7]) g.cyl(Math.cos(a) * 2.5, 0, Math.sin(a) * 2.5 - DISH, 0.2, 0.3, 0.5, 6, IRON);
+    g.cyl(0, 0.4, -DISH, 2.9, 3.05, 0.5, n, SEASONED).cyl(0, 0.4, -DISH, 3, 3.5, 1, n, IRON, 0, 0, false);
+    for (let k = 0; k < n; k++) {
+      const [a, b] = [(k / n) * TAU, ((k + 1) / n) * TAU];
+      const at = (c: number, r: number, y: number): [number, number, number] => [Math.cos(c) * r, y, Math.sin(c) * r - DISH];
+      g.sheet(at(a, 3.04, 0.9), at(b, 3.04, 0.9), at(b, 3.4, 1.4), SEASONED).sheet(at(a, 3.04, 0.9), at(b, 3.4, 1.4), at(a, 3.4, 1.4), SEASONED);
+      g.sheet(at(a, 3.4, 1.4), at(b, 3.4, 1.4), at(b, 3.58, 1.36), 0x5a5e69).sheet(at(a, 3.4, 1.4), at(b, 3.58, 1.36), at(a, 3.58, 1.36), 0x5a5e69);
+    }
+    g.box(0, 0.98, 1.6, 1.1, 0.3, 1.6, IRON).box(0, 0.94, 4, 0.94, 0.42, 3.6, RED, 0, 0, 0.86, 1);
+    for (const z of [2.5, 5.5]) g.roll(0, 1.36, z, 0.13, 0.06, 6, CREAM);
+    // To hang it up. Nobody has found a nail for that.
+    g.box(0, 1, 5.94, 0.8, 0.26, 0.3, IRON).box(0, 1.02, 5.95, 0.36, 0.28, 0.31, STEEL);
+  },
+  // With butter and a little syrup.
+  pancake: (g) => {
+    g.cyl(0, 0, 0, PANCAKE - 0.22, PANCAKE, 0.16, 18, CRUST).cyl(0, 0.16, 0, PANCAKE, PANCAKE - 0.06, 0.1, 18, PALE).cyl(0, 0.26, 0, PANCAKE - 0.06, PANCAKE - 0.34, 0.08, 18, GOLDEN);
+    g.cyl(0, 0.34, 0, 2.3, 2.2, 0.03, 16, CRUST);
+    g.cyl(0.3, 0.37, 0.2, 1.35, 1.25, 0.04, 9, 0x8a4a1e).cyl(1.2, 0.37, 0.9, 0.5, 0.42, 0.035, 7, 0x8a4a1e);
+    g.box(0.1, 0.41, 0, 0.9, 0.18, 0.8, 0xfbe38a, 0, 0, 0.92);
+  },
+  tallgnome: (g) => gnome(g, 1, 14, PLUM, 0, true),
+  gnome: (g) => gnome(g, 0.146, 7, WHITE, T, false),
+  topsyhouse: (g) => cottage(g, false),
+  feethouse: (g) => cottage(g, true),
+  // A temple of the arts, with room for one. The lamp above the door goes on when somebody has touched the exhibit.
+  tinymuseum: (g) => {
+    g.box(0, 0, 0, 2.8, 0.16, 2.8, PLINTH).box(0, 0.16, 0, 2.5, 0.16, 2.5, 0xcac5b8);
+    g.box(0, 0.32, -0.3, 1.9, 2.1, 1.7, CREAM).box(0, 2.42, 0, 2.5, 0.3, 2.4, 0xe8e0cd).box(0, 2.66, 0, 2.62, 0.08, 2.52, STONE);
+    for (const x of [-0.98, -0.42, 0.42, 0.98]) g.cyl(x, 0.32, 0.95, 0.13, 0.11, 2.1, 7, 0xfaf6ea);
+    g.roofz(0, 2.74, 0, 2.6, 0.62, 2.5, TEAL).box(0, 2.74, 1.2, 2.1, 0.44, 0.12, 0xf6efdc, 0, 0, 0.05, 1);
+    g.box(0, 0.32, 0.58, 0.62, 1.4, 0.06, WOOD).box(0, 0.4, 0.62, 0.44, 1.2, 0.05, LIGHT, 0, LAMP);
+    for (const s of [-1, 1]) g.box(s * 0.7, 0.8, 0.6, 0.26, 1.2, 0.05, RED).box(s * 0.7, 1.55, 0.64, 0.16, 0.16, 0.03, CREAM);
+    g.box(0, 2.47, 1.23, 1.5, 0.17, 0.05, 0x8a7338).box(0, 1.84, 0.64, 0.2, 0.16, 0.14, RED, 0, ALWAYS);
+    g.cyl(0, 3.2, -0.2, 0.42, 0.42, 0.18, 10, CREAM).ball(0, 3.4, -0.2, 0.42, 0.4, 0.42, YELLOW).cyl(0, 3.74, -0.2, 0.04, 0.02, 0.26, 5, YELLOW);
   },
   // Brown, as all signs are that lead to something worth a detour. The rosette is gold for the largest in the world.
   prideboard: (g) => {
