@@ -380,6 +380,8 @@ export class Highway {
         }
       }
       if (c.exit && left < 60) cap = Math.min(cap, RAMP + left * 0.2);
+      // Whoever is not beside the last ramp in time stops there.
+      if (c.must && c.off < LANES[1] + 1.6) cap = Math.min(cap, Math.sqrt(2 * EASY * Math.max(0, left)));
     }
     if (c.line.kind === 'ramp' && !c.bend) {
       const left = c.line.length - c.s;
@@ -574,6 +576,7 @@ export class Highway {
       // By its place and not by its line: it may still be on the piece before.
       if (o.line.kind !== 'fast' || o.box.fx * dx + o.box.fz * dz < 0.3 || Math.min(Math.abs(o.off - SHOULDER), Math.abs(o.want - SHOULDER)) > 2.6) continue;
       const d = (o.box.x - x) * dx + (o.box.z - z) * dz;
+      if (Math.abs((o.box.x - x) * -dz + (o.box.z - z) * dx) > 12) continue;
       if (d < (o.len + c.len) / 2 + 4 && -d < (o.len + c.len) / 2 + 6 + MERGE + Math.max(0, o.v - c.v) * 3) return false;
     }
     c.bend = curve(box.x, box.z, box.fx, box.fz, x, z, dx, dz, 1);

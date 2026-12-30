@@ -96,6 +96,9 @@ function gap(ax: number, az: number, bx: number, bz: number, x: number, z: numbe
   return Math.sqrt(ex * ex + ez * ez);
 }
 
+/** What is left of a distance beside level ground that reaches `by` metres. All of it from VALLEY on, for no chunk knows what lies further away. */
+const beside = (d: number, by: number): number => Math.max(0, ((d - by) * VALLEY) / (VALLEY - by));
+
 /** Distance to the closest of many pieces, less half of its width. */
 function closest(p: readonly number[], x: number, z: number): number {
   let best = VALLEY;
@@ -387,7 +390,7 @@ export class Land extends Terrain {
     for (const q of a.arenas) level = Math.min(level, outside(q, ARENA_HALF, ARENA_DEEP, x, z));
     // Where a motorway passes over something the land is level, and all its bridges lie equally high.
     const { over } = a.earth;
-    for (let k = 0; k < over.length; k += 3) level = Math.min(level, Math.max(0, gap(over[k]!, over[k + 1]!, over[k]!, over[k + 1]!, x, z) - LEVEL));
+    for (let k = 0; k < over.length; k += 3) level = Math.min(level, beside(gap(over[k]!, over[k + 1]!, over[k]!, over[k + 1]!, x, z), LEVEL));
     const off = Math.min(d, level + BANK);
     let y = 0;
     if (off > BANK) {
