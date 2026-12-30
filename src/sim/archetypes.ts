@@ -566,7 +566,7 @@ const rows = {
   roadspan: ['street', 11.6, 1.9, 20, { need: 4.2, worth: 1.6 }],
   crashrail: ['street', 0.3, 0.8, 8, { need: 0.9 }],
   jersey: ['street', 0.6, 0.9, 8, { need: 1.1, solid: true }],
-  gallery: ['street', 13.4, 7.7, 26, { need: 7.4, worth: 1.6 }],
+  gallery: ['street', 13.4, 15.6, 26, { need: 7.4, worth: 1.6 }],
   // Messina, see docs/cities.md. The cathedral comes in parts.
   duomofront: ['buildings', 36.0, 35.0, 5.2, { need: 9, solid: true, worth: 2 }],
   duomonave: ['buildings', 16.7, 27.4, 11.6, { solid: true, worth: 1.6 }],

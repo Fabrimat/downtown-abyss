@@ -61,18 +61,26 @@ export const bare = (): Earth => ({ fast: [], ramps: [], over: [], below: [], mo
 
 /** The earth over the mouth of a tunnel: where it begins to rise behind it, how high it gets, and how far it reaches. */
 const RISES = 10;
-const COVER = 8.5;
-const REACHES = 40;
+const COVER = 13;
+const REACHES = 48;
+/** The shoulders on both sides of the road there: where they begin before the mouth, how far from the middle, how far their tops are, and how high. */
+const BEFORE = 6;
+const BESIDE = 21;
+const SHOULDERS = 34;
+const TALL = 7.5;
 
 /** Metres that the ground lies above the road at the mouth of a tunnel at least, or -Infinity where that says nothing. */
 export function hood(m: readonly number[], k: number, x: number, z: number): number {
   const dx = x - m[k]!;
   const dz = z - m[k + 1]!;
   const u = dx * m[k + 2]! + dz * m[k + 3]!;
-  if (u < RISES || u > 100) return -Infinity;
+  if (u < -BEFORE || u > 100) return -Infinity;
   const v = Math.abs(dz * m[k + 2]! - dx * m[k + 3]!);
-  const up = Math.min(COVER, (u - RISES) * FACE) - Math.max(0, u - REACHES) * SIDE - Math.max(0, v - PLATFORM - 1) * SIDE;
-  return v > 60 ? -Infinity : up;
+  if (v > 60) return -Infinity;
+  // The lowest of its slopes, so that two of them never add up.
+  const top = Math.min(COVER, (u - RISES) * FACE, COVER - (u - REACHES) * SIDE, COVER - (v - PLATFORM - 1) * SIDE);
+  const side = Math.min(TALL, (u + BEFORE) * FACE, (v - BESIDE) * FACE, TALL - (v - SHOULDERS) * SIDE, TALL - (u - REACHES) * SIDE);
+  return Math.max(top, side);
 }
 
 /** Does a tunnel begin at this node? */
