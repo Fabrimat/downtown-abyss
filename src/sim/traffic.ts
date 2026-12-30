@@ -123,6 +123,8 @@ const BY = 0.16;
 const OVER = 0.9;
 /** Room beside somebody, more than that, from which on a siren drives past at its own speed. */
 const HAND = 0.15;
+/** Closer than this to somebody it takes care, for it still swings a little when it straightens up beside them. */
+const AIR = 0.08;
 /** Metres that it stays behind somebody until it can see its way past: it needs them to steer. */
 const ROUND = 5;
 /** Where else a siren tries to get past, in metres from the middle of its lane, and metres that it keeps to that. */
@@ -146,6 +148,10 @@ const ROOMY = 7;
 const SLOW = 3;
 /** Seconds that the first one at a red light looks around before it makes room for a siren behind it. */
 const CARE = 1.2;
+/** After so many seconds in front of a junction nobody else goes across before a siren, or somebody would be on the way there each time it has room. */
+const ENOUGH = 2.5;
+/** And so many seconds it is before those who have waited long themselves no longer care: something else must be wrong then. */
+const AGES = 12;
 /** Seconds that a siren waits in front of a junction before it tries another way. */
 const STUBBORN = 5;
 /** Seconds that a car lets cyclists go first, and seconds after that in which it is its turn. The lights are green for hardly longer. */
@@ -1515,6 +1521,8 @@ export class Traffic {
       if (rush && (c.dodge > 0 || passes(c, o, c.pull) || passes(c, o, c.side))) {
         // It would like to be further away from them, and is not yet.
         if (c.turn < 0 && c.side < c.pull - 0.1 && Math.abs(os - cs) < (os > cs ? o.tail + c.len / 2 : o.len / 2 + c.tail) + 1 && !passes(c, o, c.pull + HAND)) brushes = true;
+        // Until there is air between them it creeps, also where the way in front of it looks free.
+        if (this.scrapes(c, o)) brushes = true;
         continue;
       }
       // Somebody in front has to back up, and cannot because of this one.
@@ -2649,14 +2657,16 @@ export class Traffic {
     const { node } = j;
     if (j.rail && env.railClosed(node)) return false;
     const rush = c.rushing;
-    if (!rush) {
+    if (!rush && this.sirens.length > 0) {
+      // Whoever stands in the way of one of them drives on, also when another one comes: that one may be waiting for the first.
+      const blocks = c.waited > CARE && this.sirens.some((s) => s.ahead === node && baulked(s) && s.next && this.crosses(s, c.box, NARROW));
       for (const s of this.sirens) {
         // Nobody overlooks a siren.
         if (s.ahead === node) c.blind = false;
-        if (s.ahead !== node || s.turn >= 0 || c.waited > POLITE || (s.line === c.line && s.dir === c.dir)) continue;
+        if (s.ahead !== node || s.turn >= 0 || (c.waited > POLITE && !(baulked(s) && s.queued < AGES && c.queued < AGES * 2)) || (s.line === c.line && s.dir === c.dir)) continue;
         // One that cannot get in waits for the road behind the junction to clear. Nobody else fills it up meanwhile.
-        // But when there is room, only those keep it waiting who come across, one after the other. Whoever stands in its way there drives on.
-        const full = baulked(s) && (c.waited > CARE || !s.next || this.full(s, s.next, this.clear(s.next, s.nextDir, false)));
+        // But when there is room, only those keep it waiting who come across, one after the other.
+        const full = baulked(s) && (!s.next || blocks || (s.queued < ENOUGH && this.full(s, s.next, this.clear(s.next, s.nextDir, false))));
         if (full ? s.next === c.next && s.nextDir === c.nextDir : s.line.length - s.s < NEARBY) return false;
       }
     }
@@ -2741,7 +2751,7 @@ export class Traffic {
       const left = o.line.length - this.clear(o.line, o.dir, true) - 1 - Math.max(this.back(o.line, o.dir), o.rushing ? 0 : boxAt(o.line, o.dir < 0)) - o.s - o.len / 2;
       if (left > (o.rushing ? NEARBY : 14)) continue;
       this.standing(o, Math.max(0, left), this.other);
-      if (this.crosses(c, this.other, o.v > 0.1 ? NARROW : -GRAZE)) return false;
+      if (this.crosses(c, this.other, o.v > 0.1 ? NARROW : tightly(c))) return false;
     }
     return true;
   }
@@ -2774,9 +2784,18 @@ export class Traffic {
       if (!this.fits(c, next, out)) return false;
       this.trace(c);
       // Not so that it would cut off somebody at a line there, who may be waiting for the siren to go.
-      return !this.cars.some((o) => o !== c && o.active && o.turn < 0 && !o.over && o.v <= 0.1 && o.ahead === c.ahead && o.line !== c.line && this.crosses(c, o.box, -GRAZE));
+      return !this.cars.some((o) => o !== c && o.active && o.turn < 0 && !o.over && o.v <= 0.1 && o.ahead === c.ahead && o.line !== c.line && this.crosses(c, o.box, tightly(c)));
     };
-    return (c.pull >= 0 && free && tries(lane)) || WEAVE.some((by) => tries(middle + by)) || (c.pull < 0 && free && tries(lane));
+    // One that is in the middle of the road stays there, but not where it would come out nose to nose with those on their way here.
+    const own = free && (c.pull >= 0 || this.cars.some((o) => o !== c && o.active && o.line === next && o.dir !== c.nextDir && o.turn < 0 && !o.tucked && o.line.length - o.s < out + MOUTH));
+    return (own && tries(lane)) || WEAVE.some((by) => tries(middle + by)) || (free && !own && tries(lane));
+  }
+
+  /** Does a siren touch somebody beside it, or almost? */
+  private scrapes(c: Car, o: Car): boolean {
+    const b = this.probe;
+    [b.x, b.z, b.fx, b.fz, b.hw, b.hd] = [c.box.x, c.box.z, c.box.fx, c.box.fz, c.box.hw + AIR, c.box.hd];
+    return depth(b, o.box) > 0;
   }
 
   /** Does nobody stand where a siren comes out of a junction? */
@@ -2877,6 +2896,14 @@ export class Traffic {
  */
 function baulked(s: Car): boolean {
   return s.turn < 0 && s.v < 0.3 && s.queued > CARE;
+}
+
+/**
+ * Metres between the way of somebody through a junction and those who stand at the lines there. A siren that just fits
+ * in between gets stuck in the turn. So at first it waits for them to drive on, and squeezes past when they cannot.
+ */
+function tightly(c: Car): number {
+  return c.rushing && c.queued < PATIENCE ? NARROW : -GRAZE;
 }
 
 /** Is the hole where this road begins, for somebody so wide and long who rides `off` metres from its middle? They would have to stand in the junction. */
