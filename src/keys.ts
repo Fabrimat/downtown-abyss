@@ -2,11 +2,11 @@
  * Which key does what. The arrows, Space and Escape always steer, gulp and pause, so nobody can lock
  * themselves out: the keys in here come on top, and go first when they meet.
  */
-export const ACTS = ['up', 'left', 'down', 'right', 'gulp', 'map', 'case', 'pause'] as const;
+export const ACTS = ['up', 'left', 'down', 'right', 'gulp', 'map', 'case', 'sight', 'pause'] as const;
 export type Act = (typeof ACTS)[number];
 export type Keys = Record<Act, string>;
 
-export const USUAL_KEYS: Readonly<Keys> = { up: 'KeyW', left: 'KeyA', down: 'KeyS', right: 'KeyD', gulp: 'Space', map: 'KeyM', case: 'KeyC', pause: 'KeyP' };
+export const USUAL_KEYS: Readonly<Keys> = { up: 'KeyW', left: 'KeyA', down: 'KeyS', right: 'KeyD', gulp: 'Space', map: 'KeyM', case: 'KeyC', sight: 'KeyV', pause: 'KeyP' };
 const ALWAYS: Readonly<Record<string, Act>> = { ArrowUp: 'up', ArrowLeft: 'left', ArrowDown: 'down', ArrowRight: 'right', Space: 'gulp', Escape: 'pause' };
 
 /** Those with a meaning of their own, here or in the browser, stay what they are. F is for full screen. */
@@ -48,6 +48,8 @@ export function parseKeys(v: Record<string, unknown>): Keys {
     const code = v[a];
     if (typeof code === 'string') out[a] = code;
   }
+  // It came later: whoever has given its key to something else keeps that.
+  if (typeof v['sight'] !== 'string' && ACTS.some((a) => a !== 'sight' && out[a] === out.sight)) out.sight = SPARE.find((k) => !ACTS.some((a) => out[a] === k))!;
   const fine = ACTS.every((a) => out[a].length < 24 && usable(out[a]) && (out[a] !== 'Space' || a === 'gulp')) && new Set(Object.values(out)).size === ACTS.length;
   return fine ? out : { ...USUAL_KEYS };
 }

@@ -179,6 +179,26 @@
   box-shadow: 0 3px 0 var(--drop);
 }
 
+/* What the camera goes around. Everything else is hidden then. */
+.tour-name {
+  position: absolute;
+  z-index: 2;
+  left: 50%;
+  bottom: calc(var(--bottom, 1rem) + 1.2rem);
+  max-width: min(90%, 24rem);
+  margin: 0;
+  padding: 0.45rem 0.9rem;
+  border-radius: var(--corner);
+  background: var(--ledger);
+  color: var(--ink);
+  font-weight: var(--strong);
+  font-size: var(--text-l);
+  text-align: center;
+  transform: translateX(-50%);
+  box-shadow: 0 3px 0 var(--drop);
+  pointer-events: none;
+}
+
 .hud .pause {
   position: absolute;
   top: var(--top);
@@ -970,7 +990,8 @@
     justify-items: end;
   }
 
-  .course {
+  .course,
+  .hud .sight {
     grid-column: 1 / -1;
   }
 }
@@ -1131,6 +1152,12 @@
   .hud .pause {
     top: calc(var(--top) / 1.25);
     right: calc(var(--right) / 1.25);
+  }
+
+  .tour-name {
+    bottom: calc(var(--bottom, 1rem) + 0.6rem);
+    padding: 0.3rem 0.8rem;
+    font-size: var(--text-m, 1rem);
   }
 
   .hud .fresh {

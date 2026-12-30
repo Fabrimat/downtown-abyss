@@ -125,7 +125,7 @@ const NOUNS: Record<string, Record<string, string>> = {
     fp: 'camp pens',
     '-': 'lighthouse nogulp hungry return dodge plug pure dam wheels launches bargain bullseye giant offices closed',
   },
-  keys: { '-': 'up left down right gulp map case pause' },
+  keys: { '-': 'up left down right gulp map case sight pause' },
   offline: { mp: 'effects', ms: 'places', fs: 'music' },
   // What is written over the door of a place to eat: any sort of name.
   signs: { '-': 'sign' },
@@ -158,7 +158,7 @@ const ABOUT_YOU = /\b(sei|resti|resta|stai)\s+(già\s+)?(\p{L}+(at|it|ut|ert)[oa
 
 describe('Italian genders', () => {
   const names = (section: keyof typeof NOUNS): string[] => {
-    if (section === 'keys') return ['up', 'left', 'down', 'right', 'gulp', 'map', 'case', 'pause'];
+    if (section === 'keys') return ['up', 'left', 'down', 'right', 'gulp', 'map', 'case', 'sight', 'pause'];
     if (section === 'offline') return ['effects', 'places', 'music'];
     if (section === 'signs') return ['sign'];
     return Object.keys(italian[section as keyof Words]).filter((k) => !/_(note|goal|remark|effect2?|sated)$/.test(k));

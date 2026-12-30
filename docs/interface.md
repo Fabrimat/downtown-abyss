@@ -73,3 +73,12 @@ It opens after 0.3 seconds and closes after 0.9, so it does not blink. The flag 
 - **Keyboard.** The focus is always visible, in two colours, so that one of them stands out on any ground. Arrow keys move inside a choice and between tabs.
 - **Screen readers.** A part brings its own name, role and state. What only decorates is hidden from them.
 - **The hole keeps the middle.** Nothing that stays may cover it or the food around it, on any shape of screen.
+
+## Landmarks
+
+Near a building that is worth a look the camera steps back until all of it is in the picture together with the hole, and a button appears that lets it go once around.
+
+- `src/sim/sights.ts` knows the landmarks: those put into the map of a real city by hand, their parts taken together as one building with one name, and single kinds such as churches and keeps in every other city. A new model for a landmark belongs into `WHOLES` or `SINGLE`. The hole is near within `NEAR.in` metres and stays so until `NEAR.out`, so nothing swings at the border. A building of which most is gone counts no more.
+- `src/sim/framing.ts` works out the place of the camera, and `Lens.lookAt` in `src/sim/lens.ts` glides there. It moves as little as it can. The hole keeps at least the share `SPECK` of the shorter side of the picture, so a very small one at a very large building does not see all of it: that is what the button is for.
+- It does not happen while the Department is close (`Game.pressed`) or something large goes on, for `WARY` seconds after that, with less motion, or when *Step back for landmarks* is off.
+- `src/render/tour.ts` is the way around. The run stands still (mode `tour`), the city around the building is loaded, and the camera rises above roofs that are in the way. Any key, touch or button of a gamepad ends it. With less motion it is a still picture of the front.

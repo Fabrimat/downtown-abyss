@@ -5,6 +5,7 @@
  * Callers speak in ground space. The lens knows the land and does the lifting.
  */
 import { clamp, damp, lerp, smoothstep } from '../core/math';
+import { frame, type Box, type Edges, type Spot } from './framing';
 import { STEEPEST, type Terrain } from './terrain';
 
 /** Heights between which the view opens up, how far the camera tilts then, and how much further away it goes. */
@@ -20,6 +21,15 @@ export const ZOOM = { min: 0.9, max: 1.6, usual: 1.15 } as const;
 const AWAY = 270;
 /** For an event the camera goes no further out than so many times the plain distance. */
 const LOST = 3;
+/** For a landmark it goes back and looks further ahead, by so much at most. The hole keeps at least this share of the shorter side of the picture. */
+const TIP = 0.2;
+const SPECK = 0.045;
+/** It never goes further out for one than this: beyond, the land ends in the picture. */
+const VISTA = 320;
+/** How fast it gets there, per second. It starts and stops gently. */
+const GLIDE = 1.5;
+/** The part of the picture, from its middle, that nothing of the interface covers. */
+const FREE = { side: 0.95, up: { wide: 0.84, tall: 0.72 }, down: { wide: 0.84, tall: 0.76 } } as const;
 
 /**
  * What stands between the camera and the hole opens in a round porthole, but only the things that
@@ -98,6 +108,12 @@ export class Lens {
   event = 0;
   /** So many metres further out the camera is because of that. */
   private extra = 0;
+  /** A landmark close by that should be in the picture as a whole, or null. */
+  sight: Box | null = null;
+  /** How far the camera is from its usual place because of it, how much less it looks down, and how fast that changes. */
+  private readonly off = { x: 0, y: 0, z: 0, tip: 0 };
+  private readonly drift = { x: 0, y: 0, z: 0, tip: 0 };
+  private readonly aim = { x: 0, y: 0, z: 0, tip: 0 };
   /** Height of the land under the hole, as the camera follows it. */
   lift = 0;
   /** 0 on low land, 1 high up on a mountain. The camera moves back and looks further out over the land. */
@@ -122,6 +138,8 @@ export class Lens {
   cut(h: Subject): void {
     this.zoom = this.wish;
     this.extra = 0;
+    for (const v of [this.off, this.drift, this.aim]) v.x = v.y = v.z = v.tip = 0;
+    this.sight = null;
     this.r = h.r;
     this.leadX = this.leadZ = 0;
     this.lift = this.ground(h.x, h.z);
@@ -157,24 +175,78 @@ export class Lens {
     // A small hole would be lost in a picture that is too large for it.
     if (dt > 0) this.extra += (Math.max(0, Math.min(this.event, plain * LOST) - usual) - this.extra) * damp(0.9, dt);
     const dist = (this.dist = (usual + this.extra) * (1 + orbit) * (1 - punch * 0.035));
-    this.sin = Math.sin(this.pitch);
-    this.cos = Math.cos(this.pitch);
-    const above = this.sin * dist;
-    this.x = h.x + this.leadX;
-    this.y = this.lift + above;
-    this.z = h.z + this.leadZ - dist * 0.045 + (orbit > 0 ? dist * 0.17 * portrait : 0) + this.cos * dist;
-
+    // Always from the hole, on the land below it.
+    const ahead = this.leadZ - dist * 0.045 + (orbit > 0 ? dist * 0.17 * portrait : 0);
     const half = (this.fov * Math.PI) / 360;
     this.tanY = Math.tan(half);
     this.tanX = this.tanY * aspect;
+    if (dt > 0) this.lookAt(h, dt, dist, ahead, portrait);
+    const { off } = this;
+    this.pitch -= off.tip;
+    this.sin = Math.sin(this.pitch);
+    this.cos = Math.cos(this.pitch);
+    const above = this.sin * dist + off.y;
+    const back = this.cos * dist + off.z;
+    this.x = h.x + this.leadX + off.x;
+    this.y = this.lift + above;
+    this.z = h.z + ahead + back;
+    if (this.moved) this.dist = above * this.sin + back * this.cos;
+
     // Far corners of the visible ground, relative to the hole.
     const down = Math.max(0.2, this.pitch - half);
     const reach = above / Math.tan(down);
     const side = (above / Math.sin(down)) * Math.cos(half) * this.tanX;
-    const north = reach - this.cos * dist + Math.abs(this.leadZ);
-    const far = Math.hypot(north, side + Math.abs(this.leadX));
+    const north = reach - back + Math.abs(this.leadZ);
+    let far = Math.hypot(north, side + Math.abs(this.leadX) + Math.abs(off.x));
+    // The hole can be at the upper edge then, with more to see on this side of it.
+    if (this.moved) far = Math.max(far, Math.hypot(back - above / Math.tan(Math.min(1.5, this.pitch + half)), (above / Math.sin(this.pitch)) * this.tanX + Math.abs(off.x)));
     this.near = clamp(far + 6, 40, 300);
     this.range = this.land ? clamp(Math.max(far, this.farthest(h)) + 6, 40, FARTHEST) : this.near;
+  }
+
+  /** Is the camera away from its usual place because of a landmark? */
+  get moved(): boolean {
+    const { x, y, z, tip } = this.off;
+    return Math.abs(x) + Math.abs(y) + Math.abs(z) + Math.abs(tip) * 100 > 0.01;
+  }
+
+  private readonly points: number[] = [];
+  private readonly spot: Spot = { x: 0, y: 0, z: 0 };
+
+  /** Takes the camera towards the place from where the landmark and the hole can be seen together, or back again. */
+  private lookAt(h: Subject, dt: number, dist: number, ahead: number, portrait: number): void {
+    const { sight, off, drift, aim, spot } = this;
+    if (!sight) aim.x = aim.y = aim.z = aim.tip = 0;
+    else {
+      const { points } = this;
+      points.length = sight.points.length;
+      for (let k = 0; k < points.length; k += 3) {
+        points[k] = sight.points[k]! - h.x;
+        points[k + 1] = sight.points[k + 1]! - this.lift;
+        points[k + 2] = sight.points[k + 2]! - h.z;
+      }
+      const e: Edges = { side: this.tanX * FREE.side, up: this.tanY * lerp(FREE.up.wide, FREE.up.tall, portrait), down: this.tanY * lerp(FREE.down.wide, FREE.down.tall, portrait) };
+      const most = Math.max(dist, Math.min(VISTA, h.r / (SPECK * Math.min(this.tanX, this.tanY))));
+      const room = h.r * 1.4 + 2;
+      const place = (pitch: number): Spot => ({ x: this.leadX, y: Math.sin(pitch) * dist, z: ahead + Math.cos(pitch) * dist });
+      const far = frame(points, room, this.pitch, e, place(this.pitch), most, spot);
+      // The further back, the more of the front.
+      const tip = TIP * smoothstep(1.02, 1.8, far / dist);
+      const usual = place(this.pitch - tip);
+      frame(points, room, this.pitch - tip, e, usual, most, spot);
+      aim.x = spot.x - usual.x;
+      aim.y = spot.y - usual.y;
+      aim.z = spot.z - usual.z;
+      aim.tip = tip;
+    }
+    // A spring that does not swing, solved exactly: the same with many pictures per second and with few.
+    const fade = Math.exp(-GLIDE * dt);
+    for (const k of ['x', 'y', 'z', 'tip'] as const) {
+      const d = off[k] - aim[k];
+      const n = (drift[k] + GLIDE * d) * dt;
+      off[k] = aim[k] + (d + n) * fade;
+      drift[k] = (drift[k] - GLIDE * n) * fade;
+    }
   }
 
   /** Distance from the hole to the farthest ground in the picture, along its upper and lower edges. */
