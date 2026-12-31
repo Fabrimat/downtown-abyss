@@ -6,7 +6,7 @@ const VERSION = '__VERSION__';
 // The scope keeps two copies of the game on one host apart.
 const PREFIX = `downtown-abyss ${self.registration.scope} `;
 const CACHE = `${PREFIX}v2 ${VERSION}`;
-/** Every file, with the start of the SHA-256 of what is in it. The page has a stamp instead: some hosts add to it. */
+/** Every file, with the start of the SHA-256 of what is in it. A page, whose name ends with a slash, has a stamp instead: some hosts add to it. */
 const SUMS = __FILES__;
 const FILES = Object.keys(SUMS);
 /** The same for the maps of real cities. They are only kept once somebody has opened one. */
@@ -42,7 +42,7 @@ async function get(f, cache) {
   const r = await fetch(new Request(f, { cache }));
   if (!r.ok || r.redirected) throw new Error(`${f}: ${r.status}`);
   // Some hosts answer with a page when a file is not there yet.
-  if (f !== './' && !f.endsWith('.html') && (r.headers.get('content-type') ?? '').includes('text/html')) throw new Error(`${f} is missing`);
+  if (!f.endsWith('/') && !f.endsWith('.html') && (r.headers.get('content-type') ?? '').includes('text/html')) throw new Error(`${f} is missing`);
   if (await sound(f, r)) return r;
   // The browser may have kept a damaged one from before.
   if (cache !== 'reload') return get(f, 'reload');
@@ -75,8 +75,8 @@ async function download(mending = false) {
       return get(f, named(f) ? 'no-cache' : 'reload');
     }),
   );
-  // Caught in the middle of an upload: the page has to belong to these files.
-  if (!(await answers[FILES.indexOf('./')].clone().text()).includes(VERSION)) throw new Error('page and files do not match');
+  // Caught in the middle of an upload: the pages have to belong to these files.
+  for (const [i, f] of all.entries()) if (f.endsWith('/') && !(await answers[i].clone().text()).includes(VERSION)) throw new Error('page and files do not match');
   const cache = await caches.open(CACHE);
   await Promise.all(all.map((f, i) => cache.put(f, answers[i])));
 }

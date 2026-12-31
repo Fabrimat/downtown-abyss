@@ -2,6 +2,8 @@
 
 A real city is a map in a file instead of one that the generator makes up. There are two, at full size. Messina: 5 square kilometres, the whole centre from the hills to the harbour, with the arm of land around it. Gent: 32 hectares around the Korenmarkt, with the three towers, the Graslei and the castle. Write `Messina` or `Gent` in the City field of the title to play in one, or open the game with `?place=messina` or `?place=gent`.
 
+Messina also has an address of its own, [`messina/`](https://fabrimat.github.io/downtown-abyss/messina/): the build writes there the page of the game with a title, a description, a canonical address and a picture for sharing ([src/cities/pages.ts](../src/cities/pages.ts), one line for each such city, and its picture in `public/store/`). The page loads the same files from the folder above it, so saves, settings and the copy for playing offline are shared. Coming there chooses the city, as picking it on the title would, and it stays chosen until another one is picked; loading the page again does not choose it anew. To take the picture anew, build and run `e2e/city.spec.ts` with `PICTURE=1`.
+
 ## By name
 
 `realCityOf` in `src/cities/names.ts` knows the names, also the usual ones in other languages (Ghent, Gand, Gante). Capitals, accents and spaces around the name make no difference, but only the whole name counts: "New Gent" is made up like any other. `start` in `main.ts` asks it for every new run, so it does not matter whether the name was typed or picked from the last ones and those of the records.
