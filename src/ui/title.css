@@ -13,6 +13,11 @@
   scroll-padding-bottom: 6rem;
 }
 
+/* Whose map it is has to be read at any time, so the papers end above that line. */
+:has(> .source:not([hidden])) > .title {
+  bottom: calc(env(safe-area-inset-bottom) / 2 + 0.9rem);
+}
+
 .logo {
   width: min(66vw, 25rem);
   margin: var(--gap-2) 0 0 var(--gap-3);
@@ -583,6 +588,18 @@
 .typed label {
   grid-column: 1 / -1;
   font-weight: var(--strong);
+}
+
+/* One line: whichever of the two needs more room gives its height to the other. */
+:root .typed input[type='text'] {
+  align-self: stretch;
+  width: 100%;
+  height: auto;
+  min-height: var(--touch);
+}
+
+.typed .btn {
+  min-height: var(--touch);
 }
 
 /* In the hand: up from below, as wide as the phone. */

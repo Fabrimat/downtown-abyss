@@ -54,6 +54,8 @@ export const DISTRICT_PATH: Record<Area, string> = {
 export const UNKNOWN_PATH = 'M8 8.500a4 4 0 1 1 5.800 3.600c-1.200.6-1.800 1.400-1.800 2.900M12 19.500h.01';
 
 export const MAP_PATH = {
+  // As on the permit for it
+  cork: 'M8 3h8l-1 8H9zM4 21c0-4 3-6.500 8-6.500s8 2.500 8 6.500M12 5.500v.500M10.500 8v.500M13.500 8v.500',
   station: 'M7 4h10l1 3v8l-2 2H8l-2-2V7zM6 11h12M9 21l1.500-4M15 21l-1.500-4',
   event: 'M12 3l2.600 5.800 6.200.600-4.700 4.200 1.400 6.200L12 16.500l-5.500 3.300 1.400-6.200-4.700-4.200 6.200-.600z',
   meal: 'M8 3v5a3 3 0 0 1-6 0V3M5 3v18M19 21v-8h-4c0-5 1-9 4-10z',
@@ -110,6 +112,8 @@ export const ICON = {
   legend: svg('<path d="M4 6h2M4 12h2M4 18h2M10 6h10M10 12h10M10 18h10"/>'),
   /** The hole itself, in cross hairs. */
   home: svg('<circle cx="12" cy="12" r="5"/><path d="M12 2.500v4M12 17.500v4M2.500 12h4M17.500 12h4"/>'),
+  /** A building with a way around it. */
+  sight: svg('<path d="M8.500 14.500V8L12 4l3.500 4v6.500M12 4V2M7 14.500h10M11 14.500v-3h2v3M6 12.500c-2 .700-3.500 1.800-3.500 3.200C2.500 18 6.500 19.500 12 19.500M18 12.500c2 .700 3.500 1.800 3.500 3.200 0 1.600-2 2.800-5 3.400M18.500 16.500l-2.500 2.600 3 1.900"/>'),
   course: svg('<path d="M4 12h15M13 5.500l6.500 6.500-6.500 6.500"/>'),
   flag: svg('<path d="M7 21V4l11 4-11 4"/>'),
   /** Three sliders: a cog would look like the sun of the summer. */

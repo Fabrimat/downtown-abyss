@@ -222,6 +222,8 @@ export class World {
   private lastX = NaN;
   private lastZ = NaN;
   private lastRadius = 0;
+  /** Where the hole is, for what there is only one of at a time. */
+  private home = { x: NaN, z: NaN };
   /** The dam whose water `land.pool` is: the one closest by, of those the city has been built around. */
   dam: Dam | null = null;
   /** The amusement park, the launch site, the large shopping centre, the stadium and the zoo closest by, of those the city has been built around. */
@@ -573,11 +575,28 @@ export class World {
     const { ahead } = plan;
     const box = [x - ahead, z - ahead, x + ahead, z + ahead] as const;
     // Where a part of the map is still on its way, the blocks of the others need not wait for it.
-    if (plan.prepare(x, z, ahead, budget, now) || (plan.arrived(...box) && !plan.here(...box))) {
+    if ((plan.prepare(x, z, ahead, budget, now) && plan.postings.work(end - now(), now)) || (plan.arrived(...box) && !plan.here(...box))) {
       while (now() < end && this.queue.length > 0 && this.cutter.warm(this.queue));
       const { yonder } = this;
       while (now() < end && yonder.length > 0) if (!this.cutter.advance(yonder[yonder.length - 2]!, yonder[yonder.length - 1]!)) yonder.length -= 2;
     }
+  }
+
+  private glanced = 0;
+
+  /** Measures the ground of one more chunk around a new place: `stream` wants to know it of all of them at once. False when there is none left. */
+  glance(x: number, z: number, radius: number): boolean {
+    const n = Math.ceil(radius / CH) + 2;
+    const side = 2 * n + 1;
+    if (this.glanced >= side * side) return false;
+    this.land.level(Math.floor(x / CH) - n + (this.glanced % side), Math.floor(z / CH) - n + Math.floor(this.glanced / side));
+    this.glanced++;
+    return true;
+  }
+
+  /** Fills one block for the chunks that are waiting. False when there is none. */
+  warm(): boolean {
+    return this.cutter.warm(this.queue);
   }
 
   chunkAt(x: number, z: number): Chunk | undefined {
@@ -586,12 +605,14 @@ export class World {
 
   /**
    * Keeps every chunk within `radius` of (x, z) loaded. Builds at most `budget`
-   * chunks per call, closest first.
+   * chunks per call, closest first. The place can be another one than that of the hole.
    */
-  stream(x: number, z: number, radius: number, budget: number): void {
+  stream(x: number, z: number, radius: number, budget: number, hole = { x, z }): void {
     if (this.cutter.renew() || !(Math.hypot(x - this.lastX, z - this.lastZ) < STRIDE && Math.abs(radius - this.lastRadius) < 4)) {
       this.lastX = x;
       this.lastZ = z;
+      this.home.x = hole.x;
+      this.home.z = hole.z;
       this.lastRadius = radius;
       this.plan_(x, z, radius);
     }
@@ -633,12 +654,13 @@ export class World {
     const cx = Math.floor(x / CH);
     const cz = Math.floor(z / CH);
     // Back at a place whose streets never went away, while another of its kind was closer.
-    this.fair = this.land.fairsAt(cx, cz)[0] ?? this.fair;
-    this.pad = this.land.padsAt(cx, cz)[0] ?? this.pad;
-    this.mall = this.land.mallsAt(cx, cz)[0] ?? this.mall;
-    this.arena = this.land.arenasAt(cx, cz)[0] ?? this.arena;
-    this.zoo = this.land.zoosAt(cx, cz)[0] ?? this.zoo;
-    for (const q of this.land.oddsAt(cx, cz)) this.odds[q.kind] = q;
+    const [hx, hz] = [Math.floor(this.home.x / CH), Math.floor(this.home.z / CH)];
+    this.fair = this.land.fairsAt(hx, hz)[0] ?? this.fair;
+    this.pad = this.land.padsAt(hx, hz)[0] ?? this.pad;
+    this.mall = this.land.mallsAt(hx, hz)[0] ?? this.mall;
+    this.arena = this.land.arenasAt(hx, hz)[0] ?? this.arena;
+    this.zoo = this.land.zoosAt(hx, hz)[0] ?? this.zoo;
+    for (const q of this.land.oddsAt(hx, hz)) this.odds[q.kind] = q;
     const wanted: [number, number, number][] = [];
     const later: [number, number, number][] = [];
     const want = radius + CH * 0.8;
@@ -710,8 +732,8 @@ export class World {
 
   /** Is the first of them closer to the hole than the other one? */
   private nearer(a: { x: number; z: number }, b: { x: number; z: number }): boolean {
-    const { lastX, lastZ } = this;
-    return Math.hypot(a.x - lastX, a.z - lastZ) < Math.hypot(b.x - lastX, b.z - lastZ);
+    const { x, z } = this.home;
+    return Math.hypot(a.x - x, a.z - z) < Math.hypot(b.x - x, b.z - z);
   }
 
   /** Looks after the water of a dam, before anything is put down there. */

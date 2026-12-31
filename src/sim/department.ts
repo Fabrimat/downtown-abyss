@@ -6,6 +6,7 @@
  *
  * What is gone stays gone however far away one is, so unlike at the other places it is kept with the run.
  */
+import type { ArchKey } from './archetypes';
 import { BRANCHES, KEYS, PARTS, type Branch, type Office } from './plan/offices';
 import { siteOf } from './plan/site';
 import { CH } from './terrain';
@@ -81,6 +82,12 @@ export class Department {
 
   get closed(): boolean {
     return this.parts === ALL;
+  }
+
+  /** The buildings of an office that still have to go. */
+  standingAt(q: Office): ArchKey[] {
+    if (q.branch) return this.lost.has(q.branch) ? [] : [KEYS[q.branch]];
+    return PARTS.bureau.flatMap(([key], k) => (this.parts & (1 << k) ? [] : [key]));
   }
 
   /** The least attention there is right now. */
