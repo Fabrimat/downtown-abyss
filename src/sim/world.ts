@@ -8,7 +8,7 @@ import { WAIT, front } from './plan/bays';
 import { furnishFeast } from './feasts';
 import { sellerNear, serve, type Seller } from './food';
 import { SEATS } from './plan/folk';
-import { MEMORY, type Taken } from './frozen';
+import { DRESSED, MEMORY, type Dressed, type Taken } from './frozen';
 import { Halt } from './halts';
 import { Lens } from './lens';
 import { Cutter, type Item, type Tile } from './plan/chunk';
@@ -28,7 +28,7 @@ import { WALK } from './plan/streets';
 import { dress } from './seasonal';
 import { Solids } from './solids';
 import type { Whole } from './slices';
-import { FROZEN, iceAt, newWeather, seasonAt, snowAt } from './seasons';
+import { FROZEN, SEASONS, iceAt, newWeather, seasonAt, snowAt } from './seasons';
 import { CH, WATER } from './terrain';
 import type { Front } from './trades';
 import { Wires } from './wires';
@@ -232,6 +232,8 @@ export class World {
   night = 0;
   /** Time of day, see `dayPhase` of the game. The game keeps it up to date. */
   hour = DAWN_OFFSET;
+  /** As what each chunk has been dressed, see `extras`: the season of the ground and of the calendar. */
+  readonly dressed = new Map<number, number>();
   /** The event of the year that the run began in. Set before the first chunk is loaded. */
   feast: Feast | null = null;
   /** Objects ever allocated, to verify pooling. */
@@ -289,6 +291,16 @@ export class World {
   /** Everything that was taken from the city, the chunks visited longest ago first. */
   *missing(): Generator<Taken> {
     for (const [key, bits] of this.taken) yield [Math.floor(key / SPAN) - OFFSET, (key % SPAN) - OFFSET, bits];
+  }
+
+  /** As what the chunks have been dressed, those seen longest ago first. */
+  *worn(): Generator<Dressed> {
+    for (const [key, as] of this.dressed) yield [Math.floor(key / SPAN) - OFFSET, (key % SPAN) - OFFSET, as];
+  }
+
+  /** Dresses them the same way again. Only before the first chunk is loaded. */
+  wear(list: Iterable<Dressed>): void {
+    for (const [cx, cz, as] of list) this.dressed.set(chunkKey(cx, cz), as);
   }
 
   /** Chunks that somebody has cut already and that are going to be loaded. */
@@ -724,9 +736,11 @@ export class World {
 
   /** Puts things into a chunk, except those that were taken from it. Their numbers go on from those before. */
   private furnish(chunk: Chunk, items: readonly Item[], bits: Uint8Array | undefined): void {
+    // Snowmen need snow. Once it has melted, winter is over for them.
+    const melted = !this.snowy(chunk.data);
     for (const it of items) {
       const i = chunk.objs.length;
-      if (bits && bits[i >> 3]! & (1 << (i & 7))) {
+      if ((melted && it.arch === ARCH.snowman) || (bits && bits[i >> 3]! & (1 << (i & 7)))) {
         chunk.objs.push(null);
         continue;
       }
@@ -803,15 +817,29 @@ export class World {
     return iceAt(this.weather, x, z) >= FROZEN && this.land.surface(x, z) === this.land.tide(x, z) && this.land.still(x, z) === 1;
   }
 
-  /** What the season adds to a chunk. */
+  /**
+   * What the season adds to a chunk: the season in which it was first seen, so that no stalls are put up on ground that
+   * has been there without them. What melts is left out later on, see `furnish`.
+   */
   private extras(data: Tile): Item[] {
-    const x = (data.cx + 0.5) * CH;
-    const z = (data.cz + 0.5) * CH;
-    // Snowmen need snow. Once it has melted, winter is over for them.
+    const key = chunkKey(data.cx, data.cz);
     const season = seasonAt(this.weather.year);
-    const out = dress(data, this.cutter, snowAt(this.weather, x, this.land.ground(x, z), z) > 0.5 ? 'winter' : season === 'winter' ? 'spring' : season, season);
+    const as = this.dressed.get(key) ?? SEASONS.indexOf(this.snowy(data) ? 'winter' : season === 'winter' ? 'spring' : season) * 4 + SEASONS.indexOf(season);
+    const out = dress(data, this.cutter, SEASONS[as >> 2]!, SEASONS[as & 3]!);
+    // Only where there is something to remember. The chunks seen longest ago are forgotten first.
+    if (out.length > 0) {
+      this.dressed.delete(key);
+      this.dressed.set(key, as);
+      if (this.dressed.size > DRESSED) this.dressed.delete(this.dressed.keys().next().value!);
+    }
     // Last of all, so that everything else has the same number as in a year without events.
     return this.feast ? [...out, ...furnishFeast(data, this.cutter, this.feast, out)] : out;
+  }
+
+  private snowy(data: Tile): boolean {
+    const x = (data.cx + 0.5) * CH;
+    const z = (data.cz + 0.5) * CH;
+    return snowAt(this.weather, x, this.land.ground(x, z), z) > 0.5;
   }
 
   /** Leaves out what an event would put within `r` metres. Only before the first chunk is loaded: a run begins in the open. */
@@ -831,6 +859,7 @@ export class World {
 
   /** Swaps the things of the season in all loaded chunks at once. Only while nobody is playing: it happens in view. */
   redress(): void {
+    this.dressed.clear();
     for (const c of this.chunks.values()) {
       const first = c.data.items.length;
       for (const o of c.objs.splice(first)) {
