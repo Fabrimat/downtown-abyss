@@ -234,7 +234,7 @@ export class Fence {
       const length = part.reduce((s, _, k) => (k >= 2 && k % 2 === 0 ? s + hypot(part[k]! - part[k - 2]!, part[k + 1]! - part[k - 1]!) : s), 0);
       for (let s = gap / 2; s < length; s += gap) {
         const [x, z, dx, dz] = along(part, s);
-        posts.push({ arch: ARCH[key], x: x + dz * by, z: z - dx * by, yaw: atan2(-dz, dx), sx: 1, sy: 1, sz: 1, tint });
+        posts.push({ arch: ARCH[key], x: x + dz * by, z: z - dx * by, yaw: atan2(-dz, dx), sx: 1, sy: 1, sz: 1, tint, mark: true });
       }
     };
     const part = (from: number, to: number): Pts => Array.from({ length: to - from + 1 }, (_, k) => corner(from + k)).flat();
