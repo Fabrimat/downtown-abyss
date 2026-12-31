@@ -1679,7 +1679,7 @@ export class CityMap {
     ctx.font = `800 ${px}px ${this.family}`;
     const size = (lines: Plaque['lines']): Size => ({ wide: 2 * Math.max(...lines.map((l) => ctx.measureText(l.text).width / 2 + 4 + (l.hole ? px * 0.5 : 0))), high: lines.length * px * 1.15 + 4 });
     const made = posts.map((post) => {
-      const line = { text: brief(post), hole: post.left > 0 && !post.locked };
+      const line = { text: brief(post), hole: post.left > 0 && !post.locked && !post.inside?.share && !post.inside?.weak };
       const far = distance(Math.hypot(post.x - g.hole.x, post.z - g.hole.z));
       const home = [...(this.scale >= NAMES ? [{ text: post.name, hole: false }] : []), line];
       const edge = [[{ text: far, hole: false }, line], [line]];

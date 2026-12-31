@@ -387,6 +387,16 @@ It also knows how this browser can install the game: with a window of its own, b
 
 A run that is cut off, by an update or because the phone dropped the page, can be continued from the title screen. `kept.ts` keeps it beside the save, and `sim/frozen.ts` says what of a run is kept. If it does not fit the version any more, its score goes to the records. The format, and the rules for joining the states of two devices, are in [saving.md](saving.md).
 
+## Inside a building
+
+The cork foundry of the endless city can be entered. Stand under it for three seconds and a ring closes, then the city is left for a hall of its own: a works with several areas on one floor. The city stands still meanwhile (`Game.update` returns early), so time, hunger, attention and traffic are the same when the hole comes out. In there the hole starts small and grows with what it eats. From 60 percent the office of the boss opens, and the boss's desk weakens the building. Outside again, ten seconds under it bring it down, and the foundry counts as gone for the Department. Until then nothing from outside can take it (`Insides.holds`): no gulp, meteor or rocket. The autoplayer and real cities keep the old rules.
+
+The simulation is in `sim/inside/` and knows nothing of the city, the DOM or three.js. `layout.ts` is the hall, written by hand. `room.ts` moves the holes and lets them eat, `sprayer.ts` is the machine before the anteroom, `insides.ts` stands between the city and the room, and `numbers.ts` has every number. The picture is a small scene of its own in `render/inside/`, and `ui/inside.ts` draws the ring, the counter and the arrows.
+
+The sprayer warns with a striped cone, then sprays where it said, and whoever is in it narrows. A hole that drives over it is in a short duel: the blow pushes it off while it takes a second and a half to swallow the machine. `tests/foundry-run.test.ts` goes through all of it, up to the open headquarters.
+
+For a trial: `?debug&nosw&seed=3&at=522,-701&mass=18214` starts a new run with a hole of 8 m under the foundry. Press the start button and wait three seconds.
+
 ## Permits and progress
 
 `permits.ts` is the list: what each permit asks for, its steps, and how far a save has come. `ledger.ts` watches a run through the hooks in `main.ts`, looks at the game twice a second, and stamps what has been earned. Most goals read the totals of the save plus the counts of the run in progress, so nothing is counted twice. What the totals do not know is kept in `feats`, which is written directly while playing.

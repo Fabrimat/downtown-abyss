@@ -85,6 +85,7 @@ import { Tender, type PlugEvent } from './tender';
 import { Trains, type Train } from './trains';
 import { UNSEEN, Witnesses, loud, watchers } from './watch';
 import { Trams } from './trams';
+import { Insides, type InsideEvent } from './inside/insides';
 import { Founder, LARGE } from './founder';
 import { FIRST, Ufo, type UfoEvent } from './ufo';
 import { COARSE, Whole, slicesOf } from './slices';
@@ -185,6 +186,8 @@ export interface GameHooks {
   ufo(e: UfoEvent, x: number, z: number): void;
   /** Something has happened in the stadium. `n` is what it was worth. */
   match(e: MatchEvent, x: number, z: number, n: number): void;
+  /** Inside a building, and getting there. `thing` is its number in the room, or -1. */
+  inside?(e: InsideEvent, thing: number, points: number): void;
   /** Something has happened at the zoo. `beast` is who lived in an enclosure that is open now. */
   zoo(e: ZooEvent, x: number, z: number, n: number, beast: Beast): void;
   /** Something odd that a town was proud of. For a call of the bird and a stone that falls `n` is its number, otherwise the points. */
@@ -529,6 +532,8 @@ export class Game {
   gulpWait = 0;
   stun = 0;
   private dent = 0;
+  /** The buildings that one goes into. */
+  readonly insides: Insides;
   /** 0 to 1, how much cement is holding the hole back. */
   stuck = 0;
   /** Radius of the living and loaded area. Set by the camera. */
@@ -584,7 +589,14 @@ export class Game {
     this.season = opts.season ?? 'summer';
     this.startYear = yearOf(this.season);
     weatherAt(this.startYear, this.weather);
-    this.bodies = new Bodies(this.world, (o) => this.swallow(o), (o) => this.department.protects(o.arch.key));
+    this.insides = new Insides(this, {
+      pull: () => this.pull(false),
+      take: (o) => this.take(o, 0, 0),
+      dent: () => this.dent,
+      setDent: (dent) => (this.dent = dent),
+      tell: (e, thing, points) => this.hooks.inside?.(e, thing, points),
+    });
+    this.bodies = new Bodies(this.world, (o) => this.swallow(o), (o) => this.department.protects(o.arch.key) || this.insides.holds(o));
     this.bodies.onSplash = (x, z, r) => this.hooks.splash(x, z, r);
     this.bodies.onBubbles = (x, z, r) => this.hooks.bubbles(x, z, r);
     this.flotsam = new Flotsam(this.world, this.bodies);
@@ -631,7 +643,7 @@ export class Game {
     this.organs = new Organs(this, new Rng(hash(opts.seed, 97)));
     const shove = (o: Obj, vx: number, vz: number): void => {
       // The ball of wool goes its own way, however small it is by now.
-      if (o === this.oddities.guest?.obj) return;
+      if (o === this.oddities.guest?.obj || this.insides.holds(o)) return;
       if (this.bodies.add(o, vx, vz)) return;
       // No room in the solver. Cargo has to come down now, anything else can wait for the next push.
       if (o.y > 0.3 && !this.world.strays.includes(o)) {
@@ -716,11 +728,12 @@ export class Game {
   /** The run as it is now, to be put away. What moves is not part of it, see docs/saving.md. */
   freeze(world: number): Frozen {
     const { hole, organs } = this;
+    const rooms = this.insides.freeze();
     return {
       v: RUN_FORMAT,
       world,
       seed: this.seed,
-      mode: this.mode, difficulty: this.difficulty, lowest: this.lowest, dent: this.dent,
+      mode: this.mode, difficulty: this.difficulty, lowest: this.lowest, dent: this.insides.dented(),
       cards: this.cards,
       year: this.startYear,
       christmas: this.plan.christmas,
@@ -760,6 +773,7 @@ export class Game {
       gifted: this.gifted,
       golden: this.occasions.gold.been,
       department: this.department.freeze(),
+      ...(rooms.length > 0 && { insides: rooms }),
       pantry: organs.pantry,
       spare: organs.spare,
       trail: packPairs(this.trail),
@@ -788,6 +802,7 @@ export class Game {
     this.attentionStep = f.attention >= FULL_ATTENTION ? 5 : Math.floor(f.attention);
     this.crews.air.thaw(f);
     this.department.thaw(f.department);
+    this.insides.thaw(f.insides ?? []);
     this.weaken();
     if (this.rules.fill) {
       this.filled = f.filled;
@@ -1084,7 +1099,7 @@ export class Game {
   }
 
   gulp(): void {
-    if (this.over || this.choice || this.verdict || this.stun > 0) return;
+    if (this.over || this.choice || this.verdict || this.stun > 0 || this.insides.room) return;
     const { organs } = this;
     if (this.gulpWait <= 0) this.gulpWait = this.gulpCooldown;
     else if (organs.spare > 0 && this.gulpTime <= 0) organs.spare--;
@@ -1183,6 +1198,7 @@ export class Game {
   /** Advances the run. (ix, iz) is the wanted direction, with a length of at most 1. */
   update(dt: number, ix: number, iz: number): void {
     if (this.over || this.choice || this.verdict) return;
+    if (this.insides.room) return this.insides.run(dt, ix, iz);
     this.time += dt;
     this.turnYear();
     const before = this.attention;
@@ -1275,6 +1291,8 @@ export class Game {
         if (Math.hypot(o.x - this.hole.x, o.z - this.hole.z) > Math.max(this.range * 1.3 + 30, this.oddities.reach(o)) && !this.quiet.needs(o) && this.world.hidden(o.x, o.z, o.reach, o.arch.h * o.sy)) this.world.destroy(o);
       }
     }
+    // Last, so that nothing of this step comes after going in.
+    this.insides.watch(dt);
   }
 
   /** Something large that the whole city hears about. */
@@ -1429,7 +1447,7 @@ export class Game {
           }
           if (!canSwallow(o.need, h.r, bite)) continue;
           if (o.arch.round && o.need >= crumb) this.loosen(o);
-          if (o.state !== State.Still || !this.under(o, rim) || this.department.protects(o.arch.key)) continue;
+          if (o.state !== State.Still || !this.under(o, rim) || this.department.protects(o.arch.key) || this.insides.holds(o)) continue;
           if (o.need < crumb) this.world.destroy(o);
           else this.take(o, 0, 0);
         }
@@ -1589,6 +1607,7 @@ export class Game {
   }
 
   private take(o: Obj, vx: number, vz: number): boolean {
+    if (this.insides.holds(o)) return false;
     if (this.split(o)) return true;
     // A large ship never goes down in one piece for want of room: it waits a moment.
     if (LARGE.has(o.arch.key) && !o.whole && this.bodies.count >= MAX_BODIES - 1) return false;
@@ -1606,7 +1625,7 @@ export class Game {
    * A large ship is only ever broken by the hole itself, see split.
    */
   claim(o: Obj, vx: number, vz: number, home: Gap | null = null, tow = 0, hop = 0): boolean {
-    if (LARGE.has(o.arch.key) && !o.whole) return false;
+    if (this.insides.holds(o) || (LARGE.has(o.arch.key) && !o.whole)) return false;
     const b = this.bodies.add(o, vx, vz, home);
     if (!b) return false;
     b.tow = tow;
@@ -2230,7 +2249,7 @@ export class Game {
 
   /** Something breaks where it stands. A large ship holds out, see claim. */
   private crushed(o: Obj): void {
-    if (this.department.protects(o.arch.key) || (LARGE.has(o.arch.key) && !o.whole) || rooted(o.arch)) return;
+    if (this.department.protects(o.arch.key) || this.insides.holds(o) || (LARGE.has(o.arch.key) && !o.whole) || rooted(o.arch)) return;
     this.hooks.wrecked(o.x, o.z, o.reach);
     this.world.destroy(o);
   }

@@ -1,3 +1,4 @@
+import { INTERIORS } from '../src/sim/inside/layout';
 /** The map knows where the Department is before anybody has been there, and its signs never leave the picture. */
 import { describe, expect, test } from 'vitest';
 import { t } from '../src/lang';
@@ -7,7 +8,7 @@ import { FINDS, isFind, isListed } from '../src/sim/plan/finds';
 import { BRANCHES } from '../src/sim/plan/offices';
 import { Plan } from '../src/sim/plan/plan';
 import { SIGN, TIP, around, footprint, meet, pinned, type Pinned, type Rect } from '../src/ui/margin';
-import { brief, postAt, postsOf } from '../src/ui/posts';
+import { brief, postAt, full, postsOf } from '../src/ui/posts';
 
 const now = (): number => performance.now();
 const names = (p: Plan): string[] => p.postings.offices.map((q) => q.branch ?? 'bureau').sort();
@@ -57,6 +58,22 @@ describe('where the Department is', () => {
 });
 
 describe('what their signs say', () => {
+  test('a foundry that has been entered says how far it has come', () => {
+    const game = new Game({ seed: 3 });
+    while (!game.plan.postings.work(1000, now));
+    const find = () => postsOf(game).find((p) => p.office.branch === 'foundry')!;
+    const id = find().office.id!;
+    expect(brief(find())).not.toContain('%');
+    game.insides.thaw([{ at: id, v: INTERIORS.corkworks!.layout, gone: 'ffffffff', weak: false }]);
+    expect(brief(find())).toBe(t('map.post_share', { n: Math.floor(game.insides.share(id) * 100) }));
+    expect(game.insides.share(id)).toBeGreaterThan(0);
+    expect(full(find())).toContain(brief(find()));
+    game.insides.thaw([{ at: id, v: INTERIORS.corkworks!.layout, gone: '', weak: true }]);
+    expect(brief(find())).toBe(t('map.post_weak'));
+    game.department.thaw({ gone: ['foundry'], parts: 0, stand: 0, asked: false });
+    expect(postsOf(game).filter((p) => p.office.branch === 'foundry').map(brief)).not.toContain(t('map.post_weak'));
+  });
+
   test('the size, what is left, and whether they are closed', () => {
     const game = new Game({ seed: 3 });
     while (!game.plan.postings.work(1000, now));

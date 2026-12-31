@@ -17,6 +17,7 @@ import { Sound } from './audio/sound';
 import { CHANGE } from './audio/changes';
 import { Coach } from './coach';
 import { clamp } from './core/math';
+import { SlowMotion } from './core/slow';
 import { Backdrop, Held, type Outlook } from './backdrop';
 import { Maps, type Held as Sheets, type NoMap } from './cities/maps';
 import { PLACES, SQUARES, placesOf, realCityOf, type PlaceName, type RealName } from './cities/names';
@@ -83,6 +84,9 @@ const TOIL = 1.2;
 
 /** So many pictures in the rich light are enough to trust it. */
 const PROOF = 180;
+
+/** What is heard around the hole inside a building: nothing of the city. */
+const INDOORS = { size: 0, danger: 0, night: 0, people: 0, green: 0, water: 0, traffic: 0, height: 0, gusts: 0, snow: 0 };
 
 /** Gives the player a text as a file. */
 function hand(name: string, text: string): void {
@@ -228,7 +232,7 @@ async function boot(): Promise<void> {
   let mode: Mode = 'title';
   let city = '';
   let game: Game;
-  let officeSlow = 0;
+  const slow = new SlowMotion();
   let auto: Autoplayer | null = null;
   /** The books of the run that is being played. */
   let ledger: Ledger | null = null;
@@ -343,6 +347,30 @@ async function boot(): Promise<void> {
       ui.shout(...news('meal', { points: bonus }));
       sound.play('meal');
       buzz([20, 40, 20, 40, 40]);
+    },
+    inside(e, _thing, points) {
+      // The weakened building goes down: a moment to watch it.
+      if (e === 'fall' && !view.reducedMotion) slow.start('collapse');
+      if (mode !== 'play') return;
+      if (e === 'enter' || e === 'leave') {
+        ui.inside.cut();
+        demo.stop();
+        // A direction that stays would carry on in there by itself.
+        if (e === 'enter' && input.stays) input.release();
+        if (e === 'enter') sound.mood(INDOORS, {});
+        keep();
+      } else if (e === 'eaten') {
+        sound.play('crunch');
+        ui.inside.gain(points);
+      }
+      else if (e === 'spray') sound.play('steam');
+      else if (e === 'hit') {
+        view.shake(0.8);
+        sound.play('lid-hit');
+        buzz([60, 30, 90]);
+        ui.inside.hit();
+      } else if (e === 'open' || e === 'weak') sound.play('win');
+      else if (e === 'fall') sound.play('rumble');
     },
     levelUp() {
       view.pulse(game.hole.x, game.hole.z, game.hole.r * 3, 0xffffff, 0.6);
@@ -827,7 +855,7 @@ async function boot(): Promise<void> {
         return;
       }
       sound.office();
-      if (!view.reducedMotion) officeSlow = 0.32;
+      if (!view.reducedMotion) slow.start('office');
       const d = game.department;
       const name = t(branch ? `map.${branch}` : 'area.bureau');
       const count = `${d.offices + Number(d.closed)}/${BRANCHES.length + 1}`;
@@ -1056,7 +1084,7 @@ async function boot(): Promise<void> {
     const key = planOf(opts.seed, opts.from?.christmas ?? christmas(), visiting);
     const plan = plans.get(key) ?? (held ? new RealPlan(held.map, opts.seed, christmas(), held.parts) : undefined);
     plans.delete(key);
-    officeSlow = 0;
+    slow.stop();
     game = gameOf({ ...opts, plan, stage: view.stage }, shown);
     sights = new Sights(game.world);
     wary = 0;
@@ -1418,7 +1446,7 @@ async function boot(): Promise<void> {
 
   /** What the Department knows. Reading it stops the run. */
   const openCase = (): void => {
-    if (mode !== 'play' || asking() || game.over) return;
+    if (mode !== 'play' || asking() || game.over || game.insides.room) return;
     coach?.did('files');
     pause();
     sound.play('paper');
@@ -1427,7 +1455,7 @@ async function boot(): Promise<void> {
 
   /** The run stands still while the map is open. */
   const openMap = (): void => {
-    if (mode !== 'play' || asking() || game.over) return;
+    if (mode !== 'play' || asking() || game.over || game.insides.room) return;
     coach?.did('maps');
     mode = 'map';
     input.enable(false);
@@ -1452,7 +1480,7 @@ async function boot(): Promise<void> {
 
   /** The camera goes around the landmark close by, and the run stands still. */
   const openTour = (): void => {
-    if (mode !== 'play' || asking() || game.over || !sights?.now) return;
+    if (mode !== 'play' || asking() || game.over || game.insides.room || !sights?.now) return;
     mode = 'tour';
     input.enable(false);
     sound.run(false);
@@ -1967,12 +1995,18 @@ async function boot(): Promise<void> {
         }
         // Not with the developer tools: there the picture has to stay where it is.
         const due = !tools && mode === 'play' && coach?.guide.step?.id === 'move' && ui.guideSeen;
-        if (demo.update(dt, due, input.busy || padded, input.by, ui.reduced)) Object.assign(want, { x: demo.now!.x, z: demo.now!.z });
-        game.lens.steer(want);
+        // Inside a building nothing is shown that would move the hole, and north is always up.
+        if (game.insides.room) demo.stop();
+        else {
+          if (demo.update(dt, due, input.busy || padded, input.by, ui.reduced)) Object.assign(want, { x: demo.now!.x, z: demo.now!.z });
+          game.lens.steer(want);
+        }
       }
       game.fasting = demo.shows;
       game.update(dt, want.x, want.z);
-      if (mode === 'play') {
+      if (mode === 'play' && game.insides.room) {
+        if ((running.since += dt) > KEEPING) keep();
+      } else if (mode === 'play') {
         ledger?.update(dt);
         // The camera takes a few steps back when something large goes on. Slow devices see a little less of it.
         game.lens.event = ui.reduced ? 0 : (game.spectacle * level().zoom) / ZOOM.max;
@@ -2027,11 +2061,14 @@ async function boot(): Promise<void> {
   };
 
   const ambience = (dt: number): void => {
-    if (mode === 'play' && !asking()) ears.update(dt, game);
+    if (mode === 'play' && !asking() && !game.insides.room) ears.update(dt, game);
   };
 
   /** Screen position of a place on the ground, or above it. */
   const ground = (x: number, z: number, out: { x: number; y: number }, up = 0): boolean => view.project(x, up, z, out);
+
+  const projectCity = (x: number, y: number, z: number, out: { x: number; y: number }): boolean => view.project(x, y, z, out);
+  const projectHall = (x: number, y: number, z: number, out: { x: number; y: number }): boolean => view.projectInside(x, y, z, out);
 
   const frame = (now: number): void => {
     requestAnimationFrame(frame);
@@ -2046,20 +2083,21 @@ async function boot(): Promise<void> {
     const t0 = performance.now();
     // A slower run is slower as a whole, with everything that moves in it.
     let dt = clamp(real, 0.001, 0.05) * (mode === 'play' ? save.settings.speed : 1);
-    if (mode === 'play' && officeSlow > 0) {
-      if (!view.reducedMotion) dt *= 0.38;
-      officeSlow -= real;
-    }
+    if (mode === 'play') dt *= slow.step(real);
     if (tools) dt = tools.run(dt, step);
     else step(dt);
-    game.plan.postings.follow(game.hole.x, game.hole.z, !!goal || game.department.attacking);
+    // Inside a building the city stands still, and nothing of it is looked after.
+    const within = !!game.insides.room;
+    // A large hall sounds like one, and its machines hum less the less there is of it. The weakest devices do without the echo.
+    sound.hall(within && mode === 'play', 1 - (game.insides.room?.share ?? 0), level().name !== 'low');
+    if (!within) game.plan.postings.follow(game.hole.x, game.hole.z, !!goal || game.department.attacking);
     // A slow machine draws few pictures, so it does more in each.
     const spare = clamp(real * 180, 2.5, 10);
     if (mode === 'title' && !ui.hides && backdrop.busy) {
       // Somebody waits for this one.
       const next = backdrop.work(clamp(real * 400, 6, 250));
       if (next) swap(next);
-    } else if ((mode !== 'title' && mode !== 'over') || planAhead(spare)) game.world.prepare(game.hole.x, game.hole.z, 2.5, clock);
+    } else if (!within && ((mode !== 'title' && mode !== 'over') || planAhead(spare))) game.world.prepare(game.hole.x, game.hole.z, 2.5, clock);
     ambience(dt);
     // The pictures of the museum come from the same graphics card, and would each wait for a city that nobody sees.
     const seen = !ui.hides;
@@ -2078,23 +2116,26 @@ async function boot(): Promise<void> {
     }
     if (mode === 'play') {
       log.played(dt);
-      teach(dt);
+      if (!within) teach(dt);
       ui.act(demo.now, demo.by, input);
       ui.update(game, input.stick, ground);
-      if (goal && Math.hypot(goal.x - game.hole.x, goal.z - game.hole.z) < arrival(game.hole.r)) {
+      ui.inside.update(game, projectCity, projectHall);
+      if (!within && goal && Math.hypot(goal.x - game.hole.x, goal.z - game.hole.z) < arrival(game.hole.r)) {
         // The map may have kept to itself what is really there.
         ui.notice(...news('arrived', { place: areaName(game.world.cutter.areaAt(goal.x, goal.z) ?? goal.area, game.seed) }), 'yellow');
         sound.play('notice');
         goal = null;
       }
-      ui.heading(goal, game.hole, ground, game.seed, game.lens.yaw);
+      if (!within) ui.heading(goal, game.hole, ground, game.seed, game.lens.yaw);
     }
     const spent = performance.now() - t0;
     if (metered) meter?.tick(real, spent, mode === 'play');
     cpu += (spent - cpu) * 0.05;
     worst = Math.max(worst * 0.995, spent);
     frames++;
-    if (mode === 'play' && game.lens.moved) {
+    if (within) {
+      // The hall says nothing about what the city can be drawn with.
+    } else if (mode === 'play' && game.lens.moved) {
       if (!params.has('fixed')) ease(strain);
     } else if (mode === 'play' && save.settings.quality === 'auto' && !params.has('fixed') && governor.sample(strain)) {
       view.applyQuality(level());
@@ -2206,10 +2247,11 @@ async function boot(): Promise<void> {
         advance: (seconds: number, dt = 1 / 30, draw = true) => {
           for (let t = 0; t < seconds && mode === 'play'; t += dt) {
             step(dt);
-            teach(dt);
+            if (!game.insides.room) teach(dt);
           }
           view.strain = 0;
           if (draw) view.render(game, dt);
+          ui.inside.update(game, projectCity, projectHall);
         },
         stats: () => ({
           ...view.stats(),

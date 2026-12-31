@@ -1,0 +1,197 @@
+/**
+ * The inside of one building while somebody is in it, and what is kept of it. It knows nothing of the city, and it
+ * takes a list of visitors and speaks in numbers of things, so that a second one could be in there too.
+ */
+import { clamp, damp } from '../../core/math';
+import type { Source } from '../difficulty';
+import type { Floor, Interior, Thing } from './layout';
+import { INSIDE, REACH, THINGS } from './numbers';
+import { Sprayer } from './sprayer';
+
+/** A hole in there. `ix` and `iz` are its steering, `eaten` the weight it has taken, `hurt` the seconds it was hit. */
+export interface Visitor {
+  floor: number;
+  x: number;
+  z: number;
+  vx: number;
+  vz: number;
+  r: number;
+  ix: number;
+  iz: number;
+  eaten: number;
+  hurt: number;
+  out: boolean;
+}
+
+export type RoomEvent = 'eaten' | 'open' | 'weak' | 'spray' | 'hit';
+
+/** `at`: the office. `v`: the layout the bits belong to. `gone`: hex, one bit a thing. */
+export interface KeptRoom {
+  at: number;
+  v: number;
+  gone: string;
+  weak: boolean;
+}
+
+/** How much of its radius a hole keeps between its middle and an outer wall. */
+export const HUG = 0.6;
+
+export class Room {
+  readonly gone: Uint8Array;
+  /** Seconds each thing has had a hole under it, at the width of the start. */
+  readonly held: Float32Array;
+  readonly sprayer = new Sprayer();
+  share = 0;
+  open = false;
+  weak = false;
+  time = 0;
+  private readonly things: readonly Thing[];
+  private readonly levels: Uint8Array;
+  private readonly total: number;
+  private eaten = 0;
+
+  constructor(
+    readonly interior: Interior,
+    private readonly at: number,
+    kept?: KeptRoom,
+  ) {
+    this.things = interior.floors.flatMap((f) => f.things);
+    this.levels = Uint8Array.from(interior.floors.flatMap((f, k) => f.things.map(() => k)));
+    this.gone = new Uint8Array(this.things.length);
+    this.held = new Float32Array(this.things.length);
+    this.total = this.things.reduce((n, t) => n + THINGS[t.kind].w, 0);
+    if (!kept) return;
+    this.weak = kept.weak;
+    if (kept.v !== interior.layout || !/^[0-9a-f]*$/i.test(kept.gone)) return;
+    this.things.forEach((t, i) => {
+      const byte = parseInt(kept.gone.slice(2 * (i >> 3), 2 * (i >> 3) + 2), 16);
+      if (byte & (1 << (i & 7))) this.take(i, t);
+    });
+    this.open = this.share >= INSIDE.open;
+  }
+
+  /** A new visitor, at the start. */
+  admit(): Visitor {
+    const { x, z } = this.interior.floors[0]!.start;
+    return { floor: 0, x, z, vx: 0, vz: 0, r: INSIDE.r, ix: 0, iz: 0, eaten: 0, hurt: 0, out: false };
+  }
+
+  update(
+    dt: number,
+    visitors: readonly Visitor[],
+    tuning: Source['tuning'],
+    on: (e: RoomEvent, thing: number, who: Visitor) => void,
+  ): void {
+    this.time += dt;
+    for (const who of visitors) if (!who.out) this.move(dt, who);
+    this.sprayer.update(dt, this, visitors, tuning, on);
+    this.eat(dt, visitors, on);
+    for (const who of visitors) {
+      const grown = this.grown(who.eaten);
+      if (who.r < grown) who.r = Math.min(grown, who.r + INSIDE.heal * dt);
+      who.r = clamp(who.r, INSIDE.least, INSIDE.most);
+    }
+  }
+
+  freeze(): KeptRoom {
+    let gone = '';
+    for (let i = 0; i < this.gone.length; i += 8) {
+      let byte = 0;
+      for (let k = 0; k < 8; k++) if (this.gone[i + k]) byte |= 1 << k;
+      gone += byte.toString(16).padStart(2, '0');
+    }
+    return { at: this.at, v: this.interior.layout, gone, weak: this.weak };
+  }
+
+  /** How wide a hole is that has taken this weight: most of it comes early, so that a big building is not slow. */
+  private grown(eaten: number): number {
+    return INSIDE.r + (INSIDE.most - INSIDE.r) * Math.sqrt(Math.min(1, eaten / this.total));
+  }
+
+  private take(i: number, t: Thing): number {
+    const { w } = THINGS[t.kind];
+    this.gone[i] = 1;
+    this.eaten += w;
+    this.share = this.eaten / this.total;
+    if (t.kind === 'boss') this.weak = true;
+    return w;
+  }
+
+  private move(dt: number, who: Visitor): void {
+    const floor: Floor = this.interior.floors[who.floor]!;
+    const push = Math.max(1, Math.hypot(who.ix, who.iz));
+    const follow = damp(INSIDE.turn, dt);
+    who.vx += ((who.ix / push) * INSIDE.speed - who.vx) * follow;
+    who.vz += ((who.iz / push) * INSIDE.speed - who.vz) * follow;
+    // A wide hole goes a little into the wall, or what stands in a corner would be out of its reach.
+    const wide = floor.w / 2 - who.r * HUG;
+    const deep = floor.d / 2 - who.r * HUG;
+    who.x = clamp(who.x + who.vx * dt, -wide, wide);
+    who.z = clamp(who.z + who.vz * dt, -deep, deep);
+    if (!this.open) this.keepOut(floor, who);
+    const { door } = floor;
+    if (door && Math.abs(who.x - door.x) < door.half && who.z >= door.z - who.r - 1e-6) who.out = true;
+  }
+
+  /** Out of the closed office, the shortest way, and without the speed that leads into it: so it slides along. */
+  private keepOut({ vault }: Floor, who: Visitor): void {
+    if (!vault) return;
+    const cx = clamp(who.x, vault.x0, vault.x1);
+    const cz = clamp(who.z, vault.z0, vault.z1);
+    const d = Math.hypot(who.x - cx, who.z - cz);
+    if (d >= who.r) return;
+    let nx: number;
+    let nz: number;
+    if (d > 0) {
+      nx = (who.x - cx) / d;
+      nz = (who.z - cz) / d;
+      who.x = cx + nx * who.r;
+      who.z = cz + nz * who.r;
+    } else {
+      const left = who.x - vault.x0;
+      const right = vault.x1 - who.x;
+      const front = vault.z1 - who.z;
+      nx = front <= Math.min(left, right) ? 0 : left < right ? -1 : 1;
+      nz = nx === 0 ? 1 : 0;
+      if (nx < 0) who.x = vault.x0 - who.r;
+      else if (nx > 0) who.x = vault.x1 + who.r;
+      else who.z = vault.z1 + who.r;
+    }
+    const into = Math.min(0, who.vx * nx + who.vz * nz);
+    who.vx -= into * nx;
+    who.vz -= into * nz;
+  }
+
+  private eat(dt: number, visitors: readonly Visitor[], on: (e: RoomEvent, thing: number, who: Visitor) => void): void {
+    this.things.forEach((t, i) => {
+      if (this.gone[i]) return;
+      const { a, b, hold } = THINGS[t.kind];
+      const wide = t.turn ? b : a;
+      const deep = t.turn ? a : b;
+      let by: Visitor | null = null;
+      for (const who of visitors) {
+        if (who.out || who.floor !== this.levels[i] || (by && who.r <= by.r)) continue;
+        const dx = Math.max(0, Math.abs(who.x - t.x) - wide);
+        const dz = Math.max(0, Math.abs(who.z - t.z) - deep);
+        if (Math.hypot(dx, dz) < who.r * REACH) by = who;
+      }
+      if (!by) {
+        this.held[i] = Math.max(0, this.held[i]! - dt);
+        return;
+      }
+      this.held[i] = this.held[i]! + (t.kind === 'sprayer' ? dt : (dt * by.r) / INSIDE.r);
+      // A hair less, for thirty steps of a thirtieth are not quite one.
+      if (this.held[i]! < hold - 1e-4) return;
+      const weak = this.weak;
+      const w = this.take(i, t);
+      by.r = Math.min(INSIDE.most, by.r + this.grown(by.eaten + w) - this.grown(by.eaten));
+      by.eaten += w;
+      on('eaten', i, by);
+      if (!this.open && this.share >= INSIDE.open) {
+        this.open = true;
+        on('open', i, by);
+      }
+      if (this.weak && !weak) on('weak', i, by);
+    });
+  }
+}
