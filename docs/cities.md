@@ -56,6 +56,8 @@ In the recipe:
 - `landmarks` are models at a place: where, turned by how many degrees, and either `what` or the `parts` it is made of. `without` lists the buildings of the map they replace.
 - `berths` are places where ships land: an `id`, the middle of the edge where the ramp comes down, the direction out to sea as `turn`, and whether a `ferry` or a `ship` comes there. `lanes` are the ways between them `over` the water, `from` one berth `to` another, or to `null` for the open sea. The script stops when a berth is not at the edge of the water, or a lane crosses land.
 - `styles` are buildings with a model of their own, and how many floors they have.
+- A garden that is `paved` has trees on paving: the block is no lawn, whatever the map says.
+- `floors` are buildings that cannot be measured from the air, because trees stand over them, and how many floors they have.
 - `terraces` makes the other houses stand wall to wall, see above.
 - `rows` are lines of trees, one every so many metres.
 - `also` and `absent` belong to `exact`: paths of the map that are streets there, and ways that are not, each with a reason. The script stops when a street of the map is missing there without one. What it found is in `messina_streets.json`, and `messina_ways.json` has the ways of the map behind each line, by its number.
@@ -68,6 +70,7 @@ In the recipe:
 - `gardens` have the beds and trees of a garden that the map only has as an outline, and which ways they stand for.
 - `paving` are squares with stones of their own: `stone` is light, `slabs` light and dark in turn.
 - `own` are streets for people alone that the map does not have, like the way of a tram across a square.
+- `lava` are ways for people alone that are paved in dark stone.
 - `views` are lines of sight that nothing is put into.
 - `tarred` means asphalt also in the old town.
 
