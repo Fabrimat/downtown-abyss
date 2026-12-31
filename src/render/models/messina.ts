@@ -847,7 +847,7 @@ export const MESSINA: Record<Key, (g: Geo) => void> = {
   // Two bell towers with a point. Between them three windows side by side, and bells in arches that step up under the gable.
   montaltofront: (g) => {
     const [frame, shade, door] = [0xaab0bc, 0x9d958c, 0x4a332b];
-    g.box(0, 0, 0, 19.9, 0.2, 7.8, SMOKE).box(0, 0, -0.6, 10, 14, 6.4, PALE).box(0, 0, -0.6, 10.3, 1.3, 6.6, BLUSH);
+    g.box(0, 0, 0, 19.9, 0.2, 7.8, SMOKE).box(0, 0, -0.6, 10, 14, 6.4, PALE).box(0, 0, -0.6, 10.3, 1.3, 6.5, BLUSH);
     prism(g, [[-5, 14], [5, 14], [5, 18.2], [0, 21.8], [-5, 18.2]], -3.8, 2.6, PALE);
     for (const s of [-1, 1]) g.limb(s * 5.1, 18.25, 2.6, 0, 21.9, 2.6, 0.2, MARBLE, 0.2);
     arcade(g, [-4.9, 2.66], [0, 2.66], 17.35, 6, 0.65, shade, 0.7, 0.5, 3.55);
