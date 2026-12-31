@@ -50,6 +50,8 @@ export interface PauseDoors {
   permits: Run;
   museum: Run;
   settings: Run;
+  /** Only in a real city: whose work its map is. */
+  sources: Run | null;
   quit: Run;
   cards: (on: boolean) => void;
   /** The whole screen, or the way to it, where there is one. */
@@ -79,6 +81,7 @@ export function pauseSlip(g: Game, to: PauseDoors): HTMLElement {
       door(ICON.museum, t('page.museum'), to.museum),
       door(ICON.settings, t('page.settings'), to.settings),
       tile(ICON.cards, t('pause.cards'), g.cards, (on) => t(on ? 'title.cards_on' : 'title.cards_off'), to.cards),
+      to.sources && door(ICON.legend, t('sources.title'), to.sources),
       to.full,
       door(ICON.close, t('pause.end'), to.quit),
     ),
