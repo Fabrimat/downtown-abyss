@@ -1171,6 +1171,14 @@ export const en = {
     keep: 'Keep what I have',
   },
 
+  /** Inside a building that can be entered. */
+  inside: {
+    destroyed: 'Destroyed {n}%',
+    wreck: 'Wreck 60% of the hall',
+    open: "The boss's office is open",
+    swallow: "Swallow the boss's desk",
+    weak: 'Weakened. Leave, then stand under it',
+  },
   map: {
     title: 'City survey',
     said: 'City map. Arrow keys move it, plus and minus zoom, Enter sets a course to the middle, C returns to you',
@@ -1221,6 +1229,8 @@ export const en = {
     motorpool: 'Motor pool',
     heliport: 'Heliport',
     foundry: 'Cork foundry',
+    post_share: '{n}% destroyed',
+    post_weak: 'Weakened',
     been: 'You have been here',
     you: 'You, and where you are heading',
     event: 'Something is going on',

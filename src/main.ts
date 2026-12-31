@@ -327,7 +327,7 @@ async function boot(): Promise<void> {
       sound.play('meal');
       buzz([20, 40, 20, 40, 40]);
     },
-    inside(e) {
+    inside(e, _thing, points) {
       // The weakened building goes down: a moment to watch it.
       if (e === 'fall' && !view.reducedMotion) slow.start('collapse');
       if (mode !== 'play') return;
@@ -338,7 +338,10 @@ async function boot(): Promise<void> {
         if (e === 'enter' && input.stays) input.release();
         if (e === 'enter') sound.mood(INDOORS, {});
         keep();
-      } else if (e === 'eaten') sound.play('crunch');
+      } else if (e === 'eaten') {
+        sound.play('crunch');
+        ui.inside.gain(points);
+      }
       else if (e === 'open' || e === 'weak') sound.play('win');
       else if (e === 'fall') sound.play('rumble');
     },
@@ -2020,6 +2023,8 @@ async function boot(): Promise<void> {
     else step(dt);
     // Inside a building the city stands still, and nothing of it is looked after.
     const within = !!game.insides.room;
+    // A large hall sounds like one, and its machines hum less the less there is of it. The weakest devices do without the echo.
+    sound.hall(within && mode === 'play', 1 - (game.insides.room?.share ?? 0), level().name !== 'low');
     if (!within) game.plan.postings.follow(game.hole.x, game.hole.z, !!goal || game.department.attacking);
     // A slow machine draws few pictures, so it does more in each.
     const spare = clamp(real * 180, 2.5, 10);

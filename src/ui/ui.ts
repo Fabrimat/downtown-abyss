@@ -199,6 +199,9 @@ const BITE_NEWS = 5000;
 /** Milliseconds before new cards can be picked. */
 const FRESH = 500;
 
+/** Seconds until the note about an office comes: the building falls, and the slow motion is over. */
+const OFFICE_WAIT = 2.2;
+
 export class Ui {
   /** Writes the labels that never change during a run, in the language of the moment. */
   private readonly labels: (() => void)[] = [];
@@ -271,6 +274,7 @@ export class Ui {
   private readonly lock = el('div', 'office-lock', icon(ICON.lock), this.lockText);
   private readonly offices: News[] = [];
   private officeTime = 0;
+  private officeWait = 0;
   private readonly warning = el('div', 'office-warning');
   private warningTime = 0;
   private readonly banner = el('div', 'banner');
@@ -793,6 +797,8 @@ export class Ui {
 
   destroyed(title: string, note: string): void {
     this.offices.push({ title, note });
+    // The building has to be seen going down before anything is written over it.
+    if (this.offices.length === 1) this.officeWait = OFFICE_WAIT;
     if (this.offices.length === 1) this.showOffice();
   }
 
@@ -816,13 +822,19 @@ export class Ui {
     }
     this.banner.hidden = true;
     this.notices.classList.add('quiet');
+    if (this.officeWait <= 0) this.writeOffice();
+  }
+
+  private writeOffice(): void {
     const { title, note } = this.offices[0]!;
     this.bulletin.replaceChildren(el('strong', '', t('news.destroyed')), el('b', '', title), el('span', '', note));
   }
 
   private officeUpdate(g: Game, passed: number): void {
     if (this.warningTime > 0 && (this.warningTime -= passed) <= 0) this.warning.replaceChildren();
-    if (this.offices.length && (this.officeTime -= passed) <= 0) {
+    if (this.offices.length && this.officeWait > 0) {
+      if ((this.officeWait -= passed) <= 0) this.writeOffice();
+    } else if (this.offices.length && (this.officeTime -= passed) <= 0) {
       this.offices.shift();
       if (this.offices.length) this.showOffice();
       else {

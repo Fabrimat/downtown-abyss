@@ -67,7 +67,7 @@ test('one can go into the foundry, eat and leave', async ({ page }) => {
     },
     [x, z],
   );
-  await expect(page.locator('.hud.within .inside-share')).toHaveText('0%');
+  await expect(page.locator('.hud.within .inside-share')).toHaveText(t('inside.destroyed', { n: 0 }));
   await expect(page.locator('.hud .tally')).toBeHidden();
 
   // Over the nearest thing, until it is gone.

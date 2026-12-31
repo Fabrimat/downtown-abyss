@@ -165,11 +165,12 @@ for (const lang of ['en', 'it']) {
     });
     expect(result).toEqual({ calls: lang === 'it' ? 0 : 2, notices: 1, waiting: 2, seconds: 5 });
     const news = page.locator('.office-news[role=status]');
+    const warning = page.locator('.office-warning');
+    // A warning does not wait, the note does: the building is seen going down first.
+    await expect(warning).toContainText('Lid');
     await expect(news).toContainText(lang === 'it' ? 'Sede distrutta' : 'Office destroyed');
     await expect(news).toContainText('3/4');
     await expect(news).toContainText(lang === 'it' ? 'Ora la sede centrale è aperta' : 'Headquarters are now open');
-    const warning = page.locator('.office-warning');
-    await expect(warning).toContainText('Lid');
     await page.evaluate(() => {
       const { ui } = (window as never as { abyss: { ui: Ui } }).abyss;
       ui.shout('5', '', 'now');

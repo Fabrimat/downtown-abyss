@@ -63,7 +63,11 @@
     .seal:is(.plain, .bronze, .silver, .gold, .great),
     .map-swatch:is(.event, .ferry, .meal, .civic, .you),
     .map-swatch.office.shut,
-    .office-warning
+    .office-warning,
+    /* Inside a building */
+    .inside-ring,
+    .inside-track,
+    .inside-way
   ) {
   --ink: var(--day-ink);
   --ink-soft: var(--day-ink-soft);

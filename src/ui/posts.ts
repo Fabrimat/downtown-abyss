@@ -18,6 +18,8 @@ export interface Post {
   /** Buildings that still stand, and how many there were. */
   left: number;
   all: number;
+  /** Of a building that has been entered: the share that has gone in there, and whether that was enough. */
+  inside?: { share: number; weak: boolean };
   /** The radius that swallows the first of them, and the last. */
   first: number;
   last: number;
@@ -30,7 +32,10 @@ const PATH = { motorpool: MAP_PATH.mixer, heliport: MAP_PATH.heli, foundry: MAP_
 const enough = (r: number): string => goalLength(Math.ceil(r * 10 - 1e-6) / 10);
 
 /** What the list of offices and the card say changes with this: another group, or progress. */
-export const listed = (posts: readonly Post[]): string => posts.map((p) => `${p.office.x} ${p.office.z} ${p.left} ${p.locked}`).join();
+export const listed = (posts: readonly Post[]): string => posts.map((p) => `${p.office.x} ${p.office.z} ${p.left} ${p.locked} ${p.inside ? visited(p) : ''}`).join();
+
+/** "40% destroyed" or "Weakened", while the building that was entered still stands. */
+const visited = ({ inside, left }: Post): string | null => (!inside || left === 0 ? null : inside.weak ? t('map.post_weak') : inside.share > 0 ? t('map.post_share', { n: Math.floor(inside.share * 100) }) : null);
 
 /** The offices of the nearest group, the headquarters first. A branch that fell is only there, crossed out, where it stood. */
 export function postsOf(g: Game): Post[] {
@@ -42,18 +47,21 @@ export function postsOf(g: Game): Post[] {
       const [x, z] = siteOf(office, 0, sizeOf(office).deep / 2);
       const needs = g.department.standingAt(office).map((k) => ARCH[k].need / g.bite);
       const locked = !branch && g.department.locked ? BRANCHES.length - g.department.offices : 0;
-      return { office, x, z, locked, name: t(branch ? `map.${branch}` : 'area.bureau'), path: locked ? 'M6 11h12v9H6zM8 11V8a4 4 0 0 1 8 0v3' : branch ? PATH[branch] : DISTRICT_PATH.bureau, left: needs.length, all: branch ? 1 : PARTS.bureau.length, first: Math.min(...needs), last: Math.max(...needs) };
+      const { id } = office;
+      const inside = branch === 'foundry' && id !== undefined ? { share: g.insides.share(id), weak: g.insides.weak(id) } : undefined;
+      return { office, x, z, locked, inside, name: t(branch ? `map.${branch}` : 'area.bureau'), path: locked ? 'M6 11h12v9H6zM8 11V8a4 4 0 0 1 8 0v3' : branch ? PATH[branch] : DISTRICT_PATH.bureau, left: needs.length, all: branch ? 1 : PARTS.bureau.length, first: Math.min(...needs), last: Math.max(...needs) };
     })
     .sort((a, b) => Number(a.office.branch !== null) - Number(b.office.branch !== null) || a.name.localeCompare(b.name));
 }
 
 /** For the sign itself: the size, and at the headquarters how many of the buildings are left. */
-export const brief = (p: Post): string => (p.locked ? t('map.locked', { n: p.locked }) : p.left === 0 ? t('map.post_closed') : p.all > 1 ? `${t('map.open')} · ${enough(p.first)} · ${p.left}/${p.all}` : enough(p.first));
+export const brief = (p: Post): string => visited(p) ?? (p.locked ? t('map.locked', { n: p.locked }) : p.left === 0 ? t('map.post_closed') : p.all > 1 ? `${t('map.open')} · ${enough(p.first)} · ${p.left}/${p.all}` : enough(p.first));
 
 /** The same as a sentence. */
 export function full(p: Post): string {
   if (p.left === 0) return t('map.post_closed');
-  if (p.all === 1) return t('map.post_need', { size: enough(p.first) });
+  const seen = visited(p);
+  if (p.all === 1) return `${seen ? `${seen}. ` : ''}${t('map.post_need', { size: enough(p.first) })}`;
   const status = p.locked ? t('map.locked', { n: p.locked }) : t('map.open');
   return `${status}. ${t('map.post_left', { n: p.left, all: p.all })}. ${p.first < p.last ? t('map.post_range', { size: enough(p.first), last: enough(p.last) }) : t('map.post_need', { size: enough(p.last) })}`;
 }
