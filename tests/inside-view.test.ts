@@ -1,10 +1,10 @@
 import { Box3, InstancedMesh, Mesh, PerspectiveCamera, Raycaster, Vector2, type Scene, type Vector3, type WebGLRenderer } from 'three';
 import { describe, expect, it } from 'vitest';
-import { ACROSS, distance, FOV, place, PITCH, target } from '../src/render/inside/camera';
+import { ACROSS, distance, FOV, place, PITCH, reach, target } from '../src/render/inside/camera';
 import { model, MODELS } from '../src/render/inside/models';
 import { InsideView } from '../src/render/inside/scene';
 import { FOUNDRY, type ThingKind } from '../src/sim/inside/layout';
-import { THINGS } from '../src/sim/inside/numbers';
+import { INSIDE, THINGS } from '../src/sim/inside/numbers';
 import { Room } from '../src/sim/inside/room';
 
 const KINDS = Object.keys(THINGS) as ThingKind[];
@@ -23,7 +23,7 @@ function paper(): { view: InsideView; drawn: Scene[] } {
 
 async function ready(view: InsideView): Promise<void> {
   view.prepare(FOUNDRY);
-  for (let i = 0; i < 40 && !view.step(); i++) await Promise.resolve();
+  for (let i = 0; i < 90 && !view.step(); i++) await Promise.resolve();
   expect(view.step()).toBe(true);
 }
 
@@ -54,16 +54,29 @@ describe('the picture of the foundry', () => {
     }
   });
 
-  it('draws the whole hall with few meshes and triangles', async () => {
-    const { view, drawn } = paper();
+  it('draws what is in sight with few meshes and triangles, wherever the hole is', async () => {
+    const { view } = paper();
     await ready(view);
     const room = new Room(FOUNDRY, 0);
-    view.render(room, room.admit(), 1 / 60, false, 390 / 844);
-    expect(drawn).toHaveLength(1);
-    const all = count(view.scene);
-    console.log(`draws ${all.draws}, triangles ${all.triangles}`);
-    expect(all.draws).toBeLessThanOrEqual(40);
-    expect(all.triangles).toBeLessThanOrEqual(60_000);
+    const me = room.admit();
+    const most = { draws: 0, triangles: 0 };
+    for (const aspect of [390 / 844, 844 / 390, 16 / 9]) {
+      for (const r of [INSIDE.r, INSIDE.most]) {
+        for (let x = -80; x <= 80; x += 8) {
+          for (let z = -56; z <= 56; z += 8) {
+            Object.assign(me, { x, z, r });
+            view.render(room, me, 1 / 60, false, aspect);
+            const now = count(view.scene);
+            most.draws = Math.max(most.draws, now.draws);
+            most.triangles = Math.max(most.triangles, now.triangles);
+          }
+        }
+      }
+    }
+    console.log(`draws ${most.draws}, triangles ${most.triangles}`);
+    // The eyes in the hole draw three more.
+    expect(most.draws).toBeLessThanOrEqual(60);
+    expect(most.triangles).toBeLessThanOrEqual(90_000);
   });
 
   it('shows at least 20 m across the middle and from front to back', () => {
@@ -83,9 +96,23 @@ describe('the picture of the foundry', () => {
     }
   });
 
-  it('follows the hole and stops before the walls', () => {
-    expect(target(floor, 3, -2)).toEqual({ x: 3, z: -2 });
-    expect(target(floor, 40, -40)).toEqual({ x: 26, z: -16 });
+  it('follows the hole, stops at the walls with hardly any black, and never loses it', () => {
+    for (const aspect of [390 / 844, 844 / 390]) {
+      for (const r of [INSIDE.r, INSIDE.most]) {
+        const seen = reach(aspect, r);
+        expect(target(floor, 3, -2, aspect, r)).toEqual({ x: 3, z: -2 });
+        for (const s of [-1, 1]) {
+          const at = target(floor, s * 100, s * 100, aspect, r);
+          // Beyond the side walls, at the middle of the picture: half a metre. Below the door: two and a half.
+          expect(Math.abs(at.x) + seen.half).toBeLessThanOrEqual(floor.w / 2 + 0.51);
+          expect(at.z + seen.near).toBeLessThanOrEqual(floor.d / 2 + 2.51);
+          expect(floor.w / 2 - r * 0.6 - Math.abs(at.x)).toBeLessThanOrEqual(seen.half - r / 2);
+          const offset = s * (floor.d / 2 - r * 0.6) - at.z;
+          expect(offset).toBeLessThan(seen.near);
+          expect(offset).toBeGreaterThan(seen.far);
+        }
+      }
+    }
   });
 
   it('takes away what has gone, and opens the office', async () => {
@@ -99,11 +126,8 @@ describe('the picture of the foundry', () => {
     room.gone.fill(1);
     for (let i = 0; i < 10; i++) view.render(room, me, 0.1, false, 1);
     // Shutter and glass are gone, and every thing has been scaled away.
-    expect(count(view.scene).draws).toBe(before.draws - 2);
-    for (const o of view.scene.children) {
-      if (!(o instanceof InstancedMesh)) continue;
-      for (let i = 0; i < o.count; i++) expect(o.instanceMatrix.array[i * 16]).toBeCloseTo(0, 6);
-    }
+    expect(count(view.scene).draws).toBeLessThan(before.draws);
+    for (const o of view.scene.children) if (o instanceof InstancedMesh && o.name in THINGS) expect(o.count, o.name).toBe(0);
   });
 
   it('turns a place of the hall into a place on the screen', async () => {

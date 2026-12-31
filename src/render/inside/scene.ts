@@ -21,10 +21,10 @@ import {
   Vector3,
   type WebGLRenderer,
 } from 'three';
-import type { Floor, Interior, Thing, ThingKind } from '../../sim/inside/layout';
+import type { Floor, Interior, Rect, Thing, ThingKind } from '../../sim/inside/layout';
 import { THINGS } from '../../sim/inside/numbers';
 import type { Room, Visitor } from '../../sim/inside/room';
-import { place, target } from './camera';
+import { place, sight, target } from './camera';
 import { disc, Hole } from './hole';
 import { glass, model, shutter, walls } from './models';
 import { cone, drawSprayer } from './sprayer';
@@ -34,6 +34,10 @@ const DROP = 0.35;
 const DOWN = 0.6;
 /** Metres a thing sinks while the hole is working on it. */
 const SINK = 0.9;
+
+/** The patch under a thing, and the glow before a furnace: colour and strength. */
+const SHADE = [0.02, 0.015, 0.05, 0.4];
+const FIRE = [1, 0.32, 0.03, 0.75];
 
 /** The things of one kind, and which of the room's they are. */
 interface Kind {
@@ -58,6 +62,7 @@ export class InsideView {
   private kinds: Kind[] = [];
   private hole: Hole | null = null;
   private blobs: InstancedMesh | null = null;
+  private tint: Float32Array | null = null;
   private walling: Mesh[] = [];
   private room: Room | null = null;
   /** Per thing: seconds since it went, and how far it had been taken the frame before. */
@@ -67,6 +72,8 @@ export class InsideView {
   private shut = 1;
   private gape = 0;
   private clock = 0;
+  private readonly seen: Rect = { x0: 0, z0: 0, x1: 0, z1: 0 };
+  private pane: MeshLambertMaterial | null = null;
 
   constructor(private readonly renderer: WebGLRenderer) {
     this.scene.background = new Color(0x000000);
@@ -120,12 +127,33 @@ export class InsideView {
     this.clock += dt;
     this.gape = Math.max(0, this.gape - dt * 3);
     this.uGlow.value = calm ? 1 : 0.9 + 0.1 * Math.sin(this.clock * 3.1) + 0.04 * Math.sin(this.clock * 7.7);
-    place(this.camera, target(floor, me.x, me.z), aspect);
+    const look = target(floor, me.x, me.z, aspect, me.r);
+    place(this.camera, look, aspect, me.r);
+    sight(look, aspect, me.r, this.seen);
     this.arrange(room, floor, me, dt, calm);
     this.office(room, dt, calm);
     this.hole!.update(dt, me, calm, this.gape);
     drawSprayer(room.sprayer);
     this.renderer.render(this.scene, this.camera);
+  }
+
+  /** All of the floor at once from straight above, for a plan of the building. Call `render` once before. */
+  whole(aspect: number): void {
+    const floor = this.room!.interior.floors[0]!;
+    Object.assign(this.seen, { x0: -floor.w, z0: -floor.d, x1: floor.w, z1: floor.d });
+    this.arrange(this.room!, floor, this.room!.admit(), 0, true);
+    const span = 2 * Math.tan((5 * Math.PI) / 360);
+    const high = Math.max(floor.d + 6, (floor.w + 6) / aspect) / span;
+    this.camera.fov = 5;
+    this.camera.aspect = aspect;
+    this.camera.near = high - 40;
+    this.camera.far = high + 40;
+    this.camera.position.set(0, high, 0);
+    this.camera.up.set(0, 0, -1);
+    this.camera.lookAt(0, 0, 0);
+    this.camera.updateProjectionMatrix();
+    this.renderer.render(this.scene, this.camera);
+    this.camera.up.set(0, 1, 0);
   }
 
   /** Where a place of the hall is on the screen, in CSS pixels. False behind the eye. */
@@ -165,6 +193,8 @@ export class InsideView {
     this.hole = this.blobs = this.room = null;
     this.kinds = [];
     this.walling = [];
+    this.pane?.dispose();
+    this.pane = null;
     this.ready = false;
     this.round++;
   }
@@ -174,15 +204,19 @@ export class InsideView {
     const outer = new Mesh(walls(floor), this.things);
     this.walling = [outer];
     if (floor.vault) {
-      const pane = new MeshLambertMaterial({ vertexColors: true, transparent: true, opacity: 0.3, depthWrite: false });
-      this.walling.push(new Mesh(shutter(floor), this.things), new Mesh(glass(floor), pane));
+      this.walling.push(new Mesh(shutter(floor), this.things), new Mesh(glass(floor), this.glazing(0.3)));
     }
     this.scene.add(...this.walling);
   }
 
+  private glazing(opacity: number): MeshLambertMaterial {
+    return new MeshLambertMaterial({ vertexColors: true, transparent: true, opacity, depthWrite: false });
+  }
+
   private kind(floor: Floor, kind: ThingKind): void {
     const of = floor.things.flatMap((t, i) => (t.kind === kind ? [i] : []));
-    const mesh = new InstancedMesh(model(kind), this.things, of.length);
+    if (kind === 'pane') this.pane = this.glazing(0.55);
+    const mesh = new InstancedMesh(model(kind), kind === 'pane' ? this.pane! : this.things, of.length);
     mesh.name = kind;
     mesh.instanceMatrix.setUsage(DynamicDrawUsage);
     // Things move and drop: where they can be is the whole hall.
@@ -205,10 +239,8 @@ export class InsideView {
 
   /** A soft dark patch under each thing, and a warm one before the mouth of each furnace. One draw for all. */
   private shadows(floor: Floor): void {
-    const fires = floor.things.filter((t) => t.kind === 'furnace').length;
-    const tint = new Float32Array((floor.things.length + fires) * 4);
-    floor.things.forEach((_, i) => tint.set([0.02, 0.015, 0.05, 0.4], i * 4));
-    for (let k = 0; k < fires; k++) tint.set([1, 0.32, 0.03, 0.75], (floor.things.length + k) * 4);
+    const most = floor.things.length + floor.things.filter((t) => t.kind === 'furnace').length;
+    const tint = (this.tint = new Float32Array(most * 4));
     const geometry = new PlaneGeometry(1, 1).rotateX(-Math.PI / 2);
     geometry.setAttribute('aTint', new InstancedBufferAttribute(tint, 4));
     const material = new ShaderMaterial({
@@ -240,7 +272,7 @@ void main(){
   #include <colorspace_fragment>
 }`,
     });
-    this.blobs = new InstancedMesh(geometry, material, floor.things.length + fires);
+    this.blobs = new InstancedMesh(geometry, material, most);
     this.blobs.instanceMatrix.setUsage(DynamicDrawUsage);
     this.blobs.frustumCulled = false;
     this.blobs.renderOrder = -1;
@@ -258,14 +290,16 @@ void main(){
     this.gape = 0;
   }
 
+  /** Only what is in sight is drawn: the instances of each kind are written afresh, one after the other. */
   private arrange(room: Room, floor: Floor, me: Visitor, dt: number, calm: boolean): void {
-    let fire = floor.things.length;
+    let blob = 0;
+    const { x0, z0, x1, z1 } = this.seen;
     for (const { mesh, of } of this.kinds) {
+      let n = 0;
       for (let k = 0; k < of.length; k++) {
         const i = of[k]!;
         const t = floor.things[i]!;
         const { a, b, hold } = THINGS[t.kind];
-        const taken = hold > 0 ? Math.min(1, room.held[i]! / hold) : 0;
         let drop = 0;
         if (room.gone[i]) {
           if (this.fallen[i] === 0) this.gape = 1;
@@ -274,6 +308,10 @@ void main(){
         }
         this.shake[i] = room.held[i]! > this.held[i]! ? 1 : Math.max(0, this.shake[i]! - dt * 6);
         this.held[i] = room.held[i]!;
+        const wide = t.turn ? b : a;
+        const deep = t.turn ? a : b;
+        if (drop > 0.999 || t.x + wide < x0 || t.x - wide > x1 || t.z + deep < z0 || t.z - deep > z1) continue;
+        const taken = hold > 0 ? Math.min(1, room.held[i]! / hold) : 0;
 
         this.stand(t, -SINK * (room.gone[i] ? 1 : taken) - 3 * drop * drop);
         if (!calm) {
@@ -285,28 +323,34 @@ void main(){
           at.scale.setScalar(1 - drop * 0.6);
         }
         if (t.kind === 'sprayer') at.rotation.y = room.sprayer.yaw;
-        if (drop > 0.999) at.scale.setScalar(0);
         at.updateMatrix();
-        mesh.setMatrixAt(k, at.matrix);
+        mesh.setMatrixAt(n++, at.matrix);
 
-        const left = room.gone[i] ? 0 : 1 - taken * 0.5;
-        const wide = t.turn ? b : a;
-        const deep = t.turn ? a : b;
+        if (room.gone[i]) continue;
+        const left = 1 - taken * 0.5;
+        // A pane lets the light through: hardly any shadow.
+        const soft = t.kind === 'pane' ? 0.2 : t.kind === 'wall' ? 0.6 : 1.1;
         at.position.set(t.x, 0, t.z);
         at.rotation.set(0, 0, 0);
-        at.scale.set((wide * 2 + 1.1) * left, 1, (deep * 2 + 1.1) * left);
+        at.scale.set((wide * 2 + soft) * left, 1, (deep * 2 + soft) * left);
         at.updateMatrix();
-        this.blobs!.setMatrixAt(i, at.matrix);
+        this.tint!.set(SHADE, blob * 4);
+        this.blobs!.setMatrixAt(blob++, at.matrix);
         if (t.kind === 'furnace') {
           at.position.z = t.z + deep + 0.7;
           at.scale.set(4.2 * left, 1, 3 * left);
           at.updateMatrix();
-          this.blobs!.setMatrixAt(fire++, at.matrix);
+          this.tint!.set(FIRE, blob * 4);
+          this.blobs!.setMatrixAt(blob++, at.matrix);
         }
       }
+      mesh.count = n;
+      mesh.visible = n > 0;
       mesh.instanceMatrix.needsUpdate = true;
     }
+    this.blobs!.count = blob;
     this.blobs!.instanceMatrix.needsUpdate = true;
+    this.blobs!.geometry.getAttribute('aTint').needsUpdate = true;
   }
 
   /** Once it is open its shutter and glass go down into the floor. */

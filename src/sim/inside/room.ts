@@ -35,6 +35,8 @@ export interface KeptRoom {
 
 /** A thing is under a hole when the middle of the hole is closer than this much of its width. */
 const REACH = 0.93;
+/** How much of its radius a hole keeps between its middle and an outer wall. */
+export const HUG = 0.6;
 
 export class Room {
   readonly gone: Uint8Array;
@@ -87,7 +89,7 @@ export class Room {
     this.sprayer.update(dt, this, visitors, tuning, on);
     this.eat(dt, visitors, on);
     for (const who of visitors) {
-      const grown = INSIDE.r + ((INSIDE.most - INSIDE.r) * who.eaten) / this.total;
+      const grown = this.grown(who.eaten);
       if (who.r < grown) who.r = Math.min(grown, who.r + INSIDE.heal * dt);
       who.r = clamp(who.r, INSIDE.least, INSIDE.most);
     }
@@ -101,6 +103,11 @@ export class Room {
       gone += byte.toString(16).padStart(2, '0');
     }
     return { at: this.at, v: this.interior.layout, gone, weak: this.weak };
+  }
+
+  /** How wide a hole is that has taken this weight: most of it comes early, so that a big building is not slow. */
+  private grown(eaten: number): number {
+    return INSIDE.r + (INSIDE.most - INSIDE.r) * Math.sqrt(Math.min(1, eaten / this.total));
   }
 
   private take(i: number, t: Thing): number {
@@ -118,8 +125,9 @@ export class Room {
     const follow = damp(INSIDE.turn, dt);
     who.vx += ((who.ix / push) * INSIDE.speed - who.vx) * follow;
     who.vz += ((who.iz / push) * INSIDE.speed - who.vz) * follow;
-    const wide = floor.w / 2 - who.r;
-    const deep = floor.d / 2 - who.r;
+    // A wide hole goes a little into the wall, or what stands in a corner would be out of its reach.
+    const wide = floor.w / 2 - who.r * HUG;
+    const deep = floor.d / 2 - who.r * HUG;
     who.x = clamp(who.x + who.vx * dt, -wide, wide);
     who.z = clamp(who.z + who.vz * dt, -deep, deep);
     if (!this.open) this.keepOut(floor, who);
@@ -178,8 +186,8 @@ export class Room {
       if (this.held[i]! < hold - 1e-4) return;
       const weak = this.weak;
       const w = this.take(i, t);
+      by.r = Math.min(INSIDE.most, by.r + this.grown(by.eaten + w) - this.grown(by.eaten));
       by.eaten += w;
-      by.r = Math.min(INSIDE.most, by.r + ((INSIDE.most - INSIDE.r) * w) / this.total);
       on('eaten', i, by);
       if (!this.open && this.share >= INSIDE.open) {
         this.open = true;

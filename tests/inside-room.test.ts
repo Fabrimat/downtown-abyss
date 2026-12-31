@@ -5,7 +5,7 @@ import { clamp } from '../src/core/math';
 import { tuning } from '../src/sim/difficulty';
 import { FOUNDRY, INTERIORS, type Interior, type Thing } from '../src/sim/inside/layout';
 import { INSIDE, THINGS } from '../src/sim/inside/numbers';
-import { Room, type RoomEvent, type Visitor } from '../src/sim/inside/room';
+import { HUG, Room, type RoomEvent, type Visitor } from '../src/sim/inside/room';
 
 const floor = FOUNDRY.floors[0]!;
 const things = floor.things;
@@ -29,7 +29,7 @@ function step(room: Room, me: Visitor, told: [RoomEvent, number][] = []): void {
 
 /** Holds the hole over a thing until it is gone. */
 function eat(room: Room, me: Visitor, i: number, told: [RoomEvent, number][] = []): void {
-  const t = things[i] ?? room.interior.floors[0]!.things[i]!;
+  const t = room.interior.floors[0]!.things[i]!;
   for (let k = 0; k < 600 && !room.gone[i]; k++) {
     me.x = t.x;
     me.z = t.z;
@@ -49,7 +49,7 @@ describe('the hall', () => {
       expect(Math.abs(a.x) + aw).toBeLessThanOrEqual(floor.w / 2);
       expect(Math.abs(a.z) + ad).toBeLessThanOrEqual(floor.d / 2);
       expect(away(a, floor.start.x, floor.start.z)).toBeGreaterThan(INSIDE.r);
-      expect(away(a, floor.door!.x, floor.door!.z)).toBeGreaterThan(INSIDE.most);
+      expect(away(a, floor.door!.x, floor.door!.z)).toBeGreaterThan(2 * INSIDE.r);
       for (const b of things.slice(i + 1)) {
         const [bw, bd] = half(b);
         expect(Math.abs(a.x - b.x) < aw + bw - 0.01 && Math.abs(a.z - b.z) < ad + bd - 0.01).toBe(false);
@@ -57,12 +57,14 @@ describe('the hall', () => {
     });
   });
 
-  test('every thing can be reached by the smallest hole', () => {
-    things.forEach((t) => {
-      const x = clamp(t.x, -floor.w / 2 + INSIDE.least, floor.w / 2 - INSIDE.least);
-      const z = clamp(t.z, -floor.d / 2 + INSIDE.least, floor.d / 2 - INSIDE.least);
-      expect(away(t, x, z)).toBeLessThan(INSIDE.least * 0.93);
-    });
+  test('every thing can be reached by the smallest hole and by the widest', () => {
+    for (const r of [INSIDE.least, INSIDE.r, INSIDE.most]) {
+      things.forEach((t) => {
+        const x = clamp(t.x, -floor.w / 2 + r * HUG, floor.w / 2 - r * HUG);
+        const z = clamp(t.z, -floor.d / 2 + r * HUG, floor.d / 2 - r * HUG);
+        expect(away(t, x, z), `${t.kind} ${t.x} ${t.z}`).toBeLessThan(r * 0.93);
+      });
+    }
   });
 
   test('every thing counts, and can be eaten once the office is open', () => {
@@ -87,10 +89,51 @@ describe('the hall', () => {
   });
 });
 
+describe('the building', () => {
+  const total = weightOf(things);
+  const areas = floor.areas!;
+  const inArea = (a: (typeof areas)[number]): Thing[] => things.filter((t) => t.x >= a.x0 && t.x < a.x1 && t.z >= a.z0 && t.z < a.z1);
+
+  test('is about 165 by 120 metres, with many areas that all have their things', () => {
+    expect([floor.w, floor.d]).toEqual([166, 120]);
+    expect(areas.length).toBeGreaterThanOrEqual(15);
+    for (const a of areas) expect(inArea(a).length, a.id).toBeGreaterThan(20);
+    expect(things.length).toBeGreaterThan(1500);
+    // The reader of a kept run takes 512 hex digits and no more.
+    expect(things.length).toBeLessThanOrEqual(2048);
+  });
+
+  test('is not won in one room: no area weighs a sixth, and sixty percent takes six', () => {
+    const shares = areas.map((a) => weightOf(inArea(a)) / total).sort((a, b) => b - a);
+    expect(shares[0]).toBeLessThan(1 / 6);
+    expect(shares.slice(0, 5).reduce((n, v) => n + v, 0)).toBeLessThan(INSIDE.open);
+  });
+
+  test('has a main way from the door to the boss, ten metres wide and clear of all that is large', () => {
+    const way = floor.way!;
+    expect(way.x1 - way.x0).toBeGreaterThanOrEqual(8);
+    expect(way.z1).toBe(floor.d / 2);
+    expect(way.z0).toBe(vault.z1);
+    for (const t of things) {
+      const [a, b] = half(t);
+      if (t.z - b >= way.z1 || t.z + b <= way.z0) continue;
+      // Down the middle, six metres, there is only the sprayer of this trial.
+      if (t.kind !== 'sprayer') expect(Math.abs(t.x) - a, `${t.kind} ${t.x} ${t.z}`).toBeGreaterThan(3);
+    }
+  });
+
+  test('keeps room for more sprayers and has one', () => {
+    expect(things.filter((t) => t.kind === 'sprayer')).toHaveLength(1);
+    expect(floor.posts!.length + 1).toBeGreaterThanOrEqual(4);
+    expect(floor.posts!.length + 1).toBeLessThanOrEqual(6);
+    for (const post of floor.posts!) for (const t of things) expect(away(t, post.x, post.z)).toBeGreaterThanOrEqual(1.5);
+  });
+});
+
 describe('the boss office', () => {
   test('opens at sixty percent and not at 59.9', () => {
-    const crates: Thing[] = Array.from({ length: 1000 }, (_, k) => ({ kind: 'crate', x: -300 + 2 * (k % 300), z: -10 + 4 * Math.floor(k / 300), turn: 0 }));
-    const long: Interior = { id: 'foundry', layout: 1, floors: [{ ...floor, w: 700, vault: null, things: crates }] };
+    const crates: Thing[] = Array.from({ length: 1000 }, (_, k) => ({ kind: 'crate', x: -1794 + 12 * (k % 300), z: -20 + 12 * Math.floor(k / 300), turn: 0 }));
+    const long: Interior = { id: 'foundry', layout: 1, floors: [{ ...floor, w: 3700, vault: null, things: crates }] };
     const bits = new Uint8Array(125);
     for (let i = 0; i < 598; i++) bits[i >> 3]! |= 1 << (i & 7);
     const gone = Array.from(bits, (b) => b.toString(16).padStart(2, '0')).join('');
@@ -110,7 +153,7 @@ describe('the boss office', () => {
     const room = new Room(FOUNDRY, 1);
     const me = room.admit();
     const cabinet = things.findIndex((t) => t.kind === 'cabinet');
-    for (const [fx, fz, ix, iz] of [[0, -5, 0, -1], [-12, -18, 1, 0], [12, -18, -1, 0], [-12, -9, 1, -1], [12, -22, -1, 0]] as const) {
+    for (const [fx, fz, ix, iz] of [[0, -35, 0, -1], [-24, -52, 1, 0], [24, -52, -1, 0], [-24, -36, 1, -1], [24, -58, -1, 0]] as const) {
       me.x = fx;
       me.z = fz;
       me.vx = me.vz = 0;
@@ -129,7 +172,7 @@ describe('the boss office', () => {
     const room = new Room(FOUNDRY, 1);
     const me = room.admit();
     me.x = -5;
-    me.z = -9;
+    me.z = vault.z1 + 3;
     me.ix = 0.7;
     me.iz = -0.7;
     for (let k = 0; k < 30; k++) step(room, me);
@@ -210,7 +253,7 @@ describe('eating', () => {
     me.x = 10;
     me.iz = 1;
     for (let k = 0; k < 90; k++) step(room, me);
-    expect(me.z).toBe(floor.d / 2 - me.r);
+    expect(me.z).toBe(floor.d / 2 - me.r * HUG);
     expect(me.out).toBe(false);
     me.ix = -1;
     for (let k = 0; k < 90 && !me.out; k++) step(room, me);
@@ -252,46 +295,53 @@ describe('keeping', () => {
   });
 });
 
-/** Goes for what gives the most for its way and its time, then for the boss, then for the door. */
-function visit(): { time: number; weak: boolean; out: boolean } {
+/**
+ * Goes for the nearest thing, the heavier ones first among equals, and for everything in turn. It aims without fault
+ * and knows where all of it is, so a person is slower.
+ */
+function visit(): { sixty: number; time: number; weak: boolean; dry: number } {
   const room = new Room(FOUNDRY, 1);
   const me = room.admit();
-  const boss = things.findIndex((t) => t.kind === 'boss');
   let target = -1;
-  while (!me.out && room.time < 200) {
+  let sixty = 0;
+  let last = 0;
+  let dry = 0;
+  while (room.share < 0.9999 && room.time < 600) {
     if (target < 0 || room.gone[target]) {
-      target = -1;
-      if (room.open) target = room.gone[boss] ? -1 : boss;
-      else {
-        let best = Infinity;
-        things.forEach((t, i) => {
-          if (room.gone[i] || inVault(t)) return;
-          const { w, hold } = THINGS[t.kind];
-          const d = (Math.hypot(t.x - me.x, t.z - me.z) / INSIDE.speed + hold) / Math.sqrt(w);
-          if (d < best) {
-            best = d;
-            target = i;
-          }
-        });
-      }
+      let best = Infinity;
+      things.forEach((t, i) => {
+        if (room.gone[i] || (!room.open && inVault(t))) return;
+        const { w, hold } = THINGS[t.kind];
+        const d = (Math.hypot(t.x - me.x, t.z - me.z) / INSIDE.speed + hold) / w ** 0.25;
+        if (d < best) {
+          best = d;
+          target = i;
+        }
+      });
     }
-    const to = target < 0 ? floor.door! : things[target]!;
+    const to = things[target]!;
     const [dx, dz] = [to.x - me.x, to.z - me.z];
     const d = Math.hypot(dx, dz) || 1;
-    const push = target < 0 ? 1 : Math.min(1, d / 2);
-    me.ix = (dx / d) * push;
-    me.iz = (dz / d) * push;
-    step(room, me);
+    me.ix = dx / d;
+    me.iz = dz / d;
+    room.update(DT, [me], tuning.normal, () => {
+      if (room.share < 0.9) dry = Math.max(dry, room.time - last);
+      last = room.time;
+    });
+    if (!sixty && room.share >= INSIDE.open) sixty = room.time;
   }
-  return { time: room.time, weak: room.weak, out: me.out };
+  return { sixty, time: room.time, weak: room.weak, dry };
 }
 
-test('a greedy visitor is out again with the boss eaten in forty to a hundred seconds', () => {
+test('a greedy visitor takes some hundred seconds for sixty percent, and twice that for everything', () => {
   const v = visit();
+  console.log(`sixty ${v.sixty.toFixed(0)} s, all ${v.time.toFixed(0)} s, longest without anything ${v.dry.toFixed(1)} s`);
   expect(v.weak).toBe(true);
-  expect(v.out).toBe(true);
-  expect(v.time).toBeGreaterThan(40);
-  expect(v.time).toBeLessThan(100);
+  expect(v.sixty).toBeGreaterThan(75);
+  expect(v.sixty).toBeLessThan(135);
+  expect(v.time).toBeGreaterThan(150);
+  expect(v.time).toBeLessThan(260);
+  expect(v.dry).toBeLessThan(6);
 });
 
 test('the room knows nothing of the game, the picture or the page', () => {
