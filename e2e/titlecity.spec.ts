@@ -217,8 +217,8 @@ for (const city of ['messina', 'gent'] as const) {
       await page.locator('.map-key').tap();
       await expect(page.locator('.source')).toBeHidden();
       expect(await seen(page)).not.toMatch(SOURCE);
-      await page.locator('.map-close, .map-legend header button').first().tap();
-      await page.keyboard.press('Escape');
+      await page.locator('.map-legend header button').tap();
+      await page.locator('.map-close').tap();
       await page.keyboard.press('Escape');
 
       // From the pause.
