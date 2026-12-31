@@ -99,11 +99,12 @@ function market(season: Season, corner: number, j: number, christmas: boolean): 
 }
 
 /** What is in front of an ice cream kiosk: a queue in summer, and hardly anything the rest of the year. */
-function queue(season: Season, j: number): Stand {
+function queue(season: Season, j: number, tidy: boolean): Stand {
   if (season === 'summer') return ['person', 0xffffff, 1, { held: 'icecream', day: true }];
   if (season === 'winter') return ['snowman', SCARVES[j]!, 0.6];
   if (season === 'autumn') return j === 0 ? ['leafpile', 0xffffff, 0.5] : ['bin', 0x5f8f6a, 1];
-  return j === 0 ? ['bin', 0x5f8f6a, 1] : ['bag', 0x3b4252, 1];
+  if (j === 0) return ['bin', 0x5f8f6a, 1];
+  return tidy ? ['planter', 0x4b8a55, 0.46] : ['bag', 0x3b4252, 1];
 }
 
 const put = (out: Item[], [key, tint, s, folk]: Stand, x: number, z: number, yaw: number): void =>
@@ -142,7 +143,7 @@ function anchored(out: Item[], data: Tile, cutter: Cutter, season: Season, date:
       const z = it.z + c * d * it.sz;
       if (!here(x, z) || !others.every((q) => hypot(q.x - x, q.z - z) >= 0.4 + Math.min(q.arch.w * q.sx, q.arch.d * q.sz) / 2) || !cutter.open(x, z, 0.1)) return;
       // Faces the window.
-      put(out, queue(season, j), x, z, it.yaw + Math.PI);
+      put(out, queue(season, j, cutter.plan.real), x, z, it.yaw + Math.PI);
     });
   }
 }

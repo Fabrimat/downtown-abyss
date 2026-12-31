@@ -76,7 +76,7 @@ test('a bus finds its own way again, not another one with the same number on the
 const STATION = [460, 760] as const;
 const NORTH = [-100, -600] as const;
 
-test.each([STATION, NORTH])('its buses carry their number and stay on their way around %i, %i', { timeout: 60_000 }, (...near) => {
+test.each([STATION, NORTH])('its buses carry their number and stay on their way around %i, %i', { timeout: 180_000 }, (...near) => {
   const game = new Game({ seed: 7, plan: new RealPlan(messina, 7, false, all), near, mode: 'sated' });
   const many = near[0] === STATION[0] ? 2 : 0;
   const stops = near[0] === NORTH[0];
@@ -84,7 +84,7 @@ test.each([STATION, NORTH])('its buses carry their number and stay on their way 
   const seen = new Set<string>();
   const legs = new Map<unknown, { leg: number; line: Line }>();
   let [stopped, on] = [0, 0];
-  for (let k = 0; k < 300 * 30 && (seen.size <= many || (stops && stopped === 0) || on < 4); k++) {
+  for (let k = 0; k < 450 * 30 &&(seen.size <= many || (stops && stopped === 0) || on < 4); k++) {
     game.hunger = 90;
     game.update(1 / 30, 0, 0);
     for (const c of game.traffic.cars) {

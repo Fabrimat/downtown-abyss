@@ -28,6 +28,9 @@ export class Plan {
   /** The face that is being built bit by bit. */
   private job: { key: number; i: number; j: number; run: Generator<undefined, Face> } | null = null;
 
+  /** Is it built from the map of a city that there is? */
+  readonly real: boolean = false;
+
   /** Grows whenever faces are forgotten. Whoever remembers lines or nodes has to start over then. */
   version = 0;
 
