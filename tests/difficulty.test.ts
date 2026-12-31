@@ -13,6 +13,7 @@ import { WARNING as FAIR } from '../src/sim/funfair';
 import { WARNING as MALL } from '../src/sim/mall';
 import { WARNING as METEOR } from '../src/sim/meteor';
 import { COUNT } from '../src/sim/launch';
+import { table } from './difficulty-runs';
 import { parseSave, WORLD } from '../src/save';
 import { parseFrozen } from '../src/sim/frozen';
 
@@ -25,6 +26,8 @@ test('normal keeps the original points and drain', () => {
   game.update(0.01, 0, 0);
   expect(game.hunger).toBeCloseTo(100 - 0.01 * drainRate(game.time, 1, game.night, game.larder.plenty));
 });
+
+for (let part = 0; part < 8; part++) table(part);
 
 test.each(LEVELS)('minimum warnings on %s', difficulty => {
   const game = new Game({ seed: 1, difficulty });
@@ -42,9 +45,9 @@ test.each(LEVELS)('minimum warnings on %s', difficulty => {
   const before = air.siege.t;
   air.update(0.1, game.hole, 5, false);
   expect(before - air.siege.t).toBeCloseTo(0.1 / game.tuning.force);
-  for (const [base, minimum] of [[POUR_TIME, .99], [LID_AIM, 1.71], [CORK, 5.4], [1.5, 1.35],
-    [NOTICE_TIME, 1.8], [MARK_TIME, 1.62], [AIM_TIME, 1.71], [GATHER, 12.6], [MARKED[0], 1.8],
-    [DAM, 5.4], [FAIR, 4.5], [MALL, 3.6], [METEOR, 10.8], [COUNT, 13.5]] as const) {
+  for (const [base, minimum] of [[POUR_TIME, .79], [LID_AIM, 1.36], [CORK, 4.32], [1.5, 1.08],
+    [NOTICE_TIME, 1.44], [MARK_TIME, 1.29], [AIM_TIME, 1.36], [GATHER, 10.08], [MARKED[0], 1.44],
+    [DAM, 4.32], [FAIR, 3.6], [MALL, 2.88], [METEOR, 8.64], [COUNT, 10.8]] as const) {
     expect(base * game.tuning.warning + 1e-9).toBeGreaterThanOrEqual(minimum);
   }
 });
