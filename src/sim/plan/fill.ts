@@ -923,6 +923,8 @@ const CROWN = 8;
 /** Light stone, the shadow of a step, and the kerb of a bed with its width. */
 const PALE = 0xe2dccd;
 const RISER = 0xa9a294;
+/** White paint on the road. */
+const PAINT = 0xe9e6dc;
 /** The dark slabs between the light ones, and how large they are. */
 const DARK_SLAB = 0xa39c90;
 const SLAB_SIDE = 1.4;
@@ -1006,6 +1008,7 @@ function* real(l: Lot, { houses, shut, shops, named, trees, marks, cars, things,
     };
     if (FLOORS[what!] === 'stone') cover(p, 0, SURFACE.paving, PALE);
     else if (FLOORS[what!] === 'step') cover(p, 1, SURFACE.plain, RISER);
+    else if (FLOORS[what!] === 'paint') cover(p, 2, SURFACE.plain, PAINT);
     else if (FLOORS[what!] === 'slabs') {
       cover(p, 0, SURFACE.paving, PALE);
       slabs(p, (q) => cover(q, 1, SURFACE.plain, DARK_SLAB));
