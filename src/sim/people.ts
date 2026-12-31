@@ -2510,7 +2510,7 @@ export class People {
         return;
       }
       if (w.mode === 'wait') w.mode = 'walk';
-      w.waiting = false;
+      if (last) w.waiting = false;
       if (this.resigned(w, gx, gz, g, dt)) return;
       if (w.mode === 'board') pace = 2.8;
       else if (slow(o)) pace = w.over || w.exposed ? 2.2 : pace;
@@ -2646,7 +2646,8 @@ export class People {
   private held(w: Walker, dt: number, env: PeopleEnv): boolean {
     if (w.cross && w.line && w.mode !== 'flee' && this.lets(w)) return true;
     const n = w.over;
-    if (!n || !w.waiting) return false;
+    // Those on the way to a crossing have not come to the road yet.
+    if (!n || !w.waiting || w.via.length > 0) return false;
     const j = this.world.cutter.junction(n);
     if (j.rail) return env.railClosed(n);
     if (w.heedless || !j.signal) return false;
@@ -2657,7 +2658,7 @@ export class People {
       return w.looking < 7 && this.rushing(w.obj.x, w.obj.z);
     }
     // Only start with enough time left to reach the other side.
-    return !!a && walkLeft(this.world.seed, n.id, env.time) < (a.half * 2 + 1.2) / CROSS;
+    return !!a && walkLeft(this.world.seed, j.clock, env.time) < (a.half * 2 + 1.2) / CROSS;
   }
 
   /**
@@ -2759,27 +2760,44 @@ export class People {
       const [right, left] = [this.closed(arms[k]!.line), this.closed(arms[(k + 1) % n]!.line)];
       if (right !== left) roll = right ? 0.4 : 0.1;
     }
-    if (roll < 0.28 || n === 1) return this.take(w, arms[k]!, 1);
-    if (roll < 0.55) return this.take(w, arms[(k + 1) % n]!, -1);
+    if (roll < 0.28 || n === 1) return this.take(w, arms[k]!, 1, corner(j, k));
+    if (roll < 0.55) return this.take(w, arms[(k + 1) % n]!, -1, corner(j, k));
     const back = roll < 0.78;
     const road = back ? k : (k + 1) % n;
     const to = back ? (k + n - 1) % n : (k + 1) % n;
-    const [x, z] = corner(j, to);
     w.over = node;
     w.looking = 0;
     w.road = road;
     w.next = to;
     w.waiting = true;
     w.via.length = 0;
+    const a = arms[road]!;
+    if (a.line.free && a.line.kind !== 'lane') {
+      // The corners of a real city may be 60 m apart. There they go to the crossing first, and straight over it.
+      const dir = a.start ? 1 : -1;
+      const off = (back ? 1 : -1) * walkAt(a.line);
+      const [hx, hz] = ride(a.line, dir, Math.max(0.5, a.clear - 1.3), off);
+      const [fx, fz] = ride(a.line, dir, Math.max(0.5, a.clear - 1.3), -off);
+      w.via.push(hx, hz);
+      // Around the corner, if they stand on the other side of it.
+      if (away(a.line.pts, w.obj.x, w.obj.z) > a.half + WALK) w.via.push(...corner(j, k));
+      w.tx = fx;
+      w.tz = fz;
+      return;
+    }
+    const [x, z] = corner(j, to);
     w.tx = x + rng.range(-0.4, 0.4);
     w.tz = z + rng.range(-0.4, 0.4);
   }
 
   /** Sets out along an arm of a junction, on the right (1) or the left (-1) for who looks out along it. */
-  private take(w: Walker, a: { line: Line; start: boolean }, right: number): void {
+  private take(w: Walker, a: { line: Line; start: boolean }, right: number, by: readonly [number, number]): void {
     const dir = a.start ? 1 : -1;
-    const [, s] = this.closest(a.line, w.obj.x, w.obj.z);
+    // From a crossing far out on another street of a real city they come back to the corner first.
+    const around = !!a.line.free && away(a.line.pts, w.obj.x, w.obj.z) > a.line.half + WALK + 1;
+    const [, s] = around ? this.closest(a.line, ...by) : this.closest(a.line, w.obj.x, w.obj.z);
     this.stroll(w, a.line, right * dir, dir, s);
+    if (around) w.via.push(...by);
     this.errand(w);
   }
 

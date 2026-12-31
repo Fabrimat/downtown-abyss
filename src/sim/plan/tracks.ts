@@ -1,15 +1,16 @@
 /**
- * Tracks of the trams. They lie in the middle of the roads with the profile `tram`, and in the lanes of those with
+ * Tracks of the trams. They lie in the middle of the roads with the profile `tram` or `strip`, and in the lanes of those with
  * the profile `setts`, one for each direction, and trams keep right. At a junction every road with tracks is
  * joined to every other one by a curve. Where only one of them has tracks, both become one that ends at the buffers: the driver walks to the other cab
  * there. Everybody who shows or uses a track reads it here, so what is seen is what is driven on.
  *
  * Only looks at a line and the junctions at its ends, which have to be known, see `Cutter.junction`.
  */
+import { hypot } from '../../core/exact';
 import type { Line, Node } from './net';
 import type { Plan } from './plan';
 import { laneFor, mixed } from './profile';
-import { curve, type Pts } from './shape';
+import { along, curve, type Pts } from './shape';
 import { clearance, junction, ride, type Arm, type Junction } from './streets';
 
 /** Half of the distance between two rails. */
@@ -34,7 +35,7 @@ const ROADSIDE = 48;
 const ROOM = TRAM + 7;
 
 export function railed(l: Line): boolean {
-  return l.profile === 'tram' || mixed(l);
+  return l.profile === 'tram' || l.profile === 'strip' || mixed(l);
 }
 
 /** Metres from the middle of the road to the middle of a track. */
@@ -47,9 +48,32 @@ export function tramArms(j: Junction): Arm[] {
   return j.arms.filter((a) => railed(a.line));
 }
 
+/**
+ * The streets of a real city meet at any angle. Where the track turns sharply its curve begins earlier, or a tram would
+ * fold up in it: so many metres from the node that the curve has this radius, if both streets are long enough.
+ */
+const RADIUS = 15;
+const EARLY = 25;
+function sweep(l: Line, start: boolean): number {
+  const n = start ? l.a : l.b;
+  const o = l.halts && n.lines.find((q) => q !== l && railed(q));
+  if (!o) return 0;
+  const away = (q: Line): [number, number] => {
+    const [, , x, z] = along(q.pts, q.a === n ? 1 : q.length - 1);
+    return q.a === n ? [x, z] : [-x, -z];
+  };
+  const [ax, az] = away(l);
+  const [bx, bz] = away(o);
+  // Half of the turn has the tangent |a + b| / |a - b|: the two look away from each other where it goes straight on.
+  // Both streets begin it at the same distance.
+  return Math.min(EARLY, o.length * 0.42, (RADIUS * hypot(ax + bx, az + bz)) / Math.max(0.1, hypot(ax - bx, az - bz)));
+}
+
 /** Metres from a node to where the straight track of a line begins. */
 export function easing(l: Line, start: boolean): number {
-  return Math.min(clearance(l, start) + EASE, l.length * 0.42);
+  const c = clearance(l, start);
+  // In a real city the line may lie further out than that, where two streets have parted.
+  return Math.min(Math.max(c + EASE, sweep(l, start)), Math.max(l.length * 0.42, l.free ? c : 0));
 }
 
 /** The way of a tram through a junction, from one road to another, in the middle of its track. */
@@ -58,7 +82,9 @@ export function bend(from: Arm, to: Arm): Pts {
   const b = to.line;
   const [ax, az, adx, adz] = ride(a, from.start ? -1 : 1, a.length - easing(a, from.start), trackAt(a));
   const [bx, bz, bdx, bdz] = ride(b, to.start ? 1 : -1, easing(b, to.start), trackAt(b));
-  return curve(ax, az, adx, adz, bx, bz, bdx, bdz, 1.1, 2.4);
+  // The more it turns the longer is the pull that makes it an arc.
+  const pull = a.halts ? Math.max(1.1, 2 / (1 + Math.sqrt(Math.max(0, 1 + adx * bdx + adz * bdz) / 2))) : 1.1;
+  return curve(ax, az, adx, adz, bx, bz, bdx, bdz, pull, 2.4);
 }
 
 /** The end of a tram line, in metres from the node it lies at. */
@@ -111,6 +137,8 @@ export interface TramStop {
   s: number;
   /** The last one: trams leave in the other direction. */
   last: boolean;
+  /** Without a shelter. */
+  open?: boolean;
 }
 
 const chosen = new WeakMap<readonly Line[], ReadonlySet<Line>>();
@@ -138,6 +166,15 @@ function served(lines: readonly Line[]): ReadonlySet<Line> {
 /** Tram stops along a line. */
 export function tramStops(plan: Plan, l: Line): TramStop[] {
   if (!railed(l)) return [];
+  if (l.halts) {
+    // Clear of the bends at both ends, where the street is long enough for that.
+    const lo = easing(l, true) + TRAM / 2;
+    const hi = l.length - easing(l, false) - TRAM / 2;
+    return l.halts.map(({ side, s: at, open }) => {
+      const s = lo <= hi ? Math.min(hi, Math.max(lo, at)) : at;
+      return open ? { side, s, last: false, open } : { side, s, last: false };
+    });
+  }
   const out: TramStop[] = [];
   for (const t of [terminus(l, true), terminus(l, false)]) {
     if (!t) continue;
@@ -166,6 +203,15 @@ export function masts(l: Line): number[] {
   }
   return out;
 }
+
+/** Metres from the middle of the road to the edge of the ground that belongs to the trams alone. 0 where they share it. */
+export function verge(l: Line): number {
+  const lane = mixed(l) ? null : laneFor(l, 'tram');
+  return lane ? lane.at + lane.wide / 2 : 0;
+}
+
+/** In a real city this ground is paved with setts between low kerbs, with clipped hedges along it. */
+export const kerbed = (l: Line): boolean => l.halts !== undefined && verge(l) > 0;
 
 /** Every way through a junction with tracks. */
 export function bends(n: Node): Pts[] {

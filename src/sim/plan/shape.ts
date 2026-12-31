@@ -231,8 +231,41 @@ export function tightest(p: Pts): number {
   return best;
 }
 
+/** A closed outline (positive order) that lies so many metres further inside on every side. Null if a corner would turn over. */
+export function inset(p: Pts, by: number): Pts | null {
+  const n = p.length;
+  const out: Pts = [];
+  for (let k = 0; k < n; k += 2) {
+    const [ax, az, bx, bz, cx, cz] = [p[(k + n - 2) % n]!, p[(k + n - 1) % n]!, p[k]!, p[k + 1]!, p[(k + 2) % n]!, p[(k + 3) % n]!];
+    const [ux, uz, vx, vz] = [bx - ax, bz - az, cx - bx, cz - bz];
+    const [u, v] = [Math.sqrt(ux * ux + uz * uz), Math.sqrt(vx * vx + vz * vz)];
+    const den = (ux * vz - uz * vx) / (u * v);
+    // Nearly straight on, or a needle.
+    const [mx, mz] = [-uz / u - vz / v, ux / u + vx / v];
+    const m = (mx * -uz + mz * ux) / u;
+    if (!(u > 0 && v > 0) || m < 0.2 || Math.abs(den) > 1) return null;
+    out.push(bx + (mx / m) * by, bz + (mz / m) * by);
+  }
+  for (let k = 0; k < n; k += 2) {
+    const j = (k + 2) % n;
+    if ((out[j]! - out[k]!) * (p[j]! - p[k]!) + (out[j + 1]! - out[k + 1]!) * (p[j + 1]! - p[k + 1]!) <= 0) return null;
+  }
+  return out;
+}
+
 /** Cuts a simple polygon (positive order) into triangles. Returns point numbers. */
 export function triangles(p: Pts): number[] {
+  const out = ears(p, false);
+  // An outline that touches itself, as around a dead end, has corners that lie on each other.
+  let left = area2(p);
+  for (let k = 0; k < out.length; k += 3) {
+    const [a, b, c] = [out[k]! * 2, out[k + 1]! * 2, out[k + 2]! * 2];
+    left -= (p[b]! - p[a]!) * (p[c + 1]! - p[a + 1]!) - (p[c]! - p[a]!) * (p[b + 1]! - p[a + 1]!);
+  }
+  return left > 1 ? ears(p, true) : out;
+}
+
+function ears(p: Pts, touching: boolean): number[] {
   const left: number[] = [];
   for (let k = 0; k < p.length / 2; k++) left.push(k);
   const out: number[] = [];
@@ -249,6 +282,7 @@ export function triangles(p: Pts): number[] {
     if (ear) {
       for (const q of left) {
         if (q === a || q === b || q === c) continue;
+        if (touching && blocksNot(p, left, q, a, b, c)) continue;
         if (turn(a, b, q) >= 0 && turn(b, c, q) >= 0 && turn(c, a, q) >= 0) {
           ear = false;
           break;
@@ -281,4 +315,19 @@ export function flank(t: number): number {
   if (t < top) return 1 - (t * t) / (2 * top) / area;
   if (t < 1 - foot) return 1 - (t - top / 2) / area;
   return ((1 - t) * (1 - t)) / (2 * foot) / area;
+}
+
+/** Does corner q lie on one of the corners of an ear, with nothing of its own two sides inside of the ear? */
+function blocksNot(p: Pts, left: readonly number[], q: number, a: number, b: number, c: number): boolean {
+  const same = (n: number): boolean => p[n * 2] === p[q * 2] && p[n * 2 + 1] === p[q * 2 + 1];
+  if (!same(a) && !same(b) && !same(c)) return false;
+  const right = (n: number, m: number, o: number): boolean =>
+    (p[m * 2]! - p[n * 2]!) * (p[o * 2 + 1]! - p[n * 2 + 1]!) - (p[o * 2]! - p[n * 2]!) * (p[m * 2 + 1]! - p[n * 2 + 1]!) > 0;
+  const at = left.indexOf(q);
+  for (const by of [1, left.length - 1]) {
+    const o = left[(at + by) % left.length]!;
+    const [ab, bc, ca] = [right(a, b, o), right(b, c, o), right(c, a, o)];
+    if ((same(a) && ca && ab) || (same(b) && ab && bc) || (same(c) && bc && ca)) return false;
+  }
+  return true;
 }

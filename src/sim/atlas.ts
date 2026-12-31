@@ -219,11 +219,24 @@ export class Survey {
       yield;
       out.signs.push(...this.cutter.signs(b, 'food'));
     }
+    const { buses } = this.plan;
     const route = routeOf(this.plan, f);
+    if (buses) {
+      yield;
+      out.bus = { tint: buses.tint, ways: [], stops: [] };
+      for (const line of f.net.lines) {
+        for (const dir of new Set(buses.on(line).map(({ route: r, leg }) => r.legs[leg]!.dir))) {
+          const way = offset(line.pts, dir * line.half * 0.5);
+          out.bus.ways.push(way);
+          for (const stop of this.cutter.halts(line)) if (stop.side === dir) out.bus.stops.push(...along(way, Math.min(stop.s, line.length - 1)).slice(0, 2));
+        }
+      }
+    }
     if (route) {
       yield;
       out.bus = { tint: route.tint, ways: [], stops: [] };
       for (const [k, { line, dir }] of route.legs.entries()) {
+        if (!line) continue;
         // Traffic keeps right, and so do the lines on the map: both directions can be seen.
         const way = offset(line.pts, dir * line.half * 0.5);
         out.bus.ways.push(way);

@@ -320,7 +320,7 @@ export class Lens {
       const fall = this.sin - up * this.cos;
       const pace = Math.hypot(east, south);
       // No step can miss the land it would hit first, since no land is steeper than this.
-      const least = fall + STEEPEST * pace;
+      const least = fall + (this.land?.steepest ?? STEEPEST) * pace;
       let t = 0;
       for (let n = 0; n < 60 && t * pace < FARTHEST * 1.4; n++) {
         const gap = this.y - fall * t - this.ground(this.x + east * t, this.z + south * t);

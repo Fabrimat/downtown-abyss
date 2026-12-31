@@ -75,7 +75,7 @@ function standing(items: readonly Item[]): (x: number, z: number, but: readonly 
 }
 
 /** The people of one block. Nobody is added: whoever is there finds a place, except for those who have one. `free` says where nobody drives or parks. */
-export function settleIn(items: Item[], area: Area, seed: number, free: (x: number, z: number) => boolean = () => true): void {
+export function* settleIn(items: Item[], area: Area, seed: number, free: (x: number, z: number) => boolean = () => true): Generator<undefined, void> {
   const folk = items.filter((it) => it.arch.cat === 'people' && !it.folk);
   if (folk.length === 0) return;
   const fire = items.find((it) => it.arch === ARCH.campfire);
@@ -105,9 +105,13 @@ export function settleIn(items: Item[], area: Area, seed: number, free: (x: numb
   const clear = standing(items);
   // Half of them at most: some have to stand around.
   let seats = Math.ceil(idle.length * 0.45);
+  // A hill can have thousands of people. Each check can visit all of them.
+  // Pause between seats, counters or groups, keeping the same order and the same crowd.
+  let visits = 0;
   for (const it of items) {
     const places = PLACES[it.arch.key];
     if (!places || it.arch === ARCH.log || seats <= 0) continue;
+    if (++visits % 24 === 0) yield;
     places.forEach((seat, k) => {
       if (seats <= 0 || luck(seed, it, 2 + k) > 0.6 || occupied(seated, it, seat)) return;
       const p = idle.pop();
@@ -121,6 +125,7 @@ export function settleIn(items: Item[], area: Area, seed: number, free: (x: numb
   for (const it of items) {
     const counter = COUNTERS[it.arch.key];
     if (!counter || idle.length < 2) continue;
+    if (++visits % 24 === 0) yield;
     const [far, side] = counter;
     const n = Math.floor(luck(seed, it, 4) * 3.4);
     for (let k = 0; k < n && idle.length > 1; k++) {
@@ -140,6 +145,7 @@ export function settleIn(items: Item[], area: Area, seed: number, free: (x: numb
     }
   }
   while (idle.length > 0) {
+    if (++visits % 24 === 0) yield;
     const p = idle.pop()!;
     const roll = luck(seed, p, 6);
     const role: Role | undefined = area === 'industrial' || area === 'harbour' ? 'builder' : undefined;

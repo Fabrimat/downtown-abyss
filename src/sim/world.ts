@@ -346,7 +346,7 @@ export class World {
 
   /** Does the traffic light for this arm still stand, with power on it? Out of sight they all stand. */
   lit(node: Node, arm: number): boolean {
-    if (this.dimmed(node.x, node.z)) return false;
+    if (this.dimmed(node.x, node.z) || this.cutter.junction(node).arms[arm]?.inner) return false;
     const l = this.lamps.get(node.id * 8 + arm);
     return !l || l.chunk.objs[l.item] !== null;
   }
@@ -578,7 +578,7 @@ export class World {
     const { ahead } = plan;
     const box = [x - ahead, z - ahead, x + ahead, z + ahead] as const;
     // Where a part of the map is still on its way, the blocks of the others need not wait for it.
-    if (plan.prepare(x, z, ahead, budget, now) ? plan.postings.work(end - now(), now) : (plan.arrived(...box) && !plan.here(...box))) {
+    if ((plan.prepare(x, z, ahead, budget, now) && plan.postings.work(end - now(), now)) || (plan.arrived(...box) && !plan.here(...box))) {
       while (now() < end && this.queue.length > 0 && this.cutter.warm(this.queue));
       const { yonder } = this;
       while (now() < end && yonder.length > 0) if (!this.cutter.advance(yonder[yonder.length - 2]!, yonder[yonder.length - 1]!)) yonder.length -= 2;

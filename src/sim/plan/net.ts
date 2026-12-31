@@ -55,11 +55,30 @@ export interface Line {
   guests?: boolean;
   /** Nobody has painted anything for cyclists at its lights. */
   bare?: boolean;
+  /** For people alone: paved from wall to wall, without traffic, parked cars or deliveries. Only a real city says so. */
+  foot?: boolean;
+  /** And its stones are dark, like the lava of Etna. */
+  lava?: boolean;
+  /** From the map of a real city: it meets others at any angle, any number of them, and may just end. */
+  free?: boolean;
+  /** Asphalt also where an old town of the game has setts. */
+  tarred?: boolean;
   /** Part of the road up a mountain. */
   climb?: boolean;
+  /** Where the trams of a real city stop. Elsewhere `tracks.ts` finds the places. */
+  halts?: readonly Stop[];
   /** Block on the right hand side when looking from a to b, and on the left. */
   right: Block | null;
   left: Block | null;
+}
+
+/** A place where trams stop: on which side of the line, how many metres along it, and its name. */
+export interface Stop {
+  readonly side: number;
+  readonly s: number;
+  readonly name: string;
+  /** Without a shelter. */
+  readonly open?: boolean;
 }
 
 export interface Side {

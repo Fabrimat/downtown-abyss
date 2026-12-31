@@ -3,9 +3,12 @@
  * large city the blocks come in sheets, one file each, those around the hole first. What has arrived stays as it was
  * written, which is small, and is sorted into tiles. The plan makes blocks and lines out of the tiles it needs.
  */
+import { unpack } from '../../cities/heights';
 import { hypot } from '../../core/exact';
 import type { Area } from './face';
 import type { LineKind } from './net';
+
+export type Way = 'own' | 'shared' | 'foot';
 
 /** Blocks with their lines and nodes, as they are written in a file. */
 export interface Sheet {
@@ -13,13 +16,23 @@ export interface Sheet {
   /** Kind, both nodes and half of the width. Then x and z of every corner in between. */
   lines: [kind: LineKind, a: number, b: number, half: number, ...between: number[]][];
   /** `ring`: numbers of lines from 1 on, below zero if they are seen from their end. */
-  blocks: { area: Area; ring: number[]; houses?: number[]; trees?: number[] }[];
+  blocks: { area: Area; ring: number[]; houses?: number[]; /** Which of them have no shops: schools and the like. */ shut?: number[]; /** Businesses, three numbers each: which of `TRADES`, and x and z of their front. */ shops?: number[]; /** Which of those have a name of their own, two numbers each: the business and the name in `shopnames.json`. */ named?: number[]; trees?: number[]; /** Car parks in it. Without this number they are guessed. */ cars?: number; /** What stands on it, four numbers each, see `THINGS`. */ things?: number[]; /** What is painted on its ground: which of `FLOORS`, then x and z of the corners in turn. */ floors?: number[][] }[];
+  /** Lines that are for people alone. */
+  foot?: number[];
+  /** Those of them that are paved in dark stone. */
+  lava?: number[];
   /** Which ones of the whole city these are, if it has more. A line between two sheets is in both, with the same number. */
   numbers?: { nodes: number[]; lines: number[]; blocks: number[] };
+  /** Lines with the rails of trams, by their place in `lines`: on a strip of their own, in the lane of the cars, or in a street for people on foot. */
+  rails?: [line: number, way: Way][];
+  /** Where they stop: 1 on the right of the line, for those who drive along it, and -1 on the left. Metres from its beginning, and 1 at the end if the stop has no shelter. */
+  halts?: [line: number, side: number, s: number, name: string, open?: 1][];
+  /** Large stations: the railway line that is one from end to end, and begins where the trains come from that turn back here, the side of its building, 1 on the right and -1 on the left, and the street in front of the door, metres from its beginning. `own` if the building is one of the map: metres from the line to its wall, and where the way to the street begins. */
+  stations?: [line: number, house: 1 | -1, street: number, s: number, name: string, own?: { wall: number; door: [x: number, z: number] }][];
   /** Whose work it is, and under which licence. */
   notice?: string;
-  /** Heights in the square of the sheet, see `CityMap.land`. */
-  heights?: number[];
+  /** Heights in the square of the sheet, see `CityMap.land`, packed as in cities/heights.ts. */
+  heights?: string;
 }
 
 export type Bounds = [west: number, north: number, east: number, south: number];
@@ -28,6 +41,8 @@ export type Bounds = [west: number, north: number, east: number, south: number];
 export interface Index {
   /** Metres along a side of their squares. */
   size: number;
+  /** Metres from one height to the next in them. */
+  step: number;
   /** How many nodes, lines and blocks there are in all of them and in the map itself. */
   count: [nodes: number, lines: number, blocks: number];
   /** Which square, and how far the streets reach that begin at one of its junctions. */
@@ -86,7 +101,7 @@ function widen(box: Bounds, w: number, n: number, e: number, s: number): void {
 export class Parts {
   /** Those that have arrived. */
   readonly held = new Map<number, { sheet: Sheet; tiles: Tile[] }>();
-  private readonly heights = new Map<number, readonly number[]>();
+  private readonly heights = new Map<number, ArrayLike<number>>();
   /** The last one that was asked for did not come. */
   lost = false;
   /** There was an answer, but it was not the sheet. Set by whoever gets them. */
@@ -113,7 +128,8 @@ export class Parts {
   take(n: number, sheet: Sheet): void {
     this.held.set(n, { sheet, tiles: tilesOf(sheet) });
     const [u, v] = this.index!.list[n]!.at;
-    if (sheet.heights) this.heights.set(u * 4096 + v, sheet.heights);
+    const { size, step } = this.index!;
+    if (sheet.heights) this.heights.set(u * 4096 + v, unpack(sheet.heights, (size / step) * (size / step)));
   }
 
   /** Is everything here that is needed to build a place? */
