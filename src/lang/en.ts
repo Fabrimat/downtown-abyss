@@ -1228,6 +1228,7 @@ export const en = {
     routes: 'Cycle route',
     rails: 'Railway',
     buses: 'Bus line, with its stops',
+    trams: 'Tram line, with its stops',
     station: 'Station',
     rumour: 'Something unusual',
     rumour_note: 'The survey says nothing about it. Somebody should have a look',

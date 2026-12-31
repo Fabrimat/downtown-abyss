@@ -131,6 +131,8 @@ export function crossover(l: Line, t: Terminus, s: number): number {
 }
 
 export interface TramStop {
+  /** Only the stops of a real city have one. */
+  name?: string;
   /** Pavement on which people wait: 1 on the right of the line, -1 on the left. It is also the direction of the trams that stop there. */
   side: number;
   /** Where the middle of the tram is, in metres along the line. */
