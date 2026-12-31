@@ -2,7 +2,8 @@
 import { describe, expect, test } from 'vitest';
 import { Game } from '../src/sim/game';
 import { State } from '../src/sim/world';
-import { above, aside, type Rect } from '../src/ui/craving';
+import { above } from '../src/ui/craving';
+import { aside, sounding, type Rect } from '../src/ui/edge';
 import { massFor } from './places';
 
 const SIZE = { w: 80, h: 42 };
@@ -67,6 +68,32 @@ describe('the tag above what the hole fancies', () => {
         // On the right side of the hole, and not on top of it.
         expect((at.x - w / 2) * dx + (at.y - h / 2) * dz, where).toBeGreaterThan(20);
       }
+  });
+
+  test.each([[640, 360], [390, 740], [844, 390], [1500, 890], [2560, 1300]] as const)('waits near the edge or beside a paper there, and never in the middle, %i by %i', (w, h) => {
+    const phone = h < 600 || w < 600;
+    for (const left of [false, true]) {
+      const all = papers(w, h, left);
+      for (let a = 0; a < 360; a += 3) {
+        const [dx, dz] = [Math.cos((a * Math.PI) / 180), Math.sin((a * Math.PI) / 180)];
+        for (const [what, at] of [['tag', aside(dx, dz, SIZE, w, h, all)], ['sound', sounding(dx, dz, { w: 44, h: 44 }, w, h, all)]] as const) {
+          const where = `${what}, ${a} degrees, left ${left}`;
+          const edge = Math.min(at.x, at.y, w - at.x, h - at.y);
+          if (phone) {
+            // The ring around the hole, as it has always been.
+            expect(edge, where).toBeLessThan(Math.min(w, h) / 2);
+            expect(Math.hypot((at.x - w / 2) / w, (at.y - h / 2) / h), where).toBeGreaterThan(0.15);
+            continue;
+          }
+          const paper = Math.min(...all.map((p) => Math.hypot(Math.max(p.left - at.x, 0, at.x - p.right), Math.max(p.top - at.y, 0, at.y - p.bottom))));
+          expect(Math.min(edge, paper), where).toBeLessThan(115);
+          expect(Math.abs(at.x - w / 2) > w / 4 || Math.abs(at.y - h / 2) > h / 4, where).toBe(true);
+          // In the true direction, except where a paper is in the way.
+          const off = Math.abs(Math.atan2(Math.sin(Math.atan2(at.y - h / 2, at.x - w / 2) - at.turn), Math.cos(Math.atan2(at.y - h / 2, at.x - w / 2) - at.turn)));
+          if (paper > 120) expect(off, where).toBeLessThan(0.02);
+        }
+      }
+    }
   });
 });
 
