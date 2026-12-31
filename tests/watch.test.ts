@@ -333,7 +333,7 @@ describe('who would report a bite', () => {
       const o = game.world.spawn(ARCH.bench, game.hole.x + 6, game.hole.z, 0, 1, 1, 1, 0, State.Still);
       game.witnesses.update = () => true;
       game.witnesses.list = seen ? [{ o, who: 'passer', sure: true }] : [];
-      for (let k = 0; k < seconds * 30; k++) game.update(DT, 0, 0);
+      for (let k = 0; k < seconds * 30; k++) game.update(DT, k % 2 ? 1 : -1, 0);
       return game.known;
     };
     expect(known(false, 20)).toBeCloseTo(20 * CLOCK.unseen, 1);
@@ -351,7 +351,7 @@ describe('who would report a bite', () => {
     game.witnesses.list = [];
     game.known = 300;
     // The city is only 20 seconds old: by its time the file would stop at 0.13.
-    for (let k = 0; k < 20 * 30; k++) game.update(DT, 0, 0);
+    for (let k = 0; k < 20 * 30; k++) game.update(DT, k % 2 ? 1 : -1, 0);
     expect(game.attention).toBeGreaterThan(0.4);
   });
 

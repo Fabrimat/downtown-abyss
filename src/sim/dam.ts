@@ -1,3 +1,4 @@
+import { defaults, type Source } from './difficulty';
 /**
  * What happens at a dam. It is weaker by one step for everything that is taken from it: buttresses, winch houses, the
  * turbine house. When it is weak enough the sirens go, and a little later the wall gives way in the middle. Without a
@@ -52,6 +53,7 @@ const FIRST = 2.5;
 type Target = { x: number; z: number; r: number };
 
 export class Reservoir {
+  settings: Source = defaults;
   phase: 'none' | 'whole' | 'warn' | 'flow' | 'full' = 'none';
   /** Seconds left of the warning. */
   t = 0;
@@ -166,7 +168,7 @@ export class Reservoir {
 
   private warn(q: Dam): void {
     this.phase = 'warn';
-    this.t = WARNING + (this.relaxed ? PATIENT : 0);
+    this.t = (WARNING + (this.relaxed ? PATIENT : 0)) * this.settings.tuning.warning;
     this.hooks.dam('siren', ...spotOf(q, 0, q.deep));
   }
 
@@ -267,8 +269,8 @@ export class Reservoir {
     }
     const nx = q.dx * na - q.dz * nd;
     const nz = q.dz * na + q.dx * nd;
-    h.x += nx * by;
-    h.z += nz * by;
+    h.x += nx * by * this.settings.tuning.force;
+    h.z += nz * by * this.settings.tuning.force;
     const to = h.vx * nx + h.vz * nz;
     if (to >= 0) return;
     h.vx -= nx * to;

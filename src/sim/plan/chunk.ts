@@ -25,12 +25,12 @@ import { GATE_WIDE, Painter, paintBlock, paintClimb, paintFence, paintFootway, p
 import { WAY as PARK_WAY } from './funfair';
 import { WAY as PAD_WAY } from './launch';
 import { WAY as MALL_WAY } from './mall';
-import { OFFICE } from './offices';
+import { OFFICE, sizeOf } from './offices';
 import { WAY as ARENA_WAY } from './stadium';
 import { WAY as ZOO_WAY } from './zoo';
 import { SIZES } from './oddities';
 import type { Land } from './land';
-import { blocksWay } from './site';
+import { blocksWay, outside } from './site';
 import { guide } from './finds';
 import { forecourt } from './forecourt';
 import { ROADS, wheeled, type Block, type Line, type Node } from './net';
@@ -909,6 +909,8 @@ export class Cutter {
       for (const b of f.net.blocks) {
         const q = this.box(b.id, b.pts);
         if (x < q.x0 || x > q.x1 || z < q.z0 || z > q.z1 || !inside(b.pts, x, z)) continue;
+        // In a real city an office stands on a part of its block.
+        if (b.given && b.office && outside(b.office, sizeOf(b.office).half, sizeOf(b.office).deep, x, z) === 0) return b.office.branch ? 'branch' : 'bureau';
         const a = f.area.get(b.id) ?? 'fields';
         return a === 'water' || a === 'shore' ? null : a;
       }

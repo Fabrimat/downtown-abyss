@@ -17,6 +17,8 @@ import { layFair } from './fairground';
 import { layPad } from './launchyard';
 import { layMall } from './mallyard';
 import { layOffice, waitingArea } from './officeyard';
+import { OFFICE } from './offices';
+import { siteOf } from './site';
 import { layStadium } from './stadiumyard';
 import { layZoo } from './zooyard';
 import { layOdd } from './oddyard';
@@ -997,6 +999,15 @@ function* real(l: Lot, { houses, shut, shops, named, trees, marks, cars, things,
   const { rng, block } = l;
   l.crowd = new Nearby(l.boxes);
   for (const b of berths) moor(l, b);
+  const { office } = block;
+  if (office) {
+    // The way to it from the pavement is held as well: here an office may stand some metres back from the road.
+    const { verge } = office;
+    const [x, z] = siteOf(office, 0, -verge / 2);
+    l.hold(x, z, office.dx, office.dz, OFFICE.way / 2 + 1, verge / 2);
+    layOffice(l, office);
+    yield;
+  }
   for (const [key, x, z, turn, wide, high, tint] of marks) {
     const yaw = (turn * Math.PI) / 180;
     l.put(key, x, z, yaw, tint, wide, high, wide);

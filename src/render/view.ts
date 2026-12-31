@@ -30,9 +30,9 @@ import {
   WebGLRenderer,
 } from 'three';
 import { TAU, clamp, damp, lerp, smoothstep } from '../core/math';
-import { CABLE_BIG, LID_AIM, LID_REST, REEL, craftScale, type Lid } from '../sim/airlift';
+import { CABLE_BIG, LID_REST, REEL, craftScale, type Lid } from '../sim/airlift';
 import { ARCH, type ArchKey } from '../sim/archetypes';
-import { FLIGHT, MARK_TIME, STAKES } from '../sim/field';
+import { FLIGHT, STAKES } from '../sim/field';
 import { LARGE } from '../sim/founder';
 import type { Game } from '../sim/game';
 import { Lookout } from '../sim/lookout';
@@ -51,7 +51,6 @@ import { BEAM, FLOOR } from '../sim/ufo';
 import { BROAD, FIELD, FIELDS, HALL } from '../sim/plan/mall';
 import { localOf, siteOf } from '../sim/plan/site';
 import { MID } from '../sim/plan/stadium';
-import { AIM_TIME } from '../sim/tender';
 import { BUS_DOORS } from '../sim/traffic';
 import { State, type Obj } from '../sim/world';
 import { Bolt, glowOf } from './bolt';
@@ -1924,7 +1923,7 @@ export class View {
     const { ring } = game.field;
     if (ring.phase === 'mark' || ring.phase === 'shoot') {
       const i = wide.add(null);
-      if (i >= 0) wide.set(i, ring.x, ring.z, ring.r, ring.r, 0, 1, DECAL.target, 0, 1, 0.45, 0.16, ring.phase === 'mark' ? clamp(ring.t / MARK_TIME, 0, 1) : 0);
+      if (i >= 0) wide.set(i, ring.x, ring.z, ring.r, ring.r, 0, 1, DECAL.target, 0, 1, 0.45, 0.16, ring.phase === 'mark' ? clamp(ring.t / ring.notice, 0, 1) : 0);
     }
     const { balloon, sees } = game.lookout;
     if (balloon.phase === 'watch') {
@@ -1946,7 +1945,7 @@ export class View {
         const i = wide.add(null);
         if (i < 0) break;
         const a = game.tender.angle(k / (ARC - 1));
-        const t = plug.phase === 'aim' ? clamp((plug.t / AIM_TIME) * 1.6 - (0.6 * (ARC - k)) / ARC, 0, 1) : 0;
+        const t = plug.phase === 'aim' ? clamp((plug.t / plug.notice) * 1.6 - (0.6 * (ARC - k)) / ARC, 0, 1) : 0;
         wide.set(i, boat.obj.x + Math.sin(a) * plug.chain, boat.obj.z + Math.cos(a) * plug.chain, plug.r, plug.r, 0, 1, DECAL.target, 0, 1, 0.32, 0.26, t);
       }
     }
@@ -2089,7 +2088,7 @@ export class View {
     if (i < 0) return;
     // Red and closing in: get out. Yellow and running out: come and get it.
     if (rest) this.fx.set(i, lid.hx, lid.hz, lid.r * 1.25, lid.r * 1.25, 0, 1, DECAL.target, 0, 1, 0.86, 0.3, clamp(lid.t / LID_REST, 0, 1));
-    else this.wide.set(i, lid.x, lid.z, lid.r, lid.r, 0, 1, DECAL.target, 0, 1, 0.32, 0.26, lid.phase === 'aim' ? clamp(lid.t / LID_AIM, 0, 1) : 0);
+    else this.wide.set(i, lid.x, lid.z, lid.r, lid.r, 0, 1, DECAL.target, 0, 1, 0.32, 0.26, lid.phase === 'aim' ? clamp(lid.t / lid.notice, 0, 1) : 0);
   }
 
   /** Chooses which nearby objects deserve a sign, then keeps the signs on them. */

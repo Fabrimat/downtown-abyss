@@ -1,3 +1,4 @@
+import { difficultyPicker } from './difficulty';
 /**
  * The slips that lie over the city: the pause, the choice of a mutation, the report at the end of a
  * run, and questions. They are forms like the one on the title, and are signed at the lower edge.
@@ -46,6 +47,7 @@ export function door(sign: string, name: string, run: Run): HTMLButtonElement {
 }
 
 export interface PauseDoors {
+  difficulty: (level: Game['difficulty']) => void;
   resume: Run;
   permits: Run;
   museum: Run;
@@ -82,6 +84,7 @@ export function pauseSlip(g: Game, to: PauseDoors): HTMLElement {
       to.full,
       door(ICON.close, t('pause.end'), to.quit),
     ),
+    difficultyPicker(g.difficulty, to.difficulty),
     g.pure ? el('p', 'aside', t('pause.cards_pure')) : null,
     worn.length > 0 ? el('h3', '', t('pause.worn')) : null,
     worn.length > 0 ? el('ul', 'worn', ...worn) : null,

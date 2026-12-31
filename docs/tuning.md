@@ -90,7 +90,7 @@ A bite extends the chain for 2.7 seconds. The multiplier is the number of differ
 
 ## The Department (`src/sim/crews.ts`)
 
-Attention goes from 0 to 5. Every bite adds to it, vehicles, buildings and Department property most of all. It decays with time, faster at night, and settles at `seconds / 150` (at most 2.2). These are the seconds of a clock that depends on who sees the hole, see below. From 4.9 it counts as 5.
+Attention goes from 0 to 5. While steering or gulping, every bite adds to it, vehicles, buildings and Department property most of all. It decays with time, faster at night, and settles at `seconds / 150` (at most 2.2). These are the seconds of a clock that depends on who sees the hole, see below. From 4.9 it counts as 5.
 
 - From 1: cement mixers, up to one per point, but no more than three (`ESCORT`) until Operation Cork is close at 4.8. Reload time is `4.6 - 0.35 * attention` seconds.
 - From 3: a helicopter drops lids, with 1.9 seconds of warning (`src/sim/airlift.ts`).
@@ -109,7 +109,9 @@ A bite adds only half (`UNSEEN` in `src/sim/watch.ts`) when nobody would report 
 - A car that everybody has got out of sees nothing, and a helicopter on its way home does not look any more.
 - Buildings, trains and everything of size 3 or more are heard going down and always count in full, also while the eye is closed (`LOUD`).
 - The eye on the folder shows the same list, only 0.3 to 0.9 seconds later, so that it does not blink. It is only heard for the Department.
-- The clock from which the file settles somewhere (`game.known`) runs at 1.3 times while somebody sees the hole or takes aim, and at half speed while nobody does (`CLOCK` in `rules.ts`). Without it hiding is worth nothing: whoever hides eats little and is always at that lower limit. It still gets to 2.2, only later, so nobody can keep the file empty for good.
+- The clock from which the file settles somewhere (`game.known`) runs at 1.3 times while somebody sees the hole or takes aim, and at half speed while nobody does (`CLOCK` in `rules.ts`). Without it hiding is worth nothing: whoever hides eats little and is always at that lower limit. It still gets to 2.2 during active play, only later.
+
+When the player neither steers nor gulps, this clock stops. Passing traffic still feeds the hole but cannot add attention. After four seconds without input the file thins to zero even under a balloon. An operation already in progress can continue. The last stand at headquarters still sets a minimum until it ends.
 
 Measured with runs of ten minutes by a hand that knows nothing of the rule, each against the same city without it:
 
@@ -639,3 +641,74 @@ Look at the result from above before judging it. `OVERVIEW=1 npx vitest run test
 - `START`, `END`, `AHEAD`, `HOLD`, `OPENS` and `CLOSES` in `curtain.ts` say when a building opens in front of the hole and how fast. There, `NEED` says how much the opening grows with the covered share, and `LOOM` how close a tower comes to the camera before it is left out as a whole. `PORT` in `sim/lens.ts` is the shape of the opening: `ground` and `fade` are metres around the hole, `clear` and `whole` the room around the camera as parts of the way to the hole, `past` and `beyond` the same in things that are open, `screen` and `brink` belong to narrow things such as trees. The shader and the test both read it. `TABLE=1 npx vitest run tests/view.test.ts` prints how much is hidden, how much of the picture is cut open and how often that happens for nothing, next to the two rules of earlier versions, with `LONG=1` for more cities and every screen. `TAG=after npx playwright test --project=shots e2e/view.spec.ts` takes pictures of the worst places.
 - `quality.ts`: `LEVELS`.
 - `looks.ts`: colours of the abyss and the goal that unlocks them.
+
+## Difficulty
+
+The columns of each row in `src/sim/difficulty.ts` are Calm, Normal, Hard
+and Merciless. A game reads its column on demand. A countdown starts with
+the warning multiplier at that moment and keeps ticking in real seconds.
+Reloading, the duration of a closure or tape, the budget of an operation,
+stun and recovery use the current rate on every step. The empty stomach
+clock is saved in normal seconds so a change preserves the fraction left.
+The harder levels let an inspector order a closure while another crew
+attacks and let a helicopter aim while the stakes or harbour plug are out.
+
+### Shortest warnings in seconds
+
+These are the Merciless countdowns at announcement, before flight, swing or rise.
+The first rendered frame can already include one simulation step of elapsed time. The extra time
+in Between Meals is added before scaling. The last cork still stops tracking
+at least 1.3 seconds before impact. A gulp can catch a lid or harbour plug,
+or return wet cement. Pull against tape or swallow a stake to break it. Leave a marked street before the
+barriers rise or break them. Moving off a marked spot avoids a falling lid,
+stakes or lightning. The opening siren at the dam requires a piece of wall
+still standing, as before.
+
+| Attack or event | Seconds |
+| --- | ---: |
+| Cement | 0.79 |
+| Lid | 1.37 |
+| Operation Cork | 4.32 |
+| Carrier drop | 1.08 |
+| Road closure | 1.44 |
+| Stakes | 1.30 |
+| Harbour plug | 1.37 |
+| Storm gathering | 10.08 |
+| Lightning mark | 1.44 |
+| Meteor | 8.64 |
+| Dam | 4.32 |
+| Wheel | 3.60 |
+| Launch | 10.80 |
+| Shopping centre | 2.88 |
+
+### Ten minutes in eight cities
+
+Run `DIFFICULTY_RUNS=late npx vitest run tests/difficulty.test.ts
+--silent=false`. A row takes about ten minutes of processor time; `-t "hungry
+hard"` plays one row, where `hungry` is Bottomless and `sated` Between Meals.
+
+The automatic player steers and gulps at 10 Hz in cities 1 to 8. It sees
+cement and lids 0.6 s late and gets out of the way of 7 in 10, the same ones
+for the same city. A player that sidesteps on sight is hardly ever hit, so
+it does not show how a level feels; `DIFFICULTY_RUNS=1` still plays that way.
+Stop at 600 seconds or when the run ends. Seconds, lid and harbour plug hits,
+seconds held by cement, attention (time average per run) and final radius in
+metres are means. Wins count Operation Cork victories across the eight runs.
+The last column counts runs still open at ten minutes. There is no final win
+condition in an endless city.
+
+| Mode | Level | Seconds | Hits | Cement | Attention | Radius | Wins | Open |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Bottomless | calm | 600.0 | 0.00 | 0.5 | 1.99 | 14.46 | 2 | 8 |
+| Bottomless | normal | 600.0 | 0.00 | 5.9 | 2.34 | 14.37 | 12 | 8 |
+| Bottomless | hard | 541.0 | 0.38 | 10.1 | 2.21 | 13.05 | 20 | 7 |
+| Bottomless | merciless | 449.8 | 0.13 | 14.0 | 2.29 | 10.25 | 20 | 5 |
+| Between Meals | calm | 600.0 | 0.13 | 0.7 | 1.89 | 14.62 | 4 | 8 |
+| Between Meals | normal | 600.0 | 0.25 | 3.6 | 2.40 | 14.53 | 15 | 8 |
+| Between Meals | hard | 600.0 | 0.50 | 9.0 | 2.36 | 14.22 | 22 | 8 |
+| Between Meals | merciless | 467.2 | 2.75 | 24.0 | 2.69 | 11.01 | 16 | 2 |
+
+Eight cities are few, so read the rows as a direction. Hard costs this player
+more time in cement and more hits, but in Between Meals it still survives
+every city. On Merciless it loses three of eight runs in Bottomless and six of
+eight in Between Meals.

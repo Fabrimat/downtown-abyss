@@ -124,3 +124,12 @@ Totals are not added up, because nobody can tell how much of them both sides hav
 Browsers may clear the storage of a site when the device is full. The game asks for lasting storage after the first run that is worth it (`persist()` in `src/offline.ts`).
 
 Safari goes further. It deletes everything a page has stored, this game's saves and its offline copy included, after [seven days without a tap, a click or a key on that site](https://webkit.org/tracking-prevention/). Scrolling does not count. So in Safari itself a run and all records can be lost after a week away, and asking for lasting storage does not promise anything against that. A game on the home screen is exempt from this rule. Its storage is separate from Safari's, so somebody who played in Safari first has to take the progress along once.
+
+## Difficulty
+
+`settings.difficulty` starts the next run. A kept run restores its own `difficulty`,
+its `lowest` so far and the temporary radius loss (`dent`). Missing levels mean
+normal. The summary and the final record carry `lowest`, omitted for normal
+records. Within each mode, reading, filing and joining keep five scores per
+level. Totals, permits and looks still span all levels. Neither the city nor
+the layout of its saved bits changed.

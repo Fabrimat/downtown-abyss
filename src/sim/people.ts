@@ -1,3 +1,4 @@
+import { defaults, type Source } from './difficulty';
 /**
  * People who walk the pavements, wait at crossings, catch buses and trains and run when the
  * ground opens. Most of them look before they cross. Some do not, and get knocked over.
@@ -281,6 +282,7 @@ function backwards(t: Box, o: Obj): number {
 }
 
 export class People {
+  settings: Source = defaults;
   readonly list: Walker[] = [];
   target = 40;
   /** Set when somebody starts running, for the sound of it. */
@@ -2301,7 +2303,7 @@ export class People {
       w.speed = 1.3;
       return;
     }
-    const fear = env.r * 1.5 + 4.5;
+    const fear = (env.r * 1.5 + 4.5) * this.settings.tuning.flee;
     if (SWIMS.has(w.mode)) {
       const danger = env.r > 0 && d < fear * 1.2;
       if (!this.swimming.step(w, dt, env, danger)) return;

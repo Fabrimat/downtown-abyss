@@ -128,6 +128,8 @@ export const MESSINASQUARE = {
   },
   // Low, several trunks from one root, each with a tuft of fans.
   fanpalm(g: Geo) {
+    // The root, which also closes the trunks from below.
+    g.cyl(0, 0, 0, 0.5, 0.42, 0.14, 8, BARK);
     for (const [x, z, h, lean] of [[0, 0, 1.5, 0], [0.55, 0.3, 0.9, 0.2], [-0.5, 0.35, 0.6, -0.2], [-0.1, -0.6, 1, 0]] as const) {
       g.limb(x * 0.4, 0.12, z * 0.4, x + lean + 0.02, h, z, 0.17, BARK, 0.15).cyl(x * 0.4, 0, z * 0.4, 0.24, 0.2, 0.24, 6, BARK);
       for (let k = 0; k < 9; k++) {

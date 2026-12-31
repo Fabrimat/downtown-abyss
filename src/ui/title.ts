@@ -1,3 +1,4 @@
+import { LEVEL_ICON, levelName } from './difficulty';
 /**
  * The title screen: the name of the game, the form for the next run, and the files with everything
  * else. The city behind it is the picture, so the hole stands in whatever the papers leave free.
@@ -92,11 +93,16 @@ function modes(h: Host): HTMLElement {
     });
     const line = el('small', '', t(`mode.${m.id}_line`));
     line.id = `mode-${m.id}-line`;
-    const top = m.records(h.save)[0];
+    const top = m.records(h.save).find(r => (r.lowest ?? 'normal') === s.difficulty);
     const best = top ? el('span', 'best', t('title.best', { n: top.score })) : null;
     if (best) best.id = `mode-${m.id}-best`;
-    pick.setAttribute('aria-describedby', best ? `${line.id} ${best.id}` : line.id);
-    rows.append(el('label', 'mode', pick, el('span', 'tick', icon(MODE_ICON[m.id])), el('span', 'words', el('b', '', t(`mode.${m.id}`)), line), best));
+    // The difficulty sits on the sign of the chosen mode, beside its name, and takes no room of its own.
+    const level = el('span', 'level-now', icon(LEVEL_ICON[s.difficulty]));
+    level.id = `mode-${m.id}-level`;
+    level.setAttribute('role', 'img');
+    level.setAttribute('aria-label', levelName(s.difficulty));
+    pick.setAttribute('aria-describedby', [level.id, line.id, ...(best ? [best.id] : [])].join(' '));
+    rows.append(el('label', 'mode', pick, el('span', 'tick', icon(MODE_ICON[m.id]), level), el('span', 'words', el('b', '', t(`mode.${m.id}`)), line), best));
   }
   return rows;
 }
@@ -248,7 +254,7 @@ function press<T extends HTMLElement>(h: Host, b: T): T {
 
 /** The run that was left. Its mode is fixed, so there is nothing to choose. */
 function leftRun(h: Host, { run, city }: Kept): HTMLElement[] {
-  const facts = [t('title.left_points', { n: run.score }), holeSize(radiusForMass(run.mass)), t('over.reached_day', { n: dayAt(run.time) })];
+  const facts = [levelName(run.difficulty ?? 'normal'), t('title.left_points', { n: run.score }), holeSize(radiusForMass(run.mass)), t('over.reached_day', { n: dayAt(run.time) })];
   if (city) facts.push(city);
   const about = el('div', 'left', el('span', 'tick', icon(MODE_ICON[run.mode])), el('span', 'words', el('b', '', t(`mode.${run.mode}`)), el('small', '', list(facts))));
   about.id = 'title-left';

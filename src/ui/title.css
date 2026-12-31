@@ -1026,3 +1026,32 @@
     color: HighlightText;
   }
 }
+
+/* A small badge on the corner of the sign, so that it asks for no room of its own. */
+.modes .tick {
+  position: relative;
+}
+
+.level-now {
+  display: none;
+  position: absolute;
+  right: -0.4rem;
+  bottom: -0.3rem;
+  width: 1.1rem;
+  height: 1.1rem;
+  place-items: center;
+  border-radius: 50%;
+  background: var(--sheet);
+  color: var(--ink);
+}
+
+.mode input:checked ~ .tick .level-now {
+  display: grid;
+}
+
+.level-now .icon,
+.level-now .icon svg {
+  display: block;
+  width: 0.9rem;
+  height: 0.9rem;
+}

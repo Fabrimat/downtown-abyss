@@ -753,7 +753,7 @@ export class CityMap {
     const rumour = this.secret(real) && this.rumoured(real, at.x, at.z);
     const d = this.shown(real);
     const a = appetite(d, hole.r, sportOf(g.seed));
-    const post = isListed(d) ? postAt(g, at.x, at.z) : undefined;
+    const post = isListed(d) || g.plan.fence ? postAt(g, at.x, at.z) : undefined;
     const place = rumour ? t('map.rumour') : (post?.name ?? areaName(d, g.seed));
     const way = this.goal ? t(`way.${heading(at.x - hole.x, at.z - hole.z)}`, { distance: distance(Math.hypot(at.x - hole.x, at.z - hole.z)) }) : t('map.here');
     const go = el('button', 'btn main map-go', el('span', 'btn-text', t('map.go')));
@@ -1563,7 +1563,7 @@ export class CityMap {
     ctx.font = `800 ${px}px ${this.family}`;
     const size = (lines: Plaque['lines']): Size => ({ wide: 2 * Math.max(...lines.map((l) => ctx.measureText(l.text).width / 2 + 4 + (l.hole ? px * 0.5 : 0))), high: lines.length * px * 1.15 + 4 });
     const made = posts.map((post) => {
-      const line = { text: brief(post), hole: post.left > 0 };
+      const line = { text: brief(post), hole: post.left > 0 && !post.locked };
       const far = distance(Math.hypot(post.x - g.hole.x, post.z - g.hole.z));
       const home = [...(this.scale >= NAMES ? [{ text: post.name, hole: false }] : []), line];
       const edge = [[{ text: far, hole: false }, line], [line]];

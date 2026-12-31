@@ -1,3 +1,4 @@
+import { defaults, type Source } from './difficulty';
 /**
  * What happens at the shopping centre. A field of its glass comes down once one of the two posts below it is gone, or
  * both shops beside it. The first thing that breaks sets off the alarm: people leave, the sprinklers come on, and on the
@@ -50,6 +51,7 @@ const NEAR = 420;
 type Target = { x: number; z: number; r: number };
 
 export class Shopping {
+  settings: Source = defaults;
   phase: 'none' | 'open' | 'warn' | 'done' = 'none';
   /** Seconds left of the warning before the rest comes down. */
   t = 0;
@@ -103,7 +105,7 @@ export class Shopping {
       this.hooks.mall('wet', mx, mz);
     }
     if (this.spray > 0) {
-      this.spray -= dt;
+      this.spray -= dt / this.settings.tuning.force;
       this.slide(q, dt, h);
     }
     if (this.phase === 'warn' && (this.t -= dt) <= 0) this.fall(q);
@@ -199,7 +201,7 @@ export class Shopping {
 
   private warn(q: Mall): void {
     this.phase = 'warn';
-    this.t = WARNING + (this.relaxed ? PATIENT : 0);
+    this.t = (WARNING + (this.relaxed ? PATIENT : 0)) * this.settings.tuning.warning;
     this.hooks.mall('creak', ...siteOf(q, 0, HALL));
     this.clear(q, FIELDS[0] - FIELD, FIELDS[5] + FIELD, HALL - BROAD - 14, HALL + BROAD + 10, false);
   }

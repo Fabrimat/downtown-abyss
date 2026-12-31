@@ -1,3 +1,5 @@
+import { CLOSING_TIME } from '../sim/rules';
+import { difficultyPicker } from './difficulty';
 /** Screens and heads-up display, as plain DOM on top of the canvas. */
 import type { NoMap } from '../cities/maps';
 import type { PlaceName, RealName } from '../cities/names';
@@ -23,6 +25,8 @@ import type { Hand } from './steps';
 import { heading } from '../sim/atlas';
 import { CABLE, CABLE_BIG } from '../sim/airlift';
 import type { Ending, Game } from '../sim/game';
+import { BRANCHES, BUREAU } from '../sim/plan/offices';
+import { siteOf } from '../sim/plan/site';
 import { FINDS } from '../sim/plan/finds';
 import { ZOOM } from '../sim/lens';
 import type { Mutation } from '../sim/mutations';
@@ -43,7 +47,7 @@ import type { Goal } from './map';
 import { museumPage, type Keeper } from './museum';
 import { Figures, bar, choice as pickOne, fill, reserve, signButton } from './parts';
 import { Passing } from './passing';
-import { Loud, enqueue, interrupt, reading, same, slipTime, type News, type Rank, type Waiting } from './reading';
+import { Loud, QUEUE, enqueue, interrupt, reading, same, slipTime, type News, type Rank, type Waiting } from './reading';
 import { DOOR, known, tools, turn } from '../tools';
 import { BUILD_LABEL, type Found } from '../update';
 import { findPage, lookPage, mutationPage, permitPage, recordPage, seal } from './pages';
@@ -183,6 +187,8 @@ const grantText = (news: readonly Grant[]): [string, string] => {
 const POPS = 12;
 
 interface Slip extends Waiting {
+  urgent?: boolean;
+  afterOffice?: boolean;
   kind: 'plain' | 'pink' | 'yellow';
 }
 
@@ -261,6 +267,13 @@ export class Ui {
   private readonly alarm = el('div', 'alarm');
   private readonly alarmText = el('span');
   private readonly alarmCount = el('b');
+  private readonly bulletin = el('div', 'office-news');
+  private readonly lockText = el('span', '');
+  private readonly lock = el('div', 'office-lock', icon(ICON.lock), this.lockText);
+  private readonly offices: News[] = [];
+  private officeTime = 0;
+  private readonly warning = el('div', 'office-warning');
+  private warningTime = 0;
   private readonly banner = el('div', 'banner');
   private readonly live = el('div', 'sr-only');
   /** What lies on the picture. Signs that point out of it keep clear of these. */
@@ -364,6 +377,9 @@ export class Ui {
     this.passing = new Passing([this.plan, this.alarm, this.slot, this.guideSlip.el, this.grantSlip], () => this.reduced, () => !this.hud.hidden && !this.hud.classList.contains('away'));
     this.guideSlip.passing = this.passing;
     this.live.setAttribute('aria-live', 'polite');
+    this.warning.setAttribute('role', 'alert');
+    this.bulletin.setAttribute('role', 'status');
+    this.lock.setAttribute('role', 'status');
 
     this.hud = el(
       'div',
@@ -381,6 +397,7 @@ export class Ui {
         el('div', 'tally', el('div', 'row head', this.score.el, this.crowd), el('div', 'row fullness', icon(ICON.eat), this.hunger.el), el('div', 'row', this.biteSign, this.bite.el, this.size), this.biteLabel),
         this.plan,
         this.alarm,
+        el('div', 'office-stack', this.bulletin, this.lock, this.warning),
         this.notices,
       ),
       pause,
@@ -580,8 +597,9 @@ export class Ui {
     }
     // News only ages while it can be read. Time spent paused shows up as one long gap.
     const passed = this.hud.classList.contains('away') ? 0 : Math.min(0.25, (now - this.slipClock) / 1000);
-    if (this.loud.news && !this.loud.pass(passed)) this.lower();
-    const quiet = closing || this.loud.news !== null;
+    this.officeUpdate(g, passed);
+    if (!this.offices.length && this.loud.news && !this.loud.pass(passed)) this.lower();
+    const quiet = this.offices.length > 0 || closing || this.loud.news !== null;
     this.notices.classList.toggle('quiet', quiet);
     if (this.slip && !quiet) this.slip.age += passed;
     // Where there is only room for one slip above the hole, new stamps wait for the news, and a step
@@ -600,12 +618,12 @@ export class Ui {
     if (!quiet && !wait) this.grantAge += passed;
     this.slipClock = now;
     this.turnSlip();
-    if (!held) this.turnGrant();
+    if (!held && !this.offices.length) this.turnGrant();
     const stamped = single && !held && !this.grantSlip.hidden && this.guideSlip.note?.at !== 'permit';
     this.guideSlip.update(now, quiet || this.slip !== null || stamped);
     if (closing) {
       this.set(this.alarmText, 'alarm', t('hud.closing'));
-      this.set(this.alarmCount, 'alarmN', String(Math.max(0, Math.ceil(g.closing))));
+      this.set(this.alarmCount, 'alarmN', String(Math.max(0, Math.ceil(g.closing * (g.tuning.seconds / CLOSING_TIME)))));
     } else if (sale) {
       this.set(this.alarmText, 'alarm', t('hud.sale'));
       this.set(this.alarmCount, 'alarmN', String(Math.ceil(g.shopping.sale)));
@@ -679,7 +697,7 @@ export class Ui {
         this.shown['bites'] = key;
         this.planBites.replaceChildren(...Array.from({ length: siege.need }, (_, k) => el('i', k < siege.bites ? 'bitten' : '')));
       }
-      const time = clockText(Math.max(0, Math.ceil(siege.t)));
+      const time = clockText(Math.max(0, Math.ceil(siege.t * g.tuning.force)));
       if (this.shown['budget'] !== time) {
         this.shown['budget'] = time;
         this.planTime.replaceChildren(...marked(t('hud.budget', { time })).filter((c) => c !== null));
@@ -762,7 +780,8 @@ export class Ui {
 
   /** Paper slip from the Department or the city. Urgent ones jump the queue. */
   notice(title: string, note: string, kind: Slip['kind'] = 'plain', urgent = false): void {
-    const next: Slip = { title, note, kind };
+    const next: Slip = { title, note, kind, urgent };
+    if (this.officeBusy) return urgent ? this.warn(next) : this.defer(next);
     if (!urgent) return this.wait(next);
     // Slips cannot be seen while there is large lettering, so that has to go as well.
     const cut = this.loud.cut();
@@ -777,6 +796,79 @@ export class Ui {
     });
   }
 
+  destroyed(title: string, note: string): void {
+    this.offices.push({ title, note });
+    if (this.offices.length === 1) this.showOffice();
+  }
+
+  private warn(news: News): void {
+    this.warningTime = /^\d+$/.test(news.title) ? 1 : reading(news);
+    this.warning.textContent = news.note ? t('hud.said', { title: news.title, note: news.note }) : news.title;
+  }
+
+  private showOffice(): void {
+    this.officeTime = 5;
+    for (const slip of this.queue) slip.afterOffice = true;
+    if (this.slip) this.slip.afterOffice = true;
+    if (this.slip?.urgent) {
+      this.warn(this.slip);
+      this.passing.change(() => this.dropSlip());
+    }
+    if (this.loud.live) {
+      this.warn(this.loud.live);
+      this.loud.cut();
+      this.lower();
+    }
+    this.banner.hidden = true;
+    this.notices.classList.add('quiet');
+    const { title, note } = this.offices[0]!;
+    this.bulletin.replaceChildren(el('strong', '', t('news.destroyed')), el('b', '', title), el('span', '', note));
+  }
+
+  private officeUpdate(g: Game, passed: number): void {
+    if (this.warningTime > 0 && (this.warningTime -= passed) <= 0) this.warning.replaceChildren();
+    if (this.offices.length && (this.officeTime -= passed) <= 0) {
+      this.offices.shift();
+      if (this.offices.length) this.showOffice();
+      else {
+        this.bulletin.replaceChildren();
+        this.banner.hidden = false;
+      }
+    }
+    if (this.offices.length || !g.department.locked) {
+      this.lock.hidden = true;
+      return;
+    }
+    for (const q of g.world.offices.values()) {
+      if (q.branch) continue;
+      const [x, z] = siteOf(q, 0, BUREAU.deep / 2);
+      if (Math.hypot(g.hole.x - x, g.hole.z - z) < 55 + g.hole.r) {
+        this.lock.hidden = false;
+        this.set(this.lockText, 'locked', t('map.locked', { n: BRANCHES.length - g.department.offices }));
+        return;
+      }
+      break;
+    }
+    this.lock.hidden = true;
+  }
+
+  /** Keep interruptions separate until the last waiting slip has been read. */
+  private get officeBusy(): boolean {
+    return this.offices.length > 0 || !!this.slip?.afterOffice || this.queue.some((s) => s.afterOffice);
+  }
+
+  private defer(next: Slip): void {
+    if ((this.slip && same(this.slip, next)) || this.queue.some((s) => same(s, next))) return;
+    if (this.queue.length < QUEUE) {
+      this.queue.push({ ...next, afterOffice: true });
+      return;
+    }
+    // When both places are taken, print the extra line on the last slip.
+    const last = this.queue[QUEUE - 1]!;
+    const line = next.note ? t('hud.said', { title: next.title, note: next.note }) : next.title;
+    last.note = last.note ? `${last.note} · ${line}` : line;
+  }
+
   private wait(next: Slip): void {
     if ((this.slip && same(this.slip, next)) || this.queue.some((q) => same(q, next))) return;
     enqueue(this.queue, next);
@@ -788,6 +880,7 @@ export class Ui {
    * as it tells what has happened. With `all` that goes too, and the large lettering, for a step of the tutorial that has to be seen now.
    */
   hush(all = false): void {
+    if (this.officeBusy) return;
     this.queue.splice(0, this.queue.length, ...(all ? [] : this.queue.filter((q) => q.kept)));
     if (all || !this.slip?.kept) this.passing.change(() => this.dropSlip());
     if (!all) return;
@@ -814,7 +907,9 @@ export class Ui {
 
   /** Replaces the slip on screen when its time is up. */
   private turnSlip(): void {
-    if (this.slip ? this.slip.age < slipTime(this.slip, this.queue.length > 0) : this.queue.length === 0) return;
+    if (this.offices.length) return;
+    const waiting = this.queue.length;
+    if (this.slip ? this.slip.age < slipTime(this.slip, waiting > 0) : !waiting) return;
     this.passing.change(() => {
       this.dropSlip();
       this.nextSlip();
@@ -913,6 +1008,10 @@ export class Ui {
    * the last one, only one of them has the place, and the other goes on as a slip, see reading.ts.
    */
   shout(title: string, note = '', rank: Rank = 'news'): void {
+    if (this.officeBusy) {
+      if (rank !== 'news') return this.warn({ title, note });
+      return this.defer({ title, note, kind: 'yellow', kept: true });
+    }
     const news = { title, note };
     this.keep(this.loud.say(news, rank));
     if (this.loud.news !== news) return;
@@ -1043,6 +1142,12 @@ export class Ui {
     this.grantSlip.hidden = true;
     this.guide(null);
     this.loud.cut();
+    this.bulletin.replaceChildren();
+    this.lock.hidden = true;
+    this.banner.hidden = false;
+    this.warning.replaceChildren();
+    this.warningTime = 0;
+    this.offices.length = 0;
     this.banner.classList.remove('go', 'going');
     this.folk.classList.remove('go');
   }
@@ -1412,6 +1517,10 @@ export class Ui {
       ),
     );
     part(t('settings.part_game'), ICON.settings);
+    form.append(difficultyPicker(s.difficulty, value => {
+      s.difficulty = value;
+      commit();
+    }));
     const version = versionText();
     const state = el('small', '', t('settings.version_is', { version }));
     state.setAttribute('role', 'status');
@@ -1579,6 +1688,10 @@ export class Ui {
       'dialog',
       () => actions.resume(),
       pauseSlip(g, {
+        difficulty: value => {
+          this.save.settings.difficulty = value;
+          actions.settings(this.save.settings);
+        },
         resume: this.tap(() => actions.resume()),
         permits: this.tap(() => this.permits(again)),
         museum: this.tap(() => this.museum(again)),

@@ -30,6 +30,8 @@ The shops in the centre of Messina are those of OpenStreetMap as of 29 December 
 
 The width of a street says what it has: only those with a lane for cycles in the map get one, and only they have a red box at the lights.
 
+The four offices of the Department are in `src/cities/offices.ts`, written by hand: which one, the middle of its front edge in metres east and south of the middle of the city, and the direction along that edge, with the office on the right. Nothing that matters to the people of a city may give way, so they stand on car parks and on empty ground. `plan/realoffices.ts` does the rest: it finds the block and the road in front, takes away what the map has on that ground and on the way to it, and makes the ground level, with an even slope to what is around it, which ends 24 metres away. Everything else is as in the endless city, also the ending. A new city needs four places that pass `tests/realoffices.test.ts`, or a line in the list of those that wait there. Gent waits.
+
 `Fence` is the end of the city. The rim of the hole does not cross it, whether by street or by water: it slides along. One can see it as a red and white line with barriers, and as a row of buoys. The city behind it is only looked at.
 
 A block with hundreds of houses would stop the picture for a third of a second. So `real` in `fill.ts` stops after every few things, and `Cutter.advance` does one such piece at a time: ahead of the hole while there is time, and a few in each step for the chunks that come next. Only what is closer than half of the way to the edge of the view has to be there at once. The block ends up the same, however it was filled.

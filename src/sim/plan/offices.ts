@@ -19,10 +19,21 @@ export interface Office extends Site {
   branch: Branch | null;
 }
 
+/** What everybody may know about one, also before its block is there. */
+export type Posted = Pick<Office, 'branch' | 'x' | 'z' | 'dx' | 'dz'>;
+
+/** One in a real city, see `src/cities/offices.ts`: the middle of its front edge, and the direction along it in degrees, with the office on the right hand side. */
+export interface Posting {
+  branch: Branch | null;
+  x: number;
+  z: number;
+  turn: number;
+}
+
 /** Half of the width, the depth, and the width of the way in: trucks come here. */
 export const OFFICE = { half: 23, deep: 38, way: 7 } as const;
 export const BUREAU = { half: 32, deep: 54, way: 7 } as const;
-export const sizeOf = (q: Office): typeof OFFICE | typeof BUREAU => (q.branch ? OFFICE : BUREAU);
+export const sizeOf = (q: Pick<Office, 'branch'>): typeof OFFICE | typeof BUREAU => (q.branch ? OFFICE : BUREAU);
 
 /** What has to go at each of them, all of it, and where it stands: the main building of a branch, and four at the headquarters. */
 export const KEYS = { motorpool: 'motorhall', heliport: 'helihangar', foundry: 'corkworks' } as const satisfies Record<Branch, ArchKey>;

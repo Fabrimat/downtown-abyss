@@ -1,3 +1,4 @@
+import { defaults, type Source } from './difficulty';
 /**
  * What happens in an amusement park. The rides run as long as the fuse box is there. The train of the coaster goes
  * round, and leaves the rails where one of the large posts is missing. The big wheel stands between two frames: when one
@@ -66,6 +67,7 @@ type Target = { x: number; z: number; r: number };
 const car = { a: 0, b: 0, y: 0, fa: 0, fb: 0, up: 0 };
 
 export class Funfair {
+  settings: Source = defaults;
   phase: 'none' | 'turning' | 'warn' | 'roll' | 'tip' | 'done' = 'none';
   /** Seconds left of the warning. */
   t = 0;
@@ -291,7 +293,7 @@ export class Funfair {
 
   private warn(q: Fair): void {
     this.phase = 'warn';
-    this.t = WARNING + (this.relaxed ? PATIENT : 0);
+    this.t = (WARNING + (this.relaxed ? PATIENT : 0)) * this.settings.tuning.warning;
     this.hooks.fair('creak', ...siteOf(q, ...WHEEL));
     this.clear(q, WHEEL[0] - RIM, STOP + 4, WHEEL[1] - AFRAID, WHEEL[1] + AFRAID);
     this.clear(q, STOP - RIM - 2, STOP + RIM + 2, WHEEL[1], WHEEL[1] + RIM * 2 + 2);
@@ -360,7 +362,7 @@ export class Funfair {
     this.fall += 9.8 * dt;
     o.y = Math.max(0, o.y - this.fall * dt);
     const left = STOP - this.a;
-    this.v = this.v * this.v >= 2 * DRAG * left ? Math.max(0.6, this.v - DRAG * dt) : Math.min(FASTEST, this.v + PUSH * dt);
+    this.v = this.v * this.v >= 2 * DRAG * left ? Math.max(0.6, this.v - DRAG * dt) : Math.min(FASTEST, this.v + PUSH * dt * this.settings.tuning.force);
     const by = Math.min(left, this.v * dt);
     this.a += by;
     this.roll -= (by / RIM) * this.slip;

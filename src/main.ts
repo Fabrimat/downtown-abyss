@@ -43,6 +43,7 @@ import type { Result, Ticket } from './online/client';
 import { shelf } from './shelf';
 import { arrival } from './sim/atlas';
 import { Autoplayer, CALM_TITLE } from './sim/autoplayer';
+import { BRANCHES } from './sim/plan/offices';
 import { BUILDINGS } from './sim/department';
 import { Game, type GameHooks, type GameOptions } from './sim/game';
 import type { OddEvent } from './sim/oddplace';
@@ -226,6 +227,7 @@ async function boot(): Promise<void> {
   let mode: Mode = 'title';
   let city = '';
   let game: Game;
+  let officeSlow = 0;
   let auto: Autoplayer | null = null;
   /** The books of the run that is being played. */
   let ledger: Ledger | null = null;
@@ -803,12 +805,12 @@ async function boot(): Promise<void> {
     },
     department(e, x, z, points, branch) {
       // The archive was full. Now all of it is in the air.
-      if (e !== 'stand') {
+      if (e !== 'stand' && !view.reducedMotion) {
         view.shake(e === 'closed' ? 1 : 0.7);
         view.crumble(x, z, e === 'branch' ? 14 : 20, 0xf4efe2, e === 'branch' ? 8 : 12);
         view.debris(x, z, e === 'branch' ? 6 : 12, 0xffffff, e === 'closed' ? 60 : 30);
       }
-      if (e === 'closed') view.confetti(x, z, game.hole.r * 1.6);
+      if (e === 'closed' && !view.reducedMotion) view.confetti(x, z, game.hole.r * 1.6);
       if (mode !== 'play') return;
       ledger?.department(e);
       if (e === 'stand') {
@@ -823,12 +825,14 @@ async function boot(): Promise<void> {
         ui.shout(t('news.department_part'), t('hud.earned', { note: t('news.department_part_note', { n: BUILDINGS - n }), points }));
         return;
       }
-      sound.play('win');
-      ui.hush();
-      const [title, usual] = news(branch ? `department_${branch}` : 'department_closed');
-      // An office that outlived its headquarters.
-      const note = branch && game.department.closed ? t('news.department_late') : usual;
-      ui.shout(title, t('hud.earned', { note, points }));
+      sound.office();
+      if (!view.reducedMotion) officeSlow = 0.32;
+      const d = game.department;
+      const name = t(branch ? `map.${branch}` : 'area.bureau');
+      const count = `${d.offices + Number(d.closed)}/${BRANCHES.length + 1}`;
+      const effect = branch && d.closed ? '' : news(branch ? `department_${branch}` : 'department_closed')[1];
+      const opened = branch && !d.closed && !d.locked ? t('news.unlocked') : '';
+      ui.destroyed(`${name} · ${count}`, [effect, opened].filter(Boolean).join('. '));
       buzz(e === 'closed' ? [80, 40, 80, 40, 240] : [60, 30, 120]);
       keep();
     },
@@ -1026,7 +1030,7 @@ async function boot(): Promise<void> {
   type Asked = Pick<GameOptions, 'seed' | 'mode' | 'x' | 'z' | 'near' | 'square' | 'mass' | 'from'>;
   const gameOf = (opts: Asked & Pick<GameOptions, 'plan' | 'stage' | 'site'>, season: Season): Game => {
     const shuffle = debug ? 0 : (Math.random() * 0x7fffffff) | 0;
-    const g = new Game({ ...opts, hooks, season, christmas: christmas(), feast: feastOn(...day()), cards: save.settings.cards, shuffle, density: level().density });
+    const g = new Game({ difficulty: save.settings.difficulty, ...opts, hooks, season, christmas: christmas(), feast: feastOn(...day()), cards: save.settings.cards, shuffle, density: level().density });
     g.crowd = level().crowd;
     g.birds.still = g.animals.still = g.ufo.still = view.reducedMotion;
     g.lens.wish = distance();
@@ -1051,6 +1055,7 @@ async function boot(): Promise<void> {
     const key = planOf(opts.seed, opts.from?.christmas ?? christmas(), visiting);
     const plan = plans.get(key) ?? (held ? new RealPlan(held.map, opts.seed, christmas(), held.parts) : undefined);
     plans.delete(key);
+    officeSlow = 0;
     game = gameOf({ ...opts, plan, stage: view.stage }, shown);
     sights = new Sights(game.world);
     wary = 0;
@@ -1305,6 +1310,7 @@ async function boot(): Promise<void> {
     if (from) {
       city = from.city;
       newGame({ seed: from.run.seed, from: from.run }, null);
+      save.settings.difficulty = game.difficulty;
       running = { id: from.id, n: from.n, since: 0 };
     } else {
       if (!real) {
@@ -1481,7 +1487,7 @@ async function boot(): Promise<void> {
     );
   }
 
-  const summary = (): RunSummary => ({ id: running.id, score: game.score, time: game.time, radius: game.widest, city, world: WORLD, day: game.day, meals: game.meals, mode: game.mode, downs: game.downs, corks: game.corks, counts: { ...game.counts }, ...(game.completed && { completed: true }) });
+  const summary = (): RunSummary => ({ id: running.id, score: game.score, time: game.time, radius: game.widest, city, world: WORLD, day: game.day, meals: game.meals, mode: game.mode, lowest: game.lowest, downs: game.downs, corks: game.corks, counts: { ...game.counts }, ...(game.completed && { completed: true }) });
 
   /** The same for the boards. Of a build without them nothing is left of it. */
   const result = (): Result => {
@@ -1538,7 +1544,7 @@ async function boot(): Promise<void> {
     ui.showHud(false);
     ui.over({
       ...run,
-      best: modeOf(game.mode).records(save)[0]?.score ?? 0,
+      best: modeOf(game.mode).records(save).find(r => (r.lowest ?? 'normal') === game.lowest)?.score ?? 0,
       people: game.counts.people,
       aboard: game.aboard,
       downs: game.downs,
@@ -1653,7 +1659,10 @@ async function boot(): Promise<void> {
       },
       settings: () => {
         if (!upToDate()) return;
-        storeSave(shelf, save);
+        if (mode === 'paused' && game.difficulty !== save.settings.difficulty) {
+          game.difficulty = save.settings.difficulty;
+          keep();
+        } else storeSave(shelf, save);
         applySettings();
       },
       look: (id) => {
@@ -2036,6 +2045,10 @@ async function boot(): Promise<void> {
     const t0 = performance.now();
     // A slower run is slower as a whole, with everything that moves in it.
     let dt = clamp(real, 0.001, 0.05) * (mode === 'play' ? save.settings.speed : 1);
+    if (mode === 'play' && officeSlow > 0) {
+      if (!view.reducedMotion) dt *= 0.38;
+      officeSlow -= real;
+    }
     if (tools) dt = tools.run(dt, step);
     else step(dt);
     // A slow machine draws few pictures, so it does more in each.

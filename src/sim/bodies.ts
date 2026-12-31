@@ -108,6 +108,7 @@ export class Bodies {
   constructor(
     private readonly world: World,
     private readonly onSwallowed: (o: Obj) => void,
+    private readonly fixed: (o: Obj) => boolean = () => false,
   ) {
     for (let i = 0; i < MAX_BODIES; i++) this.list.push(new Body());
   }
@@ -120,7 +121,7 @@ export class Bodies {
 
   /** Hands an object over to the solver, for the hole or for another opening. Returns null when all bodies are busy, and for what belongs to the land. */
   add(o: Obj, vx = 0, vz = 0, home: Gap | null = null): Body | null {
-    if (rooted(o.arch)) return null;
+    if (this.fixed(o) || rooted(o.arch)) return null;
     let b: Body | null = null;
     for (const c of this.list) {
       if (!c.active) {

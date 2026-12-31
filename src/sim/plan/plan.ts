@@ -6,7 +6,7 @@ import { sightOf } from './finds';
 import { Land } from './land';
 import { Macro } from './macro';
 import type { Block, Line, LineKind, Node } from './net';
-import { posted } from './offices';
+import { posted, type Posted } from './offices';
 import { Postings } from './postings';
 import { HALF, motorLanes } from './profile';
 import type { Fence } from './real';
@@ -142,6 +142,11 @@ export class Plan {
       this.faces.set(k, f);
     }
     return f;
+  }
+
+  /** Here all offices of the Department have to be found first. */
+  settled(): readonly Posted[] {
+    return [];
   }
 
   /** The faces with an office of the Department. All of them are around the one where a run begins. */

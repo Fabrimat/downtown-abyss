@@ -2,6 +2,7 @@
 import { describe, expect, test } from 'vitest';
 import { WORLD } from '../src/save';
 import type { ArchKey } from '../src/sim/archetypes';
+import { Autoplayer } from '../src/sim/autoplayer';
 import { SCARCE_BUDGET } from '../src/sim/airlift';
 import { BUILDINGS, FURY, STAND, parseClosed, type DepartmentEvent } from '../src/sim/department';
 import type { Frozen } from '../src/sim/frozen';
@@ -126,6 +127,7 @@ describe('the branch offices', { timeout: 240_000 }, () => {
     expect(state()).toEqual([false, true, true, false]);
     v.office('motorpool');
     expect(state()).toEqual([true, true, true, false]);
+    expect(v.game.department.locked).toBe(false);
     expect(v.said.map((s) => [s.e, s.branch])).toEqual([['branch', 'heliport'], ['branch', 'foundry'], ['branch', 'motorpool']]);
     for (const s of v.said) expect(s.points).toBeGreaterThan(0);
 
@@ -364,4 +366,71 @@ test('runs from before have all four, and nonsense is not read', () => {
   expect(parseClosed(undefined)).toEqual(none);
   expect(parseClosed({ gone: ['foundry', 'foundry'], parts: 5, stand: 12.5, asked: true })).toEqual({ gone: ['foundry'], parts: 5, stand: 12.5, asked: true });
   for (const bad of [null, 3, {}, { ...none, gone: ['bakery'] }, { ...none, parts: 16 }, { ...none, stand: 1e9 }, { ...none, stand: undefined }, { ...none, asked: 1 }]) expect(parseClosed(bad), JSON.stringify(bad)).toBeNull();
+});
+
+test('even a very large hole must visit all three branches before headquarters', () => {
+  const v = new Visit();
+  v.wait(1);
+  const { game } = v;
+  const d = game.department;
+  const [x, z] = siteOf(places.get(null)!, 0, 30);
+  function bite(): void {
+    Object.assign(game.hole, { x, z, r: 80 });
+    (game as unknown as { capture(): void }).capture();
+    d.update(1);
+  }
+  expect(d.battles.state(null)).toBe('quiet');
+  const tower = game.world.chunkAt(...siteOf(places.get(null)!, 0, 44.1))!.objs.find((o) => o?.arch.key === 'hqtower')!;
+  expect(game.claim(tower, 0, 0)).toBe(false);
+  (game as unknown as { crushed(o: typeof tower): void }).crushed(tower);
+  d.update(1);
+  expect(d.buildings).toBe(0);
+  Object.assign(game.hole, { x: tower.x, z: tower.z, r: 16 });
+  const player = new Autoplayer(game) as unknown as { look(): void; goal: typeof tower | null };
+  player.look();
+  expect(player.goal && d.protects(player.goal.arch.key)).toBeFalsy();
+  bite();
+  expect(d.buildings).toBe(0);
+  for (const b of BRANCHES) {
+    const saved = d.freeze();
+    d.thaw({ ...saved, gone: [...saved.gone, b] });
+    expect(d.battles.state(b)).toBe('won');
+    expect(d.locked).toBe(d.offices < BRANCHES.length);
+    if (d.locked) {
+      bite();
+      expect(d.buildings).toBe(0);
+    }
+  }
+  expect([...d.targets()]).toHaveLength(BUILDINGS);
+  bite();
+  expect(d.closed).toBe(true);
+  expect(d.battles.state(null)).toBe('won');
+});
+
+test('a save with headquarters gone before any branch stays that way', () => {
+  const frozen = new Visit().game.freeze(WORLD);
+  const v = new Visit('hungry', null, { ...frozen, department: { gone: [], parts: 15, stand: 0, asked: true } });
+  v.wait(1);
+  expect(v.game.department).toMatchObject({ closed: true, locked: false, offices: 0 });
+  expect(v.game.department.battles.state(null)).toBe('won');
+  expect(v.said).toEqual([]);
+});
+
+test('a half-eaten headquarters keeps its missing buildings and locks the rest', () => {
+  const frozen = new Visit().game.freeze(WORLD);
+  const old = { gone: [], parts: 5, stand: 0, asked: false };
+  const v = new Visit('hungry', null, { ...frozen, department: old });
+  v.wait(1);
+  const d = v.game.department;
+  expect(d.freeze()).toEqual(old);
+  expect(d.locked).toBe(true);
+  expect(d.standingAt({ branch: null })).toEqual(['hqwing', 'hqtower']);
+  expect([...d.targets()]).toEqual([]);
+  expect(v.said).toEqual([]);
+  d.thaw({ ...old, gone: [...BRANCHES] });
+  expect([...d.targets()].map((o) => o.arch.key)).toEqual(['hqwing', 'hqtower']);
+  v.building(1);
+  v.building(3);
+  v.wait(1);
+  expect(v.heard('closed')).toBe(1);
 });

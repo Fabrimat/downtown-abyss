@@ -1,3 +1,4 @@
+import { defaults, type Source } from './difficulty';
 /**
  * A thunderstorm. First it gets dark, then lightning strikes around the hole for a while, then the sky clears.
  *
@@ -50,6 +51,7 @@ const NEAR = 1.6;
 const FAR = 5;
 
 export class Storm implements Occasion {
+  settings: Source = defaults;
   phase: 'none' | 'gather' | 'rage' | 'clear' = 'none';
   /** Seconds left of the phase, and until the next bolt. */
   t = 0;
@@ -62,6 +64,7 @@ export class Storm implements Occasion {
   z = 0;
   r = 0;
   soon = 0;
+  private markTime = 2;
   /** Seconds since the last bolt, and where it was. */
   since = Infinity;
   hitX = 0;
@@ -83,7 +86,7 @@ export class Storm implements Occasion {
   begin(h: Target): boolean {
     if (this.world.weather.cold > COLD) return false;
     this.phase = 'gather';
-    this.t = GATHER + (this.relaxed ? PATIENT : 0);
+    this.t = (GATHER + (this.relaxed ? PATIENT : 0)) * this.settings.tuning.warning;
     this.soon = 0;
     this.mark = null;
     this.hooks.storm('sign', h.x, h.z);
@@ -121,13 +124,14 @@ export class Storm implements Occasion {
 
   private lightning(dt: number, h: Target): void {
     if (this.soon > 0) {
-      this.soon += dt / MARKED[this.relaxed ? 1 : 0];
+      this.soon += dt / this.markTime;
       if (this.soon >= 1) this.strike(h);
       return;
     }
     this.next -= dt;
     if (this.next > 0 || this.t <= 0) return;
     this.aim(h);
+    this.markTime = MARKED[this.relaxed ? 1 : 0] * this.settings.tuning.warning;
     this.soon = 1e-6;
   }
 
@@ -193,7 +197,7 @@ export class Storm implements Occasion {
     // The hole has been quicker. It strikes all the same.
     if (o && o.state === State.Still && Math.hypot(o.x - x, o.z - z) < 1) {
       if (ELECTRIC.has(o.arch.key)) this.hooks.shorted(o);
-      else this.hooks.thrown(o, ((h.x - x) / d) * 4, 4.5, ((h.z - z) / d) * 4);
+      else this.hooks.thrown(o, ((h.x - x) / d) * 4, 4.5 * this.settings.tuning.force, ((h.z - z) / d) * 4);
     }
     for (const w of this.people.list) {
       if (!w.active || w.mode === 'fly') continue;
