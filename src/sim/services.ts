@@ -1,3 +1,4 @@
+import { defaults, type Source } from './difficulty';
 /**
  * Ambulances, police and fire engines. None of them drives about for the look of it: an ambulance comes to an
  * accident, a fire engine to a fire, and the police when the Department starts to worry. They come out of
@@ -110,6 +111,7 @@ const ALARMED = 3.5;
 const WATCH = 13;
 
 export class Services {
+  settings: Source = defaults;
   readonly fires: Fire[] = [];
   readonly jobs: Job[] = [];
   private readonly calls: Call[] = [];
@@ -181,7 +183,7 @@ export class Services {
     this.accidents();
     this.police(dt, env, attention, quiet);
     for (const f of this.fires) if (f.active) this.burn(f, dt, env);
-    this.answer(dt, env);
+    this.answer(dt * this.settings.tuning.pace, env);
     for (let k = this.jobs.length - 1; k >= 0; k--) {
       const j = this.jobs[k]!;
       if (this.work(j, dt, env, attention, quiet)) continue;
@@ -209,7 +211,7 @@ export class Services {
   }
 
   private police(dt: number, env: TrafficEnv, attention: number, quiet: boolean): void {
-    this.shift -= dt;
+    this.shift -= dt * this.settings.tuning.pace;
     if (this.shift > 0 || this.away.police > 0 || quiet || env.r < 1.4 || attention < WORRIED) return;
     const out = this.jobs.filter((j) => j.what === 'police').length + this.calls.filter((c) => c.what === 'police').length;
     // Not every step.
@@ -255,7 +257,7 @@ export class Services {
         this.calls.splice(k, 1);
         continue;
       }
-      if (this.jobs.length >= MOST) continue;
+      if (this.jobs.length >= MOST + this.settings.tuning.crews) continue;
       const duty: Duty = { x: c.x, z: c.z, near: c.near, there: false };
       const car = this.traffic.spawn(env, 0.7, false, 1, { ...LOOKS[c.what], duty, choosy: c.t < CHOOSY });
       if (!car) continue;

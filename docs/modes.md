@@ -36,3 +36,13 @@ The tutorial is part of both modes and leaves out what a mode does not have. Unt
 2. Add its name and its line to every language. Type check and tests say what is missing.
 
 The menu, the records page, the save and the kept run need nothing more. A version that does not know a mode neither continues nor counts a run left in it, and forgets the results of that mode the next time it writes the save.
+
+## Difficulty
+
+Both modes offer Calm, Normal, Hard and Merciless. Choose in Settings or
+change it in Pause, even during an attack. The city stays put. A warning
+already visible keeps its countdown. The easiest level used during a run
+decides which list of scores it goes into, even after continuing a saved run.
+All permits, looks and places follow the same rules as before.
+
+In shared play the host's difficulty counts for both players.

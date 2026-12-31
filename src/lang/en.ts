@@ -47,6 +47,18 @@ export const en = {
   },
 
   /** The game modes. The name has 14 characters at most and the line 45, or the form gets too high for a phone. */
+  difficulty: {
+    label: 'Difficulty',
+    calm: 'Calm',
+    calm_line: 'More time to get away',
+    normal: 'Normal',
+    normal_line: 'The usual chase',
+    hard: 'Hard',
+    hard_line: 'Crews work together',
+    merciless: 'Merciless',
+    merciless_line: 'Short warnings, heavy hits',
+    record: 'Scores count at the easiest level used.',
+  },
   mode: {
     label: 'Mode',
     hungry: 'Bottomless',

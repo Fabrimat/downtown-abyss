@@ -1,3 +1,4 @@
+import { defaults, type Source } from './difficulty';
 /**
  * What level 4 adds away from the streets: the survey crawler lets up a balloon on a cable, with somebody in the
  * basket who marks the hole from above. A circle on the ground shows what they can see. While the hole is in it,
@@ -42,6 +43,7 @@ const TALL = 4;
 const SHADE = 2.5;
 
 export class Lookout {
+  settings: Source = defaults;
   readonly balloon = { phase: 'none' as 'none' | 'rise' | 'watch' | 'home' | 'fall' | 'free', obj: null as Obj | null, x: 0, z: 0, t: 0, eye: 0 };
   /** Does it have the hole marked right now? */
   sees = false;
@@ -68,7 +70,7 @@ export class Lookout {
   /** `snap` in the first moment of a gulp, `quiet` while nobody works on the case. */
   update(dt: number, h: Target, attention: number, quiet: boolean, snap: boolean): void {
     const { balloon, field } = this;
-    this.rest = Math.max(0, this.rest - dt);
+    this.rest = Math.max(0, this.rest - dt * this.settings.tuning.pace);
     const { rover } = field;
     if (balloon.phase === 'none') {
       if (!quiet && attention >= FROM && this.rest <= 0 && rover.active && !rover.leaving) this.launch(h);
@@ -186,7 +188,7 @@ export class Lookout {
       this.shaded = this.hides(h);
     }
     const inside = !this.shaded && Math.hypot(balloon.x - h.x, balloon.z - h.z) < Lookout.wide(h.r);
-    balloon.eye = clamp(balloon.eye + (inside ? dt / NOTICE : -dt / FORGET), 0, 1);
+    balloon.eye = clamp(balloon.eye + (inside ? dt * this.settings.tuning.notice / NOTICE : -dt * this.settings.tuning.forget / FORGET), 0, 1);
     if (!this.sees && balloon.eye >= 1) {
       this.sees = this.field.told = true;
       this.hooks.lookout('seen', h.x, h.z);

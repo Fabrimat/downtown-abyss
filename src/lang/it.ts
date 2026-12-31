@@ -42,6 +42,18 @@ export const it: Words = {
     files: 'Archivio',
   },
 
+  difficulty: {
+    label: 'Difficoltà',
+    calm: 'Tranquilla',
+    calm_line: 'Più tempo per scappare',
+    normal: 'Normale',
+    normal_line: 'Il solito inseguimento',
+    hard: 'Difficile',
+    hard_line: 'Le squadre si coordinano',
+    merciless: 'Spietata',
+    merciless_line: 'Poco preavviso, colpi duri',
+    record: 'Il record vale per la difficoltà più bassa usata.',
+  },
   mode: {
     label: 'Modalità',
     hungry: 'Senza fondo',

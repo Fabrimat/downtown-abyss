@@ -55,7 +55,7 @@ for (const lang of ['en', 'it'] as const) {
         const seen = await page.evaluate(() => {
           const { ui } = (window as never as Win).abyss;
           const siege = { phase: 'on', t: 75, bites: 0, need: 5, hits: 0, limit: 5 };
-          const show = (todo: Todo): void => ui.siege({ crews: { air: { siege, todo, strain: 0 }, lid: { phase: 'idle' } }, hole: { x: 0, z: 0, r: 1 } }, () => false);
+          const show = (todo: Todo): void => ui.siege({ tuning: { force: 1 }, crews:{ air: { siege, todo, strain: 0 }, lid: { phase: 'idle' } }, hole: { x: 0, z: 0, r: 1 } }, () => false);
           const at = (q: string): string => {
             const b = document.querySelector(q)!.getBoundingClientRect();
             return [b.x, b.y, b.width, b.height].map((n) => n.toFixed(1)).join(' ');

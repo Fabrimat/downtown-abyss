@@ -1,3 +1,4 @@
+import { defaults, type Source } from './difficulty';
 /**
  * What happens at a launch site. The rocket waits there, held by two arms, with two hoses that keep it full. Without its
  * arms, or once somebody has pressed the button, the countdown runs, and what comes of it depends on where the hole is
@@ -79,6 +80,7 @@ interface Piece {
 }
 
 export class Launch {
+  settings: Source = defaults;
   phase: 'none' | 'ready' | 'count' | 'sink' | 'rise' | 'topple' | 'slide' | 'done' = 'none';
   /** Seconds left of the countdown. */
   t = 0;
@@ -164,7 +166,7 @@ export class Launch {
       return;
     }
     if (this.kick <= 0) return;
-    const v = KICK * Math.exp(-DRAG * (FLIGHT - this.kick)) * (1 + Math.min(1, h.r * 0.05));
+    const v = KICK * this.settings.tuning.force * Math.exp(-DRAG * (FLIGHT - this.kick)) * (1 + Math.min(1, h.r * 0.05));
     this.kick -= dt;
     h.x += (this.kx * v - h.vx) * dt;
     h.z += (this.kz * v - h.vz) * dt;
@@ -241,7 +243,7 @@ export class Launch {
 
   private start(q: Launchpad): void {
     this.phase = 'count';
-    this.t = COUNT + (this.relaxed ? PATIENT : 0);
+    this.t = (COUNT + (this.relaxed ? PATIENT : 0)) * this.settings.tuning.warning;
     this.hooks.launch('count', ...siteOf(q, ...ROCKET));
     this.clear(q, ROCKET[0] - 13, ROCKET[0] + 16, ROCKET[1] - 14, ROCKET[1] + 14);
   }

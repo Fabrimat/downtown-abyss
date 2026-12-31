@@ -1,3 +1,4 @@
+import { defaults, type Source } from './difficulty';
 /**
  * The Department of Subsidence. Cement mixers chase the hole and pour quick-setting
  * patches. A well timed gulp sends the cement back. What comes by air is in airlift.ts.
@@ -36,6 +37,7 @@ const PATCH_LIFE = 15;
 const ESCORT = 3;
 
 export class Crews {
+  settings: Source = defaults;
   readonly patches: Patch[] = [];
   readonly air: Airlift;
   private readonly reload = new Map<Car, number>();
@@ -96,8 +98,8 @@ export class Crews {
     // At 4 the ministry comes itself, see inspection.ts. The fourth and the fifth only drive out for the large operation.
     const most = this.air.siege.phase === 'none' && attention >= 4.8 ? 5 : ESCORT;
     const all = attention < 1 || this.air.truce > 0 ? 0 : Math.min(most, Math.floor(attention + 0.2));
-    const wanted = this.few ? Math.ceil(all / 2) : all;
-    this.spawnTimer -= dt;
+    const wanted = all === 0 ? 0 : Math.max(1, (this.few ? Math.ceil(all / 2) : all) + this.settings.tuning.crews);
+    this.spawnTimer -= dt * this.settings.tuning.pace;
     if (this.spawnTimer <= 0 && this.mixers < wanted) {
       const scale = clamp(1 + (h.r - 4) * 0.03, 1, 1.35);
       if (this.traffic.spawn(env, 0.8, true, scale)) this.spawnTimer = (9 - attention) * (this.few ? 2 : 1);
@@ -111,7 +113,7 @@ export class Crews {
         this.reload.delete(c);
         continue;
       }
-      const left = (this.reload.get(c) ?? 0) - dt;
+      const left = (this.reload.get(c) ?? 0) - dt * this.settings.tuning.pace;
       this.reload.set(c, left);
       if (left <= 0 && this.reaches(c, h)) {
         this.pour(c, this.bait ?? h);
@@ -167,12 +169,12 @@ export class Crews {
     const p = this.patches.find((q) => !q.active);
     if (!p) return;
     p.active = true;
-    p.t = POUR_TIME;
+    p.t = POUR_TIME * this.settings.tuning.warning;
     p.from = c;
     const lead = 0.85;
     p.x = h.x + h.vx * lead + this.rng.range(-1, 1) * h.r * 0.6;
     p.z = h.z + h.vz * lead + this.rng.range(-1, 1) * h.r * 0.6;
     p.full = p.r = 1.2 + h.r * 0.55;
-    this.hooks.pour(c.obj.x, c.obj.z, p.x, p.z, POUR_TIME, p.r);
+    this.hooks.pour(c.obj.x, c.obj.z, p.x, p.z, p.t, p.r);
   }
 }

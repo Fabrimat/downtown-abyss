@@ -1,3 +1,4 @@
+import { defaults, type Source } from './difficulty';
 /**
  * The Department on the water. To a harbour office a hole in the sea is a drain, and a drain needs a plug.
  * The tender stops at some distance and swings one around itself on its chain. The arc it will take is drawn
@@ -36,6 +37,7 @@ const NOTICE = 5;
 const REST = 40;
 
 export class Tender {
+  settings: Source = defaults;
   boat: Boat | null = null;
   leaving = false;
   readonly plug = {
@@ -49,6 +51,7 @@ export class Tender {
     mid: 0,
     side: 1,
     t: 0,
+    notice: AIM_TIME,
   };
   private afloat = 0;
   private rest = 6;
@@ -71,7 +74,7 @@ export class Tender {
   update(dt: number, h: Target, attention: number, quiet: boolean, busy: boolean, gulping: boolean, env: WaterEnv): void {
     const wet = this.world.land.ground(h.x, h.z) < this.world.land.tide(h.x, h.z) - 0.4 && !this.world.frozen(h.x, h.z);
     this.afloat = clamp(this.afloat + (wet ? dt : -2 * dt), 0, NOTICE + 4);
-    this.rest = Math.max(0, this.rest - dt);
+    this.rest = Math.max(0, this.rest - dt * this.settings.tuning.pace);
     const { boat } = this;
     if (!boat) {
       if (!quiet && attention >= FROM && this.afloat > NOTICE && this.rest <= 0 && h.r >= 1.3) {
@@ -114,7 +117,7 @@ export class Tender {
     const o = boat.obj;
     plug.t -= dt;
     if (plug.phase === 'idle') {
-      this.reload -= dt;
+      this.reload -= dt * this.settings.tuning.pace;
       const tx = h.x + h.vx * 0.8;
       const tz = h.z + h.vz * 0.8;
       const d = Math.hypot(tx - o.x, tz - o.z);
@@ -135,7 +138,7 @@ export class Tender {
         return;
       }
       plug.phase = 'aim';
-      plug.t = AIM_TIME;
+      plug.t = plug.notice = AIM_TIME * this.settings.tuning.warning;
       this.at(boat, this.angle(0));
       this.hooks.plug('aim', tx, tz);
       return;

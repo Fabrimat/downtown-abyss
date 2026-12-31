@@ -1,3 +1,5 @@
+import { CLOSING_TIME } from '../sim/rules';
+import { difficultyPicker } from './difficulty';
 /** Screens and heads-up display, as plain DOM on top of the canvas. */
 import type { NoMap } from '../cities/maps';
 import type { PlaceName, RealName } from '../cities/names';
@@ -613,7 +615,7 @@ export class Ui {
     this.guideSlip.update(now, quiet || this.slip !== null || stamped);
     if (closing) {
       this.set(this.alarmText, 'alarm', t('hud.closing'));
-      this.set(this.alarmCount, 'alarmN', String(Math.max(0, Math.ceil(g.closing))));
+      this.set(this.alarmCount, 'alarmN', String(Math.max(0, Math.ceil(g.closing * (g.tuning.seconds / CLOSING_TIME)))));
     } else if (sale) {
       this.set(this.alarmText, 'alarm', t('hud.sale'));
       this.set(this.alarmCount, 'alarmN', String(Math.ceil(g.shopping.sale)));
@@ -687,7 +689,7 @@ export class Ui {
         this.shown['bites'] = key;
         this.planBites.replaceChildren(...Array.from({ length: siege.need }, (_, k) => el('i', k < siege.bites ? 'bitten' : '')));
       }
-      const time = clockText(Math.max(0, Math.ceil(siege.t)));
+      const time = clockText(Math.max(0, Math.ceil(siege.t * g.tuning.force)));
       if (this.shown['budget'] !== time) {
         this.shown['budget'] = time;
         this.planTime.replaceChildren(...marked(t('hud.budget', { time })).filter((c) => c !== null));
@@ -1495,6 +1497,10 @@ export class Ui {
       ),
     );
     part(t('settings.part_game'), ICON.settings);
+    form.append(difficultyPicker(s.difficulty, value => {
+      s.difficulty = value;
+      commit();
+    }));
     const version = versionText();
     const state = el('small', '', t('settings.version_is', { version }));
     state.setAttribute('role', 'status');
@@ -1662,6 +1668,10 @@ export class Ui {
       'dialog',
       () => actions.resume(),
       pauseSlip(g, {
+        difficulty: value => {
+          this.save.settings.difficulty = value;
+          actions.settings(this.save.settings);
+        },
         resume: this.tap(() => actions.resume()),
         permits: this.tap(() => this.permits(again)),
         museum: this.tap(() => this.museum(again)),

@@ -1,3 +1,4 @@
+import { defaults, type Source } from './difficulty';
 /**
  * The Department where there are no roads: the survey crawler. It comes to a hole that has been out in the
  * country for a while, keeps its distance, marks a circle on the ground and shoots six stakes into it, with
@@ -63,8 +64,9 @@ const SHY = 9;
 const HELP = 1.5;
 
 export class Field {
+  settings: Source = defaults;
   readonly rover = { active: false, obj: null as Obj | null, yaw: 0, v: 0, stock: 0, leaving: false };
-  readonly ring = { phase: 'none' as 'none' | 'mark' | 'shoot' | 'taped', x: 0, z: 0, r: 1, t: 0, stakes: [] as Stake[], tear: 0 };
+  readonly ring = { phase: 'none' as 'none' | 'mark' | 'shoot' | 'taped', x: 0, z: 0, r: 1, t: 0, notice: MARK_TIME, stakes: [] as Stake[], tear: 0 };
   /** Set while somebody up in the balloon tells it where the hole is, see `lookout.ts`. */
   told = false;
   private outside = 0;
@@ -110,7 +112,7 @@ export class Field {
     const area = this.world.cutter.areaAt(h.x, h.z);
     const wild = area !== null && WILD.has(area) && this.world.land.ground(h.x, h.z) > this.world.land.tide(h.x, h.z);
     this.outside = clamp(this.outside + (wild ? dt : -2 * dt), 0, NOTICE + 6);
-    this.rest = Math.max(0, this.rest - dt);
+    this.rest = Math.max(0, this.rest - dt * this.settings.tuning.pace);
     const { rover } = this;
     if (!rover.active) {
       if (!quiet && attention >= FROM && this.outside > NOTICE && this.rest <= 0 && h.r >= 1.3) this.arrive(h, range);
@@ -182,7 +184,7 @@ export class Field {
   private site(dt: number, h: Target): void {
     const { ring, rover } = this;
     if (ring.phase === 'none') return;
-    ring.t -= dt;
+    ring.t -= ring.phase === 'taped' ? dt / this.settings.tuning.force : dt;
     if (ring.phase === 'mark') {
       if (ring.t > 0) return;
       const from = rover.obj!;
@@ -363,10 +365,10 @@ export class Field {
     o.setYaw(rover.yaw);
     this.world.stage.moved(o);
     if (rover.leaving || ring.phase !== 'none') return;
-    this.reload -= dt * (this.told ? HELP : 1);
+    this.reload -= dt * this.settings.tuning.pace * (this.told ? HELP : 1);
     if (wait || !shown || this.reload > 0 || d > far + 4 || d < h.r + 4 || rover.stock <= 0 || this.outside < 2) return;
     ring.phase = 'mark';
-    ring.t = MARK_TIME;
+    ring.t = ring.notice = MARK_TIME * this.settings.tuning.warning;
     // Where the hole is going to be, if nobody warns it.
     const lead = this.told ? 1.1 : 0.7;
     ring.x = h.x + h.vx * lead;
