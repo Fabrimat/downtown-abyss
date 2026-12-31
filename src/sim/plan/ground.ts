@@ -83,6 +83,9 @@ const LEVEL = 0xc98d78;
 const RAMP = 0x9a4c40;
 const CURB = 0xe6e1d4;
 const TACTILE = 0xe3c469;
+/** Beside a platform: the rubber under it, and the grey blue ribs in the pavement. */
+const BASE = 0x3a3e47;
+const GUIDE = 0x8494a6;
 
 const GROUND: Record<Area, readonly [Surface, readonly number[]]> = {
   water: [SURFACE.loose, [WATER]],
@@ -1077,6 +1080,16 @@ function paintBay(g: Painter, l: Line, b: Bay, near: (s: number) => number, far:
       g.piece([...c(0.25, o - 0.16), ...c(-0.25, o), ...c(0.25, o + 0.16)], LAYER.mark, SURFACE.plain, MARKING);
     }
   };
+  if (b.platform) {
+    // Under the tiles the rubber that they are laid on, which stays when they are gone.
+    const p = slice(l.pts, b.s - RAISED, b.s + RAISED);
+    band(g, p, b.s - RAISED, side, () => kerb, () => l.half, LAYER.mark, SURFACE.plain, BASE);
+    // Ribs along the pavement, and across it to where one gets on.
+    band(g, p, b.s - RAISED, side, () => l.half + 0.12, () => l.half + 0.42, LAYER.mark, SURFACE.paving, GUIDE);
+    across(2.8, 3.4, l.half + 0.42, l.half + WALK - 1.9, LAYER.mark, SURFACE.paving, GUIDE);
+    teeth(-RAISED - 1.1, kerb + 0.15, l.half - 0.2);
+    return;
+  }
   if (!b.island) {
     const p = slice(l.pts, b.s - RAISED, b.s + RAISED);
     band(g, p, b.s - RAISED, side, () => kerb + 0.05, () => l.half - 0.12, LAYER.mark, SURFACE.paving, LEVEL);
