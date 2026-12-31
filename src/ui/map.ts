@@ -11,7 +11,7 @@ import { MARGIN, Survey, appetite, arrival, cover, heading, type Grade, type Nam
 import type { Game } from '../sim/game';
 import { AREAS, type Area } from '../sim/plan/face';
 import type { Route } from '../sim/plan/ferries';
-import { FINDS, RUMOUR, isFind } from '../sim/plan/finds';
+import { FINDS, RUMOUR, isFind, isListed } from '../sim/plan/finds';
 import type { Pts } from '../sim/plan/shape';
 import type { Weather } from '../sim/seasons';
 import { CH } from '../sim/terrain';
@@ -19,6 +19,8 @@ import { el, icon, marked, onPress } from './dom';
 import { DISTRICT_PATH, ICON, MAP_PATH, UNKNOWN_PATH, svg } from './icons';
 import { lettering } from './lettering';
 import { sportOf } from '../sim/plan/stadium';
+import { around, footprint, meet, pinned, type Pinned, type Rect, type Size } from './margin';
+import { brief, full, postAt, postsOf, wayTo, type Post } from './posts';
 import { areaName, signText } from './texts';
 
 export interface Goal {
@@ -67,6 +69,8 @@ const HAZARD = '#f2703a';
 const PINK = '#f9c6d2';
 /** Like the road signs that lead to something worth a visit. */
 const BROWN = '#7a4a2b';
+/** The colour of the Department: square and dark, so that nobody takes an office for one of the vehicles that it sends. */
+const NAVY = '#39467c';
 const WATER = '#4fa3c0';
 /** What no longer runs, and the line through its sign. */
 const GREY = '#b9b7c2';
@@ -159,6 +163,10 @@ const TAP_SLOP = 10;
 const TAP_TIME = 450;
 /** Milliseconds per frame for the survey, and again for painting tiles. The run stands still meanwhile. */
 const BUDGET = 12;
+/** Pixels from the middle of the sign of an office to its sides. */
+const POST = 13;
+/** From this scale on the offices show their names. */
+const NAMES = 12;
 /** Ferries are asked for in squares of so many metres. */
 const SEA = 800;
 
@@ -217,6 +225,13 @@ function plateOf(s: Sheet): Plate {
   return plate;
 }
 
+/** The sign of an office as it is drawn, and what it says, line by line. */
+interface Plaque {
+  post: Post;
+  at: Pinned;
+  lines: { text: string; hole: boolean }[];
+}
+
 const clock = (): number => performance.now();
 
 export class CityMap {
@@ -232,6 +247,8 @@ export class CityMap {
   private readonly title = el('h2');
   private readonly legend = el('div', 'map-legend');
   private readonly legendButton: HTMLButtonElement;
+  /** How many offices are on its list. */
+  private listed = 0;
   /** What is only read out: written anew for every language. */
   private readonly names: [HTMLElement, Plain][] = [];
   private game: Game | null = null;
@@ -242,6 +259,13 @@ export class CityMap {
   private inks = LIGHT;
   /** The line about the next town. It is only shown to a hungry hole. */
   private meal = el('li');
+  /** The signs of the offices as they were drawn last, and how many of them were known. */
+  private plaques: Plaque[] = [];
+  private posted = 0;
+  /** The slips on the sheet, until something changes their size. */
+  private slips: Rect[] | null = null;
+  /** How long the bar of the scale is. */
+  private scaleWide = '';
 
   /** Middle of the view in metres, and the scale in pixels per chunk. */
   private x = 0;
@@ -582,11 +606,22 @@ export class CityMap {
 
   private toggleLegend(on = this.legend.hidden !== false): void {
     const was = !this.legend.hidden;
+    // Where the offices are is known a moment after the map has opened.
+    if (on) this.fillLegend();
     this.legend.hidden = !on;
     this.legendButton.setAttribute('aria-expanded', String(on));
     this.root.classList.toggle('keyed', on);
     if (on) this.legend.querySelector('button')!.focus({ preventScroll: true });
     else if (was) this.legendButton.focus({ preventScroll: true });
+  }
+
+  /** Another office is known while the legend is open. Whoever is on one of its buttons stays there. */
+  private relist(): void {
+    const { activeElement } = document;
+    const name = (e: Element): string => e.getAttribute('aria-label') ?? e.querySelector('b')?.textContent ?? '';
+    const on = activeElement && this.legend.contains(activeElement) ? name(activeElement) : null;
+    this.fillLegend();
+    if (on !== null) [...this.legend.querySelectorAll('button')].find((b) => name(b) === on)?.focus({ preventScroll: true });
   }
 
   // Destination
@@ -596,9 +631,22 @@ export class CityMap {
       this.toggleLegend(false);
       return;
     }
+    // The sign of an office stands for the office, also at the edge, and so does what is written there.
+    const far = ({ at }: Plaque): number => Math.hypot(at.x - px, at.y - py);
+    const near = this.plaques.filter(({ at }) => Math.abs(at.x - px) <= POST + 9 && Math.abs(at.y - py) <= POST + 9).sort((a, b) => far(a) - far(b))[0];
+    const office = near ?? this.plaques.find(({ at }) => at.text !== null && meet(at.text, around(px, py, 1)));
+    if (office) return this.head(office.post);
     const x = this.x + ((px - this.w / 2) / this.scale) * CH;
     const z = this.z + ((py - this.mid) / this.scale) * CH;
-    const d = this.shown(this.survey!.at(x, z));
+    this.steer(x, z, this.shown(this.survey!.at(x, z)));
+  }
+
+  /** Sets the course to an office. */
+  private head({ x, z, office }: Post): void {
+    this.steer(x, z, office.branch ? 'branch' : 'bureau');
+  }
+
+  private steer(x: number, z: number, d: Area): void {
     // Somebody who points at themselves is not going anywhere.
     const { hole } = this.game!;
     this.goal = Math.hypot(x - hole.x, z - hole.z) < arrival(hole.r) ? null : { x, z, area: d };
@@ -608,9 +656,9 @@ export class CityMap {
     this.dirty = true;
   }
 
-  /** Is this one of the rare places, and nobody has found one yet? Then the map shows open country there. */
+  /** Is this one of the rare places, and nobody has found one yet? Then the map shows open country there. The Department hides from nobody. */
   private secret(d: Area): boolean {
-    return isFind(d) && !this.host.known(d);
+    return isFind(d) && !isListed(d) && !this.host.known(d);
   }
 
   /** Is there a question mark for the rare place at this spot? It stands in the middle of the place, and that has to be near enough. */
@@ -642,7 +690,8 @@ export class CityMap {
     const rumour = this.secret(real) && this.rumoured(real, at.x, at.z);
     const d = this.shown(real);
     const a = appetite(d, hole.r, sportOf(g.seed));
-    const place = rumour ? t('map.rumour') : areaName(d, g.seed);
+    const post = isListed(d) ? postAt(g, at.x, at.z) : undefined;
+    const place = rumour ? t('map.rumour') : (post?.name ?? areaName(d, g.seed));
     const way = this.goal ? t(`way.${heading(at.x - hole.x, at.z - hole.z)}`, { distance: distance(Math.hypot(at.x - hole.x, at.z - hole.z)) }) : t('map.here');
     const go = el('button', 'btn main map-go', el('span', 'btn-text', t('map.go')));
     const clear = el('button', 'btn plain map-clear', el('span', 'btn-text', t('map.clear')));
@@ -660,15 +709,34 @@ export class CityMap {
       this.canvas.focus({ preventScroll: true });
     });
     this.card.replaceChildren(
-      el('h3', '', sign(rumour ? UNKNOWN_PATH : DISTRICT_PATH[d]), el('span', '', place), el('small', '', way)),
-      rumour ? el('p', 'map-grade', t('map.rumour_note')) : el('p', 'map-grade', pips(a.grade), t(`map.${a.grade}_at`, { size: holeSize(hole.r) })),
-      ...(a.fits.length && !rumour ? [el('p', 'map-fits', ...marked(t('map.fits', { what: list(a.fits.map((k) => t(`many.${k}`))) })))] : []),
-      ...(a.tooBig.length && !rumour ? [el('p', 'map-big', ...marked(t('map.big', { what: list(a.tooBig.map((k) => t(`many.${k}`))) })))] : []),
+      el('h3', '', sign(rumour ? UNKNOWN_PATH : (post?.path ?? DISTRICT_PATH[d])), el('span', '', place), el('small', '', way)),
+      post ? el('p', 'map-grade', full(post)) : rumour ? el('p', 'map-grade', t('map.rumour_note')) : el('p', 'map-grade', pips(a.grade), t(`map.${a.grade}_at`, { size: holeSize(hole.r) })),
+      ...(a.fits.length && !rumour && !post ? [el('p', 'map-fits', ...marked(t('map.fits', { what: list(a.fits.map((k) => t(`many.${k}`))) })))] : []),
+      ...(a.tooBig.length && !rumour && !post ? [el('p', 'map-big', ...marked(t('map.big', { what: list(a.tooBig.map((k) => t(`many.${k}`))) })))] : []),
       this.goal ? el('div', 'map-act', go, clear) : el('p', 'map-hint', t('map.hint')),
     );
     // Later, because text that arrives together with its container is not announced.
-    const news = t('map.news', { place, way, grade: t(rumour ? 'map.rumour_note' : `map.${a.grade}`) });
+    this.slips = null;
+    const news = t('map.news', { place, way, grade: post ? full(post) : t(rumour ? 'map.rumour_note' : `map.${a.grade}`) });
     setTimeout(() => (this.live.textContent = news), 150);
+  }
+
+  /** The offices as a list, for whoever cannot see the signs or wants to go there without looking for them. */
+  private directory(): HTMLElement[] {
+    const g = this.game;
+    const posts = g ? postsOf(g) : [];
+    this.listed = posts.length;
+    if (!g || posts.length === 0) return [];
+    const rows = posts.map((p) => {
+      const b = el('button', 'map-office', el('span', `map-swatch office${p.left === 0 ? ' shut' : ''}`, sign(p.path)), el('span', '', el('b', '', p.name), ' ', el('small', '', `${wayTo(g, p)}. ${full(p)}`)));
+      b.type = 'button';
+      onPress(b, () => {
+        this.toggleLegend(false);
+        this.head(p);
+      });
+      return el('li', '', b);
+    });
+    return [el('h4', '', t('hud.department')), el('p', '', t(g.department.closed ? 'casefile.dissolved' : 'casefile.closable')), el('ul', 'map-offices', ...rows)];
   }
 
   private fillLegend(): void {
@@ -681,6 +749,7 @@ export class CityMap {
       row(s, this.game ? areaName(d, this.game.seed) : t(`area.${d}`));
     }
     if (FINDS.some((d) => this.secret(d))) row(el('span', 'map-swatch rumour', sign(UNKNOWN_PATH)), t('map.rumour'));
+    if (this.game?.plan.postings.any) row(el('span', 'map-swatch office', sign(DISTRICT_PATH.bureau)), t('map.post'));
     const drawn = (cls: string): Node => el('span', `map-swatch ${cls}`);
     row(drawn('roads'), t('map.roads'));
     row(drawn('contours'), t('map.contours', { height: thingSize(15) }));
@@ -712,7 +781,7 @@ export class CityMap {
       this.host.click();
       this.toggleLegend(false);
     });
-    this.legend.replaceChildren(el('header', '', el('h3', '', t('map.legend')), shut), rows);
+    this.legend.replaceChildren(el('header', '', el('h3', '', t('map.legend')), shut), ...this.directory(), rows);
   }
 
   // Drawing
@@ -750,6 +819,7 @@ export class CityMap {
     this.ratio = Math.min(devicePixelRatio || 1, 2);
     this.canvas.width = Math.round(this.w * this.ratio);
     this.canvas.height = Math.round(this.h * this.ratio);
+    this.slips = null;
     this.widths.clear();
     this.family = getComputedStyle(this.root).fontFamily;
     const page = getComputedStyle(document.documentElement);
@@ -758,11 +828,14 @@ export class CityMap {
   }
 
   private draw(): void {
-    const { ctx, w, mid, scale } = this;
+    const { ctx, w, mid } = this;
     const g = this.game!;
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.fillStyle = this.inks.paper;
     ctx.fillRect(0, 0, this.canvas.width, this.canvas.height);
+    // Before the sheets: these places may be far from what is in view.
+    if (!g.plan.postings.work(BUDGET, clock)) this.dirty = true;
+    if (!this.legend.hidden && g.plan.postings.offices.length !== this.listed) this.relist();
     this.sheets();
     ctx.setTransform(this.ratio, 0, 0, this.ratio, 0, 0);
 
@@ -793,15 +866,20 @@ export class CityMap {
       const p = this.locate(this.goal.x, this.goal.z);
       this.block(p.x, p.y - 14, 13, 18);
     }
+    // Before the signs of the offices, which keep clear of this paper.
+    this.caption(g);
     // Badges are drawn last, but names make room for them.
+    this.plaques = this.place(g);
     this.crews(g, false);
     this.labels(g);
     this.stations();
     this.berths(g, ferries);
     if (this.scale >= SIGNS) this.signs();
     this.crews(g, true);
+    for (const p of this.plaques) this.plaque(p, hole.r);
     this.you(g, me.x, me.y);
-    if (this.goal) this.pin(this.goal);
+    // A flag on an office stands on its sign, not in front of it.
+    if (this.goal) this.pin(this.goal, this.plaques.some(({ at, post }) => at.to === null && post.x === this.goal!.x && post.z === this.goal!.z) ? POST : 0);
     if (this.cross) {
       ctx.strokeStyle = this.inks.ink;
       ctx.lineWidth = 2.5;
@@ -812,15 +890,25 @@ export class CityMap {
       ctx.lineTo(w / 2, mid + 13);
       ctx.stroke();
     }
+  }
 
+  /** The scale and the number of the sheet, on the paper with the title. */
+  private caption(g: Game): void {
+    const { scale } = this;
     const bars = BARS[measuredIn()];
     const bar = bars.find((m) => (m / CH) * scale > 52) ?? bars.at(-1)!;
-    this.scaleBar.style.width = `${((bar / CH) * scale).toFixed(1)}px`;
-    this.scaleText.textContent = distance(bar);
+    const wide = `${((bar / CH) * scale).toFixed(1)}px`;
     const sx = Math.round(this.x / 1000);
     const sz = Math.round(this.z / 1000);
     const at = { x: t(sx < 0 ? 'map.west' : 'map.east', { n: Math.abs(sx) }), z: t(sz < 0 ? 'map.north' : 'map.south', { n: Math.abs(sz) }) };
-    this.sheetNo.textContent = t(g.rush > 0 ? 'map.sheet_rush' : 'map.sheet', at);
+    const far = distance(bar);
+    const sheet = t(g.rush > 0 ? 'map.sheet_rush' : 'map.sheet', at);
+    if (this.scaleWide === wide && this.scaleText.textContent === far && this.sheetNo.textContent === sheet) return;
+    this.scaleBar.style.width = this.scaleWide = wide;
+    this.scaleText.textContent = far;
+    this.sheetNo.textContent = sheet;
+    // The paper may have another size now.
+    this.slips = null;
   }
 
   /** Puts the painted tiles on the paper and paints missing ones while there is time. */
@@ -1055,6 +1143,8 @@ export class CityMap {
     names.sort((a, b) => Number(this.secret(b.area)) - Number(this.secret(a.area)) || b.size - a.size || a.x - b.x);
     const placed: [number, number, Area][] = [];
     for (const { x, z, area: d } of names) {
+      // The offices have signs of their own.
+      if (isListed(d)) continue;
       const p = this.locate(x, z);
       if (this.secret(d)) {
         if (Math.hypot(x - g.hole.x, z - g.hole.z) >= RUMOUR) continue;
@@ -1195,7 +1285,6 @@ export class CityMap {
 
   /** A sign at both ends of a ferry. When it no longer runs they are crossed out, and one more stands halfway. */
   private berths(g: Game, ferries: readonly Route[]): void {
-    const { ctx } = this;
     const r = clamp(this.scale * 0.55, 8, 12);
     for (const f of ferries) {
       const open = this.runs(g, f);
@@ -1211,18 +1300,121 @@ export class CityMap {
         this.block(p.x, p.y, r, r);
         this.badge(p.x, p.y, r, MAP_PATH.ferry, open ? WHITE : GREY, SOOT);
         if (open) continue;
-        ctx.beginPath();
-        ctx.moveTo(p.x - r * 0.75, p.y - r * 0.75);
-        ctx.lineTo(p.x + r * 0.75, p.y + r * 0.75);
-        ctx.lineCap = 'round';
-        ctx.lineWidth = 5;
-        ctx.strokeStyle = WHITE;
-        ctx.stroke();
-        ctx.lineWidth = 3;
-        ctx.strokeStyle = SHUT;
-        ctx.stroke();
+        this.cancel(p.x, p.y, r * 0.75);
       }
     }
+  }
+
+  /** A line through a sign: this is no more. */
+  private cancel(x: number, y: number, r: number): void {
+    const { ctx } = this;
+    ctx.beginPath();
+    ctx.moveTo(x - r, y - r);
+    ctx.lineTo(x + r, y + r);
+    ctx.lineCap = 'round';
+    ctx.lineWidth = 5;
+    ctx.strokeStyle = WHITE;
+    ctx.stroke();
+    ctx.lineWidth = 3;
+    ctx.strokeStyle = SHUT;
+    ctx.stroke();
+  }
+
+  /** What lies on the sheet. Nobody can see what is below. */
+  private papers(): Rect[] {
+    return (this.slips ??= ['.map-title', '.map-close', '.map-card', '.map-tools'].map((cls): Rect => {
+      const r = this.root.querySelector(cls)!.getBoundingClientRect();
+      return [r.left, r.top, r.right, r.bottom];
+    }));
+  }
+
+  /** Where the signs of the offices go in this frame: on their places, or at the edge of the sheet if those cannot be seen. */
+  private place(g: Game): Plaque[] {
+    const { ctx } = this;
+    const posts = postsOf(g);
+    if (posts.length !== this.posted) {
+      this.posted = posts.length;
+      this.describe();
+    }
+    if (posts.length === 0) return [];
+    const px = this.letter * 0.86;
+    ctx.font = `800 ${px}px ${this.family}`;
+    const size = (lines: Plaque['lines']): Size => ({ wide: 2 * Math.max(...lines.map((l) => ctx.measureText(l.text).width / 2 + 4 + (l.hole ? px * 0.5 : 0))), high: lines.length * px * 1.15 + 4 });
+    const made = posts.map((post) => {
+      const line = { text: brief(post), hole: post.left > 0 };
+      const far = distance(Math.hypot(post.x - g.hole.x, post.z - g.hole.z));
+      const home = [...(this.scale >= NAMES ? [{ text: post.name, hole: false }] : []), line];
+      const edge = [[{ text: far, hole: false }, line], [line]];
+      return { post, home, edge, place: { ...this.locate(post.x, post.z), home: size(home), edge: edge.map(size) } };
+    });
+    const me = this.locate(g.hole.x, g.hole.z);
+    const at = pinned(made.map((m) => m.place), [0, 0, this.w, this.h], this.papers(), [this.w / 2, this.mid], around(me.x, me.y, 22));
+    return made.map(({ post, home, edge }, k) => {
+      const q = at[k]!;
+      // Names of districts and the like make room for all of it.
+      for (const r of [...footprint(q), ...(q.text ? [q.text] : [])]) this.boxes.push(...r);
+      return { post, at: q, lines: q.to === null ? home : (edge[q.short] ?? []) };
+    });
+  }
+
+  /** The sign of an office. A small hole in front of the size: that is what has to grow. It is filled once it has. */
+  private plaque({ post, at, lines }: Plaque, r: number): void {
+    const { ctx } = this;
+    const { x, y } = at;
+    const shut = post.left === 0;
+    if (at.to !== null) {
+      ctx.save();
+      ctx.translate(x, y);
+      ctx.rotate(at.to);
+      ctx.beginPath();
+      // Outside of the corners of the square, whichever way it points.
+      ctx.moveTo(POST + 13, 0);
+      ctx.lineTo(POST + 2, -9);
+      ctx.lineTo(POST + 2, 9);
+      ctx.closePath();
+      ctx.lineJoin = 'round';
+      ctx.lineWidth = 4;
+      ctx.strokeStyle = WHITE;
+      ctx.stroke();
+      ctx.fillStyle = shut ? GREY : NAVY;
+      ctx.fill();
+      ctx.restore();
+    }
+    ctx.beginPath();
+    ctx.roundRect(x - POST, y - POST, POST * 2, POST * 2, 5);
+    ctx.fillStyle = shut ? GREY : NAVY;
+    ctx.fill();
+    ctx.lineWidth = 2.5;
+    ctx.strokeStyle = WHITE;
+    ctx.stroke();
+    this.stroke(post.path, x, y, POST * 1.55, shut ? SOOT : WHITE, 2.4);
+    if (shut) this.cancel(x, y, POST * 0.75);
+    const { text: room } = at;
+    if (!room) return;
+    const px = this.letter * 0.86;
+    ctx.font = `800 ${px}px ${this.family}`;
+    ctx.textBaseline = 'middle';
+    ctx.textAlign = 'center';
+    ctx.lineJoin = 'round';
+    lines.forEach(({ text, hole }, k) => {
+      const ty = room[1] + 2 + (k + 0.5) * px * 1.15;
+      const tx = (room[0] + room[2]) / 2 + (hole ? px * 0.5 : 0);
+      ctx.strokeStyle = this.inks.chalk;
+      ctx.lineWidth = 4.5;
+      ctx.strokeText(text, tx, ty);
+      ctx.fillStyle = this.inks.ink;
+      ctx.fillText(text, tx, ty);
+      if (!hole) return;
+      ctx.beginPath();
+      ctx.arc(tx - ctx.measureText(text).width / 2 - px * 0.55, ty, px * 0.32, 0, TAU);
+      ctx.lineWidth = 5;
+      ctx.stroke();
+      ctx.fillStyle = r >= post.first ? this.inks.ink : this.inks.chalk;
+      ctx.fill();
+      ctx.lineWidth = 2;
+      ctx.strokeStyle = this.inks.ink;
+      ctx.stroke();
+    });
   }
 
   private crews(g: Game, draw: boolean): void {
@@ -1290,9 +1482,10 @@ export class CityMap {
     ctx.stroke();
   }
 
-  private pin(goal: Goal): void {
+  private pin(goal: Goal, up: number): void {
     const { ctx } = this;
     const p = this.locate(goal.x, goal.z);
+    p.y -= up;
     ctx.beginPath();
     ctx.moveTo(p.x, p.y);
     ctx.lineTo(p.x, p.y - 28);

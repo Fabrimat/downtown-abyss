@@ -69,6 +69,7 @@ const CALM: { [K in keyof Shared]?: (v: Shared[K]['value']) => Shared[K]['value'
   uCutaway: () => 0,
   uGaps: () => 0,
   uAir: (v) => v.set(0, 0, 0, 0),
+  uHaze: (v) => v.set(1e6, 2e6),
   uSnow: (v) => v.set(0, 1e6, 1),
   uSnowSpot: (v) => {
     for (const s of v) s.set(0, 0, 0, 0);

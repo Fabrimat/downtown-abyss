@@ -14,3 +14,6 @@ export function realCityOf(name: string): RealName | null {
   const plain = name.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().trim();
   return (Object.keys(NAMES) as RealName[]).find((k) => (NAMES[k] as readonly string[]).includes(plain)) ?? null;
 }
+
+/** Where one knows at once which city it is, for the title. In Messina the fountain in front of the Duomo, in Gent the front of Saint Nicholas at the Korenmarkt. */
+export const SQUARES: Record<RealName, readonly [x: number, z: number]> = { messina: [-8, 2], gent: [21, 67] };

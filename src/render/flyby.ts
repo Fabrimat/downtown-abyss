@@ -174,7 +174,10 @@ export class Flyby {
   private seen(out: Vector3, { lens }: Game, aspect: number, east: number, up: number, depth: number): void {
     const tan = Math.tan((lens.fov * Math.PI) / 360);
     const [sin, cos] = [Math.sin(lens.pitch), Math.cos(lens.pitch)];
-    out.set(lens.x + east * tan * aspect * depth, lens.y + (up * tan * cos - sin) * depth, lens.z - (cos + up * tan * sin) * depth);
+    const [south, turn] = [Math.sin(lens.yaw), Math.cos(lens.yaw)];
+    const across = east * tan * aspect * depth;
+    const ahead = (cos + up * tan * sin) * depth;
+    out.set(lens.x + across * turn - ahead * south, lens.y + (up * tan * cos - sin) * depth, lens.z - across * south - ahead * turn);
   }
 
   private set({ x, y, z }: Vector3, r: number): void {
@@ -195,7 +198,9 @@ export class Flyby {
       if (pad) {
         // Beside the large one, when that is in the picture.
         const base = ground(px, pz);
-        const [dx, dy, dz] = [px - lens.x, base - lens.y, pz - lens.z];
+        const [south, turn] = [Math.sin(lens.yaw), Math.cos(lens.yaw)];
+        const [wx, dy, wz] = [px - lens.x, base - lens.y, pz - lens.z];
+        const [dx, dz] = [wx * turn - wz * south, wx * south + wz * turn];
         const [sin, cos] = [Math.sin(lens.pitch), Math.cos(lens.pitch)];
         const depth = -dy * sin - dz * cos;
         const tan = Math.tan((lens.fov * Math.PI) / 360) * depth;

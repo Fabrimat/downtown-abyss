@@ -74,6 +74,8 @@ export interface Settings {
   /** What is heard is also shown, see ui/heard.ts. */
   signs: boolean;
   marks: boolean;
+  /** The camera steps back for a landmark, see lens.ts. */
+  sights: boolean;
   /** Ornaments on the rim for the mutations that are worn. */
   charms: boolean;
   /** Fill the screen by itself when a run starts, where the browser can do that. */
@@ -193,7 +195,7 @@ const perMode = (results: (id: ModeId) => Results): Record<ModeId, Results> => O
 export function defaultSave(): Save {
   return {
     version: SAVE_VERSION,
-    settings: { sound: 0.8, music: 0.5, ambience: 0.6, haptics: true, shake: true, motion: 'auto', theme: 'auto', contrast: 'auto', keys: { ...USUAL_KEYS }, stays: false, reach: 1, leftHand: false, speed: 1, mono: false, signs: false, marks: true, charms: false, rich: false, ...EXTRAS, meter: false, fullscreen: false, quality: 'auto', text: 1, distance: ZOOM.usual, mode: MODE_IDS[0], cards: true, season: 'next', city: '', cities: [], lang: '', units: SYSTEMS[0] },
+    settings: { sound: 0.8, music: 0.5, ambience: 0.6, haptics: true, shake: true, motion: 'auto', theme: 'auto', contrast: 'auto', keys: { ...USUAL_KEYS }, stays: false, reach: 1, leftHand: false, speed: 1, mono: false, signs: false, marks: true, sights: true, charms: false, rich: false, ...EXTRAS, meter: false, fullscreen: false, quality: 'auto', text: 1, distance: ZOOM.usual, mode: MODE_IDS[0], cards: true, season: 'next', city: '', cities: [], lang: '', units: SYSTEMS[0] },
     modes: perMode(() => ({ records: [], totals: noTotals() })),
     divided: true,
     totals: noTotals(),
@@ -343,6 +345,7 @@ export function parseSave(raw: string | null): Save {
     mono: bool(s['mono'], d.settings.mono),
     signs: bool(s['signs'], d.settings.signs),
     marks: bool(s['marks'], d.settings.marks),
+    sights: bool(s['sights'], d.settings.sights),
     charms: bool(s['charms'], d.settings.charms),
     fullscreen: bool(s['fullscreen'], d.settings.fullscreen),
     rich: bool(s['rich'], d.settings.rich),

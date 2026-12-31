@@ -15,11 +15,19 @@ describe('the keys', () => {
     expect(actOf('KeyX', keys)).toBeNull();
   });
 
+  test('a key that came later does not take one that somebody has chosen before', () => {
+    const { up, left, down, right, gulp, pause } = usual();
+    const keys = parseKeys({ up, left, down, right, gulp, pause, map: 'KeyV', case: 'KeyC' });
+    expect(keys.map).toBe('KeyV');
+    expect(new Set(Object.values(keys)).size).toBe(9);
+    expect(parseKeys({})).toEqual(USUAL_KEYS);
+  });
+
   test('two things that want the same key change places', () => {
     const keys = usual();
     assign(keys, 'up', 'KeyM');
     expect(keys).toMatchObject({ up: 'KeyM', map: 'KeyW' });
-    expect(new Set(Object.values(keys)).size).toBe(8);
+    expect(new Set(Object.values(keys)).size).toBe(9);
   });
 
   test('keys with a meaning of their own cannot be chosen', () => {
