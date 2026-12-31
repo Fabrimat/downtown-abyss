@@ -1019,9 +1019,13 @@ function marks(g: Painter, l: Line, bays: readonly Bay[], stops: readonly { side
       for (let k = 0; k < ends.length; k += 2) if (ends[k + 1]! - ends[k]! > 0.5) g.ribbon(slice(l.pts, ends[k]!, ends[k + 1]!), side * (l.half - 0.78), side * (l.half - 0.62), LAYER.mark, SURFACE.plain, MARKING);
     }
   }
-  if (track || l.profile === 'setts' || l.lanes < 2) return;
+  if (track || l.profile === 'setts') return;
   for (let s = a + 2.5; s + 2 < l.length - b - 1; s += 4) {
     const [x, z, dx, dz] = along(l.pts, s);
+    if (l.lanes < 2) {
+      bar(g, x, z, dx, dz, 0, 2.2, -0.09, 0.09);
+      continue;
+    }
     for (const o of [-LINE, LINE]) {
       if (o < 0 ? s <= a + 2 + atA : s + 2.2 >= l.length - b - 2 - atB) continue;
       if (solid.some(([dir, from, to]) => dir * o > 0 && s + 2.2 > from && s < to)) continue;
