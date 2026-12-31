@@ -42,6 +42,7 @@ export const FILED = 40;
  * 74: motorways and expressways with junctions, state roads from town to town, and narrower provincial ones.
  * 74: streets in old towns where the tram shares its lane with the cars and the bicycles, and
  * streets that belong to the bicycles.
+ * 63: the hedges and trees between fields stop before whatever crosses them, and before water.
  * 75: the preview of the evening of 31 December: Messina with its trams, trains, buses and shops,
  * crossings and snow, the cycle street, hedges and the lid.
  */
