@@ -122,6 +122,18 @@ describe('the building', () => {
     }
   });
 
+  test('has nothing close behind a high wall, where it could not be seen', () => {
+    for (const wall of things.filter((t) => t.kind === 'backwall')) {
+      for (const t of things) {
+        if (t.kind === 'backwall' || t.kind === 'jamb') continue;
+        const [a, b] = half(t);
+        const beside = Math.abs(t.x - wall.x) >= a + THINGS.backwall.a;
+        const gap = wall.z - THINGS.backwall.b - (t.z + b);
+        expect(beside || t.z > wall.z || gap >= 1.2, `${t.kind} ${t.x} ${t.z}`).toBe(true);
+      }
+    }
+  });
+
   test('keeps room for more sprayers and has one', () => {
     expect(things.filter((t) => t.kind === 'sprayer')).toHaveLength(1);
     expect(floor.posts!.length + 1).toBeGreaterThanOrEqual(4);

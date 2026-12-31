@@ -1,6 +1,7 @@
 import { Box3, InstancedMesh, Mesh, PerspectiveCamera, Raycaster, Vector2, type Scene, type Vector3, type WebGLRenderer } from 'three';
 import { describe, expect, it } from 'vitest';
 import { ACROSS, distance, FOV, place, PITCH, reach, target } from '../src/render/inside/camera';
+import { LOOKS } from '../src/render/inside/looks';
 import { model, MODELS } from '../src/render/inside/models';
 import { InsideView } from '../src/render/inside/scene';
 import { FOUNDRY, type ThingKind } from '../src/sim/inside/layout';
@@ -52,6 +53,13 @@ describe('the picture of the foundry', () => {
       expect(Math.max(-box.min.z, box.max.z), kind).toBeLessThanOrEqual(b + 0.11);
       expect(g.getAttribute('position').count / 3, kind).toBeLessThanOrEqual(kind === 'furnace' ? 900 : 400);
     }
+  });
+
+  it('has one row of colours for every area, its own floor and wall', () => {
+    const ids = floor.areas!.map((a) => a.id);
+    expect(Object.keys(LOOKS).sort()).toEqual([...ids].sort());
+    expect(new Set(ids.map((id) => LOOKS[id].floor)).size).toBe(ids.length);
+    expect(new Set(ids.map((id) => LOOKS[id].wall)).size).toBe(ids.length);
   });
 
   it('draws what is in sight with few meshes and triangles, wherever the hole is', async () => {

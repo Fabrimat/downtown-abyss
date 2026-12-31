@@ -5,10 +5,11 @@
  */
 import { BackSide, CircleGeometry, Color, CylinderGeometry, Group, Mesh, PlaneGeometry, ShaderMaterial, Vector2, Vector3, Vector4 } from 'three';
 import { damp } from '../../core/math';
-import type { AreaId, Floor } from '../../sim/inside/layout';
+import type { Floor, Rect } from '../../sim/inside/layout';
 import type { Visitor } from '../../sim/inside/room';
 import { Eyes, type Mood } from '../eyes';
 import { wallUniforms } from '../materials';
+import { LOOKS } from './looks';
 
 const DEPTH = 2.3;
 
@@ -18,39 +19,35 @@ export const disc = { uDisc: { value: new Vector3(0, 0, 1) } };
 /** Areas that the floor can tell apart. */
 const AREAS = 16;
 
-/** The floor of each area: its colour and its pattern. 0 slabs, 1 planks, 2 chequers, 3 tiles, 4 carpet, 5 plates. */
-const FLOORS: Record<AreaId, readonly [number, number]> = {
-  loading: [0x8f8c86, 0],
-  store: [0xb08a5e, 1],
-  packing: [0xc2a878, 0],
-  production: [0x9aa3a0, 5],
-  furnaces: [0x9b6a58, 3],
-  workshop: [0x7d8794, 5],
-  painting: [0xb9a3c4, 0],
-  lab: [0xdfeaec, 3],
-  canteen: [0xe7c9a0, 2],
-  changing: [0x8fc1c4, 3],
-  control: [0x55627e, 5],
-  office: [0x9fb89a, 4],
-  meeting: [0xa8645c, 1],
-  archive: [0xb9b09c, 2],
-  anteroom: [0xcabfae, 2],
-  boss: [0x9a7048, 1],
-};
+/** Rugs and marked places that the floor can paint. */
+const RUGS = 48;
+
+/** The colour of a rug: that of the area it lies in. */
+function rugTone(floor: Floor, r: Rect): number {
+  const x = (r.x0 + r.x1) / 2;
+  const z = (r.z0 + r.z1) / 2;
+  const a = floor.areas?.find((q) => x >= q.x0 && x < q.x1 && z >= q.z0 && z < q.z1);
+  return a ? LOOKS[a.id].rug : LOOKS.anteroom.rug;
+}
 
 const lit = (hex: number): { value: Color } => ({ value: new Color(hex) });
 
 function floorMaterial(floor: Floor): ShaderMaterial {
   const { door, vault, way } = floor;
   const areas = floor.areas ?? [];
+  const rugs = floor.rugs ?? [];
+  const nowhere = (): Vector4 => new Vector4(1e4, 1e4, 1e4, 1e4);
   return new ShaderMaterial({
     name: 'hall-floor',
     uniforms: {
       ...disc,
       uGlow: wallUniforms.uGlow,
       uArea: { value: Array.from({ length: AREAS }, (_, i) => (areas[i] ? new Vector4(areas[i]!.x0, areas[i]!.z0, areas[i]!.x1, areas[i]!.z1) : new Vector4(1e4, 1e4, 1e4, 1e4))) },
-      uTone: { value: Array.from({ length: AREAS }, (_, i) => new Color(areas[i] ? FLOORS[areas[i]!.id][0] : 0)) },
-      uKind: { value: Array.from({ length: AREAS }, (_, i) => (areas[i] ? FLOORS[areas[i]!.id][1] : 0)) },
+      uTone: { value: Array.from({ length: AREAS }, (_, i) => new Color(areas[i] ? LOOKS[areas[i]!.id].floor : 0)) },
+      uKind: { value: Array.from({ length: AREAS }, (_, i) => (areas[i] ? LOOKS[areas[i]!.id].pattern : 0)) },
+      uEdge: { value: Array.from({ length: AREAS }, (_, i) => new Color(areas[i] ? LOOKS[areas[i]!.id].skirt : 0)) },
+      uRugs: { value: Array.from({ length: RUGS }, (_, i) => (rugs[i] ? new Vector4(rugs[i]!.x0, rugs[i]!.z0, rugs[i]!.x1, rugs[i]!.z1) : nowhere())) },
+      uRugTone: { value: Array.from({ length: RUGS }, (_, i) => new Color(rugs[i] ? rugTone(floor, rugs[i]!) : 0)) },
       uWay: { value: way ? new Vector4(way.x0, way.z0, way.x1, way.z1) : new Vector4(1e4, 1e4, 1e4, 1e4) },
       uDoor: { value: new Vector3(door?.x ?? 1e4, door?.z ?? 1e4, door?.half ?? 0) },
       uVault: { value: vault ? new Vector4(vault.x0, vault.z0, vault.x1, vault.z1) : new Vector4(1e4, 1e4, 1e4, 1e4) },
@@ -59,7 +56,6 @@ function floorMaterial(floor: Floor): ShaderMaterial {
       uLane: lit(0xd8cfb8),
       uYellow: lit(0xf0b63c),
       uNavy: lit(0x3b4a6b),
-      uRug: lit(0x56607f),
     },
     vertexShader: /* glsl */ `
 varying vec2 vP;
@@ -73,9 +69,12 @@ uniform vec3 uDisc, uDoor, uGlow;
 uniform vec4 uArea[${AREAS}];
 uniform vec3 uTone[${AREAS}];
 uniform float uKind[${AREAS}];
+uniform vec3 uEdge[${AREAS}];
+uniform vec4 uRugs[${RUGS}];
+uniform vec3 uRugTone[${RUGS}];
 uniform vec4 uVault, uWay;
 uniform vec2 uHalf;
-uniform vec3 uStone, uLane, uYellow, uNavy, uRug;
+uniform vec3 uStone, uLane, uYellow, uNavy;
 varying vec2 vP;
 float within(vec2 p, vec2 half_, float w){ vec2 e = smoothstep(half_ + w, half_ - w, abs(p)); return e.x * e.y; }
 float joint(float v, float every, float w){ return smoothstep(every * .5 - .05 - w, every * .5 - .05 + w, abs(fract(v / every) - .5) * every); }
@@ -99,10 +98,18 @@ void main(){
     vec4 r = uArea[i];
     if (vP.x >= r.x && vP.y >= r.y && vP.x < r.z && vP.y < r.w) {
       c = ground(uTone[i], uKind[i], vP, w);
-      // A line where one area ends and the next begins.
+      // A band in the colour of the skirting where one area ends and the next begins.
       vec2 in_ = min(vP - r.xy, r.zw - vP);
-      c *= 1. - .18 * smoothstep(.2 + w, .2 - w, min(in_.x, in_.y));
+      c = mix(c, uEdge[i], .65 * smoothstep(.35 + w, .35 - w, min(in_.x, in_.y)));
     }
+  }
+  // Rugs, each with a light line along its edge.
+  for (int i = 0; i < ${RUGS}; i++) {
+    vec4 r = uRugs[i];
+    vec2 m_ = (r.xy + r.zw) * .5, h_ = (r.zw - r.xy) * .5;
+    float in_ = within(vP - m_, h_, w);
+    c = mix(c, uRugTone[i], in_);
+    c = mix(c, mix(uRugTone[i], vec3(1.), .5), within(vP - m_, h_ - .3, w) - within(vP - m_, h_ - .5, w));
   }
   // The main way, from the door to the boss, with its yellow edges and its arrows.
   vec2 wm = (uWay.xy + uWay.zw) * .5, ws = (uWay.zw - uWay.xy) * .5;
@@ -113,10 +120,9 @@ void main(){
   float chevron = step(abs(z_ - 4. - abs(vP.x) * .8), .45) * step(abs(vP.x), 1.5);
   lane = mix(lane, uYellow, chevron * .8);
   c = mix(c, lane, on);
-  // The carpet of the office.
-  vec2 mid = (uVault.xy + uVault.zw) * .5, size = (uVault.zw - uVault.xy) * .5 - vec2(5., 2.);
-  c = mix(c, uRug, within(vP - mid, size, w));
-  c = mix(c, uYellow, within(vP - mid, size - .5, w) - within(vP - mid, size - .75, w));
+  // The golden border of the boss's carpet.
+  vec2 mid = (uVault.xy + uVault.zw) * .5, size = (uVault.zw - uVault.xy) * .5 - vec2(10., 1.6);
+  c = mix(c, uYellow, within(vP - mid, size, w) - within(vP - mid, size - .25, w));
   // The way out: a lit mat with stripes and an arrow, so that it is not told by its colour alone.
   vec2 m = vP - vec2(uDoor.x, uDoor.y - 2.);
   float mat = within(m, vec2(uDoor.z, 2.), w);

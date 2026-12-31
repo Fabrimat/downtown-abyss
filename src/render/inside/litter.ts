@@ -61,7 +61,7 @@ export class Litter {
       this.mark.setXYZW(this.count, kind, dice(i, 0), hx, hz);
       this.count++;
     };
-    const wall = t.kind === 'wall' || t.kind === 'pane';
+    const wall = t.kind === 'wall' || t.kind === 'backwall' || t.kind === 'pane';
     if (wall) put(MARK.torn, 0, 0, 0, a + 0.1, 0.55, 0);
     else put(MARK.patch, 0, 0, 0, a + 0.35, b + 0.35, 0);
     const big = a * b > 0.5;

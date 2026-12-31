@@ -100,6 +100,22 @@ export const THINGS = {
   trophy: { w: 2, hold: 0.25, a: 0.6, b: 0.6 },
   wall: { w: 1, hold: 0, a: 2, b: 0.15 },
   pane: { w: 1, hold: 0, a: 2, b: 0.15 },
+  // The wall behind a room, twice as high, and the post at either side of a doorway.
+  backwall: { w: 1, hold: 0, a: 2, b: 0.15 },
+  jamb: { w: 1, hold: 0.3, a: 0.25, b: 0.25 },
+  // The small things that tell what a room is for, and who has left it.
+  rope: { w: 1, hold: 0.9, a: 1.1, b: 0.2 },
+  clock: { w: 1, hold: 0.9, a: 0.55, b: 0.55 },
+  picture: { w: 1, hold: 0.9, a: 0.75, b: 0.3 },
+  coatstand: { w: 1, hold: 0.9, a: 0.5, b: 0.5 },
+  umbrellas: { w: 1, hold: 0.9, a: 0.45, b: 0.45 },
+  cake: { w: 1, hold: 0.9, a: 0.7, b: 0.7 },
+  mugs: { w: 1, hold: 0.9, a: 0.5, b: 0.5 },
+  slippers: { w: 1, hold: 0.9, a: 0.45, b: 0.4 },
+  helmet: { w: 1, hold: 0.9, a: 0.55, b: 0.55 },
+  corkcase: { w: 1, hold: 0.9, a: 0.6, b: 0.6 },
+  fan: { w: 1, hold: 0.9, a: 0.55, b: 0.4 },
+  bucket: { w: 1, hold: 0.9, a: 0.55, b: 0.55 },
   // Its seconds are the same for every width: going over it is a duel, see sprayer.ts.
   sprayer: { w: 6, hold: 1.5, a: 0.9, b: 0.9 },
   boss: { w: 12, hold: 3, a: 2.2, b: 1.2 },
