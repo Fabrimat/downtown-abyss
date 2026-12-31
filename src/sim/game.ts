@@ -91,6 +91,8 @@ import { DAWN_OFFSET, State, World, type Obj, type Stage } from './world';
 
 /** Seconds that something slides on a wet floor before it lies still again. */
 const SLIDING = 1.6;
+/** Metres that are left of something under a lid: less than the thinnest lid is thick. */
+const PRESSED = 0.2;
 /** Seconds that one may look at the ruins of the headquarters before the question comes. */
 const RUINS = 4;
 
@@ -1878,8 +1880,30 @@ export class Game {
       if (this.rules.hunger) this.hunger = Math.max(4, this.hunger - (l.big ? 26 : 18));
       this.chain.reset();
       this.organs.chainBroken();
-    } else if (how === 'miss') this.organs.wasted(l.x, l.z);
+    } else if (how === 'miss') {
+      this.organs.wasted(l.x, l.z);
+      if (!l.big) this.press(l);
+    }
     this.hooks.lidLanded(l, how);
+  }
+
+  /**
+   * What a lid comes down on, and would stick out of it, is pressed flat. It stays where it is, in dust, as nothing
+   * may vanish in the picture. Walls and people are left as they are.
+   */
+  private press(l: Lid): void {
+    const under: Obj[] = [];
+    const look = (o: Obj | null): void => {
+      if (!o || o.state !== State.Still || o.arch.solid || o.need > l.r || o.arch === ARCH.lid || o.arch.key === 'stake') return;
+      if (o.arch.cat !== 'people' && o.arch.cat !== 'animals' && Math.hypot(o.x - l.x, o.z - l.z) < l.r) under.push(o);
+    };
+    for (const c of this.world.chunks.values()) c.objs.forEach(look);
+    this.world.strays.forEach(look);
+    for (const o of under) {
+      o.sy = Math.min(o.sy, PRESSED / o.arch.h);
+      this.hooks.wrecked(o.x, o.z, o.reach);
+      this.world.stage.moved(o);
+    }
   }
 
   /** The survey crawler reports. */

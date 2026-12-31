@@ -31,6 +31,7 @@ import {
 } from 'three';
 import { TAU, clamp, damp, lerp, smoothstep } from '../core/math';
 import { CABLE_BIG, LID_AIM, LID_REST, REEL, craftScale, type Lid } from '../sim/airlift';
+import { loadBase } from '../sim/lid';
 import { ARCH, type ArchKey } from '../sim/archetypes';
 import { FLIGHT, MARK_TIME, STAKES } from '../sim/field';
 import { LARGE } from '../sim/founder';
@@ -1763,7 +1764,7 @@ export class View {
     this.lidMesh.visible = held && !lid.big && lid.phase !== 'rest';
     this.corkMesh.visible = (held && lid.big) || gone < 1;
     const m = lid.big ? this.corkMesh : this.lidMesh;
-    const lidY = this.ground(lid.hx, lid.hz) + lid.hy;
+    let lidY = this.ground(lid.hx, lid.hz) + lid.hy;
     const { tall } = g.crews.air;
     if (m.visible) {
       const still = lid.phase === 'rest' || lid.phase === 'fall' || this.reducedMotion;
@@ -1776,6 +1777,11 @@ export class View {
         m.quaternion.setFromUnitVectors(UP, this.v.set(-land.gx, 1, -land.gz).normalize());
       }
       m.scale.set(lid.r * grow, tall * grow, lid.r * grow);
+      // As high as its tilt asks for. On its way into the hole it may go down.
+      if (!tug) {
+        const up = this.w.copy(UP).applyQuaternion(m.quaternion);
+        m.position.y = lidY = loadBase(this.level, lid.hx, lid.hz, lid.hy, lid.r * grow, up.x, up.y, up.z);
+      }
     }
     this.cable.visible = heli.active && !lost;
     if (!this.cable.visible) return;
