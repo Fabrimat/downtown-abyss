@@ -8,12 +8,12 @@ import { Land } from '../src/sim/plan/land';
 import { ROADS, type Line } from '../src/sim/plan/net';
 import { RealPlan } from '../src/sim/plan/real';
 import { along, away } from '../src/sim/plan/shape';
-import { railed } from '../src/sim/plan/tracks';
+import { bends, easing, masts, railed } from '../src/sim/plan/tracks';
 import { CH } from '../src/sim/terrain';
 import { everything, messina, parts, streets } from './cities';
 
 const { joined } = JSON.parse(readFileSync('tools/cities/messina.json', 'utf8')) as { joined: { ways: number[]; along: [number, number][]; half: number }[] };
-const viale = joined[0]!;
+const [viale, square] = [joined[0]!, joined[1]!];
 const all = parts();
 const plan = new RealPlan(messina, 7, false, all);
 const { net } = everything(plan);
@@ -44,7 +44,48 @@ describe('Viale San Martino', () => {
     for (const l of net.lines) if (l.kind === 'street' && !lines.includes(l)) expect(places(20, 20).every((p) => away(l.pts, p.x, p.z) > 8), `${l.a.x}, ${l.a.z}`).toBe(true);
   });
 
-  test('has the rails in the middle between the fronts', () => {
+  test('runs straight into Piazza Cairoli: rails, bends, wire and masts keep one direction from the stop to the side streets', () => {
+    const [from, to] = [square.along[0]!, viale.along[4]!];
+    const far = hypot(to[0] - from[0], to[1] - from[1]);
+    const [ex, ez] = [(to[0] - from[0]) / far, (to[1] - from[1]) / far];
+    const at = (x: number, z: number): number => (x - from[0]) * ex + (z - from[1]) * ez;
+    const aside = (x: number, z: number): number => (x - from[0]) * -ez + (z - from[1]) * ex;
+    const inside = (m: number): boolean => m > -0.5 && m < far + 0.5;
+    const own = net.lines.filter((l) => railed(l) && [l.a, l.b].every((n) => inside(at(n.x, n.z)) && Math.abs(aside(n.x, n.z)) < 12));
+    // The stop on the square, three side streets and what lies between them.
+    expect(own.some((l) => l.profile !== 'promenade' && (l.halts?.length ?? 0) > 0)).toBe(true);
+    expect(own.filter((l) => l.profile === 'promenade').length).toBeGreaterThan(2);
+    expect(own.reduce((sum, l) => sum + l.length, 0)).toBeGreaterThan(far - 1);
+    const turned: string[] = [];
+    let seen = 0;
+    const look = (what: string, pts: readonly number[], off: number): void => {
+      for (let k = 2; k < pts.length; k += 2) {
+        const [ax, az, bx, bz] = [pts[k - 2]!, pts[k - 1]!, pts[k]!, pts[k + 1]!];
+        const d = hypot(bx - ax, bz - az);
+        if (d < 0.05) continue;
+        seen++;
+        const turn = (Math.asin(Math.min(1, Math.abs((bx - ax) * ez - (bz - az) * ex) / d)) * 180) / Math.PI;
+        if (turn > 1 || Math.abs(Math.abs(aside(bx, bz)) - off) > 0.4) turned.push(`${what} at ${bx.toFixed(1)}, ${bz.toFixed(1)}: ${turn.toFixed(1)} degrees, ${aside(bx, bz).toFixed(2)} m aside`);
+      }
+    };
+    for (const l of own) {
+      look('street', l.pts, 0);
+      for (const s of masts(l)) {
+        const [x, z] = along(l.pts, s);
+        if (Math.abs(aside(x, z)) > 0.4) turned.push(`mast at ${x.toFixed(1)}, ${z.toFixed(1)}`);
+      }
+      expect(easing(l, true) + easing(l, false)).toBeLessThan(l.length);
+    }
+    // The way of the trams through the junctions between them, one for each direction.
+    const ends = own.flatMap((l) => [l.a, l.b]);
+    const between = [...new Set(ends)].filter((n) => ends.filter((q) => q === n).length === 2);
+    expect(between.length).toBe(own.length - 1);
+    for (const n of between) for (const b of bends(n)) look('bend', b, 1.8);
+    expect(seen).toBeGreaterThan(20);
+    expect(turned).toEqual([]);
+  });
+
+  test('has the rails in the middle between the fronts, where the tracks lie there', () => {
     const walls = net.blocks.flatMap((b) => Array.from({ length: (b.given?.houses.length ?? 0) / 7 }, (_, k) => {
       const [x, z, turn, w, d] = b.given!.houses.slice(k * 7, k * 7 + 5) as [number, number, number, number, number];
       const [c, s] = [Math.cos((turn * Math.PI) / 180), Math.sin((turn * Math.PI) / 180)];
@@ -71,7 +112,8 @@ describe('Viale San Martino', () => {
       // Beside a side street or a yard there is no front.
       if (left > 20 || right > 20) continue;
       seen++;
-      if (Math.abs(left - right) / 2 > 0.5) off.push(`${Math.round(x)}, ${Math.round(z)}: ${left.toFixed(1)} and ${right.toFixed(1)}`);
+      // The tracks are the truth: in the north they lie up to a metre east of the middle.
+      if (Math.abs(left - right) / 2 > (z < viale.along[5]![1] ? 1.4 : 0.5)) off.push(`${Math.round(x)}, ${Math.round(z)}: ${left.toFixed(1)} and ${right.toFixed(1)}`);
     }
     expect(seen).toBeGreaterThan(80);
     expect(off).toEqual([]);
@@ -91,7 +133,7 @@ describe('Viale San Martino', () => {
         if (!chain.some((l) => [l.a, l.b].some((n) => hypot(n.x - x, n.z - z) < 14 && n.lines.some((q) => ROADS[q.kind] && !lines.includes(q))))) missing.push(`${name} at ${x}, ${z}`);
       }
     }
-    expect(seen).toBeGreaterThan(12);
+    expect(seen).toBeGreaterThan(11);
     expect(missing).toEqual([]);
     const crossed = new Set(chain.flatMap((l) => [l.a, l.b]).filter((n) => n.lines.some((q) => ROADS[q.kind] && !q.foot)));
     expect(crossed.size).toBeGreaterThan(6);

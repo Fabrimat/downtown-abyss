@@ -48,7 +48,7 @@
  ],
  "trams": [246159420],
  "own": [
-  {"why": "the tracks of the tram across Piazza Cairoli", "along": [[38.186366, 15.556625], [38.186314, 15.556554], [38.18625, 15.556463], [38.18616, 15.556383], [38.186079, 15.556326], [38.18598, 15.556292], [38.185863, 15.556255]]}
+  {"why": "the tracks of the tram across Piazza Cairoli", "along": [[38.186366, 15.556625], [38.186314, 15.556554], [38.18625, 15.556463], [38.18616, 15.556383], [38.186056, 15.556321], [38.1860315, 15.5564046]]}
  ],
  "also": [
   167349766,
@@ -109,7 +109,7 @@
   },
   {
    "why": "pavement beside a street",
-   "ways": [1290238816, 1485493927, 1485493929, 1485494497, 1566453715]
+   "ways": [129151795, 1290238816, 1485493927, 1485493929, 1485494497, 1566453715]
   }
  ],
  "corrections": [
@@ -217,9 +217,16 @@
    "why": "Viale San Martino from Piazza Cairoli to Viale Europa as the city is rebuilding it: for people alone, paved in lava stone, with both tracks of the tram side by side in the middle, as somebody from Messina says, and the city and the newspapers of 2025 and 2026",
    "date": "2026-12-31",
    "ways": [349773704, 241224327, 1565157034, 247980794, 1132034591, 347921097, 1565157035, 1188144233],
-   "along": [[92.0, 784.3], [68.9, 816.9], [32.2, 868.1], [-14.5, 934.3], [-57.7, 995.6], [-94.5, 1048.0], [-128.8, 1097.3], [-138.3, 1111.3], [-180.9, 1171.8], [-241.5, 1257.6], [-265.1, 1291.1], [-311.8, 1356.1], [-353.3, 1414.9], [-359.8, 1424.0]],
+   "along": [[92.92, 784.47], [69.51, 817.39], [32.78, 869.07], [-14.27, 935.25], [-57.43, 995.97], [-94.5, 1048.0], [-128.8, 1097.3], [-138.3, 1111.3], [-180.9, 1171.8], [-241.5, 1257.6], [-265.1, 1291.1], [-311.8, 1356.1], [-353.3, 1414.9], [-359.8, 1424.0]],
    "half": 11.5,
    "lava": true
+  },
+  {
+   "why": "the tracks of the tram on Piazza Cairoli, from Viale San Martino past the stop: the map draws a strip for people on either side of them, 7 metres to the east and 9 to the west, and the rails lie between, in one straight line with those of the avenue",
+   "date": "2026-12-31",
+   "ways": [1132034590, 1132034583, 1132034594, 1132034595, 1132034596],
+   "along": [[150.28, 703.78], [92.92, 784.47]],
+   "half": 3.6
   }
  ],
  "shops": {

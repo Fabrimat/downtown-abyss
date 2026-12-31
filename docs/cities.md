@@ -74,7 +74,7 @@ In the recipe:
 - `paving` are squares with stones of their own: `stone` is light, `slabs` light and dark in turn.
 - `own` are streets for people alone that the map does not have, like the way of a tram across a square.
 - `lava` are ways for people alone that are paved in dark stone.
-- `joined` are streets with two carriageways that are one street in the game, for people alone, with the tram in the middle: the `ways` of both carriageways, in `along` the middle between the fronts in metres of the game, and in `half` how far it is from there to the pavement. Side streets end in the middle, and what only led from one carriageway to the other is gone.
+- `joined` are streets with two carriageways that are one street in the game, for people alone, with the tram in the middle: the `ways` of both carriageways, in `along` the line in the middle in metres of the game, and in `half` how far it is from there to the pavement. Where the map has the tracks, that line is the middle between them and not the one between the fronts, so that the rails run straight on from one street to the next. Side streets end in the middle, and what only led from one carriageway to the other is gone.
 - `views` are lines of sight that nothing is put into.
 - `tarred` means asphalt also in the old town.
 
