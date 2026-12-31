@@ -21,9 +21,11 @@ import { OFFICES } from './models/offices';
 import { FEAST_THINGS } from './models/feasts';
 import { VISITORS } from './models/visitors';
 import { MESSINA_TRANSIT } from './models/messinatransit';
+import { CENTRALE } from './models/centrale';
 import { MESSINA } from './models/messina';
 import { MESSINASCHOOL } from './models/messinaschool';
 import { MESSINASQUARE } from './models/messinasquare';
+import { MESSINASTATION } from './models/messinastation';
 import { ODDITIES } from './models/oddities';
 import { BOXED, MOVES, SLICE } from './models/parts';
 import { PORT } from './models/port';
@@ -531,11 +533,13 @@ function parapet(g: Geo, y: number, w: number, d: number, hex: number, tint: num
 }
 
 const MODELS: Record<ArchKey, (g: Geo) => void> = {
+  ...CENTRALE,
   ...MESSINA,
   ...TERRACES,
   ...MESSINA_TRANSIT,
   ...MESSINASCHOOL,
   ...MESSINASQUARE,
+  ...MESSINASTATION,
   ...GENT,
   ...PORT,
   ...SHORE,

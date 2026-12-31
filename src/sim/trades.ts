@@ -18,6 +18,10 @@ interface Trade {
   shade: Shade;
   /** Still open when it is dark. */
   late?: boolean;
+  /** Its shutters are always down. */
+  closed?: boolean;
+  /** Only a real city has it, where its map says so. */
+  mapped?: boolean;
   /** Stands on the pavement in front. */
   out?: readonly ArchKey[];
 }
@@ -68,6 +72,13 @@ const rows = {
   theatre: { kind: 'service', a: 0xb8284a, b: 0xffd76a, shade: 'canopy', late: true },
   travel: { kind: 'service', a: 0x2aa0b8, b: 0xffe08a, shade: 'sign' },
   tailor: { kind: 'service', a: 0x5a6b8c, b: 0xf0e6d6, shade: 'awning' },
+  // From here on only where the map of a real city has them.
+  tobacco: { kind: 'goods', a: 0x23486b, b: 0xffffff, shade: 'sign', mapped: true },
+  perfumery: { kind: 'goods', a: 0xa8839c, b: 0xf7e9ee, shade: 'sign', mapped: true },
+  household: { kind: 'goods', a: 0x7f8f6a, b: 0xf4eeda, shade: 'awning', mapped: true },
+  agency: { kind: 'service', a: 0x55656f, b: 0xe6e2d6, shade: 'sign', mapped: true },
+  shop: { kind: 'goods', a: 0x8c8478, b: 0xefe8da, shade: 'sign', mapped: true },
+  vacant: { kind: 'service', a: 0x8b8a86, b: 0xd8d4ca, shade: 'sign', closed: true, mapped: true },
 } satisfies Record<string, Trade>;
 
 export type TradeKey = keyof typeof rows;
@@ -78,6 +89,8 @@ export const tradeNumber = (key: TradeKey): number => NUMBER[key];
 
 /** So many names each kind of business has. */
 export const NAMES = 3;
+/** After those comes one that only says what it is, for the businesses of a real city. */
+export const PLAIN = NAMES;
 
 /** One business on the ground floor of a building. */
 export interface Front {

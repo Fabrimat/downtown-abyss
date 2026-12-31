@@ -45,7 +45,7 @@ import { POLE, type Poles } from './tramway';
 import { kerbed, verge } from './tracks';
 import { SLOPE, docks } from './land';
 import type { junction } from './streets';
-import { SHOPFRONTS, TRADES, chance, choose, type Front } from '../trades';
+import { PLAIN, SHOPFRONTS, TRADES, chance, choose, tradeNumber, type Front } from '../trades';
 import { WALK, clearance, round, turning } from './streets';
 import { terraces, type Part, type Terrace } from './terraces';
 import { FLOORS, THINGS, type Given } from './real';
@@ -98,7 +98,30 @@ export interface Doorstep {
   w: number;
   door: number;
   trade: number;
+  /** Nothing may stand in front of it: the pavement is too narrow. */
+  bare?: true;
 }
+
+/** A place on a ground floor where a business can be. */
+interface Window {
+  item: Item;
+  line: Line;
+  ahead: boolean;
+  /** Metres along the line, and the middle of the front. */
+  d: number;
+  x: number;
+  z: number;
+  /** Which one of the building. */
+  at: readonly [x: number, w: number];
+}
+/** A business of the map moves so many metres at most, to where the building has a window for it. */
+export const MOVED = 9;
+/** One with a name of its own may move further, so that it is there. */
+export const MOVED_NAMED = 20;
+/** In a real city a shop front stands so many metres behind the edge of its street at most: the pavements are wide there. */
+const SET_BACK = 14;
+/** Between shops so close to each other there is another one. */
+const AMONG = 16;
 
 const LEAVES = [0x5f9e4a, 0x79b052, 0x4b8a55, 0xa3b84b] as const;
 /** Where lamps stand along a way for cycles. */
@@ -375,6 +398,74 @@ export class Lot {
       this.doorsteps.push({ line: line.id, side: ahead ? 1 : -1, s: ahead ? at : line.length - at, w: w * it.sx, door: ahead ? -1 : 1, trade: f.trade });
     }
     if (fronts.length > 0) it.fronts = fronts;
+  }
+
+  /** The places for businesses on the ground floor of what was just built, `d` metres along a street. */
+  windows(line: Line, ahead: boolean, d: number): Window[] {
+    const item = this.out[this.out.length - 1]!;
+    const spec = SHOPFRONTS[item.arch.key];
+    const [s, c] = [sin(item.yaw), cos(item.yaw)];
+    return (spec?.at ?? []).map((at) => {
+      const [u, v] = [at[0] * item.sx, spec!.z * item.sz];
+      return { item, line, ahead, d: d - u, x: item.x + c * u + s * v, z: item.z - s * u + c * v, at };
+    });
+  }
+
+  /**
+   * Opens the businesses that a map knows, each at a window close to its place. Where neighbours want the same one, they
+   * move along so that as many as can be find one, those with a name of their own first. Among them there are some
+   * that the map does not know: those only say that they are shops. Everywhere else the ground floor stays a plain one.
+   */
+  settle(windows: readonly Window[], shops: readonly number[], named: readonly number[] = []): void {
+    const names = new Map<number, number>();
+    for (let k = 0; k < named.length; k += 2) names.set(named[k]! * 3, named[k + 1]!);
+    /** Of each business, the windows within reach, the closest first. */
+    const reach = new Map<number, [far: number, window: number][]>();
+    for (let k = 0; k < shops.length; k += 3) {
+      const near: [number, number][] = [];
+      windows.forEach((w, n) => {
+        const far = hypot(w.x - shops[k + 1]!, w.z - shops[k + 2]!);
+        if (far <= (names.has(k) ? MOVED_NAMED : MOVED)) near.push([far, n]);
+      });
+      reach.set(k, near.sort((a, b) => a[0] - b[0] || a[1] - b[1]));
+    }
+    const held = new Map<number, number>();
+    const take = (k: number, asked: Set<number>): boolean => {
+      const near = reach.get(k)!;
+      const free = near.find(([, n]) => !held.has(n));
+      if (free) {
+        held.set(free[1], k);
+        return true;
+      }
+      return near.some(([, n]) => {
+        if (asked.has(n)) return false;
+        asked.add(n);
+        if (!take(held.get(n)!, asked)) return false;
+        held.set(n, k);
+        return true;
+      });
+    };
+    const closest = (k: number): number => reach.get(k)![0]?.[0] ?? MOVED;
+    [...reach.keys()].sort((a, b) => Number(names.has(b)) - Number(names.has(a)) || closest(a) - closest(b) || a - b).forEach((k) => take(k, new Set()));
+    const trades = new Map<number, number>();
+    const signs = new Map<number, number>();
+    for (const [n, k] of held) {
+      trades.set(n, shops[k]!);
+      if (names.has(k)) signs.set(n, PLAIN + 1 + names.get(k)!);
+    }
+    const known = [...trades.keys()].map((n) => windows[n]!);
+    windows.forEach((w, n) => {
+      if (trades.has(n)) return;
+      const near = (way: number): boolean => known.some((o) => o.line === w.line && o.ahead === w.ahead && (o.d - w.d) * way > 0 && (o.d - w.d) * way < AMONG);
+      if (near(1) && near(-1)) trades.set(n, tradeNumber('shop'));
+    });
+    windows.forEach(({ item, line, ahead, d, x, z, at: [mid, w] }, n) => {
+      const trade = trades.get(n);
+      if (trade === undefined) return;
+      item.fronts = [...(item.fronts ?? []), { trade, name: signs.get(n) ?? PLAIN, x: mid, w }];
+      const bare = !line.foot && away(line.pts, x, z) < line.half + WALK - 0.2;
+      this.doorsteps.push({ line: line.id, side: ahead ? 1 : -1, s: ahead ? d : line.length - d, w: w * item.sx, door: ahead ? -1 : 1, trade, ...(bare ? { bare } : {}) });
+    });
   }
 
   /** Walks along every street of the block. `at` returns how far to go on. */
@@ -898,7 +989,7 @@ function flight(l: Lot, [half, count, ...pts]: Pts, cover: (q: Pts, layer: 0 | 1
  * A block of a real city: what stands there is given, and only what people leave about is not. Some have hundreds of
  * houses, so it stops after every few things. Whoever has time goes on.
  */
-function* real(l: Lot, { houses, shut, trees, marks, cars, things, floors = [], terraces: joined }: Given): Generator<undefined, void> {
+function* real(l: Lot, { houses, shut, shops, named, trees, marks, cars, things, floors = [], terraces: joined }: Given): Generator<undefined, void> {
   const { rng, block } = l;
   l.crowd = new Nearby(l.boxes);
   for (const [key, x, z, turn, wide, high, tint] of marks) {
@@ -939,6 +1030,7 @@ function* real(l: Lot, { houses, shut, trees, marks, cars, things, floors = [], 
       return null;
     })).map((t, n) => [parts[n]!.k, t]),
   );
+  const windows: Window[] = [];
   for (let k = 0; k < houses.length; k += 7) {
     const [x, z, turn, wide, deep, floors, tint] = houses.slice(k, k + 7) as [number, number, number, number, number, number, number];
     const look = looks.get(k);
@@ -952,14 +1044,25 @@ function* real(l: Lot, { houses, shut, trees, marks, cars, things, floors = [], 
     built += w * d;
     // The street that its front stands at.
     const [px, pz] = [x + (sin(yaw) * d) / 2, z + (cos(yaw) * d) / 2];
-    for (const { line, ahead } of shut?.includes(k / 7) ? [] : block.ring) {
-      if (!paved(line) || away(line.pts, px, pz) > line.half + WALK + 1.6) continue;
-      const [, s] = locate(line.pts, px, pz);
-      l.open(line, ahead, ahead ? s : line.length - s);
-      break;
+    const sides = shut?.includes(k / 7) ? [] : block.ring.filter((q) => paved(q.line));
+    if (shops) {
+      // The closest street that the front looks at.
+      const gap = (q: Line, ax: number, az: number): number => away(q.pts, ax, az) - q.half;
+      const [side] = sides.filter(({ line }) => gap(line, px, pz) <= SET_BACK && gap(line, px, pz) < gap(line, x, z)).sort((a, b) => gap(a.line, px, pz) - gap(b.line, px, pz));
+      if (side) {
+        const [, s] = locate(side.line.pts, px, pz);
+        windows.push(...l.windows(side.line, side.ahead, side.ahead ? s : side.line.length - s));
+      }
+    } else {
+      const side = sides.find(({ line }) => away(line.pts, px, pz) <= line.half + WALK + 1.6);
+      if (side) {
+        const [, s] = locate(side.line.pts, px, pz);
+        l.open(side.line, side.ahead, side.ahead ? s : side.line.length - s);
+      }
     }
     if (k % 28 === 0) yield;
   }
+  if (shops) l.settle(windows, shops, named);
   // Open country around the city.
   const country = l.area === 'meadow' || l.area === 'water';
   // Cars stand where there is a way in from the road: along the quay, and beside the other open places without a landmark.
@@ -1020,7 +1123,8 @@ function* real(l: Lot, { houses, shut, trees, marks, cars, things, floors = [], 
     yield* strew('person', Math.round(3.4 * n), CLOTHES);
     return;
   }
-  yield* beside('table', Math.round(3 * n), cloth, 1.4, 5);
+  // Tables stand in front of whoever has some, as far as one knows.
+  if (!shops) yield* beside('table', Math.round(3 * n), cloth, 1.4, 5);
   yield* beside('planter', Math.round(1.6 * n), LEAVES, 0.6, 4);
   yield* strew('bench', Math.round((yard ? 1 : 2.4) * n), WHITE);
   yield* strew('planter', Math.round(n), LEAVES);
@@ -1551,7 +1655,8 @@ export function fillLine(l: Line, seed: number, areaOf: (b: Block | null) => Are
     // What belongs to the businesses stands in front of their windows. The door stays free.
     for (const d of doorsteps) {
       if (d.side !== side || d.s < a + 1 || d.s > b - 1) continue;
-      const { out: things = [] } = TRADES[d.trade]!;
+      const { out = [] } = TRADES[d.trade]!;
+      const things = d.bare ? [] : out;
       const luck = (salt: number): number => hash01(seed, Math.round(d.s * 8), l.id % 4294967296, 776 + salt);
       const [, , dx, dz] = spot(d.s, 0);
       const [qx, qz] = spot(d.s + d.door * d.w * 0.37, wall);

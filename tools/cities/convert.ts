@@ -16,6 +16,7 @@ import { Graph, area2, away, dist, inside, lengthOf, outline, simplify, type Edg
 import { lay, profiles, type Profile, type Way } from './bed.ts';
 import { pack } from '../../src/cities/heights.ts';
 import { frame, type Thing } from './place.ts';
+import { KINDS, kindOf, tagOf } from './shops.ts';
 
 interface Recipe {
   name: string;
@@ -25,8 +26,8 @@ interface Recipe {
   around: [number, number][];
   /** Outlines in which the streets stay exactly as they are: dead ends, both carriageways, the blocks between them. */
   exact?: [number, number][][];
-  /** Gardens that the map has only as an outline, see `instead`: their beds, and the trees with their kind and height. */
-  gardens?: { why: string; instead: number[]; beds: [number, number][][]; trees: [lat: number, lon: number, kind: string, high: number][] }[];
+  /** Gardens that the map has only as an outline, see `instead`: their beds, and the trees with their kind and height. A `paved` one is no grass where the map says so. */
+  gardens?: { why: string; paved?: boolean; instead: number[]; beds: [number, number][][]; trees: [lat: number, lon: number, kind: string, high: number][] }[];
   /**
    * Ground with levels of its own, all in metres of the game, because its ground has a height every 7 metres: each level
    * is a box with its height above the sea in the west and in the east, `stone` is light paving, and `stairs` lie on the
@@ -49,6 +50,15 @@ interface Recipe {
   /** Places on streets that lean too much, because the land beside them falls away: there the street gets walls. */
   walls?: { why: string; at: [x: number, z: number] }[];
   raised?: { why: string; floor: number; rim: [x: number, z: number][]; open?: number[]; stone?: number[] }[];
+  /** Squares with a paving of their own, all in metres of the game: `stone` is light, `slabs` light and dark in turn. */
+  paving?: { why: string; stone?: number[]; slabs?: number[] }[];
+  /**
+   * Between two corners in metres of the game, the ground floors have the businesses of the map and no others. `without`
+   * are those that cannot be there, by their numbers in the map, and why.
+   */
+  shops?: { why: string; from: [number, number]; to: [number, number]; without?: { why: string; nodes: number[] }[];
+    /** Invented names on the signs, each for the business that stands at this place, and its kind where the map's is too coarse. */
+    names?: [name: string, x: number, z: number, kind?: string][] };
   /** Streets for people alone that the map does not have, like the way of a tram across a square. */
   own?: { why: string; along: [number, number][] }[];
   /** Ways that carry the trams of the game where the real ones have a way of their own. */
@@ -66,6 +76,8 @@ interface Recipe {
   absent?: { why: string; ways: number[] }[];
   /** What is not like this any more, or not yet like this in the map: said by somebody who knows the place, and when. It wins over the map, also over a newer one. `foot` are ways that are for people alone. */
   corrections?: { why: string; date: string; foot?: number[] }[];
+  /** Ways for people alone that are paved in dark stone, like the lava of Etna. */
+  lava?: { why: string; ways: number[] };
   /** Where nothing is put in the way of the eye: from one place to another, and how many metres wide. */
   views?: { from: [number, number]; to: [number, number]; wide: number }[];
   /** Junctions from where a line without a street goes to the water, so that the quay is not one long block. */
@@ -102,6 +114,8 @@ interface Recipe {
   /** Are the houses narrow, with their gables to the street? */
   gables?: boolean;
   styles?: { what: (typeof STYLES)[number]; floors: number; ways: number[] }[];
+  /** Buildings that could not be measured from the air, and how many floors they have. */
+  floors?: { why: string; floors: number; ways: number[] }[];
   /**
    * What is put there by hand. `room` is kept free of other buildings: width and depth. `parts` stand for one thing
    * that is made of several: what, metres to the right of the middle of its front as seen from there, metres behind
@@ -654,6 +668,9 @@ const waysOf = g.edges.map((e) => {
 });
 /** Lines for people alone. */
 const foot = new Set(waysOf.flatMap((ways, k) => (ways.length > 0 && ways.every((q) => byHand.has(q.id) || q.tags!.highway === 'pedestrian' || q.tags!.highway === 'footway') ? [k] : [])));
+/** Those of them that are dark. */
+const dark = new Set([...foot].filter((k) => waysOf[k]!.length > 0 && waysOf[k]!.every((q) => recipe.lava?.ways.includes(q.id))));
+for (const id of recipe.lava?.ways ?? []) if (![...dark].some((k) => waysOf[k]!.some((q) => q.id === id))) throw new Error(`way ${id} is no street for people alone, so it cannot be of lava`);
 
 // How wide a street can be between its houses.
 const MAJOR = 3;
@@ -731,13 +748,14 @@ const atRailway = (x: number, z: number): boolean => [...railway].some(([e, l]) 
 
 /** The middle of each car park at the surface. */
 const lots = osm.elements.filter((q) => q.type === 'way' && q.tags?.amenity === 'parking' && (q.tags.parking ?? 'surface') === 'surface').map((q) => middle(line(q.geometry)));
-const greens = osm.elements.filter((q) => q.type === 'way' && (q.tags?.leisure === 'park' || q.tags?.leisure === 'garden' || q.tags?.landuse === 'grass')).map((q) => line(q.geometry)).filter((p) => p.length > 3);
+const greens = osm.elements.filter((q) => q.type === 'way' && !recipe.gardens?.some((h) => h.paved && h.instead.includes(q.id)) && (q.tags?.leisure === 'park' || q.tags?.leisure === 'garden' || q.tags?.landuse === 'grass')).map((q) => line(q.geometry)).filter((p) => p.length > 3);
 /** Lawns and flower beds, for the blocks that have just what the source has. */
 const lawns = [...osm.elements.filter((q) => q.type === 'way' && !recipe.gardens?.some((h) => h.instead.includes(q.id)) && (q.tags?.leisure === 'park' || q.tags?.leisure === 'garden' || q.tags?.landuse === 'grass' || q.tags?.natural === 'grassland')).map((q) => line(q.geometry).slice(0, -1)), ...(recipe.gardens ?? []).flatMap((h) => h.beds.map((b) => b.map((p) => local(...p))))].filter((p) => p.length > 2).map((p) => (area2(p) < 0 ? p.reverse() : p));
 const trees: XZ[] = [];
 for (const q of osm.elements) {
+  if (recipe.gardens?.some((h) => h.instead.includes(q.id))) continue;
   if (q.tags?.natural === 'tree' && q.type === 'node') trees.push(local(q.lat!, q.lon!));
-  if (q.tags?.natural !== 'tree_row' || recipe.gardens?.some((h) => h.instead.includes(q.id))) continue;
+  if (q.tags?.natural !== 'tree_row') continue;
   const p = line(q.geometry);
   for (let k = 1; k < p.length; k++) {
     const n = Math.max(1, Math.round(dist(p[k - 1]!, p[k]!) / 8));
@@ -883,10 +901,11 @@ function cut(h: House, ring: Ring, pts: XZ[], tint: number, played: boolean): Pi
   // Colours from COLOURS on are those of the styles.
   if (style) tint = COLOURS + STYLES.indexOf(style.what) * 3 + (style.ways.indexOf(h.id) % 3);
   const long = style?.what === 'palazzata';
-  const floors = style ? style.floors : Math.min(12, Math.max(1, Math.round(Number(h.tags['building:levels']) || Number(h.tags.height) / FLOOR || (/^(garage|garages|shed|kiosk|service|hut)$/.test(kind) || size < 60 ? 1 : /^(church|cathedral|chapel)$/.test(kind) ? 5 : size < 140 ? 2 + (h.id % 2) : 3 + (h.id % 3)))));
+  const told = style ?? recipe.floors?.find((s) => s.ways.includes(h.id));
+  const floors = told ? told.floors : Math.min(12, Math.max(1, Math.round(Number(h.tags['building:levels']) || Number(h.tags.height) / FLOOR || (/^(garage|garages|shed|kiosk|service|hut)$/.test(kind) || size < 60 ? 1 : /^(church|cathedral|chapel)$/.test(kind) ? 5 : size < 140 ? 2 + (h.id % 2) : 3 + (h.id % 3)))));
   /** Floors that fit into measured metres. */
   const counted = (m: number): number => Math.min(14, Math.max(1, Math.round((m - CAP) / FLOOR)));
-  const whole = style ? NaN : roofOf(free.flatMap((row, j) => row.flatMap((is, i): XZ[] => (is && i % 2 === 0 && j % 2 === 0 ? [world(i + 0.5, j + 0.5)] : []))));
+  const whole = told ? NaN : roofOf(free.flatMap((row, j) => row.flatMap((is, i): XZ[] => (is && i % 2 === 0 && j % 2 === 0 ? [world(i + 0.5, j + 0.5)] : []))));
   const known = !Number.isNaN(whole) && whole >= LOWEST;
   if (played && !style) tally[known ? 'measured' : 'guessed']++;
   const out: Piece[] = [];
@@ -1095,7 +1114,7 @@ function floorsIn(pts: XZ[]): number[][] {
         return { what: 2, p: box([x - 0.17, n!, x, s!]) };
       })),
     ]),
-    ...[...yards, ...raised.map((r) => ({ slabs: undefined, stone: r.stone }))].flatMap(({ slabs, stone }) => [[1, stone], [3, slabs]] as const).flatMap(([what, p]) => (p ? [{ what, p: Array.from({ length: p.length / 2 }, (_, k): XZ => [p[k * 2]!, p[k * 2 + 1]!]) }] : [])),
+    ...[...yards, ...raised.map((r) => ({ slabs: undefined, stone: r.stone })), ...(recipe.paving ?? [])].flatMap(({ slabs, stone }) => [[1, stone], [3, slabs]] as const).flatMap(([what, p]) => (p ? [{ what, p: Array.from({ length: p.length / 2 }, (_, k): XZ => [p[k * 2]!, p[k * 2 + 1]!]) }] : [])),
     ...lawns.map((p) => ({ what: 0, p })),
   ];
   const up = flights.filter(({ pts: p }) => inside(pts, ...halfway(p))).map((f) => {
@@ -1104,6 +1123,62 @@ function floorsIn(pts: XZ[]): number[][] {
     return row;
   });
   return [...own.filter(({ p }) => inside(pts, ...middle(p))).map(({ what, p }) => [what, ...p.flat().map(round2)]), ...up];
+}
+
+/** The businesses of a block, and which of them have a name of their own: the number in the block and that of the name. */
+function shopsIn(pts: XZ[]): { shops: number[]; named?: number[] } {
+  const own = shops.filter((q) => !q.why && inside(pts, ...q.at));
+  const named = own.flatMap((q, k) => (q.name === undefined ? [] : [k, q.name]));
+  return { shops: own.flatMap((q) => [(KINDS as readonly string[]).indexOf(q.kind!), ...q.at]), ...(named.length > 0 ? { named } : {}) };
+}
+
+/** A business of the map: its number, what the map calls it, its kind in the game, the place of its front, and why it is not there. */
+interface Shop { id: number; tag: string; kind: string | null; at: XZ; why: string | null; /** Where the map has it, and which of the invented names is on its sign. */ node: XZ; name?: number }
+const shops: Shop[] = [];
+/** Metres from a street within which a business can have its front there. */
+const FRONT = 45;
+const inCentre = ([x, z]: XZ): boolean => recipe.shops !== undefined && x > recipe.shops.from[0] && x < recipe.shops.to[0] && z > recipe.shops.from[1] && z < recipe.shops.to[1];
+if (recipe.shops) {
+  const without = new Map(recipe.shops.without?.flatMap((w) => w.nodes.map((id) => [id, w.why] as const)) ?? []);
+  for (const q of osm.elements) {
+    const tag = q.tags && tagOf(q.tags);
+    if (!tag) continue;
+    const at = q.type === 'node' ? local(q.lat!, q.lon!) : q.geometry ? middle(line(q.geometry).slice(0, -1)) : null;
+    if (!at || !inCentre(at)) continue;
+    const kind = kindOf(q.tags!);
+    const node = at;
+    const put = (at: XZ, why: string | null): void => void shops.push({ id: q.id, tag, kind: typeof kind === 'string' ? kind : null, at: [round(at[0]), round(at[1])], why: typeof kind === 'string' ? (without.get(q.id) ?? why) : kind.why, node });
+    // The street of its address, if it has one, and else the closest one.
+    const near = g.edges.flatMap((e, k) => (e.kind === 'street' && away(e.pts, ...at) < FRONT ? [{ e, far: away(e.pts, ...at) - halfOf.get(e)!, named: waysOf[k]!.some((w) => w.tags?.name === q.tags!['addr:street']) }] : [])).sort((a, b) => Number(b.named) - Number(a.named) || a.far - b.far)[0];
+    if (!near) {
+      put(at, 'far from every street of the game');
+      continue;
+    }
+    let to: XZ = near.e.pts[0]!;
+    for (let k = 1; k < near.e.pts.length; k++) {
+      const [a, b] = [near.e.pts[k - 1]!, near.e.pts[k]!];
+      const t = Math.min(1, Math.max(0, ((at[0] - a[0]) * (b[0] - a[0]) + (at[1] - a[1]) * (b[1] - a[1])) / (dist(a, b) ** 2 || 1)));
+      const c: XZ = [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
+      if (dist(c, at) < dist(to, at)) to = c;
+    }
+    // From the street towards it, up to the first wall.
+    const n = Math.ceil(dist(to, at) / 0.25) + 8;
+    const wall = Array.from({ length: n }, (_, k): XZ => [to[0] + ((at[0] - to[0]) * k) / (n - 8), to[1] + ((at[1] - to[1]) * k) / (n - 8)]).find((c) => houses.some((h) => inside(h.outer, ...c)));
+    put(wall ?? at, wall ? null : 'stands in the open, not in a house');
+  }
+  shops.sort((a, b) => a.id - b.id);
+  for (const id of without.keys()) if (!shops.some((q) => q.id === id)) throw new Error(`shop ${id} of the recipe is not in the map any more`);
+  (recipe.shops.names ?? []).forEach(([name, x, z, kind], k) => {
+    const [own, ...more] = shops.filter((q) => !q.why && dist(q.node, [x, z]) < 1);
+    if (!own || more.length > 0) throw new Error(`the sign ${name} has no business of its own at ${x}, ${z}`);
+    own.name = k;
+    if (kind) own.kind = kind;
+  });
+  writeFileSync('src/sim/shopnames.json', `${JSON.stringify((recipe.shops.names ?? []).map(([name]) => name))}\n`);
+  const reasons = new Map<string, number>();
+  for (const q of shops) if (q.why) reasons.set(q.why, (reasons.get(q.why) ?? 0) + 1);
+  console.log(`shops: ${shops.length} in the map, ${shops.filter((q) => !q.why).length} in the game; ${[...reasons].map(([why, n]) => `${n} ${why}`).join('; ')}`);
+  writeFileSync(recipeFile.replace(/\.json$/, '_shops.json'), `{"notice":${JSON.stringify(`Contains information from OpenStreetMap (${osm.osm3s.timestamp_osm_base.slice(0, 10)}), © OpenStreetMap contributors, ODbL 1.0, openstreetmap.org/copyright`)},"shops":[\n${shops.map((q) => JSON.stringify([q.id, q.tag, q.kind, ...q.at, q.why])).join(',\n')}\n]}\n`);
 }
 
 const chosen = new Set<Ring>();
@@ -1138,6 +1213,7 @@ const blocks = sorted.map(({ ring, pts }) => {
     ...(floors.length > 0 ? { floors } : {}),
     ...(houseIn.length > 0 ? { houses: houseIn.flat() } : {}),
     ...(shut.length > 0 ? { shut } : {}),
+    ...(houseIn.length > 0 && inCentre(at) ? shopsIn(pts) : {}),
     ...(real ? { trees: planted.filter(([x, z]) => inside(pts, x, z) && !taken(x, z)).flatMap((p) => p.map((v) => round(v))) } : {}),
   };
 });
@@ -1590,6 +1666,7 @@ function part(which: number[]): object {
   const ownNodes = [...new Set(ownLines.flatMap((l) => [lines[l]!.a, lines[l]!.b]))].sort((a, b) => a - b);
   const [lineAt, nodeAt] = [ownLines, ownNodes].map((q) => new Map(q.map((n, k) => [n, k]))) as [Map<number, number>, Map<number, number>];
   const own = ownLines.flatMap((l, k) => (foot.has(l) ? [k] : []));
+  const lava = ownLines.flatMap((l, k) => (dark.has(l) ? [k] : []));
   // A station, and the place on a street from where one walks in.
   const stations = ownLines.flatMap((l, k) => {
     const s = railway.get(g.edges[l]!)?.station;
@@ -1615,6 +1692,7 @@ function part(which: number[]): object {
     nodes: ownNodes.flatMap((n) => [round(nodes[n]!.x), round(nodes[n]!.z)]),
     lines: ownLines.map((n) => lines[n]!).map((l) => [l.kind, nodeAt.get(l.a), nodeAt.get(l.b), l.half, ...l.pts.slice(2, -2)]),
     ...(own.length > 0 ? { foot: own } : {}),
+    ...(lava.length > 0 ? { lava } : {}),
     ...(stations.length > 0 ? { stations } : {}),
     blocks: which.map((b) => ({ ...blocks[b]!, ring: blocks[b]!.ring.map((q) => Math.sign(q) * (lineAt.get(Math.abs(q) - 1)! + 1)) })),
     numbers: { nodes: ownNodes, lines: ownLines, blocks: which },

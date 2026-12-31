@@ -631,6 +631,15 @@ const rows = {
   jacaranda: ['nature', 5.4, 6.4, 5.4, { need: 2 }],
   quaybay: ['buildings', 13.4, 20.0, 17.3, { solid: true, worth: 1.4 }],
   quaydoor: ['buildings', 6.8, 20.0, 17.3, { solid: true, worth: 1.4 }],
+  centralefront: ['buildings', 15.0, 6.7, 17.6, { need: 8, solid: true, worth: 1.4 }],
+  centraledoor: ['buildings', 15.0, 10.0, 17.6, { need: 8, solid: true, worth: 1.8 }],
+  centraleside: ['buildings', 15.0, 6.7, 11.8, { solid: true, worth: 1.3 }],
+  centralehall: ['buildings', 15.0, 7.3, 14.0, { solid: true, worth: 1.3 }],
+  centraleroof: ['buildings', 15.0, 5.8, 6.0, { need: 5 }],
+  marittimabay: ['buildings', 18.3, 10.8, 22.8, { need: 9.5, solid: true, worth: 1.6 }],
+  marittimagate: ['buildings', 30.6, 10.8, 19.6, { need: 11, worth: 1.8 }],
+  marittimablock: ['buildings', 15.0, 9.8, 14.0, { solid: true, worth: 1.4 }],
+  marittimahead: ['buildings', 20.6, 13.7, 20.6, { need: 9.5, solid: true, worth: 1.8 }],
   harbourtower: ['buildings', 16.0, 30.0, 12.0, { solid: true, worth: 1.4 }],
   lettera: ['buildings', 12.0, 51.0, 12.0, { need: 7, solid: true, worth: 2.6 }],
   fortwall: ['buildings', 12.0, 9.4, 10.0, S],
@@ -693,6 +702,7 @@ const rows = {
   stargazer: ['street', 2.7, 1.7, 1.6, { need: 0.9 }],
   moonlantern: ['street', 1.7, 3.5, 0.9, { need: 0.7 }],
   broomrack: ['street', 2.6, 2.3, 1.0, { need: 0.9 }],
+  centralebay: ['rail', 8, 5.2, 7.2],
 } satisfies Record<string, Row>;
 
 export type ArchKey = keyof typeof rows;
