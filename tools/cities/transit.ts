@@ -26,6 +26,8 @@ const GAP = 60;
 const ROOM = 22;
 /** The same among people on foot, where only other footways join: the tram itself has to fit. */
 const AFOOT = 14;
+/** Metres from the middle of the rails that trees and things keep free. A tram reaches about 3 m. */
+const CLEAR = 3.4;
 /** Half of the width from which on a street has room for a strip of the tram, see `HALF.strip` in profile.ts. */
 const STRIP = 7;
 
@@ -41,6 +43,8 @@ interface Sheet {
   lines: [kind: string, a: number, b: number, half: number, ...between: number[]][];
   numbers?: { nodes: number[]; lines: number[] };
   foot?: number[];
+  /** Trees as x and z in turn, things as four numbers each with x and z in the middle. */
+  blocks?: { trees?: number[]; things?: number[] }[];
   rails?: [line: number, way: Way][];
   halts?: [line: number, side: number, s: number, name: string, open?: 1][];
   stations?: [line: number, house: 1 | -1, street: number, s: number, name: string, own?: { wall: number; door: [x: number, z: number] }][];
@@ -261,10 +265,24 @@ routes.forEach((r, k) => {
 for (const { station } of buildings) if (!sheets.some((s) => s.stations?.some(([, , , , name]) => name === station))) console.warn(`the map has no station ${station}, so its building is left out`);
 
 const laid = new Map(chain.map(({ street }) => [street.n, street]));
+const clear = (x: number, z: number): boolean => chain.every(({ street }) => away(street.pts, x, z) >= CLEAR);
+let felled = 0;
+/** What stands in the way of the tram is left out. Each has `size` numbers, x and z at `at`. */
+const kept = (list: number[], size: number, at: number): number[] =>
+  list.filter((_, i) => {
+    const k = i - (i % size) + at;
+    const stays = clear(list[k]!, list[k + 1]!);
+    if (!stays && i % size === 0) felled++;
+    return stays;
+  });
 sheets[0]!.tram = routes[0]!.tags?.['ref'] ?? '';
 sheets.forEach((s, k) => {
   delete s.rails;
   delete s.halts;
+  for (const block of s.blocks ?? []) {
+    if (block.trees) block.trees = kept(block.trees, 2, 0);
+    if (block.things) block.things = kept(block.things, 4, 1);
+  }
   s.stations = s.stations?.map(([q, house, street, at, name]) => {
     const own = buildings.find((b) => b.station === name);
     return own ? [q, house, street, at, name, { wall: own.wall, door: own.door }] : [q, house, street, at, name];
@@ -282,5 +300,6 @@ sheets.forEach((s, k) => {
   writeFileSync(files[k]!, JSON.stringify(s) + '\n');
 });
 const metres = chain.reduce((sum, { street }) => sum + street.length, 0);
+console.log(`${felled} trees and things too close to the rails left out`);
 console.log(`from ${where.get(first)!.map(Math.round).join()} to ${where.get(last)!.map(Math.round).join()}`);
 console.log(`${chain.length} streets with ${Math.round(metres)} metres of rails and ${[...halts.values()].flat().length} stops`);

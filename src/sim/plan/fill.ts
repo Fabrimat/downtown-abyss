@@ -1165,7 +1165,8 @@ export function* fillGiven(b: Block, given: Given, area: Area, seed: number, obs
   const l = new Lot(b, area, seed, obstacles, berths);
   yield* real(l, given);
   yield* settleIn(l.out, area, seed, (x, z) => l.yards.every((y) => clearOf(y, x, z, 0.4)));
-  const items = l.out.filter((it) => it.arch.cat === 'buildings' || it.arch.cat === 'people' || !forecourt(b, it.x, it.z));
+  // What belongs to the railway stays: the map puts platform roofs there.
+  const items = l.out.filter((it) => it.arch.cat === 'buildings' || it.arch.cat === 'people' || it.arch.cat === 'rail' || !forecourt(b, it.x, it.z));
   return { items, boxes: l.boxes, doorsteps: l.doorsteps, pads: l.pads, heaps: l.heaps, drives: l.drives, yards: l.yards };
 }
 
