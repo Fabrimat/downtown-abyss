@@ -95,6 +95,14 @@ export const HABITS: Readonly<Record<Exclude<Held, 'none'>, Habit>> = {
   noodles: { item: 'noodles', hold: 'bite' },
   popcorn: { item: 'popcorn', hold: 'bite' },
   drink: { item: 'drink', hold: 'bite' },
+  noholes: { item: 'noholes', hold: 'balloon' },
+  holelove: { item: 'holelove', hold: 'balloon' },
+  nocork: { item: 'nocork', hold: 'balloon' },
+  sadcone: { item: 'sadcone', hold: 'balloon' },
+  coffeeclock: { item: 'coffeeclock', hold: 'balloon' },
+  benchbird: { item: 'benchbird', hold: 'balloon' },
+  lampmiss: { item: 'lampmiss', hold: 'balloon' },
+  moredonuts: { item: 'moredonuts', hold: 'balloon' },
 };
 
 const SKIN = ['skin0', 'skin1', 'skin2', 'skin3', 'skin4', 'skin5', 'skin6', 'skin7', 'skin8'] as const;

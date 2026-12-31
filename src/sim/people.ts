@@ -140,6 +140,8 @@ export class Walker {
   friend: Walker | null = null;
   /** On an errand they only go where they are sent, and stand there until they hear more. See deliveries.ts. */
   sent = false;
+  /** A fan of the hole: comes much closer to it than others dare. */
+  keen = false;
   /** The car that they stand beside until they get in again. */
   car: Obj | null = null;
   /** Has parked, and comes back to the car after a while. */
@@ -1327,6 +1329,7 @@ export class People {
     w.deck = null;
     w.under = null;
     w.sent = false;
+    w.keen = false;
     w.pinned = false;
     w.led = false;
     w.bend = w.bent = w.lost = w.vain = w.thin = w.tries = w.patience = w.alit = 0;
@@ -1453,6 +1456,31 @@ export class People {
       this.send(w, to[0], to[1]);
       w.sent = true;
     }
+  }
+
+  /**
+   * Somebody who sets out from a place nobody sees and walks to a spot, with something in their hand, and stands there
+   * until they hear more. See protests.ts.
+   */
+  member(x: number, z: number, held: number, from: (x: number, z: number) => boolean): Walker | null {
+    const w = this.slot();
+    if (!w || this.wet(x, z)) return null;
+    const at = this.setOut([x, z], from);
+    if (!at) return null;
+    const o = this.world.spawn(ARCH.person, at[0], at[1], 0, 1, this.rng.range(0.92, 1.06), 1, this.rng.pick(CLOTHES), State.Driven);
+    o.look = hash(this.world.seed, ++this.born, 42);
+    cast(o, this.world.cutter.areaAt(x, z) ?? 'suburbs', this.world.night);
+    o.held = held;
+    this.start(w, o);
+    w.speed = w.v = 1.5;
+    this.send(w, x, z);
+    w.sent = true;
+    return w;
+  }
+
+  /** Runs, out of fright. */
+  rout(w: Walker): void {
+    this.scare(w, 3);
   }
 
   /** A place nobody sees from which one gets straight to where one wants to go. */
@@ -2321,7 +2349,7 @@ export class People {
       w.speed = 1.3;
       return;
     }
-    const fear = env.r * 1.5 + 4.5;
+    const fear = w.keen ? env.r + 2 : env.r * 1.5 + 4.5;
     if (SWIMS.has(w.mode)) {
       const danger = env.r > 0 && d < fear * 1.2;
       if (!this.swimming.step(w, dt, env, danger)) return;

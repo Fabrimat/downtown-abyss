@@ -383,6 +383,7 @@ const THINGS: Partial<Record<ArchKey, readonly [Wear['item'], Colour, Colour]>> 
   tool: ['hammer', 'red', 'red'],
   shopping: ['groceries', 'mint', 'coral'],
   parcel: ['parcel', 'camel', 'camel'],
+  placard: ['noholes', 'white', 'white'],
   suitcase: ['suitcase', 'sea', 'mustard'],
   // Food has colours of its own.
   pizzaslice: ['pizza', 'white', 'white'],

@@ -86,6 +86,8 @@ export interface Frozen {
   matches?: string;
   /** The second at which somebody from far away comes, see ufo.ts. Below zero nobody does any more. Older runs do not know it. */
   ufo?: number;
+  /** Protests, see protests.ts: when the next one comes and its dice, and then the one that goes on. Older runs have none. */
+  protest?: number[];
   /** Rows of dominoes of which something has fallen. The same holds for them. */
   stones?: Fallen[];
 }
@@ -235,6 +237,8 @@ export function parseFrozen(v: unknown, world: number): Frozen | null {
   if (typeof trail !== 'string' || typeof taken !== 'string' || typeof biggest !== 'string') return null;
   if (f['ferries'] !== undefined && !sunk(f['ferries'])) return null;
   if (f['ufo'] !== undefined && !(finite(f['ufo']) && Math.abs(f['ufo']) <= 1e6)) return null;
+  const { protest } = f;
+  if (protest !== undefined && !(Array.isArray(protest) && (protest.length === 2 || protest.length === 7) && protest.every((v) => finite(v) && Math.abs(v) <= 1e10))) return null;
   const { stones } = f;
   if (stones !== undefined && !(Array.isArray(stones) && stones.length < 1000 && stones.every((s) => Array.isArray(s) && s.length === 3 && s.every(finite)))) return null;
   try {

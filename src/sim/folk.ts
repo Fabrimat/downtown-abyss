@@ -14,7 +14,7 @@ export const AIDS = ['none', 'stick', 'wheelchair', 'pram', 'dog'] as const;
 export type Aid = (typeof AIDS)[number];
 
 /** Everything that somebody can hold, by the way it is held. An object only carries the number. */
-export const HELD = ['none', 'phone', 'call', 'film', 'bag', 'groceries', 'coffee', 'newspaper', 'suitcase', 'briefcase', 'flowers', 'hammer', 'balloon', 'icecream', 'camera', 'parcel', 'book', 'broom', 'hoe', 'rod', 'plate', 'pizza', 'pizzabox', 'hamburger', 'hotdog', 'chips', 'kebab', 'sandwich', 'doughnut', 'croissant', 'apple', 'noodles', 'popcorn', 'drink', 'hockeystick', 'bat', 'racket'] as const;
+export const HELD = ['none', 'phone', 'call', 'film', 'bag', 'groceries', 'coffee', 'newspaper', 'suitcase', 'briefcase', 'flowers', 'hammer', 'balloon', 'icecream', 'camera', 'parcel', 'book', 'broom', 'hoe', 'rod', 'plate', 'pizza', 'pizzabox', 'hamburger', 'hotdog', 'chips', 'kebab', 'sandwich', 'doughnut', 'croissant', 'apple', 'noodles', 'popcorn', 'drink', 'hockeystick', 'bat', 'racket', 'noholes', 'holelove', 'nocork', 'sadcone', 'coffeeclock', 'benchbird', 'lampmiss', 'moredonuts'] as const;
 export type Held = (typeof HELD)[number];
 
 const numbers = <T extends string>(names: readonly T[]): Readonly<Record<T, number>> => Object.fromEntries(names.map((n, i) => [n, i])) as Record<T, number>;
@@ -59,6 +59,14 @@ const DROPS: Readonly<Partial<Record<Held, ArchKey>>> = {
   noodles: 'noodles',
   popcorn: 'popcorn',
   drink: 'drink',
+  noholes: 'placard',
+  holelove: 'placard',
+  nocork: 'placard',
+  sadcone: 'placard',
+  coffeeclock: 'placard',
+  benchbird: 'placard',
+  lampmiss: 'placard',
+  moredonuts: 'placard',
 };
 export const dropOf = (held: number): ArchKey | undefined => DROPS[HELD[held]!];
 

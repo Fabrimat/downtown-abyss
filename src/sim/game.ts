@@ -85,6 +85,7 @@ import { UNSEEN, Witnesses, loud, watchers } from './watch';
 import { Trams } from './trams';
 import { Founder, LARGE } from './founder';
 import { FIRST, Ufo, type UfoEvent } from './ufo';
+import { Protests, type ProtestEvent } from './protests';
 import { COARSE, Whole, slicesOf } from './slices';
 import { WIRE } from './wires';
 import { DAWN_OFFSET, State, World, type Obj, type Stage } from './world';
@@ -180,6 +181,8 @@ export interface GameHooks {
   storm(e: StormEvent, x: number, z: number, points: number): void;
   /** Visitors from far away. */
   ufo(e: UfoEvent, x: number, z: number): void;
+  /** A protest near by, and how it takes the hole. */
+  protest(e: ProtestEvent, x: number, z: number): void;
   /** Something has happened in the stadium. `n` is what it was worth. */
   match(e: MatchEvent, x: number, z: number, n: number): void;
   /** Something has happened at the zoo. `beast` is who lived in an enclosure that is open now. */
@@ -256,6 +259,7 @@ export const NO_HOOKS: GameHooks = {
   gold: noop,
   storm: noop,
   ufo: noop,
+  protest: noop,
   match: noop,
   zoo: noop,
   odd: noop,
@@ -421,6 +425,7 @@ export class Game {
   readonly occasions: Occasions;
   /** Somebody from far away who may drop in. */
   readonly ufo: Ufo;
+  readonly protests: Protests;
   /** The match in the stadium nearby. */
   readonly match: Match;
   /** Whoever has got out of the zoo. */
@@ -653,6 +658,7 @@ export class Game {
     this.occasions = new Occasions(chance, new Meteor(this.world, this.people, chance, { meteor: (e, x, z) => this.fallen(e, x, z), thrown: (o, vx, vy, vz) => void this.claim(o, vx, vz, null, 0, vy), crushed: (o) => this.crushed(o) }, calm), new GoldRun({ gold: (e, x, z, n) => this.golden(e, x, z, n), send: () => this.special('golden'), point: (o, time) => this.setBeacon(o.x, o.z, o, time) }, calm), new Storm(this.world, this.people, chance, { storm: (e, x, z) => this.thunder(e, x, z), thrown: (o, vx, vy, vz) => void this.claim(o, vx, vz, null, 0, vy), shorted: (o) => this.shorted(o) }, calm));
     this.ufo = new Ufo(this.world, this.people, hash(opts.seed, 92, opts.shuffle ?? 0), { ufo: (e, x, z) => this.visited(e, x, z), dropped: (o) => this.dropped(o) }, calm);
     if (this.feast === 'visits') this.ufo.again = (from?.time ?? 0) + FIRST;
+    this.protests = new Protests(this.world, this.people, hash(opts.seed, 94, opts.shuffle ?? 0), { protest: (e, x, z) => this.hooks.protest(e, x, z) });
     this.animals = new Animals(this.world);
     this.people.rover = this.field.rover;
     this.people.rushing = (x, z) => this.traffic.rushing(x, z) || this.trams.rushing(x, z);
@@ -735,6 +741,7 @@ export class Game {
       dressed: packDressed(this.world.worn()),
       ferries: this.ferries.timetable.save(),
       ufo: this.ufo.due,
+      protest: this.protests.save(),
       matches: packPairs(this.match.ended),
       stones: this.oddities.save(),
     };
@@ -795,6 +802,7 @@ export class Game {
     // Whoever was here when the run was put away has left since.
     if (f.ufo !== undefined) this.ufo.due = f.ufo;
     else if (this.ufo.due < f.time) this.ufo.due = -1;
+    if (f.protest) this.protests.load(f.protest);
     this.match.ended.push(...unpackPairs(f.matches ?? ''));
     if (f.stones) this.oddities.load(f.stones);
     this.dealer.state = f.dice[0];
@@ -1167,6 +1175,7 @@ export class Game {
     this.occasions.update(dt, this.hole, pause || falling || busy || shut || this.underway || this.ufo.engaged || this.hunger <= 0 || this.field.ring.phase !== 'none' || this.tender.plug.phase !== 'idle' || this.choice !== null);
     // Nor do the visitors come in the middle of any of that.
     this.ufo.update(dt, this.hole, this.time, pause || falling || busy || shut || this.underway || this.occasions.now !== null || this.hunger <= 0 || this.field.ring.phase !== 'none' || this.tender.plug.phase !== 'idle');
+    this.protests.update(dt, this.hole, this.range, pause || falling || busy || shut || this.underway || this.ufo.engaged || this.occasions.now !== null || this.hunger <= 0 || this.choice !== null);
     if (!this.fasting) this.capture();
     if (this.people.screams > 0) this.hooks.scream(this.people.screams);
     if (this.animals.scared > 0) this.hooks.startled(this.animals.scaredKey, this.animals.scaredX, this.animals.scaredZ);

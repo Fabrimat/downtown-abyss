@@ -12,6 +12,7 @@ const FLOATS: Partial<Record<ArchKey, number>> = {
   barrel: 0.45,
   fishbox: 0.45,
   parcel: 0.5,
+  placard: 0.2,
   suitcase: 0.6,
   shopping: 0.6,
   backpack: 0.7,

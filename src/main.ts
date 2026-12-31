@@ -208,6 +208,8 @@ async function boot(): Promise<void> {
   let city = '';
   let game: Game;
   let auto: Autoplayer | null = null;
+  /** The run in which somebody has already been told about a protest. */
+  let met: Game | null = null;
   /** The books of the run that is being played. */
   let ledger: Ledger | null = null;
   /** Makes the pictures of the museum. Most visits never need it. */
@@ -830,6 +832,16 @@ async function boot(): Promise<void> {
       if (game.ufo.guest && e !== 'eaten') return sound.play(e === 'land' ? 'air' : 'steam', at);
       const [title, note] = news(`ufo_${e}`);
       sound.play(e === 'land' ? 'air' : e === 'eaten' ? 'crunch' : 'steam', at);
+      ui.notice(title, note, 'yellow');
+    },
+    protest(e, x, z) {
+      if (mode !== 'play') return;
+      if (e === 'cheer') return sound.play('cheer', from(x, z));
+      // The card only once: after that the signs speak for themselves.
+      if (e !== 'sign' || met === game) return;
+      met = game;
+      const [title, note] = news('protest_sign');
+      sound.play('notice');
       ui.notice(title, note, 'yellow');
     },
     match(e, x, z, n) {
