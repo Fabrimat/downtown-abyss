@@ -26,6 +26,8 @@ export class Backdrop<T> {
   private wanted: Outlook | null = null;
   private from = 0;
   private job: Generator<boolean, T | null> | null = null;
+  /** It was asked for again while it was being built. */
+  private again = false;
 
   constructor(
     private readonly raise: Raise<T>,
@@ -44,6 +46,8 @@ export class Backdrop<T> {
     if (outlook.key === this.wanted?.key) {
       // A blank at the end is no other name.
       this.from = Math.min(this.from, from);
+      // What is on its way may have failed already, and only the next step finds out.
+      if (!typing && this.job) this.again = true;
       return;
     }
     this.drop();
@@ -54,6 +58,7 @@ export class Backdrop<T> {
   /** Nothing else is wanted than what can be seen. */
   drop(): void {
     this.wanted = this.job = null;
+    this.again = false;
   }
 
   /** Works for some milliseconds. Gives the city once, when it is ready. */
@@ -65,6 +70,11 @@ export class Backdrop<T> {
       const step = this.job.next();
       if (step.done) {
         if (step.value) this.shown = this.wanted.key;
+        else if (this.again) {
+          this.again = false;
+          this.job = null;
+          return null;
+        }
         // One that cannot be had is not asked for again by itself.
         this.drop();
         return step.value;

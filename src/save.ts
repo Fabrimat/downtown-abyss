@@ -42,8 +42,10 @@ export const FILED = 40;
  * 74: motorways and expressways with junctions, state roads from town to town, and narrower provincial ones.
  * 74: streets in old towns where the tram shares its lane with the cars and the bicycles, and
  * streets that belong to the bicycles.
+ * 75: the preview of the evening of 31 December: Messina with its trams, trains, buses and shops,
+ * crossings and snow, the cycle street, hedges and the lid.
  */
-export const WORLD = 74;
+export const WORLD = 75;
 
 export const TEXT_SIZES = [1, 1.25, 1.5, 2] as const;
 export type TextSize = (typeof TEXT_SIZES)[number];
