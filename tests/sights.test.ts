@@ -259,15 +259,16 @@ describe('landmarks of real cities', () => {
 
 describe('landmarks of the endless city', () => {
   /** What is found beside a building that is the only thing there. */
-  const beside = (key: 'church' | 'chapel'): string | undefined => {
+  const beside = (key: 'church' | 'onionchurch' | 'chapel'): string | undefined => {
     const objs = [{ arch: ARCH[key], state: State.Still, x: 0, z: 0, qy: 0, qw: 1, sx: 1, sy: 1, sz: 1 }];
     const sights = new Sights({ plan: {}, land: { surface: () => 0 }, chunkAt: () => ({ objs }) } as unknown as World);
     sights.update(1, { x: 0, z: ARCH[key].d / 2 + 2, r: 1.5 });
     return sights.now?.kind;
   };
 
-  test('an ordinary church is none, a chapel is one', () => {
+  test('neither the ordinary church nor the onion-domed one is one, a chapel is', () => {
     expect(beside('church')).toBeUndefined();
+    expect(beside('onionchurch')).toBeUndefined();
     expect(beside('chapel')).toBe('chapel');
   });
 });
