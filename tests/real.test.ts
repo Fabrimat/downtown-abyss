@@ -307,8 +307,8 @@ describe('the border', () => {
   it('is told once, and holds in a run, also on the water', () => {
     let told = 0;
     const plan = city();
-    // On the arm of land around the harbour.
-    const game = new Game({ seed: SEED, plan, mass: 200, x: 1504, z: -85 });
+    // On the sea off the arm of land around the harbour.
+    const game = new Game({ seed: SEED, plan, mass: 200, x: 1900, z: -85 });
     game.hooks.cityEvent = (e) => {
       if (e === 'border') told++;
     };
