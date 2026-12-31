@@ -2543,6 +2543,8 @@ export const en = {
     magnolia: 'Magnolia',
     ficus: 'Large ficus',
     datepalm: 'Date palm',
+    bedhedge: 'Hedge in a stone bed',
+    balltree: 'Clipped tree',
     fanpalm: 'Fan palm',
     jacaranda: 'Jacaranda',
     harbourtower: 'Harbour tower',

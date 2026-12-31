@@ -115,16 +115,16 @@ export const MESSINASQUARE = {
     g.ball(1.9, 5.3, 0.9, 2.2, 1.6, 2.2, DEEP).ball(-1.9, 5.5, 0.8, 2.2, 1.7, 2.2, LEAF).ball(0.2, 5.6, -1.8, 2.3, 1.7, 2.2, 0x46753f).ball(-0.2, 5.2, 2.2, 1.9, 1.4, 1.8, 0x46753f);
     g.ball(0.9, 7.1, 0.2, 2, 1.5, 2, LEAF).ball(-1.1, 7.2, -0.3, 1.8, 1.4, 1.8, 0x5a8c4b);
   },
-  // A thick trunk that grows wider below the crown, where old leaves were cut.
+  // A tall slim trunk with a small swelling under a full crown, where old leaves were cut.
   datepalm(g: Geo) {
-    g.cyl(0, 0, 0, 0.5, 0.36, 0.5, 8, 0x96785a, 0, 0, false).cyl(0, 0.5, 0, 0.36, 0.34, 4.6, 8, 0x96785a, 0, 0, false);
-    for (let k = 0; k < 5; k++) g.cyl(0, 1 + k * 0.85, 0, 0.36, 0.42, 0.16, 8, 0x7f6348);
-    g.cyl(0, 5.1, 0, 0.38, 0.85, 1.2, 8, 0xa8834f, 0, 0, false).cyl(0, 6.3, 0, 0.85, 0.5, 0.6, 8, 0x8b6b45);
-    fronds(g, 6.8, 9, 3.15, 1.2, 0.5, 0.42, 0, [LEAF, FRESH, DEEP]);
-    fronds(g, 6.95, 7, 2.5, 1.9, -0.7, 0.36, 0.4, [FRESH, LEAF]);
-    fronds(g, 7.05, 4, 1.3, 1.95, -2.1, 0.3, 0.2, [0x86b05c]);
+    g.cyl(0, 0, 0, 0.34, 0.25, 0.5, 8, 0x96785a, 0, 0, false).cyl(0, 0.5, 0, 0.25, 0.23, 7, 8, 0x96785a, 0, 0, false);
+    for (let k = 0; k < 6; k++) g.cyl(0, 1.3 + k * 1.05, 0, 0.25, 0.29, 0.14, 8, 0x7f6348);
+    g.cyl(0, 7.5, 0, 0.26, 0.48, 0.7, 8, 0xa8834f, 0, 0, false).cyl(0, 8.2, 0, 0.48, 0.28, 0.4, 8, 0x8b6b45);
+    fronds(g, 8.55, 11, 3.2, 1.25, 0.6, 0.44, 0, [LEAF, FRESH, DEEP]);
+    fronds(g, 8.7, 9, 2.7, 1.95, -0.6, 0.4, 0.4, [FRESH, LEAF, DEEP]);
+    fronds(g, 8.8, 5, 1.5, 2.1, -2.1, 0.32, 0.2, [0x86b05c, FRESH]);
     // Dates.
-    for (const a of [0.6, 2.7, 4.7]) g.ball(Math.cos(a) * 0.95, 6.45, Math.sin(a) * 0.95, 0.24, 0.4, 0.24, 0xd98a35);
+    for (const a of [0.6, 2.7, 4.7]) g.ball(Math.cos(a) * 0.55, 8.2, Math.sin(a) * 0.55, 0.18, 0.34, 0.18, 0xd98a35);
   },
   // Low, several trunks from one root, each with a tuft of fans.
   fanpalm(g: Geo) {

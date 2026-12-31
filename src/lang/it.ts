@@ -2499,6 +2499,8 @@ export const it: Words = {
     magnolia: 'Magnolia',
     ficus: 'Grande ficus',
     datepalm: 'Palma da datteri',
+    bedhedge: 'Siepe in aiuola di pietra',
+    balltree: 'Alberello potato a palla',
     fanpalm: 'Palma nana',
     jacaranda: 'Jacaranda',
     harbourtower: 'Torre sul porto',

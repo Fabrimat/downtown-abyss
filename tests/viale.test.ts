@@ -108,11 +108,11 @@ describe('Viale San Martino', () => {
     const allowed = /wire|mast|pole/;
     const inWay = near.filter((it) => on(it.x, it.z) < 3.1 && !allowed.test(it.arch.key));
     expect(inWay.map((it) => `${it.arch.key} at ${it.x.toFixed(1)}, ${it.z.toFixed(1)}`)).toEqual([]);
-    const green = near.filter((it) => it.arch.key === 'hedge' || it.arch.key === 'datepalm');
-    expect(green.filter((it) => it.arch.key === 'hedge').length).toBeGreaterThan(120);
+    const green = near.filter((it) => it.arch.key === 'bedhedge' || it.arch.key === 'datepalm');
+    expect(green.filter((it) => it.arch.key === 'bedhedge').length).toBeGreaterThan(120);
     for (const l of chain) {
       if (l.length < 60) continue;
-      for (const key of ['hedge', 'datepalm']) {
+      for (const key of ['bedhedge', 'datepalm']) {
       const sides = green.filter((it) => it.arch.key === key && away(l.pts, it.x, it.z) < 5).map((it) => {
         const [ax, az] = [l.pts[0]!, l.pts[1]!];
         return Math.sign((it.x - ax) * (l.b.z - l.a.z) - (it.z - az) * (l.b.x - l.a.x));

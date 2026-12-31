@@ -631,6 +631,8 @@ const PLACES = {
   magnolia: null,
   ficus: null,
   datepalm: null,
+  bedhedge: null,
+  balltree: null,
   fanpalm: null,
   jacaranda: null,
   harbourtower: null,

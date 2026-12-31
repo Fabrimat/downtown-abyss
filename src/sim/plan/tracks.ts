@@ -215,6 +215,27 @@ export const PLANTED = 3.85;
 /** And to the middle of a shelter, which has its back to those who pass. */
 export const SHELTERED = 4.9;
 
+/** Metres that are left free before a side street, and more where the viale itself begins or ends. */
+const BEFORE = 5;
+const AFTER_SQUARE = 10;
+export const HATCHED = 12;
+
+/** Where the planters of a promenade lie along one of its pieces, and where its hatched field is, if it ends at the south. */
+export function planted(l: Line): { from: number; to: number; hatch: [number, number] | null } {
+  let from = clearance(l, true) + BEFORE;
+  let to = l.length - clearance(l, false) - BEFORE;
+  let hatch: [number, number] | null = null;
+  for (const [node, other, start] of [[l.a, l.b, true], [l.b, l.a, false]] as const) {
+    if (node.lines.some((q) => q !== l && q.profile === 'promenade')) continue;
+    // The square lies at the northern end, the great crossing at the southern one.
+    const more = node.z < other.z ? AFTER_SQUARE : HATCHED;
+    if (start) from += more;
+    else to -= more;
+    if (node.z > other.z) hatch = start ? [from - HATCHED, from - 0.5] : [to + 0.5, to + HATCHED];
+  }
+  return { from, to, hatch };
+}
+
 /** In a real city this ground is paved with setts between low kerbs, with clipped hedges along it. */
 export const kerbed = (l: Line): boolean => l.halts !== undefined && verge(l) > 0;
 

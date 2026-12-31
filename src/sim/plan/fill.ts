@@ -42,7 +42,7 @@ import { along, area2, away, centroid, inside, inset, lengthOf, locate, reversed
 import { LAWN, SURFACE, paved, type Surface } from './ground';
 import { reach } from './routes';
 import { POLE, type Poles } from './tramway';
-import { PLANTED, SHELTERED, kerbed, verge } from './tracks';
+import { PLANTED, SHELTERED, kerbed, planted, verge } from './tracks';
 import { SLOPE, docks } from './land';
 import type { junction } from './streets';
 import { PLAIN, SHOPFRONTS, TRADES, chance, choose, tradeNumber, type Front } from '../trades';
@@ -1078,7 +1078,9 @@ function* real(l: Lot, { houses, shut, shops, named, trees, marks, cars, things,
     if (k % 16 === 0) yield;
     // On a pavement the map has made sure that they are in nobody's way.
     const [x, z] = [trees[k]!, trees[k + 1]!];
-    if (l.free(x, z, 0.6) || block.ring.some(({ line }) => paved(line) && away(line.pts, x, z) < line.half + WALK + 0.7)) {
+    // A promenade has its own trees, in a row.
+    if (block.ring.some(({ line }) => line.profile === 'promenade' && away(line.pts, x, z) < line.half + WALK)) continue;
+    if (l.free(x, z, 0.6) ||block.ring.some(({ line }) => paved(line) && away(line.pts, x, z) < line.half + WALK + 0.7)) {
       const large = houses.length === 0 && rng.next() < 0.6;
       // No large crown over the rails of a tram.
       const low = block.ring.some(({ line }) => line.halts && away(line.pts, x, z) < CROWN);
@@ -1403,6 +1405,10 @@ const SLABS = 4;
 /** Metres from the middle of a tram stop that stay free of the hedges along the track, and their green. */
 const STOPPING = 17;
 const CLIPPED = 0x4b8a55;
+const BALL = 0x5f9048;
+/** Metres from the middle of a promenade to its row of trees, and to its benches behind the planters. */
+const TREES = 9.2;
+const SEATS = 5.2;
 
 /** Lamps, bins, trees and parked cars along a line, and what floats beside a shore. */
 export function fillLine(l: Line, seed: number, areaOf: (b: Block | null) => Area, halts: readonly Shelter[] = [], planned: (x: number, z: number) => boolean = () => false, doorsteps: readonly Doorstep[] = [], drives: readonly Drive[] = [], bays: readonly Bay[] = [], poles: Poles | null = null, sight: Guide | null = null): LineItems {
@@ -1562,7 +1568,8 @@ export function fillLine(l: Line, seed: number, areaOf: (b: Block | null) => Are
     const off = promenade ? PLANTED : verge(l);
     const open = (s: number, side = 0): boolean => halts.every((q) => Math.abs(q.s - s) > STOPPING || q.side === -side) && drives.every((q) => Math.abs(q.s - s) > q.wide / 2 + w);
     let k = 0;
-    for (let s = a + 5 + w / 2; s + w / 2 < b - 5; s += w + 0.02) {
+    const bed = promenade ? planted(l) : { from: a + 5, to: b - 5 };
+    for (let s = bed.from + w / 2; s + w / 2 < bed.to; s += w + 0.02) {
       const gap = k++ % 4 === 3;
       if ((gap && !promenade) || (!promenade && !open(s))) continue;
       // Behind the planters of a promenade there is a stop on one side only, and those on the other side go on.
@@ -1579,7 +1586,22 @@ export function fillLine(l: Line, seed: number, areaOf: (b: Block | null) => Are
       if (hypot((x0 + x1) / 2 - mx, (z0 + z1) / 2 - mz) > 0.05) continue;
       for (const side of sides) {
         const [x, z] = spot(s, side * off);
-        items.push({ arch: ARCH.hedge, x, z, yaw: atan2(-dz, dx), sx: 1, sy: 0.7 / h, sz: (promenade ? 0.8 : 0.36) / d, tint: CLIPPED });
+        if (promenade) items.push({ arch: ARCH.bedhedge, x, z, yaw: atan2(-dz, dx), sx: 1, sy: 1, sz: 1, tint: CLIPPED });
+        else items.push({ arch: ARCH.hedge, x, z, yaw: atan2(-dz, dx), sx: 1, sy: 0.7 / h, sz: 0.36 / d, tint: CLIPPED });
+      }
+    }
+    // One row of round trees before the shops with slim lamps between them, and benches with their backs to the planters.
+    if (promenade) {
+      for (const side of [1, -1]) {
+        const stand = (key: ArchKey, from: number, every: number, o: number, tint: number): void => {
+          for (let s = a + from; s < b - 2; s += every) {
+            const [, , dx, dz] = spot(s, 0);
+            if (open(s, side)) drop(key, s, side * o, -dz * side, dx * side, tint);
+          }
+        };
+        stand('balltree', 4, 8, TREES, BALL);
+        stand('lamp', 8, 24, TREES, 0xffffff);
+        stand('bench', 12, 16, SEATS, 0xffffff);
       }
     }
   }
@@ -1661,7 +1683,8 @@ export function fillLine(l: Line, seed: number, areaOf: (b: Block | null) => Are
       for (let s = a + 6; s < b - 4; s += rng.range(12, 26)) drop(rng.chance(0.5) ? 'poplar' : 'tree', s, side * (l.half + 1.6), 0, 1, rng.pick(LEAVES), rng.range(0.8, 1.2));
       continue;
     }
-    for (let s = a + 3 + rng.range(0, 3); s < b - 2; s += 15) {
+    // A promenade has its lamps in the row of its trees.
+    for (let s = a + 3 + rng.range(0, 3); l.profile !== 'promenade' && s < b - 2; s += 15) {
       const [fx, fz] = face(s, true);
       drop('lamp', s, kerb, fx, fz);
     }
