@@ -5,10 +5,10 @@
  */
 import { CanvasTexture, LinearFilter, LinearMipmapLinearFilter, SRGBColorSpace } from 'three';
 import { Rng } from '../core/rng';
-import { NAMES, TRADES, type TradeKey } from '../sim/trades';
+import { PLAIN, TRADES, type TradeKey } from '../sim/trades';
 
 /** Pixels of the picture, and of the three kinds of cells in it. */
-export const SHEET = { w: 2048, h: 1664 } as const;
+export const SHEET = { w: 2048, h: 2048 } as const;
 export const WINDOW = { w: 256, h: 128, row: 8, y: 0 } as const;
 export const SYMBOL = { w: 128, h: 128, row: 16, y: 768 } as const;
 export const NAME = { w: 256, h: 32, row: 8, y: 1152 } as const;
@@ -169,14 +169,20 @@ const SYMBOLS: Record<TradeKey, (p: Pen) => void> = {
     p.c.restore();
   },
   tailor: (p) => p.box(26, 10, 48, 11, '#c49a6c', 3).box(26, 79, 48, 11, '#c49a6c', 3).box(32, 21, 36, 58, '#e4574c').line('#f58a78', 4, 32, 32, 68, 40).line('#f58a78', 4, 32, 46, 68, 54).line('#f58a78', 4, 32, 60, 68, 68).line(STEEL, 5, 82, 14, 82, 74).ring(82, 14, 5, STEEL, 3),
+  tobacco: (p) => p.shape('#7a4f35', 6, 66, 58, 66, 52, 82, 14, 82).box(54, 40, 9, 30, '#7a4f35', 4).box(50, 34, 40, 8, '#2a2433', 4).cut(32, 66, 26, '#a9744a', PI, PI * 2, 20).ring(76, 20, 8, CREAM, 4, 2, 5.4).ring(66, 10, 6, CREAM, 3, 0, 3),
+  perfumery: (p) => p.box(24, 42, 52, 50, '#f3c6d6', 10).box(32, 60, 36, 24, '#ffffff', 4).box(41, 26, 18, 16, '#e8c25a', 2).box(36, 12, 28, 14, CREAM, 5).line(CREAM, 4, 72, 14, 90, 8).line(CREAM, 4, 72, 20, 92, 22),
+  household: (p) => p.box(20, 40, 52, 46, '#ffffff', 10).box(16, 34, 60, 9, STEEL, 4).box(40, 24, 12, 10, INK, 4).ring(20, 60, 12, STEEL, 6, PI / 2, PI * 1.5).shape('#ffffff', 72, 52, 96, 40, 96, 48, 72, 68),
+  agency: (p) => p.box(8, 32, 84, 54, '#c49a6c', 7).box(8, 54, 84, 5, '#7a4f35').box(43, 49, 14, 14, '#e8c25a', 3).box(34, 18, 6, 16, '#7a4f35').box(60, 18, 6, 16, '#7a4f35').box(34, 16, 32, 7, '#7a4f35', 3),
+  shop: (p) => p.box(20, 36, 60, 54, CREAM, 6).ring(50, 36, 17, '#c49a6c', 6, PI, PI * 2).box(20, 36, 60, 8, '#c49a6c', 3),
+  vacant: (p) => p.ring(30, 50, 17, '#e8c25a', 9).box(46, 45, 46, 10, '#e8c25a', 3).box(74, 52, 8, 16, '#e8c25a', 2).box(86, 52, 7, 12, '#e8c25a', 2),
 };
 
 /** Behind the window: people at tables, a counter, shelves, or a few large pieces. */
 type Inside = 'tables' | 'counter' | 'shelves' | 'pieces';
 const INSIDE: Partial<Record<TradeKey, Inside>> = {
   pizzeria: 'tables', trattoria: 'tables', noodles: 'tables', sushi: 'tables', burgers: 'tables', bar: 'tables', cafe: 'tables', tacos: 'tables',
-  bakery: 'counter', gelateria: 'counter', kebab: 'counter', fish: 'counter', butcher: 'counter', post: 'counter', bank: 'counter', travel: 'counter', hotel: 'counter', theatre: 'counter',
-  clothes: 'pieces', bicycles: 'pieces', furniture: 'pieces', music: 'pieces', barber: 'pieces', gym: 'pieces', antiques: 'pieces', laundry: 'pieces', jeweller: 'pieces', electronics: 'pieces', tailor: 'pieces',
+  bakery: 'counter', gelateria: 'counter', kebab: 'counter', fish: 'counter', butcher: 'counter', post: 'counter', bank: 'counter', travel: 'counter', agency: 'counter', hotel: 'counter', theatre: 'counter',
+  clothes: 'pieces', bicycles: 'pieces', furniture: 'pieces', music: 'pieces', barber: 'pieces', gym: 'pieces', antiques: 'pieces', laundry: 'pieces', jeweller: 'pieces', electronics: 'pieces', tailor: 'pieces', household: 'pieces',
 };
 const COATS = ['#e4574c', '#2f8f9d', '#f4b942', '#6a4c93', '#f2efe6', '#3d5a80'];
 const FACES = ['#f0c8a4', '#c98f62', '#8a5a3c', '#5a3826'];
@@ -236,7 +242,7 @@ function room(p: Pen, n: number, symbol: (x: number, y: number, s: number) => vo
 }
 
 /** The whole picture. `names` gives the texts on the signs of one kind of business. */
-export function paintSigns(names: (key: TradeKey) => readonly string[], scale: number): HTMLCanvasElement {
+export function paintSigns(names: (key: TradeKey) => readonly string[], scale: number, own: readonly string[] = []): HTMLCanvasElement {
   const canvas = document.createElement('canvas');
   canvas.width = SHEET.w * scale;
   canvas.height = SHEET.h * scale;
@@ -256,6 +262,16 @@ export function paintSigns(names: (key: TradeKey) => readonly string[], scale: n
     c.restore();
   };
   c.lineCap = c.lineJoin = 'round';
+  /** A long name gets smaller letters before they are pressed together. */
+  const letter = (name: string): void => {
+    c.fillStyle = '#fff';
+    c.textAlign = 'center';
+    c.textBaseline = 'middle';
+    let size = 24;
+    do c.font = `800 ${size}px system-ui, sans-serif`;
+    while (c.measureText(name).width > NAME.w - 14 && --size > 18);
+    c.fillText(name, NAME.w / 2, NAME.h / 2 + 1, NAME.w - 14);
+  };
   TRADES.forEach(({ key }, n) => {
     cell(SYMBOL, n, 112, () => {
       c.translate(6, 6);
@@ -270,16 +286,10 @@ export function paintSigns(names: (key: TradeKey) => readonly string[], scale: n
         c.restore();
       }),
     );
-    names(key).forEach((name, k) =>
-      cell(NAME, n * NAMES + k, NAME.w, () => {
-        c.fillStyle = '#fff';
-        c.font = '800 24px system-ui, sans-serif';
-        c.textAlign = 'center';
-        c.textBaseline = 'middle';
-        c.fillText(name, NAME.w / 2, NAME.h / 2 + 1, NAME.w - 14);
-      }),
-    );
+    names(key).forEach((name, k) => cell(NAME, n * (PLAIN + 1) + k, NAME.w, () => letter(name)));
   });
+  // After those of all kinds come the names that only one shop has.
+  own.forEach((name, k) => cell(NAME, TRADES.length * (PLAIN + 1) + k, NAME.w, () => letter(name)));
   return canvas;
 }
 
