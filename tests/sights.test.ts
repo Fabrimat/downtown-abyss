@@ -1,11 +1,12 @@
 /** Landmarks: which one the hole is near, and that the camera shows all of it without a jump, and comes back. */
 import { readFileSync } from 'node:fs';
 import { describe, expect, test } from 'vitest';
+import { ARCH } from '../src/sim/archetypes';
 import { corners, type Box } from '../src/sim/framing';
 import { Lens } from '../src/sim/lens';
 import { RealPlan, type CityMap } from '../src/sim/plan/real';
 import { NEAR, Sights, apart, boxOf, buildings } from '../src/sim/sights';
-import { NULL_STAGE, World } from '../src/sim/world';
+import { NULL_STAGE, State, World } from '../src/sim/world';
 import { distances } from '../src/render/tour';
 
 const DT = 1 / 60;
@@ -14,7 +15,7 @@ const messina = map('messina');
 const gent = map('gent');
 
 const SCREENS = { portrait: 390 / 844, landscape: 844 / 390 };
-const church: Box = { front: 0.4, x: 0, z: -22, wide: 5, deep: 9, low: 0, high: 20, points: corners([], 0, -22, 0.4, 5, 9, 0, 20) };
+const chapel: Box = { front: 0.4, x: 0, z: -22, wide: 5, deep: 9, low: 0, high: 20, points: corners([], 0, -22, 0.4, 5, 9, 0, 20) };
 const cathedral: Box = boxOf(buildings(messina.landmarks).find((b) => b.name === 'duomo')!, buildings(messina.landmarks).find((b) => b.name === 'duomo')!.parts, () => 0);
 const subject = (x: number, z: number, r: number) => ({ x, z, r, vx: 0, vz: 0 });
 
@@ -54,8 +55,8 @@ function settle(lens: Lens, h: ReturnType<typeof subject>, aspect: number, secon
 describe('the camera at a landmark', () => {
   for (const [name, aspect] of Object.entries(SCREENS)) {
     for (const [what, box, h] of [
-      ['a church in front of a small hole', church, subject(0, 0, 1.5)],
-      ['a church behind a small hole', church, subject(3, -45, 1.5)],
+      ['a chapel in front of a small hole', chapel, subject(0, 0, 1.5)],
+      ['a chapel behind a small hole', chapel, subject(3, -45, 1.5)],
       ['a cathedral beside a hole that has grown', cathedral, subject(0, 10, 5)],
       ['a cathedral south of it', cathedral, subject(60, -50, 5)],
     ] as const) {
@@ -91,7 +92,7 @@ describe('the camera at a landmark', () => {
 
     test(`from every side it shows all or nothing, with the hole near the middle, ${name}`, () => {
       const tanY = Math.tan(((aspect < 1 ? 50 : 36) * Math.PI) / 360);
-      for (const box of [church, cathedral]) {
+      for (const box of [chapel, cathedral]) {
         for (const r of [1, 2, 3, 5, 8]) {
           for (let k = 0; k < 12; k++) {
             const far = Math.hypot(box.wide, box.deep) + 6;
@@ -165,7 +166,7 @@ describe('the camera at a landmark', () => {
     lens.cut(h);
     settle(lens, h, 1.6, 0.1);
     const { x, y, z, pitch, dist } = lens;
-    lens.sight = church;
+    lens.sight = chapel;
     settle(lens, h, 1.6, 5);
     [lens.x - x, lens.y - y, lens.z - z, lens.pitch - pitch, lens.dist - dist].forEach((d) => expect(d).toBeCloseTo(0, 9));
   });
@@ -177,7 +178,7 @@ describe('the camera at a landmark', () => {
     settle(lens, h, 0.5, 0.1);
     let speed = 0;
     for (let t = 0; t < 24; t += DT) {
-      lens.sight = t < 6 ? church : t < 12 ? cathedral : t < 18 ? church : null;
+      lens.sight = t < 6 ? chapel : t < 12 ? cathedral : t < 18 ? chapel : null;
       const was = { x: lens.x, y: lens.y, z: lens.z, pitch: lens.pitch };
       lens.follow(h, DT, 0.5);
       const now = Math.hypot(lens.x - was.x, lens.y - was.y, lens.z - was.z) / DT;
@@ -192,7 +193,7 @@ describe('the camera at a landmark', () => {
     const [a, b] = [new Lens(), new Lens()];
     for (const [lens, dt] of [[a, 1 / 120], [b, 1 / 20]] as const) {
       lens.cut(h);
-      lens.sight = church;
+      lens.sight = chapel;
       settle(lens, h, 1, 1.9999, dt);
     }
     expect(Math.abs(a.y - b.y)).toBeLessThan(0.5);
@@ -253,6 +254,22 @@ describe('landmarks of real cities', () => {
     for (const c of w.chunks.values()) c.objs.forEach((o, i) => o && o.arch.key.startsWith('duomo') && o.arch.key !== 'duomoapse' && (c.objs[i] = null));
     sights.update(1, h);
     expect(sights.now?.id).not.toBe('duomo');
+  });
+});
+
+describe('landmarks of the endless city', () => {
+  /** What is found beside a building that is the only thing there. */
+  const beside = (key: 'church' | 'onionchurch' | 'chapel'): string | undefined => {
+    const objs = [{ arch: ARCH[key], state: State.Still, x: 0, z: 0, qy: 0, qw: 1, sx: 1, sy: 1, sz: 1 }];
+    const sights = new Sights({ plan: {}, land: { surface: () => 0 }, chunkAt: () => ({ objs }) } as unknown as World);
+    sights.update(1, { x: 0, z: ARCH[key].d / 2 + 2, r: 1.5 });
+    return sights.now?.kind;
+  };
+
+  test('neither the ordinary church nor the onion-domed one is one, a chapel is', () => {
+    expect(beside('church')).toBeUndefined();
+    expect(beside('onionchurch')).toBeUndefined();
+    expect(beside('chapel')).toBe('chapel');
   });
 });
 
