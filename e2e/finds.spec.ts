@@ -3,7 +3,7 @@
  * shots/finds-*.png. SEED=11 takes another city.
  */
 import { expect, test, type Page } from '@playwright/test';
-import { FINDS } from '../src/sim/plan/finds';
+import { FINDS, isListed } from '../src/sim/plan/finds';
 import { t } from './words';
 
 const SEED = Number(process.env['SEED'] ?? 1);
@@ -133,7 +133,7 @@ test('finds map', async ({ browser }) => {
     await expect(chart).toContainText(t(name === 'near' ? 'map.rumour' : 'area.fields'));
     await page.getByRole('button', { name: t('map.legend'), exact: true }).click();
     await expect(chart).toContainText(t('map.rumour'));
-    for (const k of FINDS) await expect(chart).not.toContainText(t(`area.${k}`));
+    for (const k of FINDS.filter((f) => !isListed(f))) await expect(chart).not.toContainText(t(`area.${k}`));
     await page.screenshot({ path: `shots/finds-map-${name}-legend.png` });
   }
   await context.close();

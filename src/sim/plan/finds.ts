@@ -9,6 +9,10 @@ export type Find = (typeof FINDS)[number];
 
 export const isFind = (a: Area): a is Find => (FINDS as readonly Area[]).includes(a);
 
+/** These are the exception: everybody may know where the Department is. */
+const LISTED: ReadonlySet<Area> = new Set<Area>(['branch', 'bureau']);
+export const isListed = (a: Area): boolean => LISTED.has(a);
+
 /** So close to one of them the map says that there is something, but not what. */
 export const RUMOUR = 400;
 
