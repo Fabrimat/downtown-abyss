@@ -38,6 +38,11 @@ afterEach(() => {
   return speak('en');
 });
 
+test('Italian says inghiottire, never ingoiare', () => {
+  const all = [...texts(italian).map(([, text]) => text), ...Object.values(EARLY.it).map(String)];
+  expect(all.filter((text) => /ingoi/i.test(text))).toEqual([]);
+});
+
 describe('every language', () => {
   test('is in the list, and the list is all there is', () => {
     expect(Object.keys(ALL).sort()).toEqual([...LANGS].sort());
