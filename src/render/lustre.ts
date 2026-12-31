@@ -43,7 +43,7 @@ import { SPLENDOUR, type Extras } from './extras';
 import { golden } from './hours';
 import { DECAL, POWER, shared } from './materials';
 import { NOISE, climate } from './season';
-import { Shower } from './shower';
+import type { Shower } from './shower';
 import { origin, type CityStage } from './stage';
 import { dress, furnish, light, undress } from './surfaces';
 import { drawAlone, samples, signature } from './tryout';
@@ -60,8 +60,9 @@ export interface Studio {
   reducedMotion: boolean;
   /** Extra distance of the camera behind the title. 0 in a run. */
   orbit: number;
-  /** Which city, the second of the run, the part of the day that is over, and a thunderstorm and its wet streets. */
-  moment: { seed: number; time: number; phase: number; storm: number; damp: number };
+  /** Which city, the second of the run, the part of the day that is over, and a thunderstorm: its clouds, its wet streets, and how far it is. */
+  moment: { seed: number; time: number; phase: number; storm: number; damp: number; gloom: number };
+  shower: Shower;
   extras: Extras;
   /** Seconds that say how fast the device is, see Pace in extras.ts. */
   strain: number;
@@ -384,7 +385,7 @@ export class Lustre {
   private readonly sky = new WebGLCubeRenderTarget(SKY, { type: HalfFloatType, format: RGBAFormat, generateMipmaps: true, minFilter: LinearMipmapLinearFilter, magFilter: LinearFilter, depthBuffer: false });
   private readonly plan = new WebGLRenderTarget(PLAN, PLAN, { ...small });
   private readonly lamps = new Scene();
-  readonly shower = new Shower();
+  readonly shower: Shower;
   private readonly city: WebGLRenderTarget;
   /** Smooth between their points: with steps in the distances a steep wall is torn to dots in the water. */
   private readonly corners = [0, 1].map(() => new WebGLRenderTarget(1, 1, { format: RGFormat, type: HalfFloatType, minFilter: LinearFilter, magFilter: LinearFilter, depthBuffer: false }));
@@ -414,6 +415,7 @@ export class Lustre {
   }
 
   constructor(private readonly s: Studio) {
+    this.shower = s.shower;
     const g = new BufferGeometry();
     g.setAttribute('position', new BufferAttribute(new Float32Array([-1, -1, 0, 3, -1, 0, -1, 3, 0]), 3));
     const pass = (fragmentShader: string, uniforms: Record<string, IUniform>, more = {}): ShaderMaterial => new ShaderMaterial({ vertexShader: FLAT, fragmentShader, uniforms, depthTest: false, depthWrite: false, blending: NoBlending, ...more });
@@ -437,7 +439,6 @@ export class Lustre {
       m.frustumCulled = false;
       this.lamps.add(m);
     }
-    s.scene.add(this.shower.mesh);
     light.uSky.value = this.sky.texture;
     light.uPools.value = this.plan.texture;
     light.uPast.value = this.past.texture;
@@ -473,6 +474,7 @@ export class Lustre {
     this.budget.reset();
     this.on = this.failed = this.proven = false;
     this.shower.mesh.visible = false;
+    this.shower.lamps(null);
     this.work = null;
     if (level === 0) return;
     if (this.broken.has(level)) {
@@ -638,7 +640,7 @@ export class Lustre {
   /** The card has lost everything. This object is of no use after that. */
   forget(): void {
     this.each(undress);
-    this.s.scene.remove(this.shower.mesh);
+    this.shower.lamps(null);
     this.s.renderer.debug.onShaderError = null;
     this.level = 0;
     this.on = false;
@@ -816,9 +818,9 @@ export class Lustre {
     const night = shared.uNight.value;
     this.budget.sample(this.s.strain);
     this.fit();
-    const { seed, time, storm, damp } = this.s.moment;
-    // In a cold of 1 it never rains.
-    const { rain, wet, cover } = this.shower.tell(seed, time, extras.rain ? climate.uMood.value.y : 1, storm, damp);
+    const { seed, time, storm, damp, gloom } = this.s.moment;
+    // In a cold of 1 there are no showers.
+    const { rain, wet, cover } = this.shower.tell(seed, time, extras.rain ? climate.uMood.value.y : 1, storm, damp, gloom);
     // Behind clouds there is little of it.
     const gold = golden(this.s.moment.phase) * (1 - 0.8 * cover);
     this.balance(night, cover, gold);
@@ -837,7 +839,8 @@ export class Lustre {
     light.uRain.value = this.s.reducedMotion ? 0 : rain;
     const { r, g, b } = this.s.fog.color;
     const shine = lerp(1.35, 2.2, night);
-    this.shower.update(dt, camera, hole.x + origin.x, hole.y + origin.z, origin.x, origin.z, shared.uLift.value, dist, reach, SPLENDOUR[this.level as 1 | 2].rain, this.s.reducedMotion, [r * shine, g * shine, b * shine]);
+    this.shower.lamps(this.plan.texture, light.uPlan.value);
+    this.shower.update(dt, camera, hole.x + origin.x, hole.y + origin.z, origin.x, origin.z, shared.uLift.value, dist, reach, SPLENDOUR[this.level as 1 | 2].rain, this.s.reducedMotion, !extras.rain, [r * shine, g * shine, b * shine]);
     // The last picture is of no use after a jump, or when the scene has moved under it.
     light.uStride.value = this.from.equals(shared.uOrigin.value) ? [dist * 0.006, 0] : [0, 0];
     renderer.setRenderTarget(this.city);

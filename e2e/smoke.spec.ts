@@ -476,6 +476,8 @@ test('tapping a key while the cards come up does not pick one', async ({ page })
       if (!row) return;
       o.disconnect();
       document.body.dataset['inert'] = String(row.closest('[inert]') !== null);
+      // Space presses what has the focus, also in a part of the page that was switched off a moment ago.
+      document.body.dataset['held'] = String(row.contains(document.activeElement));
       window.dispatchEvent(new KeyboardEvent('keydown', { code: 'Digit1', bubbles: true }));
     }).observe(document.body, { childList: true, subtree: true });
     (window as never as { abyss: Hook }).abyss.game.mass = 60;
@@ -485,6 +487,7 @@ test('tapping a key while the cards come up does not pick one', async ({ page })
   await expect(page.locator('.table')).toHaveJSProperty('inert', false);
   await expect(page.locator('.copy').first()).toBeFocused();
   expect(await page.evaluate(() => document.body.dataset['inert'])).toBe('true');
+  expect(await page.evaluate(() => document.body.dataset['held'])).toBe('false');
   await expect(page.locator('.copy')).toHaveCount(3);
   await page.keyboard.press('Space');
   await expect(page.locator('.copy')).toHaveCount(0);

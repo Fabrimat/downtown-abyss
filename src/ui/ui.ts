@@ -1639,6 +1639,9 @@ export class Ui {
   /** A thumb that was steering, or a key that was being tapped, must not pick anything by accident. */
   private settled(page: HTMLElement): void {
     page.inert = true;
+    // The browser takes the focus away only with the next picture. Until then Space would still press the button.
+    const { activeElement } = document;
+    if (activeElement instanceof HTMLElement && page.contains(activeElement)) activeElement.blur();
     window.setTimeout(() => {
       page.inert = false;
       if (!this.keyboard || !page.isConnected) return;
