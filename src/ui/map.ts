@@ -8,7 +8,7 @@ import { TAU, clamp, lerp } from '../core/math';
 import { distance, holeSize, list, measuredIn, t, thingSize, type Plain } from '../lang';
 import type { Act } from '../keys';
 import { BARS } from '../measures';
-import { MARGIN, Survey, appetite, arrival, cover, heading, type Grade, type Name, type Sheet } from '../sim/atlas';
+import { MARGIN, Survey, appetite, arrival, cover, heading, worthPainting, type Grade, type Name, type Sheet } from '../sim/atlas';
 import type { Game } from '../sim/game';
 import { AREAS, type Area } from '../sim/plan/face';
 import type { Route } from '../sim/plan/ferries';
@@ -183,6 +183,8 @@ interface Tile {
   used: number;
   /** The faces that are on it, as long as some are missing. Null once it is complete. */
   has: Set<number> | null;
+  /** How often it was painted in part. */
+  parts: number;
 }
 
 /** Where a tile goes on the paper. */
@@ -976,20 +978,27 @@ export class CityMap {
       }
     }
     let washed = false;
+    const [west, north, east, south] = this.view(0);
     for (const { tx, tz, px, py, pw, ph } of places) {
       const key = `${level}:${tx}:${tz}`;
       let t = this.tiles.get(key);
       // At least one tile per frame, however slow the machine is.
       if ((!t || t.has) && (painted === 0 || performance.now() - t0 < budget)) {
         const m = n * CH;
-        const { have, all } = this.survey!.under(tx * m - MARGIN, tz * m - MARGIN, (tx + 1) * m + MARGIN, (tz + 1) * m + MARGIN);
+        const { have, missing } = this.survey!.under(tx * m - MARGIN, tz * m - MARGIN, (tx + 1) * m + MARGIN, (tz + 1) * m + MARGIN);
+        const all = missing === 0;
         const news = all ? have : have.filter(([k]) => !t?.has?.has(k));
-        if (all || news.length > 0) {
+        // Seen is what lies on the part of the tile that is on the screen.
+        const shown = (): boolean => news.some(([, { bounds: b }]) => b[0] <= Math.min(east, (tx + 1) * m) && b[2] >= Math.max(west, tx * m) && b[1] <= Math.min(south, (tz + 1) * m) && b[3] >= Math.max(north, tz * m));
+        if (all || worthPainting(t?.parts ?? 0, news.length, missing, shown(), this.flight !== null)) {
           painted++;
-          if (!t) this.tiles.set(key, (t = { canvas: this.blank(), used: 0, has: new Set() }));
+          if (!t) this.tiles.set(key, (t = { canvas: this.blank(), used: 0, has: new Set(), parts: 0 }));
           this.paint(t.canvas, level, tx, tz, news.map((h) => h[1]), all);
           if (all) t.has = null;
-          else for (const [k] of news) t.has!.add(k);
+          else {
+            t.parts++;
+            for (const [k] of news) t.has!.add(k);
+          }
         }
       }
       if (!t || t.has) {

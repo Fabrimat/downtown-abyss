@@ -1,8 +1,8 @@
 /** The map must show the city that is really there. */
-import { beforeAll, describe, expect, it } from 'vitest';
+import { beforeAll, describe, expect, it, vi } from 'vitest';
 import { distance } from '../src/lang';
 import { ARCH, type ArchKey } from '../src/sim/archetypes';
-import { FARE, MARGIN, PLAYED, Survey, appetite, cover, arrival, heading, type Sheet } from '../src/sim/atlas';
+import { FARE, MARGIN, PLAYED, Survey, appetite, cover, arrival, heading, worthPainting, type Sheet } from '../src/sim/atlas';
 import { Game, TRAIL, Trail } from '../src/sim/game';
 import { Cutter, type Tile } from '../src/sim/plan/chunk';
 import { AREAS, type Area } from '../src/sim/plan/face';
@@ -187,11 +187,55 @@ describe('the work of the map', () => {
   it('knows which part of a tile is drawn', () => {
     const survey = new Survey(7);
     const box = [-900, -900, 900, 900] as const;
-    expect(survey.under(...box)).toEqual({ have: [], all: false });
+    const none = survey.under(...box);
+    expect(none.have).toEqual([]);
+    expect(none.missing).toBeGreaterThan(0);
     all(survey);
-    const { have, all: whole } = survey.under(...box);
-    expect(whole).toBe(true);
+    const { have, missing } = survey.under(...box);
+    expect(missing).toBe(0);
+    expect(have.length).toBe(none.missing);
     expect(new Set(have.map((h) => h[0])).size).toBe(have.length);
+  });
+
+  it('paints a tile only a few times, however the sheets arrive', () => {
+    const survey = new Survey(7);
+    const box = [-900, -900, 900, 900] as const;
+    let clock = 0;
+    let parts = 0;
+    let paints = 0;
+    const has = new Set<number>();
+    // One step of drawing in each picture, as on a very slow machine.
+    for (let done = false; !done; ) {
+      done = survey.prepare(0, 0, 900, 1, () => clock++);
+      const { have, missing } = survey.under(...box);
+      const news = have.filter(([k]) => !has.has(k));
+      if (missing === 0) break;
+      if (!worthPainting(parts, news.length, missing, news.length > 0, false)) continue;
+      parts++;
+      paints++;
+      for (const [k] of news) has.add(k);
+    }
+    // And once more as a whole.
+    expect(paints + 1).toBeLessThanOrEqual(3);
+    expect(paints).toBeGreaterThan(0);
+  });
+
+  it('paints the first colours at once, and nothing that cannot be seen', () => {
+    expect(worthPainting(0, 1, 30, true, true)).toBe(true);
+    expect(worthPainting(0, 5, 30, false, false)).toBe(false);
+    expect(worthPainting(1, 3, 4, true, false)).toBe(false);
+    expect(worthPainting(1, 4, 4, true, false)).toBe(true);
+    expect(worthPainting(1, 4, 4, true, true)).toBe(false);
+  });
+
+  it('lists a wide view again without building anything', () => {
+    // The widest view of a large screen: zoomed out all the way.
+    const plan = new Plan(7);
+    plan.cells(-7000, -4500, 7000, 4500);
+    const link = vi.spyOn(plan.macro, 'link');
+    plan.cells(-7000, -4500, 7000, 4500);
+    expect(link).not.toHaveBeenCalled();
+    link.mockRestore();
   });
 });
 

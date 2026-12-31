@@ -76,6 +76,20 @@ export function cover(x: number, z: number, w: number, h: number, mid: number, s
   return { level, n, x0, z0, x1, z1, reach, deep };
 }
 
+/** How often a tile is painted in part, before it is painted whole. */
+const PARTS = 2;
+
+/**
+ * Whether a tile that is not complete is painted now. `parts` says how often it has been, `news` how
+ * many sheets it could get, `missing` how many are not drawn yet, `shown` whether any of the new ones
+ * can be seen. The first colours never wait. After that the sheets are gathered until they are at
+ * least as many as those still to come, and not at all while the view flies somewhere else.
+ */
+export function worthPainting(parts: number, news: number, missing: number, shown: boolean, flying: boolean): boolean {
+  if (!shown || parts >= PARTS) return false;
+  return parts === 0 || (!flying && news >= missing);
+}
+
 /** Sheets that are kept, unless the view itself needs more. */
 const KEPT = 300;
 
@@ -120,9 +134,13 @@ export class Survey {
    * closest. True when it is all there.
    */
   prepare(x: number, z: number, reach: number, budget: number, now: () => number, deep = reach, view: readonly [number, number, number, number] = [x - reach, z - deep, x + reach, z + deep]): boolean {
-    const end = now() + budget;
     const cells = this.plan.cells(x - reach, z - deep, x + reach, z + deep);
     this.forget(x, z, cells.length);
+    // A region that is out of sight by now is not finished: what is in view waits for it.
+    const { job: held } = this;
+    if (held && !cells.some((c) => numbered(...c) === held.key)) this.job = null;
+    // The time is for drawing, however long the listing took.
+    const end = now() + budget;
     let first = true;
     while (first || now() < end) {
       first = false;
@@ -182,23 +200,23 @@ export class Survey {
     for (const [k] of [...this.done].sort((a, b) => far(b[1]) - far(a[1])).slice(0, this.done.size - keep)) this.done.delete(k);
   }
 
-  /** The sheets that cover a rectangle and are drawn by now, with their numbers, and whether these are all. */
-  under(x0: number, z0: number, x1: number, z1: number): { have: [number, Sheet][]; all: boolean } {
+  /** The sheets that cover a rectangle and are drawn by now, with their numbers, and how many are not. */
+  under(x0: number, z0: number, x1: number, z1: number): { have: [number, Sheet][]; missing: number } {
     const have: [number, Sheet][] = [];
-    let all = true;
+    let missing = 0;
     for (const c of this.plan.cells(x0, z0, x1, z1)) {
       const k = numbered(...c);
       const s = this.done.get(k);
       if (s) have.push([k, s]);
-      else all = false;
+      else missing++;
     }
-    return { have, all };
+    return { have, missing };
   }
 
   /** The sheets that cover a rectangle, or null if some are not drawn yet. */
   sheets(x0: number, z0: number, x1: number, z1: number): Sheet[] | null {
-    const { have, all } = this.under(x0, z0, x1, z1);
-    return all ? have.map((h) => h[1]) : null;
+    const { have, missing } = this.under(x0, z0, x1, z1);
+    return missing ? null : have.map((h) => h[1]);
   }
 
   /** The sheets drawn so far that touch a rectangle. */

@@ -221,7 +221,8 @@ export class Macro {
   private readonly hubs = new Memo<Hub>(600);
   private readonly massifs = new Memo<Massif | null>(300);
   private readonly climbs = new Memo<Climb | null>(300);
-  private readonly boxes = new Memo<[number, number, number, number]>(600);
+  // More than the widest view of the map asks for, every frame: with fewer each listing builds all of them again.
+  private readonly boxes = new Memo<[number, number, number, number]>(6000);
   /** The whole lattice is turned a little, so that nothing runs exactly east. */
   private readonly cos: number;
   private readonly sin: number;
