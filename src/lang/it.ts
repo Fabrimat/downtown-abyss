@@ -1143,6 +1143,7 @@ export const it: Words = {
     routes: 'Pista ciclabile',
     rails: 'Ferrovia',
     buses: 'Linea di autobus, con le fermate',
+    trams: 'Linea del tram, con le fermate',
     station: 'Stazione',
     rumour: 'Qualcosa di insolito',
     rumour_note: 'Il rilievo non ne parla. Qualcuno dovrebbe andare a vedere',
