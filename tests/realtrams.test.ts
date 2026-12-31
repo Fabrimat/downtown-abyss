@@ -192,8 +192,8 @@ describe('the tram of Messina', () => {
       game.update(1 / 30, 0, 0);
       for (const t of game.trams.list) {
         const under = t.active && t.path.find((p) => t.at >= p.from && t.at < p.from + p.length);
-        // All of it is there, and it has had room to slow down.
-        if (!under || !under.line.foot || under.node || t.at < under.from + 1 || t.v < 0.5) continue;
+        // All of it is there, and it has had room to slow down. Between the planters of a promenade it has a strip of its own.
+        if (!under || !under.line.foot || under.line.profile === 'promenade' || under.node || t.at < under.from + 1 || t.v < 0.5) continue;
         steps++;
         fastest = Math.max(fastest, t.v);
       }
