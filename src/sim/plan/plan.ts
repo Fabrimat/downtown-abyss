@@ -255,6 +255,11 @@ export class Plan {
   private *begin(i: number, j: number): Generator<undefined, Face> {
     const required = Math.max(Math.abs(i), Math.abs(j)) > 1 && posted(this.macro, i, j);
     for (let attempt = 0; ; attempt++) {
+      // The four borders are work too. They are kept, so the builder finds them.
+      for (const [a, b, south] of [[i, j, false], [i + 1, j, true], [i, j + 1, false], [i, j, true]] as const) {
+        this.border(a, b, south);
+        yield;
+      }
       const f = yield* new FaceBuilder(this.macro, i, j, key(i, j) * 16384, this.border, attempt, this.christmas).build();
       yield;
       if (attempt === ATTEMPTS - 1 || ((!required || f.net.blocks.some((b) => b.office)) && faults(f).length === 0)) return f;

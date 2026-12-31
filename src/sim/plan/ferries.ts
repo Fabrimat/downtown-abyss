@@ -66,6 +66,8 @@ interface Goal {
   over: readonly Site[];
 }
 
+/** So many harbours are asked in one step where their ferry goes. */
+const ASKED = 4;
 /** So many links over open water a ferry goes at most. */
 const STEPS = 3;
 /** From a berth to another one there are at most so many links, to both sides together. */
@@ -96,6 +98,16 @@ export class Ferries {
     if (!this.coastal(at)) return null;
     if (this.macro.seaport(i, j, south)) return { link: this.macro.link(i, j, south), jetty: FERRY, side: this.macro.link(i, j, south).hand === 1 ? -1 : 1 };
     return this.landed(at) ? { link: this.macro.link(i, j, south), jetty: LANDING, side: this.side(at) } : null;
+  }
+
+  /** Asks a few at a time what `pier` will want to know about this link. Nothing is decided here, the answers are only kept sooner. */
+  *foresee(i: number, j: number, south: boolean): Generator<undefined> {
+    if (!this.coastal([i, j, south])) return;
+    let asked = 0;
+    for (const n of this.around(i, j, REACH + 1)) {
+      this.wish(n);
+      if (++asked % ASKED === 0) yield;
+    }
   }
 
   berth(i: number, j: number, south: boolean): Berth | null {

@@ -756,6 +756,11 @@ export class Macro {
     return l.coast < 0 ? null : this.ferries.pier(l.i, l.j, l.south);
   }
 
+  /** Prepares `pier` for a link, in small steps. */
+  foresee(l: Link): Generator<undefined> {
+    return this.ferries.foresee(l.i, l.j, l.south);
+  }
+
   /** Where ferries land around a place. */
   berths(x: number, z: number): Berth[] {
     return this.ferries.berths(...this.nearest(x, z), 2);
