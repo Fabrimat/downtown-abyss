@@ -44,7 +44,7 @@ node tools/cities/convert.ts tools/cities/messina.json osm.json terrain.tif src/
 
 - `messina.json` is the recipe: where the run begins, which part can be played in, how much scenery is around it, and what is placed by hand (see below).
 - `osm.json` is an answer of the [Overpass API](https://wiki.openstreetmap.org/wiki/Overpass_API) for the area with `out geom`: ways and relations with `building`, ways with `highway`, `natural`, `leisure` and `landuse`, nodes with `natural`.
-- `terrain.tif` are heights in metres, in UTM or in degrees. Those of Messina are from the [map services of the Region of Sicily](https://map.sitr.regione.sicilia.it/gis/rest/services) (`modelli_digitali/mdt_2013`, `exportImage` with `format=tiff` and `pixelType=F32`).
+- `terrain.tif` are heights in metres, in UTM or in degrees. Those of Messina are from the [map services of the Region of Sicily](https://map.sitr.regione.sicilia.it/gis/rest/services) (`modelli_digitali/mdt_2013`, `exportImage` with `format=tiff` and `pixelType=F32`). The same server has the orthophoto of 2013 (`ortofoto/ortofoto_2013_15cm_comuni`), which was looked at to place trees, flower beds and one school in the recipe.
 - Pairs of a model of the surface and one of the terrain say how high the houses are. A house has the floors that fit under three quarters of what was measured inside of its outline, and a wing that is two floors lower or higher has its own. Those of Messina are DSM Last and DTM from the [download of the ministry](https://gn.mase.gov.it/portale/distribuzione-dati-pst), in tiles of 2 metres. Without them the floors are guessed.
 
 ```
