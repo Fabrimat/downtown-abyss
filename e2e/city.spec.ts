@@ -4,12 +4,24 @@
  */
 import { expect, test, type Page } from '@playwright/test';
 import { CITY_PAGES, PUBLISHED } from '../src/cities/pages';
+import { CH } from '../src/sim/terrain';
 import { card, t } from './words';
 
 interface Abyss {
   mode: string;
   useAutoplayer(): void;
   advance(seconds: number, step: number, draw: boolean): void;
+}
+
+/** What the picture for sharing takes hold of. */
+interface Picturing extends Abyss {
+  view: {
+    marksOn: boolean;
+    ground(x: number, z: number): number;
+    eye: (() => void) | null;
+    scene: { fog: object };
+    camera: { position: { set(...p: number[]): void }; lookAt(...p: number[]): void; updateProjectionMatrix(): void; updateMatrixWorld(): void };
+  };
 }
 
 const SHOTS = process.env['SHOTS'] !== undefined;
@@ -107,15 +119,42 @@ test('the name of the city is in sight at every size and covers nothing', async 
   }
 });
 
-// The pictures that are shown where an address is shared: the square of the city, and nothing written on it.
+// The pictures that are shown where an address is shared: what the city is known by with the hole before it, and
+// nothing written on it. Where the hole is, how large it is, and where the camera stands and looks, in metres.
+const PICTURES: Partial<Record<string, { at: [number, number]; mass: number; eye: [number, number, number]; look: [number, number, number]; fov: number }>> = {
+  messina: { at: [-17, 34], mass: 700, eye: [-52, 21, 46], look: [30, 16.5, 12], fov: 58 },
+};
+
 for (const { city } of CITY_PAGES) {
-  test(`the picture of ${city}`, async ({ page }) => {
+  test(`the picture of ${city}`, async ({ browser }) => {
     test.skip(process.env['PICTURE'] === undefined, 'only when the picture is to be taken anew');
-    await page.setViewportSize({ width: 1200, height: 630 });
-    await title(page, `${city}/?debug&nosw&fixed=high&lang=en&season=summer`);
+    const view = PICTURES[city]!;
+    const context = await browser.newContext({ viewport: { width: 1200, height: 630 } });
+    const page = await context.newPage();
+    await title(page, `${city}/?debug&nosw&fixed=high&lang=en&season=summer&date=6-20&at=${view.at.join(',')}&mass=${view.mass}`);
     await expect(page.locator('.source')).toContainText('OpenStreetMap', SLOW);
-    await page.waitForTimeout(20_000);
+    await page.locator('.title .primary').click();
+    await play(page);
     await page.addStyleTag({ content: '#app > :not(canvas) { visibility: hidden !important; }' });
+    await page.evaluate(({ at, eye, look, fov, CH }) => {
+      const a = (window as never as { abyss: Picturing }).abyss;
+      a.view.marksOn = false;
+      // The scene is drawn around the corner of the grid closest to where the run began, and the city lies on its slope.
+      const [ox, oz] = at.map((v) => Math.round(v / CH) * CH) as [number, number];
+      const seen = ([x, y, z]: [number, number, number]): number[] => [x - ox, y + a.view.ground(x, z), z - oz];
+      a.view.eye = () => {
+        const { camera, scene } = a.view;
+        camera.position.set(...seen(eye));
+        camera.lookAt(...seen(look));
+        Object.assign(camera, { fov, near: 1, far: 3000 });
+        camera.updateProjectionMatrix();
+        camera.updateMatrixWorld();
+        Object.assign(scene.fog, { near: 900, far: 2600 });
+      };
+      a.advance(1, 1 / 30, true);
+    }, { ...view, CH });
+    await page.waitForTimeout(5000);
     await page.screenshot({ path: `public/store/${city}.jpg`, type: 'jpeg', quality: 80 });
+    await context.close();
   });
 }
