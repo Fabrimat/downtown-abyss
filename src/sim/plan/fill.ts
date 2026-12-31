@@ -87,6 +87,8 @@ export interface Item {
   holds?: readonly [number, number];
   /** It came with an event of the year, see feasts.ts. */
   keepsake?: true;
+  /** It marks the border of a real city: it is only drawn, and nothing can take it. */
+  mark?: true;
 }
 
 /** Where a business opens onto a street. */
