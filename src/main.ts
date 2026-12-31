@@ -15,8 +15,9 @@ import { Sound } from './audio/sound';
 import { CHANGE } from './audio/changes';
 import { Coach } from './coach';
 import { clamp } from './core/math';
+import { Backdrop, Held, type Outlook } from './backdrop';
 import { Maps, type NoMap } from './cities/maps';
-import { realCityOf, type RealName } from './cities/names';
+import { SQUARES, realCityOf, type RealName } from './cities/names';
 import { seedOfCity } from './core/rng';
 import { Demo } from './demo';
 import { Input } from './input';
@@ -32,6 +33,7 @@ import { PERMITS, settle, type Grant } from './permits';
 import { PictureLog, firstLevel, openPicture, rendererName, siteStorage, troubleOf } from './picture';
 import { Pace, SPLENDOUR, type Extras } from './render/extras';
 import { Governor, LEVELS } from './render/quality';
+import { Tour } from './render/tour';
 import { View } from './render/view';
 import { RUN_KEY, fileOpen, foreignRun, readKept, takeUp, writeKept, type Kept } from './kept';
 import { modeOf } from './modes';
@@ -46,6 +48,7 @@ import type { MutationId } from './sim/mutations';
 import { Plan } from './sim/plan/plan';
 import { christmasOn, feastName, feastOn, monthAndDay } from './sim/calendar';
 import { SEASONS, nextSeason, yearOf, type Season } from './sim/seasons';
+import { Sights, type Sight } from './sim/sights';
 import { el } from './ui/dom';
 import { Lost, noPicture } from './ui/gone';
 import { CityMap, type Goal } from './ui/map';
@@ -55,7 +58,9 @@ import { areaName, areaNews, epitaph, news, seasonNews, signText } from './ui/te
 import { Ui } from './ui/ui';
 import { loadMuseum, openMuseum, storeMuseum, swallow } from './museum';
 import { Exhibits } from './render/exhibit';
-import { RealPlan } from './sim/plan/real';
+import { RealPlan, type CityMap as RealMap } from './sim/plan/real';
+import { World } from './sim/world';
+import { seek } from './sim/birth';
 import { launch, tools } from './tools';
 import { FILE_NAME, pack, replace, unpack, wipe } from './transfer';
 import { Updater } from './update';
@@ -64,6 +69,12 @@ import { Updater } from './update';
 const PATIENCE = 4000;
 /** Seconds of play after which the run is kept again. */
 const KEEPING = 20;
+/** Seconds after a danger until the camera steps back for a landmark again. */
+const WARY = 4;
+/** Graphics that let the camera so far out in the settings also let it go all the way for a landmark. */
+const FULL_VIEW = 1.45;
+/** Seconds of slow pictures until the camera stays closer to a landmark. */
+const TOIL = 1.2;
 
 /** So many pictures in the rich light are enough to trust it. */
 const PROOF = 180;
@@ -77,7 +88,7 @@ function hand(name: string, text: string): void {
   setTimeout(() => URL.revokeObjectURL(a.href), 10_000);
 }
 
-type Mode = 'title' | 'play' | 'map' | 'paused' | 'over';
+type Mode = 'title' | 'play' | 'map' | 'tour' | 'paused' | 'over';
 
 const params = new URLSearchParams(location.search);
 const debug = params.has('debug');
@@ -86,6 +97,11 @@ const canvas = document.getElementById('scene') as HTMLCanvasElement;
 const save = loadSave(shelf);
 /** Metres around the start of the next run that are planned behind the title. */
 const PLANNED = 500;
+/** Mass of the hole that plays behind the title, and how much further away one sees it. */
+const GUEST = 30;
+const ORBIT = 0.12;
+/** Milliseconds in which one city behind the title gives way to another. */
+const FADE = 500;
 /** The run to go on with, and whether there was one of which only the score is left. */
 const foreign = foreignRun(shelf);
 let { left, lost: spoilt } = takeUp({ save, kept: readKept(shelf) });
@@ -906,6 +922,35 @@ async function boot(): Promise<void> {
   /** What the player wants, as far as this device can draw it smoothly. */
   const distance = (): number => Math.min(save.settings.distance, level().zoom);
 
+  /** The landmark that the hole is near, and seconds until the camera steps back for it again after a danger. */
+  let sights: Sights | null = null;
+  let wary = 0;
+  /** How much of that way out this device has turned out to manage, and seconds of slow pictures out there. */
+  let nearer = 1;
+  let toiling = 0;
+  /** Seconds that the camera has stayed where it is although a landmark is near. */
+  let missed = 0;
+  /** Out there more has to be drawn. A device that is too slow for it stays closer, and keeps the graphics it has. */
+  const ease = (strain: number): void => {
+    if (strain > 0.25) return;
+    toiling = strain > 1 / 45 ? toiling + strain : Math.max(0, toiling - strain * 0.7);
+    if (toiling < TOIL) return;
+    toiling = 0;
+    nearer = Math.max(0.3, nearer * 0.75);
+  };
+  const sightName = (s: Sight): string => (s.name ? t(`sight.${s.name}`) : t(`thing.${s.kind}`));
+  const survey = (dt: number): void => {
+    if (!sights) return;
+    sights.update(dt, game.hole);
+    const { now } = sights;
+    wary = now && (game.pressed || game.spectacle > 0) ? WARY : wary - dt;
+    game.lens.sight = save.settings.sights && !ui.reduced && wary <= 0 ? now : null;
+    game.lens.reach = Math.min(1, level().zoom / FULL_VIEW) * nearer;
+    // Where the camera does not show all of it, the button says that there is something to see.
+    missed = now && !game.lens.suits && wary <= 0 ? missed + dt : 0;
+    ui.sight(now && sightName(now), missed > 0.5);
+  };
+
   /** Season of the next run, as chosen on the title screen. */
   const planned = (): Season => {
     const asked = SEASONS.find((s) => debug && s === params.get('season'));
@@ -925,7 +970,15 @@ async function boot(): Promise<void> {
 
   /** Plans of the cities where the next run may begin. A run that was left may be of another day than the next one in the same city. */
   const plans = new Map<string, Plan>();
-  const planOf = (seed: number, festive: boolean): string => `${seed}/${festive}`;
+  const planOf = (seed: number, festive: boolean, real: RealName | null = null): string => `${real ?? seed}/${festive}`;
+  const remember = (key: string, plan: Plan): Plan => {
+    // The numbers that shape a city can still be changed with these, up to its start.
+    if (tools) return plan;
+    // Somebody is trying out names of cities.
+    if (plans.size > 3 && !plans.has(key)) plans.clear();
+    plans.set(key, plan);
+    return plan;
+  };
 
   /** Is this run in a real city? It ends with the page: it is not kept, and does not count for the records. */
   let visiting: RealName | null = null;
@@ -935,24 +988,37 @@ async function boot(): Promise<void> {
   const cite = (): void => void (source.textContent = visiting ? t(`hud.source_${visiting}`) : '');
   app.append(source);
 
-  const newGame = (asked: Pick<GameOptions, 'seed' | 'mode' | 'x' | 'z' | 'mass' | 'from'>, real: RealName | null): void => {
-    const map = real && maps.get(real);
-    visiting = map ? real : null;
+  type Asked = Pick<GameOptions, 'seed' | 'mode' | 'x' | 'z' | 'square' | 'mass' | 'from'>;
+  const gameOf = (opts: Asked & Pick<GameOptions, 'plan' | 'stage' | 'site'>, season: Season): Game => {
+    const shuffle = debug ? 0 : (Math.random() * 0x7fffffff) | 0;
+    const g = new Game({ ...opts, hooks, season, christmas: christmas(), feast: feastOn(...day()), cards: save.settings.cards, shuffle, density: level().density });
+    g.crowd = level().crowd;
+    g.birds.still = g.animals.still = g.ufo.still = view.reducedMotion;
+    g.lens.wish = distance();
+    return g;
+  };
+
+  /** From now on this real city can be seen, or none. */
+  const visit = (real: RealName | null): void => {
+    visiting = real;
     // Nothing that is eaten there goes into the books under this name: it may be one that was made up before.
     if (visiting) city = '';
     source.hidden = !visiting;
     cite();
+  };
+
+  const newGame = (asked: Asked, real: RealName | null): void => {
+    const map = real && maps.get(real);
+    visit(map ? real : null);
     const opts = visiting ? { ...asked, seed: seedOfCity(visiting) } : asked;
     view.stage.clear();
     shown = planned();
-    const shuffle = debug ? 0 : (Math.random() * 0x7fffffff) | 0;
-    const key = planOf(opts.seed, opts.from?.christmas ?? christmas());
-    const plan = map ? new RealPlan(map, opts.seed, christmas()) : plans.get(key);
+    const key = planOf(opts.seed, opts.from?.christmas ?? christmas(), visiting);
+    const plan = plans.get(key) ?? (map ? new RealPlan(map, opts.seed, christmas()) : undefined);
     plans.delete(key);
-    game = new Game({ ...opts, plan, stage: view.stage, hooks, season: shown, christmas: christmas(), feast: feastOn(...day()), cards: save.settings.cards, shuffle, density: level().density });
-    game.crowd = level().crowd;
-    game.birds.still = game.animals.still = game.ufo.still = view.reducedMotion;
-    game.lens.wish = distance();
+    game = gameOf({ ...opts, plan, stage: view.stage }, shown);
+    sights = new Sights(game.world);
+    wary = 0;
     view.reset(game);
     game.prepare();
     ears.reset();
@@ -990,15 +1056,116 @@ async function boot(): Promise<void> {
     if (tools) return true;
     const end = clock() + budget;
     const ready = (seed: number, festive: boolean, x = 0, z = 0): boolean => {
-      let plan = plans.get(planOf(seed, festive));
-      if (!plan) {
-        // Somebody is trying out names of cities.
-        if (plans.size > 3) plans.clear();
-        plans.set(planOf(seed, festive), (plan = new Plan(seed, festive)));
-      }
-      return plan.prepare(x, z, PLANNED, end - clock(), clock);
+      const key = planOf(seed, festive);
+      const plan = plans.get(key) ?? remember(key, new Plan(seed, festive));
+      // The map knows the offices of the Department from the beginning.
+      return plan.prepare(x, z, PLANNED, end - clock(), clock) && plan.postings.work(end - clock(), clock);
     };
     return (!left || ready(left.run.seed, left.run.christmas, left.run.x, left.run.z)) && (called() !== null || ready(nextSeed(), christmas()));
+  };
+
+  /** What is being typed as the name of a city, before it is taken over. */
+  let typed: string | null = null;
+  /** A name was entered on this title. Until then a run that was left says nothing about the city behind it. */
+  let entered = false;
+
+  /** The city that a new run would begin in. */
+  const outlook = (): Outlook => {
+    const free = debug && params.has('seed');
+    const name = typed ?? (left && !entered ? '' : save.settings.city);
+    const real = (free ? null : realCityOf(name)) ?? place;
+    const seed = free ? Number(params.get('seed')) : real ? seedOfCity(real) : name ? seedOfCity(name) : surprise;
+    return { key: real ?? String(seed), seed, real };
+  };
+
+  interface Next {
+    game: Game;
+    held: Held;
+    real: RealName | null;
+    season: Season;
+  }
+
+  /** Builds a city beside the one that can be seen. */
+  function* raise({ seed, real }: Outlook): Generator<boolean, Next | null> {
+    const got: { map: RealMap | NoMap | null } = { map: real && maps.get(real) };
+    if (real && !got.map) {
+      void maps.load(real).then((map) => (got.map = map));
+      while (!got.map) yield true;
+    }
+    // Without its map the old picture stays. What that means is said when somebody wants to play there.
+    if (typeof got.map === 'string') return null;
+    const key = planOf(seed, christmas(), real);
+    const plan = plans.get(key) ?? remember(key, got.map ? new RealPlan(got.map, seed, christmas()) : new Plan(seed, christmas()));
+    yield false;
+    while (!plan.prepare(0, 0, PLANNED, 0, clock)) yield false;
+    const held = new Held();
+    const season = planned();
+    const world = new World(seed, held, plan);
+    yield false;
+    const search = seek(world, real ? SQUARES[real] : undefined);
+    let at = search.next();
+    for (; !at.done; at = search.next()) yield false;
+    const next = gameOf({ seed, mass: GUEST, plan, site: { world, at: at.value } }, season);
+    yield false;
+    while (!next.approach(innerWidth / Math.max(1, innerHeight), ORBIT)) yield false;
+    next.prepare();
+    yield false;
+    return { game: next, held, real, season };
+  }
+  const backdrop = new Backdrop<Next>(raise, () => performance.now());
+
+  /** The last picture of the city before, while it fades. */
+  let still: HTMLElement | null = null;
+  const fade = (picture: ImageBitmap): void => {
+    still?.remove();
+    const old = document.createElement('canvas');
+    old.getContext('bitmaprenderer')?.transferFromImageBitmap(picture);
+    old.className = 'city-before';
+    old.setAttribute('aria-hidden', 'true');
+    canvas.after(old);
+    old.animate([{ opacity: 1 }, { opacity: 0 }], { duration: FADE, easing: 'ease-in-out', fill: 'forwards' }).onfinish = () => old.remove();
+    still = old;
+  };
+
+  /** Another city takes the place of the one behind the title. */
+  const show = (next: Next): void => {
+    visit(next.real);
+    shown = next.season;
+    game = next.game;
+    sights = new Sights(game.world);
+    wary = 0;
+    view.stage.clear();
+    game.world.stage = view.stage;
+    next.held.handTo(view.stage, () => view.reset(game));
+    ears.reset();
+    goal = null;
+    roam();
+    // What was chosen in the meantime counts here as well.
+    applySettings();
+  };
+
+  /** Counts the cities that were to be shown. Only the last one is, and only while nothing else has begun. */
+  let turn = 0;
+  const swap = (next: Next): void => {
+    const mine = ++turn;
+    if (ui.reduced) return show(next);
+    // Drawn once more, because a picture can only be copied in the moment in which it was made. This kind of copy does
+    // not wait for the graphics card: that can take seconds where it is slow.
+    view.render(game, 0);
+    void createImageBitmap(canvas).then(
+      (picture) => {
+        if (mine !== turn) return picture.close();
+        fade(picture);
+        show(next);
+      },
+      () => void (mine === turn && show(next)),
+    );
+  };
+
+  /** The hole behind the title goes its way by itself. */
+  const roam = (): void => {
+    auto = new Autoplayer(game, Math.random() * 6);
+    auto.rest = CALM_TITLE;
   };
 
   /** The play view has been drawn once. */
@@ -1006,12 +1173,25 @@ async function boot(): Promise<void> {
   /** The city behind the title. When it has to begin again, whatever page is open stays open. */
   const attract = (again = false): void => {
     mode = 'title';
+    turn++;
     ledger = null;
     coach = null;
-    newGame({ seed: debug && params.has('seed') ? Number(params.get('seed')) : (Math.random() * 0x7fffffff) | 0, mass: 30 }, place);
-    auto = new Autoplayer(game, Math.random() * 6);
-    auto.rest = CALM_TITLE;
-    view.orbit = 0.12;
+    if (again) surprise = anySeed();
+    else {
+      typed = null;
+      entered = false;
+    }
+    const next = outlook();
+    // The map of a real city may still have to come. Until then there is another one.
+    const there = !next.real || maps.get(next.real) !== null;
+    const seed = there ? next.seed : anySeed();
+    newGame({ seed, mass: GUEST, square: there && next.real ? SQUARES[next.real] : undefined }, there ? next.real : null);
+    // The run can go on with what is planned already.
+    remember(planOf(seed, christmas(), visiting), game.plan);
+    backdrop.shown = there ? next.key : '';
+    backdrop.ask(next);
+    roam();
+    view.orbit = ORBIT;
     view.marksOn = false;
     input.enable(false);
     ui.showHud(false);
@@ -1094,6 +1274,9 @@ async function boot(): Promise<void> {
     if (!visiting) save.season = game.season;
     storeSave(shelf, save);
     lockUp();
+    backdrop.drop();
+    turn++;
+    still?.remove();
     mode = 'play';
     auto = autoplay ? new Autoplayer(game) : null;
     wardrobe = new Set(LOOKS.filter((l) => l.unlocked(save)).map((l) => l.id));
@@ -1152,6 +1335,7 @@ async function boot(): Promise<void> {
   };
 
   const pause = (): void => {
+    if (mode === 'tour') endTour();
     if (mode !== 'play') return;
     mode = 'paused';
     input.enable(false);
@@ -1207,6 +1391,43 @@ async function boot(): Promise<void> {
     if (lost) pause();
   };
 
+  /** The camera goes around the landmark close by, and the run stands still. */
+  const openTour = (): void => {
+    if (mode !== 'play' || asking() || game.over || !sights?.now) return;
+    mode = 'tour';
+    input.enable(false);
+    sound.run(false);
+    ui.touring(sightName(sights.now));
+    view.tour = new Tour(sights.now, game.hole, ui.reduced);
+  };
+
+  const endTour = (): void => {
+    if (mode !== 'tour') return;
+    view.tour = null;
+    ui.touring(null);
+    mode = 'play';
+    sound.unlock();
+    sound.run(true);
+    input.enable(true, true);
+    canvas.focus();
+    last = 0;
+  };
+  // Whatever is pressed or touched only ends it.
+  for (const type of ['pointerdown', 'keydown'] as const) {
+    window.addEventListener(
+      type,
+      (e) => {
+        if (mode !== 'tour') return;
+        // Those of the browser and of the system keep their meaning.
+        if (e instanceof KeyboardEvent && (e.ctrlKey || e.metaKey || e.altKey || /^(F\d+|Shift|Control|Alt|Meta|Tab)$/.test(e.key))) return;
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        if (!(e instanceof KeyboardEvent && e.repeat)) view.tour?.leave();
+      },
+      { capture: true },
+    );
+  }
+
   const summary = (): RunSummary => ({ id: running.id, score: game.score, time: game.time, radius: game.widest, city, world: WORLD, day: game.day, meals: game.meals, mode: game.mode, downs: game.downs, corks: game.corks, counts: { ...game.counts }, ...(game.completed && { completed: true }) });
 
   /** Whether there was room for the run when it was last kept. */
@@ -1215,7 +1436,7 @@ async function boot(): Promise<void> {
   const keep = (): void => {
     // Nobody has to see a hidden page load again. It does when somebody comes back to it.
     if (document.hidden || leaving ? overtaken(shelf, save) : !upToDate()) return;
-    if ((mode === 'play' || mode === 'map' || mode === 'paused') && ledger && !game.over && game.score > 0) {
+    if ((mode === 'play' || mode === 'map' || mode === 'tour' || mode === 'paused') && ledger && !game.over && game.score > 0) {
       running.since = 0;
       save.open = summary();
       left = { id: running.id, device: save.device, at: Date.now(), n: ++running.n, city, run: game.freeze(WORLD), books: ledger.books, stamped: stamped.map((g) => [g.permit.id, g.step, g.stamps]) };
@@ -1271,6 +1492,8 @@ async function boot(): Promise<void> {
     offer: () => ui.offerUpdate(),
   });
   document.addEventListener('focusout', () => setTimeout(() => updater.settle()));
+  // The map of a real city may come now.
+  window.addEventListener('online', () => void (mode === 'title' && backdrop.ask(outlook())));
   const installer = new Installer();
   // Leaving it takes a gesture or a key that somebody may have pressed by accident: nothing goes on behind it.
   full.onLeft = () => {
@@ -1323,6 +1546,8 @@ async function boot(): Promise<void> {
       },
       seen: () => sound.play('notice', { rate: 1.35, gain: -6 }),
       map: openMap,
+      sight: openTour,
+      sightDone: () => view.tour?.leave(),
       department: openCase,
       choose: (m) => {
         sound.play('stamp');
@@ -1372,6 +1597,12 @@ async function boot(): Promise<void> {
         view.setLook(lookById(id));
       },
       seat: (at) => (view.seat = at),
+      city: (name, how) => {
+        if (mode !== 'title') return;
+        typed = how === 'typing' ? name : null;
+        if (how === 'chosen') entered = name !== '';
+        backdrop.ask(outlook(), how === 'typing');
+      },
       // The run is kept when the page goes away, like any other that is cut off.
       update: () => updater.apply(),
       check: () => updater.check(),
@@ -1480,6 +1711,9 @@ async function boot(): Promise<void> {
     view.setLook(lookById(save.look));
     ui.applySettings();
     applySettings();
+    // It may ask for another city.
+    entered = false;
+    backdrop.ask(outlook());
   };
 
   /** Frame times, when somebody wants to see them. What was measured stays when the display goes. */
@@ -1553,6 +1787,7 @@ async function boot(): Promise<void> {
     } else if (e.repeat || e.metaKey || e.ctrlKey || e.altKey) return;
     else if (act === 'map') openMap();
     else if (act === 'case') openCase();
+    else if (act === 'sight') openTour();
     else if (e.code === 'KeyF' && !(e.target instanceof HTMLInputElement && e.target.type === 'text') && !(e.target instanceof HTMLTextAreaElement)) full.set(!full.on);
     else if (act === 'pause' && isOwn(e.code) && mode === 'paused' && !asking() && !(e.target instanceof HTMLInputElement)) resume();
   });
@@ -1654,6 +1889,7 @@ async function boot(): Promise<void> {
         // Not with the developer tools: there the picture has to stay where it is.
         const due = !tools && mode === 'play' && coach?.guide.step?.id === 'move' && ui.guideSeen;
         if (demo.update(dt, due, input.busy || padded, input.by, ui.reduced)) Object.assign(want, { x: demo.now!.x, z: demo.now!.z });
+        game.lens.steer(want);
       }
       game.fasting = demo.shows;
       game.update(dt, want.x, want.z);
@@ -1661,6 +1897,7 @@ async function boot(): Promise<void> {
         ledger?.update(dt);
         // The camera takes a few steps back when something large goes on. Slow devices see a little less of it.
         game.lens.event = ui.reduced ? 0 : (game.spectacle * level().zoom) / ZOOM.max;
+        survey(dt);
         if ((running.since += dt) > KEEPING) keep();
       }
       if (mode === 'title' && game.over) attract(true);
@@ -1720,7 +1957,7 @@ async function boot(): Promise<void> {
   const frame = (now: number): void => {
     requestAnimationFrame(frame);
     if (document.hidden) return;
-    pad.poll(clamp((now - polled) / 1000, 0, 0.1), mode === 'map' ? 'map' : mode === 'play' && !asking() ? 'play' : 'page', mode === 'map' ? chart.root : ui.layer);
+    pad.poll(clamp((now - polled) / 1000, 0, 0.1), mode === 'map' || mode === 'tour' ? mode : mode === 'play' && !asking() ? 'play' : 'page', mode === 'map' ? chart.root : ui.layer);
     polled = now;
     if (mode === 'map') chart.frame(now);
     if (lost || mode === 'map' || !pace.due(now, extras.pictures)) return;
@@ -1733,7 +1970,12 @@ async function boot(): Promise<void> {
     if (tools) dt = tools.run(dt, step);
     else step(dt);
     // A slow machine draws few pictures, so it does more in each.
-    if ((mode !== 'title' && mode !== 'over') || planAhead(clamp(real * 180, 2.5, 10))) game.world.prepare(game.hole.x, game.hole.z, 2.5, clock);
+    const spare = clamp(real * 180, 2.5, 10);
+    if (mode === 'title' && !ui.hides && backdrop.busy) {
+      // Somebody waits for this one.
+      const next = backdrop.work(clamp(real * 400, 6, 250));
+      if (next) swap(next);
+    } else if ((mode !== 'title' && mode !== 'over') || planAhead(spare)) game.world.prepare(game.hole.x, game.hole.z, 2.5, clock);
     ambience(dt);
     // The pictures of the museum come from the same graphics card, and would each wait for a city that nobody sees.
     const seen = !ui.hides;
@@ -1742,6 +1984,7 @@ async function boot(): Promise<void> {
       view.strain = mode === 'paused' ? 0 : Math.min(strain, 0.05);
       view.render(game, mode === 'paused' ? 0 : dt);
       if (metered) meter?.end();
+      if (view.tour?.over) endTour();
     }
     ui.dim(game.skyNight);
     if (frames === 60) log.worked();
@@ -1760,14 +2003,16 @@ async function boot(): Promise<void> {
         sound.play('notice');
         goal = null;
       }
-      ui.heading(goal, game.hole, ground, game.seed);
+      ui.heading(goal, game.hole, ground, game.seed, game.lens.yaw);
     }
     const spent = performance.now() - t0;
     if (metered) meter?.tick(real, spent, mode === 'play');
     cpu += (spent - cpu) * 0.05;
     worst = Math.max(worst * 0.995, spent);
     frames++;
-    if (mode === 'play' && save.settings.quality === 'auto' && !params.has('fixed') && governor.sample(strain)) {
+    if (mode === 'play' && game.lens.moved) {
+      if (!params.has('fixed')) ease(strain);
+    } else if (mode === 'play' && save.settings.quality === 'auto' && !params.has('fixed') && governor.sample(strain)) {
       view.applyQuality(level());
       game.density = level().density;
       game.crowd = level().crowd;

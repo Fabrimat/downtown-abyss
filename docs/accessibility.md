@@ -21,7 +21,7 @@ Everything is in *Settings*, under *Accessibility*. What the device already asks
 
 - Everything works by touch with one thumb, by mouse, by keyboard and with a gamepad.
 - Keys can be changed. The arrows, Space and Escape always work as well, so nobody can lock themselves out. Space is always the gulp, and F is kept for full screen.
-- With a gamepad the lower button gulps and presses, the right one goes back, the upper one opens the map and the left one the case file. On the map the left one goes through its buttons.
+- With a gamepad the lower button gulps and presses, the right one goes back, the upper one opens the map and the left one the case file. The left shoulder goes around a landmark that is near, like the key V. On the map the left one goes through its buttons.
 - *Steer without holding*: the hole goes on until it is steered again. The same key, a finger that rests, or the right button of a gamepad stops it. Nothing has to be tapped fast.
 - *Left hand* moves the button, *Way of the thumb* sets how far the thumb has to go. Targets are at least 44 by 44 pixels.
 

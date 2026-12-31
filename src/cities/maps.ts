@@ -14,14 +14,22 @@ export type NoMap = 'lost' | 'host';
 
 export class Maps {
   private readonly here = new Map<RealName, CityMap>();
+  /** Those that are on their way. */
+  private readonly under = new Map<RealName, Promise<CityMap | NoMap>>();
 
   /** The map, if it is here already. */
   get(name: RealName): CityMap | null {
     return this.here.get(name) ?? null;
   }
 
-  /** Brings the map. Never fails: says why it did not come. */
-  async load(name: RealName): Promise<CityMap | NoMap> {
+  /** Brings the map. Never fails: says why it did not come. Whoever asks while it is on its way waits for the same one. */
+  load(name: RealName): Promise<CityMap | NoMap> {
+    let way = this.under.get(name);
+    if (!way) this.under.set(name, (way = this.bring(name).finally(() => this.under.delete(name))));
+    return way;
+  }
+
+  private async bring(name: RealName): Promise<CityMap | NoMap> {
     const old = this.here.get(name);
     if (old) return old;
     let r: Response;
