@@ -19,6 +19,9 @@ const WHITE = 0xffffff;
 const STONE = 0xf2e4c8;
 const PALE = 0xfaf2e0;
 const ROSE = 0xdba896;
+/** The pink red stone of a foot course. */
+const BLUSH = 0xbd8a82;
+const LEAF = 0x5d8a4a;
 const SMOKE = 0x9a938c;
 const OCHRE = 0xd9b07c;
 const TILE = 0xc06a48;
@@ -73,6 +76,43 @@ function teeth(g: Geo, n: number, [x0, y0, z0]: readonly number[], [x1, y1, z1]:
     g.box(x0! + (x1! - x0!) * t, y0! + (y1! - y0!) * t, z0! + (z1! - z0!) * t, size, size, size, hex);
   }
 }
+
+/** A point between two points of a plan. */
+type Spot = readonly [x: number, z: number];
+const within = ([ax, az]: Spot, [bx, bz]: Spot, t: number): Spot => [ax + (bx - ax) * t, az + (bz - az) * t];
+/** The four faces of a square tower, `half` metres from its middle, each from left to right as seen from outside. */
+const faces = (x: number, z: number, half: number): [Spot, Spot][] => {
+  const [a, b, c, d]: Spot[] = [[x - half, z + half], [x + half, z + half], [x + half, z - half], [x - half, z - half]];
+  return [[a!, b!], [b!, c!], [c!, d!], [d!, a!]];
+};
+
+/**
+ * Arches flat on a wall, `n` side by side from `a` to `b` (left to right as seen from outside): a row under a cornice, or
+ * the windows of a tower. `share` of each step is open, the upper `top` of the height is the arch, and `climb` metres
+ * higher the row ends, for one that goes up under a gable.
+ */
+export function arcade(g: Geo, a: Spot, b: Spot, y: number, n: number, h: number, hex: number, share = 0.7, top = 0.3, climb = 0): void {
+  const shape = [[-0.5, 0], [0.5, 0], [0.5, 1 - top], [0.3, 1 - top * 0.3], [0, 1], [-0.3, 1 - top * 0.3], [-0.5, 1 - top]] as const;
+  for (let k = 0; k < n; k++) {
+    const base = y + (climb * (k + 0.5)) / n;
+    const p = shape.map(([u, v]) => {
+      const [x, z] = within(a, b, (k + 0.5 + u * share) / n);
+      return [x, base + v * h, z];
+    });
+    for (let i = 1; i + 1 < p.length; i++) g.tri3(p[0]!, p[i]!, p[i + 1]!, hex, 0);
+  }
+}
+
+/** The strokes of the letters A, V, E, M, A, R, I, A, each in a square of one by one. */
+const LETTERS: readonly (readonly (readonly [number, number, number, number])[])[] = (() => {
+  const a = [[0, 0, 0.5, 1], [0.5, 1, 1, 0], [0.22, 0.4, 0.78, 0.4]] as const;
+  const v = [[0, 1, 0.5, 0], [0.5, 0, 1, 1]] as const;
+  const e = [[0, 0, 0, 1], [0, 1, 0.9, 1], [0, 0.5, 0.7, 0.5], [0, 0, 0.9, 0]] as const;
+  const m = [[0, 0, 0, 1], [0, 1, 0.5, 0.4], [0.5, 0.4, 1, 1], [1, 1, 1, 0]] as const;
+  const r = [[0, 0, 0, 1], [0, 1, 0.8, 0.85], [0.8, 0.85, 0, 0.5], [0.2, 0.5, 0.9, 0]] as const;
+  const i = [[0.5, 0, 0.5, 1]] as const;
+  return [a, v, e, m, a, r, i, a];
+})();
 
 /** An animal of stone that sits and looks away from the middle. */
 function beast(g: Geo, a: number, r: number, y: number, hex: number): void {
@@ -804,28 +844,69 @@ export const MESSINA: Record<Key, (g: Geo) => void> = {
     }
     g.box(0, 21.7, 0, 4.2, 0.35, 0.4, LEAD).cyl(0, 18.9, 0, 1.45, 0.8, 2.6, 12, BRONZE);
   },
-  // Two towers with a point, and a rose between them. One sees it from the whole harbour.
+  // Two bell towers with a point. Between them three windows side by side, and bells in arches that step up under the gable.
   montaltofront: (g) => {
-    g.box(0, 0, -0.6, 9.4, 15.4, 6.4, PALE).box(0, 0, 0, 19.9, 0.9, 7.8, SMOKE);
-    prism(g, [[-4.9, 15.4], [4.9, 15.4], [0, 19.8]], -3.6, 2.8, PALE);
-    arch(g, 0, 0.6, 2.7, 4.2, 4.6, MARBLE, false, 0.3);
-    arch(g, 0, 0.6, 2.85, 2.9, 4.5, DARK, false, 0.3);
-    g.roll(0, 11.6, 2.65, 2, 0.24, 16, MARBLE).roll(0, 11.6, 2.76, 1.55, 0.24, 16, GLASS, 0, false);
-    g.box(0, 19.6, 0, 0.2, 2, 0.2, LEAD).box(0, 20.7, 0, 1, 0.2, 0.2, LEAD);
+    const [frame, shade, door] = [0xaab0bc, 0x9d958c, 0x4a332b];
+    g.box(0, 0, 0, 19.9, 0.2, 7.8, SMOKE).box(0, 0, -0.6, 10, 14, 6.4, PALE).box(0, 0, -0.6, 10.3, 1.3, 6.6, BLUSH);
+    prism(g, [[-5, 14], [5, 14], [5, 18.2], [0, 21.8], [-5, 18.2]], -3.8, 2.6, PALE);
+    for (const s of [-1, 1]) g.limb(s * 5.1, 18.25, 2.6, 0, 21.9, 2.6, 0.2, MARBLE, 0.2);
+    arcade(g, [-4.9, 2.66], [0, 2.66], 17.35, 6, 0.65, shade, 0.7, 0.5, 3.55);
+    arcade(g, [0, 2.66], [4.9, 2.66], 20.9, 6, 0.65, shade, 0.7, 0.5, -3.55);
+    // The door in its pink stone, the marble tablets and the pots beside it.
+    pointed(g, 0, 0.2, 2.55, 2.78, 4.2, 3.6, 2.2, BLUSH);
+    pointed(g, 0, 0.2, 2.6, 2.86, 3.3, 3.5, 1.8, 0xb98c80);
+    pointed(g, 0, 0.2, 2.7, 2.94, 2.5, 3.4, 1.4, door);
     for (const s of [-1, 1]) {
-      g.box(s * 7.1, 0, 0, 5, 23, 5, PALE);
-      for (const y of [8, 15.2, 22.6]) g.box(s * 7.1, y, 0, 5.4, 0.45, 5.4, MARBLE);
-      for (const [y, h] of [[9.6, 2.6], [16.8, 3.2]] as const) for (const u of [-1, 1]) {
-        arch(g, s * 7.1, y, u * 2.52, 1.7, h, y > 12 ? DARK : GLASS, false, 0.16);
-        arch(g, s * 7.1 + u * 2.52, y, 0, 1.7, h, y > 12 ? DARK : GLASS, true, 0.16);
+      g.box(s * 3.5, 2.6, 2.62, 1.3, 1, 0.1, MARBLE).cyl(s * 2.9, 0.2, 3.3, 0.32, 0.45, 0.9, 6, CLAY).ball(s * 2.9, 1.45, 3.3, 0.55, 0.5, 0.55, LEAF);
+    }
+    // Three tall windows, the middle one a little taller.
+    for (const [x, h] of [[-2.5, 3.1], [0, 3.5], [2.5, 3.1]] as const) {
+      pointed(g, x, 7.4, 2.55, 2.68, 1.9, h, 1.5, frame);
+      pointed(g, x, 7.6, 2.6, 2.76, 1.15, h - 0.2, 1, GLASS);
+    }
+    g.box(0, 7.1, 2.6, 10.05, 0.3, 0.24, frame);
+    // The greeting to Mary, in letters on the wall.
+    LETTERS.forEach((strokes, k) => {
+      const x = -3.1 + k * 0.72 + (k > 2 ? 0.55 : 0);
+      for (const [x0, y0, x1, y1] of strokes) g.limb(x + x0 * 0.45, 12.85 + y0 * 0.75, 2.66, x + x1 * 0.45 + 0.001, 12.85 + y1 * 0.75, 2.66, 0.07, DARK, 0.07);
+    });
+    for (const [x, y] of [[-3.9, 14.5], [-1.95, 15.7], [0, 16.9], [1.95, 15.7], [3.9, 14.5]] as const) {
+      arcade(g, [x - 0.75, 2.64], [x + 0.75, 2.64], y - 0.15, 1, 2.45, MARBLE, 1, 0.3);
+      arcade(g, [x - 0.55, 2.68], [x + 0.55, 2.68], y, 1, 2.1, DARK, 1, 0.3);
+      g.cyl(x, y + 0.45, 2.78, 0.34, 0.16, 0.6, 6, BRONZE).box(x, y - 0.3, 2.7, 1.7, 0.2, 0.3, frame);
+    }
+    for (const x of [-2.93, -0.98, 0.98, 2.93]) g.box(x, 14, 2.65, 0.3, Math.abs(x) > 2 ? 2.6 : 3.8, 0.2, PALE);
+    // Above the gable Mary, with an angel on each side.
+    g.box(0, 21.3, 2.1, 2.4, 1.3, 1, PALE).box(0, 22.6, 2.1, 2.7, 0.25, 1.2, MARBLE);
+    figure(g, 0, 22.85, 2.1, 1.9, MARBLE);
+    for (const s of [-1, 1]) g.ball(s * 1, 23.2, 2.1, 0.3, 0.4, 0.3, MARBLE);
+    for (const s of [-1, 1]) {
+      const x = s * 7.35;
+      g.box(x, 0, 0, 4.8, 23.4, 4.8, PALE).box(x, 0, 0, 5.1, 1.3, 5.1, BLUSH);
+      // A tall window below, then two arches, then three: under each cornice a row of small arches.
+      pointed(g, x, 4.2, 2.3, 2.48, 1.8, 4, 1.4, frame);
+      pointed(g, x, 4.4, 2.4, 2.54, 1.05, 3.8, 1, GLASS);
+      g.box(x, 2.2, 2.42, 1.4, 1.6, 0.1, MARBLE);
+      for (const y of [11.6, 18.2, 22.8]) g.box(x, y, 0, 5.3, 0.45, 5.3, MARBLE);
+      for (const [from, to] of faces(x, 0, 2.46)) {
+        for (const y of [10.75, 17.35, 21.95]) arcade(g, from, to, y, 5, 0.75, shade, 0.7, 0.5);
       }
-      g.cyl(s * 7.1, 23, 0, 3.1, 0.1, 9, 8, TILE).box(s * 7.1, 31.8, 0, 0.14, 1.6, 0.14, LEAD);
-      for (const x of [-2.2, 2.2]) for (const z of [-2.2, 2.2]) g.cyl(s * 7.1 + x, 23, z, 0.45, 0.05, 2.2, 6, MARBLE);
+      for (const [from, to] of faces(x, 0, 2.43)) {
+        arcade(g, within(from, to, 0.1), within(from, to, 0.9), 13.1, 2, 3.6, frame, 0.95);
+        arcade(g, within(from, to, 0.16), within(from, to, 0.84), 19.1, 3, 2.3, frame, 0.95);
+      }
+      for (const [from, to] of faces(x, 0, 2.47)) {
+        arcade(g, within(from, to, 0.13), within(from, to, 0.87), 13.3, 2, 3.1, DARK, 0.76);
+        arcade(g, within(from, to, 0.19), within(from, to, 0.81), 19.3, 3, 1.9, DARK, 0.7);
+      }
+      // A roof with four sides, and small points at its corners.
+      g.box(x, 23.4, 0, 4.5, 8, 4.5, TILE, 0, 0, 0).ball(x, 31.6, 0, 0.3, 0.3, 0.3, LEAD).box(x, 31.6, 0, 0.14, 1.8, 0.14, LEAD).box(x, 32.6, 0, 0.8, 0.14, 0.14, LEAD);
+      for (const u of [-2.2, 2.2]) for (const v of [-2.2, 2.2]) g.box(x + u, 23.25, v, 0.5, 0.8, 0.5, MARBLE).box(x + u, 24.05, v, 0.5, 0.7, 0.5, MARBLE, 0, 0, 0);
     }
   },
   montaltobody: (g) => {
     g.box(0, 0, 8.5, 10, 13, 19, PALE).roofz(0, 13, 8.5, 10.6, 4, 19, TILE).box(0, 0, -9, 19.6, 12, 18, PALE).box(0, 12, -9, 20, 0.5, 18.4, MARBLE).roof(0, 12.5, -9, 20, 4.4, 18.4, TILE, 0, PALE);
-    g.box(0, 0, 0, 10.2, 0.9, 36.2, SMOKE);
+    g.box(0, 0, 0, 10.2, 1.3, 36.2, BLUSH).box(0, 0, -9, 19.9, 1.3, 18.3, BLUSH);
     for (const s of [-1, 1]) {
       for (const z of [3, 8.5, 14]) arch(g, s * 5, 6.4, z, 1.5, 3, GLASS, true, 0.2, LAMP);
       for (const z of [-13.5, -4.5]) arch(g, s * 9.8, 5, z, 1.7, 3.6, GLASS, true, 0.2, LAMP);
