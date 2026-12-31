@@ -129,7 +129,7 @@
 [347940837,"","residential",null,[144,-415,146,-448]],
 [347941059,"Via Loggia dei Mercanti","pedestrian",null,[114,-37,97,-43,74,-52,38,-66]],
 [347941060,"Via Loggia dei Mercanti","residential",null,[38,-66,-58,-104]],
-[349738550,"Viale San Martino","residential",null,[-370,1435,-377,1444,-429,1518,-459,1560,-506,1626,-514,1637]],
+[349738550,"Viale San Martino","residential","one of two carriageways that are one street in the game",[-370,1435,-377,1444,-429,1518,-459,1560,-506,1626,-514,1637]],
 [349773704,"Viale San Martino","pedestrian","one of two carriageways that are one street in the game",[76,821,95,794,98,789]],
 [354346112,"Via San Filippo Bianchi","residential",null,[161,344,144,333,111,311]],
 [360114469,"","service","road on the quay inside of the port, comes with the harbour",[589,469,505,461,476,449,387,401,364,387,343,374,309,333,265,274,265,265,271,255,272,249,266,229,259,208]],
@@ -188,9 +188,9 @@
 [1134524281,"","footway",null,[270,321,267,318,266,319]],
 [1134524282,"","footway",null,[264,325,266,329,267,328]],
 [1134524283,"","footway",null,[275,317,270,321,268,323,266,324,264,325,261,327]],
-[1188144229,"","residential",null,[-370,1435,-360,1424]],
-[1188144230,"","residential",null,[-360,1424,-370,1435]],
-[1188144232,"Viale San Martino","residential",null,[-360,1424,-379,1430,-388,1436,-391,1440,-408,1464,-411,1468,-437,1504]],
+[1188144229,"","residential","one of two carriageways that are one street in the game",[-370,1435,-360,1424]],
+[1188144230,"","residential","one of two carriageways that are one street in the game",[-360,1424,-370,1435]],
+[1188144232,"Viale San Martino","residential","one of two carriageways that are one street in the game",[-360,1424,-379,1430,-388,1436,-391,1440,-408,1464,-411,1468,-437,1504]],
 [1188144233,"Viale San Martino","residential","one of two carriageways that are one street in the game",[-319,1351,-360,1409,-367,1419]],
 [1263711103,"Via della Zecca","residential",null,[-214,36,-209,40,-202,45,-176,61,-147,80]],
 [1290238816,"","footway","pavement beside a street",[149,-597,146,-589,143,-576]],
@@ -241,5 +241,6 @@
 [1578013800,"Corso Cavour","primary",null,[165,-566,162,-560]],
 [-1,"the tracks of the tram across Piazza Cairoli","pedestrian",null,[188,653,182,659,174,666,167,676,162,687,150,704]],
 [-100,"Viale San Martino","pedestrian",null,[93,784,70,817,33,869,-14,935,-57,996,-94,1048,-129,1097,-138,1111,-181,1172,-213,1218,-241,1258,-265,1291,-312,1356,-353,1415,-360,1424]],
-[-101,"Viale San Martino","pedestrian",null,[150,704,93,784]]
+[-101,"Viale San Martino","pedestrian",null,[150,704,93,784]],
+[-102,"Viale San Martino","residential",null,[-360,1424,-371,1436,-391,1457,-404,1474,-430,1509,-438,1520,-467,1561,-494,1598,-515,1628,-519,1634,-548,1675]]
 ]}
