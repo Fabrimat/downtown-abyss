@@ -342,7 +342,13 @@ async function boot(): Promise<void> {
         sound.play('crunch');
         ui.inside.gain(points);
       }
-      else if (e === 'open' || e === 'weak') sound.play('win');
+      else if (e === 'spray') sound.play('steam');
+      else if (e === 'hit') {
+        view.shake(0.8);
+        sound.play('lid-hit');
+        buzz([60, 30, 90]);
+        ui.inside.hit();
+      } else if (e === 'open' || e === 'weak') sound.play('win');
       else if (e === 'fall') sound.play('rumble');
     },
     levelUp() {

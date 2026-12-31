@@ -1160,7 +1160,8 @@ export class View {
       // Only the hall: nothing of the city, and not the rich light.
       this.renderer.setRenderTarget(null);
       this.renderer.info.reset();
-      (this.inside ??= new InsideView(this.renderer)).render(room, me, dt, this.reducedMotion, this.width / this.height);
+      this.trauma = Math.max(0, this.trauma - dt * 1.7);
+      (this.inside ??= new InsideView(this.renderer)).render(room, me, dt, this.reducedMotion, this.width / this.height, this.trauma * this.trauma);
       return;
     }
     this.readyInside(game);

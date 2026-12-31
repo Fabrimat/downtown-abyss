@@ -40,7 +40,12 @@ export const SPRAYER = {
   skin: 0.35,
   /** Radians a second, unless the warning asks for more. */
   turn: 1.5,
+  /** While a hole sits on the machine, the blow drives it off: metres a second for every metre of its radius. */
+  push: 0.9,
 } as const;
+
+/** A thing is under a hole when the middle of the hole is closer than this much of its width. */
+export const REACH = 0.93;
 
 /** Weight in the percentage, seconds to eat at r = 1.5, half size in metres. */
 export const THINGS = {
@@ -83,6 +88,7 @@ export const THINGS = {
   trophy: { w: 2, hold: 0.25, a: 0.6, b: 0.6 },
   wall: { w: 1, hold: 0, a: 2, b: 0.15 },
   pane: { w: 1, hold: 0, a: 2, b: 0.15 },
-  sprayer: { w: 6, hold: 0.8, a: 0.9, b: 0.9 },
+  // Its seconds are the same for every width: going over it is a duel, see sprayer.ts.
+  sprayer: { w: 6, hold: 1.5, a: 0.9, b: 0.9 },
   boss: { w: 12, hold: 3, a: 2.2, b: 1.2 },
 } as const;

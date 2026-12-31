@@ -126,6 +126,12 @@ Browsers may clear the storage of a site when the device is full. The game asks 
 
 Safari goes further. It deletes everything a page has stored, this game's saves and its offline copy included, after [seven days without a tap, a click or a key on that site](https://webkit.org/tracking-prevention/). Scrolling does not count. So in Safari itself a run and all records can be lost after a week away, and asking for lasting storage does not promise anything against that. A game on the home screen is exempt from this rule. Its storage is separate from Safari's, so somebody who played in Safari first has to take the progress along once.
 
+## Inside a building
+
+A kept run has a list `insides`, at most 20 entries, one for each foundry that has been entered: `at` (which office), `v` (which version of the hall), `gone` (one bit for each thing that has been eaten) and `weak`. An entry that does not read is left out, and never refuses the run. When the hall has changed (another `v`), only `weak` is kept. Old runs have no list: a foundry that had fallen stays fallen, one that stands has to be entered.
+
+Closing the game inside brings the run back outside, under the building, with what was eaten still gone. Where one stood in the hall is not kept, and the narrowing by the sprayer is written as the `dent` one would have on leaving. `WORLD` did not change.
+
 ## Difficulty
 
 `settings.difficulty` starts the next run. A kept run restores its own `difficulty`,

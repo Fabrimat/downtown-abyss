@@ -5,7 +5,7 @@
 import { clamp, damp } from '../../core/math';
 import type { Source } from '../difficulty';
 import type { Floor, Interior, Thing } from './layout';
-import { INSIDE, THINGS } from './numbers';
+import { INSIDE, REACH, THINGS } from './numbers';
 import { Sprayer } from './sprayer';
 
 /** A hole in there. `ix` and `iz` are its steering, `eaten` the weight it has taken, `hurt` the seconds it was hit. */
@@ -23,7 +23,7 @@ export interface Visitor {
   out: boolean;
 }
 
-export type RoomEvent = 'eaten' | 'open' | 'weak' | 'hit';
+export type RoomEvent = 'eaten' | 'open' | 'weak' | 'spray' | 'hit';
 
 /** `at`: the office. `v`: the layout the bits belong to. `gone`: hex, one bit a thing. */
 export interface KeptRoom {
@@ -33,8 +33,6 @@ export interface KeptRoom {
   weak: boolean;
 }
 
-/** A thing is under a hole when the middle of the hole is closer than this much of its width. */
-const REACH = 0.93;
 /** How much of its radius a hole keeps between its middle and an outer wall. */
 export const HUG = 0.6;
 
@@ -181,7 +179,7 @@ export class Room {
         this.held[i] = Math.max(0, this.held[i]! - dt);
         return;
       }
-      this.held[i] = this.held[i]! + (dt * by.r) / INSIDE.r;
+      this.held[i] = this.held[i]! + (t.kind === 'sprayer' ? dt : (dt * by.r) / INSIDE.r);
       // A hair less, for thirty steps of a thirtieth are not quite one.
       if (this.held[i]! < hold - 1e-4) return;
       const weak = this.weak;

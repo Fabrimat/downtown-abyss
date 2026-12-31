@@ -2,10 +2,13 @@
  * The machine before the anteroom. It rests, warns, and then sprays in the direction it has taken, without
  * turning. It aims where the nearest hole will be when the warning is over, if that one goes on as it does: who
  * looks turns aside, who does not runs into it. Whoever is in the cone narrows.
+ *
+ * A hole that sits on the machine is fought off without a warning: the blow goes straight into it, narrows it and
+ * drives it away. Who holds against it takes the machine, who lets go is pushed off and starts again.
  */
 import { clamp, turnTo } from '../../core/math';
 import type { Source } from '../difficulty';
-import { INSIDE, SPRAYER } from './numbers';
+import { INSIDE, REACH, SPRAYER, THINGS } from './numbers';
 import type { Room, RoomEvent, Visitor } from './room';
 
 export class Sprayer {
@@ -48,28 +51,65 @@ export class Sprayer {
       return;
     }
     this.t += dt;
-    if (this.phase === 'rest') this.watch(dt, room, visitors, tuning);
+    const sitting = visitors.filter((who) => this.under(who));
+    if (sitting.length) this.fight(dt, post, sitting, tuning, on);
+    else if (this.phase === 'rest') this.watch(dt, room, visitors, tuning);
     else if (this.phase === 'warn') {
       // It has arrived at its aim when the warning is over.
       const off = turnTo(this.yaw, this.aim);
       this.turn(off, Math.max(SPRAYER.turn * dt, (Math.abs(off) * dt) / Math.max(dt, this.warning - this.t + dt)));
       if (this.t < this.warning - 1e-6) return;
       this.yaw = this.aim;
-      this.phase = 'spray';
-      this.t = 0;
-      this.told.clear();
+      this.blow(post, visitors[0]!, on);
     } else {
       for (const who of visitors) {
         if (who.out || !this.covers(who)) continue;
-        who.r = Math.max(INSIDE.least, who.r * (1 - SPRAYER.narrow * tuning.force * dt));
-        who.hurt += dt;
-        if (this.told.has(who)) continue;
-        this.told.add(who);
-        on('hit', post, who);
+        this.wet(dt, post, who, tuning, on);
       }
       if (this.t < SPRAYER.spray - 1e-6) return;
       this.phase = 'rest';
       this.t = 0;
+    }
+  }
+
+  /** Is the machine under this hole? */
+  private under(who: Visitor): boolean {
+    const { a, b } = THINGS.sprayer;
+    const dx = Math.max(0, Math.abs(who.x - this.x) - a);
+    const dz = Math.max(0, Math.abs(who.z - this.z) - b);
+    return !who.out && who.floor === this.level && Math.hypot(dx, dz) < who.r * REACH;
+  }
+
+  private blow(post: number, who: Visitor, on: (e: RoomEvent, thing: number, who: Visitor) => void): void {
+    this.phase = 'spray';
+    this.t = 0;
+    this.told.clear();
+    on('spray', post, who);
+  }
+
+  private wet(dt: number, post: number, who: Visitor, tuning: Source['tuning'], on: (e: RoomEvent, thing: number, who: Visitor) => void): void {
+    who.r = Math.max(INSIDE.least, who.r * (1 - SPRAYER.narrow * tuning.force * dt));
+    who.hurt += dt;
+    if (this.told.has(who)) return;
+    this.told.add(who);
+    on('hit', post, who);
+  }
+
+  /** At the holes that sit on it: into them, and away with them. */
+  private fight(dt: number, post: number, holes: readonly Visitor[], tuning: Source['tuning'], on: (e: RoomEvent, thing: number, who: Visitor) => void): void {
+    if (this.phase !== 'spray') this.blow(post, holes[0]!, on);
+    for (const who of holes) {
+      const dx = who.x - this.x;
+      const dz = who.z - this.z;
+      const d = Math.hypot(dx, dz);
+      // Dead in the middle there is no way out to tell: then the way it looks.
+      const nx = d > 0.05 ? dx / d : Math.sin(this.yaw);
+      const nz = d > 0.05 ? dz / d : Math.cos(this.yaw);
+      this.aim = this.yaw = Math.atan2(nx, nz);
+      const push = SPRAYER.push * who.r * tuning.force * dt;
+      who.x += nx * push;
+      who.z += nz * push;
+      this.wet(dt, post, who, tuning, on);
     }
   }
 

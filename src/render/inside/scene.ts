@@ -127,7 +127,7 @@ export class InsideView {
     return this.ready;
   }
 
-  render(room: Room, me: Visitor, dt: number, calm: boolean, aspect: number): void {
+  render(room: Room, me: Visitor, dt: number, calm: boolean, aspect: number, shake = 0): void {
     this.prepare(room.interior);
     // Entered before the steps were done: it has to be shown all the same.
     while (this.jobs.length > 1) this.step();
@@ -143,6 +143,12 @@ export class InsideView {
     this.lead.z = calm ? 0 : this.lead.z + (want.z - this.lead.z) * follow;
     const look = target(floor, me.x + this.lead.x, me.z + this.lead.z, aspect, me.r);
     place(this.camera, look, aspect, me.r);
+    // A short jolt from a hit. Who wants it calm gets none, see View.shake.
+    if (shake > 0) {
+      this.camera.position.x += Math.sin(this.clock * 61) * shake * 1.4;
+      this.camera.position.z += Math.sin(this.clock * 47) * shake * 1.1;
+      this.camera.updateMatrixWorld();
+    }
     sight(look, aspect, me.r, this.seen);
     this.arrange(room, floor, me, dt, calm);
     this.office(room, dt, calm);

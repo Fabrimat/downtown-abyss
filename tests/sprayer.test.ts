@@ -71,6 +71,8 @@ describe('the sprayer', () => {
     for (const level of Object.values(tuning)) {
       for (const r of [INSIDE.r, 3, INSIDE.most]) {
         for (const d of [5, 9, 14]) {
+          // So near that the hole is on the machine: that is the duel, not a blow from afar.
+          if (d - 0.9 < r) continue;
           const v = visit(r, machine.x, machine.z + d);
           until(v, 'warn', level);
           // Half a second to see it, then off to one side.

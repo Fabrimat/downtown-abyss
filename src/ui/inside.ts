@@ -64,6 +64,7 @@ export class InsideHud {
     this.written = this.said.textContent = '';
     this.gained.classList.remove('go');
     this.arrow.classList.remove('on');
+    this.bar.classList.remove('hit');
     this.fade.style.animation = 'none';
     void this.fade.offsetWidth;
     this.fade.style.animation = `inside-fade ${INSIDE.fade}s ease-in forwards`;
@@ -79,6 +80,13 @@ export class InsideHud {
     this.gained.classList.remove('go');
     void this.gained.offsetWidth;
     this.gained.classList.add('go');
+  }
+
+  /** The sprayer has got the hole: the counter shows it. */
+  hit(): void {
+    this.bar.classList.remove('hit');
+    void this.bar.offsetWidth;
+    this.bar.classList.add('hit');
   }
 
   /** `city` and `hall` say where a place of each is on the screen. */
