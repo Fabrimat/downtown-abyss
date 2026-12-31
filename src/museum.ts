@@ -667,6 +667,8 @@ const PLACES = {
   travertine: null,
   galleriafront: null,
   masotto: null,
+  boulders: null,
+  tetrapods: null,
   stepgable: null,
   bellgable: null,
   longhouse: null,
