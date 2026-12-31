@@ -320,7 +320,7 @@
 [3333749209,"craft=jeweller","jeweller",-148.8,705.8,null],
 [3333749210,"amenity=restaurant","trattoria",-146.2,702.1,null],
 [3333749211,"shop=second_hand","antiques",-115.5,703.3,null],
-[3404942513,"amenity=cinema","theatre",27.7,273.6,"no house there faces a street close enough for a shop front"],
+[3404942513,"amenity=cinema","theatre",27.7,273.6,null],
 [3404942514,"shop=books","books",45,390.7,null],
 [3404942516,"amenity=cinema","theatre",-79,422.1,"stands in the open, not in a house"],
 [3404942517,"amenity=bank","bank",6.4,491.3,null],

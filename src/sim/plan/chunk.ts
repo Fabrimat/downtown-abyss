@@ -20,7 +20,7 @@ import { BERTH, FLARE, spot, type Berth, type Drive } from './drives';
 import { parks } from './carparks';
 import { carve } from './carve';
 import { clearOf, type Yard } from './stands';
-import { Lot, fillBlock, fillClimb, fillGiven, fillLine, fillNode, finish, wild, type Doorstep, type Filled, type Item, type LineItems } from './fill';
+import { Lot, fillBlock, fillClimb, inBusWay, fillGiven, fillLine, fillNode, finish, wild, type Doorstep, type Filled, type Item, type LineItems } from './fill';
 import { GATE_WIDE, Painter, paintBlock, paintClimb, paintFence, paintFootway, paintGate, paintLine, paintNode, paintPads, paintPits, paintRails, paintStop, paintTracks, paintWalls, paved } from './ground';
 import { WAY as PARK_WAY } from './funfair';
 import { WAY as PAD_WAY } from './launch';
@@ -614,9 +614,11 @@ export class Cutter {
       const r = 5 + hypot(it.arch.w * it.sx, it.arch.d * it.sz) / 2;
       return it.x > x0 - r && it.x < x0 + CH + r && it.z > z0 - r && it.z < z0 + CH + r;
     };
+    const bused = near.filter((l) => l.bused);
     for (const { block, area } of blocks) {
       let last = false;
       for (const it of this.fill(block, area).items) {
+        if (inBusWay(bused, it)) continue;
         // What stands on a roof belongs to the same square as the house, even if it is already over the next one.
         if (!it.on) last = here(it);
         if (last) items.push(it);
@@ -627,6 +629,7 @@ export class Cutter {
       const made = this.dress(l);
       const first = new Map<number, number>();
       made.items.forEach((it, k) => {
+        if (inBusWay(bused, it)) return;
         if (!here(it)) {
           if (close(it)) beside.push(it);
           return;

@@ -387,7 +387,7 @@ export class Lot {
     const spec = SHOPFRONTS[it.arch.key];
     if (!spec) return;
     const { area, seed } = this;
-    const p = it.arch === ARCH.cornershop ? 1 : chance(area, line.kind === 'link');
+    const p = it.arch === ARCH.cornershop || line.trading ? 1 : chance(area, line.kind === 'link');
     const fronts: Front[] = [];
     const [ux, uz] = [cos(it.yaw), -sin(it.yaw)];
     for (const [x, w] of spec.at) {
@@ -462,6 +462,10 @@ export class Lot {
       if (trades.has(n)) return;
       const near = (way: number): boolean => known.some((o) => o.line === w.line && o.ahead === w.ahead && (o.d - w.d) * way > 0 && (o.d - w.d) * way < AMONG);
       if (near(1) && near(-1)) trades.set(n, tradeNumber('shop'));
+    });
+    // In a street of shops the rest have a front too, which again only says that it is a shop.
+    windows.forEach((w, n) => {
+      if (!trades.has(n) && w.line.trading) trades.set(n, tradeNumber('shop'));
     });
     windows.forEach(({ item, line, ahead, d, x, z, at: [mid, w] }, n) => {
       const trade = trades.get(n);
@@ -926,6 +930,8 @@ const FITTED: Readonly<Record<(typeof THINGS)[number], number>> = { bench: 0xfff
 const CROWN = 8;
 /** Light stone, the shadow of a step, and the kerb of a bed with its width. */
 const PALE = 0xe2dccd;
+/** Large slabs of grey stone. */
+const GREY = 0xa3a39f;
 const RISER = 0xa9a294;
 /** The dark slabs between the light ones, and how large they are. */
 const DARK_SLAB = 0xa39c90;
@@ -1009,6 +1015,7 @@ function* real(l: Lot, { houses, shut, shops, named, trees, marks, cars, things,
       for (let k = 0; k < t.length; k += 3) l.pads.push({ layer, pts: [0, 1, 2].flatMap((n) => [q[t[k + n]! * 2]!, q[t[k + n]! * 2 + 1]!]), surface, colour });
     };
     if (FLOORS[what!] === 'stone') cover(p, 0, SURFACE.paving, PALE);
+    else if (FLOORS[what!] === 'grey') cover(p, 0, SURFACE.paving, GREY);
     else if (FLOORS[what!] === 'step') cover(p, 1, SURFACE.plain, RISER);
     else if (FLOORS[what!] === 'slabs') {
       cover(p, 0, SURFACE.paving, PALE);
@@ -1174,6 +1181,20 @@ export function* fillGiven(b: Block, given: Given, area: Area, seed: number, obs
   // What belongs to the railway stays: the map puts platform roofs there.
   const items = l.out.filter((it) => it.arch.cat === 'buildings' || it.arch.cat === 'people' || it.arch.cat === 'rail' || !forecourt(b, it.x, it.z));
   return { items, boxes: l.boxes, doorsteps: l.doorsteps, pads: l.pads, heaps: l.heaps, drives: l.drives, yards: l.yards };
+}
+
+/** Litter, lamps and small trees: what may not stand where a bus passes. */
+const LOOSE: ReadonlySet<ArchKey> = new Set<ArchKey>(['lamp', 'can', 'boxes', 'bag', 'bin', 'tree', 'planter', 'pots', 'barrel']);
+
+/** Does this stand in the middle part of a street that buses use? Not right at its ends, where junctions begin. */
+export function inBusWay(lines: readonly Line[], { arch, x, z, sx, sz }: Item): boolean {
+  if (!LOOSE.has(arch.key)) return false;
+  const r = Math.min(arch.w * sx, arch.d * sz) / 2;
+  return lines.some((l) => {
+    if (!l.bused) return false;
+    const [d, s] = locate(l.pts, x, z);
+    return s > 3 && s < l.length - 3 && d - r < Math.min(l.half, 5.5) - 2.6;
+  });
 }
 
 /** Is this between the tracks of a large station and its building on the map? Nobody puts tables or trees there. */

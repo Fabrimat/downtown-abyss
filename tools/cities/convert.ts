@@ -51,7 +51,7 @@ interface Recipe {
   walls?: { why: string; at: [x: number, z: number] }[];
   raised?: { why: string; floor: number; rim: [x: number, z: number][]; open?: number[]; stone?: number[] }[];
   /** Squares with a paving of their own, all in metres of the game: `stone` is light, `slabs` light and dark in turn. */
-  paving?: { why: string; stone?: number[]; slabs?: number[] }[];
+  paving?: { why: string; stone?: number[]; slabs?: number[]; grey?: number[] }[];
   /**
    * Between two corners in metres of the game, the ground floors have the businesses of the map and no others. `without`
    * are those that cannot be there, by their numbers in the map, and why.
@@ -83,6 +83,8 @@ interface Recipe {
   joined?: { why: string; date: string; ways: number[]; along: XZ[]; half: number; lava?: boolean }[];
   /** Ways for people alone that are paved in dark stone, like the lava of Etna. */
   lava?: { why: string; ways: number[] };
+  /** Streets by their name where no ground floor is a bare one: what the map does not know there has a shop front too. */
+  trading?: { why: string; streets: string[] };
   /** Where nothing is put in the way of the eye: from one place to another, and how many metres wide. */
   views?: { from: [number, number]; to: [number, number]; wide: number }[];
   /** Junctions from where a line without a street goes to the water, so that the quay is not one long block. */
@@ -763,6 +765,14 @@ const waysOf = g.edges.map((e) => {
 const foot = new Set(waysOf.flatMap((ways, k) => (ways.length > 0 && ways.every((q) => byHand.has(q.id) || q.tags!.highway === 'pedestrian' || q.tags!.highway === 'footway') ? [k] : [])));
 /** Those of them that are dark. */
 const dark = new Set([...foot].filter((k) => waysOf[k]!.length > 0 && waysOf[k]!.every((q) => recipe.lava?.ways.includes(q.id) || joined.get(q.id)?.lava)));
+/** Is this inside a square of grey stone? */
+const onGrey = (at: XZ): boolean => (recipe.paving ?? []).some(({ grey }) => grey && inside(Array.from({ length: grey.length / 2 }, (_, k): XZ => [grey[k * 2]!, grey[k * 2 + 1]!]), ...at));
+/** The ways across such a square are grey as well. A way of our own, like that of a tram, keeps its light strip. */
+const greyed = new Set([...foot].filter((k) => {
+  const at = middle(g.edges[k]!.pts);
+  return onGrey(at) && ![...(recipe.own ?? []).map(({ along }) => along.map((p) => local(...p))), ...(recipe.joined ?? []).map(({ along }) => along)].some((way) => away(way, ...at) < 6);
+}));
+const trading = new Set([...waysOf.keys()].filter((k) => waysOf[k]!.some((q) => recipe.trading?.streets.includes(q.tags?.name ?? ''))));
 for (const id of recipe.lava?.ways ?? []) if (![...dark].some((k) => waysOf[k]!.some((q) => q.id === id))) throw new Error(`way ${id} is no street for people alone, so it cannot be of lava`);
 
 // How wide a street can be between its houses.
@@ -877,7 +887,7 @@ type Piece = [number, number, number, number, number, number, number];
 
 const round2 = (v: number): number => Math.round(v * 100) / 100;
 /** Trees with a model of their own, and how high it is. */
-const TREES: Record<string, number> = { magnolia: 6.2, ficus: 8.7, datepalm: 9.4, fanpalm: 2.7, jacaranda: 6.4 };
+const TREES: Record<string, number> = { magnolia: 6.2, ficus: 8.7, clipfig: 5, datepalm: 9.4, fanpalm: 2.7, jacaranda: 6.4 };
 const yards = recipe.yards ?? [];
 const raised = recipe.raised ?? [];
 const rims = yards.map(({ rim }) => rim.map(([x, z]): XZ => [x, z]));
@@ -1213,6 +1223,8 @@ function floorsIn(pts: XZ[]): number[][] {
       })),
     ]),
     ...[...yards, ...raised.map((r) => ({ slabs: undefined, stone: r.stone })), ...(recipe.paving ?? [])].flatMap(({ slabs, stone }) => [[1, stone], [3, slabs]] as const).flatMap(([what, p]) => (p ? [{ what, p: Array.from({ length: p.length / 2 }, (_, k): XZ => [p[k * 2]!, p[k * 2 + 1]!]) }] : [])),
+    // Grey is the whole of every block whose middle lies in it, up to the streets, which are painted over it.
+    ...(onGrey(middle(pts)) ? [{ what: 5, p: pts }] : []),
     ...lawns.map((p) => ({ what: 0, p })),
   ];
   const up = flights.filter(({ pts: p }) => inside(pts, ...halfway(p))).map((f) => {
@@ -1777,6 +1789,8 @@ function part(which: number[]): object {
   const [lineAt, nodeAt] = [ownLines, ownNodes].map((q) => new Map(q.map((n, k) => [n, k]))) as [Map<number, number>, Map<number, number>];
   const own = ownLines.flatMap((l, k) => (foot.has(l) ? [k] : []));
   const lava = ownLines.flatMap((l, k) => (dark.has(l) ? [k] : []));
+  const grey = ownLines.flatMap((l, k) => (greyed.has(l) ? [k] : []));
+  const shopping = ownLines.flatMap((l, k) => (trading.has(l) ? [k] : []));
   // A station, and the place on a street from where one walks in.
   const stations = ownLines.flatMap((l, k) => {
     const s = railway.get(g.edges[l]!)?.station;
@@ -1803,6 +1817,8 @@ function part(which: number[]): object {
     lines: ownLines.map((n) => lines[n]!).map((l) => [l.kind, nodeAt.get(l.a), nodeAt.get(l.b), l.half, ...l.pts.slice(2, -2)]),
     ...(own.length > 0 ? { foot: own } : {}),
     ...(lava.length > 0 ? { lava } : {}),
+    ...(shopping.length > 0 ? { trading: shopping } : {}),
+    ...(grey.length > 0 ? { grey } : {}),
     ...(stations.length > 0 ? { stations } : {}),
     blocks: which.map((b) => ({ ...blocks[b]!, ring: blocks[b]!.ring.map((q) => Math.sign(q) * (lineAt.get(Math.abs(q) - 1)! + 1)) })),
     numbers: { nodes: ownNodes, lines: ownLines, blocks: which },

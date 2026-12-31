@@ -80,6 +80,8 @@ function alone([colour, own]: readonly [number, number]): Make {
 }
 /** And of dark stone. The pavements beside it stay light. */
 const LAVA: Make = { look: look(LOOK.walk, 1), colour: 0x77757a, patches: 0, covers: 0, worn: 0, foot: true };
+/** And of the grey stone of a square. */
+const GREY: Make = { look: look(LOOK.walk, 1), colour: 0xa3a39f, patches: 0, covers: 0, worn: 0, foot: true };
 /** Large blue grey slabs, on a viale that belongs to people. Junctions with cars keep their asphalt. */
 const PROMENADE: Make = { look: look(LOOK.walk, 5), colour: 0x9aa7b4, patches: 0, covers: 0, worn: 0, foot: true };
 /** The pattern of a pavement begins with its kerb. Where there is none it begins so many metres further out. */
@@ -93,6 +95,7 @@ const at = (areaOf: AreaOf, b: Block | null): Area => (b ? areaOf(b) : 'fields')
 export function makeOf(l: Line, areaOf: AreaOf): Make {
   if (l.profile === 'promenade') return PROMENADE;
   if (l.lava) return LAVA;
+  if (l.grey) return GREY;
   if (l.foot) return alone(WALKS[at(areaOf, l.right)] ?? CITY_WALK);
   if (l.tarred) return CITY;
   const a = at(areaOf, l.right);

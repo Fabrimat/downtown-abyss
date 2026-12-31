@@ -23,6 +23,7 @@ const FEET: Readonly<Partial<Record<ArchKey, readonly [number, number]>>> = {
   bigtree: [0.5, 0.45],
   magnolia: [0.4, 0.4],
   ficus: [0.7, 0.7],
+  clipfig: [0.4, 0.4],
   datepalm: [0.5, 0.5],
   balltree: [0.2, 0.2],
   jacaranda: [0.3, 0.3],
