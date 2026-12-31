@@ -57,7 +57,7 @@ export interface Given {
 }
 
 /** What may be painted on the ground of a block, in the order of the converter: a lawn with its kerb, light stone, the edge of a step, light and dark slabs in turn, and a street of steps, which has half its width, the number of its steps and its middle line instead of corners. */
-export const FLOORS = ['lawn', 'stone', 'step', 'slabs', 'flight'] as const;
+export const FLOORS = ['lawn', 'stone', 'step', 'slabs', 'flight', 'grey'] as const;
 /** What a map may put on a square, in the order of the converter. */
 export const THINGS = ['bench', 'bin', 'lamp', 'kiosk', 'postbox'] as const satisfies readonly ArchKey[];
 
@@ -313,6 +313,10 @@ export class RealPlan extends Plan {
       if (!laneFor(l, 'cycle')) l.bare = true;
       if (sheet.foot?.includes(k)) l.foot = true;
       if (sheet.lava?.includes(k)) l.lava = true;
+      if (sheet.trading?.includes(k)) l.trading = true;
+      if (sheet.grey?.includes(k)) l.grey = true;
+      // As for the rails. Only Messina asks for it yet.
+      if (this.map.tarred && !l.foot && this.buses?.on(l).length) l.bused = true;
       l.free = true;
       if (this.map.tarred) l.tarred = true;
       this.streets.set(n, l);

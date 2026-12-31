@@ -48,6 +48,12 @@ export interface Line {
   foot?: boolean;
   /** And its stones are dark, like the lava of Etna. */
   lava?: boolean;
+  /** Every ground floor along it has a shop front. */
+  trading?: boolean;
+  /** A way across a square of grey stone. */
+  grey?: boolean;
+  /** Buses of a real city pass here, and nothing that falls over easily stands in their way. */
+  bused?: boolean;
   /** From the map of a real city: it meets others at any angle, any number of them, and may just end. */
   free?: boolean;
   /** Asphalt also where an old town of the game has setts. */
