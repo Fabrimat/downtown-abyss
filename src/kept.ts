@@ -5,7 +5,8 @@
 import { joinLearned } from './guide';
 import { FILED, bestRecords, WORLD, atLeast, cityOf, recordRun, type Mark, type RunSummary, type Save, type Totals } from './save';
 import type { Shelf } from './shelf';
-import { RUN_FORMAT, parseFrozen, type Frozen } from './sim/frozen';
+import { RUN_FORMAT, packTaken, unpackTaken, parseFrozen, type Frozen } from './sim/frozen';
+import { CH } from './sim/terrain';
 import { MODE_IDS } from './sim/modes';
 
 export const RUN_KEY = 'downtown-abyss run';
@@ -57,11 +58,29 @@ function parseBooks(v: unknown): Books {
   };
 }
 
+/** World 76 left the town of world 61 as it was closer than 4 km to the start, see tests/same-city.test.ts.
+ * Farther out it did not. A run whose hole is there would go on in another city, inside a house perhaps,
+ * so it ends like one of an older world; 100 m less, so that the whole chunk around the hole is the same.
+ * Chunk bits count objects by their position in a list, so those of distant chunks are discarded. */
+function compatible(run: unknown): boolean {
+  const { world, x, z } = (run ?? {}) as Partial<Frozen>;
+  return world === WORLD || (WORLD === 76 && world === 61 && finite(x) && finite(z) && Math.hypot(x, z) < 3900);
+}
+
+function resume(run: unknown): Frozen | null {
+  if (!compatible(run)) return null;
+  const version = (run as Frozen).world;
+  const f = parseFrozen(run, version);
+  if (!f || version === WORLD) return f;
+  const taken = packTaken(unpackTaken(f.taken).filter(([x, z]) => Math.hypot(x, z) * CH < 4000));
+  return { ...f, world: WORLD, taken };
+}
+
 /** Reads a kept run. Null if there is something wrong with it, or if this version builds another city. */
 export function parseKept(v: unknown): Kept | null {
   if (typeof v !== 'object' || v === null) return null;
   const { id, device, at, n, city, run, books, stamped } = v as Loose;
-  const frozen = parseFrozen(run, WORLD);
+  const frozen = resume(run);
   if (!frozen || typeof id !== 'string' || id === '') return null;
   return {
     id: id.slice(0, 40),
@@ -87,7 +106,7 @@ export function readKept(shelf: Shelf): Kept | null {
 export function foreignRun(shelf: Shelf): boolean {
   try {
     const { run } = JSON.parse(shelf.read(RUN_KEY) ?? '{}') as { run?: { v?: unknown; world?: unknown } };
-    return typeof run === 'object' && (run.world !== WORLD || run.v !== RUN_FORMAT);
+    return typeof run === 'object' && run !== null && (!compatible(run) || run.v !== RUN_FORMAT);
   } catch {
     return false;
   }

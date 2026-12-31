@@ -1099,6 +1099,7 @@ async function boot(): Promise<void> {
     const ready = (seed: number, festive: boolean, x = 0, z = 0): boolean => {
       const key = planOf(seed, festive);
       const plan = plans.get(key) ?? remember(key, new Plan(seed, festive));
+      plan.postings.follow(x, z);
       // The map knows the offices of the Department from the beginning.
       return plan.prepare(x, z, PLANNED, end - clock(), clock) && plan.postings.work(end - clock(), clock);
     };
@@ -2051,6 +2052,7 @@ async function boot(): Promise<void> {
     }
     if (tools) dt = tools.run(dt, step);
     else step(dt);
+    game.plan.postings.follow(game.hole.x, game.hole.z, !!goal || game.department.attacking);
     // A slow machine draws few pictures, so it does more in each.
     const spare = clamp(real * 180, 2.5, 10);
     if (mode === 'title' && !ui.hides && backdrop.busy) {

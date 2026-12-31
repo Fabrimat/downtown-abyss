@@ -8,7 +8,7 @@
  */
 import { Offices } from './office-state';
 import type { ArchKey } from './archetypes';
-import { BRANCHES, KEYS, PARTS, type Branch, type Office } from './plan/offices';
+import { BRANCHES, KEYS, PARTS, type Branch, type Office, type Posted } from './plan/offices';
 import { siteOf } from './plan/site';
 import { CH } from './terrain';
 import type { Chunk, Obj, World } from './world';
@@ -31,6 +31,8 @@ export interface DepartmentHooks {
 /** What is kept with a run. */
 export interface Closed {
   gone: Branch[];
+  /** Block ids of the actual losses, branches then bureau parts. Absent in old saves. */
+  sites?: number[];
   /** The buildings of the headquarters that are gone, as bits in the order of PARTS. */
   parts: number;
   /** Seconds left of the last stand. */
@@ -44,6 +46,7 @@ export const STAND = 60;
 const MILD = 35;
 export const BUILDINGS = PARTS.bureau.length;
 const HEADQUARTERS = new Set<string>(PARTS.bureau.map(([key]) => key));
+const PLACES = [...BRANCHES, null];
 const ALL = 2 ** BUILDINGS - 1;
 /** How often the buildings are looked for. */
 const LOOK = 0.25;
@@ -54,6 +57,7 @@ export const FURY = { cork: 5, none: 4, relaxed: 3 } as const;
 export class Department {
   readonly battles = new Offices();
   private parts = 0;
+  private sites: number[] = [];
   /** Seconds left of the last stand. */
   stand = 0;
   asked = false;
@@ -65,6 +69,13 @@ export class Department {
     private readonly relaxed: boolean,
   ) {
     world.arrived = (c) => this.raze(c);
+  }
+
+  get attacking(): boolean {
+    return this.stand > 0 || PLACES.some((b) => {
+      const state = this.battles.state(b);
+      return state === 'alarmed' || state === 'fighting';
+    });
   }
 
   /** Is this branch office gone? */
@@ -110,11 +121,12 @@ export class Department {
   }
 
   freeze(): Closed {
-    return { gone: BRANCHES.filter((b) => this.without(b)), parts: this.parts, stand: this.stand, asked: this.asked };
+    return { ...(this.sites.length ? { sites: [...this.sites] } : {}), gone: BRANCHES.filter((b) => this.without(b)), parts: this.parts, stand: this.stand, asked: this.asked };
   }
 
   thaw(c: Closed): void {
     for (const b of c.gone) this.battles.alarm(b);
+    this.sites = c.sites?.slice() ?? [];
     this.parts = c.parts;
     if (this.closed) this.battles.alarm(null);
     this.stand = c.stand;
@@ -134,21 +146,41 @@ export class Department {
   /** The city forgets after a long journey what was eaten. What is closed stays closed all the same. */
   private raze(c: Chunk): void {
     if (this.offices === 0 && this.parts === 0) return;
-    const clear = (key: string, x: number, z: number): void => {
+    const clear = (q: Office, slot: number, key: string, x: number, z: number): void => {
+      if (!this.lostAt(slot, q)) return;
       if (Math.floor(x / CH) !== c.cx || Math.floor(z / CH) !== c.cz) return;
       const o = this.standing(key, x, z);
       if (o) this.world.destroy(o);
     };
     for (const q of this.world.offices.values()) {
       if (q.branch) {
-        if (this.without(q.branch)) clear(KEYS[q.branch], ...siteOf(q, ...PARTS.branch));
-      } else PARTS.bureau.forEach(([key, a, b], k) => this.parts & (1 << k) && clear(key, ...siteOf(q, a, b)));
+        if (this.without(q.branch)) clear(q, BRANCHES.indexOf(q.branch), KEYS[q.branch], ...siteOf(q, ...PARTS.branch));
+      } else PARTS.bureau.forEach(([key, a, b], k) => this.parts & (1 << k) && clear(q, BRANCHES.length + k, key, ...siteOf(q, a, b)));
     }
+  }
+
+  /** Did a branch office fall at this very place, not at one of another group? */
+  fell(q: Posted): boolean {
+    return !!q.branch && this.without(q.branch) && this.lostAt(BRANCHES.indexOf(q.branch), q);
+  }
+
+  private lostAt(slot: number, q: Posted): boolean {
+    // A real city has one group only.
+    if (this.world.plan.fence) return true;
+    const id = this.sites[slot];
+    // Before there were groups every loss was in the original town.
+    return id ? id === q.id : Math.hypot(q.x, q.z) <= 4000;
+  }
+
+  private remember(slot: number, q: Office): void {
+    while (this.sites.length <= slot) this.sites.push(0);
+    this.sites[slot] = q.id;
   }
 
   private visit(q: Office, b: Branch): void {
     const [x, z] = siteOf(q, ...PARTS.branch);
     if (this.without(b) || this.standing(KEYS[b], x, z) !== null) return;
+    this.remember(BRANCHES.indexOf(b), q);
     this.battles.alarm(b);
     this.hooks.department('branch', x, z, b);
   }
@@ -158,6 +190,7 @@ export class Department {
       const [key, a, b] = PARTS.bureau[k]!;
       const [x, z] = siteOf(q, a, b);
       if (this.parts & (1 << k) || this.standing(key, x, z) !== null) continue;
+      this.remember(BRANCHES.length + k, q);
       this.parts |= 1 << k;
       if (this.closed) {
         this.battles.alarm(null);
@@ -198,9 +231,10 @@ const whole = (v: unknown, most: number): v is number => typeof v === 'number' &
 export function parseClosed(v: unknown): Closed | null {
   if (v === undefined) return { gone: [], parts: 0, stand: 0, asked: false };
   if (typeof v !== 'object' || v === null) return null;
-  const { gone, parts, stand, asked } = v as Record<string, unknown>;
+  const { gone, parts, stand, asked, sites } = v as Record<string, unknown>;
   if (!Array.isArray(gone) || !gone.every((b) => (BRANCHES as readonly unknown[]).includes(b))) return null;
   if (!whole(parts, ALL) || typeof asked !== 'boolean') return null;
   if (typeof stand !== 'number' || !(stand >= 0 && stand <= STAND)) return null;
-  return { gone: [...new Set(gone as Branch[])], parts, stand, asked };
+  if (sites !== undefined && (!Array.isArray(sites) || sites.length > BRANCHES.length + BUILDINGS || !sites.every(Number.isSafeInteger))) return null;
+  return { ...(sites ? { sites: [...sites] } : {}), gone: [...new Set(gone as Branch[])], parts, stand, asked };
 }

@@ -654,6 +654,8 @@ export class World {
     // Towers can be seen from further away than the ground below them, and valleys from further away than plains.
     const { fence } = this.plan;
     const n = Math.ceil(Math.max(fence ? radius + YONDER : radius, this.lens.open ? this.lens.range : 0) / CH) + 2;
+    // A site retains its street network. Keep only the ones near streamed chunks.
+    for (const [id, q] of this.offices) if (Math.hypot(q.x - x, q.z - z) > (n + 4) * CH * 2) this.offices.delete(id);
     const cx = Math.floor(x / CH);
     const cz = Math.floor(z / CH);
     // Back at a place whose streets never went away, while another of its kind was closer.

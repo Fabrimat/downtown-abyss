@@ -487,3 +487,36 @@ describe('two states become one', () => {
     expect([save.totals.runs, runs.length]).toEqual([0, 1]);
   });
 });
+
+test('the previous single group save keeps losses by kind and drops distant object indices', () => {
+  const kept = keptRun('old');
+  const taken = packTaken([[0, 0, Uint8Array.of(1)], [300, 0, Uint8Array.of(2)]]);
+  for (const parts of [0, 5, 15]) {
+    const department = { gone: ['motorpool', 'foundry'], parts, stand: 0, asked: parts === 15 };
+    expect(parseKept({ ...kept, run: { ...kept.run, world: 60, department, taken } })).toBeNull();
+    const f = parseKept({ ...kept, run: { ...kept.run, world: 61, department, taken } })!.run;
+    expect(f.world).toBe(WORLD);
+    expect(unpackTaken(f.taken)).toEqual([[0, 0, Uint8Array.of(1)]]);
+    const g = new Game({ seed: f.seed, from: f });
+    expect(g.department.without('foundry')).toBe(true);
+    expect(g.department.without('motorpool')).toBe(true);
+    expect(g.department.closed).toBe(parts === 15);
+    expect(g.department.freeze()).toEqual(department);
+  }
+});
+
+test('a run of the previous world with the hole far from the start ends, like one of an older world', () => {
+  const kept = keptRun('old');
+  // Where the hole was free in world 61, world 76 has a corner shop.
+  const at = (x: number, z: number, world: number) => ({ ...kept, run: { ...kept.run, world, x, z } });
+  expect(parseKept(at(-11985, 10, 61))).toBeNull();
+  expect(parseKept(at(2800, 2800, 61))).toBeNull();
+  // Closer in the town is the same, and a run of this world goes on wherever it is.
+  expect(parseKept(at(2700, 2700, 61))).not.toBeNull();
+  expect(parseKept(at(-11985, 10, WORLD))).not.toBeNull();
+  const shelf = new Memory();
+  shelf.write(RUN_KEY, JSON.stringify(at(-11985, 10, 61)));
+  expect(foreignRun(shelf)).toBe(true);
+  shelf.write(RUN_KEY, JSON.stringify(at(2700, 2700, 61)));
+  expect(foreignRun(shelf)).toBe(false);
+});

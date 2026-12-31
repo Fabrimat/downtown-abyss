@@ -699,6 +699,7 @@ export class Game {
       this.world.keep(cut);
       this.world.vacate(x, z, OPENING);
     }
+    this.plan.postings.follow(this.hole.x, this.hole.z);
     this.startX = this.hole.x;
     this.startZ = this.hole.z;
     for (const part of [this.occasions.storm, this.occasions.meteor, this.reservoir, this.funfair,
