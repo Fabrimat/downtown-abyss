@@ -107,7 +107,7 @@ test('the name of the city is in sight at every size and covers nothing', async 
         document.documentElement.classList.remove('big-text', 'huge-text');
         if (cls) document.documentElement.classList.add(...(cls === 'huge-text' ? ['big-text', cls] : [cls]));
         const b = document.querySelector('.title .whereabouts')!.getBoundingClientRect();
-        const met = [...document.querySelectorAll('.title .run, .title .dossier, .title .news')].filter((e) => {
+        const met = [...document.querySelectorAll('.title .run, .title .dossier, .title .news, .title .byline, .title h1')].filter((e) => {
           const r = e.getBoundingClientRect();
           return r.width > 0 && r.left < b.right && r.right > b.left && r.top < b.bottom && r.bottom > b.top;
         });
@@ -122,6 +122,41 @@ test('the name of the city is in sight at every size and covers nothing', async 
     }
   }
 });
+
+// The title of a phone held upright may be longer than the screen. A real city does not make it any longer.
+for (const lang of ['en', 'it']) {
+  test(`on a phone held upright the city takes nothing off the screen, ${lang}`, async ({ page }) => {
+    const sizes = [[360, 640], [375, 667], [390, 740], [390, 844], [412, 915]] as const;
+    const measure = async (address: string) => {
+      await title(page, address);
+      if (address.startsWith('messina/')) await expect(page.locator('.source')).toContainText('OpenStreetMap', SLOW);
+      const out = [];
+      for (const [width, height] of sizes) {
+        await page.setViewportSize({ width, height });
+        out.push(
+          await page.evaluate(() => {
+            const screen = document.querySelector('.title')!;
+            const end = screen.getBoundingClientRect().bottom;
+            const files = [...document.querySelectorAll('.title .dossier:not(.settings)')].slice(0, 2);
+            return {
+              over: screen.scrollHeight - screen.clientHeight,
+              below: [document.querySelector('.title .primary')!, ...files].map((e) => e.getBoundingClientRect().bottom > end + 0.5),
+            };
+          }),
+        );
+      }
+      return out;
+    };
+    const query = `?debug&nosw&fixed=low&lang=${lang}`;
+    const without = await measure(`./${query}`);
+    const city = await measure(`messina/${query}`);
+    sizes.forEach((size, i) => {
+      const at = `${size.join('x')}: ${JSON.stringify({ without: without[i], city: city[i] })}`;
+      expect.soft(city[i]!.over, at).toBeLessThanOrEqual(without[i]!.over + 1);
+      city[i]!.below.forEach((is, k) => expect.soft(is && !without[i]!.below[k], at).toBe(false));
+    });
+  });
+}
 
 // The pictures that are shown where an address is shared: what the city is known by with the hole before it, and
 // nothing written on it. Where the hole is, how large it is, and where the camera stands and looks, in metres.

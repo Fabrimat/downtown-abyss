@@ -755,6 +755,32 @@
   }
 }
 
+/*
+  A phone held upright: a real city must not make the title longer. Its name stands beside the name of
+  the game, and the little air that the credit for the map takes away at the bottom comes off between
+  the papers. Not on a very small phone, where the stamp stands beside the name.
+*/
+@media (orientation: portrait) and (min-height: 621px) {
+  :root:not(.huge-text) .title .logo .whereabouts {
+    position: absolute;
+    left: calc(100% + 0.7rem);
+    /* Above the line under the name, which reaches out further than the name itself. */
+    bottom: 0.7rem;
+    max-width: none;
+    margin: 0;
+    padding-inline: var(--gap-1);
+    letter-spacing: 0.04em;
+  }
+
+  .title:has(.whereabouts) {
+    row-gap: var(--gap-1);
+  }
+
+  .title:has(.whereabouts) .logo {
+    margin-top: 0;
+  }
+}
+
 /* Wider than high: the papers go to the edges and the hole has the middle. */
 @media (orientation: landscape) {
   .title {
@@ -851,18 +877,27 @@
     line-height: 1.1;
   }
 
-  /* With larger text the files reach up to the name of the game, so the city stands beside it. */
-  :root.big-text:not(.huge-text) .title .logo {
-    position: relative;
+  /*
+    The files reach up to the name of the game, so the city stands beside it, further out than its column
+    is wide. The name itself stays unpositioned: the stamp of who made the game is placed from the screen,
+    and would otherwise lie on the name.
+  */
+  :root:not(.huge-text) .title .logo:has(.whereabouts) {
+    display: flex;
+    width: max-content;
+    align-items: flex-end;
+    gap: var(--gap-1);
   }
 
-  :root.big-text:not(.huge-text) .title .logo .whereabouts {
-    position: absolute;
-    right: calc(100% + var(--gap-1));
-    /* Above the line under the name, which reaches out further than the name itself. */
-    bottom: 0.6rem;
+  :root:not(.huge-text) .title .logo:has(.whereabouts) h1 {
+    width: min(8rem, 20vw);
+  }
+
+  :root:not(.huge-text) .title .logo .whereabouts {
+    order: -1;
     max-width: none;
-    margin: 0;
+    /* Above the line under the name, which reaches out further than the name itself. */
+    margin: 0 0 0.6rem;
     letter-spacing: 0.06em;
   }
 
