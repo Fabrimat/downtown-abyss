@@ -4,6 +4,10 @@
   "private": true,
   "description": "You are a newborn abyss under an endless city. A 3D browser game, mobile first.",
   "license": "MIT",
+  "author": {
+    "name": "Fabrizio La Rosa",
+    "url": "https://larosa.work"
+  },
   "homepage": "https://fabrimat.github.io/downtown-abyss/",
   "repository": {
     "type": "git",

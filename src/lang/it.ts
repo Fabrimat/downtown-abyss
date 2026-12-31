@@ -3,6 +3,7 @@ import type { Words } from './index';
 
 export const it: Words = {
   title: {
+    by: 'Un gioco di {who}',
     pitch: 'Sei una buca molto giovane sotto una città molto grande. Mangiala, una via alla volta.',
     news: '*Nuovi posti.* Tram, piste ciclabili, ristoranti, campeggi, edifici pubblici e borghi. Nascondersi conviene. Se non ti vede nessuno, i bocconi contano la metà e il fascicolo si riempie più piano. I nomi di città che hai già usato ora danno una città diversa. I tuoi record restano agli atti.',
     news_close: 'Chiudi',
