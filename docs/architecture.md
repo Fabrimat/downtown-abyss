@@ -48,7 +48,7 @@ A finished face is looked over by `check.ts`: slivers, stumps of roads, corners 
 
 Some faces keep a round place free (`Face.room`), for something unique that may stand there one day.
 
-`atlas.ts` is the surveyor for the map. It has a plan of its own and returns outlines: areas, lines, contours, names and stations.
+`atlas.ts` is the surveyor for the map. It reads the faces that the run has planned, plans the others in a plan of its own, and returns outlines: areas, lines, contours, names and stations.
 
 `archetypes.ts` lists every kind of object with its size, category and the hole radius it needs.
 
@@ -346,7 +346,7 @@ It must never leave a broken picture behind:
 
 ## The map
 
-`ui/map.ts` draws the city map on a canvas of its own while the run stands still and the scene is not drawn. Areas, water, streets, rails and contours come as outlines, one sheet per face of the plan, and are painted from the middle outwards, only as many per frame as fit in a few milliseconds. Names, stations, crews and the hole are drawn on top in every frame that changes something. All tiles are given back when the map closes.
+`ui/map.ts` draws the city map on a canvas of its own while the run stands still and the scene is not drawn. Areas, water, streets, rails and contours come as outlines, one sheet per face of the plan, and are painted from the middle outwards, only as many per frame as fit in a few milliseconds. A sheet is drawn once in a run and then kept, those of the faces in view first. A tile does not wait for all of its faces: each is added as its sheet arrives, over a rough wash of water, town and country from the big plan, and the tile is painted whole once it has them all. Names, stations, crews and the hole are drawn on top in every frame that changes something. All tiles are given back when the map closes.
 
 A name belongs to the site its district grew around, which is why names stay put while the paper moves. The three dots under it, and the card at the bottom, compare the size of the hole with a short list of what that district has to offer (`FARE` in `atlas.ts`). A chosen destination lives in `main.ts` and is only a point: an arrow with the distance, a flag once it is in view, and it is over when the hole gets there.
 

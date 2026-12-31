@@ -546,6 +546,28 @@ describe('the sheets of a large city', () => {
     });
   });
 
+  it('fill the whole map of the city when they come late, without anybody moving it', { timeout: 120_000 }, async () => {
+    const late = new Parts(map.sheets, async (n) => {
+      await new Promise((go) => setTimeout(go, 5));
+      return sheets[n]!;
+    });
+    const run = city(SEED, late);
+    const survey = new Survey(SEED, false, run.again(), run);
+    const [w, n, e, s] = map.bounds;
+    const [x, z, reach, deep] = [(w + e) / 2, (n + s) / 2, (e - w) / 2, (s - n) / 2];
+    const step = (): boolean => survey.prepare(x, z, reach, 50, () => performance.now(), deep);
+    // Before anything has come, the map is not done.
+    expect(step()).toBe(false);
+    for (let k = 0; k < 4000 && !(step() && late.whole); k++) await new Promise((go) => setTimeout(go, 1));
+    expect(late.whole).toBe(true);
+    const tiles = city().cells(w, n, e, s).length;
+    const { have, missing } = survey.under(w, n, e, s);
+    expect(missing).toBe(0);
+    expect(have.length).toBe(tiles);
+    expect(new Set(have.map(([k]) => k)).size).toBe(tiles);
+    expect(survey.work.drawn).toBe(tiles);
+  });
+
   it('do not fail together when only one fails', async () => {
     let fail = true;
     const some = new Parts(map.sheets, async (n) => {

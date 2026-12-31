@@ -17,7 +17,7 @@ import { Land } from './land';
 import { Macro, type Climb, type Flow, type Hub, type Link, type Massif, type Quay, type Site } from './macro';
 import { landing, sailings } from './moorings';
 import { Net, type Block, type Line, type Node } from './net';
-import { Parts, tilesOf, type Index, type Sheet, type Tile, type Way } from './parts';
+import { Parts, tilesOf, type Bounds, type Index, type Sheet, type Tile, type Way } from './parts';
 import { Plan } from './plan';
 import { HALF, laneFor, type Profile } from './profile';
 import { along, away, inside, locate, type Pts } from './shape';
@@ -220,6 +220,8 @@ class Alone extends Macro {
 
 /** A tile, and what has been made of it. */
 interface Place {
+  sheet: number;
+  k: number;
   tile: Tile;
   face: Face | null;
 }
@@ -253,7 +255,7 @@ export class RealPlan extends Plan {
     this.count = map.sheets?.count ?? [map.nodes.length / 2, map.lines.length, map.blocks.length];
     this.buses = map.timetable ? this.services(map.timetable) : null;
     this.home = { i: 0, j: 0, net: new Net(FIRST), area: new Map(), room: null, bounds: map.bounds, failed: [] };
-    this.fixed = tilesOf(map).map((tile) => ({ tile, face: this.make(tile) }));
+    this.fixed = tilesOf(map).map((tile, k) => ({ sheet: -1, k, tile, face: this.make(tile) }));
     for (const { face } of this.fixed) {
       this.home.net.blocks.push(...face!.net.blocks);
       for (const [id, area] of face!.area) this.home.area.set(id, area);
@@ -399,7 +401,7 @@ export class RealPlan extends Plan {
     const { held } = this.parts;
     if (held.size === this.taken) return;
     const known = new Set(this.places.map((p) => p.tile));
-    for (const { tiles } of held.values()) for (const tile of tiles) if (!known.has(tile)) this.places.push({ tile, face: null });
+    for (const [sheet, { tiles }] of held) tiles.forEach((tile, k) => known.has(tile) || this.places.push({ sheet, k, tile, face: null }));
     this.taken = held.size;
     // Whoever has asked about a place at their edge begins again.
     this.version++;
@@ -424,6 +426,38 @@ export class RealPlan extends Plan {
 
   override at(x: number, z: number): Face {
     return this.around(x, z, x, z).find((f) => f.net.blocks.some((b) => inside(b.pts, x, z))) ?? this.home;
+  }
+
+  /** Here the numbers of a face say which sheet its tile is in, -1 for the map itself, and which tile of the sheet. */
+  override cells(x0: number, z0: number, x1: number, z1: number): [i: number, j: number][] {
+    return this.near(x0, z0, x1, z1).map((p) => [p.sheet, p.k]);
+  }
+
+  private place(i: number, j: number): Place | undefined {
+    this.look();
+    return this.places.find((p) => p.sheet === i && p.k === j);
+  }
+
+  override box(i: number, j: number): Bounds {
+    return this.place(i, j)!.tile.bounds;
+  }
+
+  override planned(i: number, j: number): Face | undefined {
+    return this.place(i, j)?.face ?? undefined;
+  }
+
+  /** A tile takes no time to speak of: it is made in one go. */
+  override bring(i: number, j: number): Face {
+    const p = this.place(i, j)!;
+    return (p.face ??= this.make(p.tile));
+  }
+
+  override wish(x: number, z: number): void {
+    this.parts.wish(x, z);
+  }
+
+  override waiting(x0: number, z0: number, x1: number, z1: number): boolean {
+    return this.parts.waiting && !this.here(x0, z0, x1, z1);
   }
 
   override settled(): readonly Posted[] {
@@ -461,7 +495,7 @@ export class RealPlan extends Plan {
   }
 
   override prepare(x: number, z: number, reach: number, budget: number, now: () => number, deep = reach): boolean {
-    this.parts.wish(x, z);
+    this.wish(x, z);
     const end = now() + budget;
     const far = ({ tile: { bounds: [w, n, e, s] } }: Place): number => Math.max(w - x, 0, x - e, n - z, z - s);
     const missing = this.near(x - reach, z - deep, x + reach, z + deep).filter((p) => !p.face).sort((a, b) => far(b) - far(a));
@@ -471,14 +505,19 @@ export class RealPlan extends Plan {
       if (now() >= end) break;
     }
     if (missing.length > 0) return false;
-    const drop = Math.max(DROP, reach * 1.6, deep * 1.6);
+    this.sweep(x, z, Math.max(DROP, reach * 1.6, deep * 1.6));
+    return !this.waiting(x - reach, z - deep, x + reach, z + deep);
+  }
+
+  /** Drops the tiles that are farther away than that. */
+  override sweep(x: number, z: number, far = DROP): void {
     for (const p of this.places) {
-      if (!p.face || this.fixed.includes(p) || far(p) < drop) continue;
+      const { bounds: [w, n, e, s] } = p.tile;
+      if (!p.face || this.fixed.includes(p) || Math.max(w - x, 0, x - e, n - z, z - s) < far) continue;
       this.unmake(p.face);
       p.face = null;
       this.version++;
     }
-    return !this.parts.waiting || this.here(x - reach, z - deep, x + reach, z + deep);
   }
 
   /** There is no need to look as far ahead as where a face takes long to make. */

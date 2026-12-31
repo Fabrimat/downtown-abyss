@@ -179,6 +179,13 @@ export class Plan {
     this.job = null;
   }
 
+  /** The numbers of the faces that may touch a rectangle, built or not. */
+  cells(x0: number, z0: number, x1: number, z1: number): [i: number, j: number][] {
+    const out: [number, number][] = [];
+    this.each(x0, z0, x1, z1, (i, j) => out.push([i, j]));
+    return out;
+  }
+
   /** The faces that may touch a rectangle, or null if some of them are not there yet. */
   ready(x0: number, z0: number, x1: number, z1: number): Face[] | null {
     const out: Face[] = [];
@@ -189,6 +196,22 @@ export class Plan {
       else all = false;
     });
     return all ? out : null;
+  }
+
+  /** The west, north, east and south end of the face with these numbers. */
+  box(i: number, j: number): Readonly<[number, number, number, number]> {
+    return this.macro.box(i, j);
+  }
+
+  /** Asks for the map around a place, if it comes in parts. Call it often. */
+  wish(...at: [x: number, z: number]): void {
+    void at;
+  }
+
+  /** Is something for a rectangle still on its way? */
+  waiting(...box: [x0: number, z0: number, x1: number, z1: number]): boolean {
+    void box;
+    return false;
   }
 
   /** The same, but of a map that is still on its way only what has arrived. */
@@ -281,7 +304,7 @@ export class Plan {
   }
 
   /** Forgets faces that are far away. They come back the same. */
-  private sweep(x: number, z: number, far: number): void {
+  sweep(x: number, z: number, far = FAR): void {
     if (this.faces.size <= KEEP) return;
     for (const [k, f] of this.faces) {
       const q = f.bounds;

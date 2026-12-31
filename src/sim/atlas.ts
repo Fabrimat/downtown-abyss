@@ -20,8 +20,6 @@ import { CH } from './terrain';
 /** Metres between contour lines, and between the places where the height is measured. */
 const RISE = 15;
 const GRID = 30;
-/** Milliseconds of planning before looking whether something can be drawn. */
-const SLICE = 2;
 /** An area smaller than this has no name on the map, unless it is a rare place. */
 const NAMED = 9000;
 /** The two platforms of a tram stop are at most this many metres apart along the street. */
@@ -91,16 +89,49 @@ export function cover(x: number, z: number, w: number, h: number, mid: number, s
   return { level, n, x0, z0, x1, z1, reach, deep };
 }
 
-/** Draws sheets of one city. Has a plan of its own, so that looking around does not disturb the run. */
+/** How often a tile is painted in part, before it is painted whole. */
+const PARTS = 2;
+
+/**
+ * Whether a tile that is not complete is painted now. `parts` says how often it has been, `news` how
+ * many sheets it could get, `missing` how many are not drawn yet, `shown` whether any of the new ones
+ * can be seen. The first colours never wait. After that the sheets are gathered until they are at
+ * least as many as those still to come, and not at all while the view flies somewhere else.
+ */
+export function worthPainting(parts: number, news: number, missing: number, shown: boolean, flying: boolean): boolean {
+  if (!shown || parts >= PARTS) return false;
+  return parts === 0 || (!flying && news >= missing);
+}
+
+/** Sheets that are kept, unless the view itself needs more. */
+const KEPT = 300;
+
+const numbered = (i: number, j: number): number => (i + 32768) * 65536 + (j + 32768);
+
+/**
+ * Draws sheets of one city, and keeps them: each region is drawn once. What the run has planned
+ * already is read from its plan. The rest comes from a plan of its own, so that looking around
+ * does not disturb the run.
+ */
 export class Survey {
   private readonly land: Land;
   private readonly cutter: Cutter;
-  private readonly done = new Map<Face, Sheet>();
-  private job: { face: Face; run: Generator<undefined, Sheet> } | null = null;
+  private readonly lent: Cutter | null;
+  /** By the number of the face. */
+  private readonly done = new Map<number, Sheet>();
+  private job: { key: number; i: number; j: number; run: Generator<undefined, Sheet> | null } | null = null;
+  /** How many sheets were drawn, and for how many of them a face had to be planned. */
+  readonly work = { drawn: 0, planned: 0 };
 
-  constructor(readonly seed: number, christmas = false, private readonly plan = new Plan(seed, christmas)) {
+  constructor(
+    readonly seed: number,
+    christmas = false,
+    private readonly plan = new Plan(seed, christmas),
+    private readonly run: Plan | null = null,
+  ) {
     this.land = this.plan.land();
     this.cutter = new Cutter(this.plan, this.land);
+    this.lent = run && new Cutter(run, this.land);
   }
 
   /** Grows when more of the map arrives. What was painted before may lack something then. */
@@ -115,64 +146,104 @@ export class Survey {
 
   /** What there is at a place, water included. */
   at(x: number, z: number): Area {
-    for (const f of this.plan.around(x, z, x, z)) for (const b of f.net.blocks) if (inside(b.pts, x, z)) return f.area.get(b.id) ?? 'fields';
+    for (const s of this.drawn(x, z, x, z)) for (const a of s.areas) if (inside(a.pts, x, z)) return a.area;
+    for (const f of this.run?.ready(x, z, x, z) ?? this.plan.around(x, z, x, z)) for (const b of f.net.blocks) if (inside(b.pts, x, z)) return f.area.get(b.id) ?? 'fields';
     return 'fields';
   }
 
-  /** Works on everything within `reach` metres for some milliseconds, closest first. True when it is all there. */
-  prepare(x: number, z: number, reach: number, budget: number, now: () => number, deep = reach): boolean {
+  /**
+   * Works on everything within `reach` metres, or `deep` metres to the north and south, for some
+   * milliseconds. What touches `view` comes first, then what the run knows already, then what is
+   * closest. True when it is all there.
+   */
+  prepare(x: number, z: number, reach: number, budget: number, now: () => number, deep = reach, view: readonly [number, number, number, number] = [x - reach, z - deep, x + reach, z + deep]): boolean {
+    this.plan.wish(x, z);
+    const cells = this.plan.cells(x - reach, z - deep, x + reach, z + deep);
+    this.forget(x, z, cells.length);
+    // A region that is out of sight by now is not finished: what is in view waits for it.
+    const { job: held } = this;
+    if (held && !cells.some((c) => numbered(...c) === held.key)) this.job = null;
+    // The time is for drawing, however long the listing took.
     const end = now() + budget;
     this.cutter.renew();
-    const far = Math.max(2600, reach * 1.6, deep * 1.6);
-    for (const [f, s] of this.done) {
-      const q = s.bounds;
-      if (Math.max(q[0] - x, 0, x - q[2], q[1] - z, z - q[3]) > far) this.done.delete(f);
-    }
-    // What is planned is drawn before more is planned, from the middle outwards.
+    this.lent?.renew();
     let first = true;
     while (first || now() < end) {
       first = false;
       if (!this.job) {
-        const face = this.waiting(x, z, reach, deep);
-        if (!face) {
-          const all = this.plan.prepare(x, z, reach, SLICE, now, deep);
-          if (this.waiting(x, z, reach, deep)) continue;
-          if (all) return true;
-          // The rest of the map is not here yet, and working harder does not bring it.
-          if (this.plan.arrived(x - reach, z - deep, x + reach, z + deep) && !this.here(x, z, reach, deep)) return false;
+        const next = this.next(x, z, cells, view);
+        // Nothing left to draw of what is here. What is still on its way does not come by working harder.
+        if (!next) return !this.plan.waiting(x - reach, z - deep, x + reach, z + deep);
+        this.job = { key: numbered(...next), i: next[0], j: next[1], run: null };
+      }
+      const { job } = this;
+      if (!job.run) {
+        const known = this.run?.planned(job.i, job.j);
+        if (known) job.run = this.draw(known, this.run!, this.lent!);
+        else {
+          const face = this.plan.bring(job.i, job.j, end, now);
+          if (!face) return false;
+          this.work.planned++;
+          job.run = this.draw(face, this.plan, this.cutter);
           continue;
         }
-        this.job = { face, run: this.draw(face) };
       }
-      const step = this.job.run.next();
+      const step = job.run.next();
       if (!step.done) continue;
-      this.done.set(this.job.face, step.value);
+      this.done.set(job.key, step.value);
+      this.work.drawn++;
       this.job = null;
+      // Faces have served their purpose once their sheets are there.
+      if (this.plan.size > 40) this.plan.sweep(x, z, Math.max(2600, reach * 1.6, deep * 1.6));
     }
     return false;
   }
 
-  private waiting(x: number, z: number, reach: number, deep: number): Face | null {
-    for (let r = 200; ; r *= 2) {
-      const a = Math.min(r, reach);
-      const b = Math.min(r, deep);
-      const near = this.plan.arrived(x - a, z - b, x + a, z + b);
-      if (!near) return null;
-      const f = near.find((q) => !this.done.has(q));
-      if (f) return f;
-      if (r >= reach && r >= deep) return null;
+  private next(x: number, z: number, cells: readonly [number, number][], view: readonly [number, number, number, number]): [number, number] | null {
+    let found: [number, number] | null = null;
+    let rank = Infinity;
+    let best = Infinity;
+    for (const c of cells) {
+      if (this.done.has(numbered(...c))) continue;
+      const q = this.plan.box(...c);
+      const off = q[0] > view[2] || q[2] < view[0] || q[1] > view[3] || q[3] < view[1];
+      const r = (off ? 2 : 0) + (this.run?.planned(...c) ? 0 : 1);
+      const dx = (q[0] + q[2]) / 2 - x;
+      const dz = (q[1] + q[3]) / 2 - z;
+      const d = dx * dx + dz * dz;
+      if (r > rank || (r === rank && d >= best)) continue;
+      found = c;
+      rank = r;
+      best = d;
     }
+    return found;
+  }
+
+  /** Drops the sheets that are farthest away, if there are too many. */
+  private forget(x: number, z: number, needed: number): void {
+    const keep = Math.floor(Math.max(KEPT, needed * 1.5));
+    if (this.done.size <= keep) return;
+    const far = (s: Sheet): number => Math.max(s.bounds[0] - x, 0, x - s.bounds[2], s.bounds[1] - z, z - s.bounds[3]);
+    for (const [k] of [...this.done].sort((a, b) => far(b[1]) - far(a[1])).slice(0, this.done.size - keep)) this.done.delete(k);
+  }
+
+  /** The sheets that cover a rectangle and are drawn by now, with their numbers, and how many are not. */
+  under(x0: number, z0: number, x1: number, z1: number): { have: [number, Sheet][]; missing: number } {
+    const have: [number, Sheet][] = [];
+    let missing = 0;
+    for (const c of this.plan.cells(x0, z0, x1, z1)) {
+      const k = numbered(...c);
+      const s = this.done.get(k);
+      if (s) have.push([k, s]);
+      else missing++;
+    }
+    return { have, missing };
   }
 
   /** The sheets that cover a rectangle, or null if some are not drawn yet. */
   sheets(x0: number, z0: number, x1: number, z1: number): Sheet[] | null {
-    const out: Sheet[] = [];
-    for (const f of this.plan.arrived(x0, z0, x1, z1) ?? [null]) {
-      const s = f && this.done.get(f);
-      if (!s) return null;
-      out.push(s);
-    }
-    return out;
+    const { have, missing } = this.under(x0, z0, x1, z1);
+    return missing ? null : have.map((h) => h[1]);
   }
 
   /** The sheets drawn so far that touch a rectangle. */
@@ -180,7 +251,7 @@ export class Survey {
     for (const s of this.done.values()) if (s.bounds[0] <= x1 && s.bounds[2] >= x0 && s.bounds[1] <= z1 && s.bounds[3] >= z0) yield s;
   }
 
-  private *draw(f: Face): Generator<undefined, Sheet> {
+  private *draw(f: Face, plan: Plan, cutter: Cutter): Generator<undefined, Sheet> {
     const out: Sheet = { bounds: f.bounds, areas: [], lines: [], contours: [], names: [], stations: [], signs: [], bus: null, tram: null };
     const sum = new Map<Area, { size: number; x: number; z: number }>();
     let high: [number, number, number, number] | null = null;
@@ -215,12 +286,12 @@ export class Survey {
       }
       if (best) out.names.push({ x: best[0], z: best[1], area, size: s.size });
     }
-    for (const l of this.plan.lines(f)) {
+    for (const l of plan.lines(f)) {
       if (l.kind !== 'open' && l.kind !== 'shore') out.lines.push({ kind: l.kind, pts: l.pts, half: l.half, rank: rankOf(l) });
     }
     yield;
     for (const l of f.net.lines) {
-      const at = this.cutter.stop(l);
+      const at = cutter.stop(l);
       if (at === null) continue;
       const waits = l.layout?.decks.filter((d) => d.waits) ?? [];
       const [x, z] = along(l.pts, waits.length > 0 ? waits.reduce((s, d) => s + d.s, 0) / waits.length : at);
@@ -229,10 +300,10 @@ export class Survey {
     for (const b of f.net.blocks) {
       if (f.area.get(b.id) !== 'food') continue;
       yield;
-      out.signs.push(...this.cutter.signs(b, 'food'));
+      out.signs.push(...cutter.signs(b, 'food'));
     }
-    const { buses } = this.plan;
-    const route = routeOf(this.plan, f);
+    const { buses } = plan;
+    const route = routeOf(plan, f);
     if (buses) {
       yield;
       out.bus = { tint: buses.tint, ways: [], stops: [] };
@@ -240,7 +311,7 @@ export class Survey {
         for (const dir of new Set(buses.on(line).map(({ route: r, leg }) => r.legs[leg]!.dir))) {
           const way = offset(line.pts, dir * line.half * 0.5);
           out.bus.ways.push(way);
-          for (const stop of this.cutter.halts(line)) if (stop.side === dir) out.bus.stops.push(...along(way, Math.min(stop.s, line.length - 1)).slice(0, 2));
+          for (const stop of cutter.halts(line)) if (stop.side === dir) out.bus.stops.push(...along(way, Math.min(stop.s, line.length - 1)).slice(0, 2));
         }
       }
     }
@@ -254,15 +325,15 @@ export class Survey {
         const way = offset(line.pts, dir * line.half * (railed(line) ? 1 : 0.5));
         out.bus.ways.push(way);
         if (!route.calls.has(k)) continue;
-        const stop = this.cutter.halts(line).find((q) => q.side === dir);
+        const stop = cutter.halts(line).find((q) => q.side === dir);
         if (stop) out.bus.stops.push(...along(way, Math.min(stop.s, line.length - 1)).slice(0, 2));
       }
     }
-    for (const l of this.plan.lines(f)) {
+    for (const l of plan.lines(f)) {
       if (!railed(l)) continue;
       yield;
       out.tram ??= { ways: [], stops: [] };
-      const stops = this.cutter.tramStops(l);
+      const stops = cutter.tramStops(l);
       out.tram.ways.push(slice(l.pts, terminus(l, true)?.buffers ?? 0, l.length - (terminus(l, false)?.buffers ?? 0)));
       for (const [k, q] of stops.entries()) {
         // One mark for both platforms.
