@@ -177,7 +177,9 @@ export class InsideView {
     const round = ++this.round;
     place(this.camera, { x: 0, z: 0 }, 1);
     try {
-      await this.renderer.compileAsync(this.scene, this.camera);
+      // Without the extension there is nothing to wait for, and asking to would be warned about.
+      if (this.renderer.extensions.has('KHR_parallel_shader_compile')) await this.renderer.compileAsync(this.scene, this.camera);
+      else this.renderer.compile(this.scene, this.camera);
     } catch {
       // It will be compiled when it is drawn.
     }

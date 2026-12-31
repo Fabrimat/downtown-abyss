@@ -1346,3 +1346,92 @@
     padding-block: 0.6rem 0.2rem;
   }
 }
+
+/* A building that can be entered. Inside, nothing of the city is shown. */
+.hud.within > :not(.pause, .inside) {
+  display: none !important;
+}
+
+.inside-ring {
+  position: absolute;
+  top: -36px;
+  left: -36px;
+  width: 72px;
+  height: 72px;
+  border-radius: 50%;
+  background: conic-gradient(#ffe07a calc(var(--t) * 1turn), rgb(20 16 40 / 0.6) 0);
+  mask: radial-gradient(closest-side, transparent 68%, #000 70%);
+}
+
+/* In pieces for what gives way, so that it is not told by its colour alone. */
+.inside-ring.fall {
+  background: conic-gradient(#ff8a5c calc(var(--t) * 1turn), rgb(20 16 40 / 0.6) 0);
+  mask:
+    radial-gradient(closest-side, transparent 60%, #000 62%),
+    repeating-conic-gradient(#000 0 24deg, transparent 0 36deg);
+  mask-composite: intersect;
+}
+
+.inside-ring[hidden],
+.inside-share[hidden],
+.inside-way[hidden] {
+  display: none;
+}
+
+.inside-share {
+  position: absolute;
+  top: var(--top);
+  left: 50%;
+  translate: -50% 0;
+  padding: 0.2em 0.7em;
+  border-radius: 999px;
+  background: rgb(20 16 40 / 0.75);
+  color: #fff;
+  font-size: 1.4rem;
+  font-weight: var(--strong);
+  font-variant-numeric: tabular-nums;
+}
+
+/* An arrow up the main way. */
+.inside-way {
+  position: absolute;
+  top: -28px;
+  left: -24px;
+  width: 48px;
+  height: 56px;
+  filter: drop-shadow(0 0 3px rgb(20 16 40));
+}
+
+.inside-way::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: #ffe07a;
+  clip-path: polygon(50% 0, 100% 50%, 70% 50%, 70% 100%, 30% 100%, 30% 50%, 0 50%);
+}
+
+.inside-fade {
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  background: #000;
+  opacity: 0;
+}
+
+@keyframes inside-fade {
+  from {
+    opacity: 1;
+  }
+
+  to {
+    opacity: 0;
+  }
+}
+
+.inside-said {
+  position: absolute;
+  overflow: hidden;
+  width: 1px;
+  height: 1px;
+  clip-path: inset(50%);
+}

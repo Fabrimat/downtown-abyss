@@ -277,7 +277,8 @@ describe('keeping it', { timeout: 120_000 }, () => {
     const w = new Visit(7, kept);
     expect(w.game.insides.room).toBeNull();
     expect(w.game.insides.share(foundry.id)).toBe(share);
-    expect(share).toBeGreaterThanOrEqual(THINGS.desk.w / 240);
+    const all = things.reduce((n, t) => n + THINGS[t.kind].w, 0);
+    expect(share).toBeGreaterThanOrEqual(THINGS.desk.w / all);
     expect(w.game.insides.weak(foundry.id)).toBe(false);
     w.enter();
     expect(Array.from(w.game.insides.room!.gone)).toEqual(gone);

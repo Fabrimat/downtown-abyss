@@ -29,6 +29,7 @@ import { siteOf } from '../sim/plan/site';
 import { FINDS } from '../sim/plan/finds';
 import { ZOOM } from '../sim/lens';
 import type { Mutation } from '../sim/mutations';
+import { InsideHud } from './inside';
 import { el, icon, marked, onPress, type Child } from './dom';
 import { accessLines, keyLines, type Switch } from './access';
 import { effectLines } from './effects';
@@ -248,6 +249,8 @@ export class Ui {
   private readonly stick = el('div', 'stick', el('i'));
   private readonly acting = new Acting();
   private readonly arrow = el('div', 'arrow', el('i'));
+  /** What shows of a building that can be entered. */
+  readonly inside = new InsideHud();
   private readonly chart = el('button', 'round chart', icon(ICON.map));
   private readonly sightLabel = el('span', 'sight-label');
   private readonly sightButton = el('button', 'round sight', icon(ICON.sight), this.sightLabel);
@@ -401,7 +404,7 @@ export class Ui {
       this.pops.push({ el: p, busy: 0 });
       this.hud.append(p);
     }
-    this.hud.append(this.folk);
+    this.hud.append(this.folk, this.inside.el);
     this.fresh = el('button', 'fresh', this.say(el('strong'), 'hud.fresh'), this.say(el('span'), 'hud.fresh_note'));
     this.fresh.type = 'button';
     this.fresh.tabIndex = -1;
