@@ -342,7 +342,7 @@ function seat(h: Host, name: HTMLElement, sheet: HTMLElement, drawers: HTMLEleme
     const paper = sheet.getBoundingClientRect();
     // The stamp can hang below the name. Beside the middle it is not in the way of the hole.
     const stamp = name.querySelector('.byline')!.getBoundingClientRect();
-    const under = Math.max(name.getBoundingClientRect().bottom, stamp.left < w / 2 ? stamp.bottom : 0);
+    const under = Math.max(name.getBoundingClientRect().bottom, stamp.left < w * 0.6 ? stamp.bottom : 0);
     if (w > high) {
       const other = drawers.getBoundingClientRect();
       const end = other.left > paper.right ? other.left : w;
