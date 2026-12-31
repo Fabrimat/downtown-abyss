@@ -120,6 +120,8 @@ test('a real city is there with its sources, once its map has come', async ({ pa
   await page.waitForTimeout(1000);
   await shot(page, 'messina');
   await page.locator('.title .primary').tap();
+  // Messina is large: one says where to begin.
+  await page.getByRole('radio', { name: t('title.at_duomo') }).tap();
   await expect.poll(() => page.evaluate(() => (window as never as { abyss: Hook }).abyss.mode), SLOW).toBe('play');
   expect(await seed(page)).toBe(seedOfCity('messina'));
   expect(errors).toEqual([]);

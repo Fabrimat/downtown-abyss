@@ -17,6 +17,8 @@ async function begin(page: Page, motion: 'auto' | 'reduced'): Promise<void> {
   await page.goto('./?debug&nosw&fixed=low&place=messina&season=summer&mass=5');
   await page.waitForFunction(() => 'abyss' in window);
   await page.getByRole('button', { name: t('title.start') }).click();
+  // Messina is large: one says where to begin.
+  await page.getByRole('radio', { name: t('title.at_duomo') }).click();
   await expect.poll(() => abyss(page, (a) => a.mode)).toBe('play');
   await abyss(page, (a) => {
     Object.assign(a.game.hole, { x: 8, z: 20 });
