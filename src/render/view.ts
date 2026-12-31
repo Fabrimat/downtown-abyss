@@ -58,6 +58,7 @@ import { Bolt, glowOf } from './bolt';
 import { Beams } from './beams';
 import { Diggers } from './diggers';
 import { Drift } from './drift';
+import { PLAIN, Shower } from './shower';
 import { Eyes, type Mood } from './eyes';
 import { Flyby } from './flyby';
 import { carrier, CARRIER_ROTORS, craft, Geo } from './geometry';
@@ -232,6 +233,7 @@ export class View {
   /** Doors of buses, and hazard lights. */
   private readonly vehicleMesh: InstancedMesh;
   private readonly drift = new Drift();
+  readonly shower = new Shower();
   private readonly seasonLight = new SeasonLight();
   private readonly puffMesh: InstancedMesh;
   private readonly puffs: Puff[] = [];
@@ -321,7 +323,7 @@ export class View {
     this.hole.add(this.ring);
 
     this.hole.add(this.eyes);
-    this.scene.add(this.hole, this.fx.mesh, this.wide.mesh, this.water.mesh, this.torrent.mesh, this.drift.mesh, this.openings.mesh, this.charms.group, this.bolt.mesh, this.beams.mesh, this.flyby.group);
+    this.scene.add(this.hole, this.fx.mesh, this.wide.mesh, this.water.mesh, this.torrent.mesh, this.drift.mesh, this.shower.mesh, this.openings.mesh, this.charms.group, this.bolt.mesh, this.beams.mesh, this.flyby.group);
 
     this.puffMesh = new InstancedMesh(new IcosahedronGeometry(0.5, 0), new MeshLambertMaterial(), MAX_PUFFS);
     this.puffMesh.instanceMatrix.setUsage(DynamicDrawUsage);
@@ -555,14 +557,26 @@ export class View {
           this.glow = 'failed';
           lustre.set(0);
         }
-        this.renderer.render(this.scene, this.camera);
+        this.plain(dt);
       }
-    } else this.renderer.render(this.scene, this.camera);
+    } else this.plain(dt);
     if (this.glow === this.glowTold) return;
     // Another light, other programs.
     this.rehearsal.forget();
     this.glowTold = this.glow;
     this.onLight(this.glow);
+  }
+
+  /** The city in the plain light. There are no showers in it, but the rain of a thunderstorm falls here as well. */
+  private plain(dt: number): void {
+    const { camera, shower, moment } = this;
+    const hole = shared.uHole.value;
+    shower.tell(moment.seed, moment.time, 1, moment.storm, moment.damp, moment.gloom);
+    const { r, g, b } = this.fog.color;
+    // Brighter than in the rich light, where the streets shine and the drops do not have to say it alone.
+    const shine = lerp(2.4, 3, shared.uNight.value);
+    shower.update(dt, camera, hole.x + origin.x, hole.y + origin.z, origin.x, origin.z, shared.uLift.value, this.dist, this.span, PLAIN * this.quality.effects, this.reducedMotion, !this.extras.rain, [r * shine, g * shine, b * shine]);
+    this.renderer.render(this.scene, camera);
   }
 
   /**
@@ -1121,8 +1135,8 @@ export class View {
   private span = 60;
   private dist = 20;
   private lived = 0;
-  /** Which city, the second of the run, the part of the day that is over, and a thunderstorm and its wet streets: the weather and the colours of the rich light follow from it. */
-  readonly moment = { seed: 0, time: 0, phase: 0, storm: 0, damp: 0 };
+  /** Which city, the second of the run, the part of the day that is over, and a thunderstorm: its clouds, its wet streets and how far it is. The colours of the rich light follow from it, and the rain in both lights. */
+  readonly moment = { seed: 0, time: 0, phase: 0, storm: 0, damp: 0, gloom: 0 };
 
   render(game: Game, dt: number): void {
     this.fit();
@@ -1176,6 +1190,8 @@ export class View {
     const { storm } = game.occasions;
     this.moment.storm = storm.gloom * (1 - this.alarm);
     this.moment.damp = storm.damp;
+    // Lightning goes on under the red sky of the Department, and so does the rain.
+    this.moment.gloom = storm.gloom;
     const [bx, bz] = [storm.hitX - origin.x, storm.hitZ - origin.z];
     this.bolt.show(storm.since, bx, storm.since < 1 ? this.ground(storm.hitX, storm.hitZ) : 0, bz, storm.r);
     this.diggers.update(game, lived);

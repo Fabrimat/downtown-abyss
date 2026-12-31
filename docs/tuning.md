@@ -317,6 +317,7 @@ Pictures of people: `npx playwright test --project=shots people.spec.ts folk.spe
 | Points for all five wagons | `golden` in `game.ts` | more for each level of the hole |
 | Thunderstorm: how often it comes instead of the meteor | `THUNDER` in `sim/occasions.ts` | every other time, never in the cold season |
 | Thunderstorm: how long | `GATHER`, `PATIENT`, `RAGE`, `CLEAR` in `sim/storm.ts` | 14 s until the first bolt, 6 s more in a relaxed run, then 50 s of lightning |
+| Thunderstorm: its rain | `pourOf`, `PLAIN`, `FEW` in `render/shower.ts` | from 5 s after the first sign until 5 s after the lightning, in every light; fewer drops with reduced motion or with showers switched off |
 | Thunderstorm: how often lightning strikes, and how long the mark is there before | `EVERY`, `MARKED` in `sim/storm.ts` | every 4 to 6.5 s; 2 s, in a relaxed run 3.4 s |
 | Thunderstorm: what it looks for | `TALL`, `WIRED`, `HEAVY`, `ELECTRIC` in `sim/storm.ts` | things of 3 m and more in the picture, four times as often what carries current, or else the open ground there |
 | Thunderstorm: for a hole below the mark | `thunder` in `game.ts` | full, and points for each level |

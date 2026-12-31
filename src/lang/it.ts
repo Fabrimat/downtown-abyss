@@ -1000,7 +1000,7 @@ export const it: Words = {
     mirror: "Città nell'acqua",
     mirror_note: 'Case e barche in acqua e pozzanghere. Solo con Ultra',
     rain: 'Rovesci',
-    rain_note: 'Ogni tanto piove, ma mai quando fa freddo',
+    rain_note: 'Ogni tanto, ma mai quando fa freddo. I temporali portano sempre pioggia',
     meter: 'Tempi dei fotogrammi',
     meter_note: 'Mostra in un angolo quanto è veloce questo dispositivo',
     meter_times: '{ms} ms, picco {worst} ms, {n} al secondo',

@@ -1,13 +1,14 @@
 /**
- * Showers. They are only something to look at, in the rich light: the rules of the game know nothing
- * of them. When it rains follows from the city and the second of the run, so a run that is taken up
- * again finds the same weather. One draw call, and the graphics card works out how the drops fall.
+ * Rain. Showers are only something to look at, in the rich light: the rules of the game know nothing
+ * of them. When they come follows from the city and the second of the run, so a run that is taken up
+ * again finds the same weather. A thunderstorm brings its own rain, in every light and with every
+ * setting: there is no lightning without it. One draw call, and the graphics card works out how the
+ * drops fall.
  */
-import { DoubleSide, InstancedBufferAttribute, InstancedBufferGeometry, Mesh, PlaneGeometry, ShaderMaterial, Vector3, type PerspectiveCamera } from 'three';
+import { DoubleSide, InstancedBufferAttribute, InstancedBufferGeometry, Mesh, PlaneGeometry, ShaderMaterial, Vector3, type PerspectiveCamera, type Texture } from 'three';
 import { clamp, smoothstep } from '../core/math';
 import { hash01 } from '../core/rng';
 import { shared } from './materials';
-import { light } from './surfaces';
 
 /** Seconds that can have one shower in them. */
 export const SPELL = 150;
@@ -15,6 +16,12 @@ const CHANCE = 0.5;
 const MOST = 4000;
 /** Share of the drops that stays when motion is reduced. */
 const CALM = 0.3;
+/** And share of those of a thunderstorm for those who have switched showers off. */
+const FEW = 0.4;
+/** Share of all drops in the plain light, where a thunderstorm is the only rain. */
+export const PLAIN = 0.9;
+/** Fewer than this in heavy rain and nobody would notice it. */
+const LEAST = 900;
 
 export interface Sky {
   /** How hard it rains, and how wet the streets are. Both 0 to 1. */
@@ -43,16 +50,23 @@ export function showerAt(seed: number, time: number, cold: number, out: Sky = { 
   return out;
 }
 
+/** How hard it rains in a thunderstorm. `gloom` from 0 to 1, see storm.ts: its rain starts before the first bolt and ends after the last. */
+export const pourOf = (gloom: number): number => smoothstep(0.45, 1, gloom);
+
+/** How many drops there are. `share`: of all, as the light and the device allow. `calm`: motion is reduced, `few`: no showers wanted. */
+export const dropsOf = (rain: number, share: number, calm: boolean, few: boolean): number => Math.round(Math.max(LEAST, MOST * clamp(share, 0, 1) * Math.min(calm ? CALM : 1, few ? FEW : 1)) * rain);
+
 export class Shower {
   readonly mesh: Mesh;
   readonly now: Sky = { rain: 0, wet: 0, cover: 0 };
   /** Rain that never stops, for pictures. */
   always = false;
-  private readonly geometry = new InstancedBufferGeometry();
+  readonly geometry = new InstancedBufferGeometry();
   private readonly uniforms = {
     ...shared,
-    uPools: light.uPools,
-    uPlan: light.uPlan,
+    /** The light of the lamps on the ground, only in the rich light. See `lamps`. */
+    uPools: { value: null as Texture | null },
+    uPlan: { value: [0, 0, 1] },
     uHaze: { value: new Vector3() },
     uCentre: { value: new Vector3() },
     uBox: { value: new Vector3(1, 1, 1) },
@@ -108,6 +122,7 @@ varying vec4 vDrop;
 void main(){
   float a = (1. - vP.x * vP.x) * smoothstep(-1., .6, -vP.y) * smoothstep(1., .8, abs(vP.y)) * vDrop.a * .34;
   gl_FragColor = vec4(vDrop.rgb, a);
+  #include <colorspace_fragment>
 }`,
     });
     this.mesh = new Mesh(this.geometry, material);
@@ -116,19 +131,24 @@ void main(){
     this.mesh.renderOrder = 5;
   }
 
+  /** The picture of the lamps from above, and what part of the city it shows. Without one there are none. */
+  lamps(pools: Texture | null, plan: number[] = [0, 0, 1]): void {
+    this.uniforms.uPools.value = pools;
+    this.uniforms.uPlan.value = plan;
+  }
+
   /**
    * What the sky does now. Before anything of the picture is drawn. A thunderstorm comes on top, from 0 to 1: how
-   * dark it is, and how wet the streets are. Its clouds are there also for those who have switched the rain off.
+   * dark its clouds are, how wet the streets are, and how far the storm itself is. `cold` only keeps showers away:
+   * where there is lightning it rains.
    */
-  tell(seed: number, time: number, cold: number, storm = 0, damp = 0): Sky {
+  tell(seed: number, time: number, cold: number, storm = 0, damp = 0, gloom = storm): Sky {
     const { now } = this;
     if (this.always) now.rain = now.wet = now.cover = 1;
     else showerAt(seed, time, cold, now);
     now.cover = Math.max(now.cover, storm);
-    if (cold < 1) {
-      now.rain = Math.max(now.rain, smoothstep(0.45, 1, storm));
-      now.wet = Math.max(now.wet, damp);
-    }
+    now.rain = Math.max(now.rain, pourOf(gloom));
+    now.wet = Math.max(now.wet, damp);
     return now;
   }
 
@@ -136,7 +156,7 @@ void main(){
    * Lets it fall over the land in the picture. `x`, `z`: where the camera looks in the world, `ox`, `oz`:
    * where the scene begins, `lift`: height of the ground there, `reach`: metres of land in the picture.
    */
-  update(dt: number, camera: PerspectiveCamera, x: number, z: number, ox: number, oz: number, lift: number, dist: number, reach: number, share: number, calm: boolean, haze: readonly [number, number, number]): void {
+  update(dt: number, camera: PerspectiveCamera, x: number, z: number, ox: number, oz: number, lift: number, dist: number, reach: number, share: number, calm: boolean, few: boolean, haze: readonly [number, number, number]): void {
     const { rain } = this.now;
     this.mesh.visible = rain > 0.01;
     const u = this.uniforms;
@@ -159,6 +179,6 @@ void main(){
     s.y -= (dt * fall) / box.y;
     this.x = x;
     this.z = z;
-    this.geometry.instanceCount = Math.round(MOST * clamp(share, 0, 1) * (calm ? CALM : 1) * rain);
+    this.geometry.instanceCount = dropsOf(rain, share, calm, few);
   }
 }

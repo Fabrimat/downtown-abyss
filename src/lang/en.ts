@@ -1034,7 +1034,7 @@ export const en = {
     mirror: 'Town in the water',
     mirror_note: 'Houses and boats in water and puddles. Only with Ultra',
     rain: 'Showers',
-    rain_note: 'It rains now and then, but never when it is cold',
+    rain_note: 'Now and then, but never when it is cold. Thunderstorms always bring rain',
     meter: 'Frame times',
     meter_note: 'Shows in the corner how fast this device draws',
     meter_times: '{ms} ms, slowest {worst} ms, {n} per second',
