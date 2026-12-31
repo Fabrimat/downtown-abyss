@@ -64,6 +64,9 @@ import { Curtain } from './curtain';
 import { applyLook, cityMaterial, DECAL, decalMaterial, depthStep, markMaterial, placePool, ringMaterial, shaftMaterial, shared, type LookColours, wallUniforms } from './materials';
 import { SKY } from './daylight';
 import { BAR, LAMP, LAMPS, barGeometry, lampLight } from './lamps';
+import { InsideView } from './inside/scene';
+import { INTERIORS } from '../sim/inside/layout';
+import { PARTS } from '../sim/plan/offices';
 import type { Lustre } from './lustre';
 import { EXTRAS, type Extras } from './extras';
 import { moor } from './mooring';
@@ -176,6 +179,9 @@ function above(o: Obj, x: number, z: number): [number, number] {
   const by = clamp((x - o.x) * sin + (z - o.z) * cos, -end, end);
   return [o.x + sin * by, o.z + cos * by];
 }
+
+/** Metres from a building with an inside at which that is made ready. */
+const NEARBY = 80;
 
 export class View {
   readonly renderer: WebGLRenderer;
@@ -597,6 +603,7 @@ export class View {
     this.lustre?.forget();
     this.lustre = null;
     this.rehearsal.forget();
+    this.inside?.restored();
     this.applyQuality(this.quality);
   }
 
@@ -1125,8 +1132,39 @@ export class View {
   /** Which city, the second of the run, the part of the day that is over, and a thunderstorm and its wet streets: the weather and the colours of the rich light follow from it. */
   readonly moment = { seed: 0, time: 0, phase: 0, storm: 0, damp: 0 };
 
+  /** The inside of a building, made ready while one is near. */
+  private inside: InsideView | null = null;
+
+  /** Where a place of the hall one is in is on the screen. */
+  projectInside(x: number, y: number, z: number, out: { x: number; y: number }): boolean {
+    return this.inside?.project(x, y, z, out) ?? false;
+  }
+
+  /** One part of the hall a picture, so that going in does not halt. */
+  private readyInside({ insides, plan, world, hole }: Game): void {
+    if (!insides.allowed || plan.fence) return;
+    for (const q of world.offices.values()) {
+      if (q.branch !== 'foundry') continue;
+      const [x, z] = siteOf(q, ...PARTS.branch);
+      if (Math.hypot(x - hole.x, z - hole.z) > NEARBY + hole.r) continue;
+      (this.inside ??= new InsideView(this.renderer)).prepare(INTERIORS.corkworks!);
+      this.inside.step();
+      return;
+    }
+  }
+
   render(game: Game, dt: number): void {
     this.fit();
+    const { room, me } = game.insides;
+    if (room && me) {
+      // Only the hall: nothing of the city, and not the rich light.
+      this.renderer.setRenderTarget(null);
+      this.renderer.info.reset();
+      this.trauma = Math.max(0, this.trauma - dt * 1.7);
+      (this.inside ??= new InsideView(this.renderer)).render(room, me, dt, this.reducedMotion, this.width / this.height, this.trauma * this.trauma);
+      return;
+    }
+    this.readyInside(game);
     this.clock += dt;
     const h = game.hole;
     if (Math.abs(h.x - origin.x) > REBASE || Math.abs(h.z - origin.z) > REBASE) this.rebaseTo(h.x, h.z);

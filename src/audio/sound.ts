@@ -23,6 +23,9 @@ const MASTER = 3;
 const MAKE_UP = -1.6;
 
 const amp = (db: number): number => 10 ** (db / 20);
+/** How loud the echo of a hall is beside what causes it, and the hum of its machines in dB. */
+const WET = 0.45;
+const HUM = -9;
 /** What a slider does. Hearing is not linear, so half way down is a good deal quieter than half. */
 export const fader = (v: number, usual: number): number => (v <= 0 ? 0 : (v / usual) ** 1.6);
 
@@ -63,6 +66,8 @@ export class Sound {
   private readonly loops = new Map<string, Loop>();
   private readonly asked = new Map<Pack, Promise<void>>();
   private readonly missing = new Set<Pack>();
+  /** Where everything comes together. */
+  private into: GainNode | null = null;
   /** The last one before the speakers. */
   private out: GainNode | null = null;
   private level: Volumes = { ...USUAL };
@@ -70,6 +75,14 @@ export class Sound {
   private unlocked = false;
   private scene: Scene = { size: 0, danger: 0, night: 0, people: 0, green: 0, water: 0, traffic: 0, height: 0, gusts: 0, snow: 0 };
   private near: Partial<Record<NearName, number>> = {};
+  /** Inside a large building: none of the city, an echo, and a hum that follows how much is left of it. */
+  private indoors = false;
+  private echoes = false;
+  private left = 1;
+  private echo: { send: GainNode; hall: ConvolverNode; wet: GainNode } | null = null;
+  /** The pending end of the echo. */
+  private cutOff: ReturnType<typeof setTimeout> | undefined;
+  private hum: Loop | null = null;
   /** For the tests: how many voices were started. */
   started = 0;
 
@@ -124,6 +137,7 @@ export class Sound {
     into.gain.value = amp(MASTER);
     const out = ctx.createGain();
     out.gain.value = amp(MAKE_UP);
+    this.into = into;
     into.connect(press).connect(out).connect(ctx.destination);
     this.out = out;
     for (const k of ['effects', 'music', 'ambience', 'back'] as const) this.bus[k] = ctx.createGain();
@@ -214,6 +228,82 @@ export class Sound {
     this.bus.back.gain.setTargetAtTime(back, now, back < this.bus.back.gain.value ? 0.05 : 0.45);
   }
 
+  /** `left` is the share of the building that still stands, `echo` whether the device can carry one. Safe to call every picture. */
+  hall(on: boolean, left: number, echo: boolean): void {
+    const { ctx } = this;
+    if (!ctx) return;
+    const rounded = Math.round(left * 50) / 50;
+    const humming = !on || !!this.hum;
+    if (on === this.indoors && (!on || (rounded === this.left && (on && echo) === this.echoes && humming))) return;
+    const moved = on !== this.indoors;
+    this.indoors = on;
+    this.left = rounded;
+    this.reverb(on && echo);
+    if (on) this.startHum();
+    else this.stopHum();
+    this.mix(moved ? 0.2 : 0.6);
+  }
+
+  private reverb(on: boolean): void {
+    const { ctx } = this;
+    if (!ctx || on === this.echoes) return;
+    this.echoes = on;
+    // One cut-off at a time: an older one would take apart what has been joined since.
+    clearTimeout(this.cutOff);
+    if (on && !this.echo) {
+      const send = ctx.createGain();
+      const hall = ctx.createConvolver();
+      hall.buffer = tail(ctx);
+      const wet = ctx.createGain();
+      wet.gain.value = 0;
+      send.connect(hall).connect(wet).connect(this.into!);
+      this.echo = { send, hall, wet };
+    }
+    const { echo } = this;
+    if (!echo) return;
+    echo.wet.gain.setTargetAtTime(on ? WET : 0, ctx.currentTime, 0.1);
+    if (on) {
+      this.bus.effects.connect(echo.send);
+      this.bus.back.connect(echo.send);
+      return;
+    }
+    // Cut off once it has faded, so that nothing is worked out for silence.
+    this.cutOff = setTimeout(() => {
+      this.bus.effects.disconnect(echo.send);
+      this.bus.back.disconnect(echo.send);
+    }, 800);
+  }
+
+  /** The engine loop, slow and muffled: machines behind walls. */
+  private startHum(): void {
+    const { ctx } = this;
+    const take = this.takes.get('places/engine')?.[0];
+    const entry = entries('places').find(([k]) => k === 'engine')?.[1][0];
+    if (this.hum || !ctx || !take || !entry) return;
+    const source = ctx.createBufferSource();
+    source.buffer = take.buffer;
+    source.loop = true;
+    source.loopStart = list.pad;
+    source.loopEnd = list.pad + entry[2];
+    source.playbackRate.value = 0.45;
+    const low = ctx.createBiquadFilter();
+    low.type = 'lowpass';
+    low.frequency.value = 260;
+    const gain = ctx.createGain();
+    gain.gain.value = 0;
+    source.connect(low).connect(gain).connect(this.bus.ambience);
+    source.start(0, list.pad);
+    this.hum = { source, gain };
+  }
+
+  private stopHum(): void {
+    const { hum, ctx } = this;
+    if (!hum || !ctx) return;
+    this.hum = null;
+    hum.gain.gain.setTargetAtTime(0, ctx.currentTime, 0.08);
+    hum.source.stop(ctx.currentTime + 0.5);
+  }
+
   private stop(key: string): void {
     const l = this.loops.get(key);
     if (!l || !this.ctx) return;
@@ -255,8 +345,10 @@ export class Sound {
     const set = (key: string, to: number): void => void this.loops.get(key)?.gain.gain.setTargetAtTime(on * to, now, slow);
     const l = layers(this.scene);
     for (const k of LAYERS) set(`music/${k}`, l[k satisfies Layer]);
-    for (const k of Object.keys(BEDS) as BedName[]) set(`places/${k}`, BEDS[k].when(this.scene) * amp(BEDS[k].gain));
-    for (const k of Object.keys(NEAR) as NearName[]) set(`places/${k}`, (this.near[k] ?? 0) * amp(NEAR[k].gain));
+    const out = this.indoors ? 0 : 1;
+    for (const k of Object.keys(BEDS) as BedName[]) set(`places/${k}`, out * BEDS[k].when(this.scene) * amp(BEDS[k].gain));
+    for (const k of Object.keys(NEAR) as NearName[]) set(`places/${k}`, out * (this.near[k] ?? 0) * amp(NEAR[k].gain));
+    this.hum?.gain.gain.setTargetAtTime(on * (0.2 + 0.8 * this.left) * amp(HUM), now, slow);
   }
 
   // Single sounds
@@ -304,6 +396,22 @@ export class Sound {
     v.gain.gain.setTargetAtTime(0, this.ctx.currentTime, 0.012);
     v.source.stop(this.ctx.currentTime + 0.07);
   }
+}
+
+/** What a large hall answers to a clap: noise that dies away in a little over a second. */
+function tail(ctx: AudioContext): AudioBuffer {
+  const n = Math.floor(ctx.sampleRate * 1.3);
+  const b = ctx.createBuffer(2, n, ctx.sampleRate);
+  for (let c = 0; c < 2; c++) {
+    const d = b.getChannelData(c);
+    let soft = 0;
+    for (let i = 0; i < n; i++) {
+      // Smoothed, or it would hiss.
+      soft += 0.45 * (Math.random() * 2 - 1 - soft);
+      d[i] = soft * (1 - i / n) ** 3;
+    }
+  }
+  return b;
 }
 
 /** Seconds before the first thing that can be heard, less a hair. */

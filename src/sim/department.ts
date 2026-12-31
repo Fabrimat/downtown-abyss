@@ -205,7 +205,7 @@ export class Department {
   }
 
   /** The building at this place: null if it is gone, and undefined if that part of the city is not there. */
-  private standing(key: string, x: number, z: number): Obj | null | undefined {
+  standing(key: string, x: number, z: number): Obj | null | undefined {
     const c = this.world.chunkAt(x, z);
     if (!c) return undefined;
     const i = c.data.items.findIndex((it) => it.arch.key === key && Math.abs(it.x - x) < 0.1 && Math.abs(it.z - z) < 0.1);

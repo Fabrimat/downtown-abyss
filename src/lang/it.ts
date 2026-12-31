@@ -1133,6 +1133,14 @@ export const it: Words = {
     keep: 'Tieni quello che ho',
   },
 
+  inside: {
+    destroyed: 'Distrutto {n}%',
+    wreck: 'Distruggi il 60% della sala',
+    open: "L'ufficio del capo è aperto",
+    swallow: 'Inghiotti la scrivania del capo',
+    weak: 'Indebolita. Esci e mettiti sotto',
+    all: 'Non resta niente',
+  },
   map: {
     title: 'Mappa catastale',
     said: 'Mappa della città. Le frecce la spostano, più e meno cambiano lo zoom, Invio traccia la rotta verso il centro, C torna da te',
@@ -1182,6 +1190,8 @@ export const it: Words = {
     motorpool: 'Autoparco',
     heliport: 'Eliporto',
     foundry: 'Fonderia dei tappi',
+    post_share: 'Distrutta al {n}%',
+    post_weak: 'Indebolita',
     been: 'Strade già percorse',
     you: 'Tu, e dove stai andando',
     event: 'Sta succedendo qualcosa',

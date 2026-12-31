@@ -1,0 +1,226 @@
+/**
+ * The floor of the hall and the hole in it. The floor leaves out the disc of the hole, below it hangs the shaft in
+ * the layers of the city's abyss, and in it the same eyes. Everything flat on the floor is painted by its shader,
+ * so that nothing lies over the hole.
+ */
+import { BackSide, CircleGeometry, Color, CylinderGeometry, Group, Mesh, PlaneGeometry, ShaderMaterial, Vector2, Vector3, Vector4 } from 'three';
+import { damp } from '../../core/math';
+import type { AreaId, Floor } from '../../sim/inside/layout';
+import type { Visitor } from '../../sim/inside/room';
+import { Eyes, type Mood } from '../eyes';
+import { wallUniforms } from '../materials';
+
+const DEPTH = 2.3;
+
+/** Middle and width of the hole, shared by all that leaves it free. */
+export const disc = { uDisc: { value: new Vector3(0, 0, 1) } };
+
+/** Areas that the floor can tell apart. */
+const AREAS = 16;
+
+/** The floor of each area: its colour and its pattern. 0 slabs, 1 planks, 2 chequers, 3 tiles, 4 carpet, 5 plates. */
+const FLOORS: Record<AreaId, readonly [number, number]> = {
+  loading: [0x8f8c86, 0],
+  store: [0xb08a5e, 1],
+  packing: [0xc2a878, 0],
+  production: [0x9aa3a0, 5],
+  furnaces: [0x9b6a58, 3],
+  workshop: [0x7d8794, 5],
+  painting: [0xb9a3c4, 0],
+  lab: [0xdfeaec, 3],
+  canteen: [0xe7c9a0, 2],
+  changing: [0x8fc1c4, 3],
+  control: [0x55627e, 5],
+  office: [0x9fb89a, 4],
+  meeting: [0xa8645c, 1],
+  archive: [0xb9b09c, 2],
+  anteroom: [0xcabfae, 2],
+  boss: [0x9a7048, 1],
+};
+
+const lit = (hex: number): { value: Color } => ({ value: new Color(hex) });
+
+function floorMaterial(floor: Floor): ShaderMaterial {
+  const { door, vault, way } = floor;
+  const areas = floor.areas ?? [];
+  return new ShaderMaterial({
+    name: 'hall-floor',
+    uniforms: {
+      ...disc,
+      uGlow: wallUniforms.uGlow,
+      uArea: { value: Array.from({ length: AREAS }, (_, i) => (areas[i] ? new Vector4(areas[i]!.x0, areas[i]!.z0, areas[i]!.x1, areas[i]!.z1) : new Vector4(1e4, 1e4, 1e4, 1e4))) },
+      uTone: { value: Array.from({ length: AREAS }, (_, i) => new Color(areas[i] ? FLOORS[areas[i]!.id][0] : 0)) },
+      uKind: { value: Array.from({ length: AREAS }, (_, i) => (areas[i] ? FLOORS[areas[i]!.id][1] : 0)) },
+      uWay: { value: way ? new Vector4(way.x0, way.z0, way.x1, way.z1) : new Vector4(1e4, 1e4, 1e4, 1e4) },
+      uDoor: { value: new Vector3(door?.x ?? 1e4, door?.z ?? 1e4, door?.half ?? 0) },
+      uVault: { value: vault ? new Vector4(vault.x0, vault.z0, vault.x1, vault.z1) : new Vector4(1e4, 1e4, 1e4, 1e4) },
+      uHalf: { value: new Vector2(floor.w / 2, floor.d / 2) },
+      uStone: lit(0xa7a196),
+      uLane: lit(0xd8cfb8),
+      uYellow: lit(0xf0b63c),
+      uNavy: lit(0x3b4a6b),
+      uRug: lit(0x56607f),
+    },
+    vertexShader: /* glsl */ `
+varying vec2 vP;
+void main(){
+  vec4 w = modelMatrix * vec4(position, 1.);
+  vP = w.xz;
+  gl_Position = projectionMatrix * viewMatrix * w;
+}`,
+    fragmentShader: /* glsl */ `
+uniform vec3 uDisc, uDoor, uGlow;
+uniform vec4 uArea[${AREAS}];
+uniform vec3 uTone[${AREAS}];
+uniform float uKind[${AREAS}];
+uniform vec4 uVault, uWay;
+uniform vec2 uHalf;
+uniform vec3 uStone, uLane, uYellow, uNavy, uRug;
+varying vec2 vP;
+float within(vec2 p, vec2 half_, float w){ vec2 e = smoothstep(half_ + w, half_ - w, abs(p)); return e.x * e.y; }
+float joint(float v, float every, float w){ return smoothstep(every * .5 - .05 - w, every * .5 - .05 + w, abs(fract(v / every) - .5) * every); }
+vec3 ground(vec3 c, float kind, vec2 p, float w){
+  if (kind < .5) return c * (1. - .1 * max(joint(p.x, 4., w), joint(p.y, 4., w)));
+  if (kind < 1.5) {
+    float row = floor(p.y / .8);
+    return c * (.95 + .09 * fract(row * .37)) * (1. - .14 * max(joint(p.y, .8, w), joint(p.x + row * 1.7, 4., w)));
+  }
+  if (kind < 2.5) return c * (mod(floor(p.x / 1.6) + floor(p.y / 1.6), 2.) < .5 ? 1.06 : .86);
+  if (kind < 3.5) return c * (1. - .16 * max(joint(p.x, 1.4, w), joint(p.y, 1.4, w)));
+  if (kind < 4.5) return c * (.96 + .08 * step(.5, fract(sin(dot(floor(p * 3.), vec2(12.9, 78.2))) * 437.5)) * smoothstep(.2, .05, w));
+  return c * (1. - .2 * max(joint(p.x, 2.4, w), joint(p.y, 2.4, w))) * (1. + .08 * step(.5, fract((p.x + p.y) * .7)) * smoothstep(.3, .1, w));
+}
+void main(){
+  float away = length(vP - uDisc.xy);
+  if (away < uDisc.z) discard;
+  float w = max(fwidth(vP.x), fwidth(vP.y));
+  vec3 c = ground(uStone, 0., vP, w);
+  for (int i = 0; i < ${AREAS}; i++) {
+    vec4 r = uArea[i];
+    if (vP.x >= r.x && vP.y >= r.y && vP.x < r.z && vP.y < r.w) {
+      c = ground(uTone[i], uKind[i], vP, w);
+      // A line where one area ends and the next begins.
+      vec2 in_ = min(vP - r.xy, r.zw - vP);
+      c *= 1. - .18 * smoothstep(.2 + w, .2 - w, min(in_.x, in_.y));
+    }
+  }
+  // The main way, from the door to the boss, with its yellow edges and its arrows.
+  vec2 wm = (uWay.xy + uWay.zw) * .5, ws = (uWay.zw - uWay.xy) * .5;
+  float on = within(vP - wm, ws, w);
+  vec3 lane = ground(uLane, 0., vP, w);
+  lane = mix(lane, uYellow, smoothstep(.35 + w, .35 - w, abs(abs(vP.x - wm.x) - ws.x + .35)));
+  float z_ = fract(vP.y / 9.) * 9.;
+  float chevron = step(abs(z_ - 4. - abs(vP.x) * .8), .45) * step(abs(vP.x), 1.5);
+  lane = mix(lane, uYellow, chevron * .8);
+  c = mix(c, lane, on);
+  // The carpet of the office.
+  vec2 mid = (uVault.xy + uVault.zw) * .5, size = (uVault.zw - uVault.xy) * .5 - vec2(5., 2.);
+  c = mix(c, uRug, within(vP - mid, size, w));
+  c = mix(c, uYellow, within(vP - mid, size - .5, w) - within(vP - mid, size - .75, w));
+  // The way out: a lit mat with stripes and an arrow, so that it is not told by its colour alone.
+  vec2 m = vP - vec2(uDoor.x, uDoor.y - 2.);
+  float mat = within(m, vec2(uDoor.z, 2.), w);
+  float stripe = step(.5, fract((m.x + m.y) * .9));
+  vec3 lamp = mix(uYellow, uNavy, stripe * step(uDoor.z - .55, abs(m.x)));
+  lamp = mix(lamp, vec3(1.), .25);
+  float head = step(.1, m.y) * step(abs(m.x), (1.6 - m.y) * .95) * step(m.y, 1.6);
+  float shaft = within(m - vec2(0., -.65), vec2(.38, .85), w);
+  lamp = mix(lamp, uNavy, max(head, shaft));
+  c = mix(c, lamp, mat);
+  // Darker towards the walls, and around the hole a lip with the glow from below.
+  vec2 edge = uHalf - abs(vP);
+  c *= mix(1., .84 + .16 * smoothstep(0., 2.5, min(edge.x, edge.y)), 1. - mat);
+  float out_ = away - uDisc.z;
+  c = mix(c, uNavy * .25, smoothstep(.55, .0, out_) * .75);
+  c = mix(c, uGlow, smoothstep(.16 + w, .16 - w, out_));
+  gl_FragColor = vec4(c, 1.);
+  #include <colorspace_fragment>
+}`,
+  });
+}
+
+function shaftMaterial(): ShaderMaterial {
+  return new ShaderMaterial({
+    name: 'hall-shaft',
+    side: BackSide,
+    uniforms: { uStrata: wallUniforms.uStrata, uGlow: wallUniforms.uGlow },
+    vertexShader: /* glsl */ `
+varying vec3 vL;
+void main(){
+  vL = position;
+  gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.);
+}`,
+    fragmentShader: /* glsl */ `
+uniform vec3 uStrata[5];
+uniform vec3 uGlow;
+varying vec3 vL;
+void main(){
+  float a = atan(vL.z, vL.x);
+  float depth = -vL.y;
+  float wob = depth + .045 * sin(a * 3. + 1.) + .03 * sin(a * 7.);
+  float s = .013;
+  vec3 c = uStrata[0];
+  c = mix(c, uStrata[1], smoothstep(.085 - s, .085 + s, wob));
+  c = mix(c, uStrata[2], smoothstep(.24 - s, .24 + s, wob));
+  c = mix(c, uStrata[3], smoothstep(.44 - s, .44 + s, wob));
+  c = mix(c, uStrata[4], smoothstep(.68 - s, .68 + s, wob));
+  float band = fract(wob * 11.);
+  c *= .84 + .24 * smoothstep(.0, .35, band) - .16 * smoothstep(.8, 1., band);
+  float dark = pow(1. - clamp(depth, 0., 1.), 1.35);
+  c *= mix(.62 + .38 * sin(a + 2.6), 1., .3) * (dark * 1.05 + .05);
+  float deep = smoothstep(.25, 1., depth);
+  c += uGlow * deep * deep * .45;
+  if (depth > .985) c = uStrata[4] * .25 + uGlow * .4;
+  gl_FragColor = vec4(c, 1.);
+  #include <colorspace_fragment>
+}`,
+  });
+}
+
+export class Hole {
+  readonly floor: Mesh;
+  /** The shaft and the eyes, at the hole. */
+  readonly group = new Group();
+  private readonly shaft = new Group();
+  private readonly eyes = new Eyes();
+  private readonly mood: Mood = { hungry: false, hurt: false, busy: false, gape: 0, x: 0, z: 0 };
+  private hurt = 0;
+  private clock = 0;
+
+  constructor(floor: Floor) {
+    this.floor = new Mesh(new PlaneGeometry(floor.w, floor.d).rotateX(-Math.PI / 2), floorMaterial(floor));
+    const mat = shaftMaterial();
+    const wall = new CylinderGeometry(1, 0.88, 1, 40, 1, true).translate(0, -0.5, 0).scale(1, DEPTH, 1);
+    const bottom = new CircleGeometry(0.9, 24).rotateX(Math.PI / 2).translate(0, -DEPTH, 0);
+    // The bottom is told by its height, so it may be a shade lower than the shader reads.
+    for (const geometry of [wall, bottom]) {
+      const at = geometry.getAttribute('position');
+      for (let i = 0; i < at.count; i++) at.setY(i, at.getY(i) / DEPTH);
+      this.shaft.add(new Mesh(geometry, mat));
+    }
+    this.group.add(this.shaft, this.eyes);
+  }
+
+  /** `gape` is 1 right after something went down. */
+  update(dt: number, me: Visitor, calm: boolean, gape: number): void {
+    this.clock += dt;
+    disc.uDisc.value.set(me.x, me.z, me.r);
+    this.group.position.set(me.x, 0, me.z);
+    this.shaft.scale.set(me.r, me.r * DEPTH, me.r);
+    const speed = Math.hypot(me.vx, me.vz);
+    const lx = speed > 0.5 ? me.vx / (speed + 2) : Math.sin(this.clock * 0.6) * 0.5;
+    const lz = speed > 0.5 ? me.vz / (speed + 2) : Math.sin(this.clock * 0.43) * 0.4;
+    const follow = damp(7, dt);
+    this.mood.x += (lx - this.mood.x) * follow;
+    this.mood.z += (lz - this.mood.z) * follow;
+    const size = me.r * (0.9 + gape * 0.22);
+    this.eyes.scale.setScalar(size);
+    this.eyes.position.set(this.mood.x * me.r * 0.12, -me.r * 0.95, -me.r * 0.42 + this.mood.z * me.r * 0.1);
+    this.eyes.rotation.x = -1.012 * 0.92;
+    this.mood.hurt = me.hurt > this.hurt;
+    this.hurt = me.hurt;
+    this.mood.gape = gape;
+    this.eyes.blink.calm = calm;
+    this.eyes.update(dt, this.mood);
+  }
+}
