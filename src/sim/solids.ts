@@ -26,6 +26,11 @@ const FEET: Readonly<Partial<Record<ArchKey, readonly [number, number]>>> = {
   clipfig: [0.4, 0.4],
   datepalm: [0.5, 0.5],
   balltree: [0.2, 0.2],
+  // All of the curtain of roots.
+  banyan: [6.4, 6.4],
+  greatfig: [1.7, 1.7],
+  columnpine: [0.6, 0.6],
+  podocarp: [0.7, 0.7],
   jacaranda: [0.3, 0.3],
   globelamp: [0.2, 0.2],
   appletree: [1.05, 1.05],

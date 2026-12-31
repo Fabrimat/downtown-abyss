@@ -39,6 +39,8 @@ const WHOLES: readonly { name: SightName; heart: ArchKey; parts: RegExp }[] = [
 const SINGLE: ReadonlySet<ArchKey> = new Set<ArchKey>([
   'orion', 'catalani', 'zancafront', 'harbourtower', 'masonhouse', 'grainhouse', 'spijker', 'tollhouse', 'measurers', 'skippers', 'unfreeskippers', 'cityhallbay', 'posttower', 'fishgate',
   'church', 'onionchurch', 'chapel', 'keep', 'belfry', 'towngate', 'windmill', 'cuckoohouse',
+  // Trees that are older than the houses around them.
+  'banyan',
 ]);
 
 /** So close to the hole a building has to be, in metres from its walls and in radii of the hole, and so far away it is left again. */

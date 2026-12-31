@@ -205,7 +205,7 @@ describe('landmarks of real cities', () => {
     const all = buildings(messina.landmarks);
     const parts = messina.landmarks.filter((m) => m[0].startsWith('duomo')).length;
     expect(all.find((b) => b.name === 'duomo')!.parts).toHaveLength(parts);
-    expect(all.filter((b) => b.name === null).map((b) => b.kind).sort()).toEqual(['catalani', 'harbourtower', 'orion', 'zancafront']);
+    expect(all.filter((b) => b.name === null).map((b) => b.kind).sort()).toEqual(['banyan', 'banyan', 'catalani', 'harbourtower', 'orion', 'zancafront']);
   });
 
   test('the three pieces of San Giuliano are one church, seen from the square to its north', () => {
