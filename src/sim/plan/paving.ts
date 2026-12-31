@@ -92,6 +92,8 @@ export function makeOf(l: Line, areaOf: AreaOf): Make {
   const a = at(areaOf, l.right);
   const b = at(areaOf, l.left);
   const one = (...of: Area[]): boolean => of.includes(a) || of.includes(b);
+  // Where the tram has no lane of its own in an old town, whatever stands beside it.
+  if (l.profile === 'setts') return SETTS;
   if (one('downtown')) return CITY;
   if (one('oldtown', 'fishing') && !broad(l)) return SETTS;
   if (one('industrial', 'harbour')) return SLABS;

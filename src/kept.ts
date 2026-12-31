@@ -58,9 +58,9 @@ function parseBooks(v: unknown): Books {
   };
 }
 
-/** Only this change of plan keeps the original town. Chunk bits count objects
- * by position in a list, so discard distant bits before using the new plan. */
-const compatible = (world: unknown): boolean => world === WORLD || (WORLD === 76 && world === 60);
+/** World 76 left the town of world 61 as it was, see tests/same-city.test.ts. Farther out it did not,
+ * and chunk bits count objects by their position in a list, so those of distant chunks are discarded. */
+const compatible = (world: unknown): boolean => world === WORLD || (WORLD === 76 && world === 61);
 
 function resume(run: unknown): Frozen | null {
   const version = (run as Partial<Frozen> | null)?.world;

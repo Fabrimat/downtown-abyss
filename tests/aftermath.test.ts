@@ -10,7 +10,7 @@ import { State } from '../src/sim/world';
 const DT = 1 / 30;
 const massFor = (r: number): number => GROWTH_BASE * (Math.pow(r / START_RADIUS, 1 / GROWTH_POWER) - 1);
 
-function city(seed: number, r: number): { game: Game; told: Aftermath[]; run: (seconds: number, each?: () => void) => void } {
+function city(seed: number, r: number): { game: Game; told: Aftermath[]; run: (seconds: number, each?: () => void, stir?: number) => void } {
   const game = new Game({ seed, mass: massFor(r), mode: 'sated' });
   const look = (dt: number): void => {
     game.lens.follow(game.hole, dt, 390 / 844);
@@ -20,9 +20,10 @@ function city(seed: number, r: number): { game: Game; told: Aftermath[]; run: (s
   game.prepare();
   const told: Aftermath[] = [];
   game.hooks = { ...game.hooks, aftermath: (what) => told.push(what) };
-  const run = (seconds: number, each?: () => void): void => {
+  // An idle hole opens no case, so where the Department has to hear of it the hole stirs a little.
+  const run = (seconds: number, each?: () => void, stir = 0): void => {
     for (let t = 0; t < seconds; t += DT) {
-      game.update(DT, 0, 0);
+      game.update(DT, stir * Math.cos(t * 3), stir * Math.sin(t * 3));
       look(DT);
       if (game.choice) game.choose(game.choice[0]!);
       each?.();
@@ -125,7 +126,7 @@ describe('the power', () => {
     run(6, () => {
       runs = Math.max(runs, game.people.list.filter((w) => w.active && w.mode === 'flee').length);
       watched = Math.max(watched, game.attention);
-    });
+    }, 0.02);
     expect(told).toEqual(['reactor']);
     expect(runs).toBeGreaterThan(5);
     expect(watched).toBeGreaterThan(2.9);
@@ -187,7 +188,7 @@ describe('those who look after the city', () => {
       const out = game.people.list.filter((w) => w.active && w.obj.job === JOB.prisoner);
       most = Math.max(most, out.length);
       looked = Math.max(looked, game.attention);
-    });
+    }, 0.02);
     expect(told).toEqual(['jailbreak']);
     expect(most).toBeGreaterThan(0);
     expect(most).toBeLessThan(4);

@@ -51,6 +51,7 @@ export class Tender {
     mid: 0,
     side: 1,
     t: 0,
+    notice: AIM_TIME,
   };
   private afloat = 0;
   private rest = 6;
@@ -137,7 +138,7 @@ export class Tender {
         return;
       }
       plug.phase = 'aim';
-      plug.t = AIM_TIME * this.settings.tuning.warning;
+      plug.t = plug.notice = AIM_TIME * this.settings.tuning.warning;
       this.at(boat, this.angle(0));
       this.hooks.plug('aim', tx, tz);
       return;

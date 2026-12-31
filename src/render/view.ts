@@ -30,14 +30,15 @@ import {
   WebGLRenderer,
 } from 'three';
 import { TAU, clamp, damp, lerp, smoothstep } from '../core/math';
-import { CABLE_BIG, LID_AIM, LID_REST, REEL, craftScale, type Lid } from '../sim/airlift';
+import { CABLE_BIG, LID_REST, REEL, craftScale, type Lid } from '../sim/airlift';
 import { ARCH, type ArchKey } from '../sim/archetypes';
-import { FLIGHT, MARK_TIME, STAKES } from '../sim/field';
+import { FLIGHT, STAKES } from '../sim/field';
 import { LARGE } from '../sim/founder';
 import type { Game } from '../sim/game';
 import { Lookout } from '../sim/lookout';
 import { GATES } from '../sim/quiet';
 import { porthole, type Port } from '../sim/lens';
+import type { Tour } from './tour';
 import { CH, WATER } from '../sim/terrain';
 import type { MutationId } from '../sim/mutations';
 import type { Tile } from '../sim/plan/chunk';
@@ -50,7 +51,6 @@ import { BEAM, FLOOR } from '../sim/ufo';
 import { BROAD, FIELD, FIELDS, HALL } from '../sim/plan/mall';
 import { localOf, siteOf } from '../sim/plan/site';
 import { MID } from '../sim/plan/stadium';
-import { AIM_TIME } from '../sim/tender';
 import { BUS_DOORS } from '../sim/traffic';
 import { State, type Obj } from '../sim/world';
 import { Bolt, glowOf } from './bolt';
@@ -200,6 +200,8 @@ export class View {
   strain = 0;
   /** Asked once the camera is in its place, to put it somewhere else. What is loaded still follows from its own place. */
   eye: ((game: Game) => void) | null = null;
+  /** The way around a building, while the run stands still for it. */
+  tour: Tour | null = null;
 
   readonly sun = new Sunlight();
   readonly hemi = new HemisphereLight(0xffffff, 0x888888, 1);
@@ -608,6 +610,7 @@ export class View {
   reset(game: Game): void {
     game.lens.cut(game.hole);
     this.curtain.clear();
+    this.tour = null;
     this.fitted = 0;
     this.trauma = this.punch = this.alarm = 0;
     this.armState.clear();
@@ -1040,7 +1043,7 @@ export class View {
     const cam = this.camera;
     const { lens } = game;
     lens.follow(h, dt, cam.aspect, this.orbit, this.punch);
-    const { dist, pitch } = lens;
+    const { dist, pitch, yaw } = lens;
     cam.fov = lens.fov;
     const x = lens.x - origin.x;
     const z = lens.z - origin.z;
@@ -1054,8 +1057,8 @@ export class View {
       sy = Math.sin(t * 1.7 + 2) * a * dist * 0.012;
       roll = Math.sin(t * 1.3 + 5) * a * 0.012;
     }
-    cam.position.set(x + sx, lens.y + sy, z);
-    cam.rotation.set(-pitch, 0, roll);
+    cam.position.set(x + sx * Math.cos(yaw), lens.y + sy, z - sx * Math.sin(yaw));
+    cam.rotation.set(-pitch, yaw, roll, 'YXZ');
     cam.near = dist * 0.12;
     // From a mountain the picture can reach a long way down.
     cam.far = Math.max(dist * 5 + 60, dist + lens.range * 1.6);
@@ -1066,7 +1069,8 @@ export class View {
     shared.uEye.value.copy(cam.position);
 
     const { range } = lens;
-    if (this.fitted !== cam.aspect) {
+    // While the camera is somewhere else, the streets of the new corners can wait until it is back.
+    if (this.tour === null && this.fitted !== cam.aspect) {
       // Turned, resized or moved away: the new corners of the picture need their streets right now.
       const first = this.fitted === 0;
       this.fitted = cam.aspect;
@@ -1079,10 +1083,36 @@ export class View {
     // Shadows stay sharp near the hole. Far below a mountain nobody misses them.
     this.span = Math.min(range, lens.near * 1.25);
     this.dist = dist;
-    // The camera looks north, so there is more to see on that side.
-    this.stage.relief.follow(h.x, h.z - range * 0.12, range * 1.45 + CH);
-    this.water.place(h.r, range, this.stage.relief.wet, this.stage.land.pool !== null);
+    const { tour } = this;
+    shared.uHaze.value.set(1e6, 2e6);
+    if (tour) this.around(game, tour, dt);
+    // The camera looks north, or almost, so there is more to see on that side.
+    else this.stage.relief.follow(h.x, h.z - range * 0.12, range * 1.45 + CH);
+    this.water.place(h.r, tour ? Math.max(range, tour.around * 1.4) : range, this.stage.relief.wet, this.stage.land.pool !== null);
     this.eye?.(game);
+  }
+
+  /** Puts the camera where the way around a building has come to. */
+  private around(game: Game, tour: Tour, dt: number): void {
+    const cam = this.camera;
+    tour.update(dt, game.world, game.lens, cam.aspect);
+    const { sight, around } = tour;
+    const { x, y, z, dist, pitch, yaw } = tour.pose;
+    const away = Math.cos(pitch) * dist;
+    cam.position.set(x + Math.sin(yaw) * away - origin.x, y + Math.sin(pitch) * dist, z + Math.cos(yaw) * away - origin.z);
+    cam.rotation.set(-pitch, yaw, 0, 'YXZ');
+    cam.near = Math.max(0.5, dist * 0.06);
+    cam.far = dist + around * 1.6 + 60;
+    cam.clearViewOffset();
+    cam.updateMatrixWorld();
+    shared.uEye.value.copy(cam.position);
+    // Behind the building the city fades into the haze before it ends.
+    this.fog.near = dist * 1.05;
+    this.fog.far = dist + around * 0.95;
+    shared.uHaze.value.set(this.fog.near, this.fog.far);
+    this.span = around * 0.8;
+    this.dist = dist;
+    this.stage.relief.follow(sight.x, sight.z, around * 1.45 + CH);
   }
 
   private readonly port: Port = [0, 0];
@@ -1113,7 +1143,8 @@ export class View {
     shared.uSight.value.set(this.v.x, this.v.y, this.v.z, far);
     // Whatever covers the hole opens up.
     this.v.set(eye.x + origin.x, eye.y, eye.z + origin.z);
-    this.curtain.update(this.stage.pools, this.stage.land, this.v, h, dt);
+    if (this.tour) this.curtain.clear();
+    else this.curtain.update(this.stage.pools, this.stage.land, this.v, h, dt);
     porthole(h.r, this.curtain.need, this.port);
     shared.uPort.value.fromArray(this.port);
     const { panes } = this.curtain;
@@ -1218,7 +1249,9 @@ export class View {
     const lift = (0.95 - Math.abs(swing) * 0.35) * season.height;
     this.v.set(-swing * 0.8 + 0.25, lift, 0.55).normalize();
     shared.uSun.value.copy(this.v);
-    this.sun.shine(this.v, hx + origin.x, game.lens.lift, hz + origin.z - this.span * 0.2, this.span * 0.95, origin);
+    const { tour } = this;
+    if (tour) this.sun.shine(this.v, tour.sight.x, tour.sight.low, tour.sight.z, this.span * 0.95, origin);
+    else this.sun.shine(this.v, hx + origin.x, game.lens.lift, hz + origin.z - this.span * 0.2, this.span * 0.95, origin);
   }
 
   private abyss(game: Game, dt: number, hx: number, hz: number): void {
@@ -1863,7 +1896,7 @@ export class View {
     const { ring } = game.field;
     if (ring.phase === 'mark' || ring.phase === 'shoot') {
       const i = wide.add(null);
-      if (i >= 0) wide.set(i, ring.x, ring.z, ring.r, ring.r, 0, 1, DECAL.target, 0, 1, 0.45, 0.16, ring.phase === 'mark' ? clamp(ring.t / MARK_TIME, 0, 1) : 0);
+      if (i >= 0) wide.set(i, ring.x, ring.z, ring.r, ring.r, 0, 1, DECAL.target, 0, 1, 0.45, 0.16, ring.phase === 'mark' ? clamp(ring.t / ring.notice, 0, 1) : 0);
     }
     const { balloon, sees } = game.lookout;
     if (balloon.phase === 'watch') {
@@ -1885,7 +1918,7 @@ export class View {
         const i = wide.add(null);
         if (i < 0) break;
         const a = game.tender.angle(k / (ARC - 1));
-        const t = plug.phase === 'aim' ? clamp((plug.t / AIM_TIME) * 1.6 - (0.6 * (ARC - k)) / ARC, 0, 1) : 0;
+        const t = plug.phase === 'aim' ? clamp((plug.t / plug.notice) * 1.6 - (0.6 * (ARC - k)) / ARC, 0, 1) : 0;
         wide.set(i, boat.obj.x + Math.sin(a) * plug.chain, boat.obj.z + Math.cos(a) * plug.chain, plug.r, plug.r, 0, 1, DECAL.target, 0, 1, 0.32, 0.26, t);
       }
     }
@@ -2028,12 +2061,12 @@ export class View {
     if (i < 0) return;
     // Red and closing in: get out. Yellow and running out: come and get it.
     if (rest) this.fx.set(i, lid.hx, lid.hz, lid.r * 1.25, lid.r * 1.25, 0, 1, DECAL.target, 0, 1, 0.86, 0.3, clamp(lid.t / LID_REST, 0, 1));
-    else this.wide.set(i, lid.x, lid.z, lid.r, lid.r, 0, 1, DECAL.target, 0, 1, 0.32, 0.26, lid.phase === 'aim' ? clamp(lid.t / LID_AIM, 0, 1) : 0);
+    else this.wide.set(i, lid.x, lid.z, lid.r, lid.r, 0, 1, DECAL.target, 0, 1, 0.32, 0.26, lid.phase === 'aim' ? clamp(lid.t / lid.notice, 0, 1) : 0);
   }
 
   /** Chooses which nearby objects deserve a sign, then keeps the signs on them. */
   private marks(game: Game, dt: number): void {
-    this.markMesh.visible = this.marksOn && !game.over;
+    this.markMesh.visible = this.marksOn && !game.over && !this.tour;
     if (!this.markMesh.visible) return;
     const h = game.hole;
     const MAX = 12;

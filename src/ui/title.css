@@ -13,6 +13,11 @@
   scroll-padding-bottom: 6rem;
 }
 
+/* Whose map it is has to be read at any time, so the papers end above that line. */
+:has(> .source:not([hidden])) > .title {
+  bottom: calc(env(safe-area-inset-bottom) / 2 + 0.9rem);
+}
+
 .logo {
   width: min(66vw, 25rem);
   margin: var(--gap-2) 0 0 var(--gap-3);
@@ -585,6 +590,18 @@
   font-weight: var(--strong);
 }
 
+/* One line: whichever of the two needs more room gives its height to the other. */
+:root .typed input[type='text'] {
+  align-self: stretch;
+  width: 100%;
+  height: auto;
+  min-height: var(--touch);
+}
+
+.typed .btn {
+  min-height: var(--touch);
+}
+
 /* In the hand: up from below, as wide as the phone. */
 @media (orientation: portrait) and (max-width: 640px) {
   .dialog.picker {
@@ -1008,4 +1025,33 @@
     background: Highlight;
     color: HighlightText;
   }
+}
+
+/* A small badge on the corner of the sign, so that it asks for no room of its own. */
+.modes .tick {
+  position: relative;
+}
+
+.level-now {
+  display: none;
+  position: absolute;
+  right: -0.4rem;
+  bottom: -0.3rem;
+  width: 1.1rem;
+  height: 1.1rem;
+  place-items: center;
+  border-radius: 50%;
+  background: var(--sheet);
+  color: var(--ink);
+}
+
+.mode input:checked ~ .tick .level-now {
+  display: grid;
+}
+
+.level-now .icon,
+.level-now .icon svg {
+  display: block;
+  width: 0.9rem;
+  height: 0.9rem;
 }

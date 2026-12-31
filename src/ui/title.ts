@@ -1,4 +1,4 @@
-import { levelName } from './difficulty';
+import { LEVEL_ICON, levelName } from './difficulty';
 /**
  * The title screen: the name of the game, the form for the next run, and the files with everything
  * else. The city behind it is the picture, so the hole stands in whatever the papers leave free.
@@ -54,6 +54,8 @@ export interface Host {
   told(which: 'spoilt' | 'backlog'): void;
   /** Where the hole should stand. */
   seat(at: Seat): void;
+  /** The city behind the title follows the name: see Actions in ui.ts. */
+  city(name: string, how: 'typing' | 'chosen' | 'kept'): void;
   readonly installer: Installer;
   /** The steps to install the game by hand. */
   installHow(): void;
@@ -94,8 +96,13 @@ function modes(h: Host): HTMLElement {
     const top = m.records(h.save).find(r => (r.lowest ?? 'normal') === s.difficulty);
     const best = top ? el('span', 'best', t('title.best', { n: top.score })) : null;
     if (best) best.id = `mode-${m.id}-best`;
-    pick.setAttribute('aria-describedby', best ? `${line.id} ${best.id}` : line.id);
-    rows.append(el('label', 'mode', pick, el('span', 'tick', icon(MODE_ICON[m.id])), el('span', 'words', el('b', '', t(`mode.${m.id}`)), line), best));
+    // The difficulty sits on the sign of the chosen mode, beside its name, and takes no room of its own.
+    const level = el('span', 'level-now', icon(LEVEL_ICON[s.difficulty]));
+    level.id = `mode-${m.id}-level`;
+    level.setAttribute('role', 'img');
+    level.setAttribute('aria-label', levelName(s.difficulty));
+    pick.setAttribute('aria-describedby', [level.id, line.id, ...(best ? [best.id] : [])].join(' '));
+    rows.append(el('label', 'mode', pick, el('span', 'tick', icon(MODE_ICON[m.id]), level), el('span', 'words', el('b', '', t(`mode.${m.id}`)), line), best));
   }
   return rows;
 }
@@ -147,6 +154,11 @@ function citySlip(h: Host, back: () => void): void {
     s.city = city;
     if (city) s.cities = [...new Set([city, ...s.cities])].slice(0, CITIES);
     h.settings(s);
+    h.city(city, 'chosen');
+    back();
+  };
+  const leave = (): void => {
+    h.city('', 'kept');
     back();
   };
   const cards = stampCards(t('settings.city'), [{ value: '', name: t('title.city_new'), sign: ICON.city }, ...lastCities(h.save).map((c) => ({ value: c, name: c, ...(realCityOf(c) ? { note: t('title.city_real') } : {}) }))], s.city, (c) => {
@@ -180,10 +192,13 @@ function citySlip(h: Host, back: () => void): void {
     if (note.textContent !== text) note.textContent = text;
     note.classList.toggle('real', real);
   };
-  input.addEventListener('input', tell);
+  input.addEventListener('input', () => {
+    tell();
+    h.city(input.value.trim(), 'typing');
+  });
   tell();
   input.setAttribute('aria-describedby', note.id);
-  slip(h, 'cities', t('settings.city'), back, cards, el('div', 'typed', label, input, press(h, button(t('title.city_done'), done, { kind: 'main' }))), note);
+  slip(h, 'cities', t('settings.city'), leave, cards, el('div', 'typed', label, input, press(h, button(t('title.city_done'), done, { kind: 'main' }))), note);
 }
 
 /** Where to begin in a large real city. */
@@ -220,7 +235,6 @@ function form(h: Host, again: () => void): HTMLElement[] {
   const season = s.season === 'next' ? nextSeason(h.save.season) : s.season;
   return [
     modes(h),
-    el('small', '', levelName(s.difficulty)),
     el(
       'div',
       'options',

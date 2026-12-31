@@ -158,6 +158,12 @@ const DI = [1, 0, -1, 0] as const;
 const DJ = [0, 1, 0, -1] as const;
 /** Below this density there is no town: no roads along a river, but perhaps a way for cycles. */
 export const RURAL = 0.16;
+/** Above these densities a place is downtown, and an old town where the mood is right, see `classify` in face.ts. */
+export const DOWNTOWN = 0.76;
+export const OLDTOWN = 0.44;
+export const QUAINT = -0.1;
+/** Metres between two looks along a road at what lies around it. */
+const LOOK = 40;
 /** The longest river, in faces. */
 const HOPS = 5;
 /** How far the lattice is bent, and over what distance, in sites. */
@@ -542,10 +548,31 @@ export class Macro {
     return l.road && !l.quiet && l.coast < 0 && this.rides(l.i, l.j) && this.rides(l.south ? l.i : l.i + 1, l.south ? l.j + 1 : l.j);
   }
 
+  /**
+   * Does the tram have to share the lane on the road between two places? In an old town there is no room for tracks of its own.
+   * Never where a line ends: there trams change over from one track to the other. In a centre with its short blocks and many
+   * cars that turn off, everybody would wait behind everybody.
+   */
+  private shares(l: Link): boolean {
+    const { i, j, south, pts } = l;
+    for (const [a, b] of [[i, j], south ? [i, j + 1] : [i + 1, j]] as const) if (!this.around(a, b).some((q) => q !== l && this.railed(q))) return false;
+    let old = 0;
+    let dense = 0;
+    let all = 0;
+    for (let s = 0; s <= l.length; s += LOOK) {
+      const [x, z] = along(pts, s);
+      const d = this.density(x, z);
+      all++;
+      if (d > DOWNTOWN) dense++;
+      else if (d > OLDTOWN && this.mood(x, z, 0) > QUAINT) old++;
+    }
+    return old + dense >= all * 0.8 && old > dense;
+  }
+
   /** What the road along a link is used for, or null for a narrow one. Everybody who asks gets the same answer. */
   profile(i: number, j: number, south: boolean): Exclude<Profile, 'path'> | null {
     const l = this.link(i, j, south);
-    if (this.railed(l)) return 'tram';
+    if (this.railed(l)) return this.shares(l) ? 'setts' : 'tram';
     // A path that leads nowhere is no use to anybody.
     const goes = this.ridden(l) && [...this.around(i, j), ...(south ? this.around(i, j + 1) : this.around(i + 1, j))].some((q) => q !== l && (this.ridden(q) || this.railed(q)));
     if (!l.avenue) return goes ? 'road' : null;

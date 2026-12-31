@@ -63,6 +63,8 @@ async function get<T>(url: string, right: (file: Partial<T>) => boolean): Promis
 
 export class Maps {
   private readonly here = new Map<RealName, Held>();
+  /** Those that are on their way. */
+  private readonly under = new Map<RealName, Promise<Held | NoMap>>();
   private readonly seen = new Map<RealName, Around>();
 
   /** The map, if everything for a start at this place is here already. */
@@ -71,8 +73,17 @@ export class Maps {
     return held?.parts.here(x - START, z - START, x + START, z + START) ? held : null;
   }
 
-  /** Brings what is needed for a start at a place. Never fails: says why it did not come. */
+  /** Brings what is needed for a start at a place. Never fails: says why it did not come. Whoever asks while the map is on its way waits for the same one. */
   async load(name: RealName, at: readonly [number, number] = [0, 0]): Promise<Held | NoMap> {
+    let way = this.under.get(name);
+    if (!way) this.under.set(name, (way = this.bring(name).finally(() => this.under.delete(name))));
+    const held = await way;
+    if (typeof held === 'string') return held;
+    return (await held.parts.around(at[0], at[1], START)) ? held : this.why;
+  }
+
+  /** The map without its sheets. */
+  private async bring(name: RealName): Promise<Held | NoMap> {
     let held = this.here.get(name);
     if (!held) {
       const map = await get<CityMap>(FILES[name], (m) => m.name === name);
@@ -86,7 +97,7 @@ export class Maps {
       held = { map, parts };
       this.here.set(name, held);
     }
-    return (await held.parts.around(at[0], at[1], START)) ? held : this.why;
+    return held;
   }
 
   /** What lies around the city, for its map. Null if it does not come: then it is asked for again the next time. */

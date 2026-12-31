@@ -493,7 +493,8 @@ test('the previous single group save keeps losses by kind and drops distant obje
   const taken = packTaken([[0, 0, Uint8Array.of(1)], [300, 0, Uint8Array.of(2)]]);
   for (const parts of [0, 5, 15]) {
     const department = { gone: ['motorpool', 'foundry'], parts, stand: 0, asked: parts === 15 };
-    const f = parseKept({ ...kept, run: { ...kept.run, world: 60, department, taken } })!.run;
+    expect(parseKept({ ...kept, run: { ...kept.run, world: 60, department, taken } })).toBeNull();
+    const f = parseKept({ ...kept, run: { ...kept.run, world: 61, department, taken } })!.run;
     expect(f.world).toBe(WORLD);
     expect(unpackTaken(f.taken)).toEqual([[0, 0, Uint8Array.of(1)]]);
     const g = new Game({ seed: f.seed, from: f });

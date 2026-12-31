@@ -661,44 +661,49 @@ still standing, as before.
 
 | Attack or event | Seconds |
 | --- | ---: |
-| Cement | 0.99 |
-| Lid | 1.71 |
-| Operation Cork | 5.40 |
-| Carrier drop | 1.35 |
-| Road closure | 1.80 |
-| Stakes | 1.62 |
-| Harbour plug | 1.71 |
-| Storm gathering | 12.60 |
-| Lightning mark | 1.80 |
-| Meteor | 10.80 |
-| Dam | 5.40 |
-| Wheel | 4.50 |
-| Launch | 13.50 |
-| Shopping centre | 3.60 |
+| Cement | 0.79 |
+| Lid | 1.37 |
+| Operation Cork | 4.32 |
+| Carrier drop | 1.08 |
+| Road closure | 1.44 |
+| Stakes | 1.30 |
+| Harbour plug | 1.37 |
+| Storm gathering | 10.08 |
+| Lightning mark | 1.44 |
+| Meteor | 8.64 |
+| Dam | 4.32 |
+| Wheel | 3.60 |
+| Launch | 10.80 |
+| Shopping centre | 2.88 |
 
 ### Ten minutes in eight cities
 
-Run `DIFFICULTY_RUNS=1 npx vitest run tests/difficulty.test.ts --silent=false`.
-The automatic player steers and gulps at 10 Hz in cities 1 to 8. Stop at
-600 seconds or when the run ends. Seconds, lid and harbour plug hits,
-attention (time average per run) and final radius in metres are means.
-Wins count Operation Cork victories across the eight runs. The last column
-counts runs still open at ten minutes. There is no final win condition in
-an endless city.
+Run `DIFFICULTY_RUNS=late npx vitest run tests/difficulty.test.ts
+--silent=false`. A row takes about ten minutes of processor time; `-t "hungry
+hard"` plays one row, where `hungry` is Bottomless and `sated` Between Meals.
 
-| Mode | Level | Seconds | Hits | Attention | Radius | Wins | Open |
-| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| Bottomless | calm | 600.0 | 0.00 | 2.04 | 14.59 | 1 | 8 |
-| Bottomless | normal | 600.0 | 0.00 | 2.34 | 13.93 | 13 | 8 |
-| Bottomless | hard | 577.6 | 0.00 | 2.53 | 13.50 | 15 | 7 |
-| Bottomless | merciless | 389.4 | 0.25 | 2.36 | 7.99 | 8 | 3 |
-| Between Meals | calm | 600.0 | 0.00 | 1.88 | 14.08 | 3 | 8 |
-| Between Meals | normal | 600.0 | 0.00 | 2.37 | 14.60 | 14 | 8 |
-| Between Meals | hard | 600.0 | 0.25 | 2.46 | 13.82 | 17 | 8 |
-| Between Meals | merciless | 600.0 | 0.00 | 2.78 | 13.65 | 19 | 8 |
+The automatic player steers and gulps at 10 Hz in cities 1 to 8. It sees
+cement and lids 0.6 s late and gets out of the way of 7 in 10, the same ones
+for the same city. A player that sidesteps on sight is hardly ever hit, so
+it does not show how a level feels; `DIFFICULTY_RUNS=1` still plays that way.
+Stop at 600 seconds or when the run ends. Seconds, lid and harbour plug hits,
+seconds held by cement, attention (time average per run) and final radius in
+metres are means. Wins count Operation Cork victories across the eight runs.
+The last column counts runs still open at ten minutes. There is no final win
+condition in an endless city.
 
-The player sidesteps on sight. In Between Meals it survived every city,
-including Merciless. The difference there is how often it has to fight
-and the radius it reaches. On Merciless the truce and replacement clocks
-run at 1.8 times their normal rate. In Bottomless five Merciless runs
-ended early, which also cut short the time for attention to build.
+| Mode | Level | Seconds | Hits | Cement | Attention | Radius | Wins | Open |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Bottomless | calm | 600.0 | 0.00 | 0.5 | 1.99 | 14.46 | 2 | 8 |
+| Bottomless | normal | 600.0 | 0.00 | 5.9 | 2.34 | 14.37 | 12 | 8 |
+| Bottomless | hard | 541.0 | 0.38 | 10.1 | 2.21 | 13.05 | 20 | 7 |
+| Bottomless | merciless | 449.8 | 0.13 | 14.0 | 2.29 | 10.25 | 20 | 5 |
+| Between Meals | calm | 600.0 | 0.13 | 0.7 | 1.89 | 14.62 | 4 | 8 |
+| Between Meals | normal | 600.0 | 0.25 | 3.6 | 2.40 | 14.53 | 15 | 8 |
+| Between Meals | hard | 600.0 | 0.50 | 9.0 | 2.36 | 14.22 | 22 | 8 |
+| Between Meals | merciless | 467.2 | 2.75 | 24.0 | 2.69 | 11.01 | 16 | 2 |
+
+Eight cities are few, so read the rows as a direction. Hard costs this player
+more time in cement and more hits, but in Between Meals it still survives
+every city. On Merciless it loses three of eight runs in Bottomless and six of
+eight in Between Meals.

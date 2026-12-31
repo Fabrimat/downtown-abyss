@@ -19,7 +19,8 @@ import type { Area } from './plan/face';
 import type { Node } from './plan/net';
 import { Plan } from './plan/plan';
 import { corner } from './plan/streets';
-import { cradle } from './cradle';
+import { born } from './birth';
+import { cradle, type Cradle } from './cradle';
 import { Larder } from './larder';
 import type { Lens } from './lens';
 import type { Gap } from './gaps';
@@ -200,9 +201,7 @@ export interface GameHooks {
   over(): void;
 }
 
-/** Where a run may begin. */
-const BUSY: ReadonlySet<Area> = new Set<Area>(['suburbs', 'oldtown', 'downtown']);
-/** Where it does not begin, even close to a place that was asked for. */
+/** Where a run does not begin, even close to a place that was asked for. */
 const EMPTY: ReadonlySet<Area> = new Set<Area>(['water', 'fields', 'meadow']);
 
 /** Something that stands upright. */
@@ -279,6 +278,10 @@ export interface GameOptions {
   stage?: Stage;
   /** The plan of the city, when somebody has begun with it already. */
   plan?: Plan | undefined;
+  /** A world with that plan and stage, and the place in it where the run begins, when somebody has looked for that already: see birth.ts. */
+  site?: { world: World; at: Cradle };
+  /** Begins right here, or a few steps beside it, instead of at the usual corner. */
+  square?: readonly [x: number, z: number] | undefined;
   hooks?: GameHooks;
   /** Start position in metres. */
   x?: number;
@@ -316,6 +319,8 @@ const ROLLING = 0.14;
 /** While a run is gentle, waiting makes nobody hungrier than this in its first seconds. */
 const SPARED = 35;
 const SHELTER = 120;
+/** Metres at which those who look for the hole are close, and three radii of the hole more. */
+const CLOSE_BY = 45;
 /** Attention just below the first stamp. */
 const UNNOTICED = 0.9;
 /** Most chunks remembered as visited. */
@@ -567,7 +572,7 @@ export class Game {
     const rng = this.rng;
     // A plan that somebody began with on another day is of no use.
     const christmas = opts.christmas ?? opts.plan?.christmas ?? false;
-    this.world = new World(opts.seed, opts.stage, opts.plan?.christmas === christmas ? opts.plan : new Plan(opts.seed, christmas));
+    this.world = opts.site?.world ?? new World(opts.seed, opts.stage, opts.plan?.christmas === christmas ? opts.plan : new Plan(opts.seed, christmas));
     this.plan = this.world.plan;
     this.feast = this.world.feast = opts.feast ?? null;
     this.larder = new Larder(this.world, (cx, cz) => this.trail.has(cx, cz));
@@ -680,7 +685,7 @@ export class Game {
     // Born beside the pavement corner of a block, next to a crossing.
     if (opts.x !== undefined && opts.z !== undefined) [this.hole.x, this.hole.z] = [opts.x, opts.z];
     else if (!from) {
-      const { x, z, without, cut } = cradle(this.world.cutter, ...(opts.near ? this.closest(...opts.near) : this.birthplace()));
+      const { x, z, without, cut } = opts.site?.at ?? (opts.near ? cradle(this.world.cutter, ...this.closest(...opts.near)) : born(this.world, opts.square));
       [this.hole.x, this.hole.z] = [x, z];
       this.world.miss(without);
       this.world.keep(cut);
@@ -854,29 +859,6 @@ export class Game {
     return best;
   }
 
-  /** The pavement corner of a busy junction, as close to the middle of the map as there is one. */
-  private birthplace(): [number, number] {
-    const { cutter, land } = this.world;
-    let best: [number, number] | null = null;
-    for (let ring = 0; ring < 14 && !best; ring++) {
-      const n = Math.max(1, ring * 6);
-      for (let k = 0; k < n && !best; k++) {
-        const a = (k / n) * 6.2832;
-        for (const l of cutter.lines(cos(a) * ring * CH, sin(a) * ring * CH)) {
-          if (l.kind !== 'street') continue;
-          const j = cutter.junction(l.a);
-          if (j.rail || j.arms.length < 3) continue;
-          const spot = corner(j, 0);
-          const area = cutter.areaAt(spot[0] + (spot[0] - l.a.x) * 0.8, spot[1] + (spot[1] - l.a.z) * 0.8);
-          if (!area || !BUSY.has(area) || !land.firm(spot[0], spot[1])) continue;
-          best = spot;
-          break;
-        }
-      }
-    }
-    return best ?? [10, 10];
-  }
-
   get weather(): Weather {
     return this.world.weather;
   }
@@ -908,6 +890,17 @@ export class Game {
     return Math.max(this.reservoir.show(this.hole), this.funfair.show(this.hole), this.launch.show(this.hole), this.match.show(this.hole), this.zoo.show(this.hole), this.occasions.show(this.hole), this.ufo.show(this.hole));
   }
 
+  /** Is somebody of the Department close, or something of theirs on its way to the hole? */
+  get pressed(): boolean {
+    const { crews, department, field, inspection, lookout, services, hole } = this;
+    const { heli, lid, siege } = crews.air;
+    if (siege.phase !== 'none' || lid.phase !== 'idle' || department.stand > 0 || this.struck || inspection.warning || inspection.closed) return true;
+    if ((heli.active && !crews.air.away) || lookout.sees) return true;
+    const near = (o: { x: number; z: number }): boolean => Math.hypot(o.x - hole.x, o.z - hole.z) < CLOSE_BY + hole.r * 3;
+    if (field.rover.obj && !field.rover.leaving && near(field.rover.obj)) return true;
+    return this.traffic.cars.some((c) => c.active && c.hunter && near(c.obj)) || services.lookingOn().some(near);
+  }
+
   /** Does something large go on that the hole has begun itself? Also while there is nothing to see of it yet, or no longer. */
   private get underway(): boolean {
     const { reservoir, launch, shopping } = this;
@@ -931,6 +924,26 @@ export class Game {
     this.world.night = this.night;
     const radius = this.lens.open ? Math.min(this.range, this.lens.near) : this.range;
     this.world.stream(this.hole.x, this.hole.z - radius * 0.12, radius, budget);
+  }
+
+  /**
+   * Builds a little of the surroundings while nobody can see them yet, for a picture so many times as wide as it is
+   * high. True when all of them are there, and `prepare` has only the people and vehicles left to do.
+   */
+  approach(aspect: number, orbit: number): boolean {
+    const { lens, world } = this;
+    if (!lens.open) {
+      lens.cut(this.hole);
+      lens.follow(this.hole, 0, aspect, orbit);
+      this.range = lens.range;
+    }
+    // Whoever looks around asks for the plan as far as anything can be seen. A part that is not there yet would be made in one go.
+    if (!this.plan.prepare(this.hole.x, this.hole.z, Math.max(this.range, lens.near) + CH * 4, 0, () => 0)) return false;
+    if (world.glance(this.hole.x, this.hole.z - Math.min(this.range, lens.near) * 0.12, this.range)) return false;
+    this.surround(0);
+    if (world.warm()) return false;
+    this.surround(1);
+    return world.pending === 0;
   }
 
   /** Builds the surroundings in one go. Call after the range is known. */
@@ -1147,7 +1160,7 @@ export class Game {
 
   /** What every new level brings, with or without a mutation. */
   private snack(): void {
-    this.hunger = Math.min(100, this.hunger + 12);
+    this.hunger = Math.min(100, this.hunger + 12 * this.tuning.food);
   }
 
   /** Advances the run. (ix, iz) is the wanted direction, with a length of at most 1. */
@@ -1244,6 +1257,11 @@ export class Game {
         if (Math.hypot(o.x - this.hole.x, o.z - this.hole.z) > Math.max(this.range * 1.3 + 30, this.oddities.reach(o)) && !this.quiet.needs(o) && this.world.hidden(o.x, o.z, o.reach, o.arch.h * o.sy)) this.world.destroy(o);
       }
     }
+  }
+
+  /** Something large that the whole city hears about. */
+  private alarm(by: number): void {
+    this.attention = Math.min(5, this.attention + by * this.tuning.notice);
   }
 
   /** Is the crawler or the tender at work on the hole right now? */
@@ -1940,7 +1958,7 @@ export class Game {
   private lidLanded(l: Lid, how: Landing): void {
     if (how === 'hit') {
       // Without hunger a lid costs time instead.
-      this.dent = Math.max(0, (this.tuning.force - 1) * 0.25);
+      this.dent = Math.max(this.dent, (this.tuning.force - 1) * 0.25);
       this.stun = (this.rules.hunger ? 1.1 : 1.8) + (l.big ? 0.5 : 0);
       if (this.rules.hunger) this.hunger = Math.max(4, this.hunger - (l.big ? 26 : 18) * this.tuning.force);
       this.chain.reset();
@@ -1985,7 +2003,7 @@ export class Game {
   private plugged(e: PlugEvent, x: number, z: number): void {
     let points = 0;
     if (e === 'hit') {
-      this.dent = Math.max(0, (this.tuning.force - 1) * 0.25);
+      this.dent = Math.max(this.dent, (this.tuning.force - 1) * 0.25);
       this.stun = this.rules.hunger ? 1 : 1.4;
       if (this.rules.hunger) this.hunger = Math.max(4, this.hunger - 12 * this.tuning.force);
       this.chain.reset();
@@ -2004,7 +2022,7 @@ export class Game {
     let points = 0;
     if (e === 'break') {
       points = this.reward(3000 + 600 * this.level);
-      this.attention = Math.min(5, this.attention + 0.8);
+      this.alarm(0.8);
       // What is left of the wall tumbles down the gorge ahead of the water.
       const q = this.reservoir.dam!;
       for (let k = 0; k < 6 && this.bodies.count < MAX_BODIES / 2; k++) {
@@ -2025,7 +2043,7 @@ export class Game {
     if (e === 'derail') points = this.reward(1200 + 300 * this.level);
     else if (e === 'loose') points = this.reward(2500 + 500 * this.level);
     else if (e === 'caught') points = this.reward(3000 + 600 * this.level);
-    if (e === 'loose') this.attention = Math.min(5, this.attention + 0.6);
+    if (e === 'loose') this.alarm(0.6);
     this.hooks.fair(e, x, z, points);
   }
 
@@ -2053,7 +2071,7 @@ export class Game {
     else if (e === 'up') n = this.reward(1500 + 300 * this.level);
     else if (e === 'topple') n = this.reward(2500 + 500 * this.level);
     else if (e === 'thrust') n = this.reward(4000 + 800 * this.level);
-    if (e === 'up' || e === 'topple' || e === 'thrust') this.attention = Math.min(5, this.attention + 0.7);
+    if (e === 'up' || e === 'topple' || e === 'thrust') this.alarm(0.7);
     this.hooks.launch(e, x, z, n);
   }
 
@@ -2062,7 +2080,7 @@ export class Game {
     let points = 0;
     if (e === 'glass') points = this.reward(200 + 50 * this.level);
     else if (e === 'down') points = this.reward(2500 + 500 * this.level);
-    if (e === 'alarm' || e === 'down') this.attention = Math.min(5, this.attention + 0.5);
+    if (e === 'alarm' || e === 'down') this.alarm(0.5);
     this.hooks.mall(e, x, z, points);
   }
 
@@ -2071,7 +2089,7 @@ export class Game {
     // It counts, but nobody notices.
     if (e === 'empty') return this.hooks.zoo(e, x, z, 0, beast);
     const n = this.reward((e === 'out' ? 500 : e === 'birds' ? 900 : 2500) + (e === 'all' ? 500 : 150) * this.level);
-    this.attention = Math.min(5, this.attention + (e === 'out' ? 0.25 : 0.4));
+    this.alarm((e === 'out' ? 0.25 : 0.4));
     this.hooks.zoo(e, x, z, n, beast);
   }
 
@@ -2080,7 +2098,7 @@ export class Game {
     let points = 0;
     if (e === 'branch') {
       points = this.reward(3000 + 600 * this.level);
-      this.attention = Math.min(5, this.attention + 0.5);
+      this.alarm(0.5);
       if (branch === 'foundry') this.crews.air.ration();
     } else if (e === 'part') points = this.reward(4000 + 800 * this.level);
     else if (e === 'closed') {
@@ -2146,7 +2164,7 @@ export class Game {
     if (e === 'ball') n = this.reward(900 + 200 * this.level);
     else if (e === 'won') n = this.reward(3000 + 600 * this.level);
     else if (e === 'panic') n = this.reward(1500 + 300 * this.level);
-    if (e === 'won' || e === 'panic') this.attention = Math.min(5, this.attention + 0.6);
+    if (e === 'won' || e === 'panic') this.alarm(0.6);
     this.hooks.match(e, x, z, n);
   }
 
@@ -2157,7 +2175,7 @@ export class Game {
     else if (e === 'slam') points = this.reward(800 + 200 * this.level);
     else if (e === 'caught' || e === 'swansong') points = this.reward(1500 + 300 * this.level);
     else if (e === 'thread' || e === 'row') points = this.reward(2500 + 500 * this.level);
-    if (e === 'roll' || e === 'row' || e === 'slam') this.attention = Math.min(5, this.attention + 0.4);
+    if (e === 'roll' || e === 'row' || e === 'slam') this.alarm(0.4);
     this.hooks.odd(e, x, z, points);
   }
 
@@ -2191,7 +2209,7 @@ export class Game {
     o.y = 0.5;
     o.need = Math.min(o.need, h.r * 0.7);
     const points = this.reward(big ? 6000 + 1500 * this.level : 1200 + 300 * this.level);
-    this.mass += big ? 20 + this.mass * 0.09 : 8 + this.mass * 0.03;
+    this.mass += (big ? 20 + this.mass * 0.09 : 8 + this.mass * 0.03) * this.tuning.growth;
     this.feed(big ? 100 : 35);
     if (big) this.corks++;
     else {

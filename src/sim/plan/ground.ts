@@ -12,9 +12,9 @@ import { NODE } from '../terrain';
 import { EDGE } from './goods';
 import { SLOPE, docks, type Deck } from './land';
 import { ROADS, wheeled, type Block, type Line, type Node } from './net';
-import { along, away, lengthOf, offset, reversed, slice, triangles, type Pts } from './shape';
+import { along, away, dist, lengthOf, offset, reversed, slice, triangles, type Pts } from './shape';
 import { BOARDS, LOOK, bed, detail, duct, knot, look, loose, makeOf, pave, ramps, ruts, signs, stamp, thresholds, type Frame } from './paving';
-import { laneFor, type Lane as Strip } from './profile';
+import { laneFor, mixed, type Lane as Strip } from './profile';
 import { first, reach } from './routes';
 import { aside, courses, type Course, type Gate } from './yards';
 import { round, turning, WALK, clearance, junction, type Arm, type Junction } from './streets';
@@ -784,6 +784,11 @@ function marks(g: Painter, l: Line, bays: readonly Bay[]): void {
   const a = clearance(l, true);
   const b = clearance(l, false);
   const open = l.length - a - b;
+  if (l.guests) {
+    // Red from kerb to kerb, however short the piece is. What lies in front of it belongs to the junctions.
+    const [from, to] = [Math.min(a, l.length / 2), l.length - Math.min(b, l.length / 2)];
+    if (to - from > 0.05) g.ribbon(slice(l.pts, from, to), -l.half + 0.02, l.half - 0.02, LAYER.strip, SURFACE.asphalt, CYCLING);
+  }
   if (open < 6) return;
   // Zebra crossings and stop lines at real junctions.
   for (const [node, start, c] of [
@@ -819,7 +824,17 @@ function marks(g: Painter, l: Line, bays: readonly Bay[]): void {
   /** Metres that the marks along the road end earlier on one side, because there is a box for cyclists. */
   const [atA, atB] = [boxAt(l, true), boxAt(l, false)].map((d) => (d > 0 ? d - 0.8 : 0)) as [number, number];
   const mid = slice(l.pts, a + 2, l.length - b - 2);
-  const track = laneFor(l, 'tram');
+  // Where the rails lie in the lane of everybody there is no green between them.
+  const track = mixed(l) ? null : laneFor(l, 'tram');
+  if (l.guests) {
+    // The sign of a bicycle at both ends, for those who drive in.
+    for (const [start, s] of [[true, a + 5], [false, l.length - b - 5]] as const) {
+      const [x, z, dx, dz] = along(l.pts, s);
+      const f = start ? -1 : 1;
+      if (open > 24) paintCycle(g, x, z, dx * f, dz * f, -l.half / 2);
+    }
+    return;
+  }
   if (track) {
     const w = track.at + track.wide / 2;
     g.ribbon(mid, -w, w, LAYER.strip, SURFACE.grass, LAWN);
@@ -844,7 +859,7 @@ function marks(g: Painter, l: Line, bays: readonly Bay[]): void {
       g.ribbon(p, dir * (LINE - 0.09), dir * (LINE + 0.09), LAYER.mark, SURFACE.plain, MARKING);
     }
   }
-  if (track) return;
+  if (track || l.profile === 'setts') return;
   for (let s = a + 2.5; s + 2 < l.length - b - 1; s += 4) {
     const [x, z, dx, dz] = along(l.pts, s);
     if (l.lanes > 1) for (const o of [-LINE, LINE]) if (o < 0 ? s > a + 2 + atA : s + 2.2 < l.length - b - 2 - atB) bar(g, x, z, dx, dz, 0, 2.2, o - 0.09, o + 0.09);
@@ -865,8 +880,11 @@ function paintBox(g: Painter, l: Line, x: number, z: number, dx: number, dz: num
   const cycles = laneFor(l, 'cycle');
   const edge = cycles ? cycles.wide / 2 - cycles.at : o0;
   bar(g, x, z, dx, dz, h, h + 0.4, edge, o1);
-  // Two wheels, the frame between them, and the handlebar.
-  const mid = (o1 + Math.max(o0, o1 - LINE)) / 2;
+  paintCycle(g, x, z, dx, dz, (o1 + Math.max(o0, o1 - LINE)) / 2);
+}
+
+/** The sign of a bicycle on the ground, `mid` beside a place: two wheels, the frame between them, and the handlebar. The direction points at those who arrive. */
+function paintCycle(g: Painter, x: number, z: number, dx: number, dz: number, mid: number): void {
   const c = (u: number, o: number): [number, number] => [x + dx * u - dz * (mid + o), z + dz * u + dx * (mid + o)];
   const stroke = (u0: number, v0: number, u1: number, v1: number): void => {
     const d = hypot(u1 - u0, v1 - v0) || 1;
@@ -1005,8 +1023,15 @@ function paintBay(g: Painter, l: Line, b: Bay, near: (s: number) => number, far:
     band(g, p, b.s - RAISED, side, () => kerb + 0.05, () => l.half - 0.12, LAYER.mark, SURFACE.paving, LEVEL);
     band(g, p, b.s - RAISED, side, () => kerb - 0.17, () => kerb + 0.05, LAYER.mark, SURFACE.plain, CURB);
     band(g, p, b.s - RAISED, side, () => l.half + 0.12, () => l.half + 0.42, LAYER.mark, SURFACE.paving, TACTILE);
-    // The ramps, and where cyclists wait.
-    for (const f of [-1, 1]) across(f * RAISED + Math.min(0, f * 0.6), f * RAISED + Math.max(0, f * 0.6), kerb + 0.05, l.half - 0.12, LAYER.mark, SURFACE.plain, RAMP);
+    // The ramps, which go straight on from both ends of it, and where cyclists wait.
+    const one = offset(p, side);
+    for (const [k, n] of [[0, 2], [p.length - 2, p.length - 4]] as const) {
+      const [x, z, ux, uz] = [p[k]!, p[k + 1]!, one[k]! - p[k]!, one[k + 1]! - p[k + 1]!];
+      const on = 0.6 / dist(p[n]!, p[n + 1]!, x, z);
+      const [ex, ez] = [(x - p[n]!) * on, (z - p[n + 1]!) * on];
+      const [o0, o1] = [kerb + 0.05, l.half - 0.12];
+      g.piece([x + ux * o0, z + uz * o0, x + ex + ux * o0, z + ez + uz * o0, x + ex + ux * o1, z + ez + uz * o1, x + ux * o1, z + uz * o1], LAYER.mark, SURFACE.plain, RAMP);
+    }
     teeth(-RAISED - 1.1, kerb + 0.15, l.half - 0.2);
     return;
   }
@@ -1146,7 +1171,7 @@ export function paintGate(g: Painter, gate: Gate, stops: readonly Place[], bent 
   g.piece([...at(mid, -GATE_WIDE * 0.6), ...at(d, -GATE_WIDE * 0.6), ...at(d, GATE_WIDE * 0.6), ...at(mid, GATE_WIDE * 0.6)], LAYER.yard, SURFACE.paving, PAVING);
   if (!paved(l) || s < clearance(l, true) + 6 || s > l.length - clearance(l, false) - 6 || stops.some((q) => Math.abs(q.s - s) < (bent || BAY) + 3)) return;
   const [x, z, dx, dz] = along(l.pts, s);
-  const track = railed(l);
+  const track = railed(l) && !mixed(l);
   for (let o = -l.half + 0.4; o < l.half - 0.6; o += 1.15) if (!track || (Math.abs(o) > LINE + 0.2 && Math.abs(o + 0.6) > LINE + 0.2)) bar(g, x, z, dx, dz, -1.3, 1.3, o, o + 0.6);
 }
 /** Half of the paving in front of the door of a large station. */
@@ -1262,6 +1287,10 @@ export function paintNode(g: Painter, n: Node, areaOf: (b: Block) => Area): void
     knot(g, j, areaOf);
     thresholds(g, j, areaOf);
     paintRoute(g, n, j);
+    // A street of the bicycles goes on over the crossing with others, and at its ends as far as the road there.
+    const red = n.lines.filter((l) => l.guests);
+    const edge = red.length > 1 ? 0 : Math.max(0, ...n.lines.map((l) => (l.guests || !paved(l) ? 0 : l.half)));
+    for (const l of red) redden(g, l, n, edge, clearance(l, l.a === n));
     paths(g, j);
     for (const p of bends(n)) rails(g, p);
   } else {

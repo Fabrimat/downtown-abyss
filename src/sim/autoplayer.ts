@@ -1,4 +1,5 @@
 /** A simple player used by the attract mode, the balance tests and the long runs. */
+import type { Rng } from '../core/rng';
 import { CH } from './terrain';
 import type { Game } from './game';
 import type { Obj } from './world';
@@ -19,6 +20,9 @@ export class Autoplayer {
   private spurned: Obj | null = null;
   /** Walks into cement and lids like somebody who is busy eating. */
   careless = false;
+  /** Set for somebody who sees cement and lids late, and does not get out of the way of every one. */
+  reflex: { delay: number; chance: number; rng: Rng } | null = null;
+  private readonly threats = new Map<object, { age: number; dodges: boolean }>();
   /** Seconds that it only looks around before it sets out. */
   rest = 0;
 
@@ -29,6 +33,20 @@ export class Autoplayer {
     /** Mutations it would like to have, most wanted first. */
     private readonly build: readonly string[] = [],
   ) {}
+
+  /** Is this one being avoided by now? Decided once for each, when it appears. */
+  private avoids(key: object, there: boolean, dt: number): boolean {
+    const { reflex } = this;
+    if (!reflex) return there;
+    if (!there) {
+      this.threats.delete(key);
+      return false;
+    }
+    let threat = this.threats.get(key);
+    if (!threat) this.threats.set(key, (threat = { age: 0, dodges: reflex.rng.chance(reflex.chance) }));
+    threat.age += dt;
+    return threat.dodges && threat.age >= reflex.delay;
+  }
 
   private pick(): void {
     const g = this.game;
@@ -67,7 +85,7 @@ export class Autoplayer {
     dz /= d;
     // Sidestep wet cement and falling lids.
     for (const p of g.crews.patches) {
-      if (!p.active || this.careless) continue;
+      if (!this.avoids(p, p.active, dt) || this.careless) continue;
       const px = g.hole.x - p.x;
       const pz = g.hole.z - p.z;
       const q = Math.hypot(px, pz);
@@ -77,13 +95,14 @@ export class Autoplayer {
       }
     }
     const { lid, heli } = g.crews;
+    const coming = this.avoids(lid, lid.phase === 'aim' || lid.phase === 'fall', dt);
     if (lid.phase === 'tug') {
       dx = g.hole.x - heli.x;
       dz = g.hole.z - heli.z;
     } else if (lid.phase === 'rest') {
       dx = lid.hx - g.hole.x;
       dz = lid.hz - g.hole.z;
-    } else if ((lid.phase === 'aim' || lid.phase === 'fall') && !(this.careless && Math.floor(g.time / 8) % 2)) {
+    } else if (coming && !(this.careless && Math.floor(g.time / 8) % 2)) {
       const px = g.hole.x - g.crews.lid.x;
       const pz = g.hole.z - g.crews.lid.z;
       const q = Math.hypot(px, pz) + 0.1;
