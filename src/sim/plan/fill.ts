@@ -933,6 +933,7 @@ const PALE = 0xe2dccd;
 /** Large slabs of grey stone. */
 const GREY = 0xa3a39f;
 const RISER = 0xa9a294;
+const RED = 0x9c6256;
 /** The dark slabs between the light ones, and how large they are. */
 const DARK_SLAB = 0xa39c90;
 const SLAB_SIDE = 1.4;
@@ -1017,6 +1018,7 @@ function* real(l: Lot, { houses, shut, shops, named, trees, marks, cars, things,
     if (FLOORS[what!] === 'stone') cover(p, 0, SURFACE.paving, PALE);
     else if (FLOORS[what!] === 'grey') cover(p, 0, SURFACE.paving, GREY);
     else if (FLOORS[what!] === 'step') cover(p, 1, SURFACE.plain, RISER);
+    else if (FLOORS[what!] === 'red') cover(p, 0, SURFACE.paving, RED);
     else if (FLOORS[what!] === 'slabs') {
       cover(p, 0, SURFACE.paving, PALE);
       slabs(p, (q) => cover(q, 1, SURFACE.plain, DARK_SLAB));

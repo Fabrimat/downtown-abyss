@@ -56,8 +56,8 @@ export interface Given {
   floors?: readonly (readonly number[])[];
 }
 
-/** What may be painted on the ground of a block, in the order of the converter: a lawn with its kerb, light stone, the edge of a step, light and dark slabs in turn, and a street of steps, which has half its width, the number of its steps and its middle line instead of corners. */
-export const FLOORS = ['lawn', 'stone', 'step', 'slabs', 'flight', 'grey'] as const;
+/** What may be painted on the ground of a block, in the order of the converter: a lawn with its kerb, light stone, the edge of a step, light and dark slabs in turn, and a street of steps, which has half its width, the number of its steps and its middle line instead of corners. `red` is dark red paving. */
+export const FLOORS = ['lawn', 'stone', 'step', 'slabs', 'flight', 'grey', 'red'] as const;
 /** What a map may put on a square, in the order of the converter. */
 export const THINGS = ['bench', 'bin', 'lamp', 'kiosk', 'postbox'] as const satisfies readonly ArchKey[];
 

@@ -10,7 +10,7 @@ import type { Geo } from '../geometry';
 type Key = Extract<
   ArchKey,
   | 'duomofront' | 'duomonave' | 'duomoaisle' | 'duomotransept' | 'duomoapse' | 'duomoarch' | 'duomotower' | 'orion' | 'pierstatue' | 'senatefountain'
-  | 'catalani' | 'palazzo' | 'palazzata' | 'zanca' | 'zancafront' | 'zancawing' | 'zancaend' | 'zancaside' | 'harbourtower' | 'quaybay' | 'quaydoor'
+  | 'catalani' | 'palazzo' | 'palazzata' | 'zanca' | 'zancafront' | 'zancawing' | 'zancaglass' | 'zancaend' | 'zancaside' | 'harbourtower' | 'quaybay' | 'quaydoor'
   | 'lettera' | 'fortwall' | 'cristore' | 'matagrifone' | 'montaltofront' | 'montaltobody' | 'nettuno'
   | 'sanraineri' | 'teatrofront' | 'travertine' | 'galleriafront' | 'masotto'
 >;
@@ -678,6 +678,13 @@ export const MESSINA: Record<Key, (g: Geo) => void> = {
     for (const side of ['right', 'left'] as const) hallWindows(g, side, 8.27, [-2.9, 2.9]);
     g.roof(0, 16.9, 0, 16.6, 1.9, 10.4, TILE);
   },
+  // The same wing under a roof of dark glass and metal that falls to all four sides, on a pale flat one.
+  zancaglass: (g) => {
+    hallBody(g, 16.6, 11.6, 0);
+    for (const side of ['front', 'back'] as const) hallWindows(g, side, 5.8, [-6.2, -2.07, 2.07, 6.2]);
+    for (const side of ['right', 'left'] as const) hallWindows(g, side, 8.27, [-2.9, 2.9]);
+    g.roof(0, 16.85, 0, 12.8, 2.6, 10.2, 0x585e66, 0, 0x585e66, 0, 4.6).box(0, 19.4, 0, 3.8, 0.16, 0.3, 0x9aa2aa);
+  },
   // Its corners stand out a little, with a wide pillar on each edge.
   zancaend: (g) => {
     hallBody(g, 12.2, 13.8, 0.8);
@@ -732,7 +739,7 @@ export const MESSINA: Record<Key, (g: Geo) => void> = {
       const x = s * 10.45;
       g.box(x, 0, -2.3, 11.1, 1.9, 12.4, PLINTH).box(x, 1.9, -2.3, 10.9, 14.1, 12.2, WHITE, T);
       g.box(x, 7.5, -2.3, 11.1, 0.35, 12.44, SAND).box(x, 14.4, -2.3, 11.1, 0.25, 12.44, SAND).box(x, 16, -2.3, 11.6, 0.45, 13, SAND);
-      g.box(x, 16.45, -2.3, 10.9, 0.95, 12.2, WHITE, T).box(x, 17.4, -2.3, 10, 0.06, 11.3, 0xb9b0a0);
+      g.box(x, 16.45, -2.3, 10.9, 0.95, 12.2, WHITE, T).roof(x, 17.4, -2.3, 10.4, 2.2, 11.6, TILE, 0, TILE, 0, 4.6);
       for (const u of [6.1, 14.7]) g.box(s * u, 1.9, 3.75, 1.7, 13.3, 0.5, WHITE, T).box(s * u, 13, 3.8, 1.86, 0.7, 0.64, SAND).box(s * u, 1.9, 3.78, 1.84, 0.4, 0.6, SAND);
       for (const v of [2.9, -7.5]) g.box(s * 15.85, 1.9, v, 0.5, 13.3, 1.7, WHITE, T).box(s * 15.9, 13, v, 0.62, 0.7, 1.86, SAND);
       teeth(g, 9, [x - 5.4, 15.62, 3.95], [x + 5.4, 15.62, 3.95], 0.36, CREAM);
@@ -743,14 +750,13 @@ export const MESSINA: Record<Key, (g: Geo) => void> = {
     hallWindows(g, 'front', 3.8, [-10.4, 10.4]);
     hallWindows(g, 'right', 15.9, [-5, -2.3, 0.4]);
     hallWindows(g, 'left', 15.9, [-5, -2.3, 0.4]);
-    g.roof(0, 17.4, -4.2, 28, 1.6, 7.4, TILE, 0, TILE, 0, 3.2);
     // The porch: two pairs of pillars in front, one at each side, and a balcony with plants above.
     g.cyl(0, 0, 4.0, 4.75, 4.75, 0.35, 20, 0xa9a39a).cyl(0, 0.35, 4.0, 4.5, 4.5, 0.35, 20, 0xb5afa6);
     for (const a of [-1.42, -0.62, -0.36, 0.36, 0.62, 1.42]) {
       const [x, z] = [Math.sin(a) * 3.95, 4.0 + Math.cos(a) * 3.95];
       g.cyl(x, 0.7, z, 0.66, 0.66, 1.4, 8, PLINTH).cyl(x, 2.1, z, 0.55, 0.55, 4.1, 8, WHITE, T);
     }
-    g.cyl(0, 6.2, 4.0, 4.5, 4.5, 1.1, 20, WHITE, T).cyl(0, 7.3, 4.0, 4.75, 4.75, 0.35, 20, SAND).cyl(0, 7.65, 4.0, 4.4, 4.4, 0.8, 20, WHITE, T).cyl(0, 8.45, 4.0, 4.55, 4.55, 0.14, 20, CREAM);
+    g.cyl(0, 6.2, 4.0, 4.5, 4.5, 1.1, 20, WHITE, T).cyl(0, 7.3, 4.0, 4.75, 4.75, 0.35, 20, SAND).cyl(0, 7.65, 4.0, 4.4, 4.4, 0.8, 20, WHITE, T).cyl(0, 8.45, 4.0, 4.55, 4.55, 0.14, 20, CREAM).cyl(0, 8.59, 4.0, 4.2, 4.2, 0.08, 20, TILE);
     for (const [a, size] of [[-1.2, 0.6], [-0.75, 0.42], [-0.2, 0.55], [0.5, 0.4], [0.95, 0.62], [1.35, 0.45]] as const) g.ball(Math.sin(a) * 3.7, 8.6 + size * 0.7, 4.0 + Math.cos(a) * 3.7, size * 0.85, size, size * 0.85, size > 0.5 ? 0x5f9a4c : 0x7bae58);
     g.box(0, 5.7, 5, 0.5, 0.5, 0.5, 0xffe9b0, 0, LAMP);
   },

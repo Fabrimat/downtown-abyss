@@ -125,6 +125,11 @@ export const MESSINASQUARE = {
     g.ball(0, 3.3, 0, 2.7, 1.6, 2.7, DEEP).ball(1.05, 4.4, 0.5, 1.7, 1.4, 1.7, LEAF).ball(-1.1, 4.3, -0.4, 1.7, 1.5, 1.7, 0x46753f).ball(0.1, 5.1, -0.2, 1.4, 1.05, 1.4, LEAF).ball(-0.3, 2.9, 1.5, 1.5, 1, 1.2, LEAF);
     for (const [x, y, z] of [[1.5, 5.5, 1.2], [-1.6, 5.4, 0.7], [2.2, 3.9, -0.9], [-0.6, 3.6, 2.5], [0.4, 6.05, 0.1], [-2.2, 4.1, -1.3]] as const) g.ball(x, y, z, 0.2, 0.15, 0.2, 0xfaf4e4);
   },
+  // Huge and dark all year, as high as three floors: the crowns of a row grow together. Few faces, for there are many.
+  evergreen(g: Geo) {
+    g.cyl(0, 0, 0, 0.55, 0.42, 3.4, 6, BARK, 0, 0, false);
+    g.ball(0, 6, 0, 4.7, 3.4, 4.7, 0x2b4a2e).ball(1.7, 8.4, 0.9, 3.2, 2.8, 3.2, 0x345636).ball(-1.8, 8.2, -0.9, 3.2, 2.8, 3.2, 0x2f5032).ball(0.1, 10.2, -0.2, 2.6, 2, 2.6, 0x3a5f3a);
+  },
   // Very large: a short pale trunk that divides at once, and a dark crown as broad as a street.
   ficus(g: Geo) {
     g.cyl(0, 0, 0, 0.75, 0.5, 0.5, 7, PALE, 0, 0, false).cyl(0, 0.5, 0, 0.5, 0.62, 1.1, 7, PALE);
