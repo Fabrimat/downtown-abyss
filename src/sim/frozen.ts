@@ -8,6 +8,8 @@ import { parseClosed, type Closed } from './department';
 import { difficulty, type Difficulty } from './difficulty';
 import { formerMode, isMode, type ModeId } from './modes';
 import type { FerryLog } from './ferries';
+import { parseRooms } from './inside/insides';
+import type { KeptRoom } from './inside/room';
 import type { Fallen } from './oddities';
 
 /** Goes up when a kept run of the last version cannot be read any more. */
@@ -77,6 +79,8 @@ export interface Frozen {
   golden: boolean;
   /** What is gone of the Department. */
   department: Closed;
+  /** What has gone inside the buildings that one can enter. Older runs have none. */
+  insides?: KeptRoom[];
   pantry: number;
   spare: number;
   /** Chunks the hole has been in, and what was taken from the city. Both packed. */
@@ -177,7 +181,7 @@ function sunk(v: unknown): boolean {
 /** Reads a kept run. Null when anything about it is not as it should be: a half right run is worse than none. */
 export function parseFrozen(v: unknown, world: number): Frozen | null {
   if (typeof v !== 'object' || v === null) return null;
-  const { relaxed, ...f } = v as Record<string, unknown>;
+  const { relaxed, insides, ...f } = v as Record<string, unknown>;
   if (f['v'] !== RUN_FORMAT || f['world'] !== world) return null;
   // Kept before there were modes.
   const mode = f['mode'] === undefined && typeof relaxed === 'boolean' ? formerMode(relaxed) : f['mode'];
@@ -215,6 +219,7 @@ export function parseFrozen(v: unknown, world: number): Frozen | null {
   if (f['ufo'] !== undefined && !(finite(f['ufo']) && Math.abs(f['ufo']) <= 1e6)) return null;
   const { stones } = f;
   if (stones !== undefined && !(Array.isArray(stones) && stones.length < 1000 && stones.every((s) => Array.isArray(s) && s.length === 3 && s.every(finite)))) return null;
+  const rooms = parseRooms(insides);
   try {
     unpackPairs(trail);
     if (matches !== undefined) unpackPairs(matches as string);
@@ -222,6 +227,6 @@ export function parseFrozen(v: unknown, world: number): Frozen | null {
   } catch {
     return null;
   }
-  return { ...(f as unknown as Frozen), mode, difficulty: difficulty(f['difficulty']), lowest: difficulty(f['lowest']),
+  return { ...(f as unknown as Frozen), ...(rooms.length > 0 && { insides: rooms }), mode, difficulty: difficulty(f['difficulty']), lowest: difficulty(f['lowest']),
     dent: typeof f['dent'] === 'number' && f['dent'] >= 0 && f['dent'] <= 0.1 ? f['dent'] : 0, hits, known, filled, christmas, golden, department, mass: Math.min(f['mass'] as number, HEAVIEST) };
 }

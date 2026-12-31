@@ -32,7 +32,10 @@ export class Autoplayer {
     private readonly heading = 0.7,
     /** Mutations it would like to have, most wanted first. */
     private readonly build: readonly string[] = [],
-  ) {}
+  ) {
+    // It does not go in: for it a building is eaten as a whole.
+    game.insides.allowed = false;
+  }
 
   /** Is this one being avoided by now? Decided once for each, when it appears. */
   private avoids(key: object, there: boolean, dt: number): boolean {
