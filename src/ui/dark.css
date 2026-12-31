@@ -31,6 +31,8 @@
     .reel,
     .tape,
     .hud .gulp,
+    .hud .sight.loud,
+    .sight-label,
     .guide-ring,
     /* Over the city */
     .logo,

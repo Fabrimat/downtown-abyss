@@ -15,6 +15,8 @@ import { State, type Chunk, type Obj, type World } from './world';
 
 /** Metres from the end of a wire to the middle of the mast that holds it, at most. */
 export const HELD = 2.2;
+/** Length of the arm of a mast on the pavement. */
+export const ARM = 4.2;
 /** Metres above the rails, and the longest piece from its middle to a mast at its end. */
 export const WIRE = 5.2;
 const FAR = 30;
@@ -103,13 +105,17 @@ export class Wires {
 
   /** Has a mast, or a wire, been taken from this place? */
   private gone(x: number, z: number, by: number, wire: boolean): boolean {
-    for (let cx = Math.floor((x - by) / CH); cx <= Math.floor((x + by) / CH); cx++) {
-      for (let cz = Math.floor((z - by) / CH); cz <= Math.floor((z + by) / CH); cz++) {
+    // A mast on the pavement stands further away than the place where it holds the wire.
+    const r = wire ? by : by + ARM;
+    for (let cx = Math.floor((x - r) / CH); cx <= Math.floor((x + r) / CH); cx++) {
+      for (let cz = Math.floor((z - r) / CH); cz <= Math.floor((z + r) / CH); cz++) {
         // Where nothing was taken all of them stand, and there is no need to look.
         const bits = this.taken(cx, cz);
         if (!bits) continue;
         for (const [i, it] of this.parts(cx, cz)) {
-          if ((it.hung !== undefined) === wire && bits[i >> 3]! & (1 << (i & 7)) && Math.hypot(it.x - x, it.z - z) < by) return true;
+          if ((it.hung !== undefined) !== wire || !(bits[i >> 3]! & (1 << (i & 7)))) continue;
+          const [mx, mz] = it.holds ?? [it.x, it.z];
+          if (Math.hypot(mx - x, mz - z) < by) return true;
         }
       }
     }
@@ -122,13 +128,13 @@ export class Wires {
     let out = this.known.get(key);
     if (out) return out;
     const { items } = this.world.chunkAt((cx + 0.5) * CH, (cz + 0.5) * CH)?.data ?? this.world.cutter.cut(cx, cz);
-    out = [...items.entries()].filter(([, it]) => it.hung !== undefined || it.arch === ARCH.trammast);
+    out = [...items.entries()].filter(([, it]) => it.hung !== undefined || it.holds !== undefined || it.arch === ARCH.trammast);
     if (this.known.size >= KNOWN) this.known.clear();
     this.known.set(key, out);
     return out;
   }
 
-  /** A mast has gone. Whatever hung on it comes down. */
+  /** A mast has gone that held wires at this place. Whatever hung on it comes down. */
   lost(x: number, z: number): void {
     this.version++;
     this.around(x, z, (it) => Math.hypot(it.hung![0] - x, it.hung![1] - z) < HELD || Math.hypot(it.hung![2] - x, it.hung![3] - z) < HELD);

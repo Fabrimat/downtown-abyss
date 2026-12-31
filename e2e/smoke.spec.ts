@@ -481,6 +481,8 @@ test('tapping a key while the cards come up does not pick one', async ({ page })
     (window as never as { abyss: Hook }).abyss.game.mass = 60;
   });
   await grow(page);
+  // The first card has the focus from the beginning. On a slow machine it is only taken away for the moment in which nothing can be picked when the next picture comes.
+  await expect(page.locator('.table')).toHaveJSProperty('inert', false);
   await expect(page.locator('.copy').first()).toBeFocused();
   expect(await page.evaluate(() => document.body.dataset['inert'])).toBe('true');
   await expect(page.locator('.copy')).toHaveCount(3);

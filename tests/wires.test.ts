@@ -1,11 +1,12 @@
 /** No wire of the trams hangs in the air without a mast: not when the hole takes one, not on the way back there, and not in a run that is taken up again. */
 import { describe, expect, test } from 'vitest';
-import { ARCH } from '../src/sim/archetypes';
+import { ARCH, type Archetype } from '../src/sim/archetypes';
 import { Game } from '../src/sim/game';
 import type { Item } from '../src/sim/plan/fill';
 import { scoreFor } from '../src/sim/rules';
 import { junction } from '../src/sim/plan/streets';
 import { railed, tramArms } from '../src/sim/plan/tracks';
+import { mixed } from '../src/sim/plan/profile';
 import { HELD, WIRE } from '../src/sim/wires';
 import { World, type Obj } from '../src/sim/world';
 import { DT, linesAround, massFor } from './places';
@@ -14,8 +15,30 @@ const SEEDS = (process.env['SEEDS'] ?? '1,7,31').split(',').map(Number);
 /** Sites around the first town that are looked at. */
 const R = 5;
 
-/** The middle of a street with tracks, and a junction where they branch or bend, in the first town that has any. */
-function trams(seed: number): { street: [number, number]; knot: [number, number] | null } {
+/** Those between the tracks and those on the pavement, and the place where one holds its wires. */
+const isMast = (o: { arch: Archetype } | null): boolean => o?.arch === ARCH.trammast || o?.arch === ARCH.wirepole;
+const grip = (m: Obj): readonly [number, number] => m.chunk?.data.items[m.index]?.holds ?? [m.x, m.z];
+
+/** The middle of the first street that trams share with cars, or null. */
+function lane(seed: number): [number, number] | null {
+  const world = new World(seed);
+  const { macro } = world.plan;
+  for (let i = -R; i <= R; i++) {
+    for (let j = -R; j <= R; j++) {
+      for (const south of [false, true]) {
+        const kind = macro.profile(i, j, south);
+        if (kind !== 'setts') continue;
+        const { pts } = macro.link(i, j, south);
+        const m = 2 * Math.floor(pts.length / 4);
+        return [pts[m]!, pts[m + 1]!];
+      }
+    }
+  }
+  return null;
+}
+
+/** The middle of a street with tracks of their own, and a junction where they branch or bend, in the first town that has any. */
+function trams(seed: number): { street: [number, number]; knot: [number, number] | null; lane: [number, number] | null } {
   const world = new World(seed);
   const { macro } = world.plan;
   for (let ring = 0; ring <= R; ring++) {
@@ -23,13 +46,13 @@ function trams(seed: number): { street: [number, number]; knot: [number, number]
       for (let j = -ring; j <= ring; j++) {
         if (Math.max(Math.abs(i), Math.abs(j)) !== ring || !macro.trams(i, j)) continue;
         const { a } = macro.link(i, j, false);
-        const lines = [...linesAround(world, a.x, a.z, 6)].filter(railed);
+        const lines = [...linesAround(world, a.x, a.z, 6)].filter((k) => railed(k) && !mixed(k));
         const l = lines.find((k) => k.length > 60) ?? lines[0];
         if (!l) continue;
         const p = l.pts;
         const m = 2 * Math.floor(p.length / 4);
         const n = lines.flatMap((k) => [k.a, k.b]).find((k) => tramArms(junction(k)).length > 1);
-        return { street: [p[m]!, p[m + 1]!], knot: n ? [n.x, n.z] : null };
+        return { street: [p[m]!, p[m + 1]!], knot: n ? [n.x, n.z] : null, lane: lane(seed) };
       }
     }
   }
@@ -52,14 +75,14 @@ interface Piece {
 
 /** Every wire whose masts are all loaded. */
 function pieces(game: Game): Piece[] {
-  const masts: Obj[] = [];
-  const all: { x: number; z: number }[] = [];
+  const masts: (readonly [number, number])[] = [];
+  const all: (readonly [number, number])[] = [];
   const { chunks } = game.world;
   for (const c of chunks.values()) {
-    for (const o of c.objs) if (o?.arch === ARCH.trammast) masts.push(o);
-    for (const it of c.data.items) if (it.arch === ARCH.trammast) all.push(it);
+    for (const o of c.objs) if (o && isMast(o)) masts.push(grip(o));
+    for (const it of c.data.items) if (isMast(it)) all.push(it.holds ?? [it.x, it.z]);
   }
-  const near = (list: readonly { x: number; z: number }[], x: number, z: number): boolean => list.some((m) => Math.hypot(m.x - x, m.z - z) < HELD);
+  const near = (list: readonly (readonly [number, number])[], x: number, z: number): boolean => list.some((m) => Math.hypot(m[0] - x, m[1] - z) < HELD);
   const out: Piece[] = [];
   for (const c of chunks.values()) {
     c.data.items.forEach((it, i) => {
@@ -99,11 +122,15 @@ const wait = (game: Game, seconds: number): void => {
   for (let t = 0; t < seconds; t += DT) game.world.wires.update(DT);
 };
 
+test('some of these cities have streets that trams share with cars', () => {
+  expect(SEEDS.some((seed) => lane(seed) !== null)).toBe(true);
+});
+
 describe.each(SEEDS)('tram wires in city %i', (seed) => {
-  const { street, knot } = trams(seed);
+  const { street, knot, lane } = trams(seed);
 
   test('are held by a mast at both ends', () => {
-    for (const p of [street, knot]) {
+    for (const p of [street, knot, lane]) {
       if (!p) continue;
       const list = pieces(start(seed, ...p));
       expect(list.length).toBeGreaterThan(5);
@@ -118,11 +145,11 @@ describe.each(SEEDS)('tram wires in city %i', (seed) => {
   });
 
   test('come down with the masts, one after the other, in no time', () => {
-    for (const p of [street, knot]) {
+    for (const p of [street, knot, lane]) {
       if (!p) continue;
       const game = start(seed, ...p);
       const { world } = game;
-      const masts = [...world.chunks.values()].flatMap((c) => c.objs.filter((o): o is Obj => o?.arch === ARCH.trammast)).filter((o) => Math.hypot(o.x - p[0], o.z - p[1]) < 45);
+      const masts = [...world.chunks.values()].flatMap((c) => c.objs.filter((o): o is Obj => isMast(o))).filter((o) => Math.hypot(o.x - p[0], o.z - p[1]) < 45);
       expect(masts.length).toBeGreaterThan(1);
       const kinds = new Set<string>();
       for (const m of masts) {

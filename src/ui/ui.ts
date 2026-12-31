@@ -65,6 +65,10 @@ export interface Actions extends Keeper {
   /** Somebody has the hole in sight, after a while without. */
   seen(): void;
   map(): void;
+  /** Goes once around the landmark close by. */
+  sight(): void;
+  /** And back again. */
+  sightDone(): void;
   /** Opens the case file and stops the run. */
   department(): void;
   choose(m: Mutation): void;
@@ -80,6 +84,8 @@ export interface Actions extends Keeper {
   look(id: string): void;
   /** Where the title leaves room for the hole. */
   seat(at: Seat): void;
+  /** The name of a city for the next run: letters as they come, a name that is taken over, or back to the one of the settings. */
+  city(name: string, how: 'typing' | 'chosen' | 'kept'): void;
   click(): void;
   back(): void;
   /** A volume was moved. */
@@ -241,6 +247,10 @@ export class Ui {
   private readonly acting = new Acting();
   private readonly arrow = el('div', 'arrow', el('i'));
   private readonly chart = el('button', 'round chart', icon(ICON.map));
+  private readonly sightLabel = el('span', 'sight-label');
+  private readonly sightButton = el('button', 'round sight', icon(ICON.sight), this.sightLabel);
+  /** What the camera goes around. Pressing it goes back, like everything else then: it is there for those who need something to press. */
+  private readonly tourName = el('button', 'tour-name');
   private readonly course: HTMLButtonElement;
   private readonly courseArrow = icon(ICON.course);
   private readonly courseText = el('span');
@@ -326,6 +336,9 @@ export class Ui {
     this.course.hidden = true;
     for (const b of [map, this.course]) onPress(b, () => this.actions.map());
 
+    this.sightButton.type = 'button';
+    this.sightButton.hidden = true;
+    onPress(this.sightButton, () => this.actions.sight());
     this.name(this.hunger.el, 'hud.fullness');
     // How long something still lasts is for the eye only: read out, it would never stop.
     for (const b of [this.chain, this.strain, this.cable]) b.el.setAttribute('aria-hidden', 'true');
@@ -379,7 +392,7 @@ export class Ui {
       ),
       pause,
       this.banner,
-      el('div', 'bottom', el('div', 'mid', this.diet, this.tug), el('div', 'desk', this.today, this.folder.el), el('div', 'hands', this.course, map, this.gulpButton)),
+      el('div', 'bottom', el('div', 'mid', this.diet, this.tug), el('div', 'desk', this.today, this.folder.el), el('div', 'hands', this.sightButton, this.course, map, this.gulpButton)),
     );
     for (let k = 0; k < POPS; k++) {
       const p = el('span', 'pop');
@@ -395,7 +408,10 @@ export class Ui {
     this.hud.append(this.fresh, this.guideSlip.ring, this.acting.el);
     this.crowd.setAttribute('role', 'img');
     this.screen = el('div', 'screen');
-    this.root.append(this.stick, this.hud, this.screen, this.live);
+    this.tourName.type = 'button';
+    this.tourName.hidden = true;
+    this.tourName.addEventListener('click', () => this.actions.sightDone());
+    this.root.append(this.stick, this.hud, this.tourName, this.screen, this.live);
     this.hud.hidden = true;
     this.words();
     this.applySettings();
@@ -995,8 +1011,8 @@ export class Ui {
     this.banner.classList.add('go');
   }
 
-  /** Where the chosen destination lies: an arrow with the distance, and a flag once it is in sight. */
-  heading(goal: Goal | null, from: { x: number; z: number }, project: (x: number, z: number, out: { x: number; y: number }) => boolean, seed: number): void {
+  /** Where the chosen destination lies: an arrow with the distance, and a flag once it is in sight. The camera is `turned` so far. */
+  heading(goal: Goal | null, from: { x: number; z: number }, project: (x: number, z: number, out: { x: number; y: number }) => boolean, seed: number, turned: number): void {
     const on = goal !== null;
     if (on !== this.bound) {
       this.bound = on;
@@ -1011,11 +1027,35 @@ export class Ui {
       this.set(this.courseText, 'course', text);
       this.course.setAttribute('aria-label', t('hud.course', { place: areaName(goal.area, seed), way: t(`way.${heading(dx, dz)}`, { distance: text }) }));
     }
-    this.style(this.courseArrow, 'courseArrow', 'transform', `rotate(${Math.atan2(dz, dx).toFixed(2)}rad)`);
+    this.style(this.courseArrow, 'courseArrow', 'transform', `rotate(${(Math.atan2(dz, dx) + turned).toFixed(2)}rad)`);
     const p = this.spot;
     const seen = project(goal.x, goal.z, p) && p.x > 0 && p.y > 0 && p.x < this.root.clientWidth && p.y < this.root.clientHeight;
     this.flag.classList.toggle('on', seen);
     if (seen) this.flag.style.transform = `translate(${p.x.toFixed(1)}px, ${p.y.toFixed(1)}px)`;
+  }
+
+  /** Shows the button for the building that is near, or takes it away. `loud`: it stands out, with the name beside it. */
+  sight(name: string | null, loud = false): void {
+    const { sightButton: b } = this;
+    b.classList.toggle('loud', loud);
+    if (b.hidden === (name === null) && (name === null || this.shown['sight'] === name)) return;
+    // Whoever has just pressed it must not lose their place on the page.
+    if (name === null && document.activeElement === b) b.blur();
+    b.hidden = name === null;
+    if (name === null) return;
+    this.shown['sight'] = name;
+    this.sightLabel.textContent = name;
+    b.setAttribute('aria-label', t('hud.sight', { building: name }));
+  }
+
+  /** The name of what the camera goes around, or null when it is back. */
+  touring(name: string | null): void {
+    this.tourName.hidden = name === null;
+    this.tourName.textContent = name ?? '';
+    this.cover(name !== null);
+    if (name === null) return;
+    this.tourName.setAttribute('aria-label', t('hud.sight_said', { building: name }));
+    this.tourName.focus({ preventScroll: true });
   }
 
   /** Hides everything that belongs to the run while something else covers the screen. */
@@ -1424,6 +1464,7 @@ export class Ui {
     if (full.way !== 'none') form.append(fullLine(full, () => this.actions.click(), () => this.howToHome(() => this.settings(back))));
     if (full.way === 'button') toggle(t('full.runs'), 'fullscreen', t('full.runs_note'));
     toggle(t('settings.marks'), 'marks', t('settings.marks_note'));
+    toggle(t('settings.sights'), 'sights', t('settings.sights_note'));
     toggle(t('settings.charms'), 'charms', t('settings.charms_note'));
     choice(t('settings.quality'), s.quality, (['auto', 'low', 'medium', 'high', 'ultra'] as const).map((v) => [v, t(`settings.quality_${v}`)]), (v) => {
       s.quality = v;

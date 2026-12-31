@@ -18,17 +18,18 @@ const PIECES = ['person', 'giraffe'] as const;
 const SAVE = { version: 1, world: WORLD, taught: true, totals: { runs: 9, time: 9000 } };
 const MUSEUM = { v: 1, opened: '2026-12-01', late: true, kinds: Object.fromEntries(PIECES.map((k) => [k, [3, '2026-12-28', 'Lower Subsidence', 0]])) };
 
-/** What does not fit on the screen, or is cut off in its own box. */
+/** What does not fit on the screen, or is cut off in its own box, once everything lies where it belongs: a stamp falls from above and is larger until then. */
 const lost = (page: Page, inside: string): Promise<string[]> =>
-  page.locator(inside).evaluate((all) =>
-    [...all.querySelectorAll<HTMLElement>('*')].flatMap((e) => {
+  page.locator(inside).evaluate((all) => {
+    for (const a of all.getAnimations({ subtree: true })) if (Number.isFinite(a.effect?.getComputedTiming().endTime)) a.finish();
+    return [...all.querySelectorAll<HTMLElement>('*')].flatMap((e) => {
       const b = e.getBoundingClientRect();
       // A thing seen from the side is in the middle of a square picture. Only the empty part of that may reach over the edge.
       if (b.width < 2 || e.closest('.sr-only, svg, .aside-view') || !e.checkVisibility()) return [];
       if (b.right > innerWidth + 1 || b.left < -1) return [`${e.className} goes from ${Math.round(b.left)} to ${Math.round(b.right)}`];
       return e.children.length === 0 && e.scrollWidth > e.clientWidth + 1 && getComputedStyle(e).overflowX !== 'visible' ? [`${e.className} cuts off ${e.textContent}`] : [];
-    }),
-  );
+    });
+  });
 
 for (const lang of TONGUES)
   for (const [name, viewport] of Object.entries(SCREENS))

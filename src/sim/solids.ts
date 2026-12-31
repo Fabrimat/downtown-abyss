@@ -28,6 +28,7 @@ const FEET: Readonly<Partial<Record<ArchKey, readonly [number, number]>>> = {
   globelamp: [0.2, 0.2],
   appletree: [1.05, 1.05],
   lamp: [0.17, 0.17],
+  wirepole: [0.2, 0.2],
   signal: [0.22, 0.22],
   gate: [0.25, 0.25],
   railsignal: [0.25, 0.25],

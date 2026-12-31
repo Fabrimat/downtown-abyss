@@ -30,7 +30,7 @@ const RING = 0.75;
 /** Not into a yard behind the houses: a road is never further away than this. */
 const NEAR = 11;
 /** Nothing whose middle is further away than this covers the ground here. */
-const SPAN = 26;
+export const SPAN = 26;
 /** What needs a hole of more than this stays where it is, if there is no place without anything. */
 const SMALL = 1.2;
 
@@ -60,7 +60,8 @@ function apart(it: Item, x: number, z: number): number {
 
 const small = (it: Item): boolean => it.arch.need < SMALL;
 
-export function cradle(cutter: Cutter, x: number, z: number): Cradle {
+/** `ready` are chunks that somebody has cut already. */
+export function cradle(cutter: Cutter, x: number, z: number, ready: readonly Tile[] = []): Cradle {
   const { land } = cutter;
   const tiles = new Map<string, Standing[]>();
   const cut: Tile[] = [];
@@ -69,7 +70,7 @@ export function cradle(cutter: Cutter, x: number, z: number): Cradle {
     const key = `${i} ${j}`;
     let all = tiles.get(key);
     if (!all) {
-      const tile = cutter.cut(i, j);
+      const tile = ready.find((q) => q.cx === i && q.cz === j) ?? cutter.cut(i, j);
       cut.push(tile);
       const first = tile.items.length;
       all = tile.items.map((it, index) => ({ it, tile, index }));
