@@ -104,6 +104,28 @@ describe('a street with walls', () => {
   });
 });
 
+describe('a plain wall between two streets', () => {
+  const cutter = new Cutter(plan, land);
+  // Where the rule builds one, see the conversion.
+  const items = [-1022, -562].flatMap((x, n) => {
+    const [i, j] = [Math.floor(x / CH), Math.floor([-90, 644][n]! / CH)];
+    return [-2, -1, 0, 1, 2].flatMap((a) => [-2, -1, 0, 1, 2].flatMap((b) => cutter.cut(i + a, j + b).items));
+  });
+  const panels = items.filter((it) => it.arch === ARCH.plainwall);
+
+  it('has the lower street before it and the higher one behind it', () => {
+    expect(panels.length).toBeGreaterThan(8);
+    let most = 0;
+    for (const p of panels) {
+      const at = (o: number): number => land.ground(p.x + Math.sin(p.yaw) * o, p.z + Math.cos(p.yaw) * o);
+      const rise = at(-1) - at(0.5);
+      expect(p.arch.h * p.sy, `${p.x}, ${p.z}`).toBeGreaterThan(rise);
+      most = Math.max(most, rise);
+    }
+    expect(most).toBeGreaterThan(2);
+  });
+});
+
 describe('the high wall of Via Monsignor D’Arrigo', () => {
   const cutter = new Cutter(plan, land);
   const items = [0, 1, 2].flatMap((i) => [-18, -17, -16, -15].flatMap((j) => cutter.cut(i, j).items));

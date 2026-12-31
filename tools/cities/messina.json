@@ -190,6 +190,7 @@
   { "why": "the ground falls away on its east side", "at": [-183, -871] },
   { "why": "a wall 11 metres high along the street", "at": [-74, -833] }
  ],
+ "bankRule": { "drop": 2, "apart": 8 },
  "banks": [
   {
    "why": "Via Monsignor D'Arrigo lies 4 to 5 metres below Via Elenuccia beside it, behind a high wall with a double stair in front of the institute, as somebody from Messina says; the map has the wall, the heights were measured from the air",

@@ -52,7 +52,7 @@ const RAISE = 0.7;
 /** Things with next to no ground under them. */
 const THIN: ReadonlySet<ArchKey> = new Set<ArchKey>(['bike', 'fence', 'railing', 'sign', 'stopsign', 'cyclesign', 'sightsign', 'washline', 'netrack']);
 /** At the edge of a yard: half of their shadow would hang in the air. */
-const LINING: ReadonlySet<ArchKey> = new Set<ArchKey>(['yardrail', 'yardsteps', 'bankwall', 'bankstair']);
+const LINING: ReadonlySet<ArchKey> = new Set<ArchKey>(['yardrail', 'yardsteps', 'bankwall', 'bankstair', 'plainwall']);
 /** Shadow slots from here on belong to the decals that bend. */
 export const BENT = 65536;
 /** Deepest foundation in metres. */

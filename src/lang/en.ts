@@ -2539,6 +2539,7 @@ export const en = {
     yardsteps: 'Steps down to a yard',
     bankwall: 'High brick wall',
     bankstair: 'Double stair',
+    plainwall: 'Retaining wall',
     wallfountain: 'Fountain by the wall',
     stonelion: 'Stone lion',
     globelamp: 'Lamp with globes',
