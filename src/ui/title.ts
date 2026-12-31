@@ -1,4 +1,4 @@
-import { levelName } from './difficulty';
+import { LEVEL_ICON, levelName } from './difficulty';
 /**
  * The title screen: the name of the game, the form for the next run, and the files with everything
  * else. The city behind it is the picture, so the hole stands in whatever the papers leave free.
@@ -220,7 +220,7 @@ function form(h: Host, again: () => void): HTMLElement[] {
   const season = s.season === 'next' ? nextSeason(h.save.season) : s.season;
   return [
     modes(h),
-    el('small', '', levelName(s.difficulty)),
+    el('small', 'level-now', icon(LEVEL_ICON[s.difficulty]), levelName(s.difficulty)),
     el(
       'div',
       'options',

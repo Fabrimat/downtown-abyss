@@ -709,3 +709,13 @@ ul.cards li {
     background: CanvasText;
   }
 }
+
+.level-head {
+  justify-content: flex-start;
+  align-items: center;
+}
+
+.level-head .icon svg {
+  width: 1.2rem;
+  height: 1.2rem;
+}
