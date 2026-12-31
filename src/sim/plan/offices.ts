@@ -21,7 +21,7 @@ export interface Office extends Site {
 }
 
 /** What everybody may know about one, also before its block is there. */
-export type Posted = Pick<Office, 'branch' | 'x' | 'z' | 'dx' | 'dz'>;
+export type Posted = Pick<Office, 'branch' | 'x' | 'z' | 'dx' | 'dz'> & { readonly id?: number };
 
 /** One in a real city, see `src/cities/offices.ts`: the middle of its front edge, and the direction along it in degrees, with the office on the right hand side. */
 export interface Posting {

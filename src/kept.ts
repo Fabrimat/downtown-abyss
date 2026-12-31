@@ -58,13 +58,18 @@ function parseBooks(v: unknown): Books {
   };
 }
 
-/** World 76 left the town of world 61 as it was, see tests/same-city.test.ts. Farther out it did not,
- * and chunk bits count objects by their position in a list, so those of distant chunks are discarded. */
-const compatible = (world: unknown): boolean => world === WORLD || (WORLD === 76 && world === 61);
+/** World 76 left the town of world 61 as it was closer than 4 km to the start, see tests/same-city.test.ts.
+ * Farther out it did not. A run whose hole is there would go on in another city, inside a house perhaps,
+ * so it ends like one of an older world; 100 m less, so that the whole chunk around the hole is the same.
+ * Chunk bits count objects by their position in a list, so those of distant chunks are discarded. */
+function compatible(run: unknown): boolean {
+  const { world, x, z } = (run ?? {}) as Partial<Frozen>;
+  return world === WORLD || (WORLD === 76 && world === 61 && finite(x) && finite(z) && Math.hypot(x, z) < 3900);
+}
 
 function resume(run: unknown): Frozen | null {
-  const version = (run as Partial<Frozen> | null)?.world;
-  if (version === undefined || !compatible(version)) return null;
+  if (!compatible(run)) return null;
+  const version = (run as Frozen).world;
   const f = parseFrozen(run, version);
   if (!f || version === WORLD) return f;
   const taken = packTaken(unpackTaken(f.taken).filter(([x, z]) => Math.hypot(x, z) * CH < 4000));
@@ -101,7 +106,7 @@ export function readKept(shelf: Shelf): Kept | null {
 export function foreignRun(shelf: Shelf): boolean {
   try {
     const { run } = JSON.parse(shelf.read(RUN_KEY) ?? '{}') as { run?: { v?: unknown; world?: unknown } };
-    return typeof run === 'object' && (!compatible(run.world) || run.v !== RUN_FORMAT);
+    return typeof run === 'object' && run !== null && (!compatible(run) || run.v !== RUN_FORMAT);
   } catch {
     return false;
   }

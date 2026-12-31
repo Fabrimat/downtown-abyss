@@ -29,11 +29,14 @@ const PATH = { motorpool: MAP_PATH.mixer, heliport: MAP_PATH.heli, foundry: MAP_
 /** Never rounded down: with the size that it says it has to work. */
 const enough = (r: number): string => goalLength(Math.ceil(r * 10 - 1e-6) / 10);
 
-/** All offices that are known, the headquarters first. */
+/** What the list of offices and the card say changes with this: another group, or progress. */
+export const listed = (posts: readonly Post[]): string => posts.map((p) => `${p.office.x} ${p.office.z} ${p.left} ${p.locked}`).join();
+
+/** The offices of the nearest group, the headquarters first. A branch that fell is only there, crossed out, where it stood. */
 export function postsOf(g: Game): Post[] {
   if (g.department.closed) return [];
   return g.plan.postings.offices
-    .filter((q) => !q.branch || !g.department.without(q.branch))
+    .filter((q) => !q.branch || !g.department.without(q.branch) || g.department.fell(q))
     .map((office): Post => {
       const { branch } = office;
       const [x, z] = siteOf(office, 0, sizeOf(office).deep / 2);

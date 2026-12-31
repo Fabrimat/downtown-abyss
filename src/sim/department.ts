@@ -8,7 +8,7 @@
  */
 import { Offices } from './office-state';
 import type { ArchKey } from './archetypes';
-import { BRANCHES, KEYS, PARTS, type Branch, type Office } from './plan/offices';
+import { BRANCHES, KEYS, PARTS, type Branch, type Office, type Posted } from './plan/offices';
 import { siteOf } from './plan/site';
 import { CH } from './terrain';
 import type { Chunk, Obj, World } from './world';
@@ -147,9 +147,7 @@ export class Department {
   private raze(c: Chunk): void {
     if (this.offices === 0 && this.parts === 0) return;
     const clear = (q: Office, slot: number, key: string, x: number, z: number): void => {
-      const id = this.sites[slot];
-      // Before there were groups every loss was in the original town.
-      if (id ? id !== q.id : !this.world.plan.fence && Math.hypot(q.x, q.z) > 4000) return;
+      if (!this.lostAt(slot, q)) return;
       if (Math.floor(x / CH) !== c.cx || Math.floor(z / CH) !== c.cz) return;
       const o = this.standing(key, x, z);
       if (o) this.world.destroy(o);
@@ -159,6 +157,19 @@ export class Department {
         if (this.without(q.branch)) clear(q, BRANCHES.indexOf(q.branch), KEYS[q.branch], ...siteOf(q, ...PARTS.branch));
       } else PARTS.bureau.forEach(([key, a, b], k) => this.parts & (1 << k) && clear(q, BRANCHES.length + k, key, ...siteOf(q, a, b)));
     }
+  }
+
+  /** Did a branch office fall at this very place, not at one of another group? */
+  fell(q: Posted): boolean {
+    return !!q.branch && this.without(q.branch) && this.lostAt(BRANCHES.indexOf(q.branch), q);
+  }
+
+  private lostAt(slot: number, q: Posted): boolean {
+    // A real city has one group only.
+    if (this.world.plan.fence) return true;
+    const id = this.sites[slot];
+    // Before there were groups every loss was in the original town.
+    return id ? id === q.id : Math.hypot(q.x, q.z) <= 4000;
   }
 
   private remember(slot: number, q: Office): void {

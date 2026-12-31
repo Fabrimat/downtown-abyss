@@ -21,7 +21,7 @@ import { DISTRICT_PATH, ICON, MAP_PATH, UNKNOWN_PATH, svg } from './icons';
 import { lettering } from './lettering';
 import { sportOf } from '../sim/plan/stadium';
 import { around, footprint, meet, pinned, type Pinned, type Rect, type Size } from './margin';
-import { brief, full, postAt, postsOf, wayTo, type Post } from './posts';
+import { brief, full, listed, postAt, postsOf, wayTo, type Post } from './posts';
 import { areaName, signText } from './texts';
 
 export interface Goal {
@@ -255,8 +255,8 @@ export class CityMap {
   private readonly title = el('h2');
   private readonly legend = el('div', 'map-legend');
   private readonly legendButton: HTMLButtonElement;
-  /** How many offices are on its list. */
-  private listed = 0;
+  /** The offices on its list, and how far one has got with them. */
+  private listed = '';
   /** What is only read out: written anew for every language. */
   private readonly names: [HTMLElement, Plain][] = [];
   private game: Game | null = null;
@@ -267,9 +267,9 @@ export class CityMap {
   private inks = LIGHT;
   /** The line about the next town. It is only shown to a hungry hole. */
   private meal = el('li');
-  /** The signs of the offices as they were drawn last, and how many of them were known. */
+  /** The signs of the offices as they were drawn last, and what the card was last written for. */
   private plaques: Plaque[] = [];
-  private posted = 0;
+  private posted = '';
   /** The slips on the sheet, until something changes their size. */
   private slips: Rect[] | null = null;
   /** How long the bar of the scale is. */
@@ -657,7 +657,7 @@ export class CityMap {
     else if (was) this.legendButton.focus({ preventScroll: true });
   }
 
-  /** Another office is known while the legend is open. Whoever is on one of its buttons stays there. */
+  /** Other offices, or other progress, while the legend is open.Whoever is on one of its buttons stays there. */
   private relist(): void {
     const { activeElement } = document;
     const name = (e: Element): string => e.getAttribute('aria-label') ?? e.querySelector('b')?.textContent ?? '';
@@ -773,7 +773,7 @@ export class CityMap {
   private directory(): HTMLElement[] {
     const g = this.game;
     const posts = g ? postsOf(g) : [];
-    this.listed = posts.length;
+    this.listed = listed(posts);
     if (!g || posts.length === 0) return [];
     const rows = posts.map((p) => {
       const b = el('button', 'map-office', el('span', `map-swatch office${p.left === 0 ? ' shut' : ''}`, sign(p.path)), el('span', '', el('b', '', p.name), ' ', el('small', '', `${wayTo(g, p)}. ${full(p)}`)));
@@ -890,7 +890,7 @@ export class CityMap {
     ctx.fillRect(0, 0, this.canvas.width, this.canvas.height);
     // Before the sheets: these places may be far from what is in view.
     if (!g.plan.postings.work(BUDGET, clock)) this.dirty = true;
-    if (!this.legend.hidden && g.plan.postings.offices.length !== this.listed) this.relist();
+    if (!this.legend.hidden && listed(postsOf(g)) !== this.listed) this.relist();
     this.sheets();
     ctx.setTransform(this.ratio, 0, 0, this.ratio, 0, 0);
 
@@ -1440,8 +1440,8 @@ export class CityMap {
   private place(g: Game): Plaque[] {
     const { ctx } = this;
     const posts = postsOf(g);
-    if (posts.length !== this.posted) {
-      this.posted = posts.length;
+    if (listed(posts) !== this.posted) {
+      this.posted = listed(posts);
       this.describe();
     }
     if (posts.length === 0) return [];

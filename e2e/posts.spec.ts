@@ -114,13 +114,13 @@ for (const [name, size, settings] of SIZES) {
     await expect(page.locator('.map-card')).toContainText(t('area.bureau'));
     await expect(page.locator('.map-card')).toContainText('4');
 
-    // A closed kind leaves the map in every group.
+    // Where it stood, a closed branch stays on the map, crossed out.
     await page.evaluate(() => (window as never as { abyss: Hook }).abyss.game.department.thaw({ gone: ['heliport'], parts: 1, stand: 0, asked: false }));
     for (let k = 0; k < 3; k++) await page.getByRole('button', { name: t('map.out') }).click();
     await page.waitForTimeout(500);
     await settled(page);
     const later = await signs(page);
-    expect(later.map((s) => s.post.left).sort()).toEqual([1, 1, 3]);
+    expect(later.map((s) => s.post.left).sort()).toEqual([0, 1, 1, 3]);
     await page.screenshot({ path: `shots/posts-${name}-far.png` });
 
     // A tap on a sign takes the office, not the ground under it.

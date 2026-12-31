@@ -504,3 +504,19 @@ test('the previous single group save keeps losses by kind and drops distant obje
     expect(g.department.freeze()).toEqual(department);
   }
 });
+
+test('a run of the previous world with the hole far from the start ends, like one of an older world', () => {
+  const kept = keptRun('old');
+  // Where the hole was free in world 61, world 76 has a corner shop.
+  const at = (x: number, z: number, world: number) => ({ ...kept, run: { ...kept.run, world, x, z } });
+  expect(parseKept(at(-11985, 10, 61))).toBeNull();
+  expect(parseKept(at(2800, 2800, 61))).toBeNull();
+  // Closer in the town is the same, and a run of this world goes on wherever it is.
+  expect(parseKept(at(2700, 2700, 61))).not.toBeNull();
+  expect(parseKept(at(-11985, 10, WORLD))).not.toBeNull();
+  const shelf = new Memory();
+  shelf.write(RUN_KEY, JSON.stringify(at(-11985, 10, 61)));
+  expect(foreignRun(shelf)).toBe(true);
+  shelf.write(RUN_KEY, JSON.stringify(at(2700, 2700, 61)));
+  expect(foreignRun(shelf)).toBe(false);
+});

@@ -76,7 +76,8 @@ describe('what their signs say', () => {
     const [then] = postsOf(game);
     expect([then.left, then.first, then.last]).toEqual([1, ARCH.hqtower.need, ARCH.hqtower.need]);
     expect(then.locked).toBe(2);
-    expect(postsOf(game).some((p) => p.office.branch === first.office.branch)).toBe(false);
+    // Where it stood it stays, crossed out.
+    expect(postsOf(game).find((p) => p.office.branch === first.office.branch)?.left).toBe(0);
     game.department.thaw({ gone: [...BRANCHES], parts: 0b0111, stand: 0, asked: false });
     const open = postsOf(game)[0]!;
     expect(open.path).not.toBe(home.path);
