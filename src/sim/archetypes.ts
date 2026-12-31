@@ -658,7 +658,12 @@ const rows = {
   sanraineri: ['buildings', 17.0, 40.7, 17.0, { need: 8.6, solid: true, worth: 2.4 }],
   teatrofront: ['buildings', 27.8, 23.9, 12.0, { need: 8.4, solid: true, worth: 2 }],
   travertine: ['buildings', 12.0, 9.0, 10.0, S],
-  galleriafront: ['buildings', 27.0, 25.5, 9.4, { need: 8, solid: true, worth: 2 }],
+  galleriafront: ['buildings', 14.2, 22.7, 12.3, { need: 8, solid: true, worth: 2 }],
+  gallerywest: ['buildings', 12.4, 16.0, 10.5, { need: 6.6, solid: true, worth: 1.4 }],
+  galleryeast: ['buildings', 12.4, 17.0, 10.5, { need: 6.6, solid: true, worth: 1.4 }],
+  gallerydome: ['buildings', 17.4, 26.0, 17.4, { need: 8.4, solid: true, worth: 1.8 }],
+  galleryarm: ['buildings', 10.0, 19.2, 12.0, { need: 6, solid: true }],
+  galleryhouse: ['buildings', 12.0, 17.0, 10.4, S],
   masotto: ['street', 11.6, 5.5, 9.4, { need: 4.2, solid: true, worth: 2 }],
   // Gent, see docs/cities.md. The churches, the castle and the halls come in parts.
   stepgable: ['buildings', 8.0, 13.4, 9.0, S],

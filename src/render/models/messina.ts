@@ -6,13 +6,14 @@
  */
 import type { ArchKey } from '../../sim/archetypes';
 import type { Geo } from '../geometry';
+import { GALLERY } from './gallery';
 
 type Key = Extract<
   ArchKey,
   | 'duomofront' | 'duomonave' | 'duomoaisle' | 'duomotransept' | 'duomoapse' | 'duomoarch' | 'duomotower' | 'orion' | 'pierstatue' | 'senatefountain'
   | 'catalani' | 'palazzo' | 'palazzata' | 'zanca' | 'zancafront' | 'zancawing' | 'zancaend' | 'zancaside' | 'harbourtower' | 'quaybay' | 'quaydoor'
   | 'lettera' | 'fortwall' | 'cristore' | 'matagrifone' | 'montaltofront' | 'montaltobody' | 'nettuno'
-  | 'sanraineri' | 'teatrofront' | 'travertine' | 'galleriafront' | 'masotto'
+  | 'sanraineri' | 'teatrofront' | 'travertine' | 'galleriafront' | 'gallerywest' | 'galleryeast' | 'gallerydome' | 'galleryarm' | 'galleryhouse' | 'masotto'
 >;
 
 const WHITE = 0xffffff;
@@ -918,21 +919,7 @@ export const MESSINA: Record<Key, (g: Geo) => void> = {
       for (const z of [-2.4, 2.4]) g.box(s * 5.98, 0.8, z, 0.08, 4.7, 1.9, GLASS, 0, LAMP);
     }
   },
-  // The way into the gallery: an arch over two floors in a front that curves around the round piazza.
-  galleriafront: (g) => {
-    const wall = 0xecd2a4;
-    g.box(0, 0, -1, 26, 19, 7.8, wall).box(0, 0, -0.8, 26.4, 0.9, 8.4, SMOKE).box(0, 19, -1, 27, 0.8, 9, MARBLE).box(0, 19.8, -1, 14, 2.4, 6, wall).box(0, 22.2, -1, 14.6, 0.5, 6.6, MARBLE);
-    arch(g, 0, 0, 2.95, 9.2, 9.4, MARBLE, false, 0.3);
-    arch(g, 0, 0, 3.1, 7.6, 9.2, DARK, false, 0.3);
-    g.box(0, 9.2, 3.3, 7.4, 0.4, 0.16, PALE);
-    for (const x of [-1.9, 1.9]) g.box(x, 0, 3.3, 0.3, 9.4, 0.16, PALE);
-    for (const s of [-1, 1]) {
-      for (const x of [5.6, 12.2]) g.box(s * x, 0.9, 3.1, 1.1, 16.6, 0.8, MARBLE).box(s * x, 17.5, 3.1, 1.4, 1.1, 1, MARBLE);
-      g.box(s * 8.9, 0.9, 2.94, 3.6, 4.2, 0.16, GLASS, 0, SHOP).box(s * 8.9, 7, 2.94, 2.2, 3.8, 0.16, GLASS, 0, LAMP).box(s * 8.9, 13, 2.94, 2.2, 3, 0.16, GLASS, 0, LAMP).box(s * 8.9, 6.2, 3.2, 3.4, 0.8, 0.5, PALE);
-      figure(g, s * 4.6, 22.7, 1, 2.8, MARBLE);
-    }
-    g.box(0, 22.7, 0.4, 4.6, 1.8, 1, PALE).ball(0, 24.6, 0.4, 1, 0.9, 0.4, MARBLE);
-  },
+  ...GALLERY,
   // The gunners of the battery of Masotto, who stayed with their cannon at Adua.
   masotto: (g) => {
     g.box(0, 0, 0, 11.6, 0.5, 9.4, VEIN).box(0, 0.5, 0, 9.4, 0.5, 7.4, SMOKE).box(0, 1, 0, 6.4, 1.9, 4.4, STONE, 0, 0, 0.9);

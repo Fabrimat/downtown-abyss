@@ -1925,6 +1925,7 @@ export const it: Words = {
     belfort: 'Torre civica e mercato dei tessuti',
     castle: 'Castello dei Conti',
     meathall: 'Grande macelleria',
+    gallery: 'Galleria Vittorio Emanuele',
   },
 
   thing: {
@@ -2524,6 +2525,11 @@ export const it: Words = {
     teatrofront: 'Teatro Vittorio Emanuele',
     travertine: 'Edificio della stazione',
     galleriafront: 'Galleria Vittorio Emanuele',
+    gallerywest: 'Portico della Galleria',
+    galleryeast: 'Portico della Galleria',
+    gallerydome: 'Cupola della Galleria',
+    galleryarm: 'Tetto a vetri della Galleria',
+    galleryhouse: 'Palazzo della Galleria',
     masotto: 'Monumento alla Batteria Masotto',
     stepgable: 'Casa con timpano a gradoni',
     bellgable: 'Casa con timpano a campana',
