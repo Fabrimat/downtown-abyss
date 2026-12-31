@@ -189,7 +189,8 @@ function centre(g: Geo): void {
   g.limb(0.9, f + 12, z(1), 1.3, f + 15.6, z(2.1), 0.06, DARK, 0.04);
   // The great arch and the wall above it, up to the cornice.
   opening(g, c, 0, inner, R, 6, f, f + 7, f + 11, 0.65, 5.9);
-  flat(g, c, -inner, inner, R, f + 11, f + 17, WALL);
+  // In short pieces: one straight across would stand in front of the curve and hide the windows.
+  for (let k = 0; k < 6; k++) flat(g, c, -inner + (inner * k) / 3, -inner + (inner * (k + 1)) / 3, R, f + 11, f + 17, WALL);
   for (const e of [-1, 1]) {
     column(g, c, e * span(2.75), R - 0.75, f, f + 7, 0.36);
     sector(g, c, e * span(2.4) - span(0.55), e * span(2.4) + span(0.55) + e * span(0.3), R - 1.15, R, f + 7, f + 7.55, TRIM);
