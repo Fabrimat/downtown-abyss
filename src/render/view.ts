@@ -39,7 +39,7 @@ import { Lookout } from '../sim/lookout';
 import { GATES } from '../sim/quiet';
 import { porthole, type Port } from '../sim/lens';
 import type { Tour } from './tour';
-import { CH, WATER } from '../sim/terrain';
+import { CH, NODE, WATER, inYard } from '../sim/terrain';
 import type { MutationId } from '../sim/mutations';
 import type { Tile } from '../sim/plan/chunk';
 import { DEPARTMENT } from '../sim/department';
@@ -1121,6 +1121,8 @@ export class View {
   private span = 60;
   private dist = 20;
   private lived = 0;
+  /** How far the hole is below the streets, in a yard. */
+  private deep = 0;
   /** Which city, the second of the run, the part of the day that is over, and a thunderstorm and its wet streets: the weather and the colours of the rich light follow from it. */
   readonly moment = { seed: 0, time: 0, phase: 0, storm: 0, damp: 0 };
 
@@ -1135,7 +1137,13 @@ export class View {
     const hx = h.x - origin.x;
     const hz = h.z - origin.z;
     shared.uHole.value.set(hx, hz, h.r, h.r * DEPTH);
-    shared.uLift.value = this.ground(h.x, h.z);
+    // Over the edge of a yard or a terrace it goes down or up quickly, but not at once.
+    const { land } = this.stage;
+    const deep = land.yards.length > 0 || land.strips.length > 0 ? land.streets(h.x, h.z) - land.ground(h.x, h.z) : 0;
+    this.deep += (deep - this.deep) * damp(12, dt);
+    shared.uLift.value = this.ground(h.x, h.z) + deep - this.deep;
+    const edge = [...land.yards, ...land.strips].some((y) => inYard(y, h.x, h.z, h.r * 2 + NODE * 1.5));
+    shared.uSill.value.set(hx, hz, shared.uLift.value, edge ? h.r * 2 : 0);
     placePool(this.stage.land.pool, origin.x, origin.z);
     const eye = shared.uEye.value;
     this.v.set(hx - eye.x, shared.uLift.value - eye.y, hz - eye.z);
@@ -1336,7 +1344,10 @@ export class View {
     };
     for (const c of this.stage.chunks) {
       if (showSignals) {
-        for (const s of c.data.signals) lamps(c.objs[s.item], signalPhase(g.seed, s.node.id, g.time) === (g.world.cutter.junction(s.node).arms[s.arm]?.group ?? 0), LAMPS.signal, !g.world.dimmed(s.node.x, s.node.z));
+        for (const s of c.data.signals) {
+          const j = g.world.cutter.junction(s.node);
+          lamps(c.objs[s.item], signalPhase(g.seed, j.clock, g.time) === (j.arms[s.arm]?.group ?? 0), LAMPS.signal, !g.world.dimmed(s.node.x, s.node.z));
+        }
         for (const s of c.data.semaphores) lamps(c.objs[s.item], g.trains.clear(s), LAMPS.railsignal);
       }
       for (const s of c.data.gates) {

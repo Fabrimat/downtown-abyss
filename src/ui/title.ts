@@ -3,7 +3,7 @@
  * else. The city behind it is the picture, so the hole stands in whatever the papers leave free.
  */
 import type { NoMap } from '../cities/maps';
-import { realCityOf, type RealName } from '../cities/names';
+import { CITY_NAMES, realCityOf, type PlaceName, type RealName } from '../cities/names';
 import { holeSize, list, number, t } from '../lang';
 import type { Kept } from '../kept';
 import type { Installer } from '../offline';
@@ -16,6 +16,7 @@ import { dayAt } from '../sim/game';
 import { MUTATIONS } from '../sim/mutations';
 import { radiusForMass } from '../sim/rules';
 import { SEASONS, nextSeason } from '../sim/seasons';
+import { byline } from './byline';
 import { el, icon, type Child } from './dom';
 import { homeHint, newsSlip } from './home';
 import { ICON, SEASON_ICON } from './icons';
@@ -66,10 +67,12 @@ export interface Host {
 export const MODE_ICON: Record<ModeId, string> = { hungry: ICON.eat, sated: ICON.cup };
 
 /** The name of the game. The second word goes under, letter by letter. */
-function logo(): HTMLElement {
+function logo(city: string): HTMLElement {
   const sink = lettering('Abyss', { gap: 2.5, weight: 1.6, label: '', drop: (i) => [0.1, 0.8, 0.35, 1.2, 1.75][i] ?? 0 });
   sink.setAttribute('aria-hidden', 'true');
-  return el('h1', 'logo', lettering('Downtown', { gap: 2.15, label: 'Downtown Abyss' }), el('span', 'sink', sink));
+  const name = el('h1', '', lettering('Downtown', { gap: 2.15, label: 'Downtown Abyss' }), el('span', 'sink', sink));
+  const real = realCityOf(city);
+  return el('div', 'logo', name, real ? el('p', 'whereabouts', CITY_NAMES[real]) : '', byline());
 }
 
 /** One line for each mode, to be ticked: what it is called, what it is, and the best run in it. */
@@ -193,6 +196,12 @@ function citySlip(h: Host, back: () => void): void {
   tell();
   input.setAttribute('aria-describedby', note.id);
   slip(h, 'cities', t('settings.city'), leave, cards, el('div', 'typed', label, input, press(h, button(t('title.city_done'), done, { kind: 'main' }))), note);
+}
+
+/** Where to begin in a large real city. */
+export function placeSlip(name: RealName, places: readonly PlaceName[], back: HTMLElement, choose: (at: PlaceName) => void): HTMLElement {
+  const cards = stampCards(t('title.where'), places.map((k) => ({ value: k, name: t(`title.at_${k}`) })), null, choose);
+  return el('div', 'paper ask cities', el('div', 'ask-head', el('h2', '', lettering(t(`title.real_${name}`))), back), el('p', '', t('title.where')), cards);
 }
 
 /** While the map of a real city is on its way, or when it did not come. */
@@ -338,11 +347,14 @@ function seat(h: Host, name: HTMLElement, sheet: HTMLElement, drawers: HTMLEleme
     const w = innerWidth;
     const high = innerHeight;
     const paper = sheet.getBoundingClientRect();
+    // The stamp can hang below the name. Beside the middle it is not in the way of the hole.
+    const stamp = name.querySelector('.byline')!.getBoundingClientRect();
+    const under = Math.max(name.getBoundingClientRect().bottom, stamp.left < w * 0.6 ? stamp.bottom : 0);
     if (w > high) {
       const other = drawers.getBoundingClientRect();
       const end = other.left > paper.right ? other.left : w;
       h.seat({ x: (paper.right + end) / 2 / w, y: 0.5 });
-    } else h.seat({ x: 0.5, y: (name.getBoundingClientRect().bottom + Math.min(paper.top, high)) / 2 / high });
+    } else h.seat({ x: 0.5, y: (under + Math.min(paper.top, high)) / 2 / high });
   };
   watch?.disconnect();
   watch = new ResizeObserver(measure);
@@ -351,7 +363,7 @@ function seat(h: Host, name: HTMLElement, sheet: HTMLElement, drawers: HTMLEleme
 
 export function titlePage(h: Host): void {
   const left = h.left();
-  const name = logo();
+  const name = logo(h.save.settings.city);
   const kids = left ? leftRun(h, left) : form(h, () => h.title());
   if (!left) {
     const go = press(h, button(t('title.start'), () => h.start(), { kind: 'main' }));

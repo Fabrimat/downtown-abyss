@@ -235,7 +235,7 @@ export function cast(rng: Rng, world: World, line: Line, bus = true): Looks {
 export const topOf = (key: ArchKey): number => make(key)?.top ?? LIGHT_FOOT;
 
 /** Heavy engines, which can be heard. */
-export const GROWLS: ReadonlySet<ArchKey> = new Set<ArchKey>([...KINDS.filter((k) => topOf(k) <= HEAVY && !['classic', 'tourer', 'motorhome', 'icevan', 'scooter'].includes(k)), 'engine']);
+export const GROWLS: ReadonlySet<ArchKey> = new Set<ArchKey>([...KINDS.filter((k) => topOf(k) <= HEAVY && !['classic', 'tourer', 'motorhome', 'icevan', 'scooter'].includes(k)), 'engine', 'straitbus']);
 
 /** How many people sit in it. */
 export function aboard(rng: Rng, key: ArchKey): number {

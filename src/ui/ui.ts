@@ -1,6 +1,6 @@
 /** Screens and heads-up display, as plain DOM on top of the canvas. */
 import type { NoMap } from '../cities/maps';
-import type { RealName } from '../cities/names';
+import type { PlaceName, RealName } from '../cities/names';
 import type { Look } from '../looks';
 import { EARLY, LANGS, date, distance, holeSize, list, measureIn, number, t, type Key, type Lang, type Plain } from '../lang';
 import type { Kept } from '../kept';
@@ -25,6 +25,8 @@ import type { Ending, Game } from '../sim/game';
 import { FINDS } from '../sim/plan/finds';
 import { ZOOM } from '../sim/lens';
 import type { Mutation } from '../sim/mutations';
+import { byline } from './byline';
+import { sourcesBody } from './sources';
 import { el, icon, marked, onPress, type Child } from './dom';
 import { accessLines, keyLines, type Switch } from './access';
 import { effectLines } from './effects';
@@ -47,7 +49,7 @@ import { BUILD_LABEL, type Found } from '../update';
 import { findPage, lookPage, mutationPage, permitPage, recordPage, seal } from './pages';
 import { copies, messageSlip, pauseSlip, questionSlip, reportSlip, verdictSlip } from './slips';
 import { areaName, clockText, offlineText, type Sounds } from './texts';
-import { mapSlip, titlePage, type Seat } from './title';
+import { mapSlip, placeSlip, titlePage, type Seat } from './title';
 
 export interface Actions extends Keeper {
   start(): void;
@@ -58,6 +60,8 @@ export interface Actions extends Keeper {
   spoilt(): 'city' | 'copy' | null;
   pause(): void;
   resume(): void;
+  /** The real city of the run, or the one behind the title. */
+  visiting(): RealName | null;
   quit(): void;
   gulp(): void;
   /** Somebody has the hole in sight, after a while without. */
@@ -430,7 +434,7 @@ export class Ui {
     this.hush(true);
     this.grantAge = this.grantTime;
     if (!this.page) return;
-    const controls = (): HTMLElement[] => [...this.screen.querySelectorAll<HTMLElement>('button, input, select, textarea, summary')];
+    const controls = (): HTMLElement[] => [...this.screen.querySelectorAll<HTMLElement>('button, input, select, textarea, summary, a[href]')];
     const { scrollTop } = this.screen;
     const open = this.screen.querySelector('details')?.open ?? false;
     const at = controls().indexOf(document.activeElement as HTMLElement);
@@ -1416,10 +1420,16 @@ export class Ui {
       });
       form.append(el('div', 'line', el('div', '', el('b', '', t('settings.tutorial')), said), again));
     }
-    form.append(...this.offlineLines(() => this.settings(back)), el('div', 'line', el('div', '', el('b', '', t('settings.version')), state), look));
+    form.append(el('div', 'line to-sources', el('div', '', el('b', '', t('sources.title')), el('small', '', `${t('title.real_messina')}, ${t('title.real_gent')}`)), this.button(t('sources.show'), 'link', () => this.sources(['messina', 'gent'], () => this.settings(back)))));
+    form.append(...this.offlineLines(() => this.settings(back)), el('div', 'line', el('div', '', el('b', '', t('settings.version')), state, byline()), look));
     // Only where somebody has opened them before.
     if (known()) form.append(el('div', 'line', el('div', '', el('b', '', DOOR.title), el('small', '', DOOR.note)), this.button(tools ? DOOR.close : DOOR.open, 'link', () => turn(!tools))));
     this.open('sheet', back, this.header(t('page.settings'), back), form);
+  }
+
+  private sources(cities: readonly RealName[], back: () => void): void {
+    this.page = () => this.sources(cities, back);
+    this.open('sheet', back, this.header(t('sources.title'), back), sourcesBody(cities));
   }
 
   /** What of the new graphics can be done without. */
@@ -1555,6 +1565,7 @@ export class Ui {
     this.page = () => this.paused(g);
     const { actions } = this;
     const again = (): void => this.paused(g);
+    const city = actions.visiting();
     this.open(
       'dialog',
       () => actions.resume(),
@@ -1563,6 +1574,7 @@ export class Ui {
         permits: this.tap(() => this.permits(again)),
         museum: this.tap(() => this.museum(again)),
         settings: this.tap(() => this.settings(again)),
+        sources: city && this.tap(() => this.sources([city], again)),
         quit: this.tap(() => actions.quit()),
         cards: (on) => {
           actions.click();
@@ -1640,6 +1652,16 @@ export class Ui {
     this.page = () => this.over(i);
     const quit = (): void => this.actions.quit();
     this.open('dialog', quit, reportSlip(i, i.stamped.length > 0 ? stampLine(i.stamped) : null, this.tap(() => this.actions.start()), this.tap(() => this.museum(() => this.over(i))), this.tap(quit), installLine(this.actions.installer, () => this.actions.click(), () => this.howToInstall(() => this.over(i)))));
+  }
+
+  /** Where to begin in a large real city. */
+  choosePlace(name: RealName, places: readonly PlaceName[], back: () => void, choose: (at: PlaceName) => void): void {
+    this.page = () => this.choosePlace(name, places, back, choose);
+    const pick = (at: PlaceName): void => {
+      this.actions.click();
+      choose(at);
+    };
+    this.open('dialog picker', back, placeSlip(name, places, signButton(ICON.close, t('page.back'), this.tap(back), 'shut'), pick));
   }
 
   /** The map of a real city is on its way, or did not come. */

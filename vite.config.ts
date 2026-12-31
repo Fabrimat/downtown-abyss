@@ -6,6 +6,8 @@ import type { Plugin, ResolvedConfig } from 'vite';
 import { defineConfig } from 'vitest/config';
 import { tuning } from './scripts/tuning.ts';
 import { ByTime } from './scripts/units.ts';
+import { CITY_NAMES } from './src/cities/names.ts';
+import { CITY_PAGES, PUBLISHED } from './src/cities/pages.ts';
 import { EARLY, LANGS, pick } from './src/lang/early.ts';
 
 /** Commit and day of this build, for people. A plus stands for changes that were not committed. */
@@ -42,6 +44,33 @@ const TOOLS = 'assets/dev-';
 /** The maps of real cities, see src/cities/maps.ts. */
 const MAP = /^assets\/[^/]+\.json$/;
 
+/** The page of the game as that of one city: the same files, one folder up, and words of its own for whoever shares it. */
+function cityPage(page: string, { city, title, description }: (typeof CITY_PAGES)[number]): string {
+  const address = `${PUBLISHED}${city}/`;
+  const meta = (key: string, value: string): string => `<meta ${key.startsWith('og:') ? 'property' : 'name'}="${key}" content="${value}" />`;
+  const head = [
+    // First of all, so that every relative path below starts in the folder of the game.
+    '<base href="../" />',
+    meta('city', CITY_NAMES[city]),
+    `<link rel="canonical" href="${address}" />`,
+    meta('og:type', 'website'),
+    meta('og:url', address),
+    meta('og:title', title),
+    meta('og:description', description),
+    meta('og:image', `${PUBLISHED}store/${city}.jpg`),
+    meta('og:image:width', '1200'),
+    meta('og:image:height', '630'),
+    meta('twitter:card', 'summary_large_image'),
+  ];
+  const swap = (html: string, old: RegExp, by: (match: string) => string): string => {
+    if (!old.test(html)) throw new Error(`the page of ${city} finds no ${old.source}`);
+    return html.replace(old, by);
+  };
+  const named = swap(page, /<meta charset="utf-8" \/>/, (m) => [m, ...head].join('\n    '));
+  const titled = swap(named, /<title>[^<]*<\/title>/, () => `<title>${title}</title>`);
+  return swap(titled, /<meta name="description" content="[^"]*" \/>/, () => meta('description', description));
+}
+
 /** Stamps the build and writes the service worker with the exact list of built files, so the game works offline. */
 function offline(): Plugin {
   /** Always asked of the host: the way to find out about a new version. */
@@ -69,6 +98,11 @@ function offline(): Plugin {
         const maps = Object.keys(bundle).filter((f) => MAP.test(f));
         const extra = [...tools, ...maps];
         for (const [name, item] of Object.entries(bundle)) if (!extra.includes(name)) contents.set(name, item.type === 'chunk' ? item.code : item.source);
+        // The page itself, which the addresses of the cities are made of.
+        const page = bundle['index.html'];
+        if (page?.type !== 'asset') throw new Error('index.html is missing from the build');
+        const towns = CITY_PAGES.map((p) => [`${p.city}/index.html`, cityPage(String(page.source), p)] as const);
+        for (const [name, source] of towns) contents.set(name, source);
         const licences = notices();
         this.emitFile({ type: 'asset', fileName: 'licences.txt', source: licences });
         contents.set('licences.txt', licences);
@@ -76,13 +110,12 @@ function offline(): Plugin {
         const hash = createHash('sha256').update(template);
         for (const [name, source] of contents) hash.update(name).update(source);
         const version = hash.digest('hex').slice(0, 12);
-        // The page, the worker and version.json all carry the same stamp.
-        const page = bundle['index.html'];
-        if (page?.type !== 'asset') throw new Error('index.html is missing from the build');
+        // The pages, the worker and version.json all carry the same stamp.
+        for (const [name, source] of towns) this.emitFile({ type: 'asset', fileName: name, source: source.replace('__BUILD__', version) });
         page.source = String(page.source).replace('__BUILD__', version);
         this.emitFile({ type: 'asset', fileName: 'version.json', source: JSON.stringify({ build: version, label: LABEL }) });
         list = [...contents.keys(), ...extra, ...front];
-        const sums = (files: [string, string | Uint8Array][]): string => JSON.stringify(Object.fromEntries(files.map(([f, source]) => (f === 'index.html' ? ['./', ''] : [`./${f}`, createHash('sha256').update(source).digest('hex').slice(0, 16)]))));
+        const sums = (files: [string, string | Uint8Array][]): string => JSON.stringify(Object.fromEntries(files.map(([f, source]) => (/(^|\/)index\.html$/.test(f) ? [`./${f.slice(0, -'index.html'.length)}`, ''] : [`./${f}`, createHash('sha256').update(source).digest('hex').slice(0, 16)]))));
         const held = maps.flatMap((f): [string, string | Uint8Array][] => {
           const item = bundle[f];
           return item?.type === 'asset' ? [[f, item.source]] : [];

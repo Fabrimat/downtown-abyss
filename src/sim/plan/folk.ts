@@ -9,6 +9,7 @@ import { ARCH, type ArchKey } from '../archetypes';
 import { Act, type Role } from '../folk';
 import type { Area } from './face';
 import type { Item } from './fill';
+import { Nearby } from './nearby';
 
 /** Seats of a bench, a table, a log: to the left of its middle, in front of it, and which way they look. */
 const PLACES: Readonly<Partial<Record<ArchKey, readonly (readonly [number, number, number])[]>>> = {
@@ -48,26 +49,33 @@ function occupied(items: readonly Item[], to: Item, [left, front]: readonly [num
   const c = cos(to.yaw);
   const x = to.x + left * c + front * s;
   const z = to.z - left * s + front * c;
-  return items.some((q) => q.arch.cat === 'people' && q.folk?.act === Act.Sit && Math.abs(q.x - x) < 0.5 && Math.abs(q.z - z) < 0.5);
+  return items.some((q) => Math.abs(q.x - x) < 0.5 && Math.abs(q.z - z) < 0.5 && q.arch.cat === 'people' && q.folk?.act === Act.Sit);
 }
 
-/** Is there room for somebody to stand here? */
-function clear(items: readonly Item[], x: number, z: number, but: readonly Item[] = []): boolean {
-  for (const it of items) {
-    const { arch } = it;
-    const r = hypot(arch.w * it.sx, arch.d * it.sz) / 2 + 0.3;
-    const dx = x - it.x;
-    const dz = z - it.z;
-    if (dx * dx + dz * dz > r * r || but.includes(it)) continue;
-    const s = sin(it.yaw);
-    const c = cos(it.yaw);
-    if (Math.abs(dx * c - dz * s) < (arch.w * it.sx) / 2 + 0.3 && Math.abs(dx * s + dz * c) < (arch.d * it.sz) / 2 + 0.3) return false;
-  }
-  return true;
+/** Does somebody who stands here stand in this thing, or right beside it? */
+function blocks(it: Item, x: number, z: number): boolean {
+  const { arch } = it;
+  const dx = x - it.x;
+  const dz = z - it.z;
+  // Nearly all of them are far away, and that is told without a root.
+  const far = (arch.w * it.sx + arch.d * it.sz) / 2 + 0.31;
+  if (dx > far || dx < -far || dz > far || dz < -far) return false;
+  const r = hypot(arch.w * it.sx, arch.d * it.sz) / 2 + 0.3;
+  if (dx * dx + dz * dz > r * r) return false;
+  const s = sin(it.yaw);
+  const c = cos(it.yaw);
+  return Math.abs(dx * c - dz * s) < (arch.w * it.sx) / 2 + 0.3 && Math.abs(dx * s + dz * c) < (arch.d * it.sz) / 2 + 0.3;
+}
+
+/** Tells whether there is room for somebody to stand at a place. Only people may move meanwhile. */
+function standing(items: readonly Item[]): (x: number, z: number, but: readonly Item[]) => boolean {
+  const people = items.filter((it) => it.arch.cat === 'people');
+  const still = new Nearby(items.filter((it) => it.arch.cat !== 'people').map((it) => ({ it, x: it.x, z: it.z, hw: (it.arch.w * it.sx) / 2, hd: (it.arch.d * it.sz) / 2 })));
+  return (x, z, but) => !still.some(x, z, 0.31, (q) => blocks(q.it, x, z)) && !people.some((it) => blocks(it, x, z) && !but.includes(it));
 }
 
 /** The people of one block. Nobody is added: whoever is there finds a place, except for those who have one. `free` says where nobody drives or parks. */
-export function settleIn(items: Item[], area: Area, seed: number, free: (x: number, z: number) => boolean = () => true): void {
+export function* settleIn(items: Item[], area: Area, seed: number, free: (x: number, z: number) => boolean = () => true): Generator<undefined, void> {
   const folk = items.filter((it) => it.arch.cat === 'people' && !it.folk);
   if (folk.length === 0) return;
   const fire = items.find((it) => it.arch === ARCH.campfire);
@@ -93,23 +101,31 @@ export function settleIn(items: Item[], area: Area, seed: number, free: (x: numb
       }
     }
   }
+  const seated = items.filter((it) => it.arch.cat === 'people' && it.folk?.act === Act.Sit);
+  const clear = standing(items);
   // Half of them at most: some have to stand around.
   let seats = Math.ceil(idle.length * 0.45);
+  // A hill can have thousands of people. Each check can visit all of them.
+  // Pause between seats, counters or groups, keeping the same order and the same crowd.
+  let visits = 0;
   for (const it of items) {
     const places = PLACES[it.arch.key];
     if (!places || it.arch === ARCH.log || seats <= 0) continue;
+    if (++visits % 24 === 0) yield;
     places.forEach((seat, k) => {
-      if (seats <= 0 || luck(seed, it, 2 + k) > 0.6 || occupied(items, it, seat)) return;
+      if (seats <= 0 || luck(seed, it, 2 + k) > 0.6 || occupied(seated, it, seat)) return;
       const p = idle.pop();
       if (!p) return;
       seats--;
       move(p, it, ...seat);
       p.folk = { act: Act.Sit, day: true };
+      seated.push(p);
     });
   }
   for (const it of items) {
     const counter = COUNTERS[it.arch.key];
     if (!counter || idle.length < 2) continue;
+    if (++visits % 24 === 0) yield;
     const [far, side] = counter;
     const n = Math.floor(luck(seed, it, 4) * 3.4);
     for (let k = 0; k < n && idle.length > 1; k++) {
@@ -120,7 +136,7 @@ export function settleIn(items: Item[], area: Area, seed: number, free: (x: numb
       const off = (luck(seed, p, 5) - 0.5) * 0.3;
       if (side) move(p, it, d, -0.4 + off, -side);
       else move(p, it, off, d, Math.PI);
-      if (!free(p.x, p.z) || !clear(items, p.x, p.z, [p])) {
+      if (!free(p.x, p.z) || !clear(p.x, p.z, [p])) {
         [p.x, p.z] = [x, z];
         break;
       }
@@ -129,6 +145,7 @@ export function settleIn(items: Item[], area: Area, seed: number, free: (x: numb
     }
   }
   while (idle.length > 0) {
+    if (++visits % 24 === 0) yield;
     const p = idle.pop()!;
     const roll = luck(seed, p, 6);
     const role: Role | undefined = area === 'industrial' || area === 'harbour' ? 'builder' : undefined;
@@ -150,7 +167,7 @@ export function settleIn(items: Item[], area: Area, seed: number, free: (x: numb
       const r = n === 1 ? 0.55 : 0.75;
       const x = cx + sin(a) * r;
       const z = cz + cos(a) * r;
-      if (!free(x, z) || !clear(items, x, z, [p, q])) break;
+      if (!free(x, z) || !clear(x, z, [p, q])) break;
       idle.pop();
       q.x = x;
       q.z = z;

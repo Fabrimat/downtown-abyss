@@ -8,6 +8,7 @@ import { kinOf } from '../museum';
 import type { ArchKey } from '../sim/archetypes';
 import type { Game } from '../sim/game';
 import { MUTATIONS, type Mutation } from '../sim/mutations';
+import { byline } from './byline';
 import { el, icon, type Child } from './dom';
 import { CATEGORY_ICON, ICON } from './icons';
 import { lettering } from './lettering';
@@ -50,6 +51,8 @@ export interface PauseDoors {
   permits: Run;
   museum: Run;
   settings: Run;
+  /** Only in a real city: whose work its map is. */
+  sources: Run | null;
   quit: Run;
   cards: (on: boolean) => void;
   /** The whole screen, or the way to it, where there is one. */
@@ -79,6 +82,7 @@ export function pauseSlip(g: Game, to: PauseDoors): HTMLElement {
       door(ICON.museum, t('page.museum'), to.museum),
       door(ICON.settings, t('page.settings'), to.settings),
       tile(ICON.cards, t('pause.cards'), g.cards, (on) => t(on ? 'title.cards_on' : 'title.cards_off'), to.cards),
+      to.sources && door(ICON.legend, t('sources.title'), to.sources),
       to.full,
       door(ICON.close, t('pause.end'), to.quit),
     ),
@@ -114,6 +118,7 @@ export function reportSlip(i: OverInfo, stamps: HTMLElement | null, again: Run, 
     stamps,
     ...i.unlocked.map((l) => el('p', 'unlock', swatch(l), el('span', '', t('over.look', { look: t(`look.${l.id}`) })))),
     install,
+    byline(),
     el('div', 'go', signature(t('over.again'), again), button(t('page.museum'), museum, { sign: ICON.museum }), button(t('over.quit'), quit)),
   );
 }

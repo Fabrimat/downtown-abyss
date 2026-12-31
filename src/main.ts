@@ -8,6 +8,7 @@ import './ui/folder.css';
 import './ui/pages.css';
 import './ui/museum.css';
 import './ui/title.css';
+import './ui/byline.css';
 import './ui/slips.css';
 import './ui/map.css';
 import { Ears } from './audio/ears';
@@ -16,8 +17,8 @@ import { CHANGE } from './audio/changes';
 import { Coach } from './coach';
 import { clamp } from './core/math';
 import { Backdrop, Held, type Outlook } from './backdrop';
-import { Maps, type NoMap } from './cities/maps';
-import { SQUARES, realCityOf, type RealName } from './cities/names';
+import { Maps, type Held as MapHeld, type NoMap } from './cities/maps';
+import { CITY_NAMES, PLACES, SQUARES, placesOf, realCityOf, type PlaceName, type RealName } from './cities/names';
 import { seedOfCity } from './core/rng';
 import { Demo } from './demo';
 import { Input } from './input';
@@ -58,7 +59,7 @@ import { areaName, areaNews, epitaph, news, seasonNews, signText } from './ui/te
 import { Ui } from './ui/ui';
 import { loadMuseum, openMuseum, storeMuseum, swallow } from './museum';
 import { Exhibits } from './render/exhibit';
-import { RealPlan, type CityMap as RealMap } from './sim/plan/real';
+import { RealPlan } from './sim/plan/real';
 import { World } from './sim/world';
 import { seek } from './sim/birth';
 import { launch, tools } from './tools';
@@ -109,6 +110,15 @@ if (!left) shelf.remove(RUN_KEY);
 /** Stamps for what older versions had counted already, and for a run that was cut off. */
 let backlog: Grant[] = settle(save);
 storeSave(shelf, save);
+/** The city whose own address this page is, see src/cities/pages.ts. */
+const town = document.querySelector<HTMLMetaElement>('meta[name="city"]')?.content;
+const addressed = realCityOf(town ?? '');
+// Coming by that address chooses the city, as a tap on the title would. Loading the page again keeps what was chosen since.
+const arrived = addressed !== null && performance.getEntriesByType('navigation').every((e) => (e as PerformanceNavigationTiming).type !== 'reload');
+if (arrived && realCityOf(save.settings.city) !== addressed) {
+  save.settings.city = CITY_NAMES[addressed];
+  storeSave(shelf, save);
+}
 /** Every kind of thing that was ever eaten. Written whenever the save is. */
 const museum = loadMuseum(shelf, save);
 const sound = new Sound();
@@ -133,8 +143,9 @@ function introduce(): void {
   const lang = wanted(tag);
   const { title, description, scene } = EARLY[lang];
   document.documentElement.lang = tag;
-  document.title = title;
-  document.querySelector('meta[name="description"]')?.setAttribute('content', description);
+  document.title = town ? `${title}: ${town}` : title;
+  // The page of a city has its own, which stays.
+  if (!town) document.querySelector('meta[name="description"]')?.setAttribute('content', description);
   const manifest = document.querySelector<HTMLLinkElement>('link[rel="manifest"]');
   if (manifest) manifest.href = `./manifest${lang === 'en' ? '' : `.${lang}`}.webmanifest`;
   canvas.setAttribute('aria-label', scene);
@@ -369,7 +380,7 @@ async function boot(): Promise<void> {
       sound.play('notice');
       if (e === 'gravy') sound.play('steam');
       else if (e === 'rush') sound.play('horn');
-      else sound.play('cheer');
+      else if (e !== 'waiting' && e !== 'refused') sound.play('cheer');
     },
     gulp(ok) {
       if (mode === 'play') ledger?.gulp(ok);
@@ -982,13 +993,13 @@ async function boot(): Promise<void> {
 
   /** Is this run in a real city? It ends with the page: it is not kept, and does not count for the records. */
   let visiting: RealName | null = null;
-  /** Whose map it is: there for as long as the city is. */
+  /** Whose map it is, in short: on the title while such a city is there, see hud.css. In full see ui/sources.ts. */
   const source = el('p', 'source');
   source.hidden = true;
   const cite = (): void => void (source.textContent = visiting ? t(`hud.source_${visiting}`) : '');
   app.append(source);
 
-  type Asked = Pick<GameOptions, 'seed' | 'mode' | 'x' | 'z' | 'square' | 'mass' | 'from'>;
+  type Asked = Pick<GameOptions, 'seed' | 'mode' | 'x' | 'z' | 'near' | 'square' | 'mass' | 'from'>;
   const gameOf = (opts: Asked & Pick<GameOptions, 'plan' | 'stage' | 'site'>, season: Season): Game => {
     const shuffle = debug ? 0 : (Math.random() * 0x7fffffff) | 0;
     const g = new Game({ ...opts, hooks, season, christmas: christmas(), feast: feastOn(...day()), cards: save.settings.cards, shuffle, density: level().density });
@@ -1007,14 +1018,14 @@ async function boot(): Promise<void> {
     cite();
   };
 
-  const newGame = (asked: Asked, real: RealName | null): void => {
-    const map = real && maps.get(real);
-    visit(map ? real : null);
-    const opts = visiting ? { ...asked, seed: seedOfCity(visiting) } : asked;
+  const newGame = (asked: Asked, real: RealName | null, at?: PlaceName): void => {
+    const held = real && maps.get(real, at && PLACES[at]);
+    visit(held ? real : null);
+    const opts = visiting ? { ...asked, seed: seedOfCity(visiting), near: at && PLACES[at] } : asked;
     view.stage.clear();
     shown = planned();
     const key = planOf(opts.seed, opts.from?.christmas ?? christmas(), visiting);
-    const plan = plans.get(key) ?? (map ? new RealPlan(map, opts.seed, christmas()) : undefined);
+    const plan = plans.get(key) ?? (held ? new RealPlan(held.map, opts.seed, christmas(), held.parts) : undefined);
     plans.delete(key);
     game = gameOf({ ...opts, plan, stage: view.stage }, shown);
     sights = new Sights(game.world);
@@ -1068,6 +1079,8 @@ async function boot(): Promise<void> {
   let typed: string | null = null;
   /** A name was entered on this title. Until then a run that was left says nothing about the city behind it. */
   let entered = false;
+  /** The address has chosen a city for the first title, which is as good as entered. */
+  let byAddress = arrived;
 
   /** The city that a new run would begin in. */
   const outlook = (): Outlook => {
@@ -1087,7 +1100,7 @@ async function boot(): Promise<void> {
 
   /** Builds a city beside the one that can be seen. */
   function* raise({ seed, real }: Outlook): Generator<boolean, Next | null> {
-    const got: { map: RealMap | NoMap | null } = { map: real && maps.get(real) };
+    const got: { map: MapHeld | NoMap | null } = { map: real && maps.get(real) };
     if (real && !got.map) {
       void maps.load(real).then((map) => (got.map = map));
       while (!got.map) yield true;
@@ -1095,7 +1108,7 @@ async function boot(): Promise<void> {
     // Without its map the old picture stays. What that means is said when somebody wants to play there.
     if (typeof got.map === 'string') return null;
     const key = planOf(seed, christmas(), real);
-    const plan = plans.get(key) ?? remember(key, got.map ? new RealPlan(got.map, seed, christmas()) : new Plan(seed, christmas()));
+    const plan = plans.get(key) ?? remember(key, got.map ? new RealPlan(got.map.map, seed, christmas(), got.map.parts) : new Plan(seed, christmas()));
     yield false;
     while (!plan.prepare(0, 0, PLANNED, 0, clock)) yield false;
     const held = new Held();
@@ -1179,7 +1192,8 @@ async function boot(): Promise<void> {
     if (again) surprise = anySeed();
     else {
       typed = null;
-      entered = false;
+      entered = byAddress;
+      byAddress = false;
     }
     const next = outlook();
     // The map of a real city may still have to come. Until then there is another one.
@@ -1224,7 +1238,7 @@ async function boot(): Promise<void> {
   };
 
   /** Brings the map of a real city and begins there, unless somebody has gone back to the title in the meantime. */
-  const fetchMap = async (name: RealName, failed: NoMap | null = null): Promise<void> => {
+  const fetchMap = async (name: RealName, failed: NoMap | null = null, at?: PlaceName): Promise<void> => {
     let gone = false;
     const back = (): void => {
       gone = true;
@@ -1233,18 +1247,21 @@ async function boot(): Promise<void> {
     };
     const again = (): void => {
       gone = true;
-      start();
+      start(null, at);
     };
     ui.waitForMap(name, failed, back, again);
     if (failed) return;
-    const map = await maps.load(name);
+    const map = await maps.load(name, at && PLACES[at]);
     if (gone) return;
-    if (typeof map === 'string') void fetchMap(name, map);
-    else start();
+    if (typeof map === 'string') void fetchMap(name, map, at);
+    else start(null, at);
   };
 
+  /** Where the last run in a large city began. The next one after its report begins there again. */
+  let begun: PlaceName | undefined;
+
   /** Begins a run, or goes on with the one that was left. A new one counts the old one as it is. */
-  const start = (from: Kept | null = null): void => {
+  const start = (from: Kept | null = null, at: PlaceName | undefined = mode === 'over' ? begun : undefined): void => {
     if (lost || !upToDate()) return;
     if (updater.ready) return void updater.apply();
     // First of all, while the browser still remembers the tap.
@@ -1252,7 +1269,13 @@ async function boot(): Promise<void> {
     sound.unlock();
     // A run that was left goes on in its own city, also when that has the name of a real one.
     const real = from ? null : called();
-    if (real && !maps.get(real)) return void fetchMap(real);
+    const choice = real ? placesOf(real) : [];
+    if (real && choice.length > 0 && !at) {
+      if (!autoplay && debugStart().x === undefined) return ui.choosePlace(real, choice, () => (mode === 'title' ? ui.title() : attract()), (k) => start(null, k));
+      at = choice[0];
+    }
+    begun = at;
+    if (real && !maps.get(real, at && PLACES[at])) return void fetchMap(real, null, at);
     // Nothing of a visit to a real city is kept.
     if (!real) save.world = WORLD;
     if (from) {
@@ -1266,7 +1289,7 @@ async function boot(): Promise<void> {
         shelf.remove(RUN_KEY);
         settle(save);
       }
-      newGame({ seed: seedFor(), mode: save.settings.mode, ...debugStart(), ...tools?.opening() }, real);
+      newGame({ seed: seedFor(), mode: save.settings.mode, ...debugStart(), ...tools?.opening() }, real, at);
       // To see it at once, without waiting for a run in which it comes.
       if (debug && params.has('ufo')) game.ufo.due = 1;
       running = { id: runId(), n: 0, since: 0 };
@@ -1318,8 +1341,6 @@ async function boot(): Promise<void> {
       storeSave(shelf, save);
     }
     if (save.taught) ui.notice(...(game.rules.hunger ? areaNews(game.district, game.seed) : news('endless')));
-    // The last one stays the longest.
-    if (visiting) ui.notice(...news(visiting));
     // The cards that were on the table still are.
     if (asking() && !auto) {
       input.release();
@@ -1633,6 +1654,7 @@ async function boot(): Promise<void> {
         return news;
       },
       live: () => (ledger ? game : null),
+      visiting: () => visiting,
       museum,
       exhibit: (key, on, turn, bare, guest) => (exhibits ??= new Exhibits(view.renderer)).draw(key, on, turn, bare, guest),
       aside: (key, on) => (exhibits ??= new Exhibits(view.renderer)).side(key, on),
@@ -1686,6 +1708,7 @@ async function boot(): Promise<void> {
     click: () => sound.play('click'),
     known: (a) => save.feats.areas.includes(a),
     key: (code) => onMap(code, save.settings.keys),
+    around: () => (visiting ? maps.around(visiting) : Promise.resolve(null)),
   });
   void readKeyboard();
 

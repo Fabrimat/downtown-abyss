@@ -56,7 +56,7 @@ test.beforeAll(async () => {
       if (typeof t === 'number') await new Promise((r) => setTimeout(r, t));
       else if (t === 'fail') return void res.writeHead(500).end();
       else if (t && t !== 'cut' && t !== 'page' && t !== 'damaged') from = folder(t);
-      const file = join(from, path === '/' || t === 'page' ? 'index.html' : path);
+      const file = join(from, t === 'page' ? 'index.html' : path.endsWith('/') ? `${path}index.html` : path);
       if (!existsSync(file)) return void res.writeHead(404).end();
       const body = readFileSync(file);
       // The right length, and nonsense in the second half.
@@ -431,7 +431,7 @@ test('after one visit everything works without a connection', async ({ page, con
   });
   const built = readdirSync(folder('alpha'), { recursive: true, withFileTypes: true }).filter((f) => f.isFile()).map((f) => join(f.parentPath, f.name).slice(folder('alpha').length + 1).replaceAll('\\', '/'));
   // The developer tools are only fetched by those who open them, the pictures of the install window by the browser that shows it, and the maps of real cities by those who go there.
-  const wanted = built.filter((f) => f !== 'sw.js' && f !== 'version.json' && !f.startsWith('assets/dev-') && !f.startsWith('store/') && !MAP.test(f)).map((f) => BASE + (f === 'index.html' ? '' : f));
+  const wanted = built.filter((f) => f !== 'sw.js' && f !== 'version.json' && !f.startsWith('assets/dev-') && !f.startsWith('store/') && !MAP.test(f)).map((f) => BASE + f.replace(/(^|\/)index\.html$/, '$1'));
   expect(have.sort()).toEqual(wanted.sort());
   await page.close();
   await withoutConnection(context, 'alpha');
@@ -468,8 +468,9 @@ test('an update that was cut off leaves the old version to play offline', async 
   expect(await caches_(after)).toBe(1);
 });
 
-/** The map of a real city. */
-const MAP = /assets\/(messina|gent)-[^/]*\.json$/;
+/** The map of a real city. That of a large one comes in several files. */
+const MAP = /assets\/(messina|gent)(_\d+|_around|_buses)?-[^/]*\.json$/;
+const FILES = 8;
 
 /** Writes the name of a city into the form of the title. */
 async function name(page: Page, city: string): Promise<void> {
@@ -502,32 +503,47 @@ test('the map of a real city comes when it is opened, and is there without a con
   await name(page, ' MESSINA ');
   await expect(page.locator('.title .city')).toContainText(t('title.city_real'));
   await page.getByRole('button', { name: t('title.start') }).tap();
+  await page.getByRole('radio', { name: t('title.at_duomo') }).tap();
   await expect(page.getByText(t('title.map_lost'))).toBeVisible();
   await page.getByRole('button', { name: t('page.back') }).tap();
   await expect(page.locator('.title .city small')).toHaveText('MESSINA');
   await page.getByRole('button', { name: t('title.start') }).tap();
+  await page.getByRole('radio', { name: t('title.at_duomo') }).tap();
   await expect(page.getByText(t('title.map_lost'))).toBeVisible();
   down = false;
   await context.setOffline(false);
   await page.getByRole('button', { name: t('offline.retry') }).tap();
-  await expect(page.locator('.source')).toContainText('OpenStreetMap');
   await expect.poll(() => read(page, (a) => a.mode)).toBe('play');
+  // The line of the city is not to be seen during a run.
+  await expect(page.locator('.source')).toContainText('OpenStreetMap');
+  await expect(page.locator('.source')).toBeHidden();
   expect(maps().every((p) => p.includes('messina'))).toBe(true);
   const kept = (): Promise<string[]> => page.evaluate(async () => {
     const all = await Promise.all((await caches.keys()).map(async (k) => (await (await caches.open(k)).keys()).map((r) => r.url)));
     return all.flat().filter((u) => u.endsWith('.json'));
   });
-  await expect.poll(async () => (await kept()).length).toBe(1);
+  // Those that are far away follow during the run.
+  await expect.poll(async () => (await kept()).length, { timeout: 60_000 }).toBe(FILES);
 
-  // An update takes it along, and it opens without the host.
+  // An update takes it along, and it opens without the host. Older versions had no timetable: it comes with the update.
+  await page.evaluate(async () => {
+    for (const k of await caches.keys()) {
+      const cache = await caches.open(k);
+      for (const r of await cache.keys()) if (r.url.includes('messina_buses')) await cache.delete(r);
+    }
+  });
+  expect((await kept()).length).toBe(FILES - 1);
   serve('beta');
   await page.goto(`${home}?fixed=low`);
   await becomes(page, 'beta');
-  expect((await kept()).length).toBe(1);
+  expect((await kept()).length).toBe(FILES);
   down = true;
   await context.setOffline(true);
   await page.goto(`${home}?debug&fixed=low&place=messina`);
+  await page.getByRole('button', { name: t('title.start') }).tap();
+  await page.getByRole('radio', { name: t('title.at_cairoli') }).tap();
   await expect(page.locator('.source')).toContainText('OpenStreetMap');
+  await expect(page.locator('.source')).toBeHidden();
   await page.goto(`${home}?debug&fixed=low&place=gent`);
   await expect(page.getByText(t('title.map_lost'))).toBeVisible();
   await page.getByRole('button', { name: t('page.back') }).tap();
