@@ -65,7 +65,8 @@ test('hardly a ground floor in the centre is without a business, and every villa
 
 test('every kind is somewhere, and no two neighbours in one building sell the same', () => {
   const seen = new Set([...by.values()].flatMap((c) => [...c.kinds.keys()]));
-  expect(TRADES.map((t) => t.key).filter((k) => !seen.has(k))).toEqual([]);
+  expect(TRADES.filter((t) => !t.mapped && !seen.has(t.key))).toEqual([]);
+  expect(TRADES.filter((t) => t.mapped && seen.has(t.key))).toEqual([]);
   for (const it of items.flat()) for (let k = 1; k < (it.fronts?.length ?? 0); k++) expect(it.fronts![k]!.trade).not.toBe(it.fronts![k - 1]!.trade);
 });
 

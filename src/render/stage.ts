@@ -32,6 +32,7 @@ import { drape } from './drape';
 import { Folk, type Bed } from './folk';
 import { Fronts } from './fronts';
 import { paintSigns, signTexture } from './signs';
+import shopNames from '../sim/shopnames.json';
 import { footprintOf, type Footprint } from './footprint';
 import { ANCHORED, ASIDE, DECAL, DECK, FLAT, FOOTING, cityMaterial, cityShadowMaterial, decalMaterial, groundMaterial } from './materials';
 import { LAMP } from './models/parts';
@@ -947,7 +948,7 @@ export class CityStage implements Stage {
     this.folk.crowd.shadows = this.pools[ARCH.person.id]!.mesh.castShadow;
     if (this.fine !== null && this.fronts.count > 0 && this.written !== spoken()) {
       this.written = spoken();
-      this.fronts.paint(signTexture(paintSigns((key) => t(`signs.${key}`).split(' | '), this.fine ? 1 : 0.5)));
+      this.fronts.paint(signTexture(paintSigns((key) => [...t(`signs.${key}`).split(' | '), t(`trades.${key}`)], this.fine ? 1 : 0.5, shopNames)));
     }
     this.breaking.flush();
     this.fronts.flush(shadows && climb < 0.5);

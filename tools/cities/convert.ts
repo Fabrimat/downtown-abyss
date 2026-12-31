@@ -16,6 +16,7 @@ import { Graph, area2, away, dist, inside, lengthOf, outline, simplify, type Edg
 import { lay, profiles, type Profile, type Way } from './bed.ts';
 import { pack } from '../../src/cities/heights.ts';
 import { frame, type Thing } from './place.ts';
+import { KINDS, kindOf, tagOf } from './shops.ts';
 
 interface Recipe {
   name: string;
@@ -51,6 +52,13 @@ interface Recipe {
   raised?: { why: string; floor: number; rim: [x: number, z: number][]; open?: number[]; stone?: number[] }[];
   /** Squares with a paving of their own, all in metres of the game: `stone` is light, `slabs` light and dark in turn. */
   paving?: { why: string; stone?: number[]; slabs?: number[] }[];
+  /**
+   * Between two corners in metres of the game, the ground floors have the businesses of the map and no others. `without`
+   * are those that cannot be there, by their numbers in the map, and why.
+   */
+  shops?: { why: string; from: [number, number]; to: [number, number]; without?: { why: string; nodes: number[] }[];
+    /** Invented names on the signs, each for the business that stands at this place, and its kind where the map's is too coarse. */
+    names?: [name: string, x: number, z: number, kind?: string][] };
   /** Streets for people alone that the map does not have, like the way of a tram across a square. */
   own?: { why: string; along: [number, number][] }[];
   /** Ways that carry the trams of the game where the real ones have a way of their own. */
@@ -1117,6 +1125,62 @@ function floorsIn(pts: XZ[]): number[][] {
   return [...own.filter(({ p }) => inside(pts, ...middle(p))).map(({ what, p }) => [what, ...p.flat().map(round2)]), ...up];
 }
 
+/** The businesses of a block, and which of them have a name of their own: the number in the block and that of the name. */
+function shopsIn(pts: XZ[]): { shops: number[]; named?: number[] } {
+  const own = shops.filter((q) => !q.why && inside(pts, ...q.at));
+  const named = own.flatMap((q, k) => (q.name === undefined ? [] : [k, q.name]));
+  return { shops: own.flatMap((q) => [(KINDS as readonly string[]).indexOf(q.kind!), ...q.at]), ...(named.length > 0 ? { named } : {}) };
+}
+
+/** A business of the map: its number, what the map calls it, its kind in the game, the place of its front, and why it is not there. */
+interface Shop { id: number; tag: string; kind: string | null; at: XZ; why: string | null; /** Where the map has it, and which of the invented names is on its sign. */ node: XZ; name?: number }
+const shops: Shop[] = [];
+/** Metres from a street within which a business can have its front there. */
+const FRONT = 45;
+const inCentre = ([x, z]: XZ): boolean => recipe.shops !== undefined && x > recipe.shops.from[0] && x < recipe.shops.to[0] && z > recipe.shops.from[1] && z < recipe.shops.to[1];
+if (recipe.shops) {
+  const without = new Map(recipe.shops.without?.flatMap((w) => w.nodes.map((id) => [id, w.why] as const)) ?? []);
+  for (const q of osm.elements) {
+    const tag = q.tags && tagOf(q.tags);
+    if (!tag) continue;
+    const at = q.type === 'node' ? local(q.lat!, q.lon!) : q.geometry ? middle(line(q.geometry).slice(0, -1)) : null;
+    if (!at || !inCentre(at)) continue;
+    const kind = kindOf(q.tags!);
+    const node = at;
+    const put = (at: XZ, why: string | null): void => void shops.push({ id: q.id, tag, kind: typeof kind === 'string' ? kind : null, at: [round(at[0]), round(at[1])], why: typeof kind === 'string' ? (without.get(q.id) ?? why) : kind.why, node });
+    // The street of its address, if it has one, and else the closest one.
+    const near = g.edges.flatMap((e, k) => (e.kind === 'street' && away(e.pts, ...at) < FRONT ? [{ e, far: away(e.pts, ...at) - halfOf.get(e)!, named: waysOf[k]!.some((w) => w.tags?.name === q.tags!['addr:street']) }] : [])).sort((a, b) => Number(b.named) - Number(a.named) || a.far - b.far)[0];
+    if (!near) {
+      put(at, 'far from every street of the game');
+      continue;
+    }
+    let to: XZ = near.e.pts[0]!;
+    for (let k = 1; k < near.e.pts.length; k++) {
+      const [a, b] = [near.e.pts[k - 1]!, near.e.pts[k]!];
+      const t = Math.min(1, Math.max(0, ((at[0] - a[0]) * (b[0] - a[0]) + (at[1] - a[1]) * (b[1] - a[1])) / (dist(a, b) ** 2 || 1)));
+      const c: XZ = [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
+      if (dist(c, at) < dist(to, at)) to = c;
+    }
+    // From the street towards it, up to the first wall.
+    const n = Math.ceil(dist(to, at) / 0.25) + 8;
+    const wall = Array.from({ length: n }, (_, k): XZ => [to[0] + ((at[0] - to[0]) * k) / (n - 8), to[1] + ((at[1] - to[1]) * k) / (n - 8)]).find((c) => houses.some((h) => inside(h.outer, ...c)));
+    put(wall ?? at, wall ? null : 'stands in the open, not in a house');
+  }
+  shops.sort((a, b) => a.id - b.id);
+  for (const id of without.keys()) if (!shops.some((q) => q.id === id)) throw new Error(`shop ${id} of the recipe is not in the map any more`);
+  (recipe.shops.names ?? []).forEach(([name, x, z, kind], k) => {
+    const [own, ...more] = shops.filter((q) => !q.why && dist(q.node, [x, z]) < 1);
+    if (!own || more.length > 0) throw new Error(`the sign ${name} has no business of its own at ${x}, ${z}`);
+    own.name = k;
+    if (kind) own.kind = kind;
+  });
+  writeFileSync('src/sim/shopnames.json', `${JSON.stringify((recipe.shops.names ?? []).map(([name]) => name))}\n`);
+  const reasons = new Map<string, number>();
+  for (const q of shops) if (q.why) reasons.set(q.why, (reasons.get(q.why) ?? 0) + 1);
+  console.log(`shops: ${shops.length} in the map, ${shops.filter((q) => !q.why).length} in the game; ${[...reasons].map(([why, n]) => `${n} ${why}`).join('; ')}`);
+  writeFileSync(recipeFile.replace(/\.json$/, '_shops.json'), `{"notice":${JSON.stringify(`Contains information from OpenStreetMap (${osm.osm3s.timestamp_osm_base.slice(0, 10)}), © OpenStreetMap contributors, ODbL 1.0, openstreetmap.org/copyright`)},"shops":[\n${shops.map((q) => JSON.stringify([q.id, q.tag, q.kind, ...q.at, q.why])).join(',\n')}\n]}\n`);
+}
+
 const chosen = new Set<Ring>();
 const blocks = sorted.map(({ ring, pts }) => {
   const water = rivers.has(ring) || ring.some(({ e }) => e.kind === 'open');
@@ -1149,6 +1213,7 @@ const blocks = sorted.map(({ ring, pts }) => {
     ...(floors.length > 0 ? { floors } : {}),
     ...(houseIn.length > 0 ? { houses: houseIn.flat() } : {}),
     ...(shut.length > 0 ? { shut } : {}),
+    ...(houseIn.length > 0 && inCentre(at) ? shopsIn(pts) : {}),
     ...(real ? { trees: planted.filter(([x, z]) => inside(pts, x, z) && !taken(x, z)).flatMap((p) => p.map((v) => round(v))) } : {}),
   };
 });

@@ -26,6 +26,10 @@ export interface Given {
   houses: readonly number[];
   /** Which of these pieces have no shops on their ground floor: schools and the like. */
   shut?: readonly number[];
+  /** Businesses that the map knows, three numbers each: which of `TRADES`, and x and z of their front. Without it they are guessed. */
+  shops?: readonly number[];
+  /** Which of those have a name of their own, two numbers each. */
+  named?: readonly number[];
   /** x and z in turn. */
   trees: readonly number[];
   /** What was put there by hand. */
@@ -262,7 +266,7 @@ export class RealPlan extends Plan {
       b.id = FIRST + this.count[0] + this.count[1] + (numbers?.blocks[k] ?? k);
       this.area.set(b.id, q.area);
       face.area.set(b.id, q.area);
-      b.given = { houses: q.houses ?? [], trees: q.trees ?? [], marks: marks.filter((m) => inside(b.pts, m[1], m[2])), terraces: this.map.terraces ?? false, ...(q.cars === undefined ? {} : { cars: q.cars }), ...(q.things ? { things: q.things } : {}), ...(q.floors ? { floors: q.floors } : {}), ...(q.shut ? { shut: q.shut } : {}) };
+      b.given = { houses: q.houses ?? [], trees: q.trees ?? [], marks: marks.filter((m) => inside(b.pts, m[1], m[2])), terraces: this.map.terraces ?? false, ...(q.cars === undefined ? {} : { cars: q.cars }), ...(q.things ? { things: q.things } : {}), ...(q.floors ? { floors: q.floors } : {}), ...(q.shut ? { shut: q.shut } : {}), ...(q.shops ? { shops: q.shops } : {}), ...(q.named ? { named: q.named } : {}) };
     }
     // Also those that a neighbour has made.
     const own = new Set(net.blocks.flatMap((b) => b.ring.map((s) => s.line)));
