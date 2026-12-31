@@ -36,6 +36,8 @@ The sea inside of it is wide. More than 40 metres from the shore there are more 
 
 A block with hundreds of houses would stop the picture for a third of a second. So `real` in `fill.ts` stops after every few things, and `Cutter.advance` does one such piece at a time: ahead of the hole while there is time, and a few in each step for the chunks that come next. Only what is closer than half of the way to the edge of the view has to be there at once. The block ends up the same, however it was filled.
 
+A newborn hole lives on small things, so a pavement or a square that has few of them gets small groups of flower pots, posts, tubs of flowers and bicycles (`sim/plan/crumbs.ts`, for every real city). Nothing is put on a road, a cycle lane or a track, or before the door of a church, and nothing of it is rubbish. They come after everything else of a chunk, so that no other thing changes its number.
+
 On its map the city lies in grey surroundings. `src/ui/around.ts` lays them over the painted tiles: the colours go over into greys along the border, whatever its shape, and further out the greys go over into the paper. How far one may look depends on the size of the city (`Rim`), and the view comes back when it is pulled further. A tap out there only says that the works have not got there yet. The shapes are in one small file for each city, `messina_around.json`. It is fetched when the map is opened for the first time. Without it there is paper around the city. It covers all of Messina up to the coast of Calabria, so nothing has to be made again when more of the city can be played in.
 
 ## Making a map
