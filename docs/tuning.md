@@ -193,6 +193,17 @@ Neither of them comes for a hole smaller than 1.3 metres. `tests/threats.test.ts
 | How long a fire burns when nobody comes | `BURNING` | 60 s |
 | Buildings that always burn, and the luck of the others | `TINDER`, `LUCK` | 40% |
 
+### After a hit
+
+Losing takes several mistakes, so one hit must not bring the next. A lid stops the hole for 1.1 seconds with hunger and 1.8 without, half a second more for a cork, and the plug for 1 and 1.4. On a level these last `force / recovery` times as long: 4 seconds for a cork without hunger on Merciless.
+
+- Nothing that is warned of begins unless its warning stays long enough: not before the hole is free and has had a moment to react (`react` in `difficulty.ts`: 1.6, 1.4, 1.2 and 1 second). This is `shelter` in `game.ts`, and it is worked out from the stun that is left. For the circle of a cork that follows, "stays" means that it stops following.
+- What is already on its way when a stun begins is called off: stakes that have not closed, the swing of the plug and, after the plug, a lid.
+- While cement holds the hole back by more than a fifth or so (`CEMENTED`), and for `react` afterwards, no lid, plug, stakes or closed street is begun either (`held`). While a lid waits for that, no new cement is poured, and the budget of Operation Cork waits too.
+- When the hole can move again, a ring runs out from it, with a short sound, and its eyes open.
+
+`tests/held.test.ts` keeps this for every level, mode, operation and a range of sizes; `TELL=1` prints the times.
+
 ### Operation Cork
 
 Six seconds of warning, then the carrier comes with a cork that is a quarter wider than the hole. A cork that misses can be bitten; three bites, one more each time it comes back (at most five), and it goes down like the helicopter. Otherwise the budget runs out after 75 seconds. Winning gives a mutation, 9% growth, points and 80 quiet seconds, holding out gives some points and 35. Afterwards the attention starts again near zero. The automatic player meets the first operation after 4 to 9 minutes and the next ones every 2 to 3 minutes.
