@@ -10,6 +10,9 @@ import { ARCH, ARCHETYPES } from '../src/sim/archetypes';
 import { Autoplayer } from '../src/sim/autoplayer';
 import { AID, Act, HOLD } from '../src/sim/folk';
 import { Game } from '../src/sim/game';
+import { RealPlan } from '../src/sim/plan/real';
+import messina from '../src/cities/messina.json';
+import type { CityMap } from '../src/sim/plan/real';
 import { DT, driver, findHalt, live } from './places';
 
 const effects = list.effects as unknown as Record<string, [number, number, number][]>;
@@ -272,5 +275,25 @@ describe('the ears', () => {
     });
     expect(heard.filter((k) => k === 'doors')).toHaveLength(2);
     expect(heard).toContain('air');
+  });
+});
+
+describe('the sea of a real city', () => {
+  /** How much water is in the air at a place, once the ears have been there a while. */
+  const waterAt = ([x, z]: readonly [number, number]): number => {
+    const game = new Game({ seed: 7, plan: new RealPlan(messina as unknown as CityMap, 7, false), x, z });
+    game.prepare();
+    let water = 0;
+    const ears = new Ears({ play: () => undefined, mood: (s: Scene) => void (water = s.water) }, () => 0.5);
+    for (let k = 0; k < 100; k++) ears.update(0.11, game);
+    return water;
+  };
+
+  it('is heard on the waterfront, though no block there is called water', () => {
+    expect(waterAt([270, -400])).toBeGreaterThan(0.5);
+  });
+
+  it('is not heard in the middle of the town', () => {
+    expect(waterAt([0, 0])).toBeLessThan(0.2);
   });
 });
