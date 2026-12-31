@@ -10,7 +10,7 @@ interface Sign {
   at: { x: number; y: number; to: number | null; text: Rect | null };
 }
 interface Hook {
-  chart: { stats: { x: number; z: number; scale: number; pending: boolean }; flight: object | null; goal: { x: number; z: number } | null; plaques: Sign[] };
+  chart: { locate(x: number, z: number): { x: number; y: number }; stats: { x: number; z: number; scale: number; pending: boolean }; flight: object | null; goal: { x: number; z: number } | null; plaques: Sign[] };
   game: { plan: { postings: { work(budget: number, now: () => number): boolean } }; department: { thaw(c: { gone: string[]; parts: number; stand: number; asked: boolean }): void } };
 }
 
@@ -131,8 +131,7 @@ for (const lang of ['en', 'it'] as const) {
       await settled(page);
       expect(await signs(page)).toHaveLength(4);
       const seen = [await clear(page, size)];
-      const drag = async (dx: number, dy: number): Promise<void> => {
-        const [x, y] = [size.width * 0.5, size.height * 0.45];
+      const drag = async (x: number, y: number, dx: number, dy: number): Promise<void> => {
         await page.mouse.move(x, y);
         await page.mouse.down();
         await page.mouse.move(x + dx, y + dy, { steps: 4 });
@@ -141,6 +140,23 @@ for (const lang of ['en', 'it'] as const) {
         await page.mouse.move(x + dx, y + dy);
         await page.mouse.up();
         await settled(page);
+        seen.push(await clear(page, size));
+      };
+      // Takes hold of a small sheet where most of it is open, and pulls an office there, a part of the way at a time.
+      const pull = async (post: Sign['post']): Promise<void> => {
+        const { hold, at } = await page.evaluate(({ x, z }) => {
+          const slips = ['.map-title', '.map-close', '.map-card', '.map-tools'].map((c) => document.querySelector(c)!.getBoundingClientRect());
+          let hold = { x: 0, y: 0 };
+          let most = -1;
+          for (let px = 4; px < innerWidth; px += 4) for (let py = 4; py < innerHeight; py += 4) {
+            const room = Math.min(px, py, innerWidth - px, innerHeight - py, ...slips.map((r) => Math.hypot(Math.max(r.left - px, px - r.right, 0), Math.max(r.top - py, py - r.bottom, 0))));
+            if (room > most) [most, hold] = [room, { x: px, y: py }];
+          }
+          return { hold, at: (window as never as { abyss: Hook }).abyss.chart.locate(x, z) };
+        }, { x: post.x, z: post.z });
+        const part = (way: number, whole: number): number => Math.max(-whole * 0.3, Math.min(whole * 0.3, way));
+        const [dx, dy] = [part(hold.x - at.x, size.width), part(hold.y - at.y, size.height)];
+        if (Math.hypot(dx, dy) >= 8) await drag(hold.x, hold.y, dx, dy);
       };
       // The sign at the edge leads to the office, and the map goes there until it can be seen.
       const far = (await signs(page)).find((s) => s.at.to !== null)!;
@@ -149,16 +165,19 @@ for (const lang of ['en', 'it'] as const) {
       const goal = (): Promise<object | null> => page.evaluate(() => (({ goal }) => goal && { x: goal.x, z: goal.z })((window as never as { abyss: Hook }).abyss.chart));
       expect(await goal()).toEqual({ x: far.post.x, z: far.post.z });
       seen.push(await clear(page, size));
-      const { to } = far.at;
+      const to = far.at.to!;
       for (let k = 0; k < 3; k++) {
-        await drag(-Math.cos(to!) * size.width * 0.3, -Math.sin(to!) * size.height * 0.3);
-        seen.push(await clear(page, size));
+        // The middle of a large sheet is always open.
+        if (name === 'pc') await drag(size.width * 0.5, size.height * 0.45, -Math.cos(to) * size.width * 0.3, -Math.sin(to) * size.height * 0.3);
+        else await pull(far.post);
       }
       for (let k = 0; k < 2; k++) {
         await page.locator('.map-tools button').nth(2).click();
         await settled(page);
         seen.push(await clear(page, size));
       }
+      // On a small sheet it may still be under a slip. From further out the way to the open part is shorter.
+      for (let k = 0; k < 4 && Math.max(...seen) === 0; k++) await pull(far.post);
       if (name === 'pc') await page.screenshot({ path: `shots/posts-moved-${lang}.png` });
       await page.locator('.map-tools button').nth(1).click();
       await settled(page);
