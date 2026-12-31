@@ -406,6 +406,11 @@ export class RealPlan extends Plan {
     return this.around(x, z, x, z).find((f) => f.net.blocks.some((b) => inside(b.pts, x, z))) ?? this.home;
   }
 
+  /** No real city has any offices of the Department yet. */
+  override posts(): [i: number, j: number][] {
+    return [];
+  }
+
   override around(x0: number, z0: number, x1: number, z1: number): Face[] {
     return this.near(x0, z0, x1, z1).map((p) => (p.face ??= this.make(p.tile)));
   }

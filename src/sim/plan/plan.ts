@@ -6,6 +6,8 @@ import { sightOf } from './finds';
 import { Land } from './land';
 import { Macro } from './macro';
 import type { Block, Line, LineKind, Node } from './net';
+import { posted } from './offices';
+import { Postings } from './postings';
 import { HALF, motorLanes } from './profile';
 import type { Fence } from './real';
 import { inside, lengthOf, slice } from './shape';
@@ -35,6 +37,9 @@ export class Plan {
     readonly christmas = false,
     readonly macro = new Macro(seed),
   ) {}
+
+  /** Where the Department is. */
+  readonly postings = new Postings(this);
 
   /** Where the city ends. Null if it never does. */
   readonly fence: Fence | null = null;
@@ -139,6 +144,36 @@ export class Plan {
     return f;
   }
 
+  /** The faces with an office of the Department. All of them are around the one where a run begins. */
+  posts(): [i: number, j: number][] {
+    const out: [number, number][] = [];
+    for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++) if (posted(this.macro, i, j)) out.push([i, j]);
+    return out;
+  }
+
+  planned(i: number, j: number): Face | undefined {
+    return this.faces.get(key(i, j));
+  }
+
+  /** Builds one face bit by bit, after what has been begun already. Null when the time is over before it is done. */
+  bring(i: number, j: number, end: number, now: () => number): Face | null {
+    for (;;) {
+      const f = this.planned(i, j);
+      if (f) return f;
+      this.job ??= { key: key(i, j), i, j, run: this.begin(i, j) };
+      this.advance();
+      if (now() >= end) return this.planned(i, j) ?? null;
+    }
+  }
+
+  /** One step of the face that is being built. */
+  private advance(): void {
+    const step = this.job!.run.next();
+    if (!step.done) return;
+    this.faces.set(this.job!.key, step.value);
+    this.job = null;
+  }
+
   /** The faces that may touch a rectangle, or null if some of them are not there yet. */
   ready(x0: number, z0: number, x1: number, z1: number): Face[] | null {
     const out: Face[] = [];
@@ -235,11 +270,7 @@ export class Plan {
         const [i, j] = next as [number, number];
         this.job = { key: key(i, j), i, j, run: this.begin(i, j) };
       }
-      const step = this.job.run.next();
-      if (step.done) {
-        this.faces.set(this.job.key, step.value);
-        this.job = null;
-      }
+      this.advance();
       if (now() >= end) return false;
     }
   }

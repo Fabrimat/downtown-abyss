@@ -24,7 +24,10 @@ describe('the map of a real city', () => {
     const maps = new Maps();
     expect(maps.get('gent')).toBeNull();
     expect(asked).toEqual([]);
-    expect(await maps.load('gent')).toMatchObject({ map: { name: 'gent' } });
+    // The title and a run may both want it.
+    const [first, second] = await Promise.all([maps.load('gent'), maps.load('gent')]);
+    expect(first).toMatchObject({ map: { name: 'gent' } });
+    expect(second).toBe(first);
     await maps.load('gent');
     expect(asked).toHaveLength(1);
     expect(asked[0]).toContain('gent');

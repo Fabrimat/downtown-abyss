@@ -61,6 +61,8 @@ export const shared = {
   uPanes: { value: 0 },
   /** Drift of the clouds (x, z), height of the hole, and how far up a mountain it is (0 to 1). */
   uAir: { value: new Vector4() },
+  /** Metres between which the shadows below things fade, where the city ends in the haze. Far beyond everything as a rule. */
+  uHaze: { value: new Vector2(1e6, 2e6) },
   uAbyss: { value: new Color(0x1a1030) },
   /** See LAYERED. */
   uStep: { value: 4e-6 },
@@ -1032,6 +1034,7 @@ varying float vShelf;
 flat varying float vKind;
 uniform vec4 uHole;
 uniform vec4 uAir;
+uniform vec2 uHaze;
 ${LAYERED}
 ${SURFACE}
 void main(){
@@ -1054,7 +1057,7 @@ void main(){
   gl_Position = projectionMatrix * viewMatrix * vec4(vW.x, y + .085, vW.y, 1.);
   layered(${LAYERS.toFixed(1)});
   // Nobody sees a shadow through the haze below a mountain.
-  vClear = 1. - uAir.w * max(smoothstep(14., 60., uAir.z - y), smoothstep(120., 260., gl_Position.w));
+  vClear = (1. - uAir.w * max(smoothstep(14., 60., uAir.z - y), smoothstep(120., 260., gl_Position.w))) * (1. - smoothstep(uHaze.x, uHaze.y, gl_Position.w));
 }`,
     fragmentShader: /* glsl */ `
 ${NOISE}

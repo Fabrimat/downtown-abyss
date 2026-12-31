@@ -57,7 +57,7 @@ export class Pad {
   ) {}
 
   /** Once per frame. `page` is what lies over the city. */
-  poll(dt: number, where: 'play' | 'map' | 'page', page: Element): void {
+  poll(dt: number, where: 'play' | 'map' | 'page' | 'tour', page: Element): void {
     this.x = this.z = 0;
     // Old browsers know none, and some pages may not have any.
     const pad = navigator.getGamepads?.().find((p) => p?.connected && p.mapping === 'standard');
@@ -84,7 +84,12 @@ export class Pad {
       if ([SOUTH, SHOULDER_RIGHT, ...TRIGGERS].some(fresh)) this.gulp();
       if (fresh(NORTH)) key(keys.map);
       if (fresh(WEST)) key(keys.case);
+      if (fresh(SHOULDER_LEFT)) key(keys.sight);
       if (fresh(START)) key(keys.pause);
+      return;
+    }
+    if (where === 'tour') {
+      if (now.some((_, k) => fresh(k))) key('Escape');
       return;
     }
     if (fresh(EAST) || fresh(START)) key('Escape');

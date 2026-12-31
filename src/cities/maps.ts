@@ -66,6 +66,8 @@ export class Maps {
   private readonly maps = new Map<RealName, CityMap>();
   private readonly here = new Map<RealName, Held>();
   private readonly seen = new Map<RealName, Around>();
+  /** Those that are on their way. */
+  private readonly under = new Map<RealName, Promise<Held | NoMap>>();
 
   /** The map, if everything for a start at this place is here already. */
   get(name: RealName, [x, z]: readonly [number, number] = [0, 0]): Held | null {
@@ -77,25 +79,35 @@ export class Maps {
   async load(name: RealName, at: readonly [number, number] = [0, 0]): Promise<Held | NoMap> {
     let held = this.here.get(name);
     if (!held) {
-      const map = this.maps.get(name) ?? (await get<CityMap>(FILES[name], (m) => m.name === name));
-      if (typeof map === 'string') return map;
-      this.maps.set(name, map);
-      const buses = SHEETS[`./${name}_buses.json`];
-      if (buses && !map.timetable) {
-        const file = await get<Timetable>(buses, (q) => Array.isArray(q.lines) && Array.isArray(q.ways) && Array.isArray(q.stops));
-        if (typeof file === 'string') return file;
-        map.timetable = file;
-      }
-      const parts: Parts = new Parts(map.sheets, async (n) => {
-        const sheet = await get<Sheet>(SHEETS[`./${name}_${n}.json`]!, (q) => Array.isArray(q.blocks));
-        if (sheet === 'lost' || sheet === 'host') this.why = sheet;
-        parts.refused = sheet === 'host';
-        return typeof sheet === 'string' ? null : sheet;
-      });
-      held = { map, parts };
-      this.here.set(name, held);
+      // Whoever asks while the map is on its way waits for the same one.
+      let way = this.under.get(name);
+      if (!way) this.under.set(name, (way = this.bring(name).finally(() => this.under.delete(name))));
+      const got = await way;
+      if (typeof got === 'string') return got;
+      held = got;
     }
     return (await held.parts.around(at[0], at[1], START)) ? held : this.why;
+  }
+
+  private async bring(name: RealName): Promise<Held | NoMap> {
+    const map = this.maps.get(name) ?? (await get<CityMap>(FILES[name], (m) => m.name === name));
+    if (typeof map === 'string') return map;
+    this.maps.set(name, map);
+    const buses = SHEETS[`./${name}_buses.json`];
+    if (buses && !map.timetable) {
+      const file = await get<Timetable>(buses, (q) => Array.isArray(q.lines) && Array.isArray(q.ways) && Array.isArray(q.stops));
+      if (typeof file === 'string') return file;
+      map.timetable = file;
+    }
+    const parts: Parts = new Parts(map.sheets, async (n) => {
+      const sheet = await get<Sheet>(SHEETS[`./${name}_${n}.json`]!, (q) => Array.isArray(q.blocks));
+      if (sheet === 'lost' || sheet === 'host') this.why = sheet;
+      parts.refused = sheet === 'host';
+      return typeof sheet === 'string' ? null : sheet;
+    });
+    const held = { map, parts };
+    this.here.set(name, held);
+    return held;
   }
 
   /** What lies around the city, for its map. Null if it does not come: then it is asked for again the next time. */
