@@ -171,6 +171,8 @@ for (const city of ['messina', 'gent'] as const) {
       await page.goto(`./?debug&nosw&fixed=low&lang=${lang}&place=${city}`);
       await page.locator('.title .primary').tap(SLOW);
       const words = { en, it }[lang];
+      // Messina is large: one says where to begin.
+      if (city === 'messina') await page.getByRole('radio', { name: words.title.at_duomo as string }).tap(SLOW);
       const name = words.news[city] as string;
       const notice = page.locator('.notice', { hasText: name });
       await expect(notice).toBeVisible(SLOW);
