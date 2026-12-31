@@ -82,6 +82,8 @@ function alone([colour, own]: readonly [number, number]): Make {
 const LAVA: Make = { look: look(LOOK.walk, 1), colour: 0x77757a, patches: 0, covers: 0, worn: 0, foot: true };
 /** And of the grey stone of a square. */
 const GREY: Make = { look: look(LOOK.walk, 1), colour: 0xa3a39f, patches: 0, covers: 0, worn: 0, foot: true };
+/** Large blue grey slabs, on a viale that belongs to people. Junctions with cars keep their asphalt. */
+const PROMENADE: Make = { look: look(LOOK.walk, 5), colour: 0x9aa7b4, patches: 0, covers: 0, worn: 0, foot: true };
 /** The pattern of a pavement begins with its kerb. Where there is none it begins so many metres further out. */
 const OUT = 80;
 const material = (m: Make): typeof SURFACE.asphalt | typeof SURFACE.paving => (m.foot ? SURFACE.paving : SURFACE.asphalt);
@@ -91,6 +93,7 @@ const at = (areaOf: AreaOf, b: Block | null): Area => (b ? areaOf(b) : 'fields')
 
 /** Which make a road is follows from what lies on both sides of it. */
 export function makeOf(l: Line, areaOf: AreaOf): Make {
+  if (l.profile === 'promenade') return PROMENADE;
   if (l.lava) return LAVA;
   if (l.grey) return GREY;
   if (l.foot) return alone(WALKS[at(areaOf, l.right)] ?? CITY_WALK);
@@ -112,12 +115,16 @@ export function makeOf(l: Line, areaOf: AreaOf): Make {
  * and a wide one before a narrow one. Among equals it is what most of them have. A country road ends where the town begins.
  */
 export function topOf(j: Junction, areaOf: AreaOf): Make | null {
-  // Several nodes that are one junction have one surface.
-  const arms = j.outer?.length ? j.outer : j.arms;
+  // Several nodes that are one crossing for cars have one surface. Where people are alone every node keeps the one of
+  // its own roads, or the dark stone of a street nearby would lie as a triangle where short ways meet on a light square.
+  const arms = j.outer?.some((a) => !a.line.foot) ? j.outer : j.arms;
   const drivers = arms.filter((a) => a.line.kind !== 'lane' && !a.line.foot);
   const all = drivers.length > 0 ? drivers : arms.filter((a) => a.line.kind !== 'lane');
   const town = all.filter((a) => makeOf(a.line, areaOf) !== COUNTRY);
-  const roads = town.length > 0 ? town : all;
+  // A promenade that ends on a square ends in a straight line: the last junction is part of the square.
+  const beyond = town.filter((a) => a.line.profile !== 'promenade');
+  const ends = drivers.length === 0 && beyond.length > 0 && town.length - beyond.length === 1;
+  const roads = ends ? beyond : town.length > 0 ? town : all;
   const rank = (l: Line): number => (l.kind === 'link' ? 100 : 0) + l.half;
   const most = Math.max(...roads.map((a) => rank(a.line)));
   const count = new Map<Make, number>();

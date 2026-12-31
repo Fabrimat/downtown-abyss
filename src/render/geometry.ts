@@ -851,6 +851,13 @@ const MODELS: Record<ArchKey, (g: Geo) => void> = {
   },
   rock: (g) => void g.ball(0, 0.4, 0, 0.9, 0.7, 0.75, WHITE, T).ball(0.55, 0.25, 0.3, 0.45, 0.4, 0.4, 0xdddddd, T),
   hedge: (g) => void g.box(0, 0, 0, 4, 1.15, 0.8, WHITE, SHRUB, 0, 0.96),
+  // A dense hedge in a low trough of grey stone. Its pieces join end to end.
+  bedhedge: (g) => {
+    for (const z of [-0.52, 0.52]) g.box(0, 0, z, 4, 0.42, 0.16, 0xa8a59e);
+    g.box(0, 0, 0, 4, 0.34, 0.9, 0x6e5a48).box(0, 0.34, 0, 4, 0.66, 0.82, WHITE, SHRUB, 0, 0.96);
+  },
+  // A small tree clipped round.
+  balltree: (g) => void g.cyl(0, 0, 0, 0.14, 0.1, 2.4, 6, 0x7d6350, 0, 0, false).ball(0, 3.15, 0, 1.3, 1.2, 1.3, WHITE, LEAF),
   crag: (g) => {
     // Reaches below the ground, so that it grows out of a slope instead of lying on it.
     g.ball(-0.5, 1.2, 0, 2.3, 3.4, 2.1, WHITE, T).ball(1.4, 0.6, 0.6, 1.7, 2.3, 1.8, 0xe2e2e2, T).ball(-1.7, 0.3, 1.1, 1.4, 1.5, 1.4, 0xd2d2d2, T).ball(0.7, 0.4, -1.4, 1.5, 1.9, 1.2, 0xeeeeee, T);

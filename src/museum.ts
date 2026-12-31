@@ -637,6 +637,8 @@ const PLACES = {
   squarepav: null,
   oldkiosk: null,
   datepalm: null,
+  bedhedge: null,
+  balltree: null,
   fanpalm: null,
   jacaranda: null,
   harbourtower: null,

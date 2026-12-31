@@ -10,9 +10,10 @@ import type { Line } from './net';
 /**
  * avenue, bus, cycle and tram are wide roads between large places, road is a narrow one with room for cycles, path is a way through a park, and route one for cycles alone.
  * `strip` is a tram road without room for cycles, only in real cities.
+ * `promenade` belongs to people on foot, with both tracks in the middle between two rows of planters, only in real cities. Nobody drives there but those with a siren.
  * In an old town a tram has no ground of its own: `setts` is a narrow street where the rails lie in the one lane that everybody uses.
  */
-export type Profile = 'avenue' | 'bus' | 'cycle' | 'tram' | 'strip' | 'setts' | 'road' | 'path' | 'route';
+export type Profile = 'avenue' | 'bus' | 'cycle' | 'tram' | 'strip' | 'promenade' | 'setts' | 'road' | 'path' | 'route';
 export type Use = 'car' | 'bus' | 'cycle' | 'tram';
 
 export interface Lane {
@@ -36,6 +37,7 @@ const LANES: Readonly<Record<Profile, readonly Lane[]>> = {
   cycle: [INNER, OUTER, { use: 'cycle', at: 7.95, wide: CYCLE }],
   tram: [{ use: 'tram', at: 1.8, wide: TRACK }, OUTER, { use: 'cycle', at: 7.95, wide: CYCLE }],
   strip: [{ use: 'tram', at: 1.8, wide: TRACK }, OUTER],
+  promenade: [{ use: 'tram', at: 1.8, wide: TRACK }, { use: 'car', at: 9.75, wide: LANE }],
   setts: [{ use: 'tram', at: 1.8, wide: TRACK }, { use: 'car', at: 1.8, wide: 3.6 }],
   road: [INNER, { use: 'cycle', at: 4.55, wide: CYCLE }],
   path: [{ use: 'cycle', at: 1.2, wide: 2.2 }],
@@ -43,7 +45,7 @@ const LANES: Readonly<Record<Profile, readonly Lane[]>> = {
 };
 
 /** Metres from the middle to the kerb. A path keeps the width of the lane it is made of. */
-export const HALF: Readonly<Record<Exclude<Profile, 'path'>, number>> = { avenue: 7, bus: 7, cycle: 8.9, tram: 8.9, strip: 7, setts: 3.6, road: 5.5, route: 1.9 };
+export const HALF: Readonly<Record<Exclude<Profile, 'path'>, number>> = { avenue: 7, bus: 7, cycle: 8.9, tram: 8.9, strip: 7, promenade: 11.5, setts: 3.6, road: 5.5, route: 1.9 };
 
 /** Streets without a profile have one lane each way, by their width. */
 const PLAIN = new Map<number, readonly Lane[]>();

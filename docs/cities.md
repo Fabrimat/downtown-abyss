@@ -75,6 +75,7 @@ In the recipe:
 - `own` are streets for people alone that the map does not have, like the way of a tram across a square.
 - `lava` are ways for people alone that are paved in dark stone.
 - `trading` are streets, by their name, where every ground floor has a shop front.
+- `joined` are streets with two carriageways that are one street in the game, for people alone, with the tram in the middle: the `ways` of both carriageways, in `along` the line in the middle in metres of the game, and in `half` how far it is from there to the pavement. Where the map has the tracks, that line is the middle between them and not the one between the fronts, so that the rails run straight on from one street to the next. Side streets end in the middle, and what only led from one carriageway to the other is gone.
 - `views` are lines of sight that nothing is put into.
 - `tarred` means asphalt also in the old town.
 
@@ -111,7 +112,7 @@ lays the line of a tram into the streets of a city. It runs after `convert.ts`, 
 
 The tracks do not become streets of their own. They lie in the middle of the streets closest to them, from one end of the streets to the other, and the script stops with the name of the place where there is a gap. Each street says how the tram runs there: `own` with a strip for itself, if the street is wide enough (`HALF.strip`), `shared` in the lane of the cars, `foot` among people, where it goes at walking pace. Sharp corners inside such a street are rounded, never by more than 3 metres. At a junction the track begins its bend earlier the more it turns (`sweep` in `tracks.ts`). The line ends outside of the part that one plays in, so nobody sees a tram turn back.
 
-The strip is paved with setts between low kerbs, with clipped hedges along it and dark masts in the middle. Only the tram of the city itself runs there (`straits` in `trams.ts`), with the number of its line on the front. What is different from the real line: where the tracks lie between two carriageways, the game has them in one of the two, there is no platform beside a strip, and the line ends with the streets.
+The strip is paved with setts between low kerbs, with clipped hedges along it and dark masts in the middle. A street for people alone that is at least as wide as `HALF.promenade` has the tracks in the middle in the same way, with planters on both sides of them, and its stops stand right beside the track. Only the tram of the city itself runs there (`straits` in `trams.ts`), with the number of its line on the front. What is different from the real line: where the tracks lie between two carriageways, the game has them in one of the two, there is no platform beside a strip, and the line ends with the streets.
 
 ## The buses
 

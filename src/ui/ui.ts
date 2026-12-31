@@ -25,6 +25,7 @@ import type { Ending, Game } from '../sim/game';
 import { FINDS } from '../sim/plan/finds';
 import { ZOOM } from '../sim/lens';
 import type { Mutation } from '../sim/mutations';
+import { sourcesBody } from './sources';
 import { el, icon, marked, onPress, type Child } from './dom';
 import { accessLines, keyLines, type Switch } from './access';
 import { effectLines } from './effects';
@@ -58,6 +59,8 @@ export interface Actions extends Keeper {
   spoilt(): 'city' | 'copy' | null;
   pause(): void;
   resume(): void;
+  /** The real city of the run, or the one behind the title. */
+  visiting(): RealName | null;
   quit(): void;
   gulp(): void;
   /** Somebody has the hole in sight, after a while without. */
@@ -430,7 +433,7 @@ export class Ui {
     this.hush(true);
     this.grantAge = this.grantTime;
     if (!this.page) return;
-    const controls = (): HTMLElement[] => [...this.screen.querySelectorAll<HTMLElement>('button, input, select, textarea, summary')];
+    const controls = (): HTMLElement[] => [...this.screen.querySelectorAll<HTMLElement>('button, input, select, textarea, summary, a[href]')];
     const { scrollTop } = this.screen;
     const open = this.screen.querySelector('details')?.open ?? false;
     const at = controls().indexOf(document.activeElement as HTMLElement);
@@ -1416,10 +1419,16 @@ export class Ui {
       });
       form.append(el('div', 'line', el('div', '', el('b', '', t('settings.tutorial')), said), again));
     }
+    form.append(el('div', 'line to-sources', el('div', '', el('b', '', t('sources.title')), el('small', '', `${t('title.real_messina')}, ${t('title.real_gent')}`)), this.button(t('sources.show'), 'link', () => this.sources(['messina', 'gent'], () => this.settings(back)))));
     form.append(...this.offlineLines(() => this.settings(back)), el('div', 'line', el('div', '', el('b', '', t('settings.version')), state), look));
     // Only where somebody has opened them before.
     if (known()) form.append(el('div', 'line', el('div', '', el('b', '', DOOR.title), el('small', '', DOOR.note)), this.button(tools ? DOOR.close : DOOR.open, 'link', () => turn(!tools))));
     this.open('sheet', back, this.header(t('page.settings'), back), form);
+  }
+
+  private sources(cities: readonly RealName[], back: () => void): void {
+    this.page = () => this.sources(cities, back);
+    this.open('sheet', back, this.header(t('sources.title'), back), sourcesBody(cities));
   }
 
   /** What of the new graphics can be done without. */
@@ -1555,6 +1564,7 @@ export class Ui {
     this.page = () => this.paused(g);
     const { actions } = this;
     const again = (): void => this.paused(g);
+    const city = actions.visiting();
     this.open(
       'dialog',
       () => actions.resume(),
@@ -1563,6 +1573,7 @@ export class Ui {
         permits: this.tap(() => this.permits(again)),
         museum: this.tap(() => this.museum(again)),
         settings: this.tap(() => this.settings(again)),
+        sources: city && this.tap(() => this.sources([city], again)),
         quit: this.tap(() => actions.quit()),
         cards: (on) => {
           actions.click();

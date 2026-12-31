@@ -76,6 +76,11 @@ interface Recipe {
   absent?: { why: string; ways: number[] }[];
   /** What is not like this any more, or not yet like this in the map: said by somebody who knows the place, and when. It wins over the map, also over a newer one. `foot` are ways that are for people alone. */
   corrections?: { why: string; date: string; foot?: number[] }[];
+  /**
+   * Streets with two carriageways that are one street in the game, for people alone, with the tram in the middle: `ways` are both carriageways,
+   * `along` is the middle between the fronts in metres of the game, and `half` reaches from there to the pavement. Side streets end in the middle.
+   */
+  joined?: { why: string; date: string; ways: number[]; along: XZ[]; half: number; lava?: boolean }[];
   /** Ways for people alone that are paved in dark stone, like the lava of Etna. */
   lava?: { why: string; ways: number[] };
   /** Streets by their name where no ground floor is a bare one: what the map does not know there has a shop front too. */
@@ -395,19 +400,100 @@ const within = (q: Thing): boolean => {
   const p = line(q.geometry);
   return p.reduce((n, [x, z]) => n + (exactly(x, z) ? 1 : 0), 0) > p.length / 2;
 };
+/** Ways that have become part of a street of `joined`. */
+const folded: { why: string; ways: number[] }[] = [];
 /** Why a way is not a street of the game in that area. Null if it has to be one. */
 function reason(q: Thing): string | null {
   const t = q.tags!;
   if (recipe.also?.includes(q.id)) return null;
   if (recipe.paved.includes(q.id) || t.area === 'yes') return 'paving of a square';
-  const by = recipe.absent?.find((r) => r.ways.includes(q.id));
+  const by = [...(recipe.absent ?? []), ...folded].find((r) => r.ways.includes(q.id));
   if (by) return by.why;
   if (t.footway === 'crossing' || t.footway === 'traffic_island') return 'a crossing for people, painted on the street';
   if (t.covered === 'yes' || t.tunnel !== undefined || t.indoor === 'yes') return 'inside of a building';
   if (t.access === 'private') return 'private ground';
   return null;
 }
-const streets = osm.elements.filter((q) => q.type === 'way' && q.nodes && q.tags?.highway && (within(q) ? (RANK[q.tags.highway] !== undefined || recipe.also?.includes(q.id)) && reason(q) === null : RANK[q.tags.highway] !== undefined && q.tags.area !== 'yes' && q.tags.tunnel === undefined && !recipe.paved.includes(q.id) && !recipe.absent?.some((r) => r.ways.includes(q.id))));
+/** Junctions of both carriageways that are one junction in the middle, if they lie so close together along the street, in metres. */
+const SAME = 12;
+/** So close to the middle there is nothing left of the streets that cross. */
+const BETWEEN = 9.5;
+/** The streets of `joined`, by the number of the way that takes the place of both carriageways. */
+const joined = new Map((recipe.joined ?? []).map((j, k) => {
+  const id = -100 - k;
+  const twins = osm.elements.filter((q) => q.type === 'way' && j.ways.includes(q.id));
+  for (const w of j.ways) if (!twins.some((q) => q.id === w)) throw new Error(`way ${w} is not in the map any more: look at the street that is ${j.why}`);
+  /** Metres along the middle to the place closest to another one, and back from there to the place. */
+  const [ends, total] = [j.along.map((_, n) => lengthOf(j.along.slice(0, n + 1))), lengthOf(j.along)];
+  const place = (s: number): XZ => {
+    const n = Math.max(1, ends.findIndex((e) => e >= s - 1e-6));
+    const [a, b, t] = [j.along[n - 1]!, j.along[n]!, (s - ends[n - 1]!) / (ends[n]! - ends[n - 1]!)];
+    return [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
+  };
+  const along = (p: XZ): number => {
+    let [best, found] = [Infinity, 0];
+    for (let n = 1; n < j.along.length; n++) {
+      const [a, b] = [j.along[n - 1]!, j.along[n]!];
+      const t = Math.min(1, Math.max(0, ((p[0] - a[0]) * (b[0] - a[0]) + (p[1] - a[1]) * (b[1] - a[1])) / dist(a, b) ** 2));
+      const d = Math.hypot(a[0] + (b[0] - a[0]) * t - p[0], a[1] + (b[1] - a[1]) * t - p[1]);
+      if (d < best) [best, found] = [d, ends[n - 1]! + dist(a, b) * t];
+    }
+    return found;
+  };
+  /** A place of the game as the map writes it. */
+  const [lat0, lon0] = recipe.origin;
+  const [[ex, ez], [sx, sz]] = [local(lat0, lon0 + 0.001), local(lat0 - 0.001, lon0)];
+  const written = ([x, z]: XZ): { lat: number; lon: number } => {
+    let [lat, lon] = [lat0, lon0];
+    for (let n = 0; n < 4; n++) {
+      const [px, pz] = local(lat, lon);
+      const [dx, dz, den] = [x - px, z - pz, ex * sz - ez * sx];
+      lon += ((dx * sz - dz * sx) / den) * 0.001;
+      lat -= ((ex * dz - ez * dx) / den) * 0.001;
+    }
+    return { lat, lon };
+  };
+  // Where other streets come in, on either side.
+  const other = osm.elements.filter((q) => q.type === 'way' && q.nodes && q.nodes.length === q.geometry.length && q.tags?.highway && RANK[q.tags.highway] !== undefined && !j.ways.includes(q.id) && reason(q) === null);
+  const met = new Map<number, number>();
+  for (const q of twins) q.nodes!.forEach((n, i) => {
+    if (other.some((o) => o.nodes!.includes(n))) met.set(n, along(local(q.geometry[i]!.lat, q.geometry[i]!.lon)));
+  });
+  const groups: { id: number; s: number[] }[] = [];
+  const now = new Map<number, number>();
+  for (const [n, s] of [...met].sort((a, b) => a[1] - b[1])) {
+    const last = groups[groups.length - 1];
+    if (last && s - last.s[0]! < SAME) last.s.push(s);
+    else groups.push({ id: n, s: [s] });
+    now.set(n, groups[groups.length - 1]!.id);
+  }
+  // What ends at an end of the carriageways ends at that of the middle.
+  const knotsOf = groups.map((q) => {
+    const s = q.s.reduce((a, b) => a + b, 0) / q.s.length;
+    return { id: q.id, s: s < SAME ? 0 : s > total - SAME ? total : s };
+  });
+  const spots = new Map(knotsOf.map((q) => [q.id, written(place(q.s))]));
+  folded.push({ why: 'one of two carriageways that are one street in the game', ways: j.ways });
+  for (const q of other) {
+    if (!q.nodes!.some((n) => now.has(n))) continue;
+    const nodes: number[] = [];
+    const geometry: typeof q.geometry = [];
+    q.nodes!.forEach((n, i) => {
+      const to = now.get(n);
+      if (to === undefined && away(j.along, ...local(q.geometry[i]!.lat, q.geometry[i]!.lon)) < BETWEEN) return;
+      if (to !== undefined && to === nodes[nodes.length - 1]) return;
+      nodes.push(to ?? n);
+      geometry.push(to === undefined ? q.geometry[i]! : spots.get(to)!);
+    });
+    if (nodes.length < 2) folded.push({ why: 'crosses from one carriageway to the other, and both are one street in the game', ways: [q.id] });
+    else [q.nodes, q.geometry] = [nodes, geometry];
+  }
+  const all = [...knotsOf, ...ends.flatMap((s, n) => (knotsOf.some((q) => Math.abs(q.s - s) < 4) ? [] : [{ id: -1000 * (100 + k) - n, s }]))].sort((a, b) => a.s - b.s);
+  osm.elements.push({ type: 'way', id, nodes: all.map((q) => q.id), geometry: all.map((q) => written(place(q.s))), tags: { highway: 'pedestrian', name: twins[0]!.tags!.name ?? '' } });
+  console.log(`${twins[0]!.tags!.name}: ${j.ways.length} ways are one street of ${Math.round(total)} m with ${knotsOf.length} junctions, at ${knotsOf.map((q) => Math.round(q.s)).join()}`);
+  return [id, j] as const;
+}));
+const streets = osm.elements.filter((q) => q.type === 'way' && q.nodes && q.tags?.highway && (within(q) ? (RANK[q.tags.highway] !== undefined || recipe.also?.includes(q.id)) && reason(q) === null : RANK[q.tags.highway] !== undefined && q.tags.area !== 'yes' && q.tags.tunnel === undefined && !recipe.paved.includes(q.id) && ![...(recipe.absent ?? []), ...folded].some((r) => r.ways.includes(q.id))));
 const uses = new Map<number, number>();
 for (const s of streets) s.nodes!.forEach((n, k) => uses.set(n, (uses.get(n) ?? 0) + (k === 0 || k === s.nodes!.length - 1 ? 2 : 1)));
 const knots = new Map<number, Knot>();
@@ -428,6 +514,8 @@ for (const s of streets) {
       };
       const a = knot(part[0]!, s.nodes![from]!, p[from]!);
       const b = knot(part[part.length - 1]!, s.nodes![k]!, p[k]!);
+      // The middle of a joined street stays where it is up to its ends: a junction there comes to it.
+      if (joined.has(s.id)) for (const [n, i] of [[a, from], [b, k]] as const) if (i === 0 || i === p.length - 1) n.fixed = 1;
       // Nothing out on the piers.
       const mid = part[Math.floor(part.length / 2)]!;
       if (a !== b && (!coast || away(shore, ...mid) > 8)) {
@@ -671,13 +759,13 @@ const waysOf = g.edges.map((e) => {
 /** Lines for people alone. */
 const foot = new Set(waysOf.flatMap((ways, k) => (ways.length > 0 && ways.every((q) => byHand.has(q.id) || q.tags!.highway === 'pedestrian' || q.tags!.highway === 'footway') ? [k] : [])));
 /** Those of them that are dark. */
-const dark = new Set([...foot].filter((k) => waysOf[k]!.length > 0 && waysOf[k]!.every((q) => recipe.lava?.ways.includes(q.id))));
+const dark = new Set([...foot].filter((k) => waysOf[k]!.length > 0 && waysOf[k]!.every((q) => recipe.lava?.ways.includes(q.id) || joined.get(q.id)?.lava)));
 /** Is this inside a square of grey stone? */
 const onGrey = (at: XZ): boolean => (recipe.paving ?? []).some(({ grey }) => grey && inside(Array.from({ length: grey.length / 2 }, (_, k): XZ => [grey[k * 2]!, grey[k * 2 + 1]!]), ...at));
 /** The ways across such a square are grey as well. A way of our own, like that of a tram, keeps its light strip. */
 const greyed = new Set([...foot].filter((k) => {
   const at = middle(g.edges[k]!.pts);
-  return onGrey(at) && !(recipe.own ?? []).some(({ along }) => away(along.map((p) => local(...p)), ...at) < 6);
+  return onGrey(at) && ![...(recipe.own ?? []).map(({ along }) => along.map((p) => local(...p))), ...(recipe.joined ?? []).map(({ along }) => along)].some((way) => away(way, ...at) < 6);
 }));
 const trading = new Set([...waysOf.keys()].filter((k) => waysOf[k]!.some((q) => recipe.trading?.streets.includes(q.tags?.name ?? ''))));
 for (const id of recipe.lava?.ways ?? []) if (![...dark].some((k) => waysOf[k]!.some((q) => q.id === id))) throw new Error(`way ${id} is no street for people alone, so it cannot be of lava`);
@@ -718,6 +806,11 @@ const walls = houses.map((h) => {
 });
 for (const e of g.edges) {
   if (e.kind !== 'street') continue;
+  const one = waysOf[g.edges.indexOf(e)]!.flatMap((q) => joined.get(q.id) ?? [])[0];
+  if (one) {
+    halfOf.set(e, one.half);
+    continue;
+  }
   const rooms: number[] = [];
   for (let k = 1; k < e.pts.length; k++) {
     const [a, b] = [e.pts[k - 1]!, e.pts[k]!];

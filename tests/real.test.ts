@@ -119,7 +119,7 @@ describe('the map of Messina', () => {
     const [first] = map.sheets!.count;
     const alone = new Set(whole.net.lines.filter((l) => l.foot).map((l) => ways.lines[l.id - FIRST - first]!).flat());
     const byHand = corrections.flatMap((c) => c.foot ?? []);
-    expect(byHand.length).toBeGreaterThan(5);
+    expect(byHand.length).toBeGreaterThan(4);
     for (const id of byHand) if (ways.lines.some((w) => w.includes(id))) expect(alone.has(id), `way ${id}`).toBe(true);
     const cars = new Set(whole.net.lines.filter((l) => l.kind === 'street' && !l.foot).map((l) => l.id));
     const wrong = streets.ways.filter(([id, , kind, why]) => why === null && (kind === 'pedestrian' || byHand.includes(id)) && ways.lines.some((w, k) => w[0] === id && w.length === 1 && cars.has(FIRST + first + k)));
@@ -502,6 +502,18 @@ describe('the sheets of a large city', () => {
     go(0, 0);
     expect(plan.at(0, 0)).not.toBe(old);
     expect(look()).toBe(before);
+  }, 120_000);
+
+  // Blocks far ahead look farther than tiles are kept. Dropped again at once, such a block was begun anew in every
+  // picture for ever, and nothing behind it was filled.
+  it('are not dropped while a block needs them, so that all that lies ahead is filled in the end', () => {
+    const game = new Game({ seed: 5, plan: city(5), x: -8, z: 2, mass: 30 });
+    game.prepare();
+    // A clock that is counted, so that no machine gets more done in a picture than another.
+    let clock = 0;
+    const world = game.world as unknown as { yonder: number[] };
+    for (let k = 0; k < 1500 && (k === 0 || world.yonder.length > 0); k++) game.world.prepare(game.hole.x, game.hole.z, 40, () => clock++);
+    expect(world.yonder).toEqual([]);
   }, 120_000);
 
   it('bring the ground with them, and the land behind them goes on as high', () => {

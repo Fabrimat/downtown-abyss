@@ -201,6 +201,16 @@ export class Plan {
     return 0;
   }
 
+  /** A step of the work on a block. What it asks for stays until `release`. */
+  work<T>(step: () => T): T {
+    return step();
+  }
+
+  /** No block is being worked on. */
+  release(): void {
+    // A city that is made up drops nothing that a block needs.
+  }
+
   /** The face a place belongs to. */
   at(x: number, z: number): Face {
     const [a, b] = this.macro.nearest(x, z);

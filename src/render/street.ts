@@ -117,6 +117,11 @@ if (vLook.y > .5 && large > 0.) {
     } else if (own < 2.5) {
       at.y -= .17;
       size = vec2(1.5, 1.22);
+    } else if (own > 4.5) {
+      // Large slabs laid lengthwise. Their second coordinate may run from the middle of the street.
+      at.y += 50.;
+      size = vec2(1.7, .72);
+      shift = .5;
     } else if (own < 3.5) {
       // Poured in one piece, cut every three metres.
       at.y += 50.;
@@ -209,7 +214,7 @@ if (vLook.y > .5 && large > 0.) {
     }
   } else if (look == ${LOOK.walk}) {
     // From the kerb inwards. The patterns lie along the street.
-    if (v < .17) {
+    if (v < .17 && own < 4.5) {
       vec3 stone = vec3(.6, .58, .54) * (.86 + .2 * rough) * (1. - .5 * stripe(joint(u, 1.), .008, soft) * small);
       // Its front lies in the shadow of its top.
       c = stone * mix(1., .62, 1. - smoothstep(.03, .05 + soft, v));
@@ -225,7 +230,7 @@ if (vLook.y > .5 && large > 0.) {
         line = max(line, (1. - smoothstep(.004, .012 + soft, web)) * .8);
       }
       c *= (.93 + .12 * broad) * (1. + .18 * (die - .5) * show) * (1. - .32 * line * show);
-      c *= mix(.8, 1., smoothstep(.17, .2 + soft, v));
+      if (own < 4.5) c *= mix(.8, 1., smoothstep(.17, .2 + soft, v));
     }
   } else if (look == ${LOOK.mark}) {
     #if STREET > 1
