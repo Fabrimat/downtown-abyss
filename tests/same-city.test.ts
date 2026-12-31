@@ -48,7 +48,8 @@ const plain = (key: string, value: unknown): unknown => {
   if ((key === 'line' || key === 'node') && typeof value === 'object' && value) return (value as { id: number }).id;
   if (key === 'arch') return (value as Item['arch']).key;
   // The masts and poles of the trams have been painted green since. A colour moves nothing that a run keeps.
-  if (key === 'tint' && value === 0x3f6b62) return 0xffffff;
+  const item = value as Partial<Item> | null;
+  if (item?.tint === 0x3f6b62 && (item.arch?.key === 'trammast' || item.arch?.key === 'wirepole')) return { ...item, tint: 0xffffff };
   return value;
 };
 
