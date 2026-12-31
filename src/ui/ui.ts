@@ -25,6 +25,7 @@ import type { Ending, Game } from '../sim/game';
 import { FINDS } from '../sim/plan/finds';
 import { ZOOM } from '../sim/lens';
 import type { Mutation } from '../sim/mutations';
+import { byline } from './byline';
 import { el, icon, marked, onPress, type Child } from './dom';
 import { accessLines, keyLines, type Switch } from './access';
 import { effectLines } from './effects';
@@ -1419,7 +1420,7 @@ export class Ui {
       });
       form.append(el('div', 'line', el('div', '', el('b', '', t('settings.tutorial')), said), again));
     }
-    form.append(...this.offlineLines(() => this.settings(back)), el('div', 'line', el('div', '', el('b', '', t('settings.version')), state), look));
+    form.append(...this.offlineLines(() => this.settings(back)), el('div', 'line', el('div', '', el('b', '', t('settings.version')), state, byline()), look));
     // Only where somebody has opened them before.
     if (known()) form.append(el('div', 'line', el('div', '', el('b', '', DOOR.title), el('small', '', DOOR.note)), this.button(tools ? DOOR.close : DOOR.open, 'link', () => turn(!tools))));
     this.open('sheet', back, this.header(t('page.settings'), back), form);
