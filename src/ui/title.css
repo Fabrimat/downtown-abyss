@@ -1027,21 +1027,31 @@
   }
 }
 
-/* Within the line of the name, so that it asks for no height of its own. */
-.level-now {
-  display: none;
-  margin-inline-start: var(--gap-1);
-  vertical-align: middle;
+/* A small badge on the corner of the sign, so that it asks for no room of its own. */
+.modes .tick {
+  position: relative;
 }
 
-.mode input:checked ~ .words .level-now {
-  display: inline-block;
+.level-now {
+  display: none;
+  position: absolute;
+  right: -0.4rem;
+  bottom: -0.3rem;
+  width: 1.1rem;
+  height: 1.1rem;
+  place-items: center;
+  border-radius: 50%;
+  background: var(--sheet);
+  color: var(--ink);
+}
+
+.mode input:checked ~ .tick .level-now {
+  display: grid;
 }
 
 .level-now .icon,
 .level-now .icon svg {
-  display: inline-block;
-  width: 1em;
-  height: 1em;
-  vertical-align: top;
+  display: block;
+  width: 0.9rem;
+  height: 0.9rem;
 }

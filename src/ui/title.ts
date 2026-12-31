@@ -96,13 +96,13 @@ function modes(h: Host): HTMLElement {
     const top = m.records(h.save).find(r => (r.lowest ?? 'normal') === s.difficulty);
     const best = top ? el('span', 'best', t('title.best', { n: top.score })) : null;
     if (best) best.id = `mode-${m.id}-best`;
-    // The difficulty stands beside the name of the chosen mode.
+    // The difficulty sits on the sign of the chosen mode, beside its name, and takes no room of its own.
     const level = el('span', 'level-now', icon(LEVEL_ICON[s.difficulty]));
     level.id = `mode-${m.id}-level`;
     level.setAttribute('role', 'img');
     level.setAttribute('aria-label', levelName(s.difficulty));
     pick.setAttribute('aria-describedby', [level.id, line.id, ...(best ? [best.id] : [])].join(' '));
-    rows.append(el('label', 'mode', pick, el('span', 'tick', icon(MODE_ICON[m.id])), el('span', 'words', el('b', '', t(`mode.${m.id}`), level), line), best));
+    rows.append(el('label', 'mode', pick, el('span', 'tick', icon(MODE_ICON[m.id]), level), el('span', 'words', el('b', '', t(`mode.${m.id}`)), line), best));
   }
   return rows;
 }
