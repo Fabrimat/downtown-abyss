@@ -2554,6 +2554,8 @@ export const en = {
     datepalm: 'Date palm',
     bedhedge: 'Hedge in a stone bed',
     balltree: 'Clipped tree',
+    planetree: 'Tall plane tree',
+    darktree: 'Tall evergreen',
     banyan: 'Old fig tree',
     greatfig: 'Great fig',
     columnpine: 'Column pine',

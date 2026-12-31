@@ -639,6 +639,8 @@ const PLACES = {
   datepalm: null,
   bedhedge: null,
   balltree: null,
+  planetree: null,
+  darktree: null,
   fanpalm: null,
   banyan: null,
   greatfig: null,

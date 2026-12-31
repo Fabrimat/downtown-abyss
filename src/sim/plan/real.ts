@@ -138,7 +138,7 @@ const DRIFT = 0.06;
 const PROFILES = ['avenue', 'cycle', 'road'] as const;
 
 /** What a street with rails is, by how wide it is and whether people have it for themselves. Where there is no room for a strip of its own the tram shares the lane. */
-const laid = (way: Way, half: number): Profile => (way === 'foot' && half >= HALF.promenade ? 'promenade' : way !== 'own' || half < HALF.strip ? 'setts' : half < HALF.tram ? 'strip' : 'tram');
+const laid = (way: Way, half: number): Profile => (half >= HALF.promenade && way !== 'shared' ? (way === 'foot' ? 'promenade' : 'boulevard') : way !== 'own' || half < HALF.strip ? 'setts' : half < HALF.tram ? 'strip' : 'tram');
 
 const NOWHERE: Site = { i: 0, j: 0, x: 0, z: 0, ux: 1, uz: 0, sea: false, pop: 0, kind: 'core' };
 const NO_HUB: Hub = { x: 0, z: 0, ux: 1, uz: 0, arms: [false, false, false, false], count: 0, yard: -1, curves: [] };

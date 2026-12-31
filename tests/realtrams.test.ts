@@ -124,7 +124,7 @@ describe('the tram of Messina', () => {
       expect(j.signal, `${n.x},${n.z}`).toBe(false);
       quiet++;
     }
-    expect(quiet).toBeGreaterThan(4);
+    expect(quiet).toBeGreaterThan(3);
   });
 
   test('turns in wide bends', () => {

@@ -2510,6 +2510,8 @@ export const it: Words = {
     datepalm: 'Palma da datteri',
     bedhedge: 'Siepe in aiuola di pietra',
     balltree: 'Alberello potato a palla',
+    planetree: 'Grande platano',
+    darktree: 'Grande albero sempreverde',
     banyan: 'Ficus secolare',
     greatfig: 'Grande fico',
     columnpine: 'Pino colonnare',

@@ -132,6 +132,11 @@ export const MESSINASQUARE = {
     g.ball(1.9, 5.3, 0.9, 2.2, 1.6, 2.2, DEEP).ball(-1.9, 5.5, 0.8, 2.2, 1.7, 2.2, LEAF).ball(0.2, 5.6, -1.8, 2.3, 1.7, 2.2, 0x46753f).ball(-0.2, 5.2, 2.2, 1.9, 1.4, 1.8, 0x46753f);
     g.ball(0.9, 7.1, 0.2, 2, 1.5, 2, LEAF).ball(-1.1, 7.2, -0.3, 1.8, 1.4, 1.8, 0x5a8c4b);
   },
+  // Tall, with a thick round dark crown that stays all year.
+  darktree(g: Geo) {
+    g.cyl(0, 0, 0, 0.45, 0.3, 4.6, 6, BARK, 0, 0, false).limb(0, 3.4, 0, 1.6, 6, 0.5, 0.2, BARK, 0.12).limb(0, 3.4, 0, -1.5, 6.2, -0.4, 0.2, BARK, 0.12);
+    g.ball(0.9, 6.9, 0.5, 2.7, 2.2, 2.7, 0x35592f).ball(-1, 7.4, -0.6, 2.7, 2.3, 2.7, 0x3a6338).ball(0.1, 9, 0.1, 2.5, 2, 2.5, 0x416c3c);
+  },
   // Clipped into a dense low dome on a short trunk. Several grow together.
   clipfig(g: Geo) {
     g.cyl(0, 0, 0, 0.36, 0.28, 1.7, 7, PALE, 0, 0, false);
