@@ -58,7 +58,7 @@ afterAll(() => {
 });
 
 for (const [name, make] of Object.entries(CITIES)) {
-  test.runIf(record || (WORLD === 76 && (wide || name === 'seed 11')))(`world 76 builds the town of world 61, ${name}`, () => {
+  test.runIf(record || ((WORLD as number) === 76 &&(wide || name === 'seed 11')))(`world 76 builds the town of world 61, ${name}`, () => {
     const plan = make();
     const land = plan.land();
     const cutter = new Cutter(plan, land);

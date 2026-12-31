@@ -64,7 +64,7 @@ function parseBooks(v: unknown): Books {
  * Chunk bits count objects by their position in a list, so those of distant chunks are discarded. */
 function compatible(run: unknown): boolean {
   const { world, x, z } = (run ?? {}) as Partial<Frozen>;
-  return world === WORLD || (WORLD === 76 && world === 61 && finite(x) && finite(z) && Math.hypot(x, z) < 3900);
+  return world === WORLD || ((WORLD as number) === 76 && world === 61 && finite(x) && finite(z) && Math.hypot(x, z) < 3900);
 }
 
 function resume(run: unknown): Frozen | null {
