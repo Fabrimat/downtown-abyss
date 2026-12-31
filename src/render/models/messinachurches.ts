@@ -1,18 +1,18 @@
 /**
- * Churches of Messina that have a model of their own. San Giuliano: round pink domes of several sizes over pale walls,
+ * Churches of Messina that have a model of their own, San Francesco all'Immacolata further down. San Giuliano: round pink domes of several sizes over pale walls,
  * slim shafts with a point at the corners, battlements, and a row of small arches under every cornice. It comes in three
  * pieces, the end with the apse, the crossing under the large dome, and the front. Their sizes and the places of the
  * domes are those of the aerial photo and the height model; how the front looks up close is not known. It looks along z.
  */
 import type { ArchKey } from '../../sim/archetypes';
 import type { Geo } from '../geometry';
-import { arcade, prism } from './messina';
+import { arcade, figure, prism } from './messina';
 
-type Key = Extract<ArchKey, 'giulianofront' | 'giulianocross' | 'giulianoapse'>;
+type Key = Extract<ArchKey, 'giulianofront' | 'giulianocross' | 'giulianoapse' | 'francescofront' | 'francesconave' | 'francescoapse'>;
 
-const WALL = 0xdcded0;
-const TRIM = 0xefeee0;
-const SHADE = 0x9b998c;
+const WALL = 0xf7e8c4;
+const TRIM = 0xfcf2d8;
+const SHADE = 0xb9a582;
 const PINK = 0xd89a93;
 const ROOF = 0xc4764c;
 const PANE = 0x46596a;
@@ -153,7 +153,157 @@ function nave(g: Geo, x: number, z0: number, z1: number): void {
   }
 }
 
+/**
+ * San Francesco all'Immacolata: a long high nave of tan render with its edges in pale stone, lower chapels, a transept
+ * higher than the nave, and behind it three apses of pale stone with deep arches and battlements. It comes in three
+ * pieces: the front with the square before it, the middle of the nave, and the end with the transept and the apses.
+ * It looks along z, towards the front.
+ */
+const RENDER = 0xd8c09a;
+const STONES = 0xece3cd;
+const RECESS = 0xbfa985;
+const CHURCHTILE = 0xb8694a;
+const GREEN = 0x5d8a4a;
+const PATINA = 0x5f7d6c;
+const PAVING = 0xc9bfae;
+
+/** Small hanging arches and a cornice, without battlements, along the top of a wall. */
+function eaves(g: Geo, w: Wall, y: number): void {
+  arcade(g, ...off(w, 0.05), y - 0.7, Math.max(1, Math.round(long(w) / 1.1)), 0.6, RECESS, 0.72, 0.5);
+  const [[ax, az], [bx, bz]] = off(w, 0.1);
+  g.limb(ax, y, az, bx + 0.001, y, bz, 0.2, STONES, 0.2);
+}
+
+/** Tall windows with round heads in frames of stone, side by side. */
+function lights(g: Geo, w: Wall, y: number, n: number, h: number, share: number): void {
+  arcade(g, ...off(w, 0.05), y, n, h, STONES, share, 0.3);
+  arcade(g, ...off(w, 0.08), y + 0.2, n, h - 0.45, PANE, share * 0.6, 0.3);
+}
+
+/** Dressed stones up a corner, long and short in turn, on a wall that looks along z. */
+function quoins(g: Geo, x: number, z: number, y1: number, inward: number): void {
+  for (let y = 0, k = 0; y < y1; y += 0.9, k++) {
+    const wide = k % 2 ? 0.8 : 1.4;
+    g.box(x + inward * (wide / 2 - 0.03), y, z, wide, Math.min(0.9, y1 - y), 0.14, STONES);
+  }
+}
+
+/** The rose window: a wide ring of stone, the dark pane and thin spokes. */
+function wheel(g: Geo, y: number, z: number, r: number): void {
+  const at = (by: number, size: number, k: number): number[] => [Math.cos((k / 16) * Math.PI * 2) * size, y + Math.sin((k / 16) * Math.PI * 2) * size, z + by];
+  for (const [by, size, hex] of [[0.1, r, STONES], [0.13, r * 0.82, RECESS], [0.16, r * 0.68, PANE], [0.22, r * 0.18, STONES]] as const) {
+    for (let k = 0; k < 16; k++) g.tri3([0, y, z + by], at(by, size, k), at(by, size, k + 1), hex, 0);
+  }
+  for (let k = 0; k < 8; k++) {
+    const a = (k / 8) * Math.PI * 2;
+    g.limb(0, y, z + 0.19, Math.cos(a) * r * 0.68 + 0.001, y + Math.sin(a) * r * 0.68, z + 0.19, 0.07, STONES, 0.07);
+  }
+}
+
+/** A stretch of the nave with its two rows of chapels, from one depth to another. */
+function body(g: Geo, z0: number, z1: number): void {
+  const [deep, mid] = [z1 - z0, (z0 + z1) / 2];
+  const bays = Math.max(1, Math.round(deep / 5.5));
+  g.box(0, 0, mid, 18, 21, deep, RENDER).roofz(0, 21, mid, 18.4, 4.2, deep, CHURCHTILE);
+  const [, east, , west] = around(-9, 9, z0, z1);
+  for (const w of [east, west]) {
+    eaves(g, w, 21);
+    lights(g, w, 14, bays, 4.6, 0.3);
+  }
+  for (const side of [-1, 1]) {
+    g.box(side * 10.5, 0, mid, 3, 10, deep, RENDER);
+    // The tiles lean from the wall of the nave down over the chapels, and close against it at both ends.
+    const [zl, zr] = side > 0 ? [z1, z0] : [z0, z1];
+    g.quad([side * 12.1, 10, zl], [side * 12.1, 10, zr], [side * 9, 11.8, zr], [side * 9, 11.8, zl], CHURCHTILE);
+    g.tri3([side * 9, 10, zr], [side * 9, 11.8, zr], [side * 12.1, 10, zr], RENDER, 0).tri3([side * 9, 10, zl], [side * 12.1, 10, zl], [side * 9, 11.8, zl], RENDER, 0);
+    const out = around(-12, 12, z0, z1)[side > 0 ? 1 : 3];
+    eaves(g, out, 10);
+    lights(g, out, 3, bays, 5, 0.26);
+    for (let k = 0; k <= bays; k++) {
+      const z = z0 + 0.45 + (k * (deep - 0.9)) / bays;
+      g.box(side * 12.05, 0, z, 0.5, 9.2, 0.8, STONES).box(side * 9.1, 10, z, 0.4, 11, 0.6, RECESS);
+    }
+  }
+}
+
+/** One apse: half of a many sided tower that stands out of the back wall, a deep arch in every side and battlements. */
+function apse(g: Geo, x: number, z: number, r: number, h: number, sides: number): void {
+  const at = (k: number): Spot => {
+    const a = Math.PI + (k / sides) * Math.PI;
+    return [x + Math.cos(a) * r, z + Math.sin(a) * r];
+  };
+  for (let k = 0; k < sides; k++) {
+    // From left to right as seen from outside.
+    const w: Wall = [at(k + 1), at(k)];
+    const [[ax, az], [bx, bz]] = w;
+    g.quad([ax, 0, az], [bx, 0, bz], [bx, h, bz], [ax, h, az], STONES);
+    arcade(g, ...off(w, 0.05), 1.2, 1, h - 2.4, RECESS, 0.66, r / h);
+    arcade(g, ...off(w, 0.09), h * 0.2, 1, h * 0.55, STONES, 0.26, 0.12);
+    arcade(g, ...off(w, 0.12), h * 0.22, 1, h * 0.5, PANE, 0.14, 0.1);
+    for (const t of [0.25, 0.75]) {
+      const [mx, mz] = along(off(w, -0.2), t);
+      g.box(mx, h + 0.3, mz, 0.6, 0.85, 0.6, STONES);
+    }
+    g.tri3([x, h + 1, z], [ax, h, az], [bx, h, bz], CHURCHTILE, 0).tri3([x, 0, z], [bx, 0, bz], [ax, 0, az], RECESS, 0);
+    g.limb(ax, h + 0.1, az, bx + 0.001, h + 0.1, bz, 0.3, STONES, 0.3);
+  }
+  for (let k = 0; k <= sides; k++) {
+    const [px, pz] = at(k);
+    g.cyl(px, 0, pz, 0.5, 0.45, h, 6, STONES, 0, 0, false);
+  }
+}
+
+const SANFRANCESCO: Record<Extract<ArchKey, 'francescofront' | 'francesconave' | 'francescoapse'>, (g: Geo) => void> = {
+  // The front and the first stretch of the nave, and the square before it with the statue of the saint.
+  francescofront: (g) => {
+    body(g, -15.5, 4.5);
+    const z = 5.5;
+    g.box(0, 0, 5, 18, 21, 1, RENDER);
+    prism(g, [[-9, 21], [9, 21], [0, 25.6]], 4.5, z, RENDER);
+    rake(g, [[-9, z], [9, z]], 21, 4.6);
+    for (const side of [-1, 1]) {
+      quoins(g, side * 9, z - 0.01, 21, -side);
+      g.box(side * 10.6, 0, 5, 2.8, 11, 1.2, RENDER);
+      const [a, b] = side > 0 ? [9, 12] : [-12, -9];
+      eaves(g, [[a, 5.63], [b, 5.63]], 11);
+      quoins(g, side * 12, 5.62, 10, -side);
+    }
+    wheel(g, 16.4, z, 2.6);
+    // The pointed portal in its field of dressed stone.
+    const door: Wall = [[-4, z], [4, z]];
+    g.box(0, 0, z + 0.02, 5.6, 10.4, 0.1, STONES);
+    frames(g, off(door, 0.05), 0, [[4.4, 9.4], [3.6, 8.4], [3, 7.6]]);
+    arcade(g, ...part(off(door, 0.2), 0.34, 0.66), 0, 1, 5, DOOR, 1, 0.2);
+    g.box(0, 25.5, 5, 0.18, 2, 0.18, IRON).box(0, 26.6, 5, 0.95, 0.18, 0.18, IRON);
+    // The raised square with its low walls, the statue on a pedestal and two small olives.
+    g.box(0, 0, 10.5, 22, 0.25, 10, PAVING);
+    for (const side of [-1, 1]) g.box(side * 11.2, 0, 10.45, 0.6, 1.2, 9.8, RECESS);
+    g.box(0, 0.25, 11, 4.6, 0.35, 3.6, RECESS).box(0, 0.6, 11, 1.2, 1.6, 1.2, STONES);
+    figure(g, 0, 2.2, 11, 2.6, PATINA);
+    for (const side of [-1, 1]) g.ball(side * 1.6, 1.3, 11, 0.8, 0.8, 0.8, GREEN);
+  },
+  // The middle of the nave.
+  francesconave: (g) => body(g, -12, 12),
+  // The transept, higher than the nave, and the three apses behind it.
+  francescoapse: (g) => {
+    const [back, ahead] = [-4.3, 12.7];
+    const mid = (back + ahead) / 2;
+    g.box(0, 0, mid, 28, 28.5, ahead - back, RENDER).roof(0, 28.5, mid, 28, 3.6, ahead - back + 0.4, CHURCHTILE, 0, RENDER);
+    const [south, east, north, west] = around(-14, 14, back, ahead);
+    for (const w of [south, north]) eaves(g, w, 28.5);
+    for (const w of [east, west]) {
+      lights(g, w, 7, 3, 14, 0.26);
+      rose(g, w, 24.5, 1.1);
+    }
+    for (const x of [-9, 9]) rose(g, part(north, 0.5 - x / 28 - 0.05, 0.5 - x / 28 + 0.05), 24, 1.1);
+    for (const x of [-13.6, 13.6]) for (const z of [back, ahead]) g.box(x, 0, z, 1.1, 28.5, 0.7, STONES);
+    apse(g, 0, back, 6.4, 21.5, 5);
+    for (const x of [-9.6, 9.6]) apse(g, x, back, 3.9, 16.5, 4);
+  },
+};
+
 export const MESSINACHURCHES: Record<Key, (g: Geo) => void> = {
+  ...SANFRANCESCO,
   // The end away from the square: three chapels on either side and the round apse. From -29.8 to -8 of the whole.
   giulianoapse: (g) => {
     const mid = -18.9;
@@ -219,18 +369,18 @@ export const MESSINACHURCHES: Record<Key, (g: Geo) => void> = {
     for (let k = 0; k < 16; k++) g.box(dx + Math.cos((k / 16) * Math.PI * 2) * 4.9, 16.05, c + Math.sin((k / 16) * Math.PI * 2) * 4.9, 0.55, 0.75, 0.55, TRIM, 0, 0, 0.8);
     dome(g, dx, 16.05, c, 4.7, 4.5, 16, 5);
     g.box(dx, 20.5, c, 0.18, 1.6, 0.18, IRON).box(dx, 21.5, c, 0.8, 0.16, 0.16, IRON);
-    // The tall square tower towards the street, the highest wall of the building.
-    const [tx, tz] = [7.15 + dx, 21.6 - mid];
-    g.box(tx, 0, tz, 4.2, 16.6, 4.2, WALL);
-    const tower = around(tx - 2.1, tx + 2.1, tz - 2.1, tz + 2.1);
+    // The tall square tower towards the street, massive and plain, the highest wall of the building: as high as the drum
+    // of the dome over the crossing, and its own dome is the second highest point.
+    const [tx, tz] = [6.9 + dx, 21.6 - mid];
+    g.box(tx, 0, tz, 5.4, 20, 5.4, WALL);
+    const tower = around(tx - 2.7, tx + 2.7, tz - 2.7, tz + 2.7);
     for (const w of tower) {
-      crown(g, w, 16.6);
-      panes(g, w, 11.2, 2, 3.4);
+      crown(g, w, 20);
+      panes(g, w, 14.6, 2, 3.4);
     }
-    panes(g, tower[1], 5.2, 2, 3.4);
-    for (const x of [-2, 2]) for (const z of [-2, 2]) shaft(g, tx + x, tz + z, 13, 17.4, 0.32);
-    g.cyl(tx, 16.6, tz, 1.75, 1.75, 1, 12, TRIM);
-    dome(g, tx, 17.6, tz, 1.65, 1.8, 12, 4);
+    for (const x of [-2.6, 2.6]) for (const z of [-2.6, 2.6]) shaft(g, tx + x, tz + z, 17, 21, 0.38);
+    g.cyl(tx, 20, tz, 2.45, 2.45, 1, 12, TRIM);
+    dome(g, tx, 21, tz, 2.35, 2.5, 12, 4);
     // The low blocks at the two corners, each with a large dome.
     for (const [x, z, r, high] of [[6, 27, 2.75, 9.6], [-7.8, 21.3, 2.65, 10.2]] as const) {
       const size = r * 1.9;

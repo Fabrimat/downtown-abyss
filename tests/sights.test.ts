@@ -214,6 +214,18 @@ describe('landmarks of real cities', () => {
     expect(Math.cos(church.front)).toBeLessThan(-0.99);
   });
 
+  test('San Francesco is one church of three pieces, its front to the west', () => {
+    const church = buildings(messina.landmarks).find((b) => b.name === 'francesco')!;
+    expect(church.parts.map((p) => p.key).sort()).toEqual(['francescoapse', 'francescofront', 'francesconave']);
+    expect(Math.sin(church.front)).toBeLessThan(-0.9);
+  });
+
+  test('Montalto is one church of two pieces, seen from the east', () => {
+    const church = buildings(messina.landmarks).find((b) => b.name === 'montalto')!;
+    expect(church.parts.map((p) => p.key).sort()).toEqual(['montaltobody', 'montaltofront']);
+    expect(Math.sin(church.front)).toBeGreaterThan(0.99);
+  });
+
   test('every part of a church in Gent belongs to its own one', () => {
     const all = buildings(gent.landmarks);
     expect(all.filter((b) => b.name).map((b) => b.name).sort()).toEqual(['baafs', 'belfort', 'castle', 'meathall', 'michiels', 'niklaas']);
