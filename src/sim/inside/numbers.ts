@@ -10,6 +10,9 @@ export const INSIDE = {
   /** Metres a second, and how quickly it follows the steering (damp). */
   speed: 18,
   turn: 11,
+  /** Seconds a thick wall takes at the width of the start, less with every metre, and none from this width on. */
+  thick: 0.6,
+  strong: 4,
   /** Share of the hall at which the boss's office opens. */
   open: 0.6,
   points: 2,

@@ -4,7 +4,7 @@
  */
 import type { ArchKey } from '../archetypes';
 import { THINGS } from './numbers';
-import { DOORWAYS, OUTLINES, PATH, WAY, edges, within, type AreaId, type Corner } from './plan';
+import { DOORWAYS, OUTLINES, PATH, SHELL, WAY, edges, within, type AreaId, type Corner, type Side } from './plan';
 
 export type { AreaId };
 
@@ -31,6 +31,8 @@ export interface Thing {
   yaw?: number;
   /** A piece of partition drawn this much longer, so that it reaches the next one. For the picture only. */
   long?: number;
+  /** A thick wall or post: it withstands a narrow hole for a moment and a wide one not at all, see `INSIDE.thick`. */
+  thick?: boolean;
 }
 
 /** A part of a building with its own floor, walls and things. The rectangle is the one around its outline. */
@@ -51,6 +53,8 @@ export interface Floor {
   /** A room of glass that stays shut until enough of the hall is gone. */
   vault: Rect | null;
   things: readonly Thing[];
+  /** Its walls: the outer ring, then one around each court. Without them it is the rectangle of `w` and `d`. */
+  shell?: readonly (readonly Side[])[];
   /** For the picture and the tests: where each area is. */
   areas?: readonly Area[];
   /** Carpets and marked places. Painted on the floor. */
@@ -94,6 +98,14 @@ const POSTS: readonly Spot[] = [
 
 const VAULT: Rect = { x0: -18, z0: -60, x1: 18, z1: -42 };
 
+const RINGS: readonly (readonly Corner[])[] = SHELL.map((ring) => ring.map(({ a }) => a));
+
+/** Is all of a box within the outer walls: its corners, and no corner of a wall within it. */
+export function indoors(x: number, z: number, a: number, b: number): boolean {
+  for (const p of [-a, a]) for (const q of [-b, b]) if (RINGS.filter((o) => within(o, x + p, z + q)).length % 2 === 0) return false;
+  return !RINGS.some((o) => o.some(([p, q]) => Math.abs(p - x) < a && Math.abs(q - z) < b));
+}
+
 /** Where the front of a thing looks: towards the camera, away from it, right or left. */
 type Face = 's' | 'n' | 'e' | 'w';
 const FACES: Record<Face, { turn: 0 | 1; yaw: number; dx: number; dz: number }> = {
@@ -119,6 +131,7 @@ function foundry(): Floor {
     const { a, b } = THINGS[kind];
     return turn ? [b, a] : [a, b];
   };
+  let thick = false;
   /** What is being furnished: nothing is put outside of it. And how far its things are from where they are written. */
   let here: readonly Corner[] | null = null;
   let [dx0, dz0] = [0, 0];
@@ -140,7 +153,7 @@ function foundry(): Floor {
     const [x, z] = [px + dx0, pz + dz0];
     const [a, b] = half(kind, turn);
     if (here && [[-a, -b], [a, -b], [-a, b], [a, b]].some(([p, q]) => !within(here!, x + p!, z + q!))) return;
-    if (Math.abs(x) + a > W / 2 - 0.1 || Math.abs(z) + b > D / 2 - 0.1) return;
+    if (!indoors(x, z, a + 0.1, b + 0.1)) return;
     const near = (p: Spot, r: number): boolean => Math.hypot(Math.max(0, Math.abs(p.x - x) - a), Math.max(0, Math.abs(p.z - z) - b)) < r;
     if (near(start, 2.4) || near(door, 3.2)) return;
     // The middle of the main way stays clear up to the office of the boss, but for what its places are built around.
@@ -155,7 +168,7 @@ function foundry(): Floor {
     }
     // By its place, so that it is the same every time.
     const off = LOOSE.has(kind) ? (((Math.abs(Math.sin(x * 12.9898 + z * 78.233)) * 43758.5453) % 1) - 0.5) * 0.44 : 0;
-    things.push({ kind, x, z, turn, ...(yaw + off ? { yaw: yaw + off } : {}), ...(long === 1 ? {} : { long }) });
+    things.push({ kind, x, z, turn, ...(yaw + off ? { yaw: yaw + off } : {}), ...(long === 1 ? {} : { long }), ...(thick ? { thick } : {}) });
   };
   /** The same, with its front to a side. Who sits on a chair looks there. */
   const to = (kind: ThingKind, x: number, z: number, face: Face): void => {
@@ -191,6 +204,29 @@ function foundry(): Floor {
     const far = THINGS[kind].b + 0.5;
     const back = ({ s: 'n', n: 's', e: 'w', w: 'e' } as const)[face];
     to('chair', x + dx * far + (turn ? 0 : aside), z + dz * far + (turn ? aside : 0), back);
+  };
+  /**
+   * Things with their backs to a wall, one after the other from `from` on, from left to right or from far to near.
+   * `at` is the face of the wall, a number in the list is that much room left free.
+   */
+  const lean = (face: Face, at: number, from: number, list: readonly (ThingKind | number)[]): void => {
+    const { dx, dz } = FACES[face];
+    let m = from;
+    for (const kind of list) {
+      if (typeof kind === 'number') {
+        m += kind;
+        continue;
+      }
+      // Racks and shelves are deep where the others are wide.
+      const { a, b } = THINGS[kind];
+      const flat = kind === 'shelf' || kind === 'rack';
+      const [wide, deep] = flat ? [b, a] : [a, b];
+      const off = at + (dx + dz) * (deep + 0.06);
+      const [x, z] = dz ? [m + wide, off] : [off, m + wide];
+      if (flat) put(kind, x, z, dz ? 1 : 0);
+      else to(kind, x, z, face);
+      m += 2 * wide + 0.06;
+    }
   };
   /** A table with chairs at its two long sides, at these places along it. */
   const set = (kind: 'table' | 'meeting', x: number, z: number, turn: 0 | 1, one: readonly number[], other: readonly number[]): void => {
@@ -291,9 +327,18 @@ function foundry(): Floor {
     }
     pieces(from, long - 0.32);
   };
-  const lines = edges(AREAS.map((a) => a.outline), W, D, ({ a, b }) => (a[1] === VAULT.z1 && b[1] === VAULT.z1) || (a[1] === -18 && b[1] === -18 && a[0] === -7));
-  for (const [x, z] of new Map(lines.flatMap(({ a, b }) => [a, b]).map((c) => [c.join(), c])).values()) if (Math.abs(x) < W / 2 && Math.abs(z) < D / 2 && z !== VAULT.z1) put('jamb', x, z);
-  for (const { a, b } of lines) partition(a, b);
+  const lines = edges(({ a, b }) => (a[1] === VAULT.z1 && b[1] === VAULT.z1) || (a[1] === -18 && b[1] === -18 && a[0] === -7));
+  for (const [x, z] of new Map(lines.flatMap(({ a, b }) => [a, b]).map((c) => [c.join(), c])).values()) {
+    if (z !== VAULT.z1) put('jamb', x, z);
+  }
+  for (const { a, b, of } of lines) {
+    // Those along the main way are the thick ones.
+    thick = of.includes('way');
+    partition(a, b);
+  }
+  thick = false;
+  // Beside the entrance the partition begins at a corner of the outer wall: its post stands just inside.
+  put('jamb', -8.58, 49.58);
 
   // What the places of the way are built around: too large to be quick at first, and a feast on the way back. And
   // the one sprayer of this trial, in the open place before the office.
@@ -321,7 +366,7 @@ function foundry(): Floor {
   some('pallet', [[-45, 48.9], [-43.8, 52.2]]);
   put('trolley', -51.5, 50.2);
   put('forklift', -43.2, 56.6);
-  for (const [x, z] of [[-72.6, 50.5], [-63.6, 52.4], [-54, 54], [-32.6, 51], [-23.2, 53.2]] as const) grid('crate', x, z, 2, 1.45, 3, 1.5);
+  for (const [x, z] of [[-72.6, 50.5], [-63.6, 52.4], [-54, 54], [-32.6, 51], [-23.2, 53.2]] as const) grid('crate', x, z, 2, 1.45, 2, 1.5);
   grid('pallet', -69.6, 35.4, 1, 1.9, 3, 1.9);
   grid('pallet', -58, 35.4, 4, 1.9, 3, 1.9);
   grid('pallet', -47.4, 35.2, 3, 1.9, 2, 1.9);
@@ -347,7 +392,7 @@ function foundry(): Floor {
   grid('bale', 10.2, 56.4, 4, 2.3, 2, 1.9);
   grid('bale', 27, 57.2, 2, 2.3, 1, 1.9);
   some('bale', [[16.6, 52.6], [24.6, 55]]);
-  grid('crate', 20, 50.2, 3, 1.5, 3, 1.5);
+  grid('crate', 20, 50.2, 3, 1.5, 2, 1.5);
   grid('crate', 33, 56.8, 4, 1.5, 2, 1.5);
   grid('crate', 7.2, 34, 2, 1.5, 1, 1);
   grid('crate', 11.8, 33.8, 3, 1.5, 1, 1.5);
@@ -363,12 +408,12 @@ function foundry(): Floor {
   row('belt', 62, 42, 2, 3.2);
   put('tools', 59.2, 41.6);
   put('belt', 59.6, 44, 1);
-  grid('pallet', 73.4, 36.2, 4, 2.1, 2, 2.2);
+  grid('pallet', 75.5, 36.2, 3, 2.1, 2, 2.2);
   grid('pallet', 75.5, 41.8, 3, 2.1, 2, 2.2);
   grid('pallet', 79.6, 50, 2, 2.1, 4, 2.2);
   some('pallet', [[72.6, 47.6], [70.4, 45.8]]);
   for (const [x, z, f] of [[49, 51.6, 's'], [53, 51.2, 's'], [57.6, 51.8, 's'], [64, 52.6, 'e'], [68, 49.6, 'w'], [68.4, 53.8, 'w']] as const) seat('workbench', x, z, f, 0.2);
-  for (const [x, z, n, m] of [[47, 34.6, 3, 2], [54.4, 34.4, 3, 1], [70, 34.6, 1, 2], [46.6, 56, 2, 3], [52, 56.4, 4, 2], [61, 57, 3, 2], [73, 55, 3, 3]] as const) grid('boxes', x, z, n, 1.4, m, 1.15);
+  for (const [x, z, n, m] of [[47, 34.6, 3, 2], [54.4, 34.4, 3, 1], [70, 34.6, 1, 2], [46.6, 56, 2, 2], [52, 56.4, 3, 2], [61, 57, 2, 2], [73, 55, 3, 2]] as const) grid('boxes', x, z, n, 1.4, m, 1.15);
   put('stock', 58.6, 36.3);
   put('stock', 50.4, 45);
   put('stock', 54.4, 45.3);
@@ -398,7 +443,7 @@ function foundry(): Floor {
   grid('crate', -47.6, 3.6, 3, 1.5, 2, 1.5);
   grid('crate', -10.4, 3.8, 2, 1.5, 2, 1.5);
   grid('crate', -9.6, 26.4, 2, 1.5, 3, 1.5);
-  grid('crate', -47.8, 15.4, 2, 1.5, 3, 1.5);
+  grid('crate', -47.8, 15.4, 2, 1.5, 2, 1.5);
   grid('pallet', -80.4, -3.6, 3, 1.9, 2, 1.9);
   grid('pallet', -55, -3.4, 4, 1.9, 1, 1.9);
   grid('barrel', -45, -3.8, 4, 1.2, 2, 1.2);
@@ -510,7 +555,6 @@ function foundry(): Floor {
   seat('console', 66.8, -3.2, 'w', -0.2);
   some('barrel', [[67.8, 1.2], [67.6, 2.5], [66.4, 2]]);
   some('boxes', [[62.6, -8.6], [66.4, 5.2]]);
-  put('helmet', 60, 2.4);
   // The first small room: benches around the walls. The second: one large bench in the middle, and what grows there.
   seat('labbench', 72, -9, 's', 0.2);
   seat('labbench', 75.4, -9, 's', -0.3);
@@ -563,14 +607,12 @@ function foundry(): Floor {
   // 10 the changing room: lockers along the walls, benches between them, showers behind a wall and a room to dry in.
   wall('z', 69, 12.35, 20.7, [], ['wall']);
   wall('x', 21.2, 68.7, 82.8, [[71.6, 5]], ['wall']);
-  wall('z', 69, 21.55, 30.4, [[24.2, 4.6]], ['wall']);
   rug(69.6, 12.4, 82.8, 20.6);
   line('shower', 71, 13.4, 3, 2.1, 's');
   to('shower', 80.6, 13.4, 's');
   to('basin', 82.3, 17.2, 'w');
   to('basin', 78, 20.3, 'n');
   put('bench', 74.6, 17.2);
-  put('bucket', 78, 16.8);
   line('locker', 46.4, 12.8, 3, 2.45, 's');
   line('locker', 55, 12.8, 2, 2.45, 's');
   line('locker', 46.6, 30, 2, 2.45, 'n');
@@ -900,7 +942,7 @@ function foundry(): Floor {
   grid('pallet', 66, 36.4, 3, 1.9, 2, 1.9);
   to('workbench', 43.4, 42.6, 's');
   into('production');
-  grid('barrel', -57.4, 37, 4, 1.2, 2, 1.2);
+  grid('barrel', -57.4, 37, 3, 1.2, 2, 1.2);
   grid('pallet', -50, 37, 2, 1.9, 1, 1.9);
   some('press', [[-30, 11.6]]);
   put('press', -31, 21.6);
@@ -959,12 +1001,304 @@ function foundry(): Floor {
   some('heap', [[-33.2, -29], [-22, -28.4]]);
   some('boxes', [[-36.8, -21.4], [-35.4, -24.8], [-28.6, -28], [-20.6, -31]]);
 
+  // What fills the rooms: something along every wall, half walls that make two scenes of one, a group in every
+  // middle, and small food from one to the next.
+  into('loading');
+  // A load has fallen right across the middle, and beyond it the pallets have become a maze.
+  some('spill', [[-51.6, 47], [-47, 45.2]]);
+  some('crate', [[-49.2, 46.2], [-48.6, 47.8], [-46.4, 47.2]]);
+  some('barrel', [[-47.4, 43.2], [-43.2, 46]]);
+  row('pallet', -36, 44, 3, 1.75);
+  put('pallet', -30.8, 45.7);
+  row('pallet', -36.2, 47.4, 3, 1.75);
+  some('pallet', [[-24.2, 47.3], [-14, 44.6], [-14.1, 46.4]]);
+  some('boxes', [[-33.6, 45.8], [-22.2, 46.8], [-18.2, 48.4], [-33.4, 49]]);
+  some('crate', [[-12.4, 41.8], [-11, 42.4], [-22, 49.2]]);
+  put('trolley', -10.6, 48.4, 1);
+  lean('n', 59.9, -80, ['crate', 'crate', 1.6, 'barrel', 5, 'crate', 5, 'barrel', 6, 'boxes', 2, 'crate', 'crate', 9, 'crate', 'crate', 3, 'barrel', 5.2, 'crate', 'barrel']);
+  lean('e', -82.9, 42.6, ['shelf', 0.3, 'barrel', 'barrel', 0.6, 'locker', 1.4, 'crate', 1.4, 'plant', 1, 'vending']);
+  lean('s', 33.3, -37, ['shelf', 0.4, 'cabinet', 'plant', 0.5, 'shelf', 0.2, 'barrel']);
+
+  into('store');
+  // The one who counts sits by the slanted wall. A bale has burst in the aisle.
+  put('spill', 26.6, 42.6);
+  some('crate', [[24.4, 43.4], [14, 51.4], [16.4, 53.8], [20, 55]]);
+  some('barrel', [[15, 52.7], [17.8, 52.6], [36.2, 42.4]]);
+  some('boxes', [[14.6, 54.6], [18.6, 54.4], [22, 43.6]]);
+  seat('desk', 41.4, 52.4, 's', 0.3);
+  some('plant', [[39.2, 45], [45.2, 50.6]]);
+  put('papers', 42.8, 50.6);
+  lean('n', 59.9, 27.4, ['crate', 'crate', 1, 'barrel', 4, 'boxes']);
+  lean('w', 45.7, 56.8, ['barrel']);
+
+  into('packing');
+  // The pointed corner has been filled with cartons until one had to climb over them.
+  some('boxes', [[42.8, 41.8], [46.7, 45.4], [46.2, 47], [48.8, 47.6], [44.8, 42.4], [47.6, 43]]);
+  put('stock', 48.6, 41.2);
+  put('trolley', 48.8, 45.2);
+  wall('z', 61.25, 47, 59.7, [[50.5, 6]], ['wall']);
+  some('crate', [[63, 49.6], [64.4, 50.2], [71.4, 43.6], [73, 43.2]]);
+  some('boxes', [[62.8, 51.4], [77.2, 53], [70, 44.2]]);
+  rug(75, 47.6, 79, 54.4);
+  put('forklift', 77.8, 49.6);
+  some('barrel', [[73.4, 41], [48.6, 50.6], [70.8, 57.4]]);
+  lean('s', 33.3, 62.6, ['cabinet', 'shelf', 0.3, 'plant', 7, 'locker', 0.2, 'fan']);
+  lean('n', 59.9, 66.6, ['barrel', 'barrel', 0.8, 'locker']);
+
+  into('production');
+  // Where the finished ones are looked at: a carpet in the bay by the loading bay.
+  rug(-64, 30.6, -57, 35.6);
+  seat('workbench', -62, 33.4, 's', 0.2);
+  seat('workbench', -58.6, 32.4, 'n', -0.2);
+  some('crate', [[-64.6, 32.6], [-60.4, 30.6], [-60, 35], [-66, 33.6]]);
+  put('spill', -57.2, 35);
+  some('barrel', [[-64, 36], [-54.4, 33.6]]);
+  lean('s', -1.7, -61.6, ['locker', 'locker', 0.5, 'cabinet', 'plant']);
+  lean('s', -1.7, -46, ['vending', 'coffee', 0.8, 'shelf', 0.4, 'plant']);
+  some('boxes', [[-60.4, 1.8], [-58, 2.4], [-62.6, 3], [-65.4, 3.6]]);
+  some('crate', [[-56.8, 3.6], [-59, 4.6], [-23, 13.2]]);
+  seat('console', -40, 5.4, 's', 0.3);
+  some('tools', [[-37.2, 6.8], [-41.8, 7.6], [-42, 13.6], [-29, 9.6]]);
+  put('stock', -40.4, 9.8);
+  put('stock', -40.8, 12.6);
+  some('barrel', [[-38.4, 3.4], [-39, 14.6], [-28, 28.8]]);
+  put('trolley', -41.2, 16.4);
+  lean('e', -82.9, 7, ['locker', 0.4, 'barrel', 2, 'cabinet', 0.6, 'crate', 'crate', 1.2, 'shelf']);
+  lean('w', -25.4, 21.4, ['locker']);
+  put('papers', -29.6, 6.8);
+
+  into('furnaces');
+  // The corner to cool down in: a carpet, a bench, a fan and water.
+  rug(-45, -8, -37.4, -3.4);
+  to('sofa', -41.4, -4.6, 'n');
+  put('fan', -38, -4.6);
+  some('barrel', [[-39.2, -7.2], [-37.6, -5.6]]);
+  // What fell off the last cart between the two that burn, and the rack for the long tongs.
+  put('spill', -71, -0.6);
+  some('crate', [[-68.8, -1], [-74, 2.2], [-81.6, -4], [-78.6, -4]]);
+  some('barrel', [[-70.8, 1.6], [-74.6, 4], [-81.8, -1.6], [-82, 4.8]]);
+  put('trolley', -66.6, -2.6);
+  put('bale', -76, -3.8);
+  some('stock', [[-42.6, -20], [-44.6, -21.6]]);
+  seat('workbench', -41.4, -17, 'n', 0.2);
+  put('tools', -39.4, -19);
+  some('barrel', [[-46.4, -23.4], [-45.2, -24], [-61.4, -13.4]]);
+  some('crate', [[-60.4, -23.6], [-61.8, -22.4], [-63, -24.6], [-37, -14.6], [-50.4, -13], [-77.4, -13]]);
+  some('boxes', [[-64.6, -3.8], [-50, -4.6]]);
+  lean('s', -25.7, -81, ['shelf', 0.3, 'locker', 6, 'plant']);
+
+  into('workshop');
+  // A second machine that nobody has put together again, and the wall of tools beside it.
+  put('wreck', -20.4, 5);
+  some('tools', [[-24.4, 5.6], [-20.6, 8.2], [-16.6, 3.6], [-23.8, 7.6], [-18.6, 1.8]]);
+  put('chair', -16.4, 6.6);
+  some('barrel', [[-20.6, 10.4], [-15.6, 13.6], [-26.2, 4.2]]);
+  some('crate', [[-18.4, 9.4], [-22, -20.4], [-16.6, -20.6]]);
+  put('stock', -19.6, -18.8);
+  put('rack', -17.2, -17);
+  some('boxes', [[-21.4, -17.6], [-18.6, -20.4], [-26, 1.4]]);
+  put('trolley', -5.6, 6.6);
+  some('tools', [[-3.6, 6.6], [-6.6, 8.6]]);
+  some('crate', [[-3.2, 8], [-7.8, 5.8], [-30.6, 0], [0, -4.4]]);
+  lean('e', -35.7, -5.6, ['locker']);
+  lean('w', 2.7, 2.2, ['cabinet']);
+  rug(-24.4, 1.8, -16.4, 8);
+
+  into('painting');
+  some('barrel', [[27.8, 0.8], [37.4, 4.4], [48.4, 11.4]]);
+  some('crate', [[28, 12], [28.4, -1.4], [37.6, 2]]);
+  some('boxes', [[28.2, 9.4], [31, 16.6], [46.4, 13.6]]);
+  put('tools', 38.4, 5.6);
+  lean('n', 17.45, 42.6, ['cabinet']);
+
+  into('lab');
+  // Rows of small holes in the one small room, and more of everything around the great one in the hall.
+  some('rig', [[73.4, -3.2], [78.6, -3.2], [73.4, -5.5], [76, -5.5], [78.6, -5.5], [73.4, -0.9], [76, -0.9]]);
+  rug(72, -7, 80, 0.4);
+  lean('s', -7.7, 46.6, ['cabinet', 'cabinet', 0.4, 'plant', 0.3, 'shelf']);
+  seat('labbench', 63, -4, 'n', 0.3);
+  seat('labbench', 63, -2.7, 's', -0.2);
+  some('papers', [[65, 0.6], [70.4, 7.4]]);
+  put('rig', 54, 9);
+  put('corkcase', 63.4, 1.6);
+  some('crate', [[51.4, 1.6], [62.4, 10.6]]);
+  some('barrel', [[64.6, -9.4], [63.4, -10.4]]);
+  lean('n', 11.45, 57.6, ['cabinet', 0.4, 'locker']);
+  lean('n', 11.45, 72, ['cabinet', 0.6, 'cabinet', 0.3, 'boxes']);
+  lean('w', 68.6, -11.4, ['cabinet']);
+  some('plant', [[61.4, 12.2], [68, 11.8], [49, -5.2]]);
+
+  into('canteen');
+  // Two long tables pushed together for a birthday, a low wall before them, and all the chairs nobody needed.
+  wall('x', 21.2, 5.8, 20.4, [[13, 6]], ['wall']);
+  rug(10, 24.6, 21, 31.4);
+  set('table', 13.6, 28, 0, [-1.2, -0.3, 0.9], [-1, 0.2, 1.2]);
+  set('table', 17.3, 28, 0, [-1, 0.4, 1.2], [-1.2, -0.1]);
+  put('cake', 15.4, 25);
+  grid('chair', 21.4, 16, 3, 0.8, 3, 0.8);
+  put('chair', 20, 18.4);
+  put('trolley', 18.6, 24);
+  some('papers', [[19.4, 25.6], [21.4, 32.8], [2.6, 31.4]]);
+  some('crate', [[12.8, 18.8], [35.2, 26.2], [12, 34.4]]);
+  put('barrel', 7.4, 13.8);
+  some('boxes', [[10.4, 11.4], [16.6, 17.6], [3, 18.8]]);
+  lean('n', 37.45, 9.6, ['cabinet', 0.3, 'vending']);
+  lean('n', 37.45, 27, ['coffee']);
+  lean('e', -0.7, 31, ['plant']);
+  put('plant', 20.6, 11.2);
+
+  into('changing');
+  // Rows of lockers with benches between them, a place to wash in the middle, and slippers on the way to the showers.
+  for (const [x, zs] of [[55.2, [24.3, 29.3]], [62.6, [24.7, 29.7]], [42.4, [25.4, 27.9, 30.4]]] as const) {
+    for (const z of zs) {
+      to('locker', x, z, 'e');
+      to('locker', x - 0.9, z, 'w');
+    }
+  }
+  some('bench', [[39.6, 31.8]]);
+  put('bench', 39.4, 26.4, 1);
+  put('bench', 65, 30, 1);
+  rug(57.6, 19.6, 65.2, 23.4);
+  for (const x of [60, 62.5]) {
+    to('basin', x, 21, 'n');
+    to('basin', x, 21.96, 's');
+  }
+  some('slippers', [[67, 23.4], [66.6, 18.2]]);
+  some('boxes', [[58, 22.8], [49.4, 22.6], [41.4, 33], [64.8, 20]]);
+  some('papers', [[46.2, 22.4], [38.6, 29.6], [54.8, 22]]);
+  some('plant', [[45.4, 19.4], [68, 31.2], [37.2, 21.6]]);
+  some('crate', [[44, 23.2], [47.2, 32.2], [52, 32.4]]);
+  lean('e', 36.3, 32.8, ['locker', 'plant']);
+  lean('n', 31.4, 79.6, ['cabinet']);
+
+  into('control');
+  // A second row faces the great table, and along the slants stand the machines that hum.
+  seat('console', 32.4, -19.2, 'w', 0.2);
+  seat('console', 15.6, -22.6, 's', 0.2);
+  lean('n', -9.6, 28.4, ['cabinet', 'plant', 4, 'cabinet']);
+  some('cabinet', [[21.4, -28.4], [23.6, -28.4], [29, -28.4], [31.2, -28.4]]);
+  put('fan', 25.6, -28.2);
+  some('lamp', [[29.6, -20.6], [24, -20.6], [44.6, -14.2]]);
+  some('papers', [[29.8, -25.4], [35.6, -14.4]]);
+  some('boxes', [[13.4, -16], [18.8, -15]]);
+  some('plant', [[10.2, -21.2], [19, -30.2]]);
+  put('mugs', 21, -18);
+  some('crate', [[26.2, -24.2], [12, -21.8], [40.4, -24.4]]);
+
+  into('office');
+  // Four desks pushed together across the passage with the cake that is always left over, and sofas further on.
+  seat('workdesk', 49.6, -47.1, 'n', 0.2);
+  seat('workdesk', 51.7, -47.1, 'n', -0.2);
+  seat('workdesk', 49.6, -45.8, 's', 0);
+  seat('workdesk', 51.7, -45.8, 's', 0.3);
+  put('cake', 47.4, -46.4);
+  to('sofa', 74.6, -47.9, 's');
+  to('sofa', 77.8, -46, 'w');
+  put('mugs', 74.8, -45.6);
+  to('cabinet', 60, -49.9, 's');
+  to('copier', 66, -49.8, 's');
+  some('plant', [[62.2, -50], [72.6, -49.8], [42, -42], [41, -40.6], [59.2, -45]]);
+  some('papers', [[60.8, -47.6], [66.2, -45]]);
+  some('boxes', [[63, -44], [69.8, -47.6]]);
+  // The long passage has become a store: cupboards on one side, whatever waits to be thrown away on the other.
+  lean('e', 60.95, -40.8, ['cabinet', 0.3, 'plant']);
+  lean('w', 68.25, -39, ['vending']);
+  lean('e', 60.95, -30.8, ['cabinet', 'cabinet']);
+  some('boxes', [[65.4, -20], [63.4, -15]]);
+  to('sofa', 66.6, -15.6, 'w');
+  some('papers', [[65, -26.4], [64.2, -13.4]]);
+  put('heap', 64, -40);
+  // Paper has flooded the room of the copiers.
+  some('heap', [[78.6, -19.6], [80.6, -16.6], [74.4, -23.4], [81.2, -20.4]]);
+  some('papers', [[76.6, -22], [76.6, -15.2], [78.6, -14], [72.4, -21.4], [70.6, -20.4]]);
+  put('boxes', 70, -15.6);
+  // The post.
+  rug(72.4, -37.8, 78.6, -33.6);
+  some('boxes', [[74.4, -32], [71.6, -35.4]]);
+  put('heap', 79, -31.6);
+  // The desks for many.
+  rug(50.8, -21, 57.4, -15.8);
+  some('papers', [[52.6, -23.2], [50.6, -16.4], [46.8, -19.8]]);
+  some('boxes', [[47.2, -17.4], [59.4, -21]]);
+  some('plant', [[52.8, -26], [47, -11]]);
+  // The four of glass.
+  some('cabinet', [[57.6, -59.2]]);
+  some('boxes', [[58, -53.6], [82, -52.6]]);
+  some('chair', [[57.6, -55.4], [67, -53]]);
+  put('trophy', 80.2, -59.2);
+  put('sofa', 59.8, -56.8, 1);
+  // Beside the sofas.
+  some('papers', [[42.4, -36.6], [57.6, -36]]);
+  some('boxes', [[41.4, -34.4], [44.6, -31.8]]);
+  to('cabinet', 48.4, -29.4, 'n');
+
+  into('meeting');
+  // Before the long table a round of sofas for those who came too early.
+  rug(20.6, -47, 30.4, -43.4);
+  to('sofa', 22.2, -46.2, 'e');
+  to('sofa', 25.6, -46.6, 's');
+  put('mugs', 25.4, -44.4);
+  to('sofa', 28.6, -45.4, 'w');
+  lean('s', -59.9, 20.6, ['cabinet', 0.4, 'plant']);
+  lean('s', -59.9, 35.8, ['cabinet', 0.6, 'plant']);
+  lean('w', 45.7, -53.4, ['cabinet', 0.4, 'plant']);
+  some('chair', [[39.8, -55.6], [23, -56]]);
+  some('papers', [[39.6, -52.4], [31, -44.8], [29, -37]]);
+  some('boxes', [[41.2, -58], [40.4, -46], [21, -34]]);
+  put('trophy', 37, -57.6);
+  // Where the plans are shown.
+  to('plan', 24, -40, 's');
+  some('chair', [[25, -38], [23.6, -37.8]]);
+  to('coffee', 32, -32.8, 'n');
+  some('crate', [[29.6, -35], [32.4, -36.4]]);
+  put('cabinet', 19.6, -40.6);
+
+  into('archive');
+  // Another half wall, and between the two a landslide.
+  wall('z', -64.2, -43, -30, [[-33.6, 7]], ['wall']);
+  rug(-32, -38, -22, -30);
+  set('table', -27.4, -34, 0, [-1.1, 0, 1.2], [-0.9, 0.7]);
+  some('lamp', [[-31, -35], [-23.8, -32.4]]);
+  some('heap', [[-61.6, -30.6], [-59, -29], [-66.8, -31], [-61.4, -41.6], [-68, -41.4], [-24.4, -37], [-40.8, -33.4]]);
+  put('spill', -56.4, -38.6);
+  some('papers', [[-58.6, -31.4], [-61.6, -33.6], [-66.6, -28.4], [-65.6, -34.2], [-28.6, -31.6], [-45, -29.4], [-25.8, -27.2]]);
+  some('boxes', [[-65.6, -39.4], [-60, -34.8], [-59, -42.6], [-29.6, -36.8], [-31.4, -27.4], [-38.4, -25], [-44.6, -39.2], [-51.6, -33]]);
+  put('shelf', -46.6, -36.4);
+  put('trolley', -41.6, -45);
+  put('shelf', -27.2, -29.6, 1);
+  lean('e', -82.7, -31, ['cabinet', 0.4, 'plant']);
+  lean('w', -18.4, -39.6, ['cabinet', 0.4, 'boxes']);
+  lean('w', -18.4, -29.2, ['cabinet', 'plant']);
+  put('trolley', -53.6, -42.6);
+
+  into('anteroom');
+  some('papers', [[2.4, -27.2], [-3.8, -24.4], [-4.4, -33.4]]);
+  some('boxes', [[8.6, -23.6], [3.6, -32.6]]);
+  put('plant', -17.2, -30.8);
+  put('chair', -14.8, -33.4);
+  to('desk', 10.2, -38, 's');
+  into('boss');
+  for (const s of [-1, 1]) {
+    put('trophy', s * 8.4, -43.2);
+    put('plant', s * 17.2, -43);
+    put('lamp', s * 12.8, -57.4);
+  }
+  put('mugs', -7, -54);
+  some('papers', [[5.8, -53], [-13.4, -46.6]]);
+
+  into('way');
+  some('crate', [[-20.4, 25.4], [-9.4, 16.6], [1.4, 8.6], [-1.4, 34.8]]);
+  some('boxes', [[-20.6, 28.8], [4.4, 7.4], [18.4, -12.4], [24.8, -1.6]]);
+  some('barrel', [[-22.4, 26.8], [-3.6, 20.4], [24, 0.8], [12.4, -11.6]]);
+  some('papers', [[-16.6, 35.6], [7.6, -4.6]]);
+
   return {
     w: W,
     d: D,
     start,
     door,
     vault: VAULT,
+    shell: SHELL,
     things,
     areas: AREAS,
     rugs,

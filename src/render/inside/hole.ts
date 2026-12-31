@@ -3,13 +3,14 @@
  * the layers of the city's abyss, and in it the same eyes. Everything flat on the floor is painted by its shader,
  * so that nothing lies over the hole.
  */
-import { BackSide, CircleGeometry, Color, CylinderGeometry, DataTexture, Group, Mesh, PlaneGeometry, RedFormat, ShaderMaterial, Vector2, Vector3, Vector4 } from 'three';
+import { BackSide, CircleGeometry, Color, CylinderGeometry, DataTexture, Group, Mesh, PlaneGeometry, RGFormat, ShaderMaterial, Vector2, Vector3, Vector4 } from 'three';
 import { damp } from '../../core/math';
 import { areaAt, type Floor, type Rect } from '../../sim/inside/layout';
+import { boxed } from '../../sim/inside/plan';
 import type { Visitor } from '../../sim/inside/room';
 import { Eyes, type Mood } from '../eyes';
 import { wallUniforms } from '../materials';
-import { LOOKS } from './looks';
+import { isYard, LOOKS } from './looks';
 
 const DEPTH = 2.3;
 
@@ -26,8 +27,12 @@ const RUGS = 48;
 const BENDS = 8;
 /** Metres of floor to one dot of its map. */
 const DOT = 0.125;
-/** What the map says where no area is. */
+/** What the map says on the main way, where no floor is, and in a yard under the sky. */
 const NONE = 255;
+const OUT = 254;
+const YARD = 253;
+/** Metres from a wall in which the floor gets darker. */
+const DIM = 2.5;
 
 /** The colour of a rug: that of the area it lies in. */
 function rugTone(floor: Floor, r: Rect): number {
@@ -35,12 +40,20 @@ function rugTone(floor: Floor, r: Rect): number {
   return a ? LOOKS[a.id].rug : LOOKS.anteroom.rug;
 }
 
-/** Which area each piece of the floor belongs to. The outlines have any shape, so the shader looks it up. */
+/**
+ * Which area each piece of the floor belongs to, and how near a wall it is. The outlines have any shape, so the
+ * shader looks both up.
+ */
 function floorMap(floor: Floor): DataTexture {
   const w = Math.ceil(floor.w / DOT);
   const h = Math.ceil(floor.d / DOT);
-  const data = new Uint8Array(w * h).fill(NONE);
-  floor.areas?.forEach(({ outline }, area) => {
+  const data = new Uint8Array(w * h * 2);
+  const { shell } = floor;
+  for (let i = 0; i < data.length; i += 2) {
+    data[i] = shell ? OUT : NONE;
+    data[i + 1] = 255;
+  }
+  const fill = (outline: readonly (readonly [number, number])[], what: number): void => {
     for (let j = 0; j < h; j++) {
       const z = (j + 0.5) * DOT - floor.d / 2;
       const cuts: number[] = [];
@@ -51,11 +64,29 @@ function floorMap(floor: Floor): DataTexture {
       cuts.sort((p, q) => p - q);
       for (let k = 0; k + 1 < cuts.length; k += 2) {
         const [from, to] = [cuts[k]!, cuts[k + 1]!].map((x) => Math.round((x + floor.w / 2) / DOT)) as [number, number];
-        data.fill(area, j * w + from, j * w + to);
+        for (let i = from; i < to; i++) data[(j * w + i) * 2] = what;
       }
     }
-  });
-  const map = new DataTexture(data, w, h, RedFormat);
+  };
+  // The outer ring, then what is not of the building, then the areas. What is left is the main way.
+  shell?.forEach((ring, k) => fill(ring.map(({ a }) => a), k === 0 ? NONE : isYard(ring) ? YARD : OUT));
+  floor.areas?.forEach(({ outline }, area) => fill(outline, area));
+  for (const { a, b } of (shell ?? boxed(floor.w, floor.d)).flat()) {
+    const [dx, dz] = [b[0] - a[0], b[1] - a[1]];
+    const cell = (v: number, half: number, most: number): number => Math.min(most, Math.max(0, Math.round((v + half) / DOT)));
+    const [i0, i1] = [cell(Math.min(a[0], b[0]) - DIM, floor.w / 2, w), cell(Math.max(a[0], b[0]) + DIM, floor.w / 2, w)];
+    const [j0, j1] = [cell(Math.min(a[1], b[1]) - DIM, floor.d / 2, h), cell(Math.max(a[1], b[1]) + DIM, floor.d / 2, h)];
+    for (let j = j0; j < j1; j++) {
+      for (let i = i0; i < i1; i++) {
+        const [x, z] = [(i + 0.5) * DOT - floor.w / 2 - a[0], (j + 0.5) * DOT - floor.d / 2 - a[1]];
+        const t = Math.min(1, Math.max(0, (x * dx + z * dz) / (dx * dx + dz * dz)));
+        const near = (Math.hypot(x - dx * t, z - dz * t) / DIM) * 255;
+        const at = (j * w + i) * 2 + 1;
+        if (near < data[at]!) data[at] = near;
+      }
+    }
+  }
+  const map = new DataTexture(data, w, h, RGFormat);
   map.unpackAlignment = 1;
   map.needsUpdate = true;
   return map;
@@ -124,7 +155,15 @@ void main(){
   float away = length(vP - uDisc.xy);
   if (away < uDisc.z) discard;
   float w = max(fwidth(vP.x), fwidth(vP.y));
-  int area = int(texture2D(uMap, vP / (uHalf * 2.) + .5).r * 255. + .5);
+  vec2 told = texture2D(uMap, vP / (uHalf * 2.) + .5).rg;
+  int area = int(told.r * 255. + .5);
+  if (area == ${OUT}) discard;
+  if (area == ${YARD}) {
+    // Paving with moss between its stones.
+    gl_FragColor = vec4(mix(vec3(.3, .36, .3), vec3(.12, .24, .1), max(joint(vP.x, 1.6, w), joint(vP.y, 1.6, w))), 1.);
+    #include <colorspace_fragment>
+    return;
+  }
   vec3 c = area < ${AREAS} ? ground(uTone[area], uKind[area], vP, w) : ground(uWay[0].x < 1e3 ? uLane : uStone, 0., vP, w);
   // Rugs, each with a light line along its edge.
   for (int i = 0; i < ${RUGS}; i++) {
@@ -163,8 +202,7 @@ void main(){
   lamp = mix(lamp, uNavy, max(head, shaft));
   c = mix(c, lamp, mat);
   // Darker towards the walls, and around the hole a lip with the glow from below.
-  vec2 edge = uHalf - abs(vP);
-  c *= mix(1., .84 + .16 * smoothstep(0., 2.5, min(edge.x, edge.y)), 1. - mat);
+  c *= mix(1., .84 + .16 * smoothstep(0., 1., told.g), 1. - mat);
   float out_ = away - uDisc.z;
   c = mix(c, uNavy * .25, smoothstep(.55, .0, out_) * .75);
   c = mix(c, uGlow, smoothstep(.16 + w, .16 - w, out_));

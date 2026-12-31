@@ -6,6 +6,7 @@ import { model, MODELS } from '../src/render/inside/models';
 import { InsideView } from '../src/render/inside/scene';
 import { FOUNDRY, type ThingKind } from '../src/sim/inside/layout';
 import { INSIDE, THINGS } from '../src/sim/inside/numbers';
+import { SHELL, keepIn, within } from '../src/sim/inside/plan';
 import { Room } from '../src/sim/inside/room';
 
 const KINDS = Object.keys(THINGS) as ThingKind[];
@@ -104,21 +105,42 @@ describe('the picture of the foundry', () => {
     }
   });
 
-  it('follows the hole, stops at the walls with hardly any black, and never loses it', () => {
+  it('follows the hole, stops at the walls with little black, and never loses it or jumps', () => {
+    const sides = SHELL.flat();
+    const indoors = (x: number, z: number): boolean => SHELL.filter((o) => within(o.map((s) => s.a), x, z)).length % 2 === 1;
+    const plain = { ...floor, shell: undefined };
     for (const aspect of [390 / 844, 844 / 390]) {
       for (const r of [INSIDE.r, INSIDE.most]) {
         const seen = reach(aspect, r);
         expect(target(floor, 3, -2, aspect, r)).toEqual({ x: 3, z: -2 });
-        for (const s of [-1, 1]) {
-          const at = target(floor, s * 100, s * 100, aspect, r);
-          // Beyond the side walls, at the middle of the picture: half a metre. Below the door: two and a half.
-          expect(Math.abs(at.x) + seen.half).toBeLessThanOrEqual(floor.w / 2 + 0.51);
-          expect(at.z + seen.near).toBeLessThanOrEqual(floor.d / 2 + 2.51);
-          expect(floor.w / 2 - r * 0.6 - Math.abs(at.x)).toBeLessThanOrEqual(seen.half - r / 2);
-          const offset = s * (floor.d / 2 - r * 0.6) - at.z;
-          expect(offset).toBeLessThan(seen.near);
-          expect(offset).toBeGreaterThan(seen.far);
+        // In a plain hall: half a metre beyond the side walls, two and a half below the door.
+        const at = target(plain, 82, 59, aspect, r);
+        expect(at.x + seen.half).toBeLessThanOrEqual(Math.max(floor.w / 2 + 0.51, 82 + r * 1.1 + 0.01));
+        expect(at.z + seen.near).toBeLessThanOrEqual(Math.max(floor.d / 2 + 2.51, 59 + r * 1.1 + 0.01));
+        let [black, all] = [0, 0];
+        for (let x = -82; x <= 82; x += 4) {
+          for (let z = -59; z <= 59; z += 4) {
+            const p = { x, z, vx: 0, vz: 0 };
+            keepIn(sides, p, r * 0.6);
+            const eye = target(floor, p.x, p.z, aspect, r);
+            const what = `${aspect} ${r} ${x} ${z}`;
+            expect(Math.abs(p.x - eye.x), what).toBeLessThanOrEqual(seen.half - r);
+            expect(p.z - eye.z, what).toBeLessThanOrEqual(seen.near - r);
+            expect(p.z - eye.z, what).toBeGreaterThanOrEqual(seen.far + r);
+            for (const [dx, dz] of [[0.5, 0], [0, 0.5]] as const) {
+              const next = target(floor, p.x + dx, p.z + dz, aspect, r);
+              expect(Math.hypot(next.x - eye.x, next.z - eye.z), what).toBeLessThan(1.3);
+            }
+            for (let i = 0; i < 10; i++) {
+              for (let j = 0; j < 10; j++) {
+                all++;
+                if (!indoors(eye.x + (i / 4.5 - 1) * seen.half, eye.z + seen.far + ((j + 0.5) / 10) * (seen.near - seen.far))) black++;
+              }
+            }
+          }
         }
+        console.log(`outside in the picture, on average: ${((100 * black) / all).toFixed(1)} percent at ${aspect.toFixed(2)}, ${r} m`);
+        expect(black / all).toBeLessThan(0.2);
       }
     }
   });

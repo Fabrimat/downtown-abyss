@@ -4,10 +4,11 @@
  * is has to be seen on its top.
  */
 import type { BufferGeometry } from 'three';
-import type { Area, Floor, ThingKind } from '../../sim/inside/layout';
+import type { Floor, ThingKind } from '../../sim/inside/layout';
+import { boxed, type Side } from '../../sim/inside/plan';
 import { Geo, GLOW } from '../geometry';
 import { CREAM, ICE, RED, YELLOW } from '../models/parts';
-import { HOUSE, LOOKS, PAINT, topOf, type Look } from './looks';
+import { HOUSE, isYard, LOOKS, PAINT, topOf, type Look } from './looks';
 
 const NAVY = 0x3b4a6b;
 const ROOF = 0xb4bac4;
@@ -558,68 +559,96 @@ const THICK = 0.6;
 /** Height of the sign of the house over the far wall. */
 const SIGN = 2.4;
 
-/** A stretch of outer wall in the colours of the area it closes. Its light top is as wide as the wall. */
-function wall(g: Geo, x: number, z: number, w: number, d: number, h: number, look: Look): void {
-  const foot = Math.min(0.4, h * 0.4);
-  const cap = 0.14;
-  g.box(x, 0, z, w, foot, d, look.skirt).box(x, foot, z, w - 0.08, h - foot - cap, d - 0.08, look.wall).box(x, h - cap, z, w, cap, d, topOf(look.wall));
+/** How high a wall stands: one that is seen from its front the highest, one between the eye and the room the lowest. */
+const rise = ({ nz }: Side): number => (nz > 0.3 ? FAR : nz < -0.3 ? NEAR : SIDE);
+
+/** A corner of the walls, moved `off` metres out of the building, where the two walls that meet there still meet. */
+function mitre([x, z]: readonly [number, number], p: Side, q: Side, off: number): [number, number] {
+  const k = off / (1 + p.nx * q.nx + p.nz * q.nz);
+  return [x - (p.nx + q.nx) * k, z - (p.nz + q.nz) * k];
 }
 
 /**
- * The stretches of one outer wall from `lo` to `hi`: one for each area that lies on it, the house's own in between.
- * `axis`: which of x and z stays the same along it, and at `at`.
+ * A stretch of outer wall in the colours of the area it closes. Its light top is as wide as the wall, so that seen
+ * from above the building is a drawing. `before` and `after`: the walls it meets at its two ends.
  */
-function stretches(lo: number, hi: number, areas: readonly Area[], axis: 0 | 1, side: number): [number, number, Look][] {
-  const out: [number, number, Look][] = [];
-  const on = areas.flatMap(({ id, outline }) =>
-    outline.flatMap((c, i) => {
-      const d = outline[(i + 1) % outline.length]!;
-      const [p, q] = [c[1 - axis]!, d[1 - axis]!];
-      return c[axis] === side && d[axis] === side ? [{ id, from: Math.min(p, q), to: Math.min(hi, Math.max(p, q)) }] : [];
-    }),
-  );
-  let at = lo;
-  for (const { id, from, to } of on.sort((p, q) => p.from - q.from)) {
-    if (from > at + 0.01) out.push([at, Math.min(hi, from), HOUSE]);
-    const start = Math.max(at, from);
-    if (to > start + 0.01) out.push([start, to, LOOKS[id]]);
-    at = Math.min(hi, Math.max(at, to, from));
-  }
-  if (hi > at + 0.01) out.push([at, hi, HOUSE]);
-  return out;
+function wall(g: Geo, s: Side, before: Side, after: Side, look: Look): void {
+  const h = rise(s);
+  const foot = Math.min(0.4, h * 0.4);
+  const cap = 0.14;
+  const layer = (y0: number, y1: number, slim: number, hex: number, top: boolean): void => {
+    const [a, b, c, d] = [mitre(s.a, before, s, slim), mitre(s.b, s, after, slim), mitre(s.b, s, after, THICK - slim), mitre(s.a, before, s, THICK - slim)];
+    const face = (p: readonly number[], q: readonly number[]): void => void g.quad([p[0]!, y0, p[1]!], [q[0]!, y0, q[1]!], [q[0]!, y1, q[1]!], [p[0]!, y1, p[1]!], hex);
+    face(a, b);
+    face(c, d);
+    // Its end is seen where it stands higher than the next one, and beside the door.
+    if (before === s || rise(before) < h) face(d, a);
+    if (after === s || rise(after) < h) face(b, c);
+    if (top) g.quad([a[0], y1, a[1]], [b[0], y1, b[1]], [c[0], y1, c[1]], [d[0], y1, d[1]], hex);
+  };
+  layer(0, foot, 0, look.skirt, true);
+  layer(foot, h - cap, 0.04, look.wall, false);
+  layer(h - cap, h, 0, topOf(look.wall), true);
 }
 
-/** The walls of a floor, and what hangs on the far one. */
-export function walls(floor: Floor): BufferGeometry {
-  const g = new Geo();
-  const wide = floor.w / 2 + THICK / 2;
-  const deep = floor.d / 2 + THICK / 2;
-  const areas = floor.areas ?? [];
-  const edge = floor.w / 2 + THICK;
-  for (const [from, to, look] of stretches(-edge, edge, areas, 1, -floor.d / 2)) wall(g, (from + to) / 2, -deep, to - from, THICK, FAR, look);
-  for (const s of [-1, 1]) {
-    for (const [from, to, look] of stretches(-floor.d / 2, floor.d / 2, areas, 0, (s * floor.w) / 2)) {
-      wall(g, s * wide, (from + to) / 2, THICK, to - from, SIDE, look);
-    }
-  }
-  const { door } = floor;
-  const gap = door ? [door.x - door.half, door.x + door.half] : [0, 0];
-  for (const [lo, hi] of [[-edge, gap[0]!], [gap[1]!, edge]] as const) {
-    for (const [from, to, look] of stretches(lo, hi, areas, 1, floor.d / 2)) wall(g, (from + to) / 2, deep, to - from, THICK, NEAR, look);
-  }
-  // The way out has a frame in the colours of the house.
-  if (door) for (const s of [-1, 1]) g.box(door.x + s * (door.half + 0.25), 0, deep, 0.5, 1.4, THICK + 0.1, YELLOW).box(door.x + s * (door.half + 0.25), 1.4, deep, 0.3, 0.3, 0.3, ORANGE, 0, GLOW.always);
-  const face = -floor.d / 2 + 0.04;
-  for (let x = -floor.w / 2 + 4; x < floor.w / 2 - 2; x += 4.8) g.box(x, 0.9, face, 2.4, 0.95, 0.08, ICE, 0, GLOW.always);
-  // Pictures between the windows, by turns of gold and of the colour of the room.
-  for (let x = -floor.w / 2 + 6.4, k = 0; x < floor.w / 2 - 4; x += 4.8, k++) {
-    if (Math.abs(x) < 3) continue;
+/** Windows along a wall that is seen from its front, and pictures between them where it runs straight across. */
+function hung(g: Geo, s: Side): void {
+  const long = Math.hypot(s.b[0] - s.a[0], s.b[1] - s.a[1]);
+  const [ux, uz] = [(s.b[0] - s.a[0]) / long, (s.b[1] - s.a[1]) / long];
+  const n = Math.floor((long - 0.8) / 4.8);
+  const first = (long - n * 4.8) / 2 + 1.2;
+  for (let k = 0; k < Math.max(1, n); k++) {
+    const m = n ? first + k * 4.8 : long / 2;
+    const w = Math.min(1.2, long / 2 - 0.4);
+    const at = (o: number, y: number): number[] => [s.a[0] + ux * (m + o) + s.nx * 0.05, y, s.a[1] + uz * (m + o) + s.nz * 0.05];
+    g.quad(at(-w, 0.9), at(w, 0.9), at(w, 1.85), at(-w, 1.85), ICE, 0, GLOW.always);
+    const x = s.a[0] + ux * (m + 2.4);
+    if (n === 0 || uz !== 0 || Math.abs(x) < 3) continue;
+    const face = s.a[1] + 0.04;
     framed(g, x, 0.85, face + 0.03, 1.3, 1.05, k % 2 ? GOLD : DARK, PAPER);
     if (k % 3) g.box(x, 1.05, face + 0.1, 0.8, 0.3, 0.02, k % 2 ? LEAF : BLUE).box(x + 0.15, 1.35, face + 0.1, 0.25, 0.25, 0.02, ORANGE);
     else g.roll(x, 1.38, face + 0.1, 0.28, 0.03, 10, HOLE);
   }
-  // Pipes from the furnaces, and the sign of the house: the largest cork of all.
-  for (const s of [-1, 1]) g.roll(s * floor.w * 0.3, 2.1, -floor.d / 2 + 0.3, 0.18, floor.w * 0.25, 8, STEEL, 0, true);
+  // A pipe under the top of the long ones.
+  if (uz === 0 && long > 20) g.roll((s.a[0] + s.b[0]) / 2, 2.1, s.a[1] + 0.3, 0.18, long - 5, 8, STEEL, 0, true);
+}
+
+/** What stands in the yard: a tree, two bins and what somebody sat on. Out of reach. */
+function yard(g: Geo, ring: readonly Side[]): void {
+  const [xs, zs] = [ring.map(({ a }) => a[0]), ring.map(({ a }) => a[1])];
+  const [x, z] = [(Math.min(...xs) + Math.max(...xs)) / 2, (Math.min(...zs) + Math.max(...zs)) / 2];
+  g.cyl(x, 0, z, 1.3, 1.3, 0.3, 10, 0x8a7a66).cyl(x, 0.3, z, 0.22, 0.16, 1.5, 6, WOOD);
+  g.ball(x, 2.5, z, 1.7, 1.2, 1.6, GREEN).ball(x - 0.9, 2.2, z + 0.8, 1, 0.8, 1, LEAF).ball(x + 0.8, 3, z - 0.4, 1, 0.8, 1, LEAF);
+  for (const k of [0, 1]) g.box(x + 2 + k * 1.1, 0, z - 3, 0.9, 1.1, 0.9, k ? BLUE : GREEN).box(x + 2 + k * 1.1, 1.1, z - 3, 1, 0.12, 1, DARK);
+  g.box(x - 2.8, 0, z - 1.4, 0.7, 0.45, 0.7, RED);
+}
+
+/** The walls of a floor, and what hangs on those one sees from the front. */
+export function walls(floor: Floor): BufferGeometry {
+  const g = new Geo();
+  const deep = floor.d / 2 + THICK / 2;
+  const { door } = floor;
+  const rings = floor.shell ?? boxed(floor.w, floor.d);
+  for (const [r, ring] of rings.entries()) {
+    ring.forEach((s, i) => {
+      const before = ring.at(i - 1)!;
+      const after = ring[(i + 1) % ring.length]!;
+      const look = s.of === 'way' ? HOUSE : LOOKS[s.of];
+      const holds = door && s.a[1] === door.z && s.b[1] === door.z && Math.min(s.a[0], s.b[0]) < door.x && Math.max(s.a[0], s.b[0]) > door.x;
+      if (holds) {
+        // On either side of the way out. A wall that is its own neighbour ends square.
+        const k = Math.sign(s.b[0] - s.a[0]) * door.half;
+        const [one, two] = [{ ...s, b: [door.x - k, door.z] as const }, { ...s, a: [door.x + k, door.z] as const }];
+        wall(g, one, before, one, look);
+        wall(g, two, two, after, look);
+      } else wall(g, s, before, after, look);
+      if (rise(s) === FAR) hung(g, s);
+    });
+    if (r > 0 && isYard(ring)) yard(g, ring);
+  }
+  // The way out has a frame in the colours of the house.
+  if (door) for (const s of [-1, 1]) g.box(door.x + s * (door.half + 0.25), 0, deep, 0.5, 1.4, THICK + 0.1, YELLOW).box(door.x + s * (door.half + 0.25), 1.4, deep, 0.3, 0.3, 0.3, ORANGE, 0, GLOW.always);
+  // The sign of the house: the largest cork of all.
   g.box(0, SIGN, -deep, 5.4, 0.35, 1.2, NAVY).cyl(0, SIGN + 0.35, -deep, 1.3, 1.42, 1, 14, CORK).cyl(0, SIGN + 1.35, -deep, 1.46, 1.5, 0.4, 14, RED).cyl(0, SIGN + 1.75, -deep, 1.48, 1.62, 0.8, 14, CORK);
   for (const [x, z] of [[0.7, 0.3], [-0.5, 0.75], [-0.75, -0.5], [0.35, -0.75]] as const) g.cyl(x, SIGN + 2.53, -deep + z, 0.2, 0.16, 0.08, 6, DARKCORK);
   return g.build();

@@ -23,7 +23,7 @@ import {
 } from 'three';
 import { damp } from '../../core/math';
 import { WALLS, areaAt, type Floor, type Interior, type Rect, type Thing, type ThingKind } from '../../sim/inside/layout';
-import { THINGS } from '../../sim/inside/numbers';
+import { INSIDE, THINGS } from '../../sim/inside/numbers';
 import type { Room, Visitor } from '../../sim/inside/room';
 import { ahead, place, sight, target } from './camera';
 import { disc, Hole } from './hole';
@@ -307,7 +307,7 @@ export class InsideView {
   private stand(t: Thing, y: number, x = t.x, z = t.z): void {
     at.position.set(x, y, z);
     at.rotation.set(0, (t.turn * Math.PI) / 2 + (t.yaw ?? 0), 0);
-    at.scale.set((AS[t.kind]?.long ?? 1) * (t.long ?? 1), 1, 1);
+    at.scale.set((AS[t.kind]?.long ?? 1) * (t.long ?? 1), 1, t.thick ? 1.35 : 1);
     at.updateMatrix();
   }
 
@@ -375,7 +375,8 @@ void main(){
       for (let k = 0; k < of.length; k++) {
         const i = of[k]!;
         const t = floor.things[i]!;
-        const { a, b, hold } = THINGS[t.kind];
+        const { a, b } = THINGS[t.kind];
+        const hold = t.thick ? INSIDE.thick : THINGS[t.kind].hold;
         let drop = 0;
         if (room.gone[i]) {
           if (this.fallen[i] === 0) this.gape = 1;

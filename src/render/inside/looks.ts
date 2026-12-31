@@ -44,6 +44,9 @@ export const LOOKS: Record<AreaId, Look> = {
 /** The main way and whatever else belongs to the house: the yellow and dark blue of the Department. */
 export const HOUSE: Look = look(0xd8cfb8, 0, 0xf4ecd8, 0x3b4a6b, 0xf0b63c, 0x56607f);
 
+/** Of the courts the one the canteen looks into is a small yard with a tree. The others are dark shafts. */
+export const isYard = (ring: readonly { of: string }[]): boolean => ring.some(({ of }) => of === 'canteen');
+
 /** The flat top of a wall: clearly lighter than its body. It is what draws the plan of the rooms. */
 export function topOf(wall: number): number {
   return new Color(wall).lerp(new Color(0xfff6e4), 0.72).getHex();

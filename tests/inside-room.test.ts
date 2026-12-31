@@ -1,12 +1,13 @@
 /** Inside the cork foundry, without the game or a picture: what can be eaten, what opens, what is kept. */
 import { readFileSync, readdirSync } from 'node:fs';
 import { describe, expect, test } from 'vitest';
-import { clamp } from '../src/core/math';
 import { tuning } from '../src/sim/difficulty';
-import { FOUNDRY, HIGH, INTERIORS, SMALL, WALLS, type Interior, type Thing } from '../src/sim/inside/layout';
+import { FOUNDRY, HIGH, INTERIORS, SMALL, WALLS, indoors, type Interior, type Thing } from '../src/sim/inside/layout';
 import { INSIDE, THINGS } from '../src/sim/inside/numbers';
-import { DOORWAYS, edges, within } from '../src/sim/inside/plan';
+import { DOORWAYS, edges, keepIn, within } from '../src/sim/inside/plan';
 import { HUG, Room, type RoomEvent, type Visitor } from '../src/sim/inside/room';
+
+import { inVault, visit } from './greedy';
 
 const floor = FOUNDRY.floors[0]!;
 const things = floor.things;
@@ -21,7 +22,6 @@ const away = (t: Thing, x: number, z: number): number => {
   const [a, b] = half(t);
   return Math.hypot(Math.max(0, Math.abs(x - t.x) - a), Math.max(0, Math.abs(z - t.z) - b));
 };
-const inVault = (t: Thing): boolean => t.x > vault.x0 && t.x < vault.x1 && t.z > vault.z0 && t.z < vault.z1;
 const weightOf = (list: readonly Thing[]): number => list.reduce((n, t) => n + THINGS[t.kind].w, 0);
 
 function step(room: Room, me: Visitor, told: [RoomEvent, number][] = []): void {
@@ -45,25 +45,26 @@ describe('the hall', () => {
   });
 
   test('nothing overlaps, and nothing stands on the start or the door', () => {
+    const over: string[] = [];
     things.forEach((a, i) => {
       const [aw, ad] = half(a);
-      expect(Math.abs(a.x) + aw).toBeLessThanOrEqual(floor.w / 2);
-      expect(Math.abs(a.z) + ad).toBeLessThanOrEqual(floor.d / 2);
+      expect(indoors(a.x, a.z, aw, ad), `${a.kind} ${a.x} ${a.z}`).toBe(true);
       expect(away(a, floor.start.x, floor.start.z)).toBeGreaterThan(INSIDE.r);
       expect(away(a, floor.door!.x, floor.door!.z)).toBeGreaterThan(2 * INSIDE.r);
       for (const b of things.slice(i + 1)) {
         const [bw, bd] = half(b);
-        expect(Math.abs(a.x - b.x) < aw + bw - 0.01 && Math.abs(a.z - b.z) < ad + bd - 0.01).toBe(false);
+        if (Math.abs(a.x - b.x) < aw + bw - 0.01 && Math.abs(a.z - b.z) < ad + bd - 0.01) over.push(`${a.kind} ${a.x} ${a.z} on ${b.kind} ${b.x} ${b.z}`);
       }
     });
+    expect(over).toEqual([]);
   });
 
   test('every thing can be reached by the smallest hole and by the widest', () => {
     for (const r of [INSIDE.least, INSIDE.r, INSIDE.most]) {
       things.forEach((t) => {
-        const x = clamp(t.x, -floor.w / 2 + r * HUG, floor.w / 2 - r * HUG);
-        const z = clamp(t.z, -floor.d / 2 + r * HUG, floor.d / 2 - r * HUG);
-        expect(away(t, x, z), `${t.kind} ${t.x} ${t.z}`).toBeLessThan(r * 0.93);
+        const p = { x: t.x, z: t.z, vx: 0, vz: 0 };
+        keepIn(floor.shell!.flat(), p, r * HUG);
+        expect(away(t, p.x, p.z), `${t.kind} ${t.x} ${t.z}`).toBeLessThan(r * 0.93);
       });
     }
   });
@@ -153,7 +154,7 @@ describe('the building', () => {
 
   test('closes every area with partitions that are open only at their doorways', () => {
     const walls = things.filter((t) => WALLS.has(t.kind) || t.kind === 'jamb');
-    const all = edges(areas.map((a) => a.outline), floor.w, floor.d, ({ a, b }) => a[1] === b[1] && (a[1] === vault.z1 || (a[1] === -18 && a[0] === -7)));
+    const all = edges(({ a, b }) => a[1] === b[1] && (a[1] === vault.z1 || (a[1] === -18 && a[0] === -7)));
     let doorways = 0;
     const holes: string[] = [];
     for (const { a, b } of all) {
@@ -198,7 +199,7 @@ describe('the building', () => {
 describe('the boss office', () => {
   test('opens at sixty percent and not at 59.9', () => {
     const crates: Thing[] = Array.from({ length: 1000 }, (_, k) => ({ kind: 'crate', x: -1794 + 12 * (k % 300), z: -20 + 12 * Math.floor(k / 300), turn: 0 }));
-    const long: Interior = { id: 'foundry', layout: 1, floors: [{ ...floor, w: 3700, vault: null, things: crates }] };
+    const long: Interior = { id: 'foundry', layout: 1, floors: [{ ...floor, w: 3700, shell: undefined, vault: null, things: crates }] };
     const bits = new Uint8Array(125);
     for (let i = 0; i < 598; i++) bits[i >> 3]! |= 1 << (i & 7);
     const gone = Array.from(bits, (b) => b.toString(16).padStart(2, '0')).join('');
@@ -360,46 +361,29 @@ describe('keeping', () => {
   });
 });
 
-/**
- * Goes for the nearest thing, the heavier ones first among equals, and for everything in turn. It aims without fault
- * and knows where all of it is, so a person is slower.
- */
-function visit(): { sixty: number; time: number; weak: boolean; dry: number } {
-  const room = new Room(FOUNDRY, 1);
-  const me = room.admit();
-  let target = -1;
-  let sixty = 0;
-  let last = 0;
-  let dry = 0;
-  while (room.share < 0.9999 && room.time < 600) {
-    if (target < 0 || room.gone[target]) {
-      let best = Infinity;
-      things.forEach((t, i) => {
-        if (room.gone[i] || (!room.open && inVault(t))) return;
-        const { w, hold } = THINGS[t.kind];
-        const d = (Math.hypot(room.xs[i]! - me.x, room.zs[i]! - me.z) / INSIDE.speed + hold) / w ** 0.25;
-        if (d < best) {
-          best = d;
-          target = i;
-        }
-      });
+test('a thick wall along the way withstands a narrow hole for a moment and a grown one not at all', () => {
+  const i = things.findIndex((t) => t.thick && WALLS.has(t.kind));
+  const time = (r: number): number => {
+    const room = new Room(FOUNDRY, 1);
+    const me = room.admit();
+    let k = 0;
+    for (; !room.gone[i]; k++) {
+      Object.assign(me, { x: things[i]!.x, z: things[i]!.z, vx: 0, vz: 0, r });
+      step(room, me);
     }
-    const [dx, dz] = [room.xs[target]! - me.x, room.zs[target]! - me.z];
-    const d = Math.hypot(dx, dz) || 1;
-    me.ix = dx / d;
-    me.iz = dz / d;
-    room.update(DT, [me], tuning.normal, () => {
-      if (room.share < 0.9) dry = Math.max(dry, room.time - last);
-      last = room.time;
-    });
-    if (!sixty && room.share >= INSIDE.open) sixty = room.time;
-  }
-  return { sixty, time: room.time, weak: room.weak, dry };
-}
+    return k * DT;
+  };
+  expect(time(INSIDE.r)).toBeCloseTo(INSIDE.thick, 1);
+  expect(time(3)).toBeLessThan(0.2);
+  expect(time(INSIDE.strong)).toBeLessThan(0.05);
+});
 
 test('a greedy visitor takes some hundred seconds for sixty percent, and twice that for everything', () => {
   const v = visit();
-  console.log(`sixty ${v.sixty.toFixed(0)} s, all ${v.time.toFixed(0)} s, longest without anything ${v.dry.toFixed(1)} s`);
+  console.log(
+    `sixty ${v.sixty.toFixed(0)} s, all ${v.time.toFixed(0)} s, longest without anything ${v.dry.toFixed(1)} s, without anything new or large ${v.dull.toFixed(0)} s up to sixty, ${v.dullest.toFixed(0)} s in all`,
+  );
+  expect(v.dull).toBeLessThan(25);
   expect(v.weak).toBe(true);
   expect(v.sixty).toBeGreaterThan(75);
   expect(v.sixty).toBeLessThan(135);
