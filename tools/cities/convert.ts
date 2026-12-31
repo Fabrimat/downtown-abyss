@@ -15,6 +15,7 @@ import { basename, dirname, join } from 'node:path';
 import { Graph, area2, away, dist, inside, lengthOf, outline, simplify, type Edge, type Knot, type Ring, type XZ } from './graph.ts';
 import { lay, profiles, type Profile, type Way } from './bed.ts';
 import { pack } from '../../src/cities/heights.ts';
+import { BANK } from '../../src/sim/plan/bank.ts';
 import { frame, type Thing } from './place.ts';
 import { KINDS, kindOf, tagOf } from './shops.ts';
 
@@ -49,6 +50,15 @@ interface Recipe {
    */
   /** Places on streets that lean too much, because the land beside them falls away: there the street gets walls. */
   walls?: { why: string; at: [x: number, z: number] }[];
+  /**
+   * High walls between two streets that run side by side, one above the other, where the measured ground is a steep bank.
+   * `below` and `above` are places on the streets, one for each piece of them that the wall runs along, in order. The wall
+   * goes from the place next to `from` to the one next to `to`. A `stair` stands in a hollow of it at that place, and
+   * trees stand at its foot.
+   */
+  banks?: { why: string; below: XZ[]; above: XZ[]; from: XZ; to: XZ; stair?: XZ; trees?: boolean }[];
+  /** Houses whose pieces have their middle in the box have so many floors and that plaster, as somebody has seen them. */
+  painted?: { why: string; box: [west: number, north: number, east: number, south: number]; floors: number; tint: number }[];
   raised?: { why: string; floor: number; rim: [x: number, z: number][]; open?: number[]; stone?: number[] }[];
   /** Squares with a paving of their own, all in metres of the game: `stone` is light, `slabs` light and dark in turn. */
   paving?: { why: string; stone?: number[]; slabs?: number[]; grey?: number[] }[];
@@ -1067,7 +1077,8 @@ function cut(h: House, ring: Ring, pts: XZ[], tint: number, played: boolean): Pi
         const most = counted(whole);
         const high = !known ? floors : Number.isNaN(here) || Math.abs(counted(here) - most) < 2 ? most : counted(here);
         const own = slim ? COLOURS + (h.id % 5 < 3 ? 4 : 5) * 3 + (h.id % 3) : tint;
-        out.push([round(x), round(z), Math.round(((Math.atan2(fx!, fz!) * 180) / Math.PI + 360) % 360), round(turn % 2 ? pd : pw), round(turn % 2 ? pw : pd), high, own]);
+        const paint = recipe.painted?.find(({ box: [w, n, e, s] }) => x >= w && x <= e && z >= n && z <= s);
+        out.push([round(x), round(z), Math.round(((Math.atan2(fx!, fz!) * 180) / Math.PI + 360) % 360), round(turn % 2 ? pd : pw), round(turn % 2 ? pw : pd), paint?.floors ?? high, paint?.tint ?? own]);
       }
     }
   }
@@ -1438,6 +1449,14 @@ const ashore = (x: number, z: number): number => {
 const heights: number[] = [];
 /** Streets with walls. */
 const cuts: Cut[] = [];
+/** A high wall between two streets, as far as it was laid out. What stands on it follows once the land is finished. */
+interface Face { pts: XZ[]; stair?: { at: XZ; turn: number; s: number }; trees: boolean }
+const faces: Face[] = [];
+/** Metres between the corners of a high wall, how far its hollow goes back and how long it is. */
+const HOLLOW = { every: 2, deep: 2.4, wide: 17 };
+/** Over so many metres at both of its ends the ground behind a high wall comes down to the ground beside it. */
+const TAPER = 10;
+
 if (!recipe.sheets) {
   for (let j = 0; j < nz; j++) {
     for (let i = 0; i < nx; i++) {
@@ -1534,11 +1553,11 @@ if (!recipe.sheets) {
       if (tops.some((p, n) => inside(p, x, z) && !(raised[n]!.open ?? []).some((c) => away([p[c]!, p[(c + 1) % p.length]!], x, z) < AROUND[1] / 2))) loose[k] = 1;
     }
   }
-  if (recipe.walls) {
+  if (recipe.walls || recipe.banks) {
     // Once without walls, to see how far each of them has to go.
     const trial = Float64Array.from(now);
     lay(net, trial, fixed, beds, SLOPE, loose);
-    for (const { at: [x, z], why } of recipe.walls) wall(x, z, why, beds, ways, (px, pz) => levelIn(trial, px, pz));
+    for (const { at: [x, z], why } of recipe.walls ?? []) wall(x, z, why, beds, ways, (px, pz) => levelIn(trial, px, pz));
     for (const { left, right } of cuts) {
       for (let k = 1; k < left.length; k++) {
         const p = [left[k - 1]!, right[k - 1]!, right[k]!, left[k]!];
@@ -1547,6 +1566,7 @@ if (!recipe.sheets) {
       }
     }
   }
+  for (const b of recipe.banks ?? []) bank(b, beds, ways);
   lay(net, now, fixed, beds, SLOPE, loose);
   for (const v of now) heights.push(Math.max(0, Math.round(v * 10)));
   // Whatever is still too steep becomes a slope that one can walk down.
@@ -1584,7 +1604,7 @@ function level(x: number, z: number): number {
 }
 
 /** A stretch of a street with walls: places on its left and on its right side, and how high its middle is there. */
-interface Cut { left: XZ[]; right: XZ[]; high: number[] }
+interface Cut { left: XZ[]; right: XZ[]; high: number[]; /** It has walls of its own, and no rail. */ bare?: boolean }
 
 /** Gives the street at a place walls, as far as it leans there. */
 function wall(x: number, z: number, why: string, beds: readonly Profile[], ways: readonly Way[], high: (x: number, z: number) => number): void {
@@ -1659,11 +1679,183 @@ function wall(x: number, z: number, why: string, beds: readonly Profile[], ways:
   console.log(`walls at ${x}, ${z}: ${Math.round(to - from)} m of ${Math.round(length)}, leaned by up to ${Math.round(most * 100)} %`);
 }
 
+/** Pieces of streets, one after the other, as one line. */
+function chain(beds: readonly Profile[], places: readonly XZ[]): { length: number; road: number; half: number; at: (s: number) => [number, number, number, number]; near: (x: number, z: number) => number; high: (s: number) => number; of: readonly Way[]; walled: (from: number, to: number) => void } {
+  const streets = beds.filter((p) => !p.way.strict && p.way.a >= 0);
+  const parts = places.map(([x, z]) => ({ p: streets.reduce((a, b) => (away(b.way.pts, x, z) < away(a.way.pts, x, z) ? b : a)), back: false }));
+  parts.forEach((q, k) => {
+    const next = parts[k + 1];
+    if (next) q.back = q.p.way.a === next.p.way.a || q.p.way.a === next.p.way.b;
+    else if (k > 0) q.back = q.p.way.b === parts[k - 1]!.p.way.a || q.p.way.b === parts[k - 1]!.p.way.b;
+  });
+  const starts = parts.map((_, k) => parts.slice(0, k).reduce((sum, q) => sum + q.p.length, 0));
+  const length = parts.reduce((sum, q) => sum + q.p.length, 0);
+  const find = (s: number): [(typeof parts)[number], number] => {
+    let k = 0;
+    while (k < parts.length - 1 && s > starts[k + 1]!) k++;
+    const q = parts[k]!;
+    const local = Math.min(q.p.length, Math.max(0, s - starts[k]!));
+    return [q, q.back ? q.p.length - local : local];
+  };
+  const at = (s: number): [number, number, number, number] => {
+    const [q, t] = find(s);
+    const [x, z, dx, dz] = q.p.at(t);
+    return q.back ? [x, z, -dx, -dz] : [x, z, dx, dz];
+  };
+  return {
+    length,
+    at,
+    of: parts.map((q) => q.p.way),
+    road: Math.max(...parts.map((q) => q.p.way.road)),
+    half: Math.max(...parts.map((q) => q.p.way.half)),
+    near: (x, z) => {
+      let best = 0;
+      for (let s = 0; s <= length; s += 0.5) if (dist(at(s) as unknown as XZ, [x, z]) < dist(at(best) as unknown as XZ, [x, z])) best = s;
+      return best;
+    },
+    high: (s) => {
+      const [q, t] = find(s);
+      return q.p.height(t);
+    },
+    walled: (from, to) => parts.forEach((q, k) => {
+      const [a, b] = [Math.max(0, from - starts[k]!), Math.min(q.p.length, to - starts[k]!)];
+      if (b > a) q.p.walled.push(q.back ? [q.p.length - b, q.p.length - a] : [a, b]);
+    }),
+  };
+}
+
+/** Lays out a high wall: the street below is level up to it, and the street above from it on. */
+function bank({ why, below, above, from, to, stair, trees = false }: NonNullable<Recipe['banks']>[number], beds: readonly Profile[], ways: readonly Way[]): void {
+  const [lower, upper] = [chain(beds, below), chain(beds, above)];
+  const [first, last] = [lower.near(...from), lower.near(...to)];
+  if (last - first < 20) throw new Error(`no room for a high wall: ${why}`);
+  const middle = stair ? lower.near(...stair) : NaN;
+  /** How far the hollow goes back at a place: in a soft curve from a pillar at either end. */
+  const hollow = (s: number): number => {
+    const f = (s - middle) / HOLLOW.wide + 0.5;
+    return f > 0 && f < 1 ? HOLLOW.deep * Math.min(1, Math.sin(Math.PI * f) * 2) : 0;
+  };
+  const n = Math.round((last - first - 2 * TAPER) / HOLLOW.every);
+  const places = [first, ...Array.from({ length: n + 1 }, (_, k) => first + TAPER + ((last - first - 2 * TAPER) * k) / n), last];
+  const face: Face = { pts: [], trees };
+  const low: Cut = { left: [], right: [], high: [], bare: true };
+  const high: Cut = { left: [], right: [], high: [], bare: true };
+  const reach: number[] = [];
+  let left: boolean | null = null;
+  for (const s of places) {
+    const [x, z, dx, dz] = lower.at(s);
+    const t = upper.near(x, z);
+    const [ux, uz] = upper.at(t);
+    // Across the street below, towards the one above.
+    const side = -dz * (ux - x) + dx * (uz - z) > 0 ? 1 : -1;
+    const [nx, nz] = [-dz * side, dx * side];
+    const apart = (ux - x) * nx + (uz - z) * nz;
+    const room = apart - upper.road - 0.6;
+    if (room < lower.road + 0.6) throw new Error(`the two streets are too close for a wall at ${Math.round(x)}, ${Math.round(z)}: ${why}`);
+    left ??= side < 0;
+    const straight = Math.min(lower.half, room);
+    const back = Math.min(straight + hollow(s), room);
+    const place = (o: number): XZ => [round2(x + nx * o), round2(z + nz * o)];
+    // The far side of the street below, but not on the carriageway of another one.
+    let w = lower.half;
+    while (w > lower.road && ways.some((q) => !lower.of.includes(q) && away(q.pts, ...place(-w)) < q.road)) w -= 0.25;
+    const f = place(back);
+    const [hx, hz] = [ux - f[0], uz - f[1]];
+    const d = Math.hypot(hx, hz);
+    const h: XZ = [round2(ux + (hx / d) * upper.half), round2(uz + (hz / d) * upper.half)];
+    const edge = place(-w);
+    const [lo, hi] = [lower.high(s), upper.high(t)];
+    (left ? low.left : low.right).push(f);
+    (left ? low.right : low.left).push(edge);
+    // Around a bend of the street above its far side would go back, so there it stays where it is.
+    const outer = left ? high.left : high.right;
+    const before = outer[outer.length - 1];
+    outer.push(before && (h[0] - before[0]) * dx + (h[1] - before[1]) * dz < 0.5 ? before : h);
+    (left ? high.right : high.left).push(f);
+    low.high.push(lo);
+    high.high.push(hi);
+    // The panels need a corner every few metres, also where the strips have none.
+    const behind = face.pts[face.pts.length - 1];
+    if (behind) {
+      const parts = Math.max(1, Math.round(dist(behind, f) / HOLLOW.every));
+      for (let q = 1; q < parts; q++) face.pts.push([behind[0] + ((f[0] - behind[0]) * q) / parts, behind[1] + ((f[1] - behind[1]) * q) / parts]);
+    }
+    face.pts.push(f);
+    reach.push(t);
+    if (stair && !face.stair && Math.abs(s - middle) <= HOLLOW.every / 2 + 0.1) {
+      const mid = place(straight + 1);
+      face.stair = { at: mid, turn: (Math.atan2(-nx, -nz) * 180) / Math.PI, s: face.pts.length - 1 };
+    }
+  }
+  lower.walled(first, last);
+  upper.walled(Math.min(...reach), Math.max(...reach));
+  cuts.push(low, high);
+  faces.push(face);
+  console.log(`a high wall of ${Math.round(last - first)} m, ${Math.min(...high.high.map((v, k) => v - low.high[k]!)).toFixed(1)} to ${Math.max(...high.high.map((v, k) => v - low.high[k]!)).toFixed(1)} m high: ${why}`);
+}
+
+/** The panels of the high walls, their stairs and the trees at their feet. */
+function highWalls(): Railing[] {
+  const out: Railing[] = [];
+  for (const { pts, stair, trees } of faces) {
+    /** A place so far in front of the wall at one of its corners, or behind it, once `falls` is known. */
+    const off = (k: number, o: number, falls = 1): XZ => {
+      const [a, b] = [pts[Math.max(0, k - 1)]!, pts[Math.min(pts.length - 1, k + 1)]!];
+      const d = dist(a, b);
+      return [pts[k]![0] - ((b[1] - a[1]) / d) * o * falls, pts[k]![1] + ((b[0] - a[0]) / d) * o * falls];
+    };
+    const half = pts.length >> 1;
+    /** To which side of the line it falls. */
+    const falls = on(...off(half, 1)) < on(...off(half, -1)) ? 1 : -1;
+    const deep = pts.map((_, k) => on(...off(k, -0.3, falls)) - on(...off(k, 0.3, falls)));
+    // Panels of about 4 m from corner to corner.
+    for (let k = 0; k < pts.length - 1; ) {
+      let end = k + 1;
+      const [ax, az] = pts[k]!;
+      while (end < pts.length - 1 && dist([ax, az], pts[end + 1]!) <= BANK.long + 0.2 && away([[ax, az], pts[end + 1]!], ...pts[end]!) < 0.25) end++;
+      const [bx, bz] = pts[end]!;
+      const d = Math.hypot(bx - ax, bz - az);
+      const h = Math.max(...deep.slice(k, end + 1));
+      k = end;
+      if (h < 0.9 || d < 0.3) continue;
+      // Its front looks to the street below.
+      const [fx, fz] = [(-(bz - az) / d) * falls, ((bx - ax) / d) * falls];
+      const [x, z] = [(ax + bx) / 2 + fx * (BANK.deep / 2 + 0.05), (az + bz) / 2 + fz * (BANK.deep / 2 + 0.05)];
+      out.push(['bankwall', round2(x), round2(z), Math.round((Math.atan2(fx, fz) * 1800) / Math.PI) / 10, Math.round(((d + 0.1) / BANK.long) * 1000) / 1000, Math.round(((h + BANK.parapet) / BANK.high) * 1000) / 1000, 0xffffff]);
+    }
+    if (stair) {
+      const h = Math.max(...deep.slice(Math.max(0, stair.s - 2), stair.s + 3));
+      out.push(['bankstair', round2(stair.at[0]), round2(stair.at[1]), Math.round(stair.turn * 10) / 10, 1, Math.round((h / BANK.stair.rise) * 1000) / 1000, 0xffffff]);
+    }
+    if (trees) {
+      for (let k = 2; k < pts.length - 2; k += 4) {
+        if (deep[k]! < 2 || (stair && Math.abs(k - stair.s) * HOLLOW.every < BANK.stair.wide / 2 + 1)) continue;
+        const p = off(k, 1.9, falls);
+        out.push(['bigtree', round2(p[0]), round2(p[1]), (k * 137) % 360, 0.78, 0.95, k % 3 ? 0x98ac4c : 0xbcb24e]);
+      }
+    }
+  }
+  return out;
+}
+
+/** Height of the finished land with its strips. */
+function on(x: number, z: number): number {
+  for (const [, ax, az, a, bx, bz, b, cx, cz, c] of laid) {
+    const all = (bx! - ax!) * (cz! - az!) - (cx! - ax!) * (bz! - az!);
+    const u = ((x - ax!) * (cz! - az!) - (cx! - ax!) * (z - az!)) / all;
+    const v = ((bx! - ax!) * (z - az!) - (x - ax!) * (bz! - az!)) / all;
+    if (u >= -1e-6 && v >= -1e-6 && u + v <= 1 + 1e-6) return a! + (b! - a!) * u + (c! - a!) * v;
+  }
+  return level(x, z);
+}
+
 /** At its ends a street with walls leans as the ground does, but not more than so many metres per metre. */
 const LEANS = 0.12;
 /** Corners across the street at both of its ends. */
 const PARTS = 6;
 
+/** All strips, once they are made. */
+let laid: number[][] = [];
 /** The streets with walls as the game wants them. At both ends they meet the ground beside them. */
 function strips(): number[][] {
   return cuts.flatMap(({ left, right, high }) => {
@@ -1716,7 +1908,8 @@ function strips(): number[][] {
 /** Rails above the walls beside a street, but not in front of a house. */
 function parapets(): Railing[] {
   const out: Railing[] = [];
-  for (const { left, right, high } of cuts) {
+  for (const { left, right, high, bare } of cuts) {
+    if (bare) continue;
     for (const [side, way] of [[left, -1], [right, 1]] as const) {
       for (let k = 1; k < side.length; k++) {
         const [[ax, az], [bx, bz]] = [side[k - 1]!, side[k]!];
@@ -1888,6 +2081,7 @@ const lanes = (recipe.lanes ?? []).map(({ from, to, over }) => {
 });
 
 const notice = `Contains information from OpenStreetMap (${osm.osm3s.timestamp_osm_base.slice(0, 10)}), © OpenStreetMap contributors, made available under the Open Database License (ODbL) 1.0, openstreetmap.org/copyright. Heights: ${recipe.heights}, modified.${recipe.measured ? ` Heights of buildings: ${recipe.measured}, modified.` : ''} This file is made available under the ODbL 1.0.`;
+laid = strips();
 const map = {
   notice,
   name: recipe.name,
@@ -1905,14 +2099,14 @@ const map = {
     const [c, s] = [Math.cos((turn * Math.PI) / 180), Math.sin((turn * Math.PI) / 180)];
     const whole = what ? [[what, 0, 0, 0] as (typeof parts)[number]] : [];
     return [...whole, ...parts].map(([key, right, behind, more, wide = 1, high = 1]) => [key, round(x + c * right - s * behind), round(z - s * right - c * behind), (turn + more) % 360, wide, high, parseInt(tint, 16)]);
-  }), ...railings(), ...parapets()],
+  }), ...railings(), ...parapets(), ...highWalls()],
   ...(berths.length > 0 ? { berths } : {}),
   ...(lanes.length > 0 ? { lanes } : {}),
   fence: fence.flatMap((p) => p.map((v) => round(v))),
   wet: [0, shoreParts],
   ...(recipe.levels ? { levels: recipe.levels.flatMap((l) => l.boxes.map(([w, n, e, s, a, b]) => [w!, n!, e!, s!, round(a! - recipe.quay), round(b! - recipe.quay)])) } : {}),
   ...(yards.length + raised.length > 0 ? { yards: [...yards, ...raised].map(({ floor, rim }) => [Math.round((floor - recipe.quay) * 100) / 100, ...rim.flatMap(([x, z]) => [x, z])]) } : {}),
-  ...(cuts.length > 0 ? { strips: strips() } : {}),
+  ...(cuts.length > 0 ? { strips: laid } : {}),
   land: recipe.sheets ? { x: x0, z: z0, step: GRID, wide: nx, high: nz, heights: [] } : { x: round(x0), z: round(z0), step: GRID, wide: nx, heights },
   ...(recipe.sheets ? { sheets: { size: SHEET, step: GRID, count: [nodes.length, lines.length, blocks.length], list: sheets.map(({ at, bounds }) => ({ at, bounds: bounds.map((v) => round(v)) })) } } : {}),
 };
