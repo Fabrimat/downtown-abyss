@@ -1002,13 +1002,13 @@ function* real(l: Lot, { houses, shut, shops, named, trees, marks, cars, things,
     if (need > 7 && !AFLOAT.has(key)) l.hold(x + sin(yaw) * (d / 2 + 5), z + cos(yaw) * (d / 2 + 5), cos(yaw), -sin(yaw), w * 0.45, 5);
   }
   for (const [what, ...p] of floors) {
-    const cover = (q: Pts, layer: 0 | 1 | 2, surface: Surface, colour: number): void => {
+    const cover = (q: Pts, layer: 0 | 1 | 2 | 3, surface: Surface, colour: number): void => {
       const t = triangles(q);
       for (let k = 0; k < t.length; k += 3) l.pads.push({ layer, pts: [0, 1, 2].flatMap((n) => [q[t[k + n]! * 2]!, q[t[k + n]! * 2 + 1]!]), surface, colour });
     };
     if (FLOORS[what!] === 'stone') cover(p, 0, SURFACE.paving, PALE);
     else if (FLOORS[what!] === 'step') cover(p, 1, SURFACE.plain, RISER);
-    else if (FLOORS[what!] === 'paint') cover(p, 2, SURFACE.plain, PAINT);
+    else if (FLOORS[what!] === 'paint') cover(p, 3, SURFACE.plain, PAINT);
     else if (FLOORS[what!] === 'slabs') {
       cover(p, 0, SURFACE.paving, PALE);
       slabs(p, (q) => cover(q, 1, SURFACE.plain, DARK_SLAB));
