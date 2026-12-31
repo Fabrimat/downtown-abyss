@@ -313,6 +313,12 @@ export class Cutter {
 
   /** Does a small piece of the work for a chunk of a real city. False if there is nothing left to do. */
   advance(cx: number, cz: number): boolean {
+    const more = this.plan.work(() => this.piece(cx, cz));
+    if (!this.begun) this.plan.release();
+    return more;
+  }
+
+  private piece(cx: number, cz: number): boolean {
     // Another part of the map may have come or gone since it was begun.
     if (this.begun?.version !== this.plan.version) this.begun = null;
     if (!this.begun) {

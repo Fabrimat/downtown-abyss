@@ -4,6 +4,8 @@
  */
 import { expect, test, type Page } from '@playwright/test';
 import { seedOfCity } from '../src/core/rng';
+import { en } from '../src/lang/en';
+import { it } from '../src/lang/it';
 import { t } from './words';
 
 interface Hook {
@@ -161,3 +163,72 @@ test('with less movement it changes at once', async ({ page }) => {
   await expect(page.locator('body')).not.toHaveAttribute('data-faded');
   expect(errors).toEqual([]);
 });
+
+/** An address written out, as no text of a menu may show one. */
+const ADDRESS = /https?:|www\.|\b[\w-]+\.(com|org|net|it|be|work|dev)\b/i;
+/** What a source says, and the short line of it. */
+const SOURCE = /OpenStreetMap|CC BY|ODbL|Regione Siciliana|Digitaal Vlaanderen/;
+/** Everything that can be seen, or only the current page. */
+const seen = (page: Page, what = 'body'): Promise<string> => page.locator(what).innerText();
+
+for (const city of ['messina', 'gent'] as const) {
+  for (const lang of ['en', 'it'] as const) {
+    test(`in ${city} the sources are in the menu only, as links (${lang})`, async ({ page }) => {
+      // Without a graphics card a real city takes long.
+      test.setTimeout(900_000);
+      const words = { en, it }[lang];
+      const sheet = page.locator('.screen.on .sources');
+      const links = sheet.locator('a');
+      const all = async (): Promise<void> => {
+        await expect(links.first()).toBeVisible();
+        for (const a of await links.all()) {
+          await expect(a).toHaveAttribute('href', /^https:/);
+          await expect(a).toHaveAttribute('target', '_blank');
+          expect((await a.boundingBox())!.height).toBeGreaterThanOrEqual(43.5);
+        }
+        for (const licence of city === 'messina' ? [/odbl/, /licenses\/by\/4/, /openstreetmap\.org\/copyright/, /downtown-abyss\/issues/] : [/odbl/, /modellicentie/, /openstreetmap\.org\/copyright/]) {
+          expect((await links.evaluateAll((l) => l.map((a) => (a as HTMLAnchorElement).href))).join(' ')).toMatch(licence);
+        }
+        expect(await seen(page, '.screen.on')).not.toMatch(ADDRESS);
+        await links.first().focus();
+        await expect(links.first()).toBeFocused();
+      };
+      await page.setViewportSize({ width: 640, height: 360 });
+      await page.goto(`./?debug&nosw&fixed=low&lang=${lang}&place=${city}`);
+
+      // From the title.
+      await expect(page.locator('.source')).toContainText('OpenStreetMap', SLOW);
+      await page.locator('.title .settings').tap();
+      expect(await seen(page, '.screen.on')).not.toMatch(ADDRESS);
+      await page.locator('.to-sources button').tap();
+      await all();
+      await shot(page, `sources-${city}-${lang}`);
+      await page.locator('.screen.on .back').tap();
+      await page.locator('.screen.on .back').tap();
+
+      // During the run: no line, no title of the city, no source, neither on the map.
+      await page.locator('.title .primary').tap(SLOW);
+      // Messina is large: one says where to begin.
+      if (city === 'messina') await page.getByRole('radio', { name: words.title.at_duomo as string }).tap(SLOW);
+      await expect.poll(() => page.evaluate(() => (window as never as { abyss: Hook }).abyss.mode), SLOW).toBe('play');
+      await page.waitForTimeout(3000);
+      await expect(page.locator('.source')).toBeHidden();
+      expect(await seen(page)).not.toMatch(SOURCE);
+      await expect(page.locator('.notice', { hasText: city === 'messina' ? 'Messina' : /Gent|Gand/ })).toHaveCount(0);
+      await page.locator(`[aria-label="${words.hud.map}"]`).first().tap();
+      await page.locator('.map-key').tap();
+      await expect(page.locator('.source')).toBeHidden();
+      expect(await seen(page)).not.toMatch(SOURCE);
+      await page.locator('.map-legend header button').tap();
+      await page.locator('.map-close').tap();
+      await page.keyboard.press('Escape');
+
+      // From the pause.
+      await expect(page.locator('.screen.on')).toBeVisible();
+      await expect(page.locator('.source')).toBeHidden();
+      await page.locator('.screen.on').getByRole('button', { name: words.sources.title as string }).tap();
+      await all();
+      await expect(sheet.locator('section')).toHaveCount(1);
+    });
+  }
+}
