@@ -186,6 +186,11 @@ export class Plan {
   /** One face in a thousand does not come out well at first. Then it is taken back and drawn again. */
   private *begin(i: number, j: number): Generator<undefined, Face> {
     for (let attempt = 0; ; attempt++) {
+      // The four borders are work too. They are kept, so the builder finds them.
+      for (const [a, b, south] of [[i, j, false], [i + 1, j, true], [i, j + 1, false], [i, j, true]] as const) {
+        this.border(a, b, south);
+        yield;
+      }
       const f = yield* new FaceBuilder(this.macro, i, j, key(i, j) * 16384, this.border, attempt, this.christmas).build();
       yield;
       if (attempt === ATTEMPTS - 1 || faults(f).length === 0) return f;
