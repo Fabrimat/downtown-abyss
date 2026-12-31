@@ -1919,6 +1919,9 @@ export const it: Words = {
 
   sight: {
     duomo: 'Duomo di Messina',
+    giuliano: 'Chiesa di San Giuliano',
+    francesco: "Chiesa di San Francesco all'Immacolata",
+    montalto: 'Santuario di Montalto',
     niklaas: 'Chiesa di San Nicola',
     baafs: 'Cattedrale di San Bavone',
     michiels: 'Chiesa di San Michele',
@@ -2516,6 +2519,12 @@ export const it: Words = {
     matagrifone: 'Torre di Matagrifone',
     montaltofront: 'Facciata di Montalto',
     montaltobody: 'Santuario di Montalto',
+    giulianofront: 'Facciata di San Giuliano',
+    giulianocross: 'Cupola di San Giuliano',
+    giulianoapse: 'Abside di San Giuliano',
+    francescofront: 'Facciata di San Francesco',
+    francesconave: 'Navata di San Francesco',
+    francescoapse: 'Absidi di San Francesco',
     veronafront: 'Istituto Verona Trento, ingresso',
     veronabrick: 'Istituto Verona Trento, ala in mattoni',
     veronawing: 'Istituto Verona Trento, aule',

@@ -1962,6 +1962,9 @@ export const en = {
   /** Buildings that stand in several parts, as a whole. */
   sight: {
     duomo: 'Cathedral of Messina',
+    giuliano: 'Church of San Giuliano',
+    francesco: "Church of San Francesco all'Immacolata",
+    montalto: 'Sanctuary of Montalto',
     niklaas: "Saint Nicholas' Church",
     baafs: "Saint Bavo's Cathedral",
     michiels: "Saint Michael's Church",
@@ -2560,6 +2563,12 @@ export const en = {
     matagrifone: 'Matagrifone tower',
     montaltofront: 'Montalto, front',
     montaltobody: 'Montalto, church',
+    giulianofront: 'San Giuliano, front',
+    giulianocross: 'San Giuliano, crossing',
+    giulianoapse: 'San Giuliano, apse',
+    francescofront: 'San Francesco, front',
+    francesconave: 'San Francesco, nave',
+    francescoapse: 'San Francesco, apses',
     veronafront: 'Verona Trento school, entrance',
     veronabrick: 'Verona Trento school, brick wing',
     veronawing: 'Verona Trento school, classrooms',
