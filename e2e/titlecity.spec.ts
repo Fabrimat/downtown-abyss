@@ -4,6 +4,8 @@
  */
 import { expect, test, type Page } from '@playwright/test';
 import { seedOfCity } from '../src/core/rng';
+import { en } from '../src/lang/en';
+import { it } from '../src/lang/it';
 import { t } from './words';
 
 interface Hook {
@@ -161,3 +163,25 @@ test('with less movement it changes at once', async ({ page }) => {
   await expect(page.locator('body')).not.toHaveAttribute('data-faded');
   expect(errors).toEqual([]);
 });
+
+for (const city of ['messina', 'gent'] as const) {
+  for (const lang of ['en', 'it'] as const) {
+    test(`the notice at the start of ${city} is two lines at most, and the legend has the sources (${lang})`, async ({ page }) => {
+      await page.setViewportSize({ width: 640, height: 360 });
+      await page.goto(`./?debug&nosw&fixed=low&lang=${lang}&place=${city}`);
+      await page.locator('.title .primary').tap(SLOW);
+      const words = { en, it }[lang];
+      const name = words.news[city] as string;
+      const notice = page.locator('.notice', { hasText: name });
+      await expect(notice).toBeVisible(SLOW);
+      const lines = await notice.evaluate((n) =>
+        [...n.querySelectorAll('strong, span')].reduce((sum, e) => sum + Math.round(e.getBoundingClientRect().height / parseFloat(getComputedStyle(e).lineHeight)), 0),
+      );
+      await shot(page, `notice-${city}-${lang}`);
+      expect(lines).toBeLessThanOrEqual(2);
+      await page.locator(`[aria-label="${words.hud.map}"]`).first().tap();
+      await page.locator('.map-key').tap();
+      await expect(page.locator('.map-from')).toHaveText(words.map[`sources_${city}`] as string);
+    });
+  }
+}

@@ -173,6 +173,10 @@
   touch-action: pan-y;
 }
 
+.map-legend .map-from {
+  overflow-wrap: anywhere;
+}
+
 .map-legend header {
   display: flex;
   align-items: center;
