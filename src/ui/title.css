@@ -25,8 +25,27 @@
   filter: drop-shadow(0 4px 0 var(--ink));
 }
 
+.logo h1 {
+  margin: 0;
+}
+
 .logo svg {
   width: 100%;
+}
+
+/* The real city that is chosen, on a label under the name of the game. */
+.logo .whereabouts {
+  width: max-content;
+  max-width: 100%;
+  margin: var(--gap-1) auto 0;
+  padding: 0 var(--gap-2);
+  border-radius: var(--corner);
+  background: var(--sheet);
+  color: var(--ink);
+  font-size: var(--text-s);
+  font-weight: var(--strong);
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
 }
 
 /* The second word is cut off by the ground it is sinking into. */
@@ -736,6 +755,32 @@
   }
 }
 
+/*
+  A phone held upright: a real city must not make the title longer. Its name stands beside the name of
+  the game, and the little air that the credit for the map takes away at the bottom comes off between
+  the papers. Not on a very small phone, where the stamp stands beside the name.
+*/
+@media (orientation: portrait) and (min-height: 621px) {
+  :root:not(.huge-text) .title .logo .whereabouts {
+    position: absolute;
+    left: calc(100% + 0.7rem);
+    /* Above the line under the name, which reaches out further than the name itself. */
+    bottom: 0.7rem;
+    max-width: none;
+    margin: 0;
+    padding-inline: var(--gap-1);
+    letter-spacing: 0.04em;
+  }
+
+  .title:has(.whereabouts) {
+    row-gap: var(--gap-1);
+  }
+
+  .title:has(.whereabouts) .logo {
+    margin-top: 0;
+  }
+}
+
 /* Wider than high: the papers go to the edges and the hole has the middle. */
 @media (orientation: landscape) {
   .title {
@@ -819,6 +864,41 @@
     justify-self: end;
     width: min(9rem, 22vw);
     margin: 0 calc(var(--touch) + var(--gap-3)) 0 0;
+  }
+
+  /* The files come close from below, so the name of a city takes as little height as it can. */
+  .title .logo:has(.whereabouts) {
+    width: min(8rem, 20vw);
+  }
+
+  /* Below the shadow of the line under the name, which would cut into the letters. */
+  .title .logo .whereabouts {
+    margin-top: 4px;
+    line-height: 1.1;
+  }
+
+  /*
+    The files reach up to the name of the game, so the city stands beside it, further out than its column
+    is wide. The name itself stays unpositioned: the stamp of who made the game is placed from the screen,
+    and would otherwise lie on the name.
+  */
+  :root:not(.huge-text) .title .logo:has(.whereabouts) {
+    display: flex;
+    width: max-content;
+    align-items: flex-end;
+    gap: var(--gap-1);
+  }
+
+  :root:not(.huge-text) .title .logo:has(.whereabouts) h1 {
+    width: min(8rem, 20vw);
+  }
+
+  :root:not(.huge-text) .title .logo .whereabouts {
+    order: -1;
+    max-width: none;
+    /* Above the line under the name, which reaches out further than the name itself. */
+    margin: 0 0 0.6rem;
+    letter-spacing: 0.06em;
   }
 
   .title .run {

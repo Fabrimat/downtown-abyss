@@ -57,7 +57,7 @@ async function get<T>(url: string, right: (file: Partial<T>) => boolean): Promis
     return 'host';
   }
   if (!right(file)) return 'host';
-  if ('serviceWorker' in navigator) void navigator.serviceWorker.ready.then(({ active }) => active?.postMessage({ keep: new URL(url, location.href).href }));
+  if ('serviceWorker' in navigator) void navigator.serviceWorker.ready.then(({ active }) => active?.postMessage({ keep: new URL(url, document.baseURI).href }));
   return file as T;
 }
 

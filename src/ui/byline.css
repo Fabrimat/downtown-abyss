@@ -66,7 +66,8 @@
   }
 
   :root:not(.huge-text) .logo .byline {
-    top: calc(var(--top) + var(--touch) + var(--gap-2));
+    /* Below the settings, and below the name, which is as high as a fifth of the screen is wide: a wide font reaches under it. */
+    top: calc(var(--top) + max(var(--touch) + var(--gap-2), 22vw));
     right: var(--right);
     left: auto;
     max-width: 9rem;
@@ -101,6 +102,18 @@
   /* With doubled text the form begins at the top, so the stamp stays with the name. */
   :root.huge-text .logo .byline {
     position: static;
+  }
+
+  /* The name of a city stands left of the name of the game: a wide stamp breaks in two before it gets there. */
+  :root:not(.huge-text) .title .logo:has(.whereabouts) .byline {
+    max-width: 44vw;
+  }
+}
+
+/* There the stamp has two lines, and the form begins below them. */
+@media (orientation: landscape) and (max-height: 560px) and (max-width: 720px) {
+  :root:not(.huge-text) .screen.title:has(.whereabouts) .run {
+    margin-top: 4rem;
   }
 }
 

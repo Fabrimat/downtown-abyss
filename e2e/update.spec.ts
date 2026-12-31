@@ -56,7 +56,7 @@ test.beforeAll(async () => {
       if (typeof t === 'number') await new Promise((r) => setTimeout(r, t));
       else if (t === 'fail') return void res.writeHead(500).end();
       else if (t && t !== 'cut' && t !== 'page' && t !== 'damaged') from = folder(t);
-      const file = join(from, path === '/' || t === 'page' ? 'index.html' : path);
+      const file = join(from, t === 'page' ? 'index.html' : path.endsWith('/') ? `${path}index.html` : path);
       if (!existsSync(file)) return void res.writeHead(404).end();
       const body = readFileSync(file);
       // The right length, and nonsense in the second half.
@@ -431,7 +431,7 @@ test('after one visit everything works without a connection', async ({ page, con
   });
   const built = readdirSync(folder('alpha'), { recursive: true, withFileTypes: true }).filter((f) => f.isFile()).map((f) => join(f.parentPath, f.name).slice(folder('alpha').length + 1).replaceAll('\\', '/'));
   // The developer tools are only fetched by those who open them, the pictures of the install window by the browser that shows it, and the maps of real cities by those who go there.
-  const wanted = built.filter((f) => f !== 'sw.js' && f !== 'version.json' && !f.startsWith('assets/dev-') && !f.startsWith('store/') && !MAP.test(f)).map((f) => BASE + (f === 'index.html' ? '' : f));
+  const wanted = built.filter((f) => f !== 'sw.js' && f !== 'version.json' && !f.startsWith('assets/dev-') && !f.startsWith('store/') && !MAP.test(f)).map((f) => BASE + f.replace(/(^|\/)index\.html$/, '$1'));
   expect(have.sort()).toEqual(wanted.sort());
   await page.close();
   await withoutConnection(context, 'alpha');

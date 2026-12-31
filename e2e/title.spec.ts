@@ -352,7 +352,7 @@ function hidden(): string[] {
     if (document.elementFromPoint(b.left + b.width * x, b.top + b.height * y) !== link) out.push(`covered at ${x} ${y}`);
   }
   // Nothing lies on it, and it lies on nothing.
-  for (const e of document.querySelectorAll('.title button, .title .mode, .title .paper')) {
+  for (const e of document.querySelectorAll('.title button, .title .mode, .title .paper, .title h1, .title .sink, .title .whereabouts')) {
     const o = e.getBoundingClientRect();
     if (box.left < o.right - 1 && box.right > o.left + 1 && box.top < o.bottom - 1 && box.bottom > o.top + 1) out.push(`on ${e.textContent}`);
   }
@@ -386,6 +386,45 @@ for (const [width, height] of [[320, 568], [390, 740], [640, 360], [844, 390], [
         await context.close();
       }
       expect(found).toEqual([]);
+    });
+  }
+}
+
+// With a real city chosen its name stands there as well: the two share the room. Large letters take more of it.
+for (const [width, height, big] of [[320, 568, false], [640, 360, false], [640, 360, true], [844, 390, false], [844, 390, true], [1280, 800, false]] as const) {
+  for (const lang of ['en', 'it']) {
+    test(`the name of the city and that of who made the game, ${width}x${height} ${lang}${big ? ' large letters' : ''}`, async ({ browser }) => {
+      test.setTimeout(600_000);
+      const touch = width < 1000;
+      const context = await browser.newContext({ viewport: { width, height }, hasTouch: touch, isMobile: touch });
+      const page = await context.newPage();
+      await page.addInitScript((save) => (localStorage['downtown-abyss'] ??= JSON.stringify(save)), { ...SAVE, settings: { city: 'Messina', bigText: big } });
+      await page.goto(`./?debug&nosw&fixed=low&lang=${lang}`);
+      await expect(page.locator('.title .primary')).toBeVisible({ timeout: 60_000 });
+      await expect(page.locator('.source')).toContainText('OpenStreetMap', { timeout: 120_000 });
+      await page.waitForTimeout(2500);
+      await page.evaluate(async () => {
+        for (let i = 0; i < 30; i++) await new Promise(requestAnimationFrame);
+      });
+      if (shots) await page.screenshot({ path: `shots/join-${width}x${height}-${lang}${big ? '-big' : ''}.png` });
+      const city = page.locator('.title .whereabouts');
+      await expect(city).toHaveText('Messina');
+      const met = await city.evaluate((label) => {
+        const b = label.getBoundingClientRect();
+        const out = b.left < 0 || b.top < 0 || b.right > innerWidth || b.bottom > innerHeight || label.scrollWidth > label.clientWidth + 1 ? ['cut'] : [];
+        for (const e of document.querySelectorAll('.title .byline, .title .run, .title .dossier, .title .news, .title h1, .source')) {
+          const r = e.getBoundingClientRect();
+          if (r.width > 0 && r.left < b.right - 1 && r.right > b.left + 1 && r.top < b.bottom - 1 && r.bottom > b.top + 1) out.push(e.className || e.tagName);
+        }
+        // The line under the name of the game, with its shadow of 4 pixels, does not cut into the letters.
+        const sink = document.querySelector('.title .sink')!;
+        const s = sink.getBoundingClientRect();
+        if (s.left < b.right && s.right > b.left && s.bottom - parseFloat(getComputedStyle(sink).borderBottomWidth) < b.bottom - 0.5 && s.bottom + 4 > b.top + 0.5) out.push('under the line of the title');
+        return out;
+      });
+      expect.soft(met, 'the name of the city').toEqual([]);
+      expect.soft([...(await page.evaluate(hidden)), ...(await page.evaluate(trouble, width === 320 || big))]).toEqual([]);
+      await context.close();
     });
   }
 }

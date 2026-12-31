@@ -4,7 +4,7 @@ import { LEVEL_ICON, levelName } from './difficulty';
  * else. The city behind it is the picture, so the hole stands in whatever the papers leave free.
  */
 import type { NoMap } from '../cities/maps';
-import { realCityOf, type PlaceName, type RealName } from '../cities/names';
+import { CITY_NAMES, realCityOf, type PlaceName, type RealName } from '../cities/names';
 import { holeSize, list, number, t } from '../lang';
 import type { Kept } from '../kept';
 import type { Installer } from '../offline';
@@ -68,11 +68,12 @@ export interface Host {
 export const MODE_ICON: Record<ModeId, string> = { hungry: ICON.eat, sated: ICON.cup };
 
 /** The name of the game. The second word goes under, letter by letter. */
-function logo(): HTMLElement {
+function logo(city: string): HTMLElement {
   const sink = lettering('Abyss', { gap: 2.5, weight: 1.6, label: '', drop: (i) => [0.1, 0.8, 0.35, 1.2, 1.75][i] ?? 0 });
   sink.setAttribute('aria-hidden', 'true');
   const name = el('h1', '', lettering('Downtown', { gap: 2.15, label: 'Downtown Abyss' }), el('span', 'sink', sink));
-  return el('div', 'logo', name, byline());
+  const real = realCityOf(city);
+  return el('div', 'logo', name, real ? el('p', 'whereabouts', CITY_NAMES[real]) : '', byline());
 }
 
 /** One line for each mode, to be ticked: what it is called, what it is, and the best run in it. */
@@ -368,7 +369,7 @@ function seat(h: Host, name: HTMLElement, sheet: HTMLElement, drawers: HTMLEleme
 
 export function titlePage(h: Host): void {
   const left = h.left();
-  const name = logo();
+  const name = logo(h.save.settings.city);
   const kids = left ? leftRun(h, left) : form(h, () => h.title());
   if (!left) {
     const go = press(h, button(t('title.start'), () => h.start(), { kind: 'main' }));

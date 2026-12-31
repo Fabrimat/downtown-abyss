@@ -20,7 +20,7 @@ import { clamp } from './core/math';
 import { SlowMotion } from './core/slow';
 import { Backdrop, Held, type Outlook } from './backdrop';
 import { Maps, type Held as Sheets, type NoMap } from './cities/maps';
-import { PLACES, SQUARES, placesOf, realCityOf, type PlaceName, type RealName } from './cities/names';
+import { CITY_NAMES, PLACES, SQUARES, placesOf, realCityOf, type PlaceName, type RealName } from './cities/names';
 import { seedOfCity } from './core/rng';
 import { Demo } from './demo';
 import { Input } from './input';
@@ -120,6 +120,15 @@ if (!left) shelf.remove(RUN_KEY);
 /** Stamps for what older versions had counted already, and for a run that was cut off. */
 let backlog: Grant[] = settle(save);
 storeSave(shelf, save);
+/** The city whose own address this page is, see src/cities/pages.ts. */
+const town = document.querySelector<HTMLMetaElement>('meta[name="city"]')?.content;
+const addressed = realCityOf(town ?? '');
+// Coming by that address chooses the city, as a tap on the title would. Loading the page again keeps what was chosen since.
+const arrived = addressed !== null && performance.getEntriesByType('navigation').every((e) => (e as PerformanceNavigationTiming).type !== 'reload');
+if (arrived && realCityOf(save.settings.city) !== addressed) {
+  save.settings.city = CITY_NAMES[addressed];
+  storeSave(shelf, save);
+}
 /** Every kind of thing that was ever eaten. Written whenever the save is. */
 const museum = loadMuseum(shelf, save);
 const sound = new Sound();
@@ -159,8 +168,9 @@ function introduce(): void {
   const lang = wanted(tag);
   const { title, description, scene } = EARLY[lang];
   document.documentElement.lang = tag;
-  document.title = title;
-  document.querySelector('meta[name="description"]')?.setAttribute('content', description);
+  document.title = town ? `${title}: ${town}` : title;
+  // The page of a city has its own, which stays.
+  if (!town) document.querySelector('meta[name="description"]')?.setAttribute('content', description);
   const manifest = document.querySelector<HTMLLinkElement>('link[rel="manifest"]');
   if (manifest) manifest.href = `./manifest${lang === 'en' ? '' : `.${lang}`}.webmanifest`;
   canvas.setAttribute('aria-label', scene);
@@ -1138,6 +1148,8 @@ async function boot(): Promise<void> {
   let typed: string | null = null;
   /** A name was entered on this title. Until then a run that was left says nothing about the city behind it. */
   let entered = false;
+  /** The address has chosen a city for the first title, which is as good as entered. */
+  let byAddress = arrived;
 
   /** The city that a new run would begin in. */
   const outlook = (): Outlook => {
@@ -1251,7 +1263,8 @@ async function boot(): Promise<void> {
     if (again) surprise = anySeed();
     else {
       typed = null;
-      entered = false;
+      entered = byAddress;
+      byAddress = false;
     }
     const next = outlook();
     // The map of a real city may still have to come. Until then there is another one.
