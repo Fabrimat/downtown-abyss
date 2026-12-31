@@ -40,6 +40,15 @@ export function reach(aspect: number, r: number = INSIDE.r): { near: number; far
 }
 
 /**
+ * How far before a hole with this speed the eye looks: at full speed a quarter of the half width to a side, and
+ * more of the half depth, for that is what is short on a phone on its side.
+ */
+export function ahead(aspect: number, r: number, vx: number, vz: number): Spot {
+  const seen = reach(aspect, r);
+  return { x: (vx / INSIDE.speed) * seen.half * 0.25, z: (vz / INSIDE.speed) * ((seen.near - seen.far) / 2) * 0.4 };
+}
+
+/**
  * What the middle of the picture looks at, for a hole at `x`, `z`: it stops where hardly anything but the building
  * would be seen, and never so soon that the hole leaves the picture.
  */

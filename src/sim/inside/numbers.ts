@@ -25,8 +25,22 @@ export const INSIDE = {
   remembered: 20,
 } as const;
 
-export const SPRAYER = { warn: 1.2, spray: 2, rest: 2.5, range: 13, half: 0.35, narrow: 0.3, turn: 0.9 } as const;
-//                       s          s         s          m          rad         m/s          rad/s
+/** The machine before the anteroom: seconds, metres and radians. */
+export const SPRAYER = {
+  /** The warning, before the level of difficulty; then the blow, then the least it rests. */
+  warn: 1.35,
+  spray: 1.8,
+  rest: 2.5,
+  /** How far it reaches, and half the width of its cone. */
+  range: 20,
+  half: 0.38,
+  /** Share of its width that a hole in the cone loses every second. */
+  narrow: 0.22,
+  /** Share of its radius by which a hole may reach into the cone before it counts. */
+  skin: 0.35,
+  /** Radians a second, unless the warning asks for more. */
+  turn: 1.5,
+} as const;
 
 /** Weight in the percentage, seconds to eat at r = 1.5, half size in metres. */
 export const THINGS = {
