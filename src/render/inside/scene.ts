@@ -21,11 +21,13 @@ import {
   Vector3,
   type WebGLRenderer,
 } from 'three';
+import { damp } from '../../core/math';
 import type { Floor, Interior, Rect, Thing, ThingKind } from '../../sim/inside/layout';
 import { THINGS } from '../../sim/inside/numbers';
 import type { Room, Visitor } from '../../sim/inside/room';
-import { place, sight, target } from './camera';
+import { ahead, place, sight, target } from './camera';
 import { disc, Hole } from './hole';
+import { Litter } from './litter';
 import { glass, model, shutter, walls } from './models';
 import { cone, drawSprayer } from './sprayer';
 
@@ -62,6 +64,7 @@ export class InsideView {
   private kinds: Kind[] = [];
   private hole: Hole | null = null;
   private blobs: InstancedMesh | null = null;
+  private litter: Litter | null = null;
   private tint: Float32Array | null = null;
   private walling: Mesh[] = [];
   private room: Room | null = null;
@@ -72,6 +75,8 @@ export class InsideView {
   private shut = 1;
   private gape = 0;
   private clock = 0;
+  /** How far before the hole the eye looks. */
+  private readonly lead = { x: 0, z: 0 };
   private readonly seen: Rect = { x0: 0, z0: 0, x1: 0, z1: 0 };
   private pane: MeshLambertMaterial | null = null;
 
@@ -108,6 +113,10 @@ export class InsideView {
       () => this.build(floor),
       ...[...new Set(floor.things.map((t) => t.kind))].map((kind) => () => this.kind(floor, kind)),
       () => this.shadows(floor),
+      () => {
+        this.litter = new Litter(floor.things.length);
+        this.scene.add(this.litter.mesh);
+      },
       () => void this.compile(),
     ];
   }
@@ -127,13 +136,18 @@ export class InsideView {
     this.clock += dt;
     this.gape = Math.max(0, this.gape - dt * 3);
     this.uGlow.value = calm ? 1 : 0.9 + 0.1 * Math.sin(this.clock * 3.1) + 0.04 * Math.sin(this.clock * 7.7);
-    const look = target(floor, me.x, me.z, aspect, me.r);
+    // Gently towards where it is heading, never with reduced motion.
+    const want = ahead(aspect, me.r, me.vx, me.vz);
+    const follow = damp(2, dt);
+    this.lead.x = calm ? 0 : this.lead.x + (want.x - this.lead.x) * follow;
+    this.lead.z = calm ? 0 : this.lead.z + (want.z - this.lead.z) * follow;
+    const look = target(floor, me.x + this.lead.x, me.z + this.lead.z, aspect, me.r);
     place(this.camera, look, aspect, me.r);
     sight(look, aspect, me.r, this.seen);
     this.arrange(room, floor, me, dt, calm);
     this.office(room, dt, calm);
     this.hole!.update(dt, me, calm, this.gape);
-    drawSprayer(room.sprayer);
+    drawSprayer(room.sprayer, calm);
     this.renderer.render(this.scene, this.camera);
   }
 
@@ -187,12 +201,12 @@ export class InsideView {
   }
 
   private clear(): void {
-    for (const o of [this.hole?.floor, this.hole?.group, this.blobs, ...this.walling, ...this.kinds.map((k) => k.mesh)]) {
+    for (const o of [this.hole?.floor, this.hole?.group, this.blobs, this.litter?.mesh, ...this.walling, ...this.kinds.map((k) => k.mesh)]) {
       if (!o) continue;
       this.scene.remove(o);
       o.traverse((c) => (c as Mesh).geometry?.dispose());
     }
-    this.hole = this.blobs = this.room = null;
+    this.hole = this.blobs = this.litter = this.room = null;
     this.kinds = [];
     this.walling = [];
     this.pane?.dispose();
@@ -290,12 +304,14 @@ void main(){
     this.shake = new Float32Array(n);
     this.shut = room.open ? 0 : 1;
     this.gape = 0;
+    this.lead.x = this.lead.z = 0;
   }
 
   /** Only what is in sight is drawn: the instances of each kind are written afresh, one after the other. */
   private arrange(room: Room, floor: Floor, me: Visitor, dt: number, calm: boolean): void {
     let blob = 0;
     const { x0, z0, x1, z1 } = this.seen;
+    this.litter!.begin();
     for (const { mesh, of } of this.kinds) {
       let n = 0;
       for (let k = 0; k < of.length; k++) {
@@ -312,7 +328,9 @@ void main(){
         this.held[i] = room.held[i]!;
         const wide = t.turn ? b : a;
         const deep = t.turn ? a : b;
-        if (drop > 0.999 || t.x + wide < x0 || t.x - wide > x1 || t.z + deep < z0 || t.z - deep > z1) continue;
+        if (t.x + wide < x0 || t.x - wide > x1 || t.z + deep < z0 || t.z - deep > z1) continue;
+        if (drop > 0) this.litter!.add(t, i, drop);
+        if (drop > 0.999) continue;
         const taken = hold > 0 ? Math.min(1, room.held[i]! / hold) : 0;
 
         this.stand(t, -SINK * (room.gone[i] ? 1 : taken) - 3 * drop * drop);
@@ -350,6 +368,7 @@ void main(){
       mesh.visible = n > 0;
       mesh.instanceMatrix.needsUpdate = true;
     }
+    this.litter!.end();
     this.blobs!.count = blob;
     this.blobs!.instanceMatrix.needsUpdate = true;
     this.blobs!.geometry.getAttribute('aTint').needsUpdate = true;

@@ -143,3 +143,72 @@ describe('the picture of the foundry', () => {
     expect(out.y).toBeLessThan(844);
   });
 });
+
+describe('what is left on the floor, and the look ahead', () => {
+  const litter = (view: InsideView): InstancedMesh => view.scene.getObjectByName('hall-litter') as InstancedMesh;
+  const laid = (view: InsideView): number[] => [...litter(view).instanceMatrix.array.slice(0, litter(view).count * 16)];
+
+  it('lies only where something has been eaten, in one draw, and the same after coming back', async () => {
+    const { view } = paper();
+    await ready(view);
+    const room = new Room(FOUNDRY, 0);
+    const me = room.admit();
+    view.render(room, me, 1, false, 1);
+    expect(litter(view).count).toBe(0);
+    for (const kind of ['desk', 'wall'] as const) {
+      const i = floor.things.findIndex((t) => t.kind === kind);
+      const t = floor.things[i]!;
+      Object.assign(me, { x: t.x, z: t.z });
+      room.gone.fill(0);
+      view.render(room, me, 1, false, 1);
+      room.gone[i] = 1;
+      view.render(room, me, 1, false, 1);
+      const before = laid(view);
+      expect(litter(view).count).toBeGreaterThan(0);
+      expect(litter(view).count).toBeLessThanOrEqual(5);
+      // Near where it stood.
+      for (let k = 0; k < before.length; k += 16) expect(Math.hypot(before[k + 12]! - t.x, before[k + 14]! - t.z)).toBeLessThan(6);
+      view.render(new Room(FOUNDRY, 0, room.freeze()), me, 1 / 60, false, 1);
+      expect(laid(view)).toEqual(before);
+    }
+  });
+
+  it('keeps within the budget with all of it eaten', async () => {
+    const { view } = paper();
+    await ready(view);
+    const room = new Room(FOUNDRY, 0);
+    const me = room.admit();
+    room.open = true;
+    room.gone.fill(1);
+    let most = 0;
+    for (const aspect of [390 / 844, 844 / 390]) {
+      for (let x = -80; x <= 80; x += 16) {
+        for (let z = -56; z <= 56; z += 16) {
+          Object.assign(me, { x, z, r: INSIDE.most });
+          view.render(room, me, 1, false, aspect);
+          most = Math.max(most, count(view.scene).triangles);
+        }
+      }
+    }
+    console.log(`all eaten: triangles ${most}`);
+    expect(most).toBeLessThanOrEqual(90_000);
+  });
+
+  it('looks a little ahead of a moving hole, without swinging, and not with reduced motion', async () => {
+    const { view } = paper();
+    await ready(view);
+    const room = new Room(FOUNDRY, 0);
+    const me = room.admit();
+    Object.assign(me, { x: 0, z: 0, vx: INSIDE.speed, vz: 0 });
+    let last = 0;
+    for (let k = 0; k < 180; k++) {
+      view.render(room, me, 1 / 60, false, 844 / 390);
+      expect(view.camera.position.x).toBeGreaterThanOrEqual(last);
+      last = view.camera.position.x;
+    }
+    expect(last).toBeGreaterThan(2);
+    expect(last).toBeLessThan(reach(844 / 390).half * 0.3);
+    view.render(room, me, 1 / 60, true, 844 / 390);
+    expect(view.camera.position.x).toBe(0);
+  });
+});
