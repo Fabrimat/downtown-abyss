@@ -21,8 +21,8 @@ const LOST = 1;
 const LOOK = 0.2;
 /** Metres within which a thing counts as near, also when it is not in the picture. */
 const NEAR = 8;
-/** Milliseconds in which gains are added up in one sticker. */
-const BURST = 700;
+/** Milliseconds between two stickers of points: in there the share is what counts. */
+const RARELY = 5000;
 
 export class InsideHud {
   private readonly ring = el('div', 'inside-ring');
@@ -40,8 +40,7 @@ export class InsideHud {
   private readonly aim = { x: 0, y: 0 };
   private stage = 0;
   private written = '';
-  private sum = 0;
-  private until = 0;
+  private next = 0;
   /** Seconds of the room: when there was last something to do in sight, and when that was last looked for. */
   private seen = 0;
   private looked = 0;
@@ -59,10 +58,10 @@ export class InsideHud {
 
   /** Black at once, and out of it again: going in or coming out. */
   cut(): void {
-    this.stage = this.sum = this.seen = this.looked = this.eaten = this.until = 0;
+    this.stage = this.seen = this.looked = this.eaten = this.next = 0;
     this.to = null;
     this.written = this.said.textContent = '';
-    this.gained.classList.remove('go');
+    this.gained.classList.remove('go', 'all');
     this.arrow.classList.remove('on');
     this.bar.classList.remove('hit');
     this.fade.style.animation = 'none';
@@ -72,13 +71,22 @@ export class InsideHud {
 
   /** What has just been taken in there. */
   gain(points: number): void {
-    if (points <= 0) return;
     const now = performance.now();
-    this.sum = now < this.until ? this.sum + points : points;
-    this.until = now + BURST;
-    this.gained.textContent = `+${this.sum}`;
-    this.gained.classList.remove('go');
+    if (points <= 0 || now < this.next) return;
+    this.next = now + RARELY;
+    this.stick(`+${points}`, false);
+  }
+
+  /** The hall has been emptied. */
+  all(): void {
+    this.stick(t('inside.all'), true);
+  }
+
+  private stick(text: string, all: boolean): void {
+    this.gained.textContent = text;
+    this.gained.classList.remove('go', 'all');
     void this.gained.offsetWidth;
+    this.gained.classList.toggle('all', all);
     this.gained.classList.add('go');
   }
 
@@ -116,10 +124,10 @@ export class InsideHud {
     if (hall(me.x, 0, me.z, spot)) this.gained.style.translate = `${spot.x}px ${spot.y}px`;
 
     // Read out when the office opens and at the end, not with every crate.
-    const stage = room.weak ? 2 : room.open ? 1 : 0;
+    const stage = room.share >= 1 ? 3 : room.weak ? 2 : room.open ? 1 : 0;
     const percent = Math.floor(room.share * 100);
     const share = t('inside.destroyed', { n: percent });
-    const task = t(stage === 2 ? 'inside.weak' : stage === 1 ? 'inside.swallow' : 'inside.wreck');
+    const task = t(room.weak ? 'inside.weak' : room.open ? 'inside.swallow' : 'inside.wreck');
     const written = `${share} ${task}`;
     if (written !== this.written) {
       this.written = written;
@@ -128,7 +136,7 @@ export class InsideHud {
       this.fill.style.width = `${percent}%`;
       this.bar.classList.toggle('open', room.open);
     }
-    if (stage > this.stage) this.said.textContent = `${share}. ${stage === 2 ? task : t('inside.open')}`;
+    if (stage > this.stage) this.said.textContent = stage === 3 ? `${t('inside.all')}. ${task}` : `${share}. ${stage === 2 ? task : t('inside.open')}`;
     this.stage = stage;
     this.guide(room, me, hall, under);
   }

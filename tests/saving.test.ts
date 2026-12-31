@@ -7,6 +7,7 @@ import type { Shelf } from '../src/shelf';
 import { Autoplayer } from '../src/sim/autoplayer';
 import { RUN_FORMAT, packPairs, packTaken, parseFrozen, unpackPairs, unpackTaken, type Frozen } from '../src/sim/frozen';
 import { Game, TRAIL } from '../src/sim/game';
+import { FOUNDRY } from '../src/sim/inside/layout';
 import { radiusForMass } from '../src/sim/rules';
 import { yearOf } from '../src/sim/seasons';
 import { pack, replace, unpack } from '../src/transfer';
@@ -224,13 +225,17 @@ describe('a run that is put away', () => {
 
 test('what has gone inside a building is read back, and a bad entry never refuses the run', () => {
   const run = new Game({ seed: 4 }).freeze(WORLD);
-  const inside = { at: 7, v: 1, gone: '0300', weak: true };
+  const inside = { at: 7, v: FOUNDRY.layout, gone: '0300'.padEnd(2 * Math.ceil(FOUNDRY.floors[0]!.things.length / 8), '0'), weak: false };
+  // Of a hall as it was before only that the building is weakened is kept.
+  const old = { at: 9, v: 1, gone: '0300', weak: true };
+  const flag = { at: 9, v: 0, gone: '', weak: true };
   expect(run.insides).toBeUndefined();
-  expect(copy({ ...run, insides: [inside] }).insides).toEqual([inside]);
+  expect(copy({ ...run, insides: [inside, old] }).insides).toEqual([flag, inside]);
   expect(copy({ ...run, insides: [{ ...inside, gone: 'xx' }, inside, { ...inside, weak: 1 as unknown as boolean }] }).insides).toEqual([inside]);
-  const game = new Game({ seed: 4, from: copy({ ...run, insides: [inside] }) });
-  expect(game.insides.weak(7)).toBe(true);
-  expect(game.freeze(WORLD).insides).toEqual([inside]);
+  const game = new Game({ seed: 4, from: copy({ ...run, insides: [inside, old] }) });
+  expect(game.insides.weak(9)).toBe(true);
+  expect(game.insides.weak(7)).toBe(false);
+  expect(game.freeze(WORLD).insides).toEqual([flag, inside]);
 });
 
 test('places are packed without loss, on every side of the middle', () => {

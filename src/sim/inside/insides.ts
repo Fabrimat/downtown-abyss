@@ -15,6 +15,8 @@ import { Room, type KeptRoom, type RoomEvent, type Visitor } from './room';
 export interface Ring {
   kind: 'enter' | 'fall';
   t: number;
+  /** Seconds since the hole was last where it fills. */
+  away: number;
   x: number;
   z: number;
 }
@@ -49,6 +51,8 @@ export class Insides {
   me: Visitor | null = null;
   ring: Ring | null = null;
   private readonly rooms = new Map<number, KeptRoom>();
+  /** The offices whose building is weakened: all of them, however long ago. */
+  private readonly weakened = new Set<number>();
   /** The office of the room, and of the ring. */
   private at = 0;
   private ringAt = 0;
@@ -81,7 +85,7 @@ export class Insides {
 
   weak(at: number): boolean {
     if (this.room && this.at === at) return this.room.weak;
-    return this.rooms.get(at)?.weak ?? false;
+    return this.weakened.has(at);
   }
 
   /** Looks what is under the hole, once a step, and lets the ring run. */
@@ -101,13 +105,15 @@ export class Insides {
     if (fits) {
       const kind = weak ? 'fall' : 'enter';
       if (!ring || ring.kind !== kind || this.ringAt !== found.id) {
-        ring = this.ring = { kind, t: 0, x: found.x, z: found.z };
+        ring = this.ring = { kind, t: 0, away: 0, x: found.x, z: found.z };
         this.ringAt = found.id;
       }
+      ring.away = 0;
       ring.t = Math.min(1, ring.t + dt / INSIDE[kind]);
     } else if (ring) {
-      ring.t -= dt / INSIDE[ring.kind];
-      if (ring.t <= 0) this.ring = null;
+      ring.away += dt;
+      ring.t -= (INSIDE.back * dt) / INSIDE[ring.kind];
+      if (ring.t <= 0 || ring.away >= INSIDE.away - 1e-6) this.ring = null;
       return;
     }
     // A hair less, for ninety steps of a thirtieth are not quite three.
@@ -122,13 +128,12 @@ export class Insides {
     const me = this.me!;
     me.ix = ix;
     me.iz = iz;
-    const things = room.interior.floors.flatMap((f) => f.things);
     room.update(dt, [me], this.game.tuning, (e, thing) => {
       let points = 0;
       if (e === 'eaten') {
-        const { kind } = things[thing]!;
+        const { kind } = room.things[thing]!;
         points = this.game.reward(kind === 'boss' ? INSIDE.boss : THINGS[kind].w * INSIDE.points);
-      }
+      } else if (e === 'all') points = this.game.reward(room.swept);
       this.host.tell(e, thing, points);
     });
     if (me.out) this.leave();
@@ -146,15 +151,21 @@ export class Insides {
       all.delete(this.at);
       all.set(this.at, this.room.freeze());
     }
-    return [...all.values()].slice(-INSIDE.remembered);
+    const full = [...all.values()].slice(-INSIDE.remembered);
+    // Weakened ones that have no record saying so: only the flag, under a hall that there never was.
+    const flags = [...this.weakened].filter((at) => !full.some((k) => k.at === at && k.weak));
+    return [...flags.map((at) => ({ at, v: 0, gone: '', weak: true })), ...full];
   }
 
   thaw(list: readonly KeptRoom[]): void {
     this.rooms.clear();
+    this.weakened.clear();
     for (const k of list) this.keep(k);
   }
 
   private keep(k: KeptRoom): void {
+    if (k.weak) this.weakened.add(k.at);
+    if (k.v !== INTERIOR.layout) return;
     // The last one seen is the last one forgotten.
     this.rooms.delete(k.at);
     this.rooms.set(k.at, k);
@@ -201,16 +212,30 @@ export class Insides {
   }
 }
 
+/** A record of the hall as it is now, checked and with what follows from its bits. Null when it cannot be true. */
+function checked(at: number, gone: string): KeptRoom | null {
+  const things = INTERIOR.floors.reduce((n, f) => n + f.things.length, 0);
+  if (gone.length !== 2 * Math.ceil(things / 8) || !/^[0-9a-f]*$/i.test(gone)) return null;
+  // No bits beyond the last thing.
+  if (things % 8 && parseInt(gone.slice(-2), 16) >> things % 8) return null;
+  const room = new Room(INTERIOR, at, { at, v: INTERIOR.layout, gone, weak: false });
+  return room.sound() ? { at, v: INTERIOR.layout, gone, weak: room.weak } : null;
+}
+
 /** The rooms of a kept run. A bad one is left out, and never refuses the run. */
 export function parseRooms(v: unknown): KeptRoom[] {
   if (!Array.isArray(v)) return [];
-  const out: KeptRoom[] = [];
+  const flags: KeptRoom[] = [];
+  const full: KeptRoom[] = [];
   for (const e of v) {
     if (typeof e !== 'object' || e === null) continue;
     const { at, v: layout, gone, weak } = e as Record<string, unknown>;
     if (!Number.isSafeInteger(at) || !Number.isSafeInteger(layout) || typeof weak !== 'boolean') continue;
-    if (typeof gone !== 'string' || gone.length > 512 || !/^[0-9a-f]*$/i.test(gone)) continue;
-    out.push({ at: at as number, v: layout as number, gone, weak });
+    if (typeof gone !== 'string') continue;
+    if (layout === INTERIOR.layout) {
+      const k = checked(at as number, gone);
+      if (k) full.push(k);
+    } else if ((layout as number) < INTERIOR.layout && weak) flags.push({ at: at as number, v: 0, gone: '', weak });
   }
-  return out.slice(-INSIDE.remembered);
+  return [...flags, ...full.slice(-INSIDE.remembered)];
 }

@@ -373,6 +373,10 @@ async function boot(): Promise<void> {
         sound.play('crunch');
         ui.inside.gain(points);
       }
+      else if (e === 'all') {
+        sound.play('win');
+        ui.inside.all();
+      }
       else if (e === 'spray') sound.play('steam');
       else if (e === 'hit') {
         view.shake(0.8);

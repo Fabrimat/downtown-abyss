@@ -1179,6 +1179,7 @@ export const it: Words = {
     open: "L'ufficio del capo è aperto",
     swallow: 'Inghiotti la scrivania del capo',
     weak: 'Indebolita. Esci e mettiti sotto',
+    all: 'Non resta niente',
   },
   map: {
     title: 'Mappa catastale',

@@ -5,7 +5,7 @@
 import { describe, expect, test } from 'vitest';
 import { Game, NO_HOOKS } from '../src/sim/game';
 import { FOUNDRY } from '../src/sim/inside/layout';
-import { INSIDE, SPRAYER, THINGS } from '../src/sim/inside/numbers';
+import { INSIDE, THINGS } from '../src/sim/inside/numbers';
 import { Room, type Visitor } from '../src/sim/inside/room';
 import { PARTS, type Branch, type Office } from '../src/sim/plan/offices';
 import { Plan } from '../src/sim/plan/plan';
@@ -27,7 +27,7 @@ const places = new Map<Branch | null, Office>();
 const [X, Z] = siteOf(places.get('foundry')!, ...PARTS.branch);
 
 /** Over the machine, steering back to it when `holds`, hands off when not. */
-function duel(r: number, holds: boolean): { won: boolean; hit: boolean; seconds: number; lost: number } {
+function duel(r: number, holds: boolean): { won: boolean; hit: boolean; seconds: number } {
   const room = new Room(FOUNDRY, 1);
   const me: Visitor = Object.assign(room.admit(), { r, x: machine.x, z: machine.z + 1 });
   let hit = false;
@@ -42,7 +42,7 @@ function duel(r: number, holds: boolean): { won: boolean; hit: boolean; seconds:
       hit ||= e === 'hit';
     });
   }
-  return { won: !!room.gone[post], hit, seconds, lost: r - me.r };
+  return { won: !!room.gone[post], hit, seconds };
 }
 
 describe('the duel with the sprayer', () => {
@@ -52,9 +52,7 @@ describe('the duel with the sprayer', () => {
       expect(d.won).toBe(true);
       expect(d.hit).toBe(true);
       expect(d.seconds).toBeGreaterThan(1.4);
-      expect(d.seconds).toBeLessThan(2);
-    }
-    expect(duel(5, true).lost).toBeGreaterThan(5 * SPRAYER.narrow);
+      expect(d.seconds).toBeLessThan(2);    }
   });
 
   test('who lets go is pushed off and does not get it', () => {

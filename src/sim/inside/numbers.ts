@@ -21,8 +21,20 @@ export const INSIDE = {
   heal: 0.04,
   /** Seconds to black and back. */
   fade: 0.3,
-  /** Buildings that are kept in a save. */
+  /** Buildings of which a save keeps every destroyed thing. That one is weakened is kept of all. */
   remembered: 20,
+  /** The ring runs back this much faster than it fills, and is empty after so many seconds away. */
+  back: 3,
+  away: 0.5,
+  /**
+   * The last scraps: from this share on, small things (up to this weight) slide to a hole that is this near beyond
+   * its width, so fast in metres a second. Above `all` the rest counts as eaten.
+   */
+  last: 0.9,
+  small: 2,
+  reach: 7,
+  slide: 5,
+  all: 0.97,
 } as const;
 
 /** The machine before the anteroom: seconds, metres and radians. */

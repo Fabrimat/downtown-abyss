@@ -1491,7 +1491,7 @@
   border-radius: 0.3rem;
   background: rgb(20 16 40);
   color: #ffe07a;
-  font-size: calc(0.95rem * var(--grow));
+  font-size: calc(0.75rem * var(--grow));
   font-weight: 800;
   opacity: 0;
   transform: translate(-50%, -3rem);
@@ -1499,6 +1499,17 @@
 
 .inside-gain.go {
   animation: inside-gain 1.1s forwards;
+}
+
+/* The end of a hall is the one that may be large and stay a while. */
+.inside-gain.all {
+  font-size: calc(1.3rem * var(--grow));
+  white-space: nowrap;
+}
+
+.inside-gain.all.go,
+:root.calm .inside-gain.all.go {
+  animation-duration: 2.8s;
 }
 
 @keyframes inside-gain {
