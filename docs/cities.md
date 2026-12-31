@@ -73,7 +73,8 @@ In the recipe:
 - `walls` are places on streets that would lean from one side to the other, because a street beside them is much lower or higher and the net of heights is too coarse for that. As far as it leans the street becomes a strip of its own, level from side to side, with upright walls and a rail where it is deep. At its ends it meets the ground beside it.
 - `raised` are terraces above the streets around them, the same as `yards` the other way up: with upright walls, a rail along the edge, and the ground at their foot as high as it was measured. On the sides in `open` one walks in on the level.
 - `gardens` have the beds and trees of a garden that the map only has as an outline, and which ways they stand for.
-- `paving` are squares with stones of their own: `stone` is light, `slabs` light and dark in turn, `grey` is grey.
+- `paving` are squares with stones of their own: `stone` is light, `slabs` light and dark in turn, `grey` is grey, and `rubber` is the red floor of a playground. On a square that is `bare` nothing is strewn about.
+- `painted` give houses the colour that they have in the city: all pieces whose middle lies in one of the `boxes`, in metres of the game. The colours are in `src/cities/paints.ts`.
 - `own` are streets for people alone that the map does not have, like the way of a tram across a square.
 - `lava` are ways for people alone that are paved in dark stone.
 - `trading` are streets, by their name, where every ground floor has a shop front.
