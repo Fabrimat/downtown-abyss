@@ -43,8 +43,6 @@ export interface MapHost {
   key(code: string): { act: Act | null; code: string };
   /** What lies around the real city that is played in. Null without a connection. */
   around(): Promise<Around | null>;
-  /** Whose work the map of this real city is, in full. Null in any other city. */
-  sources(): string | null;
 }
 
 
@@ -891,9 +889,6 @@ export class CityMap {
       this.toggleLegend(false);
     });
     this.legend.replaceChildren(el('header', '', el('h3', '', t('map.legend')), shut), ...this.directory(), rows);
-    // The licences ask that they can be found: here they are always, the line at the lower edge is their short form.
-    const from = this.host.sources();
-    if (from) this.legend.append(el('p', 'map-from', from));
   }
 
   // Drawing

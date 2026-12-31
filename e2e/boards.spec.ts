@@ -202,7 +202,9 @@ test('the city of the day is the same under the name of a real city, and a visit
   const before = await kept();
   await page.locator('.title .primary').click();
   await expect.poll(() => mode(page), PATIENT).toBe('play');
-  await expect(page.locator('.source')).toBeVisible();
+  // The city of the settings is Messina: its line is not to be seen during a run.
+  await expect(page.locator('.source')).toContainText('OpenStreetMap');
+  await expect(page.locator('.source')).toBeHidden();
   await end();
   await expect(page.locator('.sent')).toHaveCount(0);
   expect(await kept()).toEqual(before);

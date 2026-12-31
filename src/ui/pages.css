@@ -719,3 +719,20 @@ ul.cards li {
   width: 1.2rem;
   height: 1.2rem;
 }
+
+/* The sources of the maps, see sources.ts. */
+.sources section {
+  display: grid;
+  gap: var(--gap-2);
+}
+
+.sources .source-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--gap-2);
+}
+
+.sources a {
+  min-height: var(--touch);
+  text-decoration: none;
+}
