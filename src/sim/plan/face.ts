@@ -145,6 +145,8 @@ const FISHING = 420;
 /** After so many attempts there are no quays and no roads along the water. */
 const PLAIN = 4;
 export const ATTEMPTS = 7;
+/** How many ways to the door of a station are tried in one step. */
+export const LOOKS = 4;
 
 export class FaceBuilder {
   readonly net: Net;
@@ -216,10 +218,14 @@ export class FaceBuilder {
     const wet = this.macro.wet(this.i, this.j);
     if (wet === 4) this.area.set(all.id, 'water');
     else {
-      if (wet > 0) this.coasts();
+      if (wet > 0) {
+        yield;
+        yield* this.coasts();
+      }
       yield;
       const flow = this.macro.flow(this.i, this.j);
       if (flow.lake) this.lake();
+      yield;
       this.rivers(flow.down);
       yield;
       if (!this.corner.sea) this.railways();
@@ -227,7 +233,7 @@ export class FaceBuilder {
       yield* this.streets();
       this.finish();
       yield;
-      this.gates();
+      yield* this.gates();
       const dam = yield* dams(this.macro, this.i, this.j, this.net.blocks, this.area, new Set(this.net.blocks.filter((b) => this.docks.has(b.id))));
       yield* this.reserve();
       this.yard();
@@ -240,6 +246,7 @@ export class FaceBuilder {
       if (fair) taken.add(fair);
       const pad = yield* pads(this.macro, this.i, this.j, this.net.blocks, this.area, taken);
       if (pad) taken.add(pad);
+      yield;
       const mall = yield* malls(this.macro, this.i, this.j, this.net.blocks, this.area, taken);
       if (mall) taken.add(mall);
       const arena = yield* grounds(this.macro, this.i, this.j, this.net.blocks, this.area, taken);
@@ -247,9 +254,11 @@ export class FaceBuilder {
       const zoo = yield* zoos(this.macro, this.i, this.j, this.net.blocks, this.area, taken);
       if (zoo) taken.add(zoo);
       for (const b of yield* odds(this.macro, this.i, this.j, this.net.blocks, this.area, taken)) taken.add(b);
-      assign(this.macro, this.i, this.j, this.net.blocks, this.area, taken);
+      yield;
+      yield* assign(this.macro, this.i, this.j, this.net.blocks, this.area, taken);
       yield* found(this.macro, this.i, this.j, this.net.blocks, this.area, taken);
       dressUp(this.macro, this.net.blocks, this.area, taken, this.christmas);
+      yield;
       cycleStreets([...new Set([...this.net.lines, ...this.borders.flatMap((b) => b.lines)])], this.area);
     }
     return { i: this.i, j: this.j, net: this.net, area: this.area, bounds: [x0, z0, x1, z1], room: this.room, failed: this.failed };
@@ -293,13 +302,18 @@ export class FaceBuilder {
     return out;
   }
 
-  private coasts(): void {
+  private *coasts(): Generator<undefined> {
     const at: number[] = [];
     for (let k = 0; k < 4; k++) if (this.borders[k]!.link.coast >= 0) at.push(k);
     const pairs: [number, number][] = at.length === 2 ? [[at[0]!, at[1]!]] : hash(this.macro.seed, this.i, this.j, 610) % 2 ? [[0, 1], [2, 3]] : [[1, 2], [3, 0]];
+    for (const k of at) {
+      yield* this.macro.foresee(this.borders[k]!.link);
+      this.ferry(k);
+      yield;
+    }
     const wet: (() => void)[] = [];
     const shores: (() => void)[] = [];
-    pairs.forEach(([p, q], n) => {
+    for (const [n, [p, q]] of pairs.entries()) {
       const from = this.slot(this.borders[p]!, 'coast')!;
       const to = this.slot(this.borders[q]!, 'coast')!;
       const a = this.inward(p, this.borders[p]!.link.coast);
@@ -309,13 +323,18 @@ export class FaceBuilder {
       const wide = this.net.blocks.find((c) => Net.has(c, from) && Net.has(c, to))!;
       const fits = (l: Pts): boolean => !this.net.meet(wide, slice(l, 1, lengthOf(l) - 1), 0);
       let quay = this.attempt < PLAIN ? 300 : 0;
-      let [base, path] = this.coastline(p, q, a, b, seaRight ? 1 : -1, 620 + n, quay);
-      if (!fits(path)) [base, path] = this.coastline(p, q, a, b, seaRight ? 1 : -1, 620 + n, (quay = 0));
+      let [base, path] = yield* this.coastline(p, q, a, b, seaRight ? 1 : -1, 620 + n, quay);
+      yield;
+      if (!fits(path)) {
+        yield;
+        [base, path] = yield* this.coastline(p, q, a, b, seaRight ? 1 : -1, 620 + n, (quay = 0));
+      }
       if (!fits(path)) base = path = curve(a[0], a[1], a[2], a[3], b[0], b[1], -b[2], -b[3], 0.8);
+      yield;
       const made = this.net.draw(path, from, to, 'shore', 0);
       if (!made) {
         this.failed.push(`coast: ${this.net.why}`);
-        return;
+        continue;
       }
       for (const l of made) l.open = false;
       shores.push(() => {
@@ -334,9 +353,13 @@ export class FaceBuilder {
         if (quay > 0) for (const [k, e] of [[p, a], [q, b]] as const) this.landing(k, e);
       });
       for (const l of made) wet.push(() => this.area.set((seaRight ? l.right! : l.left!).id, 'water'));
-    });
+      yield;
+    }
     for (const f of wet) f();
-    for (const f of shores) f();
+    for (const f of shores) {
+      f();
+      yield;
+    }
   }
 
   /** Does a container terminal begin at border k and lie in this face? */
@@ -513,7 +536,7 @@ export class FaceBuilder {
   }
 
   /** The coast from border to border: without and with its quays. `sea` is 1 with the sea on the right. */
-  private coastline(p: number, q: number, a: number[], b: number[], sea: number, layer: number, quay: number): [Pts, Pts] {
+  private *coastline(p: number, q: number, a: number[], b: number[], sea: number, layer: number, quay: number): Generator<undefined, [Pts, Pts]> {
     const first = this.borders[p]!.link.port && quay > 0;
     const last = this.borders[q]!.link.port && quay > 0;
     const alone = (k: number): boolean => quay > 0 && this.ferry(k) === LANDING;
@@ -523,6 +546,7 @@ export class FaceBuilder {
     const n = s.length;
     // Bays and headlands first. The road follows those, the water also has smaller ones.
     const bays = this.wander(curve(s[n - 2]!, s[n - 1]!, a[2]!, a[3]!, e[0]!, e[1]!, -b[2]!, -b[3]!, 1), 52, layer, 210);
+    yield;
     const mid = this.wander(bays, 9, layer + 5, 34);
     const base = join(join(s, bays), e);
     // Two piers on every stretch of quay, and one at a landing.
@@ -950,9 +974,12 @@ export class FaceBuilder {
   }
 
   /** Every large station gets a way to a road. Where no road can reach it there is no station, only the railway. */
-  private gates(): void {
+  private *gates(): Generator<undefined> {
     const large = this.net.lines.filter((q) => q.layout && !q.layout.goods);
-    for (const l of large) if (!this.gate(l)) this.approach(l);
+    for (const l of large) {
+      if (!this.gate(l)) yield* this.approach(l);
+      yield;
+    }
     // Only now, because a new road may divide the one that another station looks at.
     for (const l of large) {
       const gate = this.gate(l);
@@ -961,6 +988,7 @@ export class FaceBuilder {
         delete l.layout;
         l.half = RAIL_WIDTH;
       }
+      yield;
     }
   }
 
@@ -992,7 +1020,7 @@ export class FaceBuilder {
   }
 
   /** A new road to a station: it ends in a turning circle in front of the door. */
-  private approach(l: Line): boolean {
+  private *approach(l: Line): Generator<undefined, boolean> {
     const { net } = this;
     const y = l.layout!;
     const [dx0, dz0, dx, dz] = entrance(l);
@@ -1009,6 +1037,8 @@ export class FaceBuilder {
       d: number;
     }
     const from: From[] = [];
+    // Looks that went as far as the whole way to the door, since the last rest.
+    let looked = 0;
     const look = (n: Node | null, line: Line | null, s: number, ax: number, az: number): void => {
       const d = dist(ax, az, x, z);
       if (d < 14 || d > APPROACH) return;
@@ -1018,26 +1048,28 @@ export class FaceBuilder {
         const [, , vx, vz] = along(line.pts, s);
         if (Math.abs(ux * vz - uz * vx) < 0.75) return;
       }
-      if (blocked(all, ax, az, x, z) || roads.some((r) => crossed(r.pts, ax + ux, az + uz, x, z))) return;
-      for (let t = 6; t < d; t += 6) {
-        const [px, pz] = [ax + ux * t, az + uz * t];
-        for (const q of all) {
-          if (q === line || q.kind === 'edge' || (n && n.lines.includes(q)) || (t < 24 && ROADS[q.kind])) continue;
-          if (away(q.pts, px, pz) < q.half + STREET + WALK * 2) return;
-        }
-      }
-      from.push({ n, line, s, x: ax, z: az, d });
+      looked++;
+      if (this.clear(all, roads, n, line, ax, az, ux, uz, x, z, d)) from.push({ n, line, s, x: ax, z: az, d });
     };
     for (const r of roads) {
       if (!r.open || r.climb || !this.own.has(r) || r.length < 44) continue;
       for (let s = 20; s <= r.length - 20; s += 7) {
         const [ax, az] = along(r.pts, s);
         look(null, r, s, ax, az);
+        if (looked < LOOKS) continue;
+        looked = 0;
+        yield;
       }
     }
-    for (const n of this.shared.keys()) look(n, null, 0, n.x, n.z);
+    for (const n of this.shared.keys()) {
+      look(n, null, 0, n.x, n.z);
+      if (looked < LOOKS) continue;
+      looked = 0;
+      yield;
+    }
     from.sort((a, b) => a.d - b.d);
     if (from.length === 0) return false;
+    yield;
 
     // Where the blocks lie, for the area of those that become two.
     const old = net.blocks.map((b) => ({ id: b.id, pts: b.pts.slice() }));
@@ -1065,6 +1097,19 @@ export class FaceBuilder {
     }
     if (y.end === 0) this.failed.push(`station: ${net.why}`);
     return false;
+  }
+
+  /** Is there room for a straight road of length `d` from a node or a line to a place in front of a door? */
+  private clear(all: readonly Line[], roads: readonly Line[], n: Node | null, line: Line | null, ax: number, az: number, ux: number, uz: number, x: number, z: number, d: number): boolean {
+    if (blocked(all, ax, az, x, z) || roads.some((r) => crossed(r.pts, ax + ux, az + uz, x, z))) return false;
+    for (let t = 6; t < d; t += 6) {
+      const [px, pz] = [ax + ux * t, az + uz * t];
+      for (const q of all) {
+        if (q === line || q.kind === 'edge' || (n && n.lines.includes(q)) || (t < 24 && ROADS[q.kind])) continue;
+        if (away(q.pts, px, pz) < q.half + STREET + WALK * 2) return false;
+      }
+    }
+    return true;
   }
 
   /** A node in front of a station where a road can end. Blocks have to be closed, so it lies on a border between two plots. */

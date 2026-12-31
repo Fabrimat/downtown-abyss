@@ -53,7 +53,7 @@ const front = (b: Block, main = false): number => b.ring.reduce((n, s) => (ROADS
 const width = (b: Block): number => (4 * b.area) / ringLength(b);
 
 /** `taken` are the blocks that have to stay what they are. */
-export function assign(macro: Macro, i: number, j: number, blocks: readonly Block[], area: Map<number, Area>, taken: ReadonlySet<Block>): void {
+export function* assign(macro: Macro, i: number, j: number, blocks: readonly Block[], area: Map<number, Area>, taken: ReadonlySet<Block>): Generator<undefined> {
   const { seed } = macro;
   const luck = (n: number): number => hash01(seed, i, j, 660 + n);
   const of = (kinds: ReadonlySet<Area>): Block[] => blocks.filter((b) => !taken.has(b) && !b.use && kinds.has(area.get(b.id) ?? 'fields'));
@@ -65,10 +65,12 @@ export function assign(macro: Macro, i: number, j: number, blocks: readonly Bloc
     const room = town.filter((b) => b.area < 12000 && front(b) > 30 && width(b) > 30);
     let best: Block[] = [];
     let score = 0;
-    for (const b of room) {
-      const [x, z] = centroid(b.pts);
-      const near = room.filter((q) => {
-        const [u, v] = centroid(q.pts);
+    // Once for each: every block is compared with every other.
+    const middles = room.map((q) => centroid(q.pts));
+    for (const [k, b] of room.entries()) {
+      const [x, z] = middles[k]!;
+      const near = room.filter((_, n) => {
+        const [u, v] = middles[n]!;
         return hypot(u - x, v - z) < QUARTER;
       });
       const s = Math.min(near.length, 4) + 2 * macro.density(x, z) + 1.5 * hash01(seed, b.id % 65536, i, 670);
@@ -79,9 +81,10 @@ export function assign(macro: Macro, i: number, j: number, blocks: readonly Bloc
     for (const b of best) area.set(b.id, 'food');
     quarter = best[0];
   }
+  yield;
 
-  ERRANDS.forEach((e, n) => {
-    if (luck(1 + n) >= e.share) return;
+  for (const [n, e] of ERRANDS.entries()) {
+    if (luck(1 + n) >= e.share) continue;
     let best: Block | null = null;
     let score = 0;
     for (const b of of(e.areas)) {
@@ -95,7 +98,8 @@ export function assign(macro: Macro, i: number, j: number, blocks: readonly Bloc
       best = b;
     }
     if (best) best.use = e.use;
-  });
+    yield;
+  }
 
   if (luck(1 + ERRANDS.length) < CAMP) {
     let best: Block | null = null;
@@ -114,6 +118,8 @@ export function assign(macro: Macro, i: number, j: number, blocks: readonly Bloc
     }
     if (best) area.set(best.id, 'camping');
   }
+
+  yield;
 
   // Where a restaurant may have a large sign: at the retail park, in one block of the quarter, and in a few places far from these.
   const marked = blocks.filter((b) => b.use === 'retail' || b === quarter);
