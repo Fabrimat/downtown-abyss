@@ -37,6 +37,9 @@ export interface Frame {
   look: number;
 }
 
+/** White paint is worn by the place where it lies and by the same amount everywhere. So nothing is seen where the marks of two roads meet or cross. */
+export const PAINT: Frame = { x: 0, z: 0, ux: 1, uz: 0, u: 0, side: 1, wide: 0.4, look: LOOK.mark };
+
 export const look = (kind: number, own = 0): number => kind + LOOKS * own;
 
 /** How a street is made in a part of the city. */
@@ -46,16 +49,14 @@ interface Make {
   /** Metres between two repaired places, on average, and between two covers. 0 for none. */
   patches: number;
   covers: number;
-  /** How much of the paint is gone, 0 to 1. */
-  worn: number;
 }
 
 // They differ, but not by much: all of them are the streets of one city.
-const CITY: Make = { look: LOOK.city, colour: 0x5e6067, patches: 55, covers: 34, worn: 0.25 };
-const SETTS: Make = { look: LOOK.setts, colour: 0x777069, patches: 0, covers: 30, worn: 0.6 };
-const SUBURB: Make = { look: LOOK.suburb, colour: 0x636569, patches: 19, covers: 38, worn: 0.45 };
-const SLABS: Make = { look: LOOK.slabs, colour: 0x6a6a69, patches: 26, covers: 44, worn: 0.6 };
-const COUNTRY: Make = { look: LOOK.country, colour: 0x656561, patches: 22, covers: 0, worn: 0.5 };
+const CITY: Make = { look: LOOK.city, colour: 0x5e6067, patches: 55, covers: 34 };
+const SETTS: Make = { look: LOOK.setts, colour: 0x777069, patches: 0, covers: 30 };
+const SUBURB: Make = { look: LOOK.suburb, colour: 0x636569, patches: 19, covers: 38 };
+const SLABS: Make = { look: LOOK.slabs, colour: 0x6a6a69, patches: 26, covers: 44 };
+const COUNTRY: Make = { look: LOOK.country, colour: 0x656561, patches: 22, covers: 0 };
 
 /** Colour of the pavement, and its pattern. */
 const WALKS: Partial<Record<Area, readonly [number, number]>> = {
@@ -591,7 +592,7 @@ function onLane(g: Painter, l: Line, s: number, o: number, dir: number, colour: 
   return (p) => {
     const q: Pts = [];
     for (let k = 0; k < p.length; k += 2) q.push(x + dx * p[k]! - dz * p[k + 1]!, z + dz * p[k]! + dx * p[k + 1]!);
-    g.piece(q, LAYER.mark, SURFACE.plain, colour, g.worn);
+    g.piece(q, LAYER.mark, SURFACE.plain, colour);
   };
 }
 
