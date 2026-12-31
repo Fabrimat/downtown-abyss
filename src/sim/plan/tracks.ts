@@ -35,7 +35,7 @@ const ROADSIDE = 48;
 const ROOM = TRAM + 7;
 
 export function railed(l: Line): boolean {
-  return l.profile === 'tram' || l.profile === 'strip' || mixed(l);
+  return l.profile === 'tram' || l.profile === 'strip' || l.profile === 'promenade' || mixed(l);
 }
 
 /** Metres from the middle of the road to the middle of a track. */
@@ -209,6 +209,11 @@ export function verge(l: Line): number {
   const lane = mixed(l) ? null : laneFor(l, 'tram');
   return lane ? lane.at + lane.wide / 2 : 0;
 }
+
+/** Metres from the middle of a promenade to that of its planters. A tram reaches 3 m, and people pass behind them. */
+export const PLANTED = 3.85;
+/** And to the middle of a shelter, which has its back to those who pass. */
+export const SHELTERED = 4.9;
 
 /** In a real city this ground is paved with setts between low kerbs, with clipped hedges along it. */
 export const kerbed = (l: Line): boolean => l.halts !== undefined && verge(l) > 0;

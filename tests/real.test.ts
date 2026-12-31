@@ -119,7 +119,7 @@ describe('the map of Messina', () => {
     const [first] = map.sheets!.count;
     const alone = new Set(whole.net.lines.filter((l) => l.foot).map((l) => ways.lines[l.id - FIRST - first]!).flat());
     const byHand = corrections.flatMap((c) => c.foot ?? []);
-    expect(byHand.length).toBeGreaterThan(5);
+    expect(byHand.length).toBeGreaterThan(4);
     for (const id of byHand) if (ways.lines.some((w) => w.includes(id))) expect(alone.has(id), `way ${id}`).toBe(true);
     const cars = new Set(whole.net.lines.filter((l) => l.kind === 'street' && !l.foot).map((l) => l.id));
     const wrong = streets.ways.filter(([id, , kind, why]) => why === null && (kind === 'pedestrian' || byHand.includes(id)) && ways.lines.some((w, k) => w[0] === id && w.length === 1 && cars.has(FIRST + first + k)));

@@ -42,7 +42,7 @@ import { along, area2, away, centroid, inside, inset, lengthOf, locate, reversed
 import { LAWN, SURFACE, paved, type Surface } from './ground';
 import { reach } from './routes';
 import { POLE, type Poles } from './tramway';
-import { kerbed, verge } from './tracks';
+import { PLANTED, SHELTERED, kerbed, verge } from './tracks';
 import { SLOPE, docks } from './land';
 import type { junction } from './streets';
 import { PLAIN, SHOPFRONTS, TRADES, chance, choose, tradeNumber, type Front } from '../trades';
@@ -1558,17 +1558,28 @@ export function fillLine(l: Line, seed: number, areaOf: (b: Block | null) => Are
   if (kerbed(l)) {
     // Clipped hedges along the track, three in a row and then a gap. Never where people cross to a stop, where cars turn into a yard, or in a bend.
     const { w, h, d } = ARCH.hedge;
-    const open = (s: number): boolean => halts.every((q) => Math.abs(q.s - s) > STOPPING) && drives.every((q) => Math.abs(q.s - s) > q.wide / 2 + w);
+    const promenade = l.profile === 'promenade';
+    const off = promenade ? PLANTED : verge(l);
+    const open = (s: number, side = 0): boolean => halts.every((q) => Math.abs(q.s - s) > STOPPING || q.side === -side) && drives.every((q) => Math.abs(q.s - s) > q.wide / 2 + w);
     let k = 0;
     for (let s = a + 5 + w / 2; s + w / 2 < b - 5; s += w + 0.02) {
-      if (k++ % 4 === 3 || !open(s)) continue;
+      const gap = k++ % 4 === 3;
+      if ((gap && !promenade) || (!promenade && !open(s))) continue;
+      // Behind the planters of a promenade there is a stop on one side only, and those on the other side go on.
+      const sides = [1, -1].filter((side) => !promenade || open(s, side));
+      if (gap) {
+        // Straight along the street, or two of them would not fit beside each other.
+        const [, , ux, uz] = spot(s, 0);
+        for (const side of sides) drop('datepalm', s, side * off, ux, uz, 0xffffff);
+        continue;
+      }
       const [x0, z0] = spot(s - w / 2, 0);
       const [x1, z1] = spot(s + w / 2, 0);
       const [mx, mz, dx, dz] = spot(s, 0);
       if (hypot((x0 + x1) / 2 - mx, (z0 + z1) / 2 - mz) > 0.05) continue;
-      for (const side of [1, -1]) {
-        const [x, z] = spot(s, side * verge(l));
-        items.push({ arch: ARCH.hedge, x, z, yaw: atan2(-dz, dx), sx: 1, sy: 0.7 / h, sz: 0.36 / d, tint: CLIPPED });
+      for (const side of sides) {
+        const [x, z] = spot(s, side * off);
+        items.push({ arch: ARCH.hedge, x, z, yaw: atan2(-dz, dx), sx: 1, sy: 0.7 / h, sz: (promenade ? 0.8 : 0.36) / d, tint: CLIPPED });
       }
     }
   }
@@ -1634,13 +1645,14 @@ export function fillLine(l: Line, seed: number, areaOf: (b: Block | null) => Are
         }
         continue;
       }
-      const item = drop(shelter, h.s, wall, ...face(h.s, true), h.tint);
+      const inside = l.profile === 'promenade';
+      const item = drop(shelter, h.s, inside ? side * SHELTERED : wall, ...face(h.s, true), h.tint);
       out.stops.push(h.tram ? { item, side, s: h.s, tram: true } : { item, side, s: h.s });
       // Hands off the pavement in front of it, where people queue and get off.
-      const [qx, qz, ux, uz] = spot(h.s, side * (l.half + 1.1));
+      const [qx, qz, ux, uz] = spot(h.s, side * (inside ? PLANTED : l.half + 1.1));
       taken.push({ x: qx, z: qz, ux, uz, hw: 3.3, hd: 0.7 });
-      drop(h.tram ? 'tramsign' : 'stopsign', h.s + side * 5.4, kerb, ...face(h.s, true), h.tint);
-      drop('bin', h.s - side * 3.2, basket, 0, 1, 0x46597a);
+      drop(h.tram ? 'tramsign' : 'stopsign', h.s + side * 5.4, inside ? side * PLANTED : kerb, ...face(h.s, true), h.tint);
+      drop('bin', h.s - side * 3.2, inside ? side * SHELTERED : basket, 0, 1, 0x46597a);
     }
     // A street for people alone that runs over a square is part of it: the lamps and benches there are those of the square.
     if (l.foot && !doorsteps.some((d) => d.side === side)) continue;
