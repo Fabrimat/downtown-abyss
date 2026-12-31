@@ -67,9 +67,25 @@ function pie(g: Geo, x: number, y: number, z: number, r: number, h: number, n: n
 /** Length of a piece of partition: a little short of its place in the row, so that the pieces read as one wall. */
 const PIECE = 4.08;
 
+/** The two heights of a partition, and how thick it is on top, where one sees it. */
+const LOW = 1.1;
+const HIGH = 2.3;
+const BROAD = 0.56;
+
 /** Skirting, body and the flat light top, `h` metres in all. The top is the widest, so no two faces share a plane. */
-function partition(g: Geo, h: number): void {
-  g.box(0, 0, 0, PIECE, 0.28, 0.28, PAINT.skirt).box(0, 0.28, 0, PIECE - 0.02, h - 0.4, 0.22, PAINT.wall).box(0, h - 0.12, 0, PIECE, 0.12, 0.3, PAINT.top);
+function partition(g: Geo, h: number, w = PIECE): void {
+  g.box(0, 0, 0, w, 0.26, 0.5, PAINT.skirt).box(0, 0.26, 0, w - 0.02, h - 0.38, 0.42, PAINT.wall).box(0, h - 0.12, 0, w, 0.12, BROAD, PAINT.top);
+}
+
+/** A round clock flat on a wall, at five to five. */
+function wallclock(g: Geo, x: number, y: number, z: number): void {
+  g.roll(x, y, z, 0.42, 0.06, 14, DARK).roll(x, y, z + 0.02, 0.34, 0.06, 14, PAPER);
+  g.box(x + 0.08, y - 0.1, z + 0.055, 0.22, 0.05, 0.02, DARK).box(x - 0.03, y, z + 0.055, 0.05, 0.27, 0.02, DARK);
+}
+
+/** A framed picture on a wall, `w` by `h`. */
+function framed(g: Geo, x: number, y: number, z: number, w: number, h: number, frame: number, ground: number): void {
+  g.box(x, y, z, w, h, 0.06, frame).box(x, y + 0.08, z + 0.02, w - 0.16, h - 0.16, 0.06, ground);
 }
 
 export const MODELS: Record<ThingKind, (g: Geo) => void> = {
@@ -231,9 +247,6 @@ export const MODELS: Record<ThingKind, (g: Geo) => void> = {
     parcel(g, 0.34, 0, 0.05, 0.45, 0.42, 0.7, PAPER);
     g.box(-0.2, 0.52, 0, 0.6, 0.35, 0.7, 0xd8b98a).box(-0.2, 0.87, 0, 0.5, 0.04, 0.6, PAPER);
   },
-  bin: (g) => {
-    g.cyl(0, 0, 0, 0.24, 0.32, 0.7, 8, STEEL, 0, 0, false).cyl(0, 0.55, 0, 0.3, 0.3, 0.05, 8, DARK).ball(0.05, 0.68, 0, 0.2, 0.14, 0.2, PAPER);
-  },
   lamp: (g) => {
     g.cyl(0, 0, 0, 0.28, 0.28, 0.06, 8, DARK).box(0, 0.06, 0, 0.07, 1.4, 0.07, STEEL).cyl(0, 1.4, 0, 0.3, 0.16, 0.3, 10, YELLOW, 0, GLOW.always);
   },
@@ -258,47 +271,136 @@ export const MODELS: Record<ThingKind, (g: Geo) => void> = {
     g.cyl(0, 1.17, 0, 0.26, 0.3, 0.45, 10, YELLOW, 0, GLOW.always).cyl(0, 1.62, 0, 0.36, 0.38, 0.18, 10, RED).cyl(0, 1.8, 0, 0.36, 0.4, 0.3, 10, YELLOW, 0, GLOW.always);
   },
   // A piece of solid partition cut open as in a doll's house: skirting, body, and the light top that draws the plan.
-  wall: (g) => partition(g, 1.1),
+  wall: (g) => partition(g, LOW),
+  stub: (g) => partition(g, LOW, PIECE / 2),
   // The wall behind a room, twice as high.
-  backwall: (g) => partition(g, 2.2),
+  backwall: (g) => partition(g, HIGH),
+  // The same with two pictures and the clock of the house. One picture is of the hole, struck through.
+  gallery: (g) => {
+    partition(g, HIGH);
+    framed(g, -1.15, 0.75, 0.24, 1.25, 1.05, GOLD, PAPER);
+    g.roll(-1.15, 1.27, 0.29, 0.28, 0.05, 12, HOLE);
+    for (let k = -3; k <= 3; k++) g.box(-1.15 + k * 0.11, 1.21 + k * 0.1, 0.325, 0.15, 0.12, 0.02, RED);
+    wallclock(g, 0.25, 1.35, 0.24);
+    framed(g, 1.35, 0.85, 0.24, 0.95, 0.85, DARK, ICE);
+    g.box(1.35, 0.95, 0.3, 0.75, 0.25, 0.02, LEAF).box(1.5, 1.2, 0.3, 0.2, 0.2, 0.02, ORANGE);
+  },
+  // With two boards, full of what a room collects.
+  shelfwall: (g) => {
+    partition(g, HIGH);
+    for (const [y, k] of [[0.75, 0], [1.4, 1]] as const) {
+      g.box(0, y, 0.26, 3.5, 0.08, 0.16, WOOD);
+      const hex = [RED, BLUE, YELLOW, GREEN, CREAM, ORANGE];
+      for (let j = 0; j < 7; j++) if ((j + k * 2) % 4 !== 3) g.box(-1.45 + j * 0.48, y + 0.08, 0.26, 0.3 - (j % 3) * 0.05, 0.42 - ((j + k) % 3) * 0.08, 0.13, hex[(j + k * 3) % 6]!);
+    }
+  },
+  // With a pale board on which every tool has its place, and one is missing.
+  toolwall: (g) => {
+    partition(g, HIGH);
+    g.box(0, 0.6, 0.23, 3.6, 1.45, 0.06, CREAM);
+    const z = 0.29;
+    g.box(-1.5, 0.8, z, 0.1, 0.8, 0.06, WOOD).box(-1.5, 1.55, z, 0.42, 0.22, 0.07, STEEL);
+    g.box(-0.95, 0.75, z, 0.12, 0.9, 0.06, BLUE).box(-0.95, 1.6, z, 0.34, 0.12, 0.06, BLUE);
+    g.box(-0.2, 1.15, z, 0.85, 0.3, 0.05, STEEL).box(-0.72, 1.1, z, 0.24, 0.42, 0.07, ORANGE);
+    g.box(0.55, 0.8, z, 0.1, 0.5, 0.06, STEEL).box(0.55, 1.3, z, 0.16, 0.42, 0.07, RED);
+    g.box(1, 0.8, z, 0.1, 0.4, 0.06, STEEL).box(1, 1.2, z, 0.16, 0.4, 0.07, YELLOW);
+    g.roll(1.48, 1.35, z, 0.26, 0.06, 10, DARK).roll(1.48, 1.35, z + 0.01, 0.13, 0.06, 8, CREAM);
+  },
   // And one of glass, between posts, under the same light top.
   pane: (g) => {
-    for (const x of [-1.9, 1.9]) g.box(x, 0, 0, 0.16, 1.08, 0.24, PAINT.wall);
-    g.box(0, 0, 0, 4.08, 0.3, 0.28, PAINT.wall).box(0, 0.3, 0, 3.7, 0.78, 0.06, ICE).box(0, 1.08, 0, 4.08, 0.12, 0.28, PAINT.top);
+    for (const x of [-1.9, 1.9]) g.box(x, 0, 0, 0.2, LOW - 0.02, 0.42, PAINT.wall);
+    g.box(0, 0, 0, PIECE, 0.3, 0.5, PAINT.wall).box(0, 0.3, 0, 3.7, LOW - 0.42, 0.06, ICE).box(0, LOW - 0.12, 0, PIECE, 0.12, BROAD, PAINT.top);
   },
   // The post at either side of a doorway.
   jamb: (g) => {
-    g.box(0, 0, 0, 0.46, 0.3, 0.46, PAINT.skirt).box(0, 0.3, 0, 0.38, 2, 0.38, PAINT.accent).box(0, 2.3, 0, 0.5, 0.18, 0.5, PAINT.top);
+    g.box(0, 0, 0, 0.56, 0.3, 0.56, PAINT.skirt).box(0, 0.3, 0, 0.46, 2.05, 0.46, PAINT.accent).box(0, 2.35, 0, 0.58, 0.16, 0.58, PAINT.top);
+  },
+  // A tray with its post, a curtain half drawn and the water that nobody turned off.
+  shower: (g) => {
+    g.box(0, 0, 0, 1.8, 0.16, 1.8, PAPER).box(0, 0.16, 0, 1.5, 0.02, 1.5, WATER);
+    g.box(0, 0.16, -0.8, 1.8, 1.7, 0.12, ICE).box(-0.84, 0.16, 0.05, 0.1, 1.7, 1.6, PAINT.accent);
+    g.box(0, 0.18, -0.65, 0.08, 2, 0.08, STEEL).box(0, 2.1, -0.4, 0.08, 0.08, 0.5, STEEL).cyl(0, 2, -0.15, 0.24, 0.12, 0.1, 10, STEEL);
+    for (const [x, z] of [[-0.1, -0.2], [0.1, -0.1], [0, -0.25]] as const) g.box(x, 0.2, z, 0.03, 1.8, 0.03, WATER);
+    g.box(0.35, 0.18, 0.35, 0.3, 0.12, 0.2, YELLOW).ball(0.35, 0.36, 0.33, 0.08, 0.08, 0.08, YELLOW);
+  },
+  // Two bowls under a long mirror.
+  basin: (g) => {
+    g.box(0, 0, 0, 2.3, 0.8, 0.75, PAINT.accent).box(0, 0.8, 0, 2.4, 0.1, 0.9, PAPER);
+    for (const x of [-0.6, 0.6]) g.cyl(x, 0.9, 0.08, 0.34, 0.34, 0.03, 12, STEEL).cyl(x, 0.93, 0.08, 0.27, 0.27, 0.01, 12, WATER).box(x, 0.9, -0.28, 0.08, 0.26, 0.08, DARK);
+    g.box(0, 1.15, -0.4, 2.2, 0.8, 0.06, DARK).box(0, 1.22, -0.37, 2.06, 0.66, 0.04, ICE, 0, GLOW.always).box(0, 0.9, 0.1, 0.2, 0.16, 0.14, RED);
+  },
+  // A cart that was left standing with its load.
+  trolley: (g) => {
+    for (const x of [-0.8, 0.7]) for (const z of [-0.45, 0.45]) g.roll(x, 0.16, z, 0.16, 0.1, 8, DARK);
+    g.box(-0.05, 0.3, 0, 1.9, 0.12, 1.1, BLUE).box(1, 0.42, 0, 0.08, 0.85, 1, STEEL);
+    parcel(g, -0.5, 0.42, 0.1, 0.75, 0.55, 0.75);
+    parcel(g, 0.35, 0.42, -0.1, 0.7, 0.4, 0.8, 0xb98552);
+    parcel(g, -0.4, 0.97, 0.05, 0.5, 0.35, 0.5, PAPER);
+  },
+  // A large machine with its hood off, taken to pieces on a cloth. Somebody will know where they go.
+  wreck: (g) => {
+    g.box(0, 0, 0, 6.2, 0.03, 4.2, 0x6f8fb0).box(-0.9, 0.03, -0.7, 3.6, 0.7, 2.4, NAVY).box(-0.9, 0.73, -0.7, 3.3, 0.06, 2.1, DARK);
+    for (const [x, z] of [[-2.4, -1.6], [0.6, -1.6], [-2.4, 0.2], [0.6, 0.2]] as const) g.box(x, 0.73, z, 0.3, 1.4, 0.3, YELLOW);
+    g.box(-0.9, 2.1, -1.6, 3.4, 0.3, 0.4, YELLOW).roll(-1.6, 1.15, -0.6, 0.55, 0.3, 10, STEEL).roll(-0.4, 1.05, -0.5, 0.4, 0.3, 8, ORANGE).cyl(0.3, 0.79, -0.9, 0.3, 0.3, 0.6, 8, RED);
+    // What came out of it: the hood, two wheels, a rod, a spring and a handful of nuts.
+    g.box(2, 0.03, -1.1, 1.6, 0.5, 1.5, YELLOW).box(2, 0.53, -1.1, 1.3, 0.04, 1.2, DARK);
+    g.cyl(1.7, 0.03, 0.7, 0.62, 0.62, 0.2, 12, STEEL).cyl(1.7, 0.23, 0.7, 0.25, 0.25, 0.05, 6, DARK).cyl(2.6, 0.03, 1.4, 0.4, 0.4, 0.2, 10, ORANGE).cyl(2.6, 0.23, 1.4, 0.15, 0.15, 0.04, 6, DARK);
+    g.roll(-1.7, 0.2, 1.4, 0.13, 1.7, 6, STEEL, 0, true).roll(0.1, 0.22, 1.5, 0.2, 0.7, 6, RED, 0, true);
+    for (const [x, z] of [[-0.6, 1.1], [0.9, 1.6]] as const) g.cyl(x, 0.03, z, 0.15, 0.15, 0.1, 6, DARK);
+  },
+  // A mountain of paper that has given way on one side.
+  heap: (g) => {
+    for (const [x, y, z, w, h, d, hex] of [
+      [-0.2, 0, -0.15, 1.7, 0.4, 1.5, PAPER], [-0.3, 0.4, -0.2, 1.35, 0.35, 1.2, 0xf0e6cf], [-0.35, 0.75, -0.25, 1, 0.35, 0.95, PAPER], [-0.45, 1.1, -0.25, 0.7, 0.3, 0.7, 0xf0e6cf],
+      [-0.5, 1.4, -0.3, 0.45, 0.06, 0.5, RED], [0.75, 0, 0.45, 0.7, 0.16, 0.8, 0xf0e6cf], [0.55, 0.16, 0.5, 0.6, 0.12, 0.6, PAPER], [0.95, 0, -0.5, 0.42, 0.1, 0.5, PAPER], [-0.5, 0, 0.85, 0.6, 0.1, 0.45, PAPER],
+    ] as const) g.box(x, y, z, w, h, d, hex);
+    g.box(0.1, 0.75, 0.32, 0.4, 0.05, 0.3, YELLOW).box(-0.1, 0.4, 0.5, 0.5, 0.05, 0.22, BLUE);
+  },
+  // The machine around which an office turns.
+  coffee: (g) => {
+    g.box(0, 0, 0, 2.6, 0.85, 0.9, PAINT.wall).box(0, 0.85, 0, 2.6, 0.1, 1, PAPER);
+    g.box(-0.6, 0.95, -0.1, 1, 0.8, 0.65, RED).box(-0.6, 1.75, -0.1, 1.05, 0.08, 0.7, STEEL).box(-0.6, 1.05, 0.24, 0.8, 0.35, 0.04, DARK).box(-0.6, 1.5, 0.24, 0.5, 0.12, 0.04, LEAF, 0, GLOW.always);
+    for (const [x, hex] of [[0.25, YELLOW], [0.55, BLUE], [0.85, RED]] as const) g.cyl(x, 0.95, 0.15, 0.13, 0.14, 0.22, 8, hex);
+    g.cyl(0.85, 0.95, -0.22, 0.2, 0.24, 0.4, 8, 0x6b4a32);
+  },
+  // Pigeonholes: a letter in most of them, and one with far too many.
+  pigeon: (g) => {
+    g.box(0, 0, -0.08, 2.8, 1.8, 0.7, DARKCORK).box(0, 1.8, -0.05, 2.8, 0.1, 0.8, WOOD);
+    for (let i = 0; i < 5; i++) {
+      for (let j = 0; j < 3; j++) {
+        const x = -1.08 + i * 0.54;
+        g.box(x, 0.18 + j * 0.54, 0.28, 0.44, 0.42, 0.02, DARK);
+        if ((i + j * 2) % 4) g.box(x, 0.2 + j * 0.54, 0.31, 0.34, 0.12 + ((i * 3 + j) % 3) * 0.11, 0.06, (i + j) % 3 ? PAPER : YELLOW);
+      }
+    }
+    g.box(0.5, 1.9, -0.05, 0.9, 0.3, 0.5, PAPER).box(-0.6, 1.9, 0, 0.6, 0.16, 0.45, RED);
+  },
+  // A piece of street with a real hole in it, a crane over it and the cork that hangs there.
+  testbed: (g) => {
+    g.box(0, 0, 0, 4.4, 0.3, 4.4, NAVY).box(0, 0.3, 0, 4.1, 0.06, 4.1, 0x6d7280);
+    g.cyl(0, 0.36, 0.3, 1.35, 1.35, 0.05, 20, YELLOW).cyl(0, 0.41, 0.3, 1.12, 1.12, 0.02, 20, 0x141018);
+    for (const x of [-1.7, 1.7]) g.box(x, 0.36, -1.5, 0.35, 2.6, 0.35, PAINT.accent);
+    g.box(0, 2.9, -1.5, 3.8, 0.35, 0.45, PAINT.accent).box(0, 2.95, -0.7, 0.3, 0.25, 1.5, PAINT.accent).box(0, 2.35, 0, 0.06, 0.6, 0.06, DARK);
+    g.cyl(0, 1.3, 0, 0.55, 0.62, 0.6, 12, CORK).cyl(0, 1.9, 0, 0.66, 0.66, 0.2, 12, RED).cyl(0, 2.1, 0, 0.62, 0.55, 0.3, 12, CORK);
+    for (const [x, z] of [[-1.8, 1.8], [1.8, 1.8]] as const) g.cyl(x, 0.36, z, 0.2, 0.06, 0.6, 8, ORANGE);
+  },
+  // A range with four rings, two pots and something that boils over.
+  stove: (g) => {
+    g.box(0, 0, 0, 2.6, 0.9, 1.2, STEEL).box(0, 0.9, 0, 2.6, 0.08, 1.3, DARK).box(-0.6, 0.25, 0.6, 0.9, 0.45, 0.05, EMBER, 0, GLOW.always).box(0.65, 0.2, 0.6, 1, 0.55, 0.05, DARK);
+    g.cyl(-0.75, 0.98, 0, 0.4, 0.4, 0.5, 12, RED).cyl(-0.75, 1.48, 0, 0.34, 0.34, 0.05, 12, PAPER).ball(-0.4, 1.4, 0.15, 0.14, 0.12, 0.14, PAPER);
+    g.cyl(0.25, 0.98, -0.1, 0.32, 0.36, 0.14, 12, NAVY).cyl(0.25, 1.12, -0.1, 0.27, 0.27, 0.02, 12, YELLOW).box(0.25, 1.05, 0.38, 0.09, 0.07, 0.4, WOOD);
+    g.cyl(0.95, 0.98, 0, 0.28, 0.28, 0.03, 12, EMBER, 0, GLOW.always);
+  },
+  // A pallet that tipped, and where its corks went.
+  spill: (g) => {
+    g.box(-0.8, 0, -0.3, 1.2, 0.5, 1.4, WOOD).box(-0.75, 0.5, -0.3, 0.9, 0.35, 1, 0xc79a66).box(-0.75, 0.85, -0.3, 0.3, 0.02, 1, PAPER);
+    g.ball(0.1, 0.3, 0.1, 0.55, 0.32, 0.6, JUTE);
+    for (const [x, z, s] of [[0.75, 0.3, 0], [1.15, -0.35, 1], [0.55, 0.85, 1], [1.2, 0.8, 0], [0.45, -0.75, 0], [-0.35, 0.9, 1], [0.95, -0.9, 1]] as const) g.roll(x, 0.17, z, 0.17, 0.42, 7, s ? CORK : DARKCORK, 0, !!s);
   },
   // Two brass posts and the sagging rope that nobody queues at.
   rope: (g) => {
     for (const x of [-0.95, 0.95]) g.cyl(x, 0, 0, 0.19, 0.19, 0.08, 8, GOLD).cyl(x, 0.08, 0, 0.06, 0.06, 0.9, 6, GOLD).ball(x, 1.05, 0, 0.11, 0.11, 0.11, GOLD);
     for (const [x, y] of [[-0.68, 0.82], [-0.28, 0.7], [0.12, 0.68], [0.52, 0.74], [0.78, 0.86]] as const) g.box(x, y, 0, 0.42, 0.14, 0.14, PAINT.accent);
-  },
-  // The clock of the house, its face turned up. It is always five to five.
-  clock: (g) => {
-    g.box(0, 0, 0, 0.14, 1, 0.14, DARK).cyl(0, 1, 0, 0.55, 0.55, 0.1, 14, PAINT.accent).cyl(0, 1.1, 0, 0.45, 0.45, 0.02, 14, PAPER);
-    g.box(0.11, 1.13, 0.07, 0.26, 0.02, 0.07, DARK).box(0, 1.13, -0.17, 0.07, 0.02, 0.36, DARK).cyl(0, 1.14, 0, 0.06, 0.06, 0.03, 6, RED);
-    for (const [x, z] of [[0, -0.37], [0.37, 0], [0, 0.37], [-0.37, 0]] as const) g.box(x, 1.12, z, 0.06, 0.01, 0.06, DARK);
-  },
-  // A framed picture of the hole, struck through.
-  picture: (g) => {
-    for (const x of [-0.55, 0.55]) g.box(x, 0, 0, 0.1, 0.75, 0.4, DARK);
-    g.box(0, 0.75, 0, 1.5, 0.1, 0.6, GOLD).box(0, 0.85, 0, 1.3, 0.02, 0.46, PAPER).cyl(0, 0.87, 0, 0.18, 0.18, 0.01, 10, HOLE);
-    for (let k = -3; k <= 3; k++) g.box(k * 0.09, 0.885, -k * 0.06, 0.13, 0.02, 0.09, RED);
-  },
-  // A coat that somebody left, and the hat above it.
-  coatstand: (g) => {
-    g.cyl(0, 0, 0, 0.4, 0.4, 0.08, 8, DARK).box(0, 0.08, 0, 0.09, 1.7, 0.09, DARKCORK);
-    g.box(0, 1.55, 0, 0.9, 0.07, 0.07, DARKCORK).box(0, 1.55, 0, 0.07, 0.07, 0.9, DARKCORK);
-    g.box(0.24, 0.7, 0.05, 0.42, 0.9, 0.34, PAINT.accent, 0, 0, 0.7);
-    g.cyl(0, 1.78, 0, 0.32, 0.32, 0.06, 10, DARK).cyl(0, 1.84, 0, 0.2, 0.18, 0.2, 10, DARK);
-  },
-  // A stand with three umbrellas, one opened indoors to dry.
-  umbrellas: (g) => {
-    g.cyl(0, 0, 0, 0.22, 0.26, 0.6, 8, STEEL);
-    for (const [x, z, hex] of [[-0.08, -0.08, RED], [0.1, 0.02, NAVY]] as const) g.box(x, 0.6, z, 0.06, 0.55, 0.06, DARK).box(x, 0.72, z, 0.14, 0.3, 0.14, hex);
-    g.box(0, 0.6, 0.06, 0.05, 0.5, 0.05, DARK).cyl(0, 1.1, 0, 0.45, 0.05, 0.26, 8, YELLOW).ball(0, 1.4, 0, 0.07, 0.07, 0.07, DARK);
   },
   // A cake on its little table, one slice missing and the knife beside it.
   cake: (g) => {
@@ -423,10 +525,15 @@ export const MODELS: Record<ThingKind, (g: Geo) => void> = {
   },
 };
 
+/** What is there to be smiled at is larger than life, or nobody would see it from up here. */
+const GROWN: Partial<Record<ThingKind, number>> = { cake: 1.4, mugs: 1.6, slippers: 1.9, helmet: 1.6, corkcase: 1.5, fan: 1.5, bucket: 1.55 };
+
 export function model(kind: ThingKind): BufferGeometry {
   const g = new Geo();
   MODELS[kind](g);
-  return g.build();
+  const out = g.build();
+  const s = GROWN[kind];
+  return s ? out.scale(s, s, s) : out;
 }
 
 /** Metres of the outer walls: the far one, the two at the sides, and the one towards the camera. */
@@ -483,6 +590,13 @@ export function walls(floor: Floor): BufferGeometry {
   if (door) for (const s of [-1, 1]) g.box(door.x + s * (door.half + 0.25), 0, deep, 0.5, 1.4, THICK + 0.1, YELLOW).box(door.x + s * (door.half + 0.25), 1.4, deep, 0.3, 0.3, 0.3, ORANGE, 0, GLOW.always);
   const face = -floor.d / 2 + 0.04;
   for (let x = -floor.w / 2 + 4; x < floor.w / 2 - 2; x += 4.8) g.box(x, 0.9, face, 2.4, 0.95, 0.08, ICE, 0, GLOW.always);
+  // Pictures between the windows, by turns of gold and of the colour of the room.
+  for (let x = -floor.w / 2 + 6.4, k = 0; x < floor.w / 2 - 4; x += 4.8, k++) {
+    if (Math.abs(x) < 3) continue;
+    framed(g, x, 0.85, face + 0.03, 1.3, 1.05, k % 2 ? GOLD : DARK, PAPER);
+    if (k % 3) g.box(x, 1.05, face + 0.1, 0.8, 0.3, 0.02, k % 2 ? LEAF : BLUE).box(x + 0.15, 1.35, face + 0.1, 0.25, 0.25, 0.02, ORANGE);
+    else g.roll(x, 1.38, face + 0.1, 0.28, 0.03, 10, HOLE);
+  }
   // Pipes from the furnaces, and the sign of the house: the largest cork of all.
   for (const s of [-1, 1]) g.roll(s * floor.w * 0.3, 2.1, -floor.d / 2 + 0.3, 0.18, floor.w * 0.25, 8, STEEL, 0, true);
   g.box(0, SIGN, -deep, 5.4, 0.35, 1.2, NAVY).cyl(0, SIGN + 0.35, -deep, 1.3, 1.42, 1, 14, CORK).cyl(0, SIGN + 1.35, -deep, 1.46, 1.5, 0.4, 14, RED).cyl(0, SIGN + 1.75, -deep, 1.48, 1.62, 0.8, 14, CORK);

@@ -22,7 +22,7 @@ import {
   type WebGLRenderer,
 } from 'three';
 import { damp } from '../../core/math';
-import type { Floor, Interior, Rect, Thing, ThingKind } from '../../sim/inside/layout';
+import { WALLS, type Floor, type Interior, type Rect, type Thing, type ThingKind } from '../../sim/inside/layout';
 import { THINGS } from '../../sim/inside/numbers';
 import type { Room, Visitor } from '../../sim/inside/room';
 import { ahead, place, sight, target } from './camera';
@@ -59,9 +59,9 @@ if (min(off.x, min(off.y, off.z)) > .499 && code > .5 && code < 6.5) {
 /** Which area's colours a thing wears: where it stands, and for a partition the side that is seen. */
 function dressed(floor: Floor, t: Thing): number {
   let { x, z } = t;
-  if (t.kind === 'wall' || t.kind === 'pane' || t.kind === 'backwall' || t.kind === 'jamb') {
-    // Those beside the main way are the house's own.
-    if (Math.abs(x) < 6) x = 0;
+  if (t.kind === 'jamb' || WALLS.has(t.kind)) {
+    // The posts beside the main way are the house's own.
+    if (t.kind === 'jamb' && Math.abs(x) < 6) x = 0;
     else if (t.turn) x += Math.sign(x);
     else z += 1;
   }
@@ -155,7 +155,7 @@ export class InsideView {
         this.scene.add(this.hole.floor, this.hole.group);
       },
       () => this.build(floor),
-      ...[...new Set(floor.things.map((t) => t.kind))].map((kind) => () => this.kind(floor, kind)),
+      ...[...new Set(floor.things.map((t) => (t.kind === 'stub' ? 'wall' : t.kind)))].map((kind) => () => this.kind(floor, kind)),
       () => this.shadows(floor),
       () => {
         this.litter = new Litter(floor.things.length);
@@ -282,7 +282,8 @@ export class InsideView {
   }
 
   private kind(floor: Floor, kind: ThingKind): void {
-    const of = floor.things.flatMap((t, i) => (t.kind === kind ? [i] : []));
+    // A short piece of wall is a long one drawn half as long: one draw for both.
+    const of = floor.things.flatMap((t, i) => (t.kind === kind || (kind === 'wall' && t.kind === 'stub') ? [i] : []));
     if (kind === 'pane') this.pane = this.painted(this.glazing(0.55));
     const geometry = model(kind);
     const area = new InstancedBufferAttribute(new Float32Array(of.length), 1);
@@ -305,8 +306,8 @@ export class InsideView {
 
   private stand(t: Thing, y: number, x = t.x, z = t.z): void {
     at.position.set(x, y, z);
-    at.rotation.set(0, (t.turn * Math.PI) / 2, 0);
-    at.scale.setScalar(1);
+    at.rotation.set(0, (t.turn * Math.PI) / 2 + (t.yaw ?? 0), 0);
+    at.scale.set(t.kind === 'stub' ? 0.5 : 1, 1, 1);
     at.updateMatrix();
   }
 
@@ -400,7 +401,7 @@ void main(){
           at.position.z += Math.cos(this.clock * 39 + i) * jolt + (me.z - z) * drop * 0.6;
           at.rotation.x = drop * 0.7;
           at.rotation.z = drop * (i % 2 ? 0.5 : -0.5);
-          at.scale.setScalar(1 - drop * 0.6);
+          at.scale.multiplyScalar(1 - drop * 0.6);
         }
         if (t.kind === 'sprayer') at.rotation.y = room.sprayer.yaw;
         at.updateMatrix();
@@ -410,7 +411,7 @@ void main(){
         if (room.gone[i]) continue;
         const left = 1 - taken * 0.5;
         // A pane lets the light through: hardly any shadow.
-        const soft = t.kind === 'pane' ? 0.2 : t.kind === 'wall' || t.kind === 'backwall' ? 0.6 : 1.1;
+        const soft = t.kind === 'pane' ? 0.2 : WALLS.has(t.kind) ? 0.6 : 1.1;
         at.position.set(x, 0, z);
         at.rotation.set(0, 0, 0);
         at.scale.set((wide * 2 + soft) * left, 1, (deep * 2 + soft) * left);

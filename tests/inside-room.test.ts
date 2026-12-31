@@ -3,7 +3,7 @@ import { readFileSync, readdirSync } from 'node:fs';
 import { describe, expect, test } from 'vitest';
 import { clamp } from '../src/core/math';
 import { tuning } from '../src/sim/difficulty';
-import { FOUNDRY, INTERIORS, type Interior, type Thing } from '../src/sim/inside/layout';
+import { FOUNDRY, HIGH, INTERIORS, WALLS, type Interior, type Thing } from '../src/sim/inside/layout';
 import { INSIDE, THINGS } from '../src/sim/inside/numbers';
 import { HUG, Room, type RoomEvent, type Visitor } from '../src/sim/inside/room';
 
@@ -123,13 +123,61 @@ describe('the building', () => {
   });
 
   test('has nothing close behind a high wall, where it could not be seen', () => {
-    for (const wall of things.filter((t) => t.kind === 'backwall')) {
+    const high = things.filter((t) => HIGH.has(t.kind));
+    expect(high.length).toBeGreaterThan(80);
+    for (const wall of high) {
       for (const t of things) {
-        if (t.kind === 'backwall' || t.kind === 'jamb') continue;
+        if (WALLS.has(t.kind) || t.kind === 'jamb') continue;
         const [a, b] = half(t);
         const beside = Math.abs(t.x - wall.x) >= a + THINGS.backwall.a;
         const gap = wall.z - THINGS.backwall.b - (t.z + b);
         expect(beside || t.z > wall.z || gap >= 1.2, `${t.kind} ${t.x} ${t.z}`).toBe(true);
+      }
+    }
+  });
+
+  test('closes every area with partitions that are open only at their doorways', () => {
+    const walls = things.filter((t) => WALLS.has(t.kind) || t.kind === 'jamb');
+    /** Metres of an edge from `lo` to `hi` that no partition stands on, one stretch after the other. */
+    const open = (along: 'x' | 'z', at: number, lo: number, hi: number): number[] => {
+      const spans = walls
+        .filter((t) => (along === 'x' ? !t.turn : !!t.turn || t.kind === 'jamb') && Math.abs((along === 'x' ? t.z : t.x) - at) < 0.7)
+        .map((t) => [(along === 'x' ? t.x : t.z) - THINGS[t.kind].a, (along === 'x' ? t.x : t.z) + THINGS[t.kind].a] as const)
+        .filter(([p, q]) => q > lo && p < hi)
+        .sort((p, q) => p[0] - q[0]);
+      const out: number[] = [];
+      let to = lo;
+      for (const [p, q] of [...spans, [hi, hi] as const]) {
+        if (p - to > 1.2) out.push(p - to);
+        to = Math.max(to, q);
+      }
+      return out;
+    };
+    for (const a of areas) {
+      if (a.id === 'boss' || a.id === 'anteroom') continue;
+      const edges: [string, number[]][] = [];
+      if (a.z0 > -floor.d / 2) edges.push(['back', open('x', a.z0, a.x0, a.x1)]);
+      if (a.z1 < floor.d / 2) edges.push(['front', open('x', a.z1, a.x0, a.x1)]);
+      if (a.x0 > -floor.w / 2) edges.push(['left', open('z', a.x0, a.z0, a.z1)]);
+      if (a.x1 < floor.w / 2) edges.push(['right', open('z', a.x1, a.z0, a.z1)]);
+      for (const [side, gaps] of edges) {
+        expect(gaps.length, `${a.id} ${side}`).toBeLessThanOrEqual(3);
+        for (const g of gaps) expect(g, `${a.id} ${side}`).toBeLessThanOrEqual(8.5);
+      }
+      expect(edges.some(([, gaps]) => gaps.some((g) => g >= 6)), a.id).toBe(true);
+    }
+  });
+
+  test('has no long rows of the same thing, but for racks, belts and walls', () => {
+    const rows = new Set(['rack', 'shelf', 'belt', 'jamb', ...WALLS]);
+    for (const t of things) {
+      if (rows.has(t.kind)) continue;
+      const same = things.filter((o) => o.kind === t.kind);
+      for (const o of same) {
+        const [dx, dz] = [o.x - t.x, o.z - t.z];
+        if (o === t || Math.hypot(dx, dz) > 5) continue;
+        const next = (k: number): boolean => same.some((q) => Math.abs(q.x - t.x - k * dx) < 0.01 && Math.abs(q.z - t.z - k * dz) < 0.01);
+        expect(next(2) && next(3) && next(4), `${t.kind} ${t.x} ${t.z}`).toBe(false);
       }
     }
   });

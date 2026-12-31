@@ -4,7 +4,7 @@
  * thing and its number, so it lies the same way after coming back.
  */
 import { DynamicDrawUsage, InstancedBufferAttribute, InstancedMesh, Object3D, PlaneGeometry, ShaderMaterial } from 'three';
-import type { Thing, ThingKind } from '../../sim/inside/layout';
+import { WALLS, type Thing, type ThingKind } from '../../sim/inside/layout';
 import { THINGS } from '../../sim/inside/numbers';
 import { disc } from './hole';
 
@@ -13,7 +13,7 @@ export const MARK = { patch: 0, torn: 1, plank: 2, splinter: 3, paper: 4 } as co
 /** The most pieces one thing leaves. */
 const MOST = 5;
 
-const PAPERY = new Set<ThingKind>(['desk', 'workdesk', 'copier', 'cabinet', 'console', 'plan', 'papers', 'table', 'meeting', 'boss', 'shelf', 'boxes', 'bin']);
+const PAPERY = new Set<ThingKind>(['desk', 'workdesk', 'copier', 'cabinet', 'console', 'plan', 'papers', 'table', 'meeting', 'boss', 'shelf', 'boxes', 'heap', 'pigeon']);
 const WOODEN = new Set<ThingKind>(['crate', 'pallet', 'bale', 'bench', 'workbench', 'rack', 'shelf', 'desk', 'table', 'chair', 'barrel', 'counter', 'boss', 'meeting', 'truck']);
 
 /** From 0 to 1, always the same for this thing and this piece of it. */
@@ -61,7 +61,7 @@ export class Litter {
       this.mark.setXYZW(this.count, kind, dice(i, 0), hx, hz);
       this.count++;
     };
-    const wall = t.kind === 'wall' || t.kind === 'backwall' || t.kind === 'pane';
+    const wall = WALLS.has(t.kind);
     if (wall) put(MARK.torn, 0, 0, 0, a + 0.1, 0.55, 0);
     else put(MARK.patch, 0, 0, 0, a + 0.35, b + 0.35, 0);
     const big = a * b > 0.5;

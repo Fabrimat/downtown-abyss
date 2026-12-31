@@ -82,8 +82,8 @@ describe('the picture of the foundry', () => {
       }
     }
     console.log(`draws ${most.draws}, triangles ${most.triangles}`);
-    // The eyes in the hole draw three more.
-    expect(most.draws).toBeLessThanOrEqual(60);
+    // The eyes in the hole draw three more, and with them there are at most sixty.
+    expect(most.draws).toBeLessThanOrEqual(57);
     expect(most.triangles).toBeLessThanOrEqual(90_000);
   });
 
