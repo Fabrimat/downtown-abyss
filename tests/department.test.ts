@@ -433,3 +433,37 @@ test('a half-eaten headquarters keeps its missing buildings and locks the rest',
   v.wait(1);
   expect(v.heard('closed')).toBe(1);
 });
+
+test('two towns can close the Department together, with the last stand over 15 km away', () => {
+  const v = new Visit();
+  v.office('motorpool');
+  v.office('heliport');
+  const { plan, department } = v.game;
+  const remote = plan.posts(-32, 0).flatMap(([i, j]) => plan.face(i, j).net.blocks.flatMap((b) => b.office ? [b.office] : []));
+  const visit = (kind: Branch | null): Office => {
+    const q = remote.find((o) => o.branch === kind)!;
+    [v.x, v.z] = siteOf(q, 0, -6);
+    v.wait(1);
+    return q;
+  };
+  v.take(visit('motorpool'), KEYS.motorpool, ...PARTS.branch);
+  v.wait(0.5);
+  expect(v.heard('branch')).toBe(2);
+  expect(department.locked).toBe(true);
+  v.take(visit('foundry'), KEYS.foundry, ...PARTS.branch);
+  v.wait(0.5);
+  expect(department.locked).toBe(false);
+  const hq = visit(null);
+  expect(Math.hypot(hq.x, hq.z)).toBeGreaterThan(15000);
+  for (const [key, a, b] of PARTS.bureau) v.take(hq, key, a, b);
+  v.wait(1);
+  expect(department.closed).toBe(true);
+  expect(v.heard('closed')).toBe(1);
+  const w = v.again();
+  w.go(null);
+  w.wait(1);
+  expect(w.game.department.closed).toBe(true);
+  w.building(0);
+  w.wait(1);
+  expect(w.said).toEqual([]);
+}, 60000);

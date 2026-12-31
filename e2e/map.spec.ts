@@ -8,7 +8,14 @@ interface Hook {
   advance(s: number, dt?: number, draw?: boolean): void;
 }
 
-const settled = (page: Page): Promise<unknown> => page.waitForFunction('!window.abyss.chart.stats.pending', undefined, { timeout: 30_000 });
+interface Far {
+  game: {
+    plan: { macro: { anchor(i: number, j: number): [number, number] }; postings: { offices: readonly { branch: string | null; id?: number }[]; work(budget: number, now: () => number): boolean } };
+    department: { thaw(c: { gone: string[]; parts: number; stand: number; asked: boolean; sites: number[] }): void };
+  };
+}
+
+const settled =(page: Page): Promise<unknown> => page.waitForFunction('!window.abyss.chart.stats.pending', undefined, { timeout: 30_000 });
 
 for (const [mode, size, big] of [
   ['p', { width: 360, height: 740 }, false],
@@ -61,6 +68,55 @@ for (const [mode, size, big] of [
     await page.getByRole('button', { name: t('map.go'), exact: true }).click();
     await page.waitForTimeout(400);
     await shot('bound');
+    expect(errors).toEqual([]);
+    await context.close();
+  });
+}
+
+for (const [screen, size, small] of [
+  ['phone', { width: 320, height: 568 }, true],
+  ['large', { width: 1440, height: 900 }, false],
+] as const) {
+  test(`map far from the start, ${screen}`, async ({ browser }) => {
+    test.setTimeout(240_000);
+    // A large sheet takes long to paint without a graphics card.
+    const painted = (): Promise<unknown> => page.waitForFunction('!window.abyss.chart.stats.pending', undefined, { timeout: 120_000 });
+    const context = await browser.newContext({ viewport: size, deviceScaleFactor: small ? 2 : 1, hasTouch: small, isMobile: small });
+    const page = await context.newPage();
+    const errors: string[] = [];
+    page.on('pageerror', (e) => errors.push(e.message));
+    await page.addInitScript(() => localStorage.setItem('downtown-abyss', JSON.stringify({ version: 1, taught: true })));
+    const open = './?debug&nosw&fixed&seed=7&mass=60';
+    await page.goto(open);
+    await page.waitForFunction('window.abyss?.game');
+    // The middle of the next town to the east. A good walk from there its offices are around the hole.
+    const [x, z] = await page.evaluate(() => (window as never as { abyss: Far }).abyss.game.plan.macro.anchor(16, 0));
+    await page.goto(`${open}&at=${Math.round(x + 500)},${Math.round(z + 300)}`);
+    await page.getByRole('button', { name: t('title.start') }).click();
+    await page.waitForTimeout(400);
+    // One branch of this town has fallen.
+    await page.evaluate(() => {
+      const { game } = (window as never as { abyss: Far }).abyss;
+      const { postings } = game.plan;
+      while (!postings.work(1000, () => performance.now()));
+      const foundry = postings.offices.find((q) => q.branch === 'foundry')!;
+      game.department.thaw({ gone: ['foundry'], parts: 0, stand: 0, asked: false, sites: [0, 0, foundry.id!] });
+      document.querySelector<HTMLElement>('.chart')!.click();
+    });
+    await painted();
+    // A large screen shows the whole town as it opens.
+    for (let k = 0; small && k < 3; k++) await page.getByRole('button', { name: t('map.out') }).click();
+    await page.waitForTimeout(500);
+    await painted();
+    if (small) await page.screenshot({ path: `shots/map-far-${screen}.png` });
+    await page.getByRole('button', { name: t('map.legend'), exact: true }).click();
+    // All of one town, and none of the one around the start, fifteen kilometres away.
+    const rows = page.locator('.map-office');
+    await expect(rows).toHaveCount(4);
+    await expect(rows.filter({ hasText: t('map.post_closed') })).toHaveCount(1);
+    for (const text of await rows.allInnerTexts()) expect(text).not.toMatch(/\d\d(\.\d+)? (km|mi)\b/);
+    await page.waitForTimeout(150);
+    if (!small) await page.screenshot({ path: `shots/map-far-${screen}.png` });
     expect(errors).toEqual([]);
     await context.close();
   });

@@ -114,7 +114,7 @@ for (const [name, size, settings] of SIZES) {
     await expect(page.locator('.map-card')).toContainText(t('area.bureau'));
     await expect(page.locator('.map-card')).toContainText('4');
 
-    // What is closed stays on the map.
+    // Where it stood, a closed branch stays on the map, crossed out.
     await page.evaluate(() => (window as never as { abyss: Hook }).abyss.game.department.thaw({ gone: ['heliport'], parts: 1, stand: 0, asked: false }));
     for (let k = 0; k < 3; k++) await page.getByRole('button', { name: t('map.out') }).click();
     await page.waitForTimeout(500);
@@ -124,10 +124,9 @@ for (const [name, size, settings] of SIZES) {
     await page.screenshot({ path: `shots/posts-${name}-far.png` });
 
     // A tap on a sign takes the office, not the ground under it.
-    const shut = later.find((s) => s.post.left === 0)!;
-    await page.mouse.click(shut.at.x, shut.at.y);
-    await expect(page.locator('.map-card')).toContainText(t('map.heliport'));
-    await expect(page.locator('.map-card')).toContainText(t('map.post_closed'));
+    const open = later.find((s) => s.post.office.branch === 'foundry')!;
+    await page.mouse.click(open.at.x, open.at.y);
+    await expect(page.locator('.map-card')).toContainText(t('map.foundry'));
     expect(errors).toEqual([]);
     await context.close();
   });

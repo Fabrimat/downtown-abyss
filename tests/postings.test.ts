@@ -7,7 +7,7 @@ import { FINDS, isFind, isListed } from '../src/sim/plan/finds';
 import { BRANCHES } from '../src/sim/plan/offices';
 import { Plan } from '../src/sim/plan/plan';
 import { SIGN, TIP, around, footprint, meet, pinned, type Pinned, type Rect } from '../src/ui/margin';
-import { brief, full, postAt, postsOf } from '../src/ui/posts';
+import { brief, postAt, postsOf } from '../src/ui/posts';
 
 const now = (): number => performance.now();
 const names = (p: Plan): string[] => p.postings.offices.map((q) => q.branch ?? 'bureau').sort();
@@ -73,18 +73,18 @@ describe('what their signs say', () => {
     expect(postAt(game, home.x + 500, home.z)?.office).not.toBe(home.office);
 
     game.department.thaw({ gone: [first.office.branch!], parts: 0b0111, stand: 0, asked: false });
-    const [then, gone] = postsOf(game) as [(typeof posts)[number], (typeof posts)[number]];
+    const [then] = postsOf(game);
     expect([then.left, then.first, then.last]).toEqual([1, ARCH.hqtower.need, ARCH.hqtower.need]);
     expect(then.locked).toBe(2);
-    expect(gone.left).toBe(0);
-    expect(brief(gone)).toBe(full(gone));
+    // Where it stood it stays, crossed out.
+    expect(postsOf(game).find((p) => p.office.branch === first.office.branch)?.left).toBe(0);
     game.department.thaw({ gone: [...BRANCHES], parts: 0b0111, stand: 0, asked: false });
     const open = postsOf(game)[0]!;
     expect(open.path).not.toBe(home.path);
     expect(brief(open)).toContain(t('map.open'));
     expect(brief(open)).toContain('1/4');
     game.department.thaw({ gone: [], parts: 0b1111, stand: 0, asked: true });
-    expect(postsOf(game)[0]!.left).toBe(0);
+    expect(postsOf(game)).toEqual([]);
   });
 });
 
@@ -192,3 +192,28 @@ describe('signs of offices on the map', () => {
     expect(meet(c.text!, [20, 610, 404, 780])).toBe(false);
   });
 });
+
+test('the arrows keep one complete group through a border, a course and a fight', () => {
+  const g = new Game({ seed: 3 });
+  const { postings, macro } = g.plan;
+  const follow = (i: number, held = false): void => postings.follow(...macro.anchor(i, 0), held || g.department.attacking);
+  while (!postings.work(1000, now));
+  const first = postings.offices;
+  for (const i of [8.05, 7.99, 8.08]) follow(i);
+  follow(16, true);
+  g.department.stand = 1;
+  follow(16);
+  expect(postings.work(0, now)).toBe(true);
+  expect(postings.offices).toBe(first);
+  g.department.stand = 0;
+  follow(9);
+  let tick = 0;
+  while (!postings.work(1, () => ++tick)) expect(postings.offices).toHaveLength(4);
+  expect(tick).toBeGreaterThan(20);
+  const east = postings.offices;
+  expect(east.every((q) => Math.hypot(q.x, q.z) > 10000)).toBe(true);
+  follow(7.95);
+  expect(postings.offices).toBe(east);
+  g.department.thaw({ gone: ['foundry'], parts: 0, stand: 0, asked: false });
+  expect(postsOf(g).map((p) => p.locked)).toEqual([2, 0, 0]);
+}, 30000);

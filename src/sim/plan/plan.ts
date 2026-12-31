@@ -149,10 +149,10 @@ export class Plan {
     return [];
   }
 
-  /** The faces with an office of the Department. All of them are around the one where a run begins. */
-  posts(): [i: number, j: number][] {
+  /** The faces with an office of the Department. One group at a time. */
+  posts(a = 0, b = 0): [i: number, j: number][] {
     const out: [number, number][] = [];
-    for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++) if (posted(this.macro, i, j)) out.push([i, j]);
+    for (let j = b - 1; j <= b + 1; j++) for (let i = a - 1; i <= a + 1; i++) if (posted(this.macro, i, j)) out.push([i, j]);
     return out;
   }
 
@@ -220,10 +220,11 @@ export class Plan {
 
   /** One face in a thousand does not come out well at first. Then it is taken back and drawn again. */
   private *begin(i: number, j: number): Generator<undefined, Face> {
+    const required = Math.max(Math.abs(i), Math.abs(j)) > 1 && posted(this.macro, i, j);
     for (let attempt = 0; ; attempt++) {
       const f = yield* new FaceBuilder(this.macro, i, j, key(i, j) * 16384, this.border, attempt, this.christmas).build();
       yield;
-      if (attempt === ATTEMPTS - 1 || faults(f).length === 0) return f;
+      if (attempt === ATTEMPTS - 1 || ((!required || f.net.blocks.some((b) => b.office)) && faults(f).length === 0)) return f;
       this.drop(f);
     }
   }
