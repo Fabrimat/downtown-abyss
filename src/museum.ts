@@ -654,6 +654,8 @@ const PLACES = {
   prefettfront: null,
   prefettend: null,
   prefettwing: null,
+  prefettcorner: null,
+  prefettback: null,
   altarino: null,
   roughwall: null,
   groundlamp: null,

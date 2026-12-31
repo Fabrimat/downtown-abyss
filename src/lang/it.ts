@@ -2528,6 +2528,8 @@ export const it: Words = {
     prefettfront: 'Prefettura, facciata',
     prefettend: 'Prefettura, angolo',
     prefettwing: 'Prefettura, ala',
+    prefettcorner: 'Prefettura, angolo',
+    prefettback: 'Prefettura, ala',
     altarino: 'Edicola di San Nicola',
     roughwall: 'Muretto di pietra',
     groundlamp: 'Faretto a terra',

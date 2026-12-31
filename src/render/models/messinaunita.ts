@@ -9,7 +9,7 @@ import { arcade, prism } from './messina';
 
 type Key = Extract<
   ArchKey,
-  'maltachurch' | 'maltagate' | 'prefettfront' | 'prefettend' | 'prefettwing' | 'altarino' | 'roughwall' | 'groundlamp' | 'tilepath'
+  'maltachurch' | 'maltagate' | 'prefettfront' | 'prefettend' | 'prefettcorner' | 'prefettwing' | 'prefettback' | 'altarino' | 'roughwall' | 'groundlamp' | 'tilepath'
 >;
 
 const FRAME = 0xd9d2c2;
@@ -26,7 +26,8 @@ const IRON = 0x34383f;
 const STONE = 0xd6d0c0;
 const GROOVE = 0xb4ac9b;
 const BRICK = 0xb8664c;
-const RAIL = 0x5b7fb0;
+const ROUGH = 0xb3a892;
+const CAP = 0xefe9da;
 
 /** A point of a plan, and a wall from its left end to its right end as seen from outside. */
 type Spot = readonly [x: number, z: number];
@@ -222,92 +223,163 @@ function gate(g: Geo): void {
   for (const x of [-5.4, -4.3, -3.2]) g.ball(x, 1.9, 1.45, 0.55, 0.4, 0.25, 0x58864a);
 }
 
-/** A window of the palace with a frame, and the bars of the lower floor. */
-function pane(g: Geo, w: Wall, u: number, y: number, wide: number, high: number, barred = false): void {
-  on(g, w, u, y - 0.15, wide + 0.35, high + 0.35, 0.14, PALE);
-  on(g, w, u, y, wide, high, 0.2, PANE);
-  if (barred) for (const du of [-wide / 4, 0, wide / 4]) on(g, w, u + du, y, 0.07, high, 0.28, IRON);
-  else on(g, w, u, y, 0.09, high - 0.04, 0.24, PALE);
+/** A flat upright rectangle on a wall, `out` metres in front of it: two triangles. */
+function sheet(g: Geo, w: Wall, u: number, y: number, wide: number, high: number, out: number, hex: number): void {
+  flat(g, w, u, y, out, [[-wide / 2, 0], [wide / 2, 0], [wide / 2, high], [-wide / 2, high]], hex);
 }
 
-/** One face of the palace: rough blocks below, windows in brick red panels between columns above. */
+/** A flat window of the palace in its frame. */
+function glazed(g: Geo, w: Wall, u: number, y: number, wide: number, high: number): void {
+  sheet(g, w, u, y - 0.15, wide + 0.35, high + 0.35, 0.06, PALE);
+  sheet(g, w, u, y, wide, high, 0.09, PANE);
+}
+
+/** One face of the palace seen from the court or the side streets, all flat: rough base, main floor in brick red. */
+function face(g: Geo, w: Wall, bays: number): void {
+  const l = long(w);
+  const step = l / bays;
+  for (const y of [1.2, 2.5, 3.8]) sheet(g, w, l / 2, y, l - 0.05, 0.14, 0.02, GROOVE);
+  sheet(g, w, l / 2, 9.9, l - 0.05, 0.5, 0.02, CORNICE);
+  for (let k = 0; k < bays; k++) {
+    const u = step * (k + 0.5);
+    glazed(g, w, u, 1.5, 1.2, 2.1);
+    sheet(g, w, u, 5.6, step - 0.8, 4.1, 0.035, BRICK);
+    glazed(g, w, u, 6.3, 1.4, 2.8);
+  }
+}
+
+/** A window of the street front, with a frame that stands out. */
+function pane(g: Geo, w: Wall, u: number, y: number, wide: number, high: number): void {
+  on(g, w, u, y - 0.15, wide + 0.35, high + 0.35, 0.14, PALE);
+  on(g, w, u, y, wide, high, 0.2, PANE);
+}
+
+/** A face on the street: small windows in the rough base, tall ones in brick red panels between columns above. */
 function facade(g: Geo, w: Wall, bays: number): void {
   const l = long(w);
   const step = l / bays;
-  for (let y = 0.75; y < 5; y += 0.75) on(g, w, l / 2, y, l, 0.09, 0.12, GROOVE);
-  on(g, w, l / 2, 0, l, 0.7, 0.25, GROOVE);
-  on(g, w, l / 2, 5.1, l, 0.45, 0.4, PALE);
-  on(g, w, l / 2, 10.6, l, 0.55, 0.55, PALE);
+  for (let y = 1; y < 5; y += 1) on(g, w, l / 2, y, l - 0.06, 0.16, 0.12, GROOVE);
+  sheet(g, w, l / 2, 9.9, l - 0.05, 0.5, 0.02, CORNICE);
   for (let k = 0; k < bays; k++) {
     const u = step * (k + 0.5);
-    pane(g, w, u, 1.5, Math.min(1.5, step - 1.4), 2.6, true);
-    on(g, w, u, 5.9, step - 0.75, 4.3, 0.1, BRICK);
-    pane(g, w, u, 6.6, Math.min(1.4, step - 1.5), 2.8);
-    on(g, w, u, 9.75, Math.min(1.9, step - 0.9), 0.25, 0.35, PALE);
+    pane(g, w, u, 1.5, Math.min(1.2, step - 1.4), 1.9);
+    on(g, w, u, 5.5, step - 0.75, 4.35, 0.1, BRICK);
+    pane(g, w, u, 6, Math.min(1.4, step - 1.5), 3.3);
+    on(g, w, u, 9.55, Math.min(1.9, step - 0.9), 0.25, 0.35, PALE);
   }
   for (let k = 0; k <= bays; k++) {
     const u = Math.min(l - 0.22, Math.max(0.22, step * k));
-    on(g, w, u, 5.55, 0.42, 5.05, 0.3, PALE);
+    on(g, w, u, 5.3, 0.42, 5.1, 0.3, PALE);
   }
 }
 
-/** The roof: flat, with a low wall and the blue rail round it. */
-function terrace(g: Geo, w: number, d: number): void {
-  g.box(0, 11.15, 0, w - 0.3, 0.3, d - 0.3, FLAT);
-  const walls: Wall[] = [[[-w / 2, d / 2], [w / 2, d / 2]], [[w / 2, -d / 2], [-w / 2, -d / 2]]];
-  for (const side of walls) {
-    const l = long(side);
-    const [x, z] = at(side, l / 2, -0.2);
-    g.box(x, 11.15, z, l, 0.75, 0.35, STONE).box(x, 12.45, z, l, 0.08, 0.08, RAIL);
-    for (let u = 0.3; u < l; u += 1.8) {
-      const [px, pz] = at(side, u, -0.2);
-      g.box(px, 11.9, pz, 0.08, 0.55, 0.08, RAIL);
+/** A body of the palace between two places across and two deep: rough dark base, pale above, the flat roof. */
+function shell(g: Geo, x0: number, x1: number, z0: number, z1: number): void {
+  const [x, z, w, d] = [(x0 + x1) / 2, (z0 + z1) / 2, x1 - x0, z1 - z0];
+  g.box(x, 0, z, w, 5, d, ROUGH).box(x, 5, z, w, 6.1, d, STONE);
+  g.box(x, 4.95, z, w - 0.06, 0.45, d + 0.36, PALE).box(x, 10.4, z, w - 0.06, 0.7, d + 0.5, CAP);
+  g.box(x, 11.1, z, w - 0.4, 0.15, d - 0.4, FLAT);
+  for (const s of [-1, 1]) g.box(x, 11.1, z + s * (d / 2 - 0.25), w - 0.1, 0.8, 0.3, STONE);
+}
+
+function wing(g: Geo): void {
+  shell(g, -8, 8, -6, 6);
+  face(g, [[-7.9, 6], [7.9, 6]], 4);
+  face(g, [[7.9, -6], [-7.9, -6]], 4);
+}
+
+/** The second wing at the back of the court, higher than the others, with red panels and tall windows. */
+function backwing(g: Geo): void {
+  g.box(0, 0, 0, 23, 5, 10, ROUGH).box(0, 5, 0, 23, 9.9, 10, STONE);
+  g.box(0, 4.95, 0, 22.94, 0.45, 10.36, PALE).box(0, 14.3, 0, 22.94, 0.7, 10.6, CAP);
+  g.box(0, 15, 0, 22.6, 0.15, 9.6, FLAT);
+  for (const s of [-1, 1]) g.box(0, 15, s * 4.75, 22.9, 0.8, 0.3, STONE);
+  for (const w of [[[-11.5, 5], [11.5, 5]], [[11.5, -5], [-11.5, -5]]] as Wall[]) {
+    for (let k = 0; k < 5; k++) {
+      const u = 2.3 + k * 4.6;
+      glazed(g, w, u, 1.5, 1.3, 2.1);
+      sheet(g, w, u, 5.7, 3.4, 8.3, 0.035, BRICK);
+      sheet(g, w, u, 6.2, 2, 6.2, 0.06, PALE);
+      sheet(g, w, u, 6.4, 1.6, 5.8, 0.09, PANE);
+      disc(g, w, u, 12.2, 1, 1, 0.06, PALE, 0, 1);
+      disc(g, w, u, 12.2, 0.8, 0.8, 0.09, PANE, 0, 1);
     }
   }
 }
 
-function wing(g: Geo, w: number, d: number, bays: number): void {
-  g.box(0, 0, 0, w, 11.1, d, STONE);
-  const e = w / 2 - 0.03;
-  facade(g, [[-e, d / 2], [e, d / 2]], bays);
-  facade(g, [[e, -d / 2], [-e, -d / 2]], bays);
-  terrace(g, w, d);
+/** The end of the front that steps forward, with its upper part like a loggia behind a balcony. */
+function loggia(g: Geo, x: number): void {
+  g.box(x, 11.1, 4.9, 10, 2.9, 4, STONE).box(x, 14, 4.9, 10.6, 0.45, 4.6, CAP);
+  const w: Wall = [[x - 5, 6.9], [x + 5, 6.9]];
+  for (const u of [2, 5, 8]) arches(g, w, u, 11.6, 2.1, 2.1, DOOR, 0.04, 0.35);
+  g.box(x, 11, 7, 10.8, 0.35, 1.2, PALE).box(x, 12.2, 7.5, 10.8, 0.14, 0.14, PALE);
+  for (let k = 0; k <= 9; k++) g.box(x - 5.3 + k * 1.178, 11.35, 7.5, 0.16, 0.85, 0.12, PALE);
 }
 
-/** One of the four piers of the middle part, higher than the roof, with its stone crown. */
-function pier(g: Geo, x: number, z: number): void {
-  g.box(x, 0, z, 2.1, 14.2, 1.2, STONE).box(x, 14.2, z, 2.5, 0.4, 1.3, PALE).box(x, 14.6, z, 1.7, 0.9, 0.8, STONE);
-  for (const s of [-1, 0, 1]) g.box(x + s * 0.65, 15.5, z, 0.36, s ? 0.5 : 0.8, 0.5, PALE);
-  g.ball(x, 13.2, z + 0.5, 0.55, 0.7, 0.2, GROOVE);
+/** The north end of the front, with its side towards the north. */
+function endpiece(g: Geo): void {
+  shell(g, -11.95, 11.95, -7, 7);
+  facade(g, [[-11.9, 7], [11.9, 7]], 6);
+  face(g, [[11.9, -7], [-11.9, -7]], 5);
+  face(g, [[11.95, 6.9], [11.95, -6.9]], 3);
+  loggia(g, 0);
 }
 
-/** The middle of the front on Via Garibaldi, towards the Neptune. */
+/** The south end: its corner towards Via San Giovanni di Malta is rounded, like a low tower with tall narrow windows. */
+function corner(g: Geo): void {
+  const [cx, cz, r] = [-9, 4.2, 3.1];
+  shell(g, -9, 11.95, -7, 7);
+  shell(g, -11.95, -9, -7, cz);
+  facade(g, [[-8.4, 7], [11.9, 7]], 5);
+  face(g, [[11.9, -7], [-11.9, -7]], 5);
+  face(g, [[-11.95, -6.9], [-11.95, 3]], 2);
+  g.cyl(cx, 0, cz, r, r, 5, 16, ROUGH).cyl(cx, 5, cz, r, r, 8.2, 16, STONE);
+  for (const [y, high, out, hex] of [[4.95, 0.45, 0.18, PALE], [10.4, 0.7, 0.24, CAP], [13.2, 0.45, 0.24, CAP]] as const) g.cyl(cx, y, cz, r + out, r + out, high, 16, hex);
+  for (const a of [101.25, 123.75, 146.25, 168.75]) {
+    const [nx, nz] = [Math.cos((a * Math.PI) / 180), Math.sin((a * Math.PI) / 180)];
+    const [px, pz] = [cx + nx * r, cz + nz * r];
+    const w: Wall = [[px - nz * 0.55, pz + nx * 0.55], [px + nz * 0.55, pz - nx * 0.55]];
+    for (const [y, high] of [[1.3, 2.8], [6, 3.6]] as const) {
+      sheet(g, w, 0.55, y - 0.12, 0.76, high + 0.24, 0.02, PALE);
+      sheet(g, w, 0.55, y, 0.52, high, 0.05, PANE);
+    }
+    sheet(g, w, 0.55, 11.5, 0.52, 1.2, 0.02, PANE);
+  }
+  loggia(g, 2);
+}
+
+/** One of the four giant piers of the middle part, ending as a small tower above the roof. */
+function pier(g: Geo, x: number): void {
+  g.box(x, 0, 6.9, 1.35, 16.2, 1.15, PALE);
+  g.box(x, 16.2, 6.8, 1.75, 0.35, 1.35, CAP).box(x, 16.55, 6.8, 1.3, 1.35, 1.1, STONE).box(x, 17.9, 6.8, 1.7, 0.3, 1.35, CAP);
+  g.cyl(x, 18.2, 6.8, 0.75, 0, 1, 4, CAP);
+  sheet(g, [[x - 0.5, 7.35], [x + 0.5, 7.35]], 0.5, 16.8, 0.45, 0.85, 0.02, DOOR);
+}
+
+/** The middle of the front on Via Garibaldi, towards the Neptune: it steps forward and is higher than all the rest. */
 function frontage(g: Geo): void {
-  g.box(0, 0, -0.3, 28, 11.1, 13.4, STONE);
-  terrace(g, 28, 13.4);
-  facade(g, [[13.97, -7], [-13.97, -7]], 7);
-  const z = 6.4;
-  for (const s of [-1, 1]) facade(g, s < 0 ? [[-13.97, z], [-10.4, z]] : [[10.4, z], [13.97, z]], 1);
-  // Between the piers: two bays each side and three tall windows in the middle under the attic with the name.
-  const middle: Wall = [[-10.4, z], [10.4, z]];
-  for (let y = 0.75; y < 5; y += 0.75) on(g, middle, 10.4, y, 20.8, 0.09, 0.12, GROOVE);
-  on(g, middle, 10.4, 5.1, 20.8, 0.45, 0.5, PALE);
-  on(g, middle, 10.4, 10.6, 20.8, 0.55, 0.6, PALE);
-  for (const u of [2.4, 18.4]) {
-    on(g, middle, u, 5.9, 2.4, 4.3, 0.1, BRICK);
-    pane(g, middle, u, 6.6, 1.3, 2.8);
-    pane(g, middle, u, 1.5, 1.4, 2.6, true);
+  shell(g, -14, 14, -7, 5.9);
+  face(g, [[13.9, -7], [-13.9, -7]], 7);
+  for (const s of [-1, 1]) facade(g, s < 0 ? [[-13.95, 5.9], [-7, 5.9]] : [[7, 5.9], [13.95, 5.9]], 2);
+  g.box(0, 0, 5.5, 13.6, 5, 3.2, ROUGH).box(0, 5, 5.5, 13.6, 9.4, 3.2, STONE);
+  g.box(0, 4.95, 5.6, 13.8, 0.45, 3.45, PALE).box(0, 13.7, 5.6, 14, 0.75, 3.6, CAP);
+  g.box(0, 14.45, 5.3, 12.8, 1.35, 2.6, STONE).box(0, 15.8, 5.3, 13.1, 0.3, 2.9, CAP);
+  g.box(0, 14.75, 6.62, 7.4, 0.7, 0.1, 0x8a5a48);
+  const w: Wall = [[-6.8, 7.1], [6.8, 7.1]];
+  for (const u of [2.6, 6.8, 11]) {
+    // A very tall window with a round head, over a dark arched gate.
+    arches(g, w, u, 5.7, 2.75, 7.8, PALE, 0.03, 0.35);
+    arches(g, w, u, 5.95, 2.25, 7.3, PANE, 0.06, 0.35);
+    for (const y of [8.4, 11]) sheet(g, w, u, y, 2.25, 0.14, 0.09, PALE);
+    sheet(g, w, u, 5.95, 0.14, 7.25, 0.12, PALE);
+    arches(g, w, u, 0, 2.75, 4.7, PALE, 0.09, 0.4);
+    arches(g, w, u, 0, 2.2, 4.3, DOOR, 0.12, 0.4);
   }
-  for (const u of [8, 10.4, 12.8]) {
-    pane(g, middle, u, 6.2, 1.6, 2.8);
-    pane(g, middle, u, 9.35, 1.6, 0.8);
-    arches(g, middle, u, 0, 2.1, 4.6, PALE, 0.18, 0.3);
-    arches(g, middle, u, 0, 1.6, 4.2, DOOR, 0.21, 0.3);
+  for (const x of [-6.35, -2.1, 2.1, 6.35]) pier(g, x);
+  // The row of dark solar panels on the flat roof behind the middle part.
+  for (const z of [-4.6, -2.4, -0.2]) {
+    for (const x of [-6.3, 0.1]) g.quad([x, 11.4, z + 0.75], [x + 6.2, 11.4, z + 0.75], [x + 6.2, 12.1, z - 0.55], [x, 12.1, z - 0.55], 0x25324f);
   }
-  for (const u of [6.7, 9.2, 11.6, 14.1]) on(g, middle, u, 5.55, 0.45, 5.05, 0.4, PALE);
-  g.box(0, 11.15, z - 0.5, 8.6, 2.5, 0.9, STONE).box(0, 13.65, z - 0.5, 9, 0.3, 1.2, PALE);
-  g.box(0, 12.05, z - 0.02, 7.4, 0.7, 0.1, 0x8a5a48);
-  for (const x of [-11.2, -5.4, 5.4, 11.2]) pier(g, x, z - 0.2);
 }
 
 /** The small shrine: a slim pillar of pale blocks, a niche with the icon, a small stone dome and a cross. */
@@ -341,12 +413,10 @@ export const MESSINAUNITA: Record<Key, (g: Geo) => void> = {
   maltachurch: church,
   maltagate: gate,
   prefettfront: frontage,
-  prefettend: (g) => {
-    wing(g, 23.9, 14, 6);
-    // The corner pavilions rise a little over the roof.
-    for (const x of [-10.2, 10.2]) g.box(x, 11.15, 4.6, 3.4, 1.9, 4.6, STONE).box(x, 13.05, 4.6, 3.8, 0.35, 5, PALE);
-  },
-  prefettwing: (g) => wing(g, 16, 12, 4),
+  prefettend: endpiece,
+  prefettcorner: corner,
+  prefettwing: wing,
+  prefettback: backwing,
   altarino: shrine,
   // A low wall of rough brown stone, its stones uneven.
   roughwall: (g) => {

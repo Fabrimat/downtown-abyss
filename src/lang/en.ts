@@ -2572,6 +2572,8 @@ export const en = {
     prefettfront: 'Prefecture, front',
     prefettend: 'Prefecture, corner',
     prefettwing: 'Prefecture, wing',
+    prefettcorner: 'Prefecture, corner',
+    prefettback: 'Prefecture, wing',
     altarino: 'Shrine of San Nicola',
     roughwall: 'Low stone wall',
     groundlamp: 'Ground floodlight',

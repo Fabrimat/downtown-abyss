@@ -350,6 +350,8 @@ export const OF: Readonly<Partial<Record<ArchKey, Matter>>> = {
   prefettfront: 'stone',
   prefettend: 'stone',
   prefettwing: 'stone',
+  prefettcorner: 'stone',
+  prefettback: 'stone',
   altarino: 'stone',
   roughwall: 'stone',
   groundlamp: 'metal',
