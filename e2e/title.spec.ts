@@ -390,6 +390,41 @@ for (const [width, height] of [[320, 568], [390, 740], [640, 360], [844, 390], [
   }
 }
 
+// With a real city chosen its name stands there as well: the two share the room.
+for (const [width, height] of [[320, 568], [640, 360], [1280, 800]] as const) {
+  for (const lang of ['en', 'it']) {
+    test(`the name of the city and that of who made the game, ${width}x${height} ${lang}`, async ({ browser }) => {
+      test.setTimeout(600_000);
+      const touch = width < 1000;
+      const context = await browser.newContext({ viewport: { width, height }, hasTouch: touch, isMobile: touch });
+      const page = await context.newPage();
+      await page.addInitScript((save) => (localStorage['downtown-abyss'] ??= JSON.stringify(save)), { ...SAVE, settings: { city: 'Messina' } });
+      await page.goto(`./?debug&nosw&fixed=low&lang=${lang}`);
+      await expect(page.locator('.title .primary')).toBeVisible({ timeout: 60_000 });
+      await expect(page.locator('.source')).toContainText('OpenStreetMap', { timeout: 120_000 });
+      await page.waitForTimeout(2500);
+      await page.evaluate(async () => {
+        for (let i = 0; i < 30; i++) await new Promise(requestAnimationFrame);
+      });
+      if (shots) await page.screenshot({ path: `shots/join-${width}x${height}-${lang}.png` });
+      const city = page.locator('.title .whereabouts');
+      await expect(city).toHaveText('Messina');
+      const met = await city.evaluate((label) => {
+        const b = label.getBoundingClientRect();
+        const out = b.left < 0 || b.top < 0 || b.right > innerWidth || b.bottom > innerHeight || label.scrollWidth > label.clientWidth + 1 ? ['cut'] : [];
+        for (const e of document.querySelectorAll('.title .byline, .title .run, .title .dossier, .title .news, .title h1, .source')) {
+          const r = e.getBoundingClientRect();
+          if (r.width > 0 && r.left < b.right - 1 && r.right > b.left + 1 && r.top < b.bottom - 1 && r.bottom > b.top + 1) out.push(e.className || e.tagName);
+        }
+        return out;
+      });
+      expect.soft(met, 'the name of the city').toEqual([]);
+      expect.soft([...(await page.evaluate(hidden)), ...(await page.evaluate(trouble, width === 320))]).toEqual([]);
+      await context.close();
+    });
+  }
+}
+
 test('the name is a link for keyboard and screen reader, also after a run and in the settings', async ({ page }) => {
   await page.addInitScript((save) => (localStorage['downtown-abyss'] ??= JSON.stringify(save)), SAVE);
   await page.goto('./?debug&nosw&fixed=low&seed=7&lang=en');
