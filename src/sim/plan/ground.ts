@@ -1460,7 +1460,8 @@ export function paintNode(g: Painter, n: Node, areaOf: (b: Block | null) => Area
     // A street of the bicycles goes on over the crossing with others, and at its ends as far as the road there.
     const red = n.lines.filter((l) => l.guests);
     const edge = red.length > 1 ? 0 : Math.max(0, ...n.lines.map((l) => (l.guests || !paved(l) ? 0 : l.half)));
-    for (const l of red) redden(g, l, n, edge, clearance(l, l.a === n));
+    if (red.length === 2) joinRed(g, red[0]!, red[1]!, n);
+    else for (const l of red) redden(g, l, n, edge, clearance(l, l.a === n));
     paths(g, j);
     for (const p of bends(n)) rails(g, p);
   } else {
@@ -1489,6 +1490,38 @@ export function paintNode(g: Painter, n: Node, areaOf: (b: Block | null) => Area
 function leaving(l: Line, n: Node): [number, number] {
   const [, , dx, dz] = along(l.pts, l.a === n ? 0 : l.length);
   return l.a === n ? [dx, dz] : [-dx, -dz];
+}
+
+/**
+ * A street of the bicycles over a crossing. Its two arms seldom leave the node in one line, so both end on the same
+ * cut, half way between their directions: square ends would leave a wedge open on one side of the bend.
+ */
+function joinRed(g: Painter, a: Line, b: Line, n: Node): void {
+  const [ax, az] = leaving(a, n);
+  const [bx, bz] = leaving(b, n);
+  const d = hypot(bx - ax, bz - az);
+  // Across the street where it runs from the one arm into the other.
+  const [mx, mz] = d > 0.01 ? [(az - bz) / d, (bx - ax) / d] : [-az, ax];
+  for (const l of [a, b]) {
+    const [dx, dz] = leaving(l, n);
+    const turn = mz * dx - mx * dz;
+    // The cosine of half the bend. In a very sharp corner the cut would reach far out.
+    const cos = Math.max(0.35, Math.abs(turn));
+    /** How far the cut reaches back along the arm: so much is painted here even where the crossing is shorter. */
+    const back = (l.half * Math.sqrt(1 - Math.min(1, cos * cos))) / cos + 0.5;
+    // A little further than the red of the open road begins: where the street bends there, the two are cut at
+    // slightly different angles. Both are of one colour, so nothing shows where they overlap.
+    const to = Math.min(Math.max(clearance(l, l.a === n), back) + 1, l.length / 2);
+    const p = l.a === n ? slice(l.pts, 0, to) : reversed(slice(l.pts, l.length - to, l.length));
+    // A bend of the street closer to the node than the cut reaches would fold the piece over.
+    while (p.length > 4 && dist(p[0]!, p[1]!, p[2]!, p[3]!) < back) p.splice(2, 2);
+    const left = offset(p, l.half);
+    const right = offset(p, -l.half);
+    const out = ((turn < 0 ? -1 : 1) * l.half) / cos;
+    [left[0], left[1]] = [n.x + mx * out, n.z + mz * out];
+    [right[0], right[1]] = [n.x - mx * out, n.z - mz * out];
+    for (let k = 2; k < left.length; k += 2) g.piece([left[k - 2]!, left[k - 1]!, left[k]!, left[k + 1]!, right[k]!, right[k + 1]!, right[k - 2]!, right[k - 1]!], LAYER.strip, SURFACE.asphalt, CYCLING);
+  }
 }
 
 /** Red over what lies on a way for cycles, between two places so far from one of its ends. */
