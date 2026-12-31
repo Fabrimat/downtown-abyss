@@ -1,5 +1,6 @@
 /** The map knows where the Department is before anybody has been there, and its signs never leave the picture. */
 import { describe, expect, test } from 'vitest';
+import { t } from '../src/lang';
 import { ARCH } from '../src/sim/archetypes';
 import { Game } from '../src/sim/game';
 import { FINDS, isFind, isListed } from '../src/sim/plan/finds';
@@ -21,8 +22,8 @@ describe('where the Department is', () => {
       while (!plan.postings.work(1000, now));
       expect(names(plan), `city ${seed}`).toEqual(ALL);
       const other = new Plan(seed);
-      const built = other.posts().flatMap(([i, j]) => other.face(i, j).net.blocks.flatMap((b) => (b.office ? [[b.id, b.office.branch, b.office.x, b.office.z]] : [])));
-      expect(plan.postings.offices.map((q) => [q.id, q.branch, q.x, q.z]).sort()).toEqual(built.sort());
+      const built = other.posts().flatMap(([i, j]) => other.face(i, j).net.blocks.flatMap((b) => (b.office ? [[b.office.branch, b.office.x, b.office.z]] : [])));
+      expect(plan.postings.offices.map((q) => [q.branch, q.x, q.z]).sort()).toEqual(built.sort());
     }
   });
 
@@ -66,7 +67,7 @@ describe('what their signs say', () => {
     expect([home.left, home.all]).toEqual([4, 4]);
     expect(home.first).toBe(ARCH.hqarchive.need);
     expect(home.last).toBe(ARCH.hqtower.need);
-    expect(brief(home)).toContain('4/4');
+    expect(brief(home)).toBe(t('map.locked', { n: 3 }));
     expect(first.first).toBe(ARCH.motorhall.need);
     expect(postAt(game, home.x, home.z)?.office).toBe(home.office);
     expect(postAt(game, home.x + 500, home.z)?.office).not.toBe(home.office);
@@ -74,8 +75,14 @@ describe('what their signs say', () => {
     game.department.thaw({ gone: [first.office.branch!], parts: 0b0111, stand: 0, asked: false });
     const [then, gone] = postsOf(game) as [(typeof posts)[number], (typeof posts)[number]];
     expect([then.left, then.first, then.last]).toEqual([1, ARCH.hqtower.need, ARCH.hqtower.need]);
+    expect(then.locked).toBe(2);
     expect(gone.left).toBe(0);
     expect(brief(gone)).toBe(full(gone));
+    game.department.thaw({ gone: [...BRANCHES], parts: 0b0111, stand: 0, asked: false });
+    const open = postsOf(game)[0]!;
+    expect(open.path).not.toBe(home.path);
+    expect(brief(open)).toContain(t('map.open'));
+    expect(brief(open)).toContain('1/4');
     game.department.thaw({ gone: [], parts: 0b1111, stand: 0, asked: true });
     expect(postsOf(game)[0]!.left).toBe(0);
   });

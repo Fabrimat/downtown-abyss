@@ -1,6 +1,7 @@
 /** A fingerprint of everything that stands in some cities, one line for each square. See engines.js. */
 import gent from '../src/cities/gent.json';
 import messina from '../src/cities/messina.json';
+import timetable from '../src/cities/messina_buses.json';
 import { dress } from '../src/sim/seasonal';
 import { Cutter } from '../src/sim/plan/chunk';
 import { ODDS } from '../src/sim/plan/oddities';
@@ -14,7 +15,7 @@ const FAR = 12;
 const AROUND = 4;
 /** The number of a city, the name of a real one, or a rare place: then it is the first one that turns up. */
 const cities = process.argv.slice(2);
-const MAPS = { gent, messina } as unknown as Record<string, CityMap | undefined>;
+const MAPS = { gent, messina: { ...messina, timetable } } as unknown as Record<string, CityMap | undefined>;
 
 /** A city with such a place, and the square that it stands in. */
 function rare(what: string): [Plan, number, number] {

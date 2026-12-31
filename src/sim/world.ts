@@ -71,6 +71,8 @@ export class Obj {
   reach = 0;
   /** People inside a vehicle. They go down with it. */
   riders = 0;
+  /** Up to three characters on the front of a public transport vehicle. */
+  line = '';
   /** Parked with its engine and its lamps off, also when somebody sits in it. */
   idle = false;
   /** Stands there only for a moment: somebody comes back for it, so nobody may push it out of the way. */
@@ -187,6 +189,12 @@ const STRIDE = 10;
  */
 export const AHEAD = 1700;
 
+/** Pieces of a block to be filled for each chunk that may be loaded, and what part of the way to the edge has to be there at once. */
+const PIECES = 6;
+const CLOSE = 0.5;
+/** So many metres beyond the radius the blocks of a real city are filled, as long as there is time. */
+const YONDER = 72;
+
 export class World {
   /** What the player can see. Nothing comes or goes in there. */
   readonly lens: Lens;
@@ -209,6 +217,8 @@ export class World {
   private readonly kept = new Map<number, Tile>();
   readonly wires = new Wires(this, (cx, cz) => this.taken.get(chunkKey(cx, cz)));
   private readonly queue: number[] = [];
+  /** Chunks of a real city a little farther away: in pairs like those of the queue, the closest last. */
+  private readonly yonder: number[] = [];
   /** Where the traffic light for each arm of a junction stands. */
   private readonly lamps = new Map<number, { chunk: Chunk; item: number }>();
   private lastX = NaN;
@@ -272,6 +282,7 @@ export class World {
     o.index = -1;
     o.chunk = null;
     o.riders = 0;
+    o.line = '';
     o.idle = o.awaited = o.keepsake = false;
     o.serial = ++this.spawned;
     o.look = o.job = o.aid = o.held = 0;
@@ -335,7 +346,7 @@ export class World {
 
   /** Does the traffic light for this arm still stand, with power on it? Out of sight they all stand. */
   lit(node: Node, arm: number): boolean {
-    if (this.dimmed(node.x, node.z)) return false;
+    if (this.dimmed(node.x, node.z) || this.cutter.junction(node).arms[arm]?.inner) return false;
     const l = this.lamps.get(node.id * 8 + arm);
     return !l || l.chunk.objs[l.item] !== null;
   }
@@ -563,7 +574,15 @@ export class World {
   /** Works on the plan and on the blocks further out for some milliseconds, so that streaming never has to wait. */
   prepare(x: number, z: number, budget: number, now: () => number): void {
     const end = now() + budget;
-    if (this.plan.prepare(x, z, AHEAD, budget, now) && this.plan.postings.work(end - now(), now)) while (now() < end && this.queue.length > 0 && this.cutter.warm(this.queue));
+    const { plan } = this;
+    const { ahead } = plan;
+    const box = [x - ahead, z - ahead, x + ahead, z + ahead] as const;
+    // Where a part of the map is still on its way, the blocks of the others need not wait for it.
+    if ((plan.prepare(x, z, ahead, budget, now) && plan.postings.work(end - now(), now)) || (plan.arrived(...box) && !plan.here(...box))) {
+      while (now() < end && this.queue.length > 0 && this.cutter.warm(this.queue));
+      const { yonder } = this;
+      while (now() < end && yonder.length > 0) if (!this.cutter.advance(yonder[yonder.length - 2]!, yonder[yonder.length - 1]!)) yonder.length -= 2;
+    }
   }
 
   private glanced = 0;
@@ -592,7 +611,7 @@ export class World {
    * chunks per call, closest first. The place can be another one than that of the hole.
    */
   stream(x: number, z: number, radius: number, budget: number, hole = { x, z }): void {
-    if (!(Math.hypot(x - this.lastX, z - this.lastZ) < STRIDE && Math.abs(radius - this.lastRadius) < 4)) {
+    if (this.cutter.renew() || !(Math.hypot(x - this.lastX, z - this.lastZ) < STRIDE && Math.abs(radius - this.lastRadius) < 4)) {
       this.lastX = x;
       this.lastZ = z;
       this.home.x = hole.x;
@@ -600,10 +619,19 @@ export class World {
       this.lastRadius = radius;
       this.plan_(x, z, radius);
     }
+    let pieces = budget * PIECES;
     while (budget > 0 && this.queue.length > 0) {
       const kz = this.queue.pop()!;
       const kx = this.queue.pop()!;
       if (this.chunks.has(chunkKey(kx, kz))) continue;
+      // Blocks of a real city may have hundreds of houses. Those a little farther away are filled over several frames.
+      if (this.plan.fence && pieces < Infinity && World.distance(kx, kz, x, z) > radius * CLOSE) {
+        while (pieces > 0 && this.cutter.advance(kx, kz)) pieces--;
+        if (pieces <= 0) {
+          this.queue.push(kx, kz);
+          return;
+        }
+      }
       this.load(kx, kz);
       budget--;
     }
@@ -624,7 +652,8 @@ export class World {
       if (World.distance(c.cx, c.cz, x, z) > radius + CH * 1.3 && !this.inView(c.cx, c.cz, 40)) this.unload(c);
     }
     // Towers can be seen from further away than the ground below them, and valleys from further away than plains.
-    const n = Math.ceil(Math.max(radius, this.lens.open ? this.lens.range : 0) / CH) + 2;
+    const { fence } = this.plan;
+    const n = Math.ceil(Math.max(fence ? radius + YONDER : radius, this.lens.open ? this.lens.range : 0) / CH) + 2;
     const cx = Math.floor(x / CH);
     const cz = Math.floor(z / CH);
     // Back at a place whose streets never went away, while another of its kind was closer.
@@ -636,17 +665,23 @@ export class World {
     this.zoo = this.land.zoosAt(hx, hz)[0] ?? this.zoo;
     for (const q of this.land.oddsAt(hx, hz)) this.odds[q.kind] = q;
     const wanted: [number, number, number][] = [];
+    const later: [number, number, number][] = [];
     const want = radius + CH * 0.8;
     for (let i = cx - n; i <= cx + n; i++) {
       for (let j = cz - n; j <= cz + n; j++) {
         if (this.chunks.has(chunkKey(i, j))) continue;
         const d = World.distance(i, j, x, z);
-        if (d < want || this.inView(i, j, 24)) wanted.push([d, i, j]);
+        const soon = d < want || this.inView(i, j, 24);
+        if (!soon && !(fence && d < want + YONDER)) continue;
+        if (this.plan.here(i * CH, j * CH, (i + 1) * CH, (j + 1) * CH)) (soon ? wanted : later).push([d, i, j]);
       }
     }
     wanted.sort((a, b) => b[0] - a[0]);
     this.queue.length = 0;
     for (const w of wanted) this.queue.push(w[1], w[2]);
+    later.sort((a, b) => b[0] - a[0]);
+    this.yonder.length = 0;
+    for (const w of later) this.yonder.push(w[1], w[2]);
   }
 
   /** Told about every chunk as soon as its things are there, and before anybody sees them. */

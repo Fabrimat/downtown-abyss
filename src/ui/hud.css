@@ -1220,3 +1220,129 @@
 .source[hidden] {
   display: none;
 }
+
+.office-stack {
+  display: none;
+}
+
+.office-stack:has(.office-news:not(:empty), .office-lock:not([hidden]), .office-warning:not(:empty)) {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  min-width: 0;
+  justify-items: center;
+  gap: var(--gap-2);
+  position: absolute;
+  top: max(0.65rem, env(safe-area-inset-top));
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 4;
+  width: min(28rem, 70vw);
+}
+
+.office-news:not(:empty),
+.office-lock:not([hidden]),
+.office-warning:not(:empty) {
+  display: grid;
+  gap: 0.2rem;
+  width: fit-content;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  max-width: 100%;
+  padding: 0.5rem 1rem;
+  background: var(--chalk);
+  color: var(--ink);
+  border: 0.18rem solid;
+  border-radius: 0.8rem;
+  box-shadow: 0 0.22rem var(--ink);
+  text-align: center;
+  pointer-events: none;
+}
+
+.office-news strong {
+  font-size: clamp(1.25rem, 4vw, 2rem);
+  line-height: 1.1;
+}
+
+.office-news b {
+  font-size: 1.15rem;
+}
+
+.office-lock:not([hidden]) {
+  grid-auto-flow: column;
+  align-items: center;
+  font-weight: 800;
+}
+
+.office-lock svg {
+  width: 1.4rem;
+  height: 1.4rem;
+}
+
+.office-stack > :empty {
+  display: none;
+}
+
+.office-warning:not(:empty) {
+  background: var(--yellow);
+  font-weight: var(--strong);
+}
+
+@media (max-width: 940px), (max-height: 560px) {
+  .hud .side .office-stack {
+    position: relative;
+    inset: auto;
+    transform: none;
+    justify-self: center;
+    width: min(100%, 32rem);
+    grid-column: 1 / -1;
+  }
+
+  .office-stack > :is(.office-warning, .office-news):not(:empty) {
+    padding: 0.25rem 0.5rem;
+    font-size: min(1rem, 4.5vw, 4.5vh);
+    line-height: 1.1;
+    text-wrap: balance;
+  }
+
+  .office-news strong {
+    font-size: 1.26em;
+  }
+
+  .office-news b {
+    font-size: 1.05em;
+  }
+}
+
+@media (orientation: landscape) and (max-height: 560px) {
+  .hud .side .office-stack {
+    grid-row: 3;
+    left: calc((var(--touch) + var(--gap-2)) / 2);
+  }
+
+  .side:has(.office-stack > :not(:empty):not([hidden])) .grant {
+    grid-row: 4;
+  }
+}
+
+/* With both alarms on a short phone, leave the map button within reach. */
+@media (orientation: portrait) and (max-height: 640px), (orientation: landscape) and (max-height: 400px) {
+  .side:has(.office-stack > :not(:empty):not([hidden])) :is(.plan, .alarm) {
+    font-size: min(1rem, 5vw);
+    padding-inline: 0.45rem;
+    line-height: 1.1;
+  }
+
+  .side:has(.office-stack > :not(:empty):not([hidden])) .alarm b {
+    font-size: 1.45em;
+  }
+}
+
+@media (orientation: landscape) and (max-height: 400px) {
+  .side:has(.office-stack > :not(:empty):not([hidden])) .plan {
+    padding-block: 0.2rem;
+  }
+
+  .side:has(.office-stack > :not(:empty):not([hidden])) .alarm {
+    padding-block: 0.6rem 0.2rem;
+  }
+}

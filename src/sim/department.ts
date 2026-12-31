@@ -1,11 +1,12 @@
 /**
  * The Department can be closed. Without its motor pool it has few mixers, without its heliport the helicopter comes late,
- * and without its foundry the corks run out. Whoever begins with the headquarters gets everything that is left at once,
- * until all four of its buildings are gone. After that nobody hunts the hole any more, and the player decides whether the
+ * and without its foundry the corks run out. Only then can the hole take the headquarters, one building at a time,
+ * four in all. After that nobody hunts the hole any more, and the player decides whether the
  * run is complete or goes on.
  *
  * What is gone stays gone however far away one is, so unlike at the other places it is kept with the run.
  */
+import { Offices } from './office-state';
 import type { ArchKey } from './archetypes';
 import { BRANCHES, KEYS, PARTS, type Branch, type Office } from './plan/offices';
 import { siteOf } from './plan/site';
@@ -42,6 +43,7 @@ export interface Closed {
 export const STAND = 60;
 const MILD = 35;
 export const BUILDINGS = PARTS.bureau.length;
+const HEADQUARTERS = new Set<string>(PARTS.bureau.map(([key]) => key));
 const ALL = 2 ** BUILDINGS - 1;
 /** How often the buildings are looked for. */
 const LOOK = 0.25;
@@ -50,7 +52,7 @@ const LOOK = 0.25;
 export const FURY = { cork: 5, none: 4, relaxed: 3 } as const;
 
 export class Department {
-  private readonly lost = new Set<Branch>();
+  readonly battles = new Offices();
   private parts = 0;
   /** Seconds left of the last stand. */
   stand = 0;
@@ -67,13 +69,24 @@ export class Department {
 
   /** Is this branch office gone? */
   without(b: Branch): boolean {
-    return this.lost.has(b);
+    return this.battles.state(b) === 'won';
   }
 
   /** How many of the branch offices are gone, and of the buildings of the headquarters. */
   get offices(): number {
-    return this.lost.size;
+    let n = 0;
+    for (const b of BRANCHES) if (this.without(b)) n++;
+    return n;
   }
+
+  get locked(): boolean {
+    return !this.closed && this.offices < BRANCHES.length;
+  }
+
+  protects(key: string): boolean {
+    return HEADQUARTERS.has(key) && this.locked;
+  }
+
   get buildings(): number {
     let n = 0;
     for (let k = 0; k < BUILDINGS; k++) if (this.parts & (1 << k)) n++;
@@ -85,24 +98,25 @@ export class Department {
   }
 
   /** The buildings of an office that still have to go. */
-  standingAt(q: Office): ArchKey[] {
-    if (q.branch) return this.lost.has(q.branch) ? [] : [KEYS[q.branch]];
+  standingAt(q: Pick<Office, 'branch'>): ArchKey[] {
+    if (q.branch) return this.without(q.branch) ? [] : [KEYS[q.branch]];
     return PARTS.bureau.flatMap(([key], k) => (this.parts & (1 << k) ? [] : [key]));
   }
 
   /** The least attention there is right now. */
   get fury(): number {
     if (this.stand <= 0 || this.closed) return 0;
-    return this.relaxed ? FURY.relaxed : this.lost.has('foundry') ? FURY.none : FURY.cork;
+    return this.relaxed ? FURY.relaxed : this.without('foundry') ? FURY.none : FURY.cork;
   }
 
   freeze(): Closed {
-    return { gone: [...this.lost], parts: this.parts, stand: this.stand, asked: this.asked };
+    return { gone: BRANCHES.filter((b) => this.without(b)), parts: this.parts, stand: this.stand, asked: this.asked };
   }
 
   thaw(c: Closed): void {
-    for (const b of c.gone) this.lost.add(b);
+    for (const b of c.gone) this.battles.alarm(b);
     this.parts = c.parts;
+    if (this.closed) this.battles.alarm(null);
     this.stand = c.stand;
     this.asked = c.asked;
   }
@@ -119,7 +133,7 @@ export class Department {
 
   /** The city forgets after a long journey what was eaten. What is closed stays closed all the same. */
   private raze(c: Chunk): void {
-    if (this.lost.size === 0 && this.parts === 0) return;
+    if (this.offices === 0 && this.parts === 0) return;
     const clear = (key: string, x: number, z: number): void => {
       if (Math.floor(x / CH) !== c.cx || Math.floor(z / CH) !== c.cz) return;
       const o = this.standing(key, x, z);
@@ -127,15 +141,15 @@ export class Department {
     };
     for (const q of this.world.offices.values()) {
       if (q.branch) {
-        if (this.lost.has(q.branch)) clear(KEYS[q.branch], ...siteOf(q, ...PARTS.branch));
+        if (this.without(q.branch)) clear(KEYS[q.branch], ...siteOf(q, ...PARTS.branch));
       } else PARTS.bureau.forEach(([key, a, b], k) => this.parts & (1 << k) && clear(key, ...siteOf(q, a, b)));
     }
   }
 
   private visit(q: Office, b: Branch): void {
     const [x, z] = siteOf(q, ...PARTS.branch);
-    if (this.lost.has(b) || this.standing(KEYS[b], x, z) !== null) return;
-    this.lost.add(b);
+    if (this.without(b) || this.standing(KEYS[b], x, z) !== null) return;
+    this.battles.alarm(b);
     this.hooks.department('branch', x, z, b);
   }
 
@@ -146,6 +160,7 @@ export class Department {
       if (this.parts & (1 << k) || this.standing(key, x, z) !== null) continue;
       this.parts |= 1 << k;
       if (this.closed) {
+        this.battles.alarm(null);
         this.stand = 0;
         return this.hooks.department('closed', x, z, null);
       }
@@ -167,6 +182,7 @@ export class Department {
   /** For the developer tools: takes a branch office, or the next building of the headquarters, out of the run. */
   *targets(): Generator<Obj> {
     for (const q of this.world.offices.values()) {
+      if (!q.branch && this.locked) continue;
       const all = q.branch ? [[KEYS[q.branch], ...PARTS.branch] as const] : PARTS.bureau;
       for (const [key, a, b] of all) {
         const o = this.standing(key, ...siteOf(q, a, b));

@@ -19,7 +19,7 @@ import type { Node } from './plan/net';
 import { Plan } from './plan/plan';
 import { corner } from './plan/streets';
 import { born } from './birth';
-import type { Cradle } from './cradle';
+import { cradle, type Cradle } from './cradle';
 import { Larder } from './larder';
 import type { Lens } from './lens';
 import type { Gap } from './gaps';
@@ -92,9 +92,10 @@ import { DAWN_OFFSET, State, World, type Obj, type Stage } from './world';
 /** Seconds that something slides on a wet floor before it lies still again. */
 const SLIDING = 1.6;
 /** Seconds that one may look at the ruins of the headquarters before the question comes. */
-const RUINS = 4;
+const RUINS = 6;
 
-export type CityEvent = 'rush' | 'party' | 'gravy' | 'border';
+/** `waiting`: the map of what lies ahead is still on its way. `refused`: the host does not have it, perhaps because there is a new version. */
+export type CityEvent = 'rush' | 'party' | 'gravy' | 'border' | 'waiting' | 'refused';
 /** What ended a run, when it was not hunger or the player: the cork, the spades, or the Department was closed and that was all. */
 export type Ending = 'corked' | 'filled' | 'completed';
 
@@ -199,6 +200,9 @@ export interface GameHooks {
   over(): void;
 }
 
+/** Where a run does not begin, even close to a place that was asked for. */
+const EMPTY: ReadonlySet<Area> = new Set<Area>(['water', 'fields', 'meadow']);
+
 /** Something that stands upright. */
 const FLATLY = { qx: 0, qz: 0 } as const;
 type Footprint = Pick<Obj, 'arch' | 'x' | 'z' | 'qx' | 'qy' | 'qz' | 'qw' | 'sx' | 'sz' | 'reach'>;
@@ -280,6 +284,8 @@ export interface GameOptions {
   /** Start position in metres. */
   x?: number;
   z?: number;
+  /** Without a start position: the run begins close to here. */
+  near?: readonly [x: number, z: number] | undefined;
   mass?: number;
   /** Fraction of the usual crowd and traffic. */
   density?: number;
@@ -532,6 +538,8 @@ export class Game {
   startZ: number;
   /** It has been told where the city ends. */
   private fenced = false;
+  /** When it was last told that the map is not here yet. */
+  private waited = -Infinity;
   private readonly rng: Rng;
   /** Deals the cards and nothing else, so that a run that is taken up again gets the same ones. */
   private readonly dealer: Rng;
@@ -557,7 +565,7 @@ export class Game {
     this.season = opts.season ?? 'summer';
     this.startYear = yearOf(this.season);
     weatherAt(this.startYear, this.weather);
-    this.bodies = new Bodies(this.world, (o) => this.swallow(o));
+    this.bodies = new Bodies(this.world, (o) => this.swallow(o), (o) => this.department.protects(o.arch.key));
     this.bodies.onSplash = (x, z, r) => this.hooks.splash(x, z, r);
     this.bodies.onBubbles = (x, z, r) => this.hooks.bubbles(x, z, r);
     this.flotsam = new Flotsam(this.world, this.bodies);
@@ -663,7 +671,7 @@ export class Game {
     // Born beside the pavement corner of a block, next to a crossing.
     if (opts.x !== undefined && opts.z !== undefined) [this.hole.x, this.hole.z] = [opts.x, opts.z];
     else if (!from) {
-      const { x, z, without, cut } = opts.site?.at ?? born(this.world, opts.square);
+      const { x, z, without, cut } = opts.site?.at ?? (opts.near ? cradle(this.world.cutter, ...this.closest(...opts.near)) : born(this.world, opts.square));
       [this.hole.x, this.hole.z] = [x, z];
       this.world.miss(without);
       this.world.keep(cut);
@@ -797,6 +805,40 @@ export class Game {
     this.organs.rng.state = f.dice[1];
     this.gulpWait = f.waits[0];
     this.organs.waits = [f.waits[1], f.waits[2], f.waits[3]];
+  }
+
+  /** How much of what is around a place is on the map already: from 0 to 4, which is all of it. */
+  private mapped(x: number, z: number): number {
+    for (let k = 4; k > 0; k--) {
+      const by = ((this.hole.r + CH) * k) / 4;
+      if (this.plan.here(x - by, z - by, x + by, z + by)) return k;
+    }
+    return 0;
+  }
+
+  /** The pavement corner that is closest to a place. */
+  private closest(x: number, z: number): [number, number] {
+    const { cutter, land } = this.world;
+    let best: [number, number] = [x, z];
+    let near = Infinity;
+    for (let i = -4; i <= 4; i++) {
+      for (let j = -4; j <= 4; j++) {
+        for (const l of cutter.lines(x + i * CH, z + j * CH)) {
+          if (l.kind !== 'street') continue;
+          for (const n of [l.a, l.b]) {
+            const q = cutter.junction(n);
+            if (q.rail || q.arms.length < 3) continue;
+            for (let k = 0; k < q.arms.length; k++) {
+              const spot = corner(q, k);
+              const d = Math.hypot(spot[0] - x, spot[1] - z);
+              const area = d < near ? cutter.areaAt(spot[0] + (spot[0] - n.x) * 0.8, spot[1] + (spot[1] - n.z) * 0.8) : null;
+              if (area && !EMPTY.has(area) && land.firm(spot[0], spot[1])) [best, near] = [spot, d];
+            }
+          }
+        }
+      }
+    }
+    return best;
   }
 
   get weather(): Weather {
@@ -1108,7 +1150,9 @@ export class Game {
     if (this.over || this.choice || this.verdict) return;
     this.time += dt;
     this.turnYear();
+    const before = this.attention;
     this.move(dt, ix, iz);
+    const active = this.sought === DIG_TIME || (this.gulpTime > 0 && this.gulpAge < this.organs.gulpLength);
     // More of the city is visible to the north, away from the camera.
     this.surround(1);
     this.population();
@@ -1146,7 +1190,7 @@ export class Game {
     this.inspection.update(dt, this.hole, this.attention, quiet, busy || this.struck || this.occasions.now !== null || this.ufo.engaged, env);
     this.quiet.update(dt, this.hole, this.attention, this.crews.air.truce > 0, this.range);
     if (this.witnesses.update(dt, this)) this.noticed = watchers(this).length > 0;
-    if (!this.fasting) this.known += dt * (this.noticed ? CLOCK.seen : CLOCK.unseen);
+    if (active && !this.fasting) this.known += dt * (this.noticed ? CLOCK.seen : CLOCK.unseen);
     this.reservoir.update(dt, this.hole);
     this.funfair.update(dt, this.hole);
     this.launch.update(dt, this.hole);
@@ -1180,7 +1224,9 @@ export class Game {
     this.chain.linger = this.organs.linger;
     this.chain.tick(dt);
     if (kinds > 0 && this.chain.count === 0) this.organs.chainOver(kinds);
-    this.live(dt);
+    // Passing traffic still feeds the hole. It cannot open a case on its own.
+    if (!active) this.attention = Math.min(before, this.attention);
+    this.live(dt, active);
     this.events(dt);
     this.giftWait -= dt;
     this.unwrap();
@@ -1253,6 +1299,18 @@ export class Game {
     if (this.inspection.closed) [h.vx, h.vz] = this.inspection.hold(h, dt, h.vx, h.vz);
     h.x += h.vx * dt;
     h.z += h.vz * dt;
+    // Where the map has not arrived yet, only the way back is open.
+    const [fromX, fromZ] = [h.x - h.vx * dt, h.z - h.vz * dt];
+    const mapped = this.mapped(h.x, h.z);
+    const before = mapped < 4 ? this.mapped(fromX, fromZ) : 0;
+    if (mapped < before) {
+      // Along that line it goes on.
+      const [alongX, alongZ] = [this.mapped(h.x, fromZ) >= before, this.mapped(fromX, h.z) >= before];
+      if (!alongX) [h.x, h.vx] = [fromX, 0];
+      if (!alongZ || alongX) [h.z, h.vz] = [fromZ, 0];
+      if (this.time - this.waited > 12) this.hooks.cityEvent(this.plan.refused ? 'refused' : 'waiting');
+      this.waited = this.time;
+    }
     this.launch.hold(h, dt);
     this.reservoir.hold(h);
     if (this.plan.fence?.hold(h) && !this.fenced) {
@@ -1327,7 +1385,7 @@ export class Game {
           }
           if (!canSwallow(o.need, h.r, bite)) continue;
           if (o.arch.round && o.need >= crumb) this.loosen(o);
-          if (o.state !== State.Still || !this.under(o, rim)) continue;
+          if (o.state !== State.Still || !this.under(o, rim) || this.department.protects(o.arch.key)) continue;
           if (o.need < crumb) this.world.destroy(o);
           else this.take(o, 0, 0);
         }
@@ -1713,7 +1771,7 @@ export class Game {
     this.hooks.gift();
   }
 
-  private live(dt: number): void {
+  private live(dt: number, active: boolean): void {
     if (this.fasting) this.watched += dt;
     const time = this.time - this.watched;
     // Somebody who is still learning is spared at first, and during the big operation everybody else stands back.
@@ -1749,11 +1807,13 @@ export class Game {
       // Nobody is left who could open a file.
       this.attention = 0;
       this.ponder(dt);
-    } else if (air.final) this.attention = 5;
+    } else if (active && air.final) this.attention = 5;
     else {
-      // While a patrol is looking, the file stays open on the desk. With somebody up in a balloon it is not closed at all.
-      const eased = attentionDecay(this.attention, this.known, this.night, dt);
-      const slow = this.lookout.sees ? 0 : this.services.watched ? 0.35 : 1;
+      // Only steering and deliberate gulps keep the clock running. After the same
+      // respite as digging, even a balloon loses interest in an idle hole.
+      const eased = attentionDecay(this.attention, active ? this.known : 0, this.night, dt);
+      const held = active ? this.lookout.sees : this.sought > 0;
+      const slow = held ? 0 : this.services.watched ? 0.35 : 1;
       this.attention += (eased - this.attention) * (eased < this.attention ? slow : 1);
       this.attention = Math.max(this.attention, this.department.fury);
       // Whoever eats the headquarters is not new here any more.
@@ -2101,7 +2161,7 @@ export class Game {
 
   /** Something breaks where it stands. A large ship holds out, see claim. */
   private crushed(o: Obj): void {
-    if (LARGE.has(o.arch.key) && !o.whole) return;
+    if (this.department.protects(o.arch.key) || (LARGE.has(o.arch.key) && !o.whole)) return;
     this.hooks.wrecked(o.x, o.z, o.reach);
     this.world.destroy(o);
   }

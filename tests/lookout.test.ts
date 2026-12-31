@@ -81,7 +81,7 @@ describe('the balloon', () => {
     expect(watchers(t.game).map((w) => w.who), 'the eye on the folder is open').toContain('balloon');
     t.attention = null;
     t.game.attention = 4.5;
-    for (let k = 0; k < 30 && t.game.lookout.sees; k++) t.step();
+    for (let k = 0; k < 30 && t.game.lookout.sees; k++) t.step(k % 2 ? 1 : -1);
     expect(t.game.attention).toBeGreaterThanOrEqual(4.5);
   });
 

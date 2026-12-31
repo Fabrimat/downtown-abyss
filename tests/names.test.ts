@@ -26,7 +26,7 @@ describe('the map of a real city', () => {
     expect(asked).toEqual([]);
     // The title and a run may both want it.
     const [first, second] = await Promise.all([maps.load('gent'), maps.load('gent')]);
-    expect(first).toMatchObject({ name: 'gent' });
+    expect(first).toMatchObject({ map: { name: 'gent' } });
     expect(second).toBe(first);
     await maps.load('gent');
     expect(asked).toHaveLength(1);
@@ -44,8 +44,21 @@ describe('the map of a real city', () => {
     // Some hosts answer with their own page.
     vi.stubGlobal('fetch', () => Promise.resolve(answer('<!doctype html>')));
     expect(await maps.load('messina')).toBe('host');
-    vi.stubGlobal('fetch', () => Promise.resolve(answer(readFileSync('src/cities/messina.json', 'utf8'))));
-    expect(await maps.load('messina')).toMatchObject({ name: 'messina' });
+    // The map comes, but none of its sheets.
+    const file = (url: string): string => readFileSync(`src/cities/${/messina(_\w+)?/.exec(url)![0]}.json`, 'utf8');
+    vi.stubGlobal('fetch', (url: string) => (url.includes('messina_') ? Promise.reject(new TypeError('Failed to fetch')) : Promise.resolve(answer(file(url)))));
+    expect(await maps.load('messina')).toBe('lost');
+    expect(maps.get('messina')).toBeNull();
+    const asked: string[] = [];
+    vi.stubGlobal('fetch', (url: string) => {
+      asked.push(url);
+      return Promise.resolve(answer(file(url)));
+    });
+    expect(await maps.load('messina')).toMatchObject({ map: { name: 'messina' } });
+    // Only what was missing, and only what is around the start.
+    expect(asked.every((url) => url.includes('messina_'))).toBe(true);
+    expect(asked.length).toBeLessThan(6);
+    expect(maps.get('messina')).not.toBeNull();
   });
 
   test('is never part of the game itself', () => {

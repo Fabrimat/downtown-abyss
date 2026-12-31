@@ -8,7 +8,7 @@
 import type { Surface } from './ground';
 import type { Line } from './net';
 import { along, type Pts } from './shape';
-import { TURN, WALK, clearance, junction } from './streets';
+import { WALK, clearance, junction, round } from './streets';
 import { BOX, boxAt } from './waiting';
 
 export interface Drive {
@@ -51,6 +51,7 @@ export const walkOf = (line: Line): number => (line.kind === 'link' || line.kind
 
 /** Can a drive open onto this side of a road here? Two at one place are fine if they have some pavement between them. */
 export function room(line: Line, side: number, s: number, wide: number, berths: readonly Berth[] = [], drives: readonly Drive[] = []): boolean {
+  if (line.foot) return false;
   if ((line.kind !== 'link' && line.kind !== 'street' && line.kind !== 'lane') || line.climb) return false;
   const half = wide / 2 + FLARE;
   if (s - half < clearance(line, true) + boxAt(line, true) + CROSSING || s + half > line.length - clearance(line, false) - boxAt(line, false) - CROSSING) return false;
@@ -67,6 +68,7 @@ const WIDEST = 17;
  * came first.
  */
 export function always(line: Line, s: number, wide: number): boolean {
+  if (line.foot) return false;
   if ((line.kind !== 'link' && line.kind !== 'street' && line.kind !== 'lane') || line.climb) return false;
   const half = wide / 2 + FLARE + CROSSING;
   const box = line.kind === 'lane' ? 0 : BOX;
@@ -95,7 +97,8 @@ export function spot(d: Pick<Drive, 'line' | 's' | 'side'>, u: number, v: number
   if (atEnd(d)) {
     const [x, z, dx, dz] = along(line.pts, s <= 0 ? 0 : line.length);
     const f = s <= 0 ? -1 : 1;
-    const out = Math.sqrt(Math.max(0, TURN * TURN - u * u)) + v;
+    const r = round(s <= 0 ? line.a : line.b);
+    const out = Math.sqrt(Math.max(0, r * r - u * u)) + v;
     return [x + dx * f * out - dz * u, z + dz * f * out + dx * u];
   }
   const [x, z, dx, dz] = along(line.pts, s + u);

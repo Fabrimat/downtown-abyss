@@ -16,8 +16,8 @@ import { CHANGE } from './audio/changes';
 import { Coach } from './coach';
 import { clamp } from './core/math';
 import { Backdrop, Held, type Outlook } from './backdrop';
-import { Maps, type NoMap } from './cities/maps';
-import { SQUARES, realCityOf, type RealName } from './cities/names';
+import { Maps, type Held as MapHeld, type NoMap } from './cities/maps';
+import { PLACES, SQUARES, placesOf, realCityOf, type PlaceName, type RealName } from './cities/names';
 import { seedOfCity } from './core/rng';
 import { Demo } from './demo';
 import { Input } from './input';
@@ -41,6 +41,7 @@ import { WORLD, loadSave, overtaken, recordRun, runId, storeSave, type RunSummar
 import { shelf } from './shelf';
 import { arrival } from './sim/atlas';
 import { Autoplayer, CALM_TITLE } from './sim/autoplayer';
+import { BRANCHES } from './sim/plan/offices';
 import { BUILDINGS } from './sim/department';
 import { Game, type GameHooks, type GameOptions } from './sim/game';
 import { ZOOM } from './sim/lens';
@@ -58,7 +59,7 @@ import { areaName, areaNews, epitaph, news, seasonNews, signText } from './ui/te
 import { Ui } from './ui/ui';
 import { loadMuseum, openMuseum, storeMuseum, swallow } from './museum';
 import { Exhibits } from './render/exhibit';
-import { RealPlan, type CityMap as RealMap } from './sim/plan/real';
+import { RealPlan } from './sim/plan/real';
 import { World } from './sim/world';
 import { seek } from './sim/birth';
 import { launch, tools } from './tools';
@@ -206,6 +207,7 @@ async function boot(): Promise<void> {
   let mode: Mode = 'title';
   let city = '';
   let game: Game;
+  let officeSlow = 0;
   let auto: Autoplayer | null = null;
   /** The books of the run that is being played. */
   let ledger: Ledger | null = null;
@@ -369,7 +371,7 @@ async function boot(): Promise<void> {
       sound.play('notice');
       if (e === 'gravy') sound.play('steam');
       else if (e === 'rush') sound.play('horn');
-      else sound.play('cheer');
+      else if (e !== 'waiting' && e !== 'refused') sound.play('cheer');
     },
     gulp(ok) {
       if (mode === 'play') ledger?.gulp(ok);
@@ -783,12 +785,12 @@ async function boot(): Promise<void> {
     },
     department(e, x, z, points, branch) {
       // The archive was full. Now all of it is in the air.
-      if (e !== 'stand') {
+      if (e !== 'stand' && !view.reducedMotion) {
         view.shake(e === 'closed' ? 1 : 0.7);
         view.crumble(x, z, e === 'branch' ? 14 : 20, 0xf4efe2, e === 'branch' ? 8 : 12);
         view.debris(x, z, e === 'branch' ? 6 : 12, 0xffffff, e === 'closed' ? 60 : 30);
       }
-      if (e === 'closed') view.confetti(x, z, game.hole.r * 1.6);
+      if (e === 'closed' && !view.reducedMotion) view.confetti(x, z, game.hole.r * 1.6);
       if (mode !== 'play') return;
       ledger?.department(e);
       if (e === 'stand') {
@@ -803,12 +805,14 @@ async function boot(): Promise<void> {
         ui.shout(t('news.department_part'), t('hud.earned', { note: t('news.department_part_note', { n: BUILDINGS - n }), points }));
         return;
       }
-      sound.play('win');
-      ui.hush();
-      const [title, usual] = news(branch ? `department_${branch}` : 'department_closed');
-      // An office that outlived its headquarters.
-      const note = branch && game.department.closed ? t('news.department_late') : usual;
-      ui.shout(title, t('hud.earned', { note, points }));
+      sound.office();
+      if (!view.reducedMotion) officeSlow = 0.32;
+      const d = game.department;
+      const name = t(branch ? `map.${branch}` : 'area.bureau');
+      const count = `${d.offices + Number(d.closed)}/${BRANCHES.length + 1}`;
+      const effect = branch && d.closed ? '' : news(branch ? `department_${branch}` : 'department_closed')[1];
+      const opened = branch && !d.closed && !d.locked ? t('news.unlocked') : '';
+      ui.destroyed(`${name} · ${count}`, [effect, opened].filter(Boolean).join('. '));
       buzz(e === 'closed' ? [80, 40, 80, 40, 240] : [60, 30, 120]);
       keep();
     },
@@ -988,7 +992,7 @@ async function boot(): Promise<void> {
   const cite = (): void => void (source.textContent = visiting ? t(`hud.source_${visiting}`) : '');
   app.append(source);
 
-  type Asked = Pick<GameOptions, 'seed' | 'mode' | 'x' | 'z' | 'square' | 'mass' | 'from'>;
+  type Asked = Pick<GameOptions, 'seed' | 'mode' | 'x' | 'z' | 'near' | 'square' | 'mass' | 'from'>;
   const gameOf = (opts: Asked & Pick<GameOptions, 'plan' | 'stage' | 'site'>, season: Season): Game => {
     const shuffle = debug ? 0 : (Math.random() * 0x7fffffff) | 0;
     const g = new Game({ ...opts, hooks, season, christmas: christmas(), feast: feastOn(...day()), cards: save.settings.cards, shuffle, density: level().density });
@@ -1007,15 +1011,16 @@ async function boot(): Promise<void> {
     cite();
   };
 
-  const newGame = (asked: Asked, real: RealName | null): void => {
-    const map = real && maps.get(real);
-    visit(map ? real : null);
-    const opts = visiting ? { ...asked, seed: seedOfCity(visiting) } : asked;
+  const newGame = (asked: Asked, real: RealName | null, at?: PlaceName): void => {
+    const held = real && maps.get(real, at && PLACES[at]);
+    visit(held ? real : null);
+    const opts = visiting ? { ...asked, seed: seedOfCity(visiting), near: at && PLACES[at] } : asked;
     view.stage.clear();
     shown = planned();
     const key = planOf(opts.seed, opts.from?.christmas ?? christmas(), visiting);
-    const plan = plans.get(key) ?? (map ? new RealPlan(map, opts.seed, christmas()) : undefined);
+    const plan = plans.get(key) ?? (held ? new RealPlan(held.map, opts.seed, christmas(), held.parts) : undefined);
     plans.delete(key);
+    officeSlow = 0;
     game = gameOf({ ...opts, plan, stage: view.stage }, shown);
     sights = new Sights(game.world);
     wary = 0;
@@ -1087,7 +1092,7 @@ async function boot(): Promise<void> {
 
   /** Builds a city beside the one that can be seen. */
   function* raise({ seed, real }: Outlook): Generator<boolean, Next | null> {
-    const got: { map: RealMap | NoMap | null } = { map: real && maps.get(real) };
+    const got: { map: MapHeld | NoMap | null } = { map: real && maps.get(real) };
     if (real && !got.map) {
       void maps.load(real).then((map) => (got.map = map));
       while (!got.map) yield true;
@@ -1095,7 +1100,7 @@ async function boot(): Promise<void> {
     // Without its map the old picture stays. What that means is said when somebody wants to play there.
     if (typeof got.map === 'string') return null;
     const key = planOf(seed, christmas(), real);
-    const plan = plans.get(key) ?? remember(key, got.map ? new RealPlan(got.map, seed, christmas()) : new Plan(seed, christmas()));
+    const plan = plans.get(key) ?? remember(key, got.map ? new RealPlan(got.map.map, seed, christmas(), got.map.parts) : new Plan(seed, christmas()));
     yield false;
     while (!plan.prepare(0, 0, PLANNED, 0, clock)) yield false;
     const held = new Held();
@@ -1224,7 +1229,7 @@ async function boot(): Promise<void> {
   };
 
   /** Brings the map of a real city and begins there, unless somebody has gone back to the title in the meantime. */
-  const fetchMap = async (name: RealName, failed: NoMap | null = null): Promise<void> => {
+  const fetchMap = async (name: RealName, failed: NoMap | null = null, at?: PlaceName): Promise<void> => {
     let gone = false;
     const back = (): void => {
       gone = true;
@@ -1233,18 +1238,21 @@ async function boot(): Promise<void> {
     };
     const again = (): void => {
       gone = true;
-      start();
+      start(null, at);
     };
     ui.waitForMap(name, failed, back, again);
     if (failed) return;
-    const map = await maps.load(name);
+    const map = await maps.load(name, at && PLACES[at]);
     if (gone) return;
-    if (typeof map === 'string') void fetchMap(name, map);
-    else start();
+    if (typeof map === 'string') void fetchMap(name, map, at);
+    else start(null, at);
   };
 
+  /** Where the last run in a large city began. The next one after its report begins there again. */
+  let begun: PlaceName | undefined;
+
   /** Begins a run, or goes on with the one that was left. A new one counts the old one as it is. */
-  const start = (from: Kept | null = null): void => {
+  const start = (from: Kept | null = null, at: PlaceName | undefined = mode === 'over' ? begun : undefined): void => {
     if (lost || !upToDate()) return;
     if (updater.ready) return void updater.apply();
     // First of all, while the browser still remembers the tap.
@@ -1252,7 +1260,13 @@ async function boot(): Promise<void> {
     sound.unlock();
     // A run that was left goes on in its own city, also when that has the name of a real one.
     const real = from ? null : called();
-    if (real && !maps.get(real)) return void fetchMap(real);
+    const choice = real ? placesOf(real) : [];
+    if (real && choice.length > 0 && !at) {
+      if (!autoplay && debugStart().x === undefined) return ui.choosePlace(real, choice, () => (mode === 'title' ? ui.title() : attract()), (k) => start(null, k));
+      at = choice[0];
+    }
+    begun = at;
+    if (real && !maps.get(real, at && PLACES[at])) return void fetchMap(real, null, at);
     // Nothing of a visit to a real city is kept.
     if (!real) save.world = WORLD;
     if (from) {
@@ -1266,7 +1280,7 @@ async function boot(): Promise<void> {
         shelf.remove(RUN_KEY);
         settle(save);
       }
-      newGame({ seed: seedFor(), mode: save.settings.mode, ...debugStart(), ...tools?.opening() }, real);
+      newGame({ seed: seedFor(), mode: save.settings.mode, ...debugStart(), ...tools?.opening() }, real, at);
       // To see it at once, without waiting for a run in which it comes.
       if (debug && params.has('ufo')) game.ufo.due = 1;
       running = { id: runId(), n: 0, since: 0 };
@@ -1686,6 +1700,7 @@ async function boot(): Promise<void> {
     click: () => sound.play('click'),
     known: (a) => save.feats.areas.includes(a),
     key: (code) => onMap(code, save.settings.keys),
+    around: () => (visiting ? maps.around(visiting) : Promise.resolve(null)),
   });
   void readKeyboard();
 
@@ -1967,6 +1982,10 @@ async function boot(): Promise<void> {
     const t0 = performance.now();
     // A slower run is slower as a whole, with everything that moves in it.
     let dt = clamp(real, 0.001, 0.05) * (mode === 'play' ? save.settings.speed : 1);
+    if (mode === 'play' && officeSlow > 0) {
+      if (!view.reducedMotion) dt *= 0.38;
+      officeSlow -= real;
+    }
     if (tools) dt = tools.run(dt, step);
     else step(dt);
     // A slow machine draws few pictures, so it does more in each.
