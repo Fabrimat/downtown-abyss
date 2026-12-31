@@ -391,7 +391,7 @@ for (const [width, height] of [[320, 568], [390, 740], [640, 360], [844, 390], [
 }
 
 // With a real city chosen its name stands there as well: the two share the room.
-for (const [width, height] of [[320, 568], [640, 360], [1280, 800]] as const) {
+for (const [width, height] of [[320, 568], [640, 360], [844, 390], [1280, 800]] as const) {
   for (const lang of ['en', 'it']) {
     test(`the name of the city and that of who made the game, ${width}x${height} ${lang}`, async ({ browser }) => {
       test.setTimeout(600_000);
@@ -416,6 +416,10 @@ for (const [width, height] of [[320, 568], [640, 360], [1280, 800]] as const) {
           const r = e.getBoundingClientRect();
           if (r.width > 0 && r.left < b.right - 1 && r.right > b.left + 1 && r.top < b.bottom - 1 && r.bottom > b.top + 1) out.push(e.className || e.tagName);
         }
+        // The line under the name of the game, with its shadow of 4 pixels, does not cut into the letters.
+        const sink = document.querySelector('.title .sink')!;
+        const s = sink.getBoundingClientRect();
+        if (s.left < b.right && s.right > b.left && s.bottom - parseFloat(getComputedStyle(sink).borderBottomWidth) < b.bottom - 0.5 && s.bottom + 4 > b.top + 0.5) out.push('under the line of the title');
         return out;
       });
       expect.soft(met, 'the name of the city').toEqual([]);

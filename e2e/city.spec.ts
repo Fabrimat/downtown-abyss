@@ -111,7 +111,11 @@ test('the name of the city is in sight at every size and covers nothing', async 
           const r = e.getBoundingClientRect();
           return r.width > 0 && r.left < b.right && r.right > b.left && r.top < b.bottom && r.bottom > b.top;
         });
-        return [...(b.left < 0 || b.top < 0 || b.right > innerWidth || b.bottom > innerHeight ? ['outside'] : []), ...met.map((e) => e.className)];
+        // The line under the name of the game, with its shadow of 4 pixels, does not cut into the letters.
+        const sink = document.querySelector('.title .sink')!;
+        const s = sink.getBoundingClientRect();
+        const line = s.left < b.right && s.right > b.left && s.bottom - parseFloat(getComputedStyle(sink).borderBottomWidth) < b.bottom - 0.5 && s.bottom + 4 > b.top + 0.5;
+        return [...(b.left < 0 || b.top < 0 || b.right > innerWidth || b.bottom > innerHeight ? ['outside'] : []), ...(line ? ['under the line of the title'] : []), ...met.map((e) => e.className)];
       }, letters);
       expect.soft(under, `${width}x${height} ${letters}`).toEqual([]);
       await shot(page, `${width}x${height}-${letters || 'plain'}`);
