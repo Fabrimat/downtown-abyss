@@ -261,6 +261,8 @@ export const PAINT: Partial<Record<ArchKey, number>> = {
   gravy: 0x8a4a2c,
   flatcar: 0x7a3d34,
   buffers: 0xd9483b,
+  trammast: 0x3f6b62,
+  wirepole: 0x3f6b62,
   tramsign: 0x3f6b62,
   tramshelter: 0x3f6b62,
   platform: TEAL,

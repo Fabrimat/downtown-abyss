@@ -44,9 +44,10 @@ import { along, area2, away, centroid, inside, inset, lengthOf, locate, reversed
 import { LAWN, SURFACE, paved, type Surface } from './ground';
 import { reach } from './routes';
 import { POLE, type Poles } from './tramway';
+import { kerbed, verge } from './tracks';
 import { SLOPE, docks } from './land';
 import type { junction } from './streets';
-import { SHOPFRONTS, TRADES, chance, choose, type Front } from '../trades';
+import { PLAIN, SHOPFRONTS, TRADES, chance, choose, tradeNumber, type Front } from '../trades';
 import { WALK, clearance, round, turning } from './streets';
 import { terraces, type Part, type Terrace } from './terraces';
 import { FLOORS, THINGS, type Given } from './real';
@@ -99,7 +100,30 @@ export interface Doorstep {
   w: number;
   door: number;
   trade: number;
+  /** Nothing may stand in front of it: the pavement is too narrow. */
+  bare?: true;
 }
+
+/** A place on a ground floor where a business can be. */
+interface Window {
+  item: Item;
+  line: Line;
+  ahead: boolean;
+  /** Metres along the line, and the middle of the front. */
+  d: number;
+  x: number;
+  z: number;
+  /** Which one of the building. */
+  at: readonly [x: number, w: number];
+}
+/** A business of the map moves so many metres at most, to where the building has a window for it. */
+export const MOVED = 9;
+/** One with a name of its own may move further, so that it is there. */
+export const MOVED_NAMED = 20;
+/** In a real city a shop front stands so many metres behind the edge of its street at most: the pavements are wide there. */
+const SET_BACK = 14;
+/** Between shops so close to each other there is another one. */
+const AMONG = 16;
 
 const LEAVES = [0x5f9e4a, 0x79b052, 0x4b8a55, 0xa3b84b] as const;
 /** Where lamps stand along a way for cycles. */
@@ -376,6 +400,74 @@ export class Lot {
       this.doorsteps.push({ line: line.id, side: ahead ? 1 : -1, s: ahead ? at : line.length - at, w: w * it.sx, door: ahead ? -1 : 1, trade: f.trade });
     }
     if (fronts.length > 0) it.fronts = fronts;
+  }
+
+  /** The places for businesses on the ground floor of what was just built, `d` metres along a street. */
+  windows(line: Line, ahead: boolean, d: number): Window[] {
+    const item = this.out[this.out.length - 1]!;
+    const spec = SHOPFRONTS[item.arch.key];
+    const [s, c] = [sin(item.yaw), cos(item.yaw)];
+    return (spec?.at ?? []).map((at) => {
+      const [u, v] = [at[0] * item.sx, spec!.z * item.sz];
+      return { item, line, ahead, d: d - u, x: item.x + c * u + s * v, z: item.z - s * u + c * v, at };
+    });
+  }
+
+  /**
+   * Opens the businesses that a map knows, each at a window close to its place. Where neighbours want the same one, they
+   * move along so that as many as can be find one, those with a name of their own first. Among them there are some
+   * that the map does not know: those only say that they are shops. Everywhere else the ground floor stays a plain one.
+   */
+  settle(windows: readonly Window[], shops: readonly number[], named: readonly number[] = []): void {
+    const names = new Map<number, number>();
+    for (let k = 0; k < named.length; k += 2) names.set(named[k]! * 3, named[k + 1]!);
+    /** Of each business, the windows within reach, the closest first. */
+    const reach = new Map<number, [far: number, window: number][]>();
+    for (let k = 0; k < shops.length; k += 3) {
+      const near: [number, number][] = [];
+      windows.forEach((w, n) => {
+        const far = hypot(w.x - shops[k + 1]!, w.z - shops[k + 2]!);
+        if (far <= (names.has(k) ? MOVED_NAMED : MOVED)) near.push([far, n]);
+      });
+      reach.set(k, near.sort((a, b) => a[0] - b[0] || a[1] - b[1]));
+    }
+    const held = new Map<number, number>();
+    const take = (k: number, asked: Set<number>): boolean => {
+      const near = reach.get(k)!;
+      const free = near.find(([, n]) => !held.has(n));
+      if (free) {
+        held.set(free[1], k);
+        return true;
+      }
+      return near.some(([, n]) => {
+        if (asked.has(n)) return false;
+        asked.add(n);
+        if (!take(held.get(n)!, asked)) return false;
+        held.set(n, k);
+        return true;
+      });
+    };
+    const closest = (k: number): number => reach.get(k)![0]?.[0] ?? MOVED;
+    [...reach.keys()].sort((a, b) => Number(names.has(b)) - Number(names.has(a)) || closest(a) - closest(b) || a - b).forEach((k) => take(k, new Set()));
+    const trades = new Map<number, number>();
+    const signs = new Map<number, number>();
+    for (const [n, k] of held) {
+      trades.set(n, shops[k]!);
+      if (names.has(k)) signs.set(n, PLAIN + 1 + names.get(k)!);
+    }
+    const known = [...trades.keys()].map((n) => windows[n]!);
+    windows.forEach((w, n) => {
+      if (trades.has(n)) return;
+      const near = (way: number): boolean => known.some((o) => o.line === w.line && o.ahead === w.ahead && (o.d - w.d) * way > 0 && (o.d - w.d) * way < AMONG);
+      if (near(1) && near(-1)) trades.set(n, tradeNumber('shop'));
+    });
+    windows.forEach(({ item, line, ahead, d, x, z, at: [mid, w] }, n) => {
+      const trade = trades.get(n);
+      if (trade === undefined) return;
+      item.fronts = [...(item.fronts ?? []), { trade, name: signs.get(n) ?? PLAIN, x: mid, w }];
+      const bare = !line.foot && away(line.pts, x, z) < line.half + WALK - 0.2;
+      this.doorsteps.push({ line: line.id, side: ahead ? 1 : -1, s: ahead ? d : line.length - d, w: w * item.sx, door: ahead ? -1 : 1, trade, ...(bare ? { bare } : {}) });
+    });
   }
 
   /** Walks along every street of the block. `at` returns how far to go on. */
@@ -828,17 +920,78 @@ const STYLED: readonly (readonly [ArchKey, number])[] = [
 /** Colours of what the map puts on a square. */
 const FITTED: Readonly<Record<(typeof THINGS)[number], number>> = { bench: 0xffffff, bin: 0x46597a, lamp: 0xffffff, kiosk: 0x3f8f86, postbox: 0xd9483b };
 
+/** Metres from the middle of a street with rails within which only small trees stand. */
+const CROWN = 8;
 /** Light stone, the shadow of a step, and the kerb of a bed with its width. */
 const PALE = 0xe2dccd;
 const RISER = 0xa9a294;
+/** The dark slabs between the light ones, and how large they are. */
+const DARK_SLAB = 0xa39c90;
+const SLAB_SIDE = 1.4;
 const KERBSTONE = 0xf0ece2;
 const KERB = 0.35;
+
+/** The dark ones of the slabs that lie wholly in a figure, in rows along its first side. */
+function slabs(p: Pts, lay: (q: number[]) => void): void {
+  const [x, z, d] = [p[0]!, p[1]!, hypot(p[2]! - p[0]!, p[3]! - p[1]!)];
+  const [c, s] = [(p[2]! - x) / d, (p[3]! - z) / d];
+  const at = (u: number, v: number): [number, number] => [x + u * c - v * s, z + u * s + v * c];
+  const far = Math.ceil(lengthOf(p) / SLAB_SIDE);
+  for (let j = 0; j < far; j++) {
+    for (let i = (j % 2) - 2 * Math.ceil(far / 2); i < far; i += 2) {
+      const q = ([[0, 0], [1, 0], [1, 1], [0, 1]] as const).map(([a, b]) => at((i + a) * SLAB_SIDE, (j + b) * SLAB_SIDE));
+      if (q.every(([a, b]) => inside(p, a, b))) lay(q.flat());
+    }
+  }
+}
+
+/** So many steps, and then room to stand. */
+const FLIGHT = 12;
+const REST = 1.3;
+const TREAD = 0xc4bbab;
+const CHEEK = 0x9b9488;
+
+/** A street of steps: its stones from one side to the other, the edge of every step, and a rail beside it. */
+function flight(l: Lot, [half, count, ...pts]: Pts, cover: (q: Pts, layer: 0 | 1 | 2, surface: Surface, colour: number) => void): void {
+  const long = lengthOf(pts);
+  const strip = (s0: number, s1: number, from: number, to: number): number[] => {
+    const [ax, az, ux, uz] = along(pts, s0);
+    const [bx, bz, vx, vz] = along(pts, s1);
+    return [ax - uz * from, az + ux * from, bx - vz * from, bz + vx * from, bx - vz * to, bz + vx * to, ax - uz * to, az + ux * to];
+  };
+  for (let k = 2; k < pts.length; k += 2) {
+    const d = hypot(pts[k]! - pts[k - 2]!, pts[k + 1]! - pts[k - 1]!);
+    if (d < 0.1) continue;
+    const [ux, uz] = [(pts[k]! - pts[k - 2]!) / d, (pts[k + 1]! - pts[k - 1]!) / d];
+    // A little longer at a bend, so that no gap is left at its outer side.
+    const [e0, e1] = [k === 2 ? 0 : half! * 0.5, k === pts.length - 2 ? 0 : half! * 0.5];
+    const at = (a: number, b: number): [number, number] => [pts[k - 2]! + ux * a - uz * b, pts[k - 1]! + uz * a + ux * b];
+    const box = (b0: number, b1: number): number[] => [...at(-e0, b0), ...at(d + e1, b0), ...at(d + e1, b1), ...at(-e0, b1)];
+    cover(box(-half!, half!), 0, SURFACE.paving, TREAD);
+    for (const side of [-1, 1]) cover(box(side * half! - 0.12, side * half! + 0.12), 1, SURFACE.plain, CHEEK);
+    const [mx, mz] = at(d / 2, 0);
+    l.hold(mx, mz, ux, uz, d / 2, half! + 0.3);
+  }
+  const landings = Math.max(0, Math.ceil(count! / FLIGHT) - 1);
+  const room = Math.min(REST, (long * 0.3) / Math.max(1, landings));
+  const tread = (long - landings * room) / count!;
+  for (let k = 0; k < count!; k++) {
+    const s = k * tread + Math.floor(k / FLIGHT) * room;
+    cover(strip(s, Math.min(long, s + Math.min(0.14, tread * 0.35)), -half! + 0.1, half! - 0.1), 1, SURFACE.plain, RISER);
+  }
+  const wide = ARCH.railing.w;
+  const n = Math.floor(long / wide);
+  for (let k = 0; k < n && half! > 2; k++) {
+    const [x, z, dx, dz] = along(pts, (long * (k + 0.5)) / n);
+    l.put('railing', x - dz * (half! - 0.05), z + dx * (half! - 0.05), atan2(-dz, dx), 0x4b4e52);
+  }
+}
 
 /**
  * A block of a real city: what stands there is given, and only what people leave about is not. Some have hundreds of
  * houses, so it stops after every few things. Whoever has time goes on.
  */
-function* real(l: Lot, { houses, trees, marks, cars, things, floors = [], terraces: joined }: Given): Generator<undefined, void> {
+function* real(l: Lot, { houses, shut, shops, named, trees, marks, cars, things, floors = [], terraces: joined }: Given): Generator<undefined, void> {
   const { rng, block } = l;
   l.crowd = new Nearby(l.boxes);
   const { office } = block;
@@ -864,6 +1017,10 @@ function* real(l: Lot, { houses, trees, marks, cars, things, floors = [], terrac
     };
     if (FLOORS[what!] === 'stone') cover(p, 0, SURFACE.paving, PALE);
     else if (FLOORS[what!] === 'step') cover(p, 1, SURFACE.plain, RISER);
+    else if (FLOORS[what!] === 'slabs') {
+      cover(p, 0, SURFACE.paving, PALE);
+      slabs(p, (q) => cover(q, 1, SURFACE.plain, DARK_SLAB));
+    } else if (FLOORS[what!] === 'flight') flight(l, p, cover);
     else {
       // Narrow ones have no kerb.
       const inner = area2(p) > lengthOf([...p, p[0]!, p[1]!]) * KERB * 4 ? inset(p, KERB) : null;
@@ -884,6 +1041,7 @@ function* real(l: Lot, { houses, trees, marks, cars, things, floors = [], terrac
       return null;
     })).map((t, n) => [parts[n]!.k, t]),
   );
+  const windows: Window[] = [];
   for (let k = 0; k < houses.length; k += 7) {
     const [x, z, turn, wide, deep, floors, tint] = houses.slice(k, k + 7) as [number, number, number, number, number, number, number];
     const look = looks.get(k);
@@ -897,14 +1055,25 @@ function* real(l: Lot, { houses, trees, marks, cars, things, floors = [], terrac
     built += w * d;
     // The street that its front stands at.
     const [px, pz] = [x + (sin(yaw) * d) / 2, z + (cos(yaw) * d) / 2];
-    for (const { line, ahead } of block.ring) {
-      if (!paved(line) || away(line.pts, px, pz) > line.half + WALK + 1.6) continue;
-      const [, s] = locate(line.pts, px, pz);
-      l.open(line, ahead, ahead ? s : line.length - s);
-      break;
+    const sides = shut?.includes(k / 7) ? [] : block.ring.filter((q) => paved(q.line));
+    if (shops) {
+      // The closest street that the front looks at.
+      const gap = (q: Line, ax: number, az: number): number => away(q.pts, ax, az) - q.half;
+      const [side] = sides.filter(({ line }) => gap(line, px, pz) <= SET_BACK && gap(line, px, pz) < gap(line, x, z)).sort((a, b) => gap(a.line, px, pz) - gap(b.line, px, pz));
+      if (side) {
+        const [, s] = locate(side.line.pts, px, pz);
+        windows.push(...l.windows(side.line, side.ahead, side.ahead ? s : side.line.length - s));
+      }
+    } else {
+      const side = sides.find(({ line }) => away(line.pts, px, pz) <= line.half + WALK + 1.6);
+      if (side) {
+        const [, s] = locate(side.line.pts, px, pz);
+        l.open(side.line, side.ahead, side.ahead ? s : side.line.length - s);
+      }
     }
     if (k % 28 === 0) yield;
   }
+  if (shops) l.settle(windows, shops, named);
   // Open country around the city.
   const country = l.area === 'meadow' || l.area === 'water';
   // Cars stand where there is a way in from the road: along the quay, and beside the other open places without a landmark.
@@ -920,7 +1089,12 @@ function* real(l: Lot, { houses, trees, marks, cars, things, floors = [], terrac
     if (k % 16 === 0) yield;
     // On a pavement the map has made sure that they are in nobody's way.
     const [x, z] = [trees[k]!, trees[k + 1]!];
-    if (l.free(x, z, 0.6) || block.ring.some(({ line }) => paved(line) && away(line.pts, x, z) < line.half + WALK + 0.7)) l.put(houses.length === 0 && rng.next() < 0.6 ? 'bigtree' : 'tree', trees[k]!, trees[k + 1]!, rng.range(0, 6.283), rng.pick(LEAVES), rng.range(0.85, 1.15));
+    if (l.free(x, z, 0.6) || block.ring.some(({ line }) => paved(line) && away(line.pts, x, z) < line.half + WALK + 0.7)) {
+      const large = houses.length === 0 && rng.next() < 0.6;
+      // No large crown over the rails of a tram.
+      const low = block.ring.some(({ line }) => line.halts && away(line.pts, x, z) < CROWN);
+      l.put(large && !low ? 'bigtree' : 'tree', x, z, rng.range(0, 6.283), rng.pick(LEAVES), low ? 0.8 : rng.range(0.85, 1.15));
+    }
   }
   if (country) return;
   yield;
@@ -960,7 +1134,8 @@ function* real(l: Lot, { houses, trees, marks, cars, things, floors = [], terrac
     yield* strew('person', Math.round(3.4 * n), CLOTHES);
     return;
   }
-  yield* beside('table', Math.round(3 * n), cloth, 1.4, 5);
+  // Tables stand in front of whoever has some, as far as one knows.
+  if (!shops) yield* beside('table', Math.round(3 * n), cloth, 1.4, 5);
   yield* beside('planter', Math.round(1.6 * n), LEAVES, 0.6, 4);
   yield* strew('bench', Math.round((yard ? 1 : 2.4) * n), WHITE);
   yield* strew('planter', Math.round(n), LEAVES);
@@ -993,12 +1168,26 @@ export interface Filled {
   yards: readonly Yard[];
 }
 
+/** Metres before the wall of a building that may belong to its front. */
+const FRONT = 0.4;
+
 /** Fills a block of a real city in many small pieces: each `next` does one. */
 export function* fillGiven(b: Block, given: Given, area: Area, seed: number, obstacles: readonly Pts[], berths?: (l: Line) => readonly Berth[]): Generator<undefined, Filled> {
   const l = new Lot(b, area, seed, obstacles, berths);
   yield* real(l, given);
   yield* settleIn(l.out, area, seed, (x, z) => l.yards.every((y) => clearOf(y, x, z, 0.4)));
-  return { items: l.out, boxes: l.boxes, doorsteps: l.doorsteps, pads: l.pads, heaps: l.heaps, drives: l.drives, yards: l.yards };
+  // What belongs to the railway stays: the map puts platform roofs there.
+  const items = l.out.filter((it) => it.arch.cat === 'buildings' || it.arch.cat === 'people' || it.arch.cat === 'rail' || !forecourt(b, it.x, it.z));
+  return { items, boxes: l.boxes, doorsteps: l.doorsteps, pads: l.pads, heaps: l.heaps, drives: l.drives, yards: l.yards };
+}
+
+/** Is this between the tracks of a large station and its building on the map? Nobody puts tables or trees there. */
+function forecourt(b: Block, x: number, z: number): boolean {
+  return b.ring.some(({ line: { layout, pts, length } }) => {
+    if (layout?.wall === undefined) return false;
+    const [d, s, side] = locate(pts, x, z);
+    return s > 0 && s < length && side === layout.house && d < layout.wall - FRONT;
+  });
 }
 
 /** Does what is left of some work in one go. */
@@ -1211,6 +1400,8 @@ export interface Shelter {
   s: number;
   tint: number;
   tram?: boolean;
+  /** Only a bench, under the open sky. */
+  open?: boolean;
 }
 
 /** Metres from the kerb to the middle of a row of cones, on the pavement: cars pull over to the kerb. */
@@ -1219,6 +1410,10 @@ const CONES = 0.3;
 const SLAB = 0.65;
 /** So many slabs make a platform beside the track. */
 const SLABS = 4;
+
+/** Metres from the middle of a tram stop that stay free of the hedges along the track, and their green. */
+const STOPPING = 17;
+const CLIPPED = 0x4b8a55;
 
 /** Lamps, bins, trees and parked cars along a line, and what floats beside a shore. */
 export function fillLine(l: Line, seed: number, areaOf: (b: Block | null) => Area, halts: readonly Shelter[] = [], planned: (x: number, z: number) => boolean = () => false, doorsteps: readonly Doorstep[] = [], drives: readonly Drive[] = [], bays: readonly Bay[] = [], poles: Poles | null = null, sight: Guide | null = null): LineItems {
@@ -1371,6 +1566,23 @@ export function fillLine(l: Line, seed: number, areaOf: (b: Block | null) => Are
     signpost(1.3, a + 2, b - 2);
     return out;
   }
+  if (kerbed(l)) {
+    // Clipped hedges along the track, three in a row and then a gap. Never where people cross to a stop, where cars turn into a yard, or in a bend.
+    const { w, h, d } = ARCH.hedge;
+    const open = (s: number): boolean => halts.every((q) => Math.abs(q.s - s) > STOPPING) && drives.every((q) => Math.abs(q.s - s) > q.wide / 2 + w);
+    let k = 0;
+    for (let s = a + 5 + w / 2; s + w / 2 < b - 5; s += w + 0.02) {
+      if (k++ % 4 === 3 || !open(s)) continue;
+      const [x0, z0] = spot(s - w / 2, 0);
+      const [x1, z1] = spot(s + w / 2, 0);
+      const [mx, mz, dx, dz] = spot(s, 0);
+      if (hypot((x0 + x1) / 2 - mx, (z0 + z1) / 2 - mz) > 0.05) continue;
+      for (const side of [1, -1]) {
+        const [x, z] = spot(s, side * verge(l));
+        items.push({ arch: ARCH.hedge, x, z, yaw: atan2(-dz, dx), sx: 1, sy: 0.7 / h, sz: 0.36 / d, tint: CLIPPED });
+      }
+    }
+  }
   for (const side of [1, -1]) {
     const beside = side > 0 ? l.right : l.left;
     const area = areaOf(beside);
@@ -1392,15 +1604,17 @@ export function fillLine(l: Line, seed: number, areaOf: (b: Block | null) => Are
     for (const h of halts) {
       if (h.side !== side) continue;
       const b = bays.find((q) => q.side === side && q.island);
-      const shelter = h.tram ? 'tramshelter' : 'busstop';
+      // A real city has its own.
+      const [stand, deck] = l.halts ? (['straittramshelter', 'straittramdeck'] as const) : (['tramshelter', 'tramdeck'] as const);
+      const shelter = h.open ? 'bench' : h.tram ? stand : 'busstop';
       if (b?.deck) {
         // Beside the track, with its back to the cars. Slabs lie from behind the crossing to the other end.
-        const long = ARCH.tramdeck.w;
+        const long = ARCH[deck].w;
         for (let k = 0; k < SLABS; k++) {
           const s = h.s + side * (PLATFORM - 0.15 - (k + 0.5) * long);
           const [x, z] = spot(s, (side * (TRACKSIDE + LANESIDE)) / 2);
           const [fx, fz] = face(s, true);
-          items.push({ arch: ARCH.tramdeck, x, z, yaw: atan2(fx, fz), sx: 1, sy: 1, sz: 1, tint: 0xffffff });
+          items.push({ arch: ARCH[deck], x, z, yaw: atan2(fx, fz), sx: 1, sy: 1, sz: 1, tint: 0xffffff });
         }
         const back = (key: ArchKey, u: number, tint?: number): number => drop(key, h.s + side * u, side * (LANESIDE - 0.12 - ARCH[key].d / 2), ...face(h.s + side * u, true), tint);
         const item = back(shelter, 0, h.tint);
@@ -1453,7 +1667,8 @@ export function fillLine(l: Line, seed: number, areaOf: (b: Block | null) => Are
     // What belongs to the businesses stands in front of their windows. The door stays free.
     for (const d of doorsteps) {
       if (d.side !== side || d.s < a + 1 || d.s > b - 1) continue;
-      const { out: things = [] } = TRADES[d.trade]!;
+      const { out = [] } = TRADES[d.trade]!;
+      const things = d.bare ? [] : out;
       const luck = (salt: number): number => hash01(seed, Math.round(d.s * 8), l.id % 4294967296, 776 + salt);
       const [, , dx, dz] = spot(d.s, 0);
       const [qx, qz] = spot(d.s + d.door * d.w * 0.37, wall);
@@ -1534,6 +1749,7 @@ export function fillNode(j: ReturnType<typeof junction>): Post[] {
   const out: Post[] = [];
   const { node, arms } = j;
   arms.forEach((a, k) => {
+    if (a.inner) return;
     // On the pavement to the left of the way out, which is the right hand side for who arrives.
     let o = -(a.half + 0.6);
     if (j.signal) {

@@ -4,7 +4,7 @@
  * sheets: a run begins when those around its start are here, and the others follow while it is played.
  */
 import { Parts, type Sheet } from '../sim/plan/parts';
-import type { CityMap } from '../sim/plan/real';
+import type { CityMap, Timetable } from '../sim/plan/real';
 import type { Around } from '../ui/around';
 import gent from './gent.json?url';
 import messina from './messina.json?url';
@@ -62,10 +62,12 @@ async function get<T>(url: string, right: (file: Partial<T>) => boolean): Promis
 }
 
 export class Maps {
+  /** Maps that have arrived, also those whose timetable has not. */
+  private readonly maps = new Map<RealName, CityMap>();
   private readonly here = new Map<RealName, Held>();
+  private readonly seen = new Map<RealName, Around>();
   /** Those that are on their way. */
   private readonly under = new Map<RealName, Promise<Held | NoMap>>();
-  private readonly seen = new Map<RealName, Around>();
 
   /** The map, if everything for a start at this place is here already. */
   get(name: RealName, [x, z]: readonly [number, number] = [0, 0]): Held | null {
@@ -73,30 +75,38 @@ export class Maps {
     return held?.parts.here(x - START, z - START, x + START, z + START) ? held : null;
   }
 
-  /** Brings what is needed for a start at a place. Never fails: says why it did not come. Whoever asks while the map is on its way waits for the same one. */
+  /** Brings what is needed for a start at a place. Never fails: says why it did not come. */
   async load(name: RealName, at: readonly [number, number] = [0, 0]): Promise<Held | NoMap> {
-    let way = this.under.get(name);
-    if (!way) this.under.set(name, (way = this.bring(name).finally(() => this.under.delete(name))));
-    const held = await way;
-    if (typeof held === 'string') return held;
+    let held = this.here.get(name);
+    if (!held) {
+      // Whoever asks while the map is on its way waits for the same one.
+      let way = this.under.get(name);
+      if (!way) this.under.set(name, (way = this.bring(name).finally(() => this.under.delete(name))));
+      const got = await way;
+      if (typeof got === 'string') return got;
+      held = got;
+    }
     return (await held.parts.around(at[0], at[1], START)) ? held : this.why;
   }
 
-  /** The map without its sheets. */
   private async bring(name: RealName): Promise<Held | NoMap> {
-    let held = this.here.get(name);
-    if (!held) {
-      const map = await get<CityMap>(FILES[name], (m) => m.name === name);
-      if (typeof map === 'string') return map;
-      const parts: Parts = new Parts(map.sheets, async (n) => {
-        const sheet = await get<Sheet>(SHEETS[`./${name}_${n}.json`]!, (q) => Array.isArray(q.blocks));
-        if (sheet === 'lost' || sheet === 'host') this.why = sheet;
-        parts.refused = sheet === 'host';
-        return typeof sheet === 'string' ? null : sheet;
-      });
-      held = { map, parts };
-      this.here.set(name, held);
+    const map = this.maps.get(name) ?? (await get<CityMap>(FILES[name], (m) => m.name === name));
+    if (typeof map === 'string') return map;
+    this.maps.set(name, map);
+    const buses = SHEETS[`./${name}_buses.json`];
+    if (buses && !map.timetable) {
+      const file = await get<Timetable>(buses, (q) => Array.isArray(q.lines) && Array.isArray(q.ways) && Array.isArray(q.stops));
+      if (typeof file === 'string') return file;
+      map.timetable = file;
     }
+    const parts: Parts = new Parts(map.sheets, async (n) => {
+      const sheet = await get<Sheet>(SHEETS[`./${name}_${n}.json`]!, (q) => Array.isArray(q.blocks));
+      if (sheet === 'lost' || sheet === 'host') this.why = sheet;
+      parts.refused = sheet === 'host';
+      return typeof sheet === 'string' ? null : sheet;
+    });
+    const held = { map, parts };
+    this.here.set(name, held);
     return held;
   }
 

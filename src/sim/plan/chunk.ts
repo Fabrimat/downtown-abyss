@@ -40,7 +40,7 @@ import type { Plan } from './plan';
 import { PLATFORM, PLATFORM_AT, apart, buffer, crossing, footway, stations } from './rails';
 import { YARD_HALF, furnish, semaphores, type Semaphore } from './yards';
 import { along, away, centroid, inside, locate, offset, slice, type Pts } from './shape';
-import { FAR, round, turning, WALK, forget, junction, type Junction } from './streets';
+import { FAR, forget, group, INSIDE, type Junction, junction, round, turning, WALK } from './streets';
 import { mixed } from './profile';
 import { railed, tramArms, tramStops, type TramStop } from './tracks';
 import { hang, hangOver, poles, type Kept, type Poles } from './tramway';
@@ -229,9 +229,25 @@ export class Cutter {
     this.refresh();
     let j = this.knots.get(n);
     if (!j) {
-      this.plan.around(n.x - 1, n.z - 1, n.x + 1, n.z + 1);
+      const real = n.lines.some((l) => l.free);
+      const by = real ? INSIDE * 2 : 1;
+      this.plan.around(n.x - by, n.z - by, n.x + by, n.z + by);
       // Whoever looked for a place while the city was being built may have asked before all of its roads were there.
       forget(n);
+      // Those of a real city may be one junction with others close by, and these with others again. All of them have to see the same one.
+      if (real) {
+        const seen = new Set([n]);
+        for (let more = true; more; ) {
+          more = false;
+          for (const q of group(n)) {
+            if (seen.has(q)) continue;
+            seen.add(q);
+            this.plan.around(q.x - by, q.z - by, q.x + by, q.z + by);
+            forget(q);
+            more = true;
+          }
+        }
+      }
       this.knots.set(n, (j = junction(n)));
     }
     return j;
@@ -360,7 +376,7 @@ export class Cutter {
       // What stands along a line depends on its ends, which have to be known first.
       this.junction(l.a);
       this.junction(l.b);
-      const trams =this.tramStops(l).map(({ side, s }) => ({ side, s, tint: TRAMS, tram: true }));
+      const trams =this.tramStops(l).map(({ side, s, open }) => ({ side, s, tint: TRAMS, tram: true, open: open ?? false }));
       // No hedge grows across the way to a station, and nothing stands on the pavement where it arrives.
       const [mx, mz] = along(l.pts, l.length / 2);
       const gates = this.plan.around(mx - 2, mz - 2, mx + 2, mz + 2).flatMap((f) => f.net.lines).flatMap((q) => q.layout?.gate?.pts ?? []);
@@ -537,7 +553,7 @@ export class Cutter {
         if (!touches(b.id, b.pts, FRINGE)) continue;
         (touches(b.id, b.pts, 0) ? blocks : fringe).push({ block: b, area: f.area.get(b.id) ?? 'fields' });
       }
-      for (const l of plan.lines(f)) if (touches(l.id, l.pts, l.layout ? YARD_HALF + GATE + 14 : REACH)) lines.set(l.id, l);
+      for (const l of plan.lines(f)) if (touches(l.id, l.pts, l.layout ? Math.max(YARD_HALF + GATE + 14, l.layout.wall ?? 0) : REACH)) lines.set(l.id, l);
     }
     // The order decides which number everything gets, and the city remembers what was eaten by its number.
     blocks.sort((a, b) => a.block.id - b.block.id);
@@ -627,9 +643,10 @@ export class Cutter {
       if (rails.length === 1 && !rails[0]!.layout) {
         // The end of the line. The buffers look at the train.
         const [l] = rails as [Line];
-        const [, , dx, dz] = along(l.pts, l.a === n ? 0 : l.length);
+        const { stub } = this.plan;
+        const [x, z, dx, dz] = along(l.pts, l.a === n ? stub : l.length - stub);
         const f = l.a === n ? 1 : -1;
-        const it: Item = { arch: ARCH.buffers, x: n.x - dx * f * 0.8, z: n.z - dz * f * 0.8, yaw: atan2(dx * f, dz * f), sx: 1, sy: 1, sz: 1, tint: 0xd9483b };
+        const it: Item = { arch: ARCH.buffers, x: x - dx * f * 0.8, z: z - dz * f * 0.8, yaw: atan2(dx * f, dz * f), sx: 1, sy: 1, sz: 1, tint: 0xd9483b };
         if (here(it)) items.push(it);
       }
       if (!j.signal && !j.rail) continue;
@@ -686,7 +703,7 @@ export class Cutter {
     const grounds = blocks.flatMap(({ block, area }) => (block.use || block.given || block.odd || parks(area) || area === 'harbour' ? this.fill(block, area).yards : NO_YARDS));
     letOut(items, beside, (x, z) => here({ x, z }) && !barred(x, z) && grounds.every((y) => clearOf(y, x, z, 0.4)) && this.areaAt(x, z) !== null && near.every((l) => !(wheeled(l) || l.kind === 'rail') || away(l.pts, x, z) > l.half + 0.3));
     // Out on the water a buoy marks the border.
-    for (const it of plan.fence?.postsIn(cx, cz) ?? []) if (near.every((l) => !wheeled(l) || away(l.pts, it.x, it.z) > l.half + 2.2)) items.push(land.ground(it.x, it.z) < -0.2 && !land.deck(it.x, it.z) ? { ...it, arch: ARCH.buoy } : it);
+    for (const it of plan.fence?.postsIn(cx, cz) ?? []) if (near.every((l) => !(wheeled(l) || l.kind === 'rail') || away(l.pts, it.x, it.z) > l.half + 2.2)) items.push(land.ground(it.x, it.z) < -0.2 && !land.deck(it.x, it.z) ? { ...it, arch: ARCH.buoy } : it);
     // Now the trees are where they stay.
     paintPits(g, near.filter(paved), items);
     fillWater(items, cx, cz, plan, land, this.fairways, faces, near, plan.areaOf, (l) => this.dress(l).items, this.ports);

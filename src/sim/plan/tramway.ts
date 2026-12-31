@@ -6,6 +6,10 @@ import type { Line, Node } from './net';
 import { along, dist, lengthOf, type Pts } from './shape';
 import { bends, masts, railed, terminus, trackAt } from './tracks';
 
+/** The paint of the masts. In a real city they are dark. */
+const MAST = 0x3f6b62;
+const DARK = 0x3b4046;
+
 /** A curve is hung up in two pieces when it is this much longer than the straight way. */
 const BENT = 1.02;
 
@@ -93,18 +97,19 @@ export function spans(l: Line, dir: number, beside: Poles | null = null): Span[]
 export function hang(l: Line, beside: Poles | null = null): Item[] {
   const out: Item[] = [];
   if (!railed(l)) return out;
+  const tint = l.halts ? DARK : MAST;
   if (beside) {
     for (const side of [1, -1]) {
       for (const s of beside[side > 0 ? 0 : 1]) {
         const [x, z, dx, dz] = spot(l, s, side * POLE);
         const [hx, hz] = spot(l, s, side * trackAt(l));
         // It looks at the road, and holds the wire at the end of its arm.
-        out.push({ arch: ARCH.wirepole, x, z, yaw: atan2(dz * side, -dx * side), sx: 1, sy: 1, sz: 1, tint: 0xffffff, holds: [hx, hz] });
+        out.push({ arch: ARCH.wirepole, x, z, yaw: atan2(dz * side, -dx * side), sx: 1, sy: 1, sz: 1, tint, holds: [hx, hz] });
       }
     }
   } else for (const s of masts(l)) {
     const [x, z, dx, dz] = spot(l, s, 0);
-    out.push({ arch: ARCH.trammast, x, z, yaw: atan2(dx, dz), sx: 1, sy: 1, sz: 1, tint: 0xffffff });
+    out.push({ arch: ARCH.trammast, x, z, yaw: atan2(dx, dz), sx: 1, sy: 1, sz: 1, tint });
   }
   // From mast to mast, on the right and then on the left. What is gone is remembered by its number, so the order stays.
   const [right, left] = [spans(l, 1, beside), spans(l, -1, beside)];

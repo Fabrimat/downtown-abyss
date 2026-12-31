@@ -49,6 +49,8 @@ const KNOWN = 80;
 /** Metres between two trams on the same road, and between a tram and whatever else is in its way. */
 const APART = 3;
 const BUMPER = 1.2;
+/** Metres that a tram has to come closer again to count as one that is on its way here. */
+const NEARER = 5;
 /** Metres between two looks along the way ahead, and the most of them. */
 const LOOK = 1;
 const LOOKS = 44;
@@ -59,6 +61,8 @@ const SWUNG = 0.3;
 const BARRIER = 8;
 /** Metres from a junction at which a siren is let through first. */
 const HEARD = 32;
+/** Metres in front of it in which whoever stands there has to go before it can. Room for a short queue: its first one has to go first. */
+const NOSE = 12;
 /** Seconds in front of something small, and in front of a car, until it is pushed off the track. */
 const PATIENCE = 8;
 const JAMMED = 18;
@@ -68,6 +72,8 @@ const QUEUED = 100;
 const FOLLOWED = 7;
 /** Seconds behind somebody on foot until it starts to inch forward. */
 const CROWD = 6;
+/** Metres per second where only people are: not faster than they walk. */
+export const STROLL = 1.8;
 /** Seconds at a stop, at least and at most, and seconds in which the driver walks to the other cab. */
 const CALL = 4;
 const LONGEST_CALL = 15;
@@ -106,6 +112,8 @@ interface Make {
 export const TRAM_MAKES = {
   modern: { cars: ['tramcab', 'tramcar', 'tramcab'], pitch: 6.6, cruise: 11, pull: 1.5, calls: true, tints: [0xe4574c, 0x2f8f9d, 0xf0b23a] },
   old: { cars: ['oldtram'], pitch: 0, cruise: 8, pull: 1.1, calls: true, tints: [0x3f6b4f, 0xb0553f, 0xe0b04a] },
+  /** The only one in a real city, where it runs on the line of the map. */
+  straits: { cars: ['straittramcab', 'straittramlink', 'straittrammid', 'straittramlink', 'straittramcab'], pitch: 3.9, cruise: 11, pull: 1.5, calls: true, tints: [0xc4362e] },
   works: { cars: ['worktram'], pitch: 0, cruise: 6, pull: 1, calls: false, tints: [0xf0b23a] },
 } as const satisfies Record<string, Make>;
 export type TramKey = keyof typeof TRAM_MAKES;
@@ -113,7 +121,7 @@ export type TramKey = keyof typeof TRAM_MAKES;
 const MIX: readonly (readonly [TramKey, number])[] = [['modern', 0.66], ['old', 0.26], ['works', 0.08]];
 
 /** Doors on the right, in metres in front of the middle of the vehicle. */
-const DOORS: Partial<Record<ArchKey, readonly number[]>> = { tramcab: [0.6], tramcar: [1.6, -1.6], oldtram: [3.95, -3.95] };
+const DOORS: Partial<Record<ArchKey, readonly number[]>> = { tramcab: [0.6], tramcar: [1.6, -1.6], straittramcab: [0.4], straittrammid: [1.4, -1.4], oldtram: [3.95, -3.95] };
 
 /** Along a street, or through the junction at the end of it. */
 interface Piece {
@@ -183,6 +191,8 @@ export class Tram {
   resting = 0;
   blocked = 0;
   held = 0;
+  /** Stands right now with something directly in front of it. */
+  stopped = false;
   stranded = 0;
   /** Seconds in front of a junction with something on the track behind it, and seconds in front of it all in all. */
   barred = 0;
@@ -246,12 +256,13 @@ export class Trams {
   /**
    * The ground in a junction that trams are going to cover. Everybody else keeps out of it, except for those who are in
    * front of the tram in the lane that they share, `s` metres along it: it cannot go before they have gone.
+   * In a real city a line may lie on the track of another street. So there it is the same for `own`, whichever street it is on.
    */
-  ways(node: Node, line: Line | null = null, dir = 1, s = 0): readonly Box[] {
+  ways(node: Node, line: Line | null = null, dir = 1, s = 0, own: Box | null = null): readonly Box[] {
     const out = this.claims;
     out.length = 0;
     for (const t of this.list) {
-      if (!t.active) continue;
+      if (!t.active || (own && this.faces(t, own))) continue;
       if (line && mixed(line) && t.path.some((p) => !p.node && p.line === line && p.dir === dir && t.at < p.from + p.length + LINE && p.lead + t.at - p.from < s)) continue;
       for (const p of t.path) {
         if (p.node !== node || !(p.claimed || p.bound)) continue;
@@ -259,6 +270,18 @@ export class Trams {
       }
     }
     return out.length > 0 ? out : NONE;
+  }
+
+  /** Does it stand because something is in its way, with this in front of it as well? Then it cannot go first. */
+  private faces(t: Tram, b: Box): boolean {
+    if (!t.stopped || t.v > 0.1) return false;
+    const { box } = t.coaches[0]!;
+    const dx = b.x - box.x;
+    const dz = b.z - box.z;
+    const on = dx * box.fx + dz * box.fz;
+    // Half of what it covers from side to side, however it is turned.
+    const wide = Math.abs(b.fx * box.fz - b.fz * box.fx) * b.hd + Math.abs(b.fx * box.fx + b.fz * box.fz) * b.hw;
+    return on > 0 && on < box.hd + b.hd + NOSE && Math.abs(dx * box.fz - dz * box.fx) < box.hw + wide + BESIDE;
   }
 
   /**
@@ -295,7 +318,9 @@ export class Trams {
    */
   owed(node: Node, next: Line, dir: number, from: Line, s: number): boolean {
     return this.list.some((t) => {
-      if (!t.active || t.waited < PLEA || t.waited > TURN * 4) return false;
+      // In a real city it asks again after a while: there the next street may fill up at every light.
+      const asked = this.world.plan.tram === '' ? t.waited : t.waited % (TURN * 5);
+      if (!t.active || asked < PLEA || asked > TURN * 4) return false;
       const k = t.path.findIndex((p) => p.node !== null && !p.bound);
       const on = t.path[k - 1];
       if (on?.line === from && on.lead + t.at - on.from < s) return false;
@@ -335,11 +360,14 @@ export class Trams {
   // The path
 
   private street(line: Line, dir: number, from: number): Piece {
+    // Whether the tracks go on behind it is only certain once the streets around both ends are there.
+    this.world.cutter.junction(line.a);
+    this.world.cutter.junction(line.b);
     const back = terminus(line, dir > 0);
     const ends = terminus(line, dir < 0);
     const lead = back ? back.buffers : easing(line, dir > 0);
     const to = line.length - (ends ? ends.buffers + SPARE : easing(line, dir < 0));
-    const top = Math.max(4, Math.sqrt(SIDEWAYS * 1.6 * radius(line)));
+    const top = line.foot ? STROLL : Math.max(4, Math.sqrt(SIDEWAYS * 1.6 * radius(line)));
     return { line, dir, from, length: Math.max(0.1, to - lead), lead, back, ends, node: null, pts: [], ways: NONE, marks: [], spots: new Float64Array(0), top, cuts: [], battery: mixed(line), claimed: false, bound: false, served: false };
   }
 
@@ -363,7 +391,7 @@ export class Trams {
     }
     // From one direction to the other, as on a part of a circle.
     const turn = Math.acos(clamp(-(a.dx * b.dx + a.dz * b.dz), -1, 1));
-    const top = turn < 0.12 ? 9 : clamp(Math.sqrt((SIDEWAYS * length) / turn), 3, 9);
+    const top = a.line.foot && b.line.foot ? STROLL : turn < 0.12 ? 9 : clamp(Math.sqrt((SIDEWAYS * length) / turn), 3, 9);
     return { line: a.line, dir: a.start ? -1 : 1, from, length, lead: 0, back: null, ends: null, node, pts, ways, marks, spots, top, cuts: [], battery: mixed(a.line) || mixed(b.line), claimed: false, bound: false, served: false };
   }
 
@@ -479,6 +507,7 @@ export class Trams {
     cars.forEach((k, n) => {
       const o = this.world.spawn(ARCH[k], 0, 0, 0, 1, 1, 1, tint, State.Driven);
       o.riders = calls ? 3 + this.rng.int(9) : 1;
+      if (calls) o.line = this.world.plan.tram;
       t.coaches.push(new Coach(t, o, n > 0 && n === cars.length - 1 ? -1 : 1));
     });
     this.measure(t);
@@ -497,6 +526,7 @@ export class Trams {
     t.halt = null;
     t.dwell = t.zone = t.wired = -1;
     t.off = t.exit = t.resting = t.blocked = t.held = t.stranded = t.barred = t.waited = t.lent = 0;
+    t.stopped = false;
     t.broken = false;
   }
 
@@ -519,14 +549,15 @@ export class Trams {
     if (lines.length === 0 || this.count >= MOST * this.density) return null;
     const line = rng.pick(lines);
     let roll = rng.next();
-    const key = (MIX.find(([, share]) => (roll -= share) < 0) ?? MIX[0]!)[0];
+    const key = world.plan.tram ? 'straits' : (MIX.find(([, share]) => (roll -= share) < 0) ?? MIX[0]!)[0];
     const make: Make = TRAM_MAKES[key];
     const { w, d: long } = ARCH[make.cars[0]!];
     const len = make.pitch * (make.cars.length - 1) + long;
     const { a: na, b: nb } = line;
     // Those from outside drive towards the hole.
     const towards = (env.x - na.x) * (nb.x - na.x) + (env.z - na.z) * (nb.z - na.z) > 0 ? 1 : -1;
-    const dir = unseen ? towards : rng.chance(0.5) ? 1 : -1;
+    const real = world.plan.tram !== '';
+    const dir = unseen && !real ? towards : rng.chance(0.5) ? 1 : -1;
     const p = this.street(line, dir, 0);
     // Not where trams turn back, nor on the switch.
     const lo = (p.back ? p.back.far : p.lead) + len + 1;
@@ -535,6 +566,8 @@ export class Trams {
     const s = rng.range(lo, hi);
     const { a: at } = this;
     glide(line, dir, s - len / 2, trackAt(line), at);
+    // In a long street it may be past the hole already. It would leave at once, and the stops there would never see one.
+    if (real && unseen && (env.x - at.x) * at.fx + (env.z - at.z) * at.fz < 0) return null;
     for (const o of this.list) if (o.active) for (const c of o.coaches) if (Math.hypot(c.obj.x - at.x, c.obj.z - at.z) < SPACING && c.box.fx * at.fx + c.box.fz * at.fz > -0.5) return null;
     this.near.length = 0;
     this.who = null;
@@ -551,7 +584,7 @@ export class Trams {
     if (p.cuts.length > 0) return null;
     const t = this.launch(line, dir, s, key);
     // On its way already, but it can still stop in front of the junction.
-    if (t && unseen) t.v = Math.min(make.cruise * 0.6, this.brake(hi + 2 - s));
+    if (t && unseen) t.v = Math.min(make.cruise * 0.6, p.top, this.brake(hi + 2 - s));
     return t;
   }
 
@@ -561,8 +594,15 @@ export class Trams {
     for (const { obj: o } of t.coaches) near = Math.min(near, Math.hypot(o.x - env.x, o.z - env.z));
     if (near < env.range + 14) return false;
     const { x, z, fx, fz } = t.coaches[0]!.box;
-    if ((x - env.x) * fx + (z - env.z) * fz < 0 && near < env.range * 1.3 + 60) return false;
+    if (near < env.range * 1.3 + 60 && ((x - env.x) * fx + (z - env.z) * fz < 0 || this.returns(t, env, near))) return false;
     return t.coaches.every(({ obj: o }) => this.world.hidden(o.x, o.z, o.reach, 6));
+  }
+
+  /** The line of a real city has bends: does it lead closer again behind one of them? */
+  private returns(t: Tram, env: TrafficEnv, near: number): boolean {
+    if (this.world.plan.tram === '') return false;
+    for (const [x, z] of this.way(t)) if (Math.hypot(x - env.x, z - env.z) < near - NEARER) return true;
+    return false;
   }
 
   private retire(t: Tram): void {
@@ -711,16 +751,20 @@ export class Trams {
     return Infinity;
   }
 
-  /** May it lay claim to this junction? */
-  private wants(t: Tram, k: number, env: TrafficEnv): boolean {
+  /** May it lay claim to this junction? With `second` it is the one right after another one where it has green. */
+  private wants(t: Tram, k: number, env: TrafficEnv, second = false): boolean {
     const { world } = this;
     const p = t.path[k]!;
     const node = p.node!;
     const j = world.cutter.junction(node);
     if (j.rail && this.trains?.closed(node, BARRIER)) return false;
-    if (j.signal) {
+    // The lights of two junctions never wait for each other, and some never have green together. So in a real city the
+    // second one lets it through, once nobody is in there. Everybody else sees its claim and waits.
+    if (second && world.plan.tram !== '') {
+      if (this.occupied(p)) return false;
+    } else if (j.signal) {
       const n = j.arms.findIndex((a) => a.line === p.line && a.start === p.dir < 0);
-      if (world.lit(node, n) && signalPhase(world.seed, node.id, env.time) !== j.arms[n]!.group) return false;
+      if (world.lit(node, n) && signalPhase(world.seed, j.clock, env.time) !== j.arms[n]!.group) return false;
     }
     if (this.traffic?.cars.some((c) => c.active && c.rushing && c.ahead === node && c.line !== p.line && c.line.length - c.s < HEARD)) return false;
     // All of it has to fit behind the junction, and there has to be power.
@@ -732,7 +776,7 @@ export class Trams {
     const after = t.path[k + 2];
     if (after && !after.bound && tight(t, next)) {
       // It takes both junctions, or none.
-      after.claimed = this.wants(t, k + 2, env);
+      after.claimed = this.wants(t, k + 2, env, true);
       if (!after.claimed) return false;
     }
     return true;
@@ -758,7 +802,7 @@ export class Trams {
     return traffic.cars.some((c) => {
       if (!c.active || c.ahead !== p.node || c.turn >= 0 || c.queued < OWED || !c.next) return false;
       const n = j.arms.findIndex((a) => a.line === c.line && a.start === c.dir < 0);
-      if (j.signal && world.lit(j.node, n) && signalPhase(world.seed, j.node.id, env.time) !== j.arms[n]!.group) return false;
+      if (j.signal && world.lit(j.node, n) && signalPhase(world.seed, j.clock, env.time) !== j.arms[n]!.group) return false;
       return p.ways.some((b) => traffic.leads(c, b));
     });
   }
@@ -1033,7 +1077,8 @@ export class Trams {
       }
     }
     gap = Math.max(0, gap);
-    if (!what || t.v > 0.1 || gap > 1) {
+    t.stopped = what !== null && t.v <= 0.1 && gap <= 1;
+    if (!what || !t.stopped) {
       t.blocked = Math.max(0, t.blocked - dt);
       return gap;
     }

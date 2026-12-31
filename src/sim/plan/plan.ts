@@ -1,4 +1,5 @@
 /** Finds, builds and remembers the pieces of the plan. */
+import type { Lines } from './buses';
 import { faults } from './check';
 import { ATTEMPTS, FaceBuilder, type Area, type Border, type Face } from './face';
 import { sightOf } from './finds';
@@ -42,6 +43,12 @@ export class Plan {
 
   /** Where the city ends. Null if it never does. */
   readonly fence: Fence | null = null;
+  /** The number of the tram line. A city that is made up has none. */
+  readonly tram: string = '';
+  /** The bus lines of its map. Null if they are made up. */
+  readonly buses: Lines | null = null;
+  /** Metres of track that lie beyond a buffer stop. */
+  readonly stub: number = 0;
   /** Do roads run close to its quays, and over the water between them? */
   readonly canals: boolean = false;
 

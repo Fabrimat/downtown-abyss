@@ -20,6 +20,8 @@ export interface Frame {
   line(g: readonly (Place | null)[] | undefined): XZ[];
   /** Reads a height model, in UTM or in degrees, one value of 32 bits per place and not packed. */
   terrain(file: string): (x: number, z: number) => number;
+  /** The same, with NaN where nothing was measured. */
+  measured(file: string): (x: number, z: number) => number;
   /** What stands on the ground: a model of the surface minus one of the terrain, of the same place. NaN outside of them, and where one of them has nothing. */
   above(surface: string, terrain: string): (x: number, z: number) => number;
 }
@@ -100,5 +102,5 @@ export function frame(origin: readonly [number, number]): Frame {
     return (x, z) => top(x, z) - low(x, z);
   };
 
-  return { local, line, terrain: (file) => terrain(file), above };
+  return { local, line, terrain: (file) => terrain(file), measured: (file) => terrain(file, NaN), above };
 }
