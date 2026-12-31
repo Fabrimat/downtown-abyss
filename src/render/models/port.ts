@@ -3,7 +3,7 @@ import type { ArchKey } from '../../sim/archetypes';
 import type { Geo } from '../geometry';
 import { ALWAYS, CREAM, DARK, GLASS, LAMP, LIGHT, MOVES, PANES, PLANK, RED, SLATE, STEEL, STONE, T, TEAL, TYRE, WHITE, WINDOWS, WOOD, YELLOW, plate, type P } from './parts';
 
-type Key = Extract<ArchKey, 'gantry' | 'stacker' | 'mole' | 'lighthouse' | 'beacon' | 'ferryhall' | 'linkspan' | 'harbourmaster' | 'bollard' | 'pontoon' | 'yacht' | 'boatlift'>;
+type Key = Extract<ArchKey, 'gantry' | 'stacker' | 'mole' | 'lighthouse' | 'beacon' | 'ferryhall' | 'linkspan' | 'harbourmaster' | 'bollard' | 'pontoon' | 'yacht' | 'boatlift' | 'boulders' | 'tetrapods'>;
 
 export const PORT: Record<Key, (g: Geo) => void> = {
   // The water is at +z. The legs stand on the pier, the arm reaches over the ships.
@@ -120,6 +120,23 @@ export const PORT: Record<Key, (g: Geo) => void> = {
     g.box(-2, 6.1, -1.6, 1.8, 0.8, 1.6, STEEL);
   },
   bollard: (g) => void g.cyl(0, 0, 0, 0.3, 0.3, 0.14, 8, WHITE, T).cyl(0, 0.08,0, 0.19, 0.16, 0.38, 6, WHITE, T, 0, false).cyl(0, 0.46, 0, 0.16, 0.29, 0.14, 8, WHITE, T, 0, false).cyl(0, 0.6, 0, 0.29, 0.14, 0.1, 8, WHITE, T).cyl(0, 0.14, 0, 0.24, 0.24, 0.12, 6, 0xd8c08a),
+  // The sea is at +z. From the edge of the land, a metre in front of the middle, down to the water and into it.
+  boulders: (g) => {
+    const stones = [[-3, 0.05, 2, 1.25], [-0.6, 0.1, 1.8, 1.05], [2.1, 0, 2.1, 1.35], [-2, -0.55, 3.7, 1.15], [0.6, -0.5, 3.5, 1.4], [3.3, -0.6, 3.6, 1.1], [-3.4, -1, 5, 0.9], [-0.9, -1.05, 5.2, 1], [1.9, -1.1, 5.1, 0.95]] as const;
+    stones.forEach(([x, y, z, r], k) => void g.ball(x, y, z, r * 1.15, r * 0.8, r, [0xd8d2c4, 0xc4bfb3, 0xe6e0d2][k % 3]!, T));
+  },
+  // Four legs of concrete each, thrown one against the other.
+  tetrapods: (g) => {
+    const lie = [[-2.7, 0, 2.2, 0.2], [0.2, 0.1, 2, 1.4], [3, 0, 2.3, 2.5], [-1.4, -0.7, 4.3, 0.9], [1.7, -0.75, 4.2, 1.9], [-3.4, -1, 4.6, 2.9]] as const;
+    lie.forEach(([x, y, z, turn], k) => {
+      const hex = k % 2 ? 0xb9bab6 : 0xa9aba8;
+      for (let n = 0; n < 3; n++) {
+        const a = turn + n * 2.094;
+        g.limb(x, y + 0.2, z, x + Math.cos(a) * 1.35, y - 0.45, z + Math.sin(a) * 1.35, 0.55, hex, 0.3, T);
+      }
+      g.limb(x, y + 0.2, z, x, y + 1.7, z, 0.55, hex, 0.3, T);
+    });
+  },
   // Only its posts go down to the bottom, see PLINTH.
   pontoon: (g) => {
     for (const z of [-4.4, 0, 4.4]) g.box(0, 0.05, z, 1.9, 0.35, 2.6, SLATE);

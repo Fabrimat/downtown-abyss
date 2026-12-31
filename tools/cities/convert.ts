@@ -51,7 +51,9 @@ interface Recipe {
   walls?: { why: string; at: [x: number, z: number] }[];
   raised?: { why: string; floor: number; rim: [x: number, z: number][]; open?: number[]; stone?: number[] }[];
   /** Squares with a paving of their own, all in metres of the game: `stone` is light, `slabs` light and dark in turn. */
-  paving?: { why: string; stone?: number[]; slabs?: number[]; grey?: number[] }[];
+  paving?: { why: string; stone?: number[]; slabs?: number[]; grey?: number[]; pink?: number[]; stripe?: number[] }[];
+  /** Stones at the foot of a shore: a line along the coast from south to north, with the sea on its right. */
+  banks?: { why: string; what: 'boulders' | 'tetrapods'; along: [number, number][] }[];
   /**
    * Between two corners in metres of the game, the ground floors have the businesses of the map and no others. `without`
    * are those that cannot be there, by their numbers in the map, and why.
@@ -974,6 +976,22 @@ for (const q of osm.elements) {
 const onSteps = (x: number, z: number): boolean => flights.some(({ box: [w, n, e, s], pts, half }) => x > w && x < e && z > n && z < s && away(pts, x, z) < half + 0.4);
 console.log(`${flights.length} streets of steps, ${Math.round(flights.reduce((n, f) => n + lengthOf(f.pts), 0))} m`);
 const landmarks = recipe.landmarks.map((l) => ({ ...l, xz: local(...l.at) }));
+/** The pieces of the banks, one behind the other. Their middle stays 2 m inside of the land, so that a block has them. */
+function shoreBanks(): (string | number)[][] {
+  const out: (string | number)[][] = [];
+  for (const { what, along } of recipe.banks ?? []) {
+    const pts = along.map((p) => local(...p));
+    let next = 3.8;
+    for (let k = 1; k < pts.length; k++) {
+      const [a, b] = [pts[k - 1]!, pts[k]!];
+      const d = dist(a, b);
+      const [dx, dz] = [(b[0] - a[0]) / d, (b[1] - a[1]) / d];
+      for (; next < d; next += 7.6) out.push([what, round(a[0] + dx * next + dz * 2), round(a[1] + dz * next - dx * 2), Math.round((Math.atan2(-dz, dx) * 180) / Math.PI + 360) % 360, 1, 1, 0xffffff]);
+      next -= d;
+    }
+  }
+  return out;
+}
 /** Does a landmark need this place? */
 const taken = (x: number, z: number): boolean => rims.some((p) => inside(p, x, z) || away([...p, p[0]!], x, z) < 0.6) || tops.some((p) => away([...p, p[0]!], x, z) < 0.6) || onSteps(x, z) || landmarks.some(({ xz, turn, room }) => {
   if (!room) return false;
@@ -1223,6 +1241,7 @@ function floorsIn(pts: XZ[]): number[][] {
       })),
     ]),
     ...[...yards, ...raised.map((r) => ({ slabs: undefined, stone: r.stone })), ...(recipe.paving ?? [])].flatMap(({ slabs, stone }) => [[1, stone], [3, slabs]] as const).flatMap(([what, p]) => (p ? [{ what, p: Array.from({ length: p.length / 2 }, (_, k): XZ => [p[k * 2]!, p[k * 2 + 1]!]) }] : [])),
+    ...(recipe.paving ?? []).flatMap(({ pink, stripe }) => [[6, pink], [7, stripe]] as const).flatMap(([what, p]) => (p ? [{ what, p: Array.from({ length: p.length / 2 }, (_, k): XZ => [p[k * 2]!, p[k * 2 + 1]!]) }] : [])),
     // Grey is the whole of every block whose middle lies in it, up to the streets, which are painted over it.
     ...(onGrey(middle(pts)) ? [{ what: 5, p: pts }] : []),
     ...lawns.map((p) => ({ what: 0, p })),
@@ -1922,7 +1941,7 @@ const map = {
     const [c, s] = [Math.cos((turn * Math.PI) / 180), Math.sin((turn * Math.PI) / 180)];
     const whole = what ? [[what, 0, 0, 0] as (typeof parts)[number]] : [];
     return [...whole, ...parts].map(([key, right, behind, more, wide = 1, high = 1]) => [key, round(x + c * right - s * behind), round(z - s * right - c * behind), (turn + more) % 360, wide, high, parseInt(tint, 16)]);
-  }), ...railings(), ...parapets()],
+  }), ...railings(), ...parapets(), ...shoreBanks()],
   ...(berths.length > 0 ? { berths } : {}),
   ...(lanes.length > 0 ? { lanes } : {}),
   fence: fence.flatMap((p) => p.map((v) => round(v))),

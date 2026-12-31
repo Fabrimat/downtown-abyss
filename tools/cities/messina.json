@@ -206,13 +206,28 @@
   }
  ],
  "trading": {"why": "Via Tommaso Cannizzaro is a street of shops and doors, not of shutters in a row", "streets": ["Via Tommaso Cannizzaro"]},
+ "banks": [
+  {"why": "pale rough boulders all around the headland of the Passeggiata a mare", "what": "boulders", "along": [[38.200626, 15.55976], [38.200746, 15.55986], [38.201772, 15.560526], [38.201853, 15.56063], [38.202095, 15.560792], [38.20212, 15.560854], [38.202213, 15.560873], [38.202224, 15.560835]]},
+  {"why": "concrete tetrapods north of the old platform of the Fiera", "what": "tetrapods", "along": [[38.20243, 15.560916], [38.202491, 15.560996], [38.20282, 15.561178], [38.20337, 15.561566], [38.203935, 15.56196], [38.204044, 15.562063], [38.204144, 15.562196], [38.204331, 15.562384], [38.204485, 15.562568], [38.204632, 15.562717], [38.205068, 15.563008]]}
+ ],
  "paving": [
   {"why": "Piazza Cairoli is paved with large slabs of grey stone, up to the houses and the streets around it", "grey": [46, 750, 124, 652, 205, 722, 130, 820]},
   {
    "why": "Piazza della Repubblica as it is being laid out since 2026, for people alone: light stone from Modica and dark stone of lava, without the car park around the fountain and without the bend of the tram; the pattern is a guess",
    "stone": [518.0, 675.6, 542.0, 693.9, 564.6, 703.7, 509.1, 786.2, 462.0, 751.5, 501.3, 698.5],
    "slabs": [553.6, 716.6, 511.6, 779.1, 505.0, 774.6, 547.0, 712.2]
-  }
+  },
+  {"why": "the Passeggiata a mare is paved in pink", "pink": [372, -956, 450, -1086, 528, -1071, 500, -1022, 462, -954, 430, -949, 388, -944]},
+  {"why": "a paler band across the pink paving", "stripe": [377.6, -964.3, 379.1, -966.4, 408.4, -946.4, 404.5, -946.0]},
+  {"why": "a paler band across the pink paving", "stripe": [384.9, -975.0, 386.4, -977.1, 428.0, -948.8, 424.1, -948.3]},
+  {"why": "a paler band across the pink paving", "stripe": [392.3, -985.7, 393.7, -987.9, 446.9, -951.6, 443.2, -951.1]},
+  {"why": "a paler band across the pink paving", "stripe": [399.6, -996.5, 401.1, -998.6, 462.6, -956.6, 461.4, -954.4]},
+  {"why": "a paler band across the pink paving", "stripe": [406.9, -1007.2, 408.4, -1009.4, 469.1, -968.0, 467.8, -965.7]},
+  {"why": "a paler band across the pink paving", "stripe": [414.2, -1018.0, 415.7, -1020.1, 475.6, -979.3, 474.3, -977.0]},
+  {"why": "a paler band across the pink paving", "stripe": [421.5, -1028.7, 423.0, -1030.8, 482.1, -990.6, 480.8, -988.3]},
+  {"why": "a paler band across the pink paving", "stripe": [428.9, -1039.4, 430.3, -1041.6, 488.5, -1001.9, 487.2, -999.6]},
+  {"why": "a paler band across the pink paving", "stripe": [436.2, -1050.2, 437.6, -1052.3, 495.0, -1013.2, 493.7, -1011.0]},
+  {"why": "a paler band across the pink paving", "stripe": [443.5, -1060.9, 445.0, -1063.0, 501.4, -1024.6, 500.2, -1022.3]}
  ],
  "joined": [
   {
@@ -1077,7 +1092,8 @@
     13,
     11
    ]
-  }
+  },
+  {"at": [38.201273, 15.559663], "turn": 0, "parts": [["greatfig", 22, 36, 0, 1.25, 1.25], ["greatfig", 38, 31, 137, 1.2, 1.2], ["greatfig", 27, 18, 274, 1.3, 1.3], ["greatfig", 40, 17, 51, 1.05, 1.05], ["greatfig", 8, 45, 188, 1.15, 1.15], ["greatfig", 5, -12, 325, 1.6, 1.6], ["greatfig", -38, -26, 102, 1.05, 1.05], ["greatfig", -11, -38, 239, 1.25, 1.25], ["greatfig", 54, 59, 16, 0.7, 0.7], ["greatfig", 39, 56, 153, 0.7, 0.7], ["datepalm", -66.1, -42.5, 290, 0.7, 0.7], ["bush", -56.1, -43.8, 67, 1.0, 1.0], ["bush", -61.0, -35.0, 204, 1.2, 1.2], ["bush", -51.0, -36.4, 341, 1.0, 1.0], ["bush", -55.9, -27.6, 118, 1.2, 1.2], ["bush", -46.0, -28.9, 255, 1.0, 1.0], ["datepalm", -50.9, -20.2, 32, 0.7, 0.7], ["bush", -45.8, -12.7, 169, 1.2, 1.2], ["bush", -35.8, -14.1, 306, 1.0, 1.0], ["bush", -40.7, -5.3, 83, 1.2, 1.2], ["bush", -30.8, -6.6, 220, 1.0, 1.0], ["datepalm", -35.7, 2.1, 357, 0.7, 0.7], ["bush", -25.7, 0.8, 134, 1.0, 1.0], ["bush", -30.6, 9.6, 271, 1.2, 1.2], ["bush", -20.6, 8.2, 48, 1.0, 1.0], ["bush", -25.5, 17.0, 185, 1.2, 1.2], ["bush", -15.6, 15.7, 322, 1.0, 1.0], ["datepalm", -20.5, 24.4, 99, 0.7, 0.7], ["bush", -10.5, 23.1, 236, 1.0, 1.0], ["bush", -15.4, 31.9, 13, 1.2, 1.2], ["bush", -5.4, 30.5, 150, 1.0, 1.0], ["bush", -10.3, 39.3, 287, 1.2, 1.2], ["bush", -0.4, 38.0, 64, 1.0, 1.0], ["datepalm", -5.3, 46.7, 201, 0.7, 0.7], ["bush", -0.2, 54.2, 338, 1.2, 1.2]]}
  ],
  "sheets": true,
  "tarred": true,

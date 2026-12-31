@@ -2115,6 +2115,8 @@ export const it: Words = {
     fishbox: 'Cassette di pesce',
     cradle: 'Barca in secco',
     pontoon: 'Pontile galleggiante',
+    boulders: 'Scogli',
+    tetrapods: 'Tetrapodi',
     yacht: 'Yacht',
     boatlift: 'Gru per barche',
     parasol: 'Ombrellone',
