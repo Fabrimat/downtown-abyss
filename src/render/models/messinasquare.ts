@@ -48,12 +48,27 @@ export const MESSINASQUARE = {
   // It holds up the street above, with round posts and two rails along its edge. It stands on the middle of a slope, 0.9 m below
   // the street and 0.9 m above the square, so its foot reaches below the ground. No gap to the next piece.
   squarewall(g: Geo) {
-    g.box(0, -1.15, -0.1, 6, 1.85, 6.8, WALL).box(0, 0.7, 3.2, 6, 0.24, 0.6, COPING).box(0, 0.7, -0.32, 6, 0.2, 6.36, PAVING);
+    g.box(0, -1.15, -0.1, 6, 1.85, 6.8, WALL).box(0, 0.7, 3.18, 6, 0.24, 0.64, COPING).box(0, 0.7, -0.32, 6, 0.2, 6.36, PAVING);
     g.box(0, -1.15, 0.05, 5.92, 0.5, 6.7, POST);
     // Where the rain runs down.
     g.box(-1.9, -0.25, 3.05, 0.5, 0.95, 0.55, 0xb0a798).box(1.2, 0.05, 3.05, 0.8, 0.65, 0.55, 0xd2cabb);
     for (const x of [-2, 0, 2]) g.cyl(x, 0.94, 3.2, 0.22, 0.22, 0.66, 8, POST).cyl(x, 1.6, 3.2, 0.22, 0.1, 0.18, 8, POST);
     for (const y of [1.18, 1.46]) g.roll(0, y, 3.2, 0.05, 6, 5, IRON, 0, true);
+  },
+  // Along the edge of a yard below the street, see `Yard` in terrain.ts: a kerb of pale stone and iron bars. No gap to the next one.
+  yardrail(g: Geo) {
+    g.box(0, 0, 0, 4, 0.16, 0.4, COPING);
+    for (const x of [-1.98, 0]) g.box(x + 0.02, 0.16, 0, 0.07, 0.94, 0.07, IRON);
+    for (let k = 1; k < 16; k++) if (k !== 8) g.box(-2 + k * 0.25, 0.26, 0, 0.025, 0.74, 0.025, IRON);
+    for (const y of [0.24, 0.98]) g.box(0, y, 0, 3.98, 0.05, 0.05, IRON);
+  },
+  // One flight along the wall, which is at its back, from the floor of the yard up to the street. It goes up towards +x.
+  yardsteps(g: Geo) {
+    const n = 14;
+    for (let k = 0; k < n; k++) g.box(-3.5 + ((k + 0.5) * 6) / n, 0, 0, 6 / n, (3 * (k + 1)) / (n + 1), 1.5, k % 2 ? WALL : PAVING);
+    g.box(3, 0, 0, 1, 3, 1.5, WALL);
+    for (let k = 0; k < 5; k++) g.box(-3.3 + k * 1.4, 0.2 + k * 0.66, 0.68, 0.06, 0.95, 0.06, IRON);
+    g.limb(-3.3, 1.12, 0.68, 2.3, 3.76, 0.68, 0.035, IRON, 0.035);
   },
   // Half round, against the wall: rough stones, a thick edge, one jet, and reeds at both ends.
   wallfountain(g: Geo) {
@@ -71,10 +86,16 @@ export const MESSINASQUARE = {
   stonelion(g: Geo) {
     g.box(0, 0, 0, 1.3, 0.2, 1.9, POST).box(0, 0.2, 0, 1.1, 0.9, 1.7, IRON).box(0, 1.1, 0, 1.24, 0.14, 1.84, POST);
     g.box(0, 1.24, -0.25, 0.62, 0.55, 1.05, MARBLE, 0, 0, 0.8).ball(0, 1.62, -0.5, 0.38, 0.34, 0.36, MARBLE);
-    // The mane, the face in it, and the paws in front.
-    g.ball(0, 1.86, 0.28, 0.48, 0.5, 0.36, 0xe9e0cd).box(0, 1.68, 0.56, 0.38, 0.42, 0.3, MARBLE, 0, 0, 0.85).box(0, 1.7, 0.72, 0.26, 0.18, 0.18, MARBLE);
-    for (const s of [-1, 1]) g.box(s * 0.24, 1.24, 0.5, 0.2, 0.2, 0.7, MARBLE).ball(s * 0.3, 2.24, 0.3, 0.11, 0.13, 0.08, MARBLE).box(s * 0.11, 1.92, 0.7, 0.07, 0.07, 0.06, DARK);
-    g.box(0, 1.82, 0.8, 0.1, 0.08, 0.06, DARK).limb(0.3, 1.32, -0.7, 0.44, 1.32, 0.1, 0.07, MARBLE, 0.09);
+    // The mane in locks of darker stone all around the face and down the chest, the ears low in it, and the paws in front.
+    g.ball(0, 1.84, 0.2, 0.42, 0.46, 0.34, 0xcdbd9c);
+    for (let k = 0; k < 9; k++) {
+      const a = (k / 9) * Math.PI * 2 + Math.PI / 2;
+      g.ball(Math.cos(a) * 0.4, 1.86 + Math.sin(a) * 0.42, 0.36, 0.2, 0.2, 0.17, k % 2 ? 0xd8c9a8 : 0xc2b08d);
+    }
+    g.ball(0, 1.42, 0.42, 0.26, 0.3, 0.18, 0xc2b08d);
+    g.box(0, 1.66, 0.56, 0.4, 0.44, 0.3, MARBLE, 0, 0, 0.8).box(0, 1.66, 0.76, 0.24, 0.2, 0.24, MARBLE).box(0, 1.6, 0.72, 0.2, 0.07, 0.2, 0xcdbd9c);
+    for (const s of [-1, 1]) g.box(s * 0.24, 1.24, 0.5, 0.2, 0.2, 0.7, MARBLE).ball(s * 0.24, 2.1, 0.52, 0.08, 0.08, 0.06, MARBLE).box(s * 0.11, 1.93, 0.7, 0.07, 0.06, 0.06, DARK);
+    g.box(0, 1.8, 0.875, 0.12, 0.08, 0.06, DARK).limb(0.3, 1.32, -0.7, 0.44, 1.32, 0.1, 0.07, MARBLE, 0.09).ball(0.45, 1.33, 0.16, 0.1, 0.1, 0.13, 0xc2b08d);
   },
   // Dark iron with two white globes.
   globelamp(g: Geo) {
@@ -110,7 +131,7 @@ export const MESSINASQUARE = {
     // The root, which also closes the trunks from below.
     g.cyl(0, 0, 0, 0.5, 0.42, 0.14, 8, BARK);
     for (const [x, z, h, lean] of [[0, 0, 1.5, 0], [0.55, 0.3, 0.9, 0.2], [-0.5, 0.35, 0.6, -0.2], [-0.1, -0.6, 1, 0]] as const) {
-      g.limb(x * 0.4, 0.12, z * 0.4, x + lean + 0.02, h, z, 0.17, BARK, 0.15);
+      g.limb(x * 0.4, 0.12, z * 0.4, x + lean + 0.02, h, z, 0.17, BARK, 0.15).cyl(x * 0.4, 0, z * 0.4, 0.24, 0.2, 0.24, 6, BARK);
       for (let k = 0; k < 9; k++) {
         const a = (k / 9) * Math.PI * 2 + h * 3;
         const up = [0.9, 0.55, 0.2][k % 3]!;

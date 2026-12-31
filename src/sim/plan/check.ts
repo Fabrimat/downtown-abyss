@@ -10,6 +10,8 @@ import { along, cross, dist } from './shape';
 /** No block is smaller than this, in square metres, and no road shorter than this. */
 const SLIVER = 40;
 const STUMP = 9;
+/** The same for a street for people alone, where nobody waits and nothing is painted. */
+const STEPS = 7;
 /** Cosine of the smallest angle between two roads. */
 const SHARP = 0.975;
 /** The same where the streets of a real city stay as they are, and how many roads may meet there. */
@@ -43,7 +45,7 @@ function corners(lines: ReadonlySet<Line>, out: string[], { sharp, ways: most }:
   const nodes = new Map<Node, number[]>();
   for (const l of lines) {
     if (!ROADS[l.kind]) continue;
-    if (l.length < STUMP) out.push(`${l.kind} of ${l.length.toFixed(1)} m at ${place(l.a.x, l.a.z)}`);
+    if (l.length < (l.foot ? STEPS : STUMP)) out.push(`${l.kind} of ${l.length.toFixed(1)} m at ${place(l.a.x, l.a.z)}`);
     for (const n of [l.a, l.b]) {
       const [, , dx, dz] = along(l.pts, l.a === n ? 0 : l.length);
       const f = l.a === n ? 1 : -1;

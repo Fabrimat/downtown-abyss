@@ -71,6 +71,8 @@ export class Obj {
   reach = 0;
   /** People inside a vehicle. They go down with it. */
   riders = 0;
+  /** Up to three characters on the front of a public transport vehicle. */
+  line = '';
   /** Parked with its engine and its lamps off, also when somebody sits in it. */
   idle = false;
   /** Stands there only for a moment: somebody comes back for it, so nobody may push it out of the way. */
@@ -280,6 +282,7 @@ export class World {
     o.index = -1;
     o.chunk = null;
     o.riders = 0;
+    o.line = '';
     o.idle = o.awaited = o.keepsake = false;
     o.serial = ++this.spawned;
     o.look = o.job = o.aid = o.held = 0;
@@ -343,7 +346,7 @@ export class World {
 
   /** Does the traffic light for this arm still stand, with power on it? Out of sight they all stand. */
   lit(node: Node, arm: number): boolean {
-    if (this.dimmed(node.x, node.z)) return false;
+    if (this.dimmed(node.x, node.z) || this.cutter.junction(node).arms[arm]?.inner) return false;
     const l = this.lamps.get(node.id * 8 + arm);
     return !l || l.chunk.objs[l.item] !== null;
   }
@@ -575,7 +578,7 @@ export class World {
     const { ahead } = plan;
     const box = [x - ahead, z - ahead, x + ahead, z + ahead] as const;
     // Where a part of the map is still on its way, the blocks of the others need not wait for it.
-    if (plan.prepare(x, z, ahead, budget, now) ? plan.postings.work(end - now(), now) : (plan.arrived(...box) && !plan.here(...box))) {
+    if ((plan.prepare(x, z, ahead, budget, now) && plan.postings.work(end - now(), now)) || (plan.arrived(...box) && !plan.here(...box))) {
       while (now() < end && this.queue.length > 0 && this.cutter.warm(this.queue));
       const { yonder } = this;
       while (now() < end && yonder.length > 0) if (!this.cutter.advance(yonder[yonder.length - 2]!, yonder[yonder.length - 1]!)) yonder.length -= 2;
