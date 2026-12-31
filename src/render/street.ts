@@ -229,9 +229,9 @@ if (vLook.y > .5 && large > 0.) {
     }
   } else if (look == ${LOOK.mark}) {
     #if STREET > 1
-    // Paint wears off in spots, down to the stones of the road.
-    float n = rough * .5 + grain * .5;
-    c = mix(c * (.93 + .07 * n), vec3(.13, .135, .155), (1. - smoothstep(w * .72 - .08, w * .72 + .1, n)) * .8);
+    // Paint wears thin in small spots with soft edges, and is seen everywhere. Spots with hard edges look as if the road came through and flickered.
+    float n = rough * .3 + grain * .7;
+    c = mix(c * (.93 + .07 * n), vec3(.13, .135, .155), (1. - smoothstep(w * .72 - .2, w * .72 + .22, n)) * .4 * small);
     #endif
   } else if (look == ${LOOK.lane}) {
     // Coloured asphalt. Here and there the colour has gone, and the stones below show.

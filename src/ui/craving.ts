@@ -7,35 +7,14 @@ import { number } from '../lang';
 import type { Game } from '../sim/game';
 import { State, type Obj } from '../sim/world';
 import { el, icon } from './dom';
-import { seat } from './heard';
+import { aside, under, type Papers, type Rect, type Size, type Spot } from './edge';
 import { ICON } from './icons';
 
 /** The place `up` metres above the ground at (x, z), in CSS pixels. */
 export type Project = (x: number, z: number, out: { x: number; y: number }, up?: number) => boolean;
 
-export interface Rect {
-  left: number;
-  top: number;
-  right: number;
-  bottom: number;
-}
-interface Spot {
-  x: number;
-  y: number;
-}
-/** The size of a tag, with its point. */
-export interface Size {
-  w: number;
-  h: number;
-}
-
+/** Between a tag and the paper that it goes round. */
 const GAP = 4;
-/** Room for the arrow that goes round a tag at the edge. */
-const ARROW = 14;
-
-/** The first paper that this box would lie on. */
-const under = (box: Rect, papers: readonly Rect[]): Rect | undefined =>
-  papers.find((p) => box.left < p.right + GAP && box.right > p.left - GAP && box.top < p.bottom + GAP && box.bottom > p.top - GAP);
 
 const inside = (b: Rect, w: number, h: number): boolean => b.left >= 0 && b.right <= w && b.top >= 0 && b.bottom <= h;
 
@@ -54,26 +33,6 @@ export function above(foot: Spot, top: number, { w: wide, h: high }: Size, w: nu
   return null;
 }
 
-/** The middle of a tag for something out of sight: at the side it is on, as far out as the papers leave room. */
-export function aside(dx: number, dz: number, { w: wide, h: high }: Size, w: number, h: number, papers: readonly Rect[]): Spot & { turn: number } {
-  const s = seat(dx, dz, w, h);
-  const half = { x: wide / 2 + ARROW, y: high / 2 + ARROW };
-  let best: Spot = s;
-  let least = Infinity;
-  // The free place closest to that, towards the middle of the picture but never onto the hole.
-  for (let k = 0; k <= 10; k++)
-    for (let m = 0; m <= 10; m++) {
-      const x = Math.min(w - half.x, Math.max(half.x, s.x + ((w / 2 - s.x) * k) / 10));
-      const y = s.y + ((h / 2 - s.y) * m) / 10;
-      const off = Math.hypot(x - s.x, y - s.y);
-      if (off >= least || Math.hypot(x - w / 2, y - h / 2) < 50) continue;
-      if (under({ left: x - half.x, right: x + half.x, top: y - half.y, bottom: y + half.y }, papers)) continue;
-      least = off;
-      best = { x, y };
-    }
-  return { ...best, turn: s.turn };
-}
-
 interface Tag {
   el: HTMLElement;
   factor: HTMLElement;
@@ -84,7 +43,7 @@ const tag = (): Tag => {
   return { el: el('div', 'craving', el('span', 'craving-tag', icon(ICON.eat), factor), el('i')), factor };
 };
 
-/** Milliseconds between two looks at the papers and at what it counts. */
+/** Milliseconds between two looks at what it counts. */
 const LOOK = 300;
 
 export class Craving {
@@ -94,13 +53,12 @@ export class Craving {
   private now = 0;
   private of: Obj | null = null;
   private looked = -Infinity;
-  private papers: Rect[] = [];
   private readonly size: Size = { w: 80, h: 42 };
   private readonly foot = { x: 0, y: 0 };
   private readonly top = { x: 0, y: 0 };
 
-  /** `over` is what it may not lie on. */
-  constructor(private readonly over: () => readonly Element[]) {
+  /** `papers` are what it may not lie on. */
+  constructor(private readonly papers: Papers) {
     // The card says what to do, and nobody can steer by a list of places.
     this.el.setAttribute('aria-hidden', 'true');
   }
@@ -124,7 +82,8 @@ export class Craving {
       this.looked = now;
       this.look(g, o);
     }
-    const { foot, top, size, papers } = this;
+    const { foot, top, size } = this;
+    const papers = this.papers.at(now);
     // No higher than what stands around the hole: the top of a tower is far outside.
     const seen = project(o.x, o.z, foot) && project(o.x, o.z, top, Math.min(o.y + o.arch.h * o.sy, g.hole.r * 2 + 6)) && foot.x > 0 && foot.x < w && foot.y > 0 && foot.y < h;
     const at = seen ? above(foot, top.y - 8, size, w, h, papers) : null;
@@ -138,7 +97,7 @@ export class Craving {
     e.style.setProperty('--turn', `${s.turn.toFixed(2)}rad`);
   }
 
-  /** What it counts, with everything else that is worn, and where the papers lie. */
+  /** What it counts, with everything else that is worn. */
   private look(g: Game, o: Obj): void {
     const { factor } = this.tags[this.now]!;
     const text = `x${number(Math.round(g.organs.worth(o) * 10) / 10)}`;
@@ -146,8 +105,5 @@ export class Craving {
     const { offsetWidth, offsetHeight } = factor.parentElement!;
     this.size.w = offsetWidth + 4;
     this.size.h = offsetHeight + 12;
-    this.papers = this.over()
-      .map((e) => e.getBoundingClientRect())
-      .filter((b) => b.width > 0);
   }
 }

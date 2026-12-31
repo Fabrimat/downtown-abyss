@@ -27,6 +27,7 @@ const SIZES = [
   { name: 'side', width: 844, height: 390 },
   { name: 'low', width: 568, height: 320 },
   { name: 'desk', width: 1280, height: 800 },
+  { name: 'large', width: 1500, height: 890 },
 ] as const;
 
 async function play(page: Page, settings: Record<string, unknown>, query = ''): Promise<void> {
@@ -95,6 +96,10 @@ test('a tag with the factor stands over it, waits at the edge when it is out of 
         }),
       )
       .toBe(true);
+    if (size.height < 600 || size.width < 600) continue;
+    // Not in the middle, where it would seem to belong to something there.
+    const { x, y, width, height } = (await page.locator('.craving.on .craving-tag').boundingBox())!;
+    expect(Math.max(Math.abs((x + width / 2) / size.width - 0.5), Math.abs((y + height / 2) / size.height - 0.5)), size.name).toBeGreaterThan(0.25);
   }
 });
 
@@ -131,7 +136,7 @@ if (process.env['SHOTS']) {
       ['large', 8, 40, 7, 60],
       ['far', 60, 110, 0.5, 30],
     ] as const)
-      for (const size of [SIZES[0], SIZES[1], SIZES[3]])
+      for (const size of [SIZES[0], SIZES[1], SIZES[3], SIZES[4]])
         test(`picture, ${name}, ${what}, ${size.name}`, async ({ page }) => {
           await page.setViewportSize(size);
           await play(page, { motion: 'reduced', ...settings }, query);

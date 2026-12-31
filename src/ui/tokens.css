@@ -36,6 +36,7 @@
   --map-cycle: #b0432f;
   --map-road: #fffdf3;
   --map-bus: #c8402f;
+  --map-tram: #0b6470;
   --map-bed: #b4cfd8;
   --map-stop: var(--chalk);
 
@@ -141,6 +142,7 @@
   --map-cycle: #ff9a84;
   --map-road: #b8b0c9;
   --map-bus: #692730;
+  --map-tram: #0a5560;
   --map-bed: #b8b0c9;
   --map-stop: #efe4cd;
   --ring: var(--day-ink);

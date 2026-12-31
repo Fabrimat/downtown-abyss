@@ -25,6 +25,7 @@ import type { Ending, Game } from '../sim/game';
 import { FINDS } from '../sim/plan/finds';
 import { ZOOM } from '../sim/lens';
 import type { Mutation } from '../sim/mutations';
+import { byline } from './byline';
 import { el, icon, marked, onPress, type Child } from './dom';
 import { accessLines, keyLines, type Switch } from './access';
 import { effectLines } from './effects';
@@ -33,6 +34,7 @@ import { Acting } from './acting';
 import { GuideSlip, type GuideNote, type Pointer } from './guide';
 import { CATEGORY_ICON, ICON } from './icons';
 import { Craving } from './craving';
+import { Papers } from './edge';
 import { Signs } from './heard';
 import { lettering } from './lettering';
 import { fullDoor, fullLine, homeSlip, installSlip } from './full';
@@ -259,8 +261,10 @@ export class Ui {
   private readonly alarmCount = el('b');
   private readonly banner = el('div', 'banner');
   private readonly live = el('div', 'sr-only');
-  private readonly signs = new Signs();
-  private readonly craving = new Craving(() => [...this.hud.querySelectorAll('.tally, .plan, .notices > *, .file, .today, .diet.on, .hands > *, .round.pause')]);
+  /** What lies on the picture. Signs that point out of it keep clear of these. */
+  private readonly papers = new Papers(() => [...this.hud.querySelectorAll('.tally, .plan, .notices > *, .file, .today, .diet.on, .hands > *, .round.pause')]);
+  private readonly signs = new Signs(this.papers);
+  private readonly craving = new Craving(this.papers);
   private readonly guideSlip = new GuideSlip((at) => this.part(at), this.live);
   private readonly pops: { el: HTMLElement; busy: number }[] = [];
   private popAt = 0;
@@ -637,7 +641,7 @@ export class Ui {
         this.arrow.style.transform = `translate(${w / 2 + Math.cos(a) * k}px, ${h / 2 + Math.sin(a) * k}px) rotate(${a}rad)`;
       }
     }
-    this.signs.update(g, this.save.settings.signs, this.stark, this.root.clientWidth, this.root.clientHeight, project);
+    this.signs.update(g, now, this.save.settings.signs, this.stark, this.root.clientWidth, this.root.clientHeight, project);
     this.craving.update(g, now, this.root.clientWidth, this.root.clientHeight, project);
     this.arrow.classList.toggle('on', pointing);
     this.arrow.classList.toggle('meal', pointing && meal);
@@ -1416,7 +1420,7 @@ export class Ui {
       });
       form.append(el('div', 'line', el('div', '', el('b', '', t('settings.tutorial')), said), again));
     }
-    form.append(...this.offlineLines(() => this.settings(back)), el('div', 'line', el('div', '', el('b', '', t('settings.version')), state), look));
+    form.append(...this.offlineLines(() => this.settings(back)), el('div', 'line', el('div', '', el('b', '', t('settings.version')), state, byline()), look));
     // Only where somebody has opened them before.
     if (known()) form.append(el('div', 'line', el('div', '', el('b', '', DOOR.title), el('small', '', DOOR.note)), this.button(tools ? DOOR.close : DOOR.open, 'link', () => turn(!tools))));
     this.open('sheet', back, this.header(t('page.settings'), back), form);
@@ -1619,6 +1623,9 @@ export class Ui {
   /** A thumb that was steering, or a key that was being tapped, must not pick anything by accident. */
   private settled(page: HTMLElement): void {
     page.inert = true;
+    // The browser takes the focus away only with the next picture. Until then Space would still press the button.
+    const { activeElement } = document;
+    if (activeElement instanceof HTMLElement && page.contains(activeElement)) activeElement.blur();
     window.setTimeout(() => {
       page.inert = false;
       if (!this.keyboard || !page.isConnected) return;

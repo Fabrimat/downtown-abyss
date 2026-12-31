@@ -131,7 +131,8 @@ describe('what waits hidden', () => {
       const { paper, view, game } = start(levels[0]!);
       for (const level of levels) {
         view.applyQuality(LEVELS[level]!);
-        for (let k = 0; k < 30; k++) view.render(game, 1 / 60);
+        // After a change of level one thing comes with each picture, and about thirty wait hidden.
+        for (let k = 0; k < 40; k++) view.render(game, 1 / 60);
       }
       const known = new Set(paper.met);
       expect(known.size).toBeGreaterThan(5);
