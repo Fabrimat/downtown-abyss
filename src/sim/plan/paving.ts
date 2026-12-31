@@ -118,7 +118,10 @@ export function topOf(j: Junction, areaOf: AreaOf): Make | null {
   const drivers = arms.filter((a) => a.line.kind !== 'lane' && !a.line.foot);
   const all = drivers.length > 0 ? drivers : arms.filter((a) => a.line.kind !== 'lane');
   const town = all.filter((a) => makeOf(a.line, areaOf) !== COUNTRY);
-  const roads = town.length > 0 ? town : all;
+  // A promenade that ends on a square ends in a straight line: the last junction is part of the square.
+  const beyond = town.filter((a) => a.line.profile !== 'promenade');
+  const ends = drivers.length === 0 && beyond.length > 0 && town.length - beyond.length === 1;
+  const roads = ends ? beyond : town.length > 0 ? town : all;
   const rank = (l: Line): number => (l.kind === 'link' ? 100 : 0) + l.half;
   const most = Math.max(...roads.map((a) => rank(a.line)));
   const count = new Map<Make, number>();

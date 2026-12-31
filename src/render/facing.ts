@@ -33,7 +33,7 @@ export const SHOWN: Record<Side, readonly PieceKey[]> = {
     container containers buoy post mole lighthouse beacon ferryhall harbourmaster bollard fishhall icehouse smokehouse fishhut netrack nets pots fishbox boatlift crane boxbay ferryflap
     parasol towel deckchair beachhut lifeguard beachbar sandcastle volleynet surfboards beachball driftwood
     campfire backpack washline bigtent awning campbar coolbox gasbottle grill pitchsign powerpost reception washhouse
-    trampoline swing hedge bedhedge balltree shed cabin house villa rowhouse slab stilthouse
+    trampoline swing hedge shed cabin house villa rowhouse slab stilthouse
     timberhouse townwall walltower towngate belfry well chalet woodpile maypole cheesestand pretzelcart pretzel gingerhouse yuletree giftpile gift candycane cocoastand nutcracker
     gazebo warehouse factory chimney tank office tower spire cinema
     turbinehall coolingtower powerpylon transformer solarpanel windturbine trashheap compactor shellhouse scaffold sitehut fence bricks sandpile hospital policestation firehouse prisonwall prisongate watchpost cellblock school playtower goal football grandstand floodlight scoreboard grave crypt ghost controltower hangar lightplane windsock
