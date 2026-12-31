@@ -46,6 +46,8 @@ export interface Line {
   bare?: boolean;
   /** For people alone: paved from wall to wall, without traffic, parked cars or deliveries. Only a real city says so. */
   foot?: boolean;
+  /** And its stones are dark, like the lava of Etna. */
+  lava?: boolean;
   /** From the map of a real city: it meets others at any angle, any number of them, and may just end. */
   free?: boolean;
   /** Asphalt also where an old town of the game has setts. */

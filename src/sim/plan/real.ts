@@ -244,6 +244,7 @@ export class RealPlan extends Plan {
       if (profile) l.profile = profile;
       if (!laneFor(l, 'cycle')) l.bare = true;
       if (sheet.foot?.includes(k)) l.foot = true;
+      if (sheet.lava?.includes(k)) l.lava = true;
       l.free = true;
       if (this.map.tarred) l.tarred = true;
       this.streets.set(n, l);

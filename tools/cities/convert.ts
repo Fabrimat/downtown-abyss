@@ -25,8 +25,8 @@ interface Recipe {
   around: [number, number][];
   /** Outlines in which the streets stay exactly as they are: dead ends, both carriageways, the blocks between them. */
   exact?: [number, number][][];
-  /** Gardens that the map has only as an outline, see `instead`: their beds, and the trees with their kind and height. */
-  gardens?: { why: string; instead: number[]; beds: [number, number][][]; trees: [lat: number, lon: number, kind: string, high: number][] }[];
+  /** Gardens that the map has only as an outline, see `instead`: their beds, and the trees with their kind and height. A `paved` one is no grass where the map says so. */
+  gardens?: { why: string; paved?: boolean; instead: number[]; beds: [number, number][][]; trees: [lat: number, lon: number, kind: string, high: number][] }[];
   /**
    * Ground with levels of its own, all in metres of the game, because its ground has a height every 7 metres: each level
    * is a box with its height above the sea in the west and in the east, `stone` is light paving, and `stairs` lie on the
@@ -68,6 +68,8 @@ interface Recipe {
   absent?: { why: string; ways: number[] }[];
   /** What is not like this any more, or not yet like this in the map: said by somebody who knows the place, and when. It wins over the map, also over a newer one. `foot` are ways that are for people alone. */
   corrections?: { why: string; date: string; foot?: number[] }[];
+  /** Ways for people alone that are paved in dark stone, like the lava of Etna. */
+  lava?: { why: string; ways: number[] };
   /** Where nothing is put in the way of the eye: from one place to another, and how many metres wide. */
   views?: { from: [number, number]; to: [number, number]; wide: number }[];
   /** Junctions from where a line without a street goes to the water, so that the quay is not one long block. */
@@ -104,6 +106,8 @@ interface Recipe {
   /** Are the houses narrow, with their gables to the street? */
   gables?: boolean;
   styles?: { what: (typeof STYLES)[number]; floors: number; ways: number[] }[];
+  /** Buildings that could not be measured from the air, and how many floors they have. */
+  floors?: { why: string; floors: number; ways: number[] }[];
   /**
    * What is put there by hand. `room` is kept free of other buildings: width and depth. `parts` stand for one thing
    * that is made of several: what, metres to the right of the middle of its front as seen from there, metres behind
@@ -656,6 +660,9 @@ const waysOf = g.edges.map((e) => {
 });
 /** Lines for people alone. */
 const foot = new Set(waysOf.flatMap((ways, k) => (ways.length > 0 && ways.every((q) => byHand.has(q.id) || q.tags!.highway === 'pedestrian' || q.tags!.highway === 'footway') ? [k] : [])));
+/** Those of them that are dark. */
+const dark = new Set([...foot].filter((k) => waysOf[k]!.length > 0 && waysOf[k]!.every((q) => recipe.lava?.ways.includes(q.id))));
+for (const id of recipe.lava?.ways ?? []) if (![...dark].some((k) => waysOf[k]!.some((q) => q.id === id))) throw new Error(`way ${id} is no street for people alone, so it cannot be of lava`);
 
 // How wide a street can be between its houses.
 const MAJOR = 3;
@@ -733,7 +740,7 @@ const atRailway = (x: number, z: number): boolean => [...railway].some(([e, l]) 
 
 /** The middle of each car park at the surface. */
 const lots = osm.elements.filter((q) => q.type === 'way' && q.tags?.amenity === 'parking' && (q.tags.parking ?? 'surface') === 'surface').map((q) => middle(line(q.geometry)));
-const greens = osm.elements.filter((q) => q.type === 'way' && (q.tags?.leisure === 'park' || q.tags?.leisure === 'garden' || q.tags?.landuse === 'grass')).map((q) => line(q.geometry)).filter((p) => p.length > 3);
+const greens = osm.elements.filter((q) => q.type === 'way' && !recipe.gardens?.some((h) => h.paved && h.instead.includes(q.id)) && (q.tags?.leisure === 'park' || q.tags?.leisure === 'garden' || q.tags?.landuse === 'grass')).map((q) => line(q.geometry)).filter((p) => p.length > 3);
 /** Lawns and flower beds, for the blocks that have just what the source has. */
 const lawns = [...osm.elements.filter((q) => q.type === 'way' && !recipe.gardens?.some((h) => h.instead.includes(q.id)) && (q.tags?.leisure === 'park' || q.tags?.leisure === 'garden' || q.tags?.landuse === 'grass' || q.tags?.natural === 'grassland')).map((q) => line(q.geometry).slice(0, -1)), ...(recipe.gardens ?? []).flatMap((h) => h.beds.map((b) => b.map((p) => local(...p))))].filter((p) => p.length > 2).map((p) => (area2(p) < 0 ? p.reverse() : p));
 const trees: XZ[] = [];
@@ -886,10 +893,11 @@ function cut(h: House, ring: Ring, pts: XZ[], tint: number, played: boolean): Pi
   // Colours from COLOURS on are those of the styles.
   if (style) tint = COLOURS + STYLES.indexOf(style.what) * 3 + (style.ways.indexOf(h.id) % 3);
   const long = style?.what === 'palazzata';
-  const floors = style ? style.floors : Math.min(12, Math.max(1, Math.round(Number(h.tags['building:levels']) || Number(h.tags.height) / FLOOR || (/^(garage|garages|shed|kiosk|service|hut)$/.test(kind) || size < 60 ? 1 : /^(church|cathedral|chapel)$/.test(kind) ? 5 : size < 140 ? 2 + (h.id % 2) : 3 + (h.id % 3)))));
+  const told = style ?? recipe.floors?.find((s) => s.ways.includes(h.id));
+  const floors = told ? told.floors : Math.min(12, Math.max(1, Math.round(Number(h.tags['building:levels']) || Number(h.tags.height) / FLOOR || (/^(garage|garages|shed|kiosk|service|hut)$/.test(kind) || size < 60 ? 1 : /^(church|cathedral|chapel)$/.test(kind) ? 5 : size < 140 ? 2 + (h.id % 2) : 3 + (h.id % 3)))));
   /** Floors that fit into measured metres. */
   const counted = (m: number): number => Math.min(14, Math.max(1, Math.round((m - CAP) / FLOOR)));
-  const whole = style ? NaN : roofOf(free.flatMap((row, j) => row.flatMap((is, i): XZ[] => (is && i % 2 === 0 && j % 2 === 0 ? [world(i + 0.5, j + 0.5)] : []))));
+  const whole = told ? NaN : roofOf(free.flatMap((row, j) => row.flatMap((is, i): XZ[] => (is && i % 2 === 0 && j % 2 === 0 ? [world(i + 0.5, j + 0.5)] : []))));
   const known = !Number.isNaN(whole) && whole >= LOWEST;
   if (played && !style) tally[known ? 'measured' : 'guessed']++;
   const out: Piece[] = [];
@@ -1593,6 +1601,7 @@ function part(which: number[]): object {
   const ownNodes = [...new Set(ownLines.flatMap((l) => [lines[l]!.a, lines[l]!.b]))].sort((a, b) => a - b);
   const [lineAt, nodeAt] = [ownLines, ownNodes].map((q) => new Map(q.map((n, k) => [n, k]))) as [Map<number, number>, Map<number, number>];
   const own = ownLines.flatMap((l, k) => (foot.has(l) ? [k] : []));
+  const lava = ownLines.flatMap((l, k) => (dark.has(l) ? [k] : []));
   // A station, and the place on a street from where one walks in.
   const stations = ownLines.flatMap((l, k) => {
     const s = railway.get(g.edges[l]!)?.station;
@@ -1618,6 +1627,7 @@ function part(which: number[]): object {
     nodes: ownNodes.flatMap((n) => [round(nodes[n]!.x), round(nodes[n]!.z)]),
     lines: ownLines.map((n) => lines[n]!).map((l) => [l.kind, nodeAt.get(l.a), nodeAt.get(l.b), l.half, ...l.pts.slice(2, -2)]),
     ...(own.length > 0 ? { foot: own } : {}),
+    ...(lava.length > 0 ? { lava } : {}),
     ...(stations.length > 0 ? { stations } : {}),
     blocks: which.map((b) => ({ ...blocks[b]!, ring: blocks[b]!.ring.map((q) => Math.sign(q) * (lineAt.get(Math.abs(q) - 1)! + 1)) })),
     numbers: { nodes: ownNodes, lines: ownLines, blocks: which },
