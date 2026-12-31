@@ -19,11 +19,14 @@ const ROCK = [0xd9d5c8, 0xc4c0b2, 0xaeab9f] as const;
 /** A number from 0 to 1 that looks like chance and is the same every time. */
 const odd = (k: number, m = 0.618034): number => (k * m + 0.137) % 1;
 
-/** Straight bars between two places, on a rail at the top and one at the foot. */
+/**
+ * Straight bars between two places, on a rail at the top and one at the foot. Each has three sides and no ends:
+ * a garden has a hundred lengths of them, and at this size nobody counts a fourth side.
+ */
 function bars(g: Geo, x0: number, x1: number, z: number, foot: number, high: number): void {
   const w = x1 - x0;
-  const n = Math.max(2, Math.round(w / 0.3));
-  for (let i = 0; i <= n; i++) g.box(x0 + (w * i) / n, foot, z, 0.05, high, 0.05, BAR);
+  const n = Math.max(2, Math.round(w / 0.36));
+  for (let i = 0; i <= n; i++) g.cyl(x0 + (w * i) / n, foot, z, 0.034, 0.034, high, 3, BAR, 0, 0, false);
   g.box((x0 + x1) / 2, foot + 0.12, z, w, 0.06, 0.07, BAR).box((x0 + x1) / 2, foot + high - 0.14, z, w, 0.06, 0.07, BAR);
 }
 
@@ -40,10 +43,13 @@ function bandstand(g: Geo, y: number): void {
   g.cyl(0, y + 2.7, -0.8, 2.85, 2.85, 0.14, 8, WHITE).cyl(0, y + 2.84, -0.8, 2.75, 0.25, 1.1, 8, 0x8a9aa0, 0, 0, false).cyl(0, y + 3.9, -0.8, 0.09, 0.02, 0.6, 5, BAR);
 }
 
+/** Small or thin things of a garden: their soft patch is shade enough, and a cast shadow would be a draw of its own. */
+export const SHADELESS: ReadonlySet<string> = new Set(['parkrail', 'parkgate', 'aviary', 'rodcluster', 'longplanter', 'noticeboard', 'camerapole', 'bust', 'papyrus', 'turtle', 'goldfish', 'pigeon', 'playslide', 'flowers', 'bloom']);
+
 export const PARK = {
   // Three metres of straight grey-blue bars on a low wall of pale rough stone.
   parkrail(g: Geo) {
-    for (let i = 0; i < 5; i++) g.box(-1.2 + i * 0.6, 0, 0, 0.6, 0.52 + 0.08 * odd(i), 0.4, ROUGH[i % 3]!);
+    for (let i = 0; i < 3; i++) g.box(-1 + i, 0, 0, 1, 0.52 + 0.08 * odd(i), 0.4, ROUGH[i]!);
     g.box(0, 0.58, 0, 3, 0.08, 0.46, STONE);
     bars(g, -1.45, 1.45, 0, 0.66, 1.35);
   },
