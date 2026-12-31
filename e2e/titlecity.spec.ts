@@ -174,6 +174,8 @@ const seen = (page: Page, what = 'body'): Promise<string> => page.locator(what).
 for (const city of ['messina', 'gent'] as const) {
   for (const lang of ['en', 'it'] as const) {
     test(`in ${city} the sources are in the menu only, as links (${lang})`, async ({ page }) => {
+      // Without a graphics card a real city takes long.
+      test.setTimeout(900_000);
       const words = { en, it }[lang];
       const sheet = page.locator('.screen.on .sources');
       const links = sheet.locator('a');
@@ -224,7 +226,7 @@ for (const city of ['messina', 'gent'] as const) {
       // From the pause.
       await expect(page.locator('.screen.on')).toBeVisible();
       await expect(page.locator('.source')).toBeHidden();
-      await page.locator('.screen.on .to-sources').tap();
+      await page.locator('.screen.on').getByRole('button', { name: words.sources.title as string }).tap();
       await all();
       await expect(sheet.locator('section')).toHaveCount(1);
     });
