@@ -26,12 +26,14 @@ import { ENGINES } from '../sim/trains';
 import { LARGE } from '../sim/founder';
 import { SLICES, slicesOf } from '../sim/slices';
 import { State, type Chunk, type Obj, type Stage } from '../sim/world';
+import { lineLetter } from './models/lineboard';
 import { buildModel, KIT, type Parts } from './geometry';
 import { bulkOf, type Bulk } from './curtain';
 import { drape } from './drape';
 import { Folk, type Bed } from './folk';
 import { Fronts } from './fronts';
 import { paintSigns, signTexture } from './signs';
+import shopNames from '../sim/shopnames.json';
 import { footprintOf, type Footprint } from './footprint';
 import { ANCHORED, ASIDE, DECAL, DECK, FLAT, FOOTING, cityMaterial, cityShadowMaterial, decalMaterial, groundMaterial } from './materials';
 import { LAMP } from './models/parts';
@@ -301,6 +303,18 @@ export class Pool {
 
   write(o: Obj): void {
     if (this.ghost) return;
+    if (this.arch.key === 'straitbus' || this.arch.key === 'straittramcab') {
+      // A route may be assigned after spawn. Keep the lamp flag in the blue channel.
+      const c = this.mesh.instanceColor!.array as Float32Array;
+      for (let n = 0; n < 3; n++) {
+        const k = o.slot * 3 + n;
+        const value = lineLetter(o.line, n) + (n === 2 && c[k]! > 1.5 ? 2 : 0);
+        if (value !== c[k]) {
+          c[k] = value;
+          this.tintDirty = true;
+        }
+      }
+    }
     this.light(o);
     const m = this.mesh.instanceMatrix.array as Float32Array;
     const i = o.slot * 16;
@@ -947,7 +961,7 @@ export class CityStage implements Stage {
     this.folk.crowd.shadows = this.pools[ARCH.person.id]!.mesh.castShadow;
     if (this.fine !== null && this.fronts.count > 0 && this.written !== spoken()) {
       this.written = spoken();
-      this.fronts.paint(signTexture(paintSigns((key) => t(`signs.${key}`).split(' | '), this.fine ? 1 : 0.5)));
+      this.fronts.paint(signTexture(paintSigns((key) => [...t(`signs.${key}`).split(' | '), t(`trades.${key}`)], this.fine ? 1 : 0.5, shopNames)));
     }
     this.breaking.flush();
     this.fronts.flush(shadows && climb < 0.5);

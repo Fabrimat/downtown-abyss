@@ -282,6 +282,13 @@ const rows = {
   tramshelter: ['rail', 5.4, 2.9, 1.1],
   tramdeck: ['rail', 3.9, 0.15, 2.05],
   tramlight: ['rail', 0.5, 3.5, 0.5, { need: 0.6 }],
+  // Messina
+  straitbus: ['vehicles', 2.6, 3.1, 9.6],
+  straittramcab: ['rail', 2.7, 3.3, 5.4, { worth: 1.3 }],
+  straittrammid: ['rail', 2.7, 5.2, 5.4, { worth: 1.2 }],
+  straittramlink: ['rail', 2.7, 3.3, 2.4, { worth: 1.2 }],
+  straittramshelter: ['rail', 5.4, 2.9, 1.1],
+  straittramdeck: ['rail', 3.9, 0.15, 2.05],
   stairs: ['rail', 3.8, 3.6, 2.1, { need: 1.6 }],
   station: ['buildings', 30.0, 11.0, 9.0, { solid: true, need: 7 }],
   terminus: ['buildings', 46.0, 17.0, 13.0, { solid: true, need: 10.5 }],
@@ -624,6 +631,15 @@ const rows = {
   jacaranda: ['nature', 5.4, 6.4, 5.4, { need: 2 }],
   quaybay: ['buildings', 13.4, 20.0, 17.3, { solid: true, worth: 1.4 }],
   quaydoor: ['buildings', 6.8, 20.0, 17.3, { solid: true, worth: 1.4 }],
+  centralefront: ['buildings', 15.0, 6.7, 17.6, { need: 8, solid: true, worth: 1.4 }],
+  centraledoor: ['buildings', 15.0, 10.0, 17.6, { need: 8, solid: true, worth: 1.8 }],
+  centraleside: ['buildings', 15.0, 6.7, 11.8, { solid: true, worth: 1.3 }],
+  centralehall: ['buildings', 15.0, 7.3, 14.0, { solid: true, worth: 1.3 }],
+  centraleroof: ['buildings', 15.0, 5.8, 6.0, { need: 5 }],
+  marittimabay: ['buildings', 18.3, 10.8, 22.8, { need: 9.5, solid: true, worth: 1.6 }],
+  marittimagate: ['buildings', 30.6, 10.8, 19.6, { need: 11, worth: 1.8 }],
+  marittimablock: ['buildings', 15.0, 9.8, 14.0, { solid: true, worth: 1.4 }],
+  marittimahead: ['buildings', 20.6, 13.7, 20.6, { need: 9.5, solid: true, worth: 1.8 }],
   harbourtower: ['buildings', 16.0, 30.0, 12.0, { solid: true, worth: 1.4 }],
   lettera: ['buildings', 12.0, 51.0, 12.0, { need: 7, solid: true, worth: 2.6 }],
   fortwall: ['buildings', 12.0, 9.4, 10.0, S],
@@ -686,12 +702,13 @@ const rows = {
   stargazer: ['street', 2.7, 1.7, 1.6, { need: 0.9 }],
   moonlantern: ['street', 1.7, 3.5, 0.9, { need: 0.7 }],
   broomrack: ['street', 2.6, 2.3, 1.0, { need: 0.9 }],
+  centralebay: ['rail', 8, 5.2, 7.2],
 } satisfies Record<string, Row>;
 
 export type ArchKey = keyof typeof rows;
 
 /** Besides people and buildings. */
-const UPRIGHT = new Set<ArchKey>(['stonelion', 'squarewall', 'yardrail', 'yardsteps', 'wallfountain', 'globelamp', 'magnolia', 'ficus', 'datepalm', 'fanpalm', 'jacaranda', 'charger', 'burgersign', 'conesign', 'doughnutsign', 'pizzasign', 'pylon', 'parksign', 'trammast', 'wirepole', 'cyclesign', 'tramsign', 'tramlight', 'townwall', 'walltower', 'towngate', 'belfry', 'banner', 'well', 'pretzelcart', 'onionchurch', 'maypole', 'cheesestand', 'yuletree', 'candycane', 'reindeer', 'cocoastand', 'nutcracker', 'powerpylon', 'transformer', 'windturbine', 'solarpanel', 'solarrow', 'inverter', 'towercrane', 'scaffold', 'sitehut', 'prisonwall', 'watchpost', 'prisongate', 'visitors', 'hoop', 'goal', 'floodlight', 'scoreboard', 'crypt', 'grave', 'ghost', 'windsock', 'menuboard', 'garland', 'pump', 'priceboard', 'trolley', 'icekiosk', 'flowerkiosk', 'marketstall', 'chestnuts', 'xmasstall', 'awning', 'powerpost', 'pitchsign', 'playtower', 'hydrant', 'postbox', 'lamp', 'signal', 'sign', 'table', 'stall', 'kiosk', 'busstop', 'stopsign', 'sightsign', 'statue', 'fountain', 'billboard', 'gate', 'tree', 'pine', 'poplar', 'bigtree', 'crag', 'portal', 'scarecrow', 'sprinkler', 'beehive', 'corn', 'sunflower', 'vine', 'appletree', 'cow', 'sheep', 'pig', 'hen', 'horse', 'post', 'jetty', 'stake', 'mole', 'beacon', 'linkspan', 'pontoon', 'boatlift', 'parasol', 'volleynet', 'points', 'railsignal', 'sirenmast', 'spyglass', 'wheelframe', 'loosewheel', 'coasterpost', 'fairgate', 'ticketbooth', 'fusebox', 'fairstall', 'balloonstand', 'stagedrop', 'rocketstage', 'launcharm', 'fuelhose', 'launchbutton', 'launchboard', 'radardish', 'glassroof', 'glasspost', 'mallfountain', 'saleboard', 'escalator', 'podium', 'palmpot', 'clothesrack', 'motorhall', 'helihangar', 'corkworks', 'bigcork', 'guardhut', 'flagpole', 'bigstamp', 'hqwing', 'hqarchive', 'hqtower', 'balloon', 'ufo', 'alien', 'stadiummast', 'matchboard', 'stadiumgate', 'finisharch', 'cauldron', 'highbar', 'padwall', 'foulpole', 'dugout', 'rinkboard', 'hockeygoal', 'icemachine', 'orion', 'bridgelantern', 'elephant', 'giraffe', 'lion', 'zebra', 'kangaroo', 'penguin', 'flamingo', 'parrot', 'zoosign', 'zoowall', 'zoomural', 'zooservice', 'zoogate', 'woolball', 'woolroof', 'cuckoobird', 'domino', 'prideboard', 'goalfork', 'courthoop', 'tennisnet', 'umpirechair', 'tramshelter', 'wokdish', 'starpost', 'cardrocket', 'stargazer', 'moonlantern', 'broomrack']);
+const UPRIGHT = new Set<ArchKey>(['stonelion', 'squarewall', 'yardrail', 'yardsteps', 'wallfountain', 'globelamp', 'magnolia', 'ficus', 'datepalm', 'fanpalm', 'jacaranda', 'charger', 'burgersign', 'conesign', 'doughnutsign', 'pizzasign', 'pylon', 'parksign', 'trammast', 'wirepole', 'cyclesign', 'tramsign', 'tramlight', 'townwall', 'walltower', 'towngate', 'belfry', 'banner', 'well', 'pretzelcart', 'onionchurch', 'maypole', 'cheesestand', 'yuletree', 'candycane', 'reindeer', 'cocoastand', 'nutcracker', 'powerpylon', 'transformer', 'windturbine', 'solarpanel', 'solarrow', 'inverter', 'towercrane', 'scaffold', 'sitehut', 'prisonwall', 'watchpost', 'prisongate', 'visitors', 'hoop', 'goal', 'floodlight', 'scoreboard', 'crypt', 'grave', 'ghost', 'windsock', 'menuboard', 'garland', 'pump', 'priceboard', 'trolley', 'icekiosk', 'flowerkiosk', 'marketstall', 'chestnuts', 'xmasstall', 'awning', 'powerpost', 'pitchsign', 'playtower', 'hydrant', 'postbox', 'lamp', 'signal', 'sign', 'table', 'stall', 'kiosk', 'busstop', 'stopsign', 'sightsign', 'statue', 'fountain', 'billboard', 'gate', 'tree', 'pine', 'poplar', 'bigtree', 'crag', 'portal', 'scarecrow', 'sprinkler', 'beehive', 'corn', 'sunflower', 'vine', 'appletree', 'cow', 'sheep', 'pig', 'hen', 'horse', 'post', 'jetty', 'stake', 'mole', 'beacon', 'linkspan', 'pontoon', 'boatlift', 'parasol', 'volleynet', 'points', 'railsignal', 'sirenmast', 'spyglass', 'wheelframe', 'loosewheel', 'coasterpost', 'fairgate', 'ticketbooth', 'fusebox', 'fairstall', 'balloonstand', 'stagedrop', 'rocketstage', 'launcharm', 'fuelhose', 'launchbutton', 'launchboard', 'radardish', 'glassroof', 'glasspost', 'mallfountain', 'saleboard', 'escalator', 'podium', 'palmpot', 'clothesrack', 'motorhall', 'helihangar', 'corkworks', 'bigcork', 'guardhut', 'flagpole', 'bigstamp', 'hqwing', 'hqarchive', 'hqtower', 'balloon', 'ufo', 'alien', 'stadiummast', 'matchboard', 'stadiumgate', 'finisharch', 'cauldron', 'highbar', 'padwall', 'foulpole', 'dugout', 'rinkboard', 'hockeygoal', 'icemachine', 'orion', 'bridgelantern', 'elephant', 'giraffe', 'lion', 'zebra', 'kangaroo', 'penguin', 'flamingo', 'parrot', 'zoosign', 'zoowall', 'zoomural', 'zooservice', 'zoogate', 'woolball', 'woolroof', 'cuckoobird', 'domino', 'prideboard', 'goalfork', 'courthoop', 'tennisnet', 'umpirechair', 'tramshelter', 'straittramshelter', 'wokdish', 'starpost', 'cardrocket', 'stargazer', 'moonlantern', 'broomrack']);
 const ROUND = new Set<ArchKey>(['can', 'barrel', 'rock', 'log', 'pumpkin', 'bale', 'beachball', 'pizza', 'doughnut', 'gasbottle', 'cheesewheel', 'football', 'basketball']);
 
 /** Everything that belongs on the water. Birds fly up, the rest makes way for nobody. */

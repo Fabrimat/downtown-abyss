@@ -14,7 +14,7 @@ A map is a file of its own. It is fetched when a run begins in that city, or whe
 
 In Messina one chooses where to begin: `PLACES` in `names.ts` has the places, and `placesOf` says which city has any. The next run after a report begins at the same one.
 
-They are first pieces. A run in one is not kept and does not count for the records, the streets are open in both directions, there is no tram, and only the landmarks look like themselves. Every other house has the right outline and a guessed height.
+They are first pieces. A run in one is not kept and does not count for the records, the streets are open in both directions, only Messina has a tram, and only the landmarks look like themselves. Every other house has the right outline and a guessed height.
 
 ## In the game
 
@@ -26,7 +26,9 @@ What stands in a block is `Block.given`. `real` in `fill.ts` puts the buildings 
 
 In a map with `terraces`, houses without a style of their own stand wall to wall. `src/sim/plan/terraces.ts` looks at all pieces of a block: those that touch, with the same colour and height, are one house and share colour and roof. A cornice or a wall around a terrace is only on the sides where nobody has built. A piece at two streets has its corner cut off. How many floors there are follows from the height: 4.2 metres at the street, and about 4 for every other one, or 3.1 in a plain block. The three models are in `src/render/models/terraces.ts`: `casa`, `canto` for a corner, and `condominio` for a plain block of later years, which is a style of the map or anything above 31 metres. They have the style of a time, and none of them is a house that exists. Their size is up to the map and nothing in them is stretched: `sliceAt` in `season.ts` moves their corners, and the windows are drawn by the shader, always whole ones.
 
-The landmarks are models of their own, in `src/render/models/messina.ts`: the Duomo in parts, its bell tower, the fountain of Orion, the church of the Annunziata dei Catalani, the town hall and the front along the harbour, the Madonna della Lettera at the mouth of the harbour, the lighthouse of San Raineri, the fountain of Neptune, the theatre, the gallery, the churches of Cristo Re and Montalto on the hill, the tower of Matagrifone and the monument to the Masotto battery. Forts and stations have a wall of their own. Those of Gent are in `gent.ts`: the belfry, the churches of Saint Nicholas, Saint Bavo and Saint Michael, the castle of the counts, the guild houses, the meat hall, the town hall and the old post office. The churches share the parts for nave, aisles, transept and choir. All of them are built from boxes and cylinders like everything else. On the place of the Stadshal is a plain roof, because the hall is the work of living architects.
+The landmarks are models of their own, in `src/render/models/messina.ts`: the Duomo in parts, its bell tower, the fountain of Orion, the church of the Annunziata dei Catalani, the town hall and the front along the harbour, the Madonna della Lettera at the mouth of the harbour, the lighthouse of San Raineri, the fountain of Neptune, the theatre, the gallery, the churches of Cristo Re and Montalto on the hill, the tower of Matagrifone and the monument to the Masotto battery. Forts and stations have a wall of their own. The two stations by the harbour are in `messinastation.ts`, in pieces that stand side by side: the long front behind its pillars, and the hall in a curve with a gate for the track to the ferries. The square in front of the station is the one that is being built, as the plans show it: for people alone, in light and dark stone, around the fountain that stays. The work on it goes on until late in 2027. The roof over the platforms is in pieces of its own, `centralebay`, and the car park on a bridge above them is left out. Those of Gent are in `gent.ts`: the belfry, the churches of Saint Nicholas, Saint Bavo and Saint Michael, the castle of the counts, the guild houses, the meat hall, the town hall and the old post office. The churches share the parts for nave, aisles, transept and choir. All of them are built from boxes and cylinders like everything else. On the place of the Stadshal is a plain roof, because the hall is the work of living architects.
+
+The shops in the centre of Messina are those of OpenStreetMap as of 29 December 2026: kind and place, and nothing else. `tools/cities/shops.ts` says which kind of the game each of them is. Its front is where the way from its street meets the first wall, and the game opens it at the closest window, up to 9 metres away. The signs say what is sold: the names in the map are never read. A few shops have an invented name of their own, listed with its place in `shops.names` of the recipe, and nobody is ever sent to one of those for a delivery. Where the map knows nothing the ground floor stays a plain one, but between two shops that are close to each other there is one more that is only called a shop. Tables, crates and flowers stand in front of those kinds that have some, where the pavement is wide enough. `tools/cities/messina_shops.json` lists all of them, with a reason for each one that is not in the game, and a test compares it with what is built.
 
 The width of a street says what it has: only those with a lane for cycles in the map get one, and only they have a red box at the lights.
 
@@ -44,7 +46,7 @@ node tools/cities/convert.ts tools/cities/messina.json osm.json terrain.tif src/
 
 - `messina.json` is the recipe: where the run begins, which part can be played in, how much scenery is around it, and what is placed by hand (see below).
 - `osm.json` is an answer of the [Overpass API](https://wiki.openstreetmap.org/wiki/Overpass_API) for the area with `out geom`: ways and relations with `building`, ways with `highway`, `natural`, `leisure` and `landuse`, nodes with `natural`.
-- `terrain.tif` are heights in metres, in UTM or in degrees. Those of Messina are from the [map services of the Region of Sicily](https://map.sitr.regione.sicilia.it/gis/rest/services) (`modelli_digitali/mdt_2013`, `exportImage` with `format=tiff` and `pixelType=F32`).
+- `terrain.tif` are heights in metres, in UTM or in degrees. Those of Messina are from the [map services of the Region of Sicily](https://map.sitr.regione.sicilia.it/gis/rest/services) (`modelli_digitali/mdt_2013`, `exportImage` with `format=tiff` and `pixelType=F32`). The same server has the orthophoto of 2013 (`ortofoto/ortofoto_2013_15cm_comuni`), which was looked at to place trees, flower beds and one school in the recipe.
 - Pairs of a model of the surface and one of the terrain say how high the houses are. A house has the floors that fit under three quarters of what was measured inside of its outline, and a wing that is two floors lower or higher has its own. Those of Messina are DSM Last and DTM from the [download of the ministry](https://gn.mase.gov.it/portale/distribuzione-dati-pst), in tiles of 2 metres. Without them the floors are guessed.
 
 ```
@@ -55,9 +57,12 @@ makes the surroundings, out of files of the same kind for a wider area. Of the w
 
 In the recipe:
 
+- `shops` is the part of the city, between two corners in metres of the game, whose ground floors have the businesses of the map and no others. `without` lists those that cannot be there, by their number in the map, and why.
 - `landmarks` are models at a place: where, turned by how many degrees, and either `what` or the `parts` it is made of. `without` lists the buildings of the map they replace.
 - `berths` are places where ships land: an `id`, the middle of the edge where the ramp comes down, the direction out to sea as `turn`, and whether a `ferry` or a `ship` comes there. `lanes` are the ways between them `over` the water, `from` one berth `to` another, or to `null` for the open sea. The script stops when a berth is not at the edge of the water, or a lane crosses land.
 - `styles` are buildings with a model of their own, and how many floors they have.
+- A garden that is `paved` has trees on paving: the block is no lawn, whatever the map says.
+- `floors` are buildings that cannot be measured from the air, because trees stand over them, and how many floors they have.
 - `terraces` makes the other houses stand wall to wall, see above.
 - `rows` are lines of trees, one every so many metres.
 - `also` and `absent` belong to `exact`: paths of the map that are streets there, and ways that are not, each with a reason. The script stops when a street of the map is missing there without one. What it found is in `messina_streets.json`, and `messina_ways.json` has the ways of the map behind each line, by its number.
@@ -68,7 +73,9 @@ In the recipe:
 - `walls` are places on streets that would lean from one side to the other, because a street beside them is much lower or higher and the net of heights is too coarse for that. As far as it leans the street becomes a strip of its own, level from side to side, with upright walls and a rail where it is deep. At its ends it meets the ground beside it.
 - `raised` are terraces above the streets around them, the same as `yards` the other way up: with upright walls, a rail along the edge, and the ground at their foot as high as it was measured. On the sides in `open` one walks in on the level.
 - `gardens` have the beds and trees of a garden that the map only has as an outline, and which ways they stand for.
+- `paving` are squares with stones of their own: `stone` is light, `slabs` light and dark in turn.
 - `own` are streets for people alone that the map does not have, like the way of a tram across a square.
+- `lava` are ways for people alone that are paved in dark stone.
 - `views` are lines of sight that nothing is put into.
 - `tarred` means asphalt also in the old town.
 
@@ -91,6 +98,36 @@ For Gent the terrain is the [1 m model of Flanders](https://www.vlaanderen.be/da
 The game needs clean streets: at most four at a junction, no sharp corners, no dead ends, no short stumps. `graph.ts` makes them so, joins the two carriageways of a wide street, and prints what it had to leave out. On a hill, a block of which less than 28 % is built on becomes green instead of paved. A coast has to run from north to south with the land in the west.
 
 The game itself can do more than that (`Line.free`, see `streets.ts` and `paving.ts`): streets of a map may meet at any angle down to about 9 degrees, five and more of them at one place, and a street may simply end, only as wide as it is (`round`). With more than four streets, or four that do not form a cross, those that point the same way or the opposite way share a green light. Places that lie so close together that fewer than 8 metres of open road are left between their lines are one junction: a small ring, or two streets that meet a third one almost at the same spot. They share one light, stop lines and crossings are only where a street comes in from outside (`Arm.inner` marks the others), and the middle is one surface. `tests/stars.test.ts` has maps with such junctions.
+
+## The tram
+
+```
+node tools/cities/transit.ts tools/cities/messina.json tram.json src/cities/messina.json tools/cities/messina_tram.json
+```
+
+lays the line of a tram into the streets of a city. It runs after `convert.ts`, every time, and changes nothing but the files of the city: `rails` and `halts` in the sheets, the number of the line as `tram`, and the corners of the streets with rails.
+
+- `tram.json` is an answer of the Overpass API with `out body geom`: `way["railway"="tram"]`, `node["railway"="tram_stop"]` and `relation["route"="tram"]` of the area, one relation for each direction.
+- `messina_tram.json` has the stops that are somewhere else now than in the map, under `open` those without a roof, and under `buildings` the stations whose building is one of the map, each with a reason and a date. It wins over the map, also over a newer one.
+
+The tracks do not become streets of their own. They lie in the middle of the streets closest to them, from one end of the streets to the other, and the script stops with the name of the place where there is a gap. Each street says how the tram runs there: `own` with a strip for itself, if the street is wide enough (`HALF.strip`), `shared` in the lane of the cars, `foot` among people, where it goes at walking pace. Sharp corners inside such a street are rounded, never by more than 3 metres. At a junction the track begins its bend earlier the more it turns (`sweep` in `tracks.ts`). The line ends outside of the part that one plays in, so nobody sees a tram turn back.
+
+The strip is paved with setts between low kerbs, with clipped hedges along it and dark masts in the middle. Only the tram of the city itself runs there (`straits` in `trams.ts`), with the number of its line on the front. What is different from the real line: where the tracks lie between two carriageways, the game has them in one of the two, there is no platform beside a strip, and the line ends with the streets.
+
+## The buses
+
+```sh
+node tools/cities/buses.ts tools/cities/messina.json <timetable> src/cities/messina.json tools/cities/messina_buses.json src/cities/messina_buses.json
+```
+
+finds the streets of a city that its bus lines use. It runs after `transit.ts`, every time, because it refers to the streets by their numbers. All that comes from the timetable is in `src/cities/messina_buses.json`: `lines` with their number and how often they run, `ways`, the streets of every line and direction one after the other, and `stops` with their place, street and side. The map has nothing of it, and this file has no shapes of the map. The game brings both together when it loads the city (`Timetable` in `real.ts`).
+
+- `<timetable>` is a folder with a timetable in the GTFS form. It stays outside of the repository.
+- `tools/cities/messina_buses.json` names the lines that the game has.
+
+Of each line and direction the game has the most frequent way on a weekday. It is followed along the streets that lie close to it and lead the same way. Streets for people on foot are left out: there, and where the map has no street, the line goes round by the next ones, if that is not far. The script writes down every such place. A line ends where the streets of the map end, or at its terminal in the city. Its bus drives on from there like any other car until nobody sees it.
+
+In such a city `Plan.buses` has the lines, and nothing is made up (`routeOf` in `buses.ts`). The buses are of a kind of their own (`straitbus`) with the number of the line on the front. How many there are is up to the traffic, like anywhere else: which line comes next depends on how often it runs, and two of the same line keep their distance. All buses of a street stop at all of its stops, except where the tram has one.
 
 ## Licences
 

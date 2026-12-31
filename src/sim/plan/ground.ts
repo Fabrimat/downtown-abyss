@@ -18,7 +18,7 @@ import { laneFor, mixed, type Lane as Strip } from './profile';
 import { first, reach } from './routes';
 import { aside, courses, type Course, type Gate } from './yards';
 import { inner, round, turning, WALK, clearance, junction, type Arm, type Junction } from './streets';
-import { GAUGE, bends, crossover, railed, terminus, trackAt, tracks, type TramStop } from './tracks';
+import { GAUGE, bends, crossover, kerbed, railed, terminus, trackAt, tracks, type TramStop } from './tracks';
 
 /** Added to a surface, and to the corners of a drift: here lies snow in every season. */
 export const SNOWED = 16;
@@ -66,6 +66,8 @@ const BED = 0xb9ab7c;
 const TRACK = 0xb59f7c;
 const RAILS = 0xd8dbe0;
 export const LAWN = 0x87a765;
+/** The setts between the tracks of a real city. */
+const STONES = 0x8e8981;
 /** Paths for cycles, and the lane of the buses. */
 export const CYCLING = 0xb0584a;
 const BUSES = 0x8a7a5e;
@@ -710,7 +712,7 @@ function paintYard(g: Painter, l: Line): void {
   // Paved on the side of the building, ballast everywhere else.
   const edge = goods ? EDGE : 13.4;
   const wide = goods ? l.half : 21.6;
-  g.ribbon(l.pts, house * edge, house * l.half, LAYER.yard, goods ? SURFACE.concrete : SURFACE.paving, goods ? STONE : PAVING);
+  g.ribbon(l.pts, house * edge, house * (y.wall ?? l.half), LAYER.yard, goods ? SURFACE.concrete : SURFACE.paving, goods ? STONE : PAVING);
   g.ribbon(l.pts, house * edge, -house * wide, LAYER.ballast, SURFACE.ballast, 0x8d8378, { wide, look: LOOK.ballast });
   if (end !== 0 && !goods) {
     // The hall stands across the end, on paving.
@@ -838,8 +840,13 @@ function marks(g: Painter, l: Line, bays: readonly Bay[]): void {
   }
   if (track) {
     const w = track.at + track.wide / 2;
-    g.ribbon(mid, -w, w, LAYER.strip, SURFACE.grass, LAWN);
-    for (const side of [-1, 1]) g.ribbon(mid, side * (w - 0.08), side * (w + 0.1), LAYER.mark, SURFACE.plain, MARKING);
+    if (kerbed(l)) {
+      g.ribbon(mid, -w, w, LAYER.strip, SURFACE.asphalt, STONES, { wide: w, look: LOOK.setts });
+      for (const side of [-1, 1]) g.ribbon(mid, side * (w - 0.05), side * (w + 0.25), LAYER.mark, SURFACE.plain, CURB);
+    } else {
+      g.ribbon(mid, -w, w, LAYER.strip, SURFACE.grass, LAWN);
+      for (const side of [-1, 1]) g.ribbon(mid, side * (w - 0.08), side * (w + 0.1), LAYER.mark, SURFACE.plain, MARKING);
+    }
   } else if (l.lanes > 1 && open - 4 >= g.green) {
     // The green in the middle begins behind a paved nose with a kerb around it.
     const nose = open > NOSE * 4 ? NOSE : 0;

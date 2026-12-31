@@ -376,7 +376,7 @@ export class Cutter {
       // What stands along a line depends on its ends, which have to be known first.
       this.junction(l.a);
       this.junction(l.b);
-      const trams =this.tramStops(l).map(({ side, s }) => ({ side, s, tint: TRAMS, tram: true }));
+      const trams =this.tramStops(l).map(({ side, s, open }) => ({ side, s, tint: TRAMS, tram: true, open: open ?? false }));
       // No hedge grows across the way to a station, and nothing stands on the pavement where it arrives.
       const [mx, mz] = along(l.pts, l.length / 2);
       const gates = this.plan.around(mx - 2, mz - 2, mx + 2, mz + 2).flatMap((f) => f.net.lines).flatMap((q) => q.layout?.gate?.pts ?? []);
@@ -553,7 +553,7 @@ export class Cutter {
         if (!touches(b.id, b.pts, FRINGE)) continue;
         (touches(b.id, b.pts, 0) ? blocks : fringe).push({ block: b, area: f.area.get(b.id) ?? 'fields' });
       }
-      for (const l of plan.lines(f)) if (touches(l.id, l.pts, l.layout ? YARD_HALF + GATE + 14 : REACH)) lines.set(l.id, l);
+      for (const l of plan.lines(f)) if (touches(l.id, l.pts, l.layout ? Math.max(YARD_HALF + GATE + 14, l.layout.wall ?? 0) : REACH)) lines.set(l.id, l);
     }
     // The order decides which number everything gets, and the city remembers what was eaten by its number.
     blocks.sort((a, b) => a.block.id - b.block.id);
@@ -643,9 +643,10 @@ export class Cutter {
       if (rails.length === 1 && !rails[0]!.layout) {
         // The end of the line. The buffers look at the train.
         const [l] = rails as [Line];
-        const [, , dx, dz] = along(l.pts, l.a === n ? 0 : l.length);
+        const { stub } = this.plan;
+        const [x, z, dx, dz] = along(l.pts, l.a === n ? stub : l.length - stub);
         const f = l.a === n ? 1 : -1;
-        const it: Item = { arch: ARCH.buffers, x: n.x - dx * f * 0.8, z: n.z - dz * f * 0.8, yaw: atan2(dx * f, dz * f), sx: 1, sy: 1, sz: 1, tint: 0xd9483b };
+        const it: Item = { arch: ARCH.buffers, x: x - dx * f * 0.8, z: z - dz * f * 0.8, yaw: atan2(dx * f, dz * f), sx: 1, sy: 1, sz: 1, tint: 0xd9483b };
         if (here(it)) items.push(it);
       }
       if (!j.signal && !j.rail) continue;

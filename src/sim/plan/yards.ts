@@ -47,6 +47,10 @@ export interface Layout {
   readonly head: number;
   /** For goods, not for people: see goods.ts. */
   readonly goods: boolean;
+  /** The line goes on, but trains that come from its beginning may end here: a switch leads them back from their platform. */
+  readonly turns?: boolean;
+  /** The building is one of the map, so many metres from the middle of the line. Up to there the ground is paved, like the first platform. */
+  readonly wall?: number;
   /** The way from the door to the next road. The plan finds it when the streets are there. */
   gate?: Gate;
 }
@@ -157,6 +161,7 @@ export function courses(line: Line): Course[] {
     if (lane.base !== 0) continue;
     if (y.end === 0) out.push({ lane, dir: Math.sign(lane.off), ...all });
     else out.push({ lane, dir: 1, from: lo, to: hi }, { lane, dir: -1, ...throat });
+    if (y.end === 0 && y.turns && lane.off > 0) out.push({ lane, dir: -1, from: 0, to: RAMP });
   }
   for (const lane of y.lanes) {
     if (lane.base === 0) continue;
@@ -196,6 +201,8 @@ export interface Semaphore {
   readonly off: number;
   /** What a train has to hold to pass it. */
   readonly z: number;
+  /** And this as well, where the way out leads over the switches of those who come in. */
+  readonly also?: number;
   /** The track it stands at. Null for the main one. */
   readonly lane: Lane | null;
 }
@@ -208,8 +215,8 @@ const BEFORE = 8;
 export function semaphores(line: Line): Semaphore[] {
   const out: Semaphore[] = [];
   const y = line.layout;
-  const put = (dir: number, s: number, track: number, z: number, lane: Lane | null = null): void => {
-    out.push({ line, dir, s, off: track + BESIDE * dir, z, lane });
+  const put = (dir: number, s: number, track: number, z: number, lane: Lane | null = null, also?: number): void => {
+    out.push({ line, dir, s, off: track + BESIDE * dir, z, lane, ...(also === undefined ? {} : { also }) });
   };
   for (const dir of [1, -1]) {
     // Metres along the line from metres on the way.
@@ -219,7 +226,7 @@ export function semaphores(line: Line): Semaphore[] {
       if (y.end === dir) continue;
       const z = gate(line, 'out', dir);
       if (y.end === 0) put(dir, at(line.length - RAMP), TRACK * dir, z);
-      for (const l of y.lanes) if (l.calls && (y.end !== 0 || Math.sign(l.off) === dir)) put(dir, at(line.length - RAMP), l.off, z, l);
+      for (const l of y.lanes) if (l.calls && (y.end !== 0 || Math.sign(l.off) === dir || (y.turns && dir < 0))) put(dir, at(line.length - RAMP), l.off, z, l, y.end === 0 && Math.sign(l.off) !== dir ? gate(line, 'in', -dir) : undefined);
     } else if (line.open && line.length > 40) {
       const node = dir > 0 ? line.b : line.a;
       if (crossing(node)) put(dir, at(line.length - BEFORE), TRACK * dir, zone(node));
@@ -252,7 +259,7 @@ export function furnish(line: Line, seed: number): Item[] {
       put(ARCH.buffers, y.end > 0 ? s1 + 0.6 : s0 - 0.6, l.off, -y.end, 0xd9483b);
     }
   } else {
-    put(ARCH.station, line.length / 2, y.house * 18.6, y.house * 2, hall);
+    if (y.wall === undefined) put(ARCH.station, line.length / 2, y.house * 18.6, y.house * 2, hall);
     for (const d of y.decks) {
       if (!d.waits) continue;
       const [x, z, dx, dz] = along(line.pts, d.s);
