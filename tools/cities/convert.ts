@@ -27,7 +27,7 @@ interface Recipe {
   /** Outlines in which the streets stay exactly as they are: dead ends, both carriageways, the blocks between them. */
   exact?: [number, number][][];
   /** Gardens that the map has only as an outline, see `instead`: their beds, and the trees with their kind and height. A `paved` one is no grass where the map says so. */
-  gardens?: { why: string; paved?: boolean; instead: number[]; beds: [number, number][][]; trees: [lat: number, lon: number, kind: string, high: number][] }[];
+  gardens?: { why: string; paved?: boolean; instead: number[]; beds: [number, number][][]; trees: [lat: number, lon: number, kind: string, high: number, wide?: number, leaves?: string][] }[];
   /**
    * Ground with levels of its own, all in metres of the game, because its ground has a height every 7 metres: each level
    * is a box with its height above the sea in the west and in the east, `stone` is light paving, and `stairs` lie on the
@@ -882,7 +882,9 @@ type Piece = [number, number, number, number, number, number, number];
 
 const round2 = (v: number): number => Math.round(v * 100) / 100;
 /** Trees with a model of their own, and how high it is. */
-const TREES: Record<string, number> = { magnolia: 6.2, ficus: 8.7, clipfig: 5, datepalm: 9.4, fanpalm: 2.7, jacaranda: 6.4 };
+const TREES: Record<string, number> = { magnolia: 6.2, ficus: 8.7, clipfig: 5, datepalm: 9.4, fanpalm: 2.7, jacaranda: 6.4, bigtree: 8.6 };
+/** How wide the crown is of those that can be given a width of their own. */
+const CROWNS: Record<string, number> = { bigtree: 4.8 };
 const yards = recipe.yards ?? [];
 const raised = recipe.raised ?? [];
 const rims = yards.map(({ rim }) => rim.map(([x, z]): XZ => [x, z]));
@@ -1896,11 +1898,14 @@ const map = {
   ...(recipe.terraces ? { terraces: true } : {}),
   bounds: [F.w, F.n, F.e, F.s].map((v) => round(v)),
   ...(recipe.sheets ? part(always) : { nodes: nodes.flatMap((n) => [round(n.x), round(n.z)]), lines: lines.map((l) => [l.kind, l.a, l.b, l.half, ...l.pts.slice(2, -2)]), ...(foot.size > 0 ? { foot: [...foot] } : {}), blocks }),
-  landmarks: [...monuments, ...(recipe.gardens ?? []).flatMap((h) => h.trees).map(([lat, lon, kind, high], k) => {
+  landmarks: [...monuments, ...(recipe.gardens ?? []).flatMap((h) => h.trees).map(([lat, lon, kind, high, wide, leaves], k) => {
     const [x, z] = local(lat, lon);
     if (!(kind in TREES)) throw new Error(`no tree is called ${kind}`);
-    const size = Math.min(1.4, Math.max(0.7, high / TREES[kind]!));
-    return [kind, round(x), round(z), (k * 137) % 360, Math.round(size * 100) / 100, Math.round(size * 100) / 100, 0xffffff];
+    if (wide !== undefined && !(kind in CROWNS)) throw new Error(`the width of a ${kind} goes with its height`);
+    const sized = (v: number, most: number): number => Math.round(Math.min(most, Math.max(0.7, v)) * 100) / 100;
+    const size = sized(high / TREES[kind]!, wide === undefined ? 1.4 : 1.6);
+    // A broad old tree is a good deal wider than it is high.
+    return [kind, round(x), round(z), (k * 137) % 360, wide === undefined ? size : sized(wide / CROWNS[kind]!, 2.6), size, parseInt(leaves ?? 'ffffff', 16)];
   }), ...landmarks.flatMap(({ what, xz: [x, z], turn, tint = 'ffffff', parts = [] }) => {
     const [c, s] = [Math.cos((turn * Math.PI) / 180), Math.sin((turn * Math.PI) / 180)];
     const whole = what ? [[what, 0, 0, 0] as (typeof parts)[number]] : [];
