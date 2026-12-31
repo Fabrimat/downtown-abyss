@@ -44,10 +44,12 @@ export const FILED = 40;
  * 74: streets in old towns where the tram shares its lane with the cars and the bicycles, and
  * streets that belong to the bicycles.
  * 63: the hedges and trees between fields stop before whatever crosses them, and before water.
+ * 64: marks on the street no longer lie over each other, and the red of a cycle street goes on over a bent crossing.
  * 75: the preview of the evening of 31 December: Messina with its trams, trains, buses and shops,
  * crossings and snow, the cycle street, hedges and the lid.
+ * 77: the preview of the evening of 1 January.
  */
-export const WORLD = 75;
+export const WORLD = 77;
 
 export const TEXT_SIZES = [1, 1.25, 1.5, 2] as const;
 export type TextSize = (typeof TEXT_SIZES)[number];
