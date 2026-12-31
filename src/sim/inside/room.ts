@@ -23,7 +23,8 @@ export interface Visitor {
   out: boolean;
 }
 
-export type RoomEvent = 'eaten' | 'open' | 'weak' | 'spray' | 'hit';
+/** `all`: what was left has been counted as eaten, see `swept`. */
+export type RoomEvent = 'eaten' | 'open' | 'weak' | 'spray' | 'hit' | 'all';
 
 /** `at`: the office. `v`: the layout the bits belong to. `gone`: hex, one bit a thing. */
 export interface KeptRoom {
@@ -45,7 +46,12 @@ export class Room {
   open = false;
   weak = false;
   time = 0;
-  private readonly things: readonly Thing[];
+  /** What the things that were counted at the end are worth, before the run's own factors. */
+  swept = 0;
+  readonly things: readonly Thing[];
+  /** Where each thing is now: the last small ones slide. Not kept. */
+  readonly xs: Float64Array;
+  readonly zs: Float64Array;
   private readonly levels: Uint8Array;
   private readonly total: number;
   private eaten = 0;
@@ -57,17 +63,29 @@ export class Room {
   ) {
     this.things = interior.floors.flatMap((f) => f.things);
     this.levels = Uint8Array.from(interior.floors.flatMap((f, k) => f.things.map(() => k)));
+    this.xs = Float64Array.from(this.things, (t) => t.x);
+    this.zs = Float64Array.from(this.things, (t) => t.z);
     this.gone = new Uint8Array(this.things.length);
     this.held = new Float32Array(this.things.length);
     this.total = this.things.reduce((n, t) => n + THINGS[t.kind].w, 0);
     if (!kept) return;
-    this.weak = kept.weak;
-    if (kept.v !== interior.layout || !/^[0-9a-f]*$/i.test(kept.gone)) return;
+    // The bits of this hall say whether it is weakened. Of another hall only that is left.
+    if (kept.v !== interior.layout) {
+      this.weak = kept.weak;
+      return;
+    }
+    if (!/^[0-9a-f]*$/i.test(kept.gone)) return;
     this.things.forEach((t, i) => {
       const byte = parseInt(kept.gone.slice(2 * (i >> 3), 2 * (i >> 3) + 2), 16);
       if (byte & (1 << (i & 7))) this.take(i, t);
     });
     this.open = this.share >= INSIDE.open;
+  }
+
+  /** Can this have been played: the boss goes only once the office is open. */
+  sound(): boolean {
+    const boss = this.things.reduce((n, t, i) => (t.kind === 'boss' && this.gone[i] ? n + THINGS.boss.w : n), 0);
+    return !boss || (this.eaten - boss) / this.total >= INSIDE.open;
   }
 
   /** A new visitor, at the start. */
@@ -85,7 +103,9 @@ export class Room {
     this.time += dt;
     for (const who of visitors) if (!who.out) this.move(dt, who);
     this.sprayer.update(dt, this, visitors, tuning, on);
+    if (this.share >= INSIDE.last) this.gather(dt, visitors);
     this.eat(dt, visitors, on);
+    this.sweep(visitors, on);
     for (const who of visitors) {
       const grown = this.grown(who.eaten);
       if (who.r < grown) who.r = Math.min(grown, who.r + INSIDE.heal * dt);
@@ -162,6 +182,39 @@ export class Room {
     who.vz -= into * nz;
   }
 
+  /** The last small things come towards a hole that is near. */
+  private gather(dt: number, visitors: readonly Visitor[]): void {
+    for (let i = 0; i < this.things.length; i++) {
+      if (this.gone[i] || THINGS[this.things[i]!.kind].w > INSIDE.small) continue;
+      for (const who of visitors) {
+        if (who.out || who.floor !== this.levels[i]) continue;
+        const dx = who.x - this.xs[i]!;
+        const dz = who.z - this.zs[i]!;
+        const d = Math.hypot(dx, dz);
+        if (d > who.r + INSIDE.reach || d === 0) continue;
+        const step = Math.min(d, INSIDE.slide * dt) / d;
+        this.xs[i] = this.xs[i]! + dx * step;
+        this.zs[i] = this.zs[i]! + dz * step;
+        break;
+      }
+    }
+  }
+
+  /** Almost nothing left: nobody has to hunt for it. */
+  private sweep(visitors: readonly Visitor[], on: (e: RoomEvent, thing: number, who: Visitor) => void): void {
+    if (this.share <= INSIDE.all || this.share >= 1) return;
+    const who = visitors.find((v) => !v.out);
+    if (!who) return;
+    this.swept = 0;
+    this.things.forEach((t, i) => {
+      if (this.gone[i]) return;
+      const w = this.take(i, t);
+      who.eaten += w;
+      this.swept += t.kind === 'boss' ? INSIDE.boss : w * INSIDE.points;
+    });
+    on('all', -1, who);
+  }
+
   private eat(dt: number, visitors: readonly Visitor[], on: (e: RoomEvent, thing: number, who: Visitor) => void): void {
     this.things.forEach((t, i) => {
       if (this.gone[i]) return;
@@ -171,8 +224,8 @@ export class Room {
       let by: Visitor | null = null;
       for (const who of visitors) {
         if (who.out || who.floor !== this.levels[i] || (by && who.r <= by.r)) continue;
-        const dx = Math.max(0, Math.abs(who.x - t.x) - wide);
-        const dz = Math.max(0, Math.abs(who.z - t.z) - deep);
+        const dx = Math.max(0, Math.abs(who.x - this.xs[i]!) - wide);
+        const dz = Math.max(0, Math.abs(who.z - this.zs[i]!) - deep);
         if (Math.hypot(dx, dz) < who.r * REACH) by = who;
       }
       if (!by) {

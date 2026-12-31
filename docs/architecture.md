@@ -389,7 +389,7 @@ The cork foundry of the endless city can be entered. Stand under it for three se
 
 The simulation is in `sim/inside/` and knows nothing of the city, the DOM or three.js. `layout.ts` is the hall, written by hand. `room.ts` moves the holes and lets them eat, `sprayer.ts` is the machine before the anteroom, `insides.ts` stands between the city and the room, and `numbers.ts` has every number. The picture is a small scene of its own in `render/inside/`, and `ui/inside.ts` draws the ring, the counter and the arrows.
 
-The sprayer warns with a striped cone, then sprays where it said, and whoever is in it narrows. A hole that drives over it is in a short duel: the blow pushes it off while it takes a second and a half to swallow the machine. `tests/foundry-run.test.ts` goes through all of it, up to the open headquarters.
+The sprayer warns with a striped cone, then sprays where it said, and whoever is in it narrows. A hole that drives over it is in a short duel: it is pushed off while it takes a second and a half to swallow the machine. The push does no harm, and every hit comes out of the cone after its warning. From 90 percent small things slide to a hole that is near, and above 97 percent the rest counts as eaten. `tests/foundry-run.test.ts` goes through all of it, up to the open headquarters.
 
 For a trial: `?debug&nosw&seed=3&at=522,-701&mass=18214` starts a new run with a hole of 8 m under the foundry. Press the start button and wait three seconds.
 

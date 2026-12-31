@@ -710,6 +710,6 @@ eight in Between Meals.
 
 ## Inside a building
 
-All numbers are in `sim/inside/numbers.ts`: seconds under the building, width and speed of the hole in there, the share at which the office opens, points, and for each kind of thing its weight, the seconds it takes and its size. The sprayer has its own block: warning, blow, rest, reach, width of the cone, how fast it narrows and how hard it pushes off a hole that sits on it. The level of difficulty changes how long it warns and how much it narrows and pushes.
+All numbers are in `sim/inside/numbers.ts`: seconds under the building, width and speed of the hole in there, the share at which the office opens, points, how fast the ring runs back, from which share the last small things come towards the hole and the rest is counted, and for each kind of thing its weight, the seconds it takes and its size. The sprayer has its own block: warning, blow, rest, reach, width of the cone, how fast it narrows and how hard it pushes off a hole that sits on it. The level of difficulty changes how long it warns and how much it narrows and pushes.
 
 The hole eats by weight: the percentage is weight eaten over weight in the hall. Most of the growth comes early, so a large hall does not end slowly. Aim: about two minutes to 60 percent and a little over three for everything, for a person who steers with keys.

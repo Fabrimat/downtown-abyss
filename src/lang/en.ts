@@ -1178,6 +1178,7 @@ export const en = {
     open: "The boss's office is open",
     swallow: "Swallow the boss's desk",
     weak: 'Weakened. Leave, then stand under it',
+    all: 'Everything gone',
   },
   map: {
     title: 'City survey',

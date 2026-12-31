@@ -9,6 +9,7 @@ import { Game, NO_HOOKS } from '../src/sim/game';
 import { parseRooms } from '../src/sim/inside/insides';
 import { FOUNDRY } from '../src/sim/inside/layout';
 import { INSIDE, THINGS } from '../src/sim/inside/numbers';
+import { Room, type KeptRoom } from '../src/sim/inside/room';
 import { BRANCHES, KEYS, PARTS, type Branch, type Office } from '../src/sim/plan/offices';
 import { Plan } from '../src/sim/plan/plan';
 import { RealPlan } from '../src/sim/plan/real';
@@ -146,14 +147,26 @@ describe('going in and out', { timeout: 120_000 }, () => {
     expect(v.game.insides.room).toBeNull();
     expect(v.game.insides.ring).toMatchObject({ kind: 'enter', x: X, z: Z });
     expect(v.game.insides.ring!.t).toBeGreaterThan(0.9);
+    const full = v.game.insides.ring!.t;
     v.go(X + 60);
-    v.wait(1);
-    expect(v.game.insides.ring!.t).toBeGreaterThan(0.5);
-    v.wait(2);
+    v.wait(0.2);
+    // Three times as fast as it fills.
+    expect(v.game.insides.ring!.t).toBeCloseTo(full - (3 * 0.2) / INSIDE.enter, 5);
+    v.wait(0.3);
     expect(v.game.insides.ring).toBeNull();
     v.go(X);
+    v.wait(0.3);
+    expect(v.game.insides.room).toBeNull();
     v.enter();
     expect(v.said).toEqual([['enter', -1, 0]]);
+  });
+
+  test('an empty ring after half a second away, also when it was nearly full', () => {
+    const v = new Visit();
+    v.wait(2.9);
+    v.go(X + 60);
+    v.wait(0.5);
+    expect(v.game.insides.ring).toBeNull();
   });
 
   test('not while the hole is stunned', () => {
@@ -296,9 +309,77 @@ describe('keeping it', { timeout: 120_000 }, () => {
     }
   });
 
-  test('only a limited number of buildings is remembered', () => {
-    const many = Array.from({ length: 25 }, (_, at) => ({ at, v: 1, gone: '01', weak: false }));
+  /** A record of the hall as it is now with these things gone. */
+  const record = (at: number, gone: readonly number[], weak = false): KeptRoom => {
+    const room = new Room(FOUNDRY, at);
+    for (const i of gone) room.gone[i] = 1;
+    return { ...room.freeze(), weak };
+  };
+  const boss = things.findIndex((t) => t.kind === 'boss');
+  const most = things.map((_, i) => i).filter((i) => i !== boss && i % 4 !== 0);
+
+  test('only a limited number of buildings is remembered in full', () => {
+    const many = Array.from({ length: 25 }, (_, at) => record(at, [0]));
     expect(parseRooms(many).map((r) => r.at)).toEqual(many.slice(-INSIDE.remembered).map((r) => r.at));
+  });
+
+  test('a room record that cannot be true is left out, and the building stands', () => {
+    const good = record(foundry.id, [0]);
+    const bad = [
+      { ...good, gone: '', weak: true },
+      { ...good, gone: good.gone.slice(2) },
+      { ...good, gone: `${good.gone}00` },
+      // A bit beyond the last thing, and the boss with next to nothing else gone.
+      { ...good, gone: `${good.gone.slice(0, -2)}f0` },
+      record(foundry.id, [boss], true),
+    ];
+    for (const k of bad) expect(parseRooms([k]), k.gone.slice(-8)).toEqual([]);
+    // The flag alone says nothing where the bits are there to say it.
+    expect(parseRooms([{ ...good, weak: true }])).toEqual([good]);
+    expect(parseRooms([record(3, [...most, boss])])).toEqual([record(3, [...most, boss], true)]);
+    expect(parseRooms([{ at: 3, v: 1, gone: 'ff', weak: true }])).toEqual([{ at: 3, v: 0, gone: '', weak: true }]);
+    expect(parseRooms([{ at: 3, v: 1, gone: 'ff', weak: false }])).toEqual([]);
+  });
+
+  test('a weakened building is not forgotten, however many come after it', () => {
+    const v = new Visit();
+    const { insides } = v.game;
+    const others = Array.from({ length: 25 }, (_, k) => record(foundry.id + 1 + k, [0]));
+    insides.thaw([record(foundry.id, [...most, boss], true), ...others]);
+    expect(insides.weak(foundry.id)).toBe(true);
+    const kept = parseRooms(JSON.parse(JSON.stringify(insides.freeze())));
+    expect(kept.filter((k) => k.v === FOUNDRY.layout)).toHaveLength(INSIDE.remembered);
+    insides.thaw(kept);
+    expect(insides.weak(foundry.id)).toBe(true);
+    expect(parseRooms(insides.freeze())).toEqual(kept);
+  });
+
+  test('the last scraps count as eaten, with their points', () => {
+    const v = new Visit();
+    const all = things.reduce((n, t) => n + THINGS[t.kind].w, 0);
+    const taken: number[] = [];
+    let weight = 0;
+    // Just short of the end, the office and all.
+    for (const i of [...things.keys()].filter((i) => i !== boss).reverse()) {
+      if (weight + THINGS[things[i]!.kind].w > all * INSIDE.all - THINGS.boss.w) continue;
+      taken.push(i);
+      weight += THINGS[things[i]!.kind].w;
+    }
+    v.game.insides.thaw([record(foundry.id, [...taken, boss])]);
+    // Weakened already, it would fall: so it is taken for not yet weakened.
+    (v.game.insides as unknown as { weakened: Set<number> }).weakened.clear();
+    v.enter();
+    const { room, me } = v.game.insides;
+    const score = v.game.score;
+    for (let k = 0; k < 600 && room!.share < 1; k++) {
+      const i = room!.gone.findIndex((g) => !g);
+      Object.assign(me!, { x: room!.xs[i]!, z: room!.zs[i]!, vx: 0, vz: 0 });
+      v.game.update(DT, 0, 0);
+    }
+    expect(room!.share).toBe(1);
+    expect(v.heard('all')).toBe(1);
+    expect(room!.gone.every((g) => g === 1)).toBe(true);
+    expect(v.said.filter((s) => s[0] === 'eaten' || s[0] === 'all').reduce((n, s) => n + s[2], 0)).toBe(v.game.score - score);
   });
 });
 

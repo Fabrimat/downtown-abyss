@@ -80,6 +80,8 @@ export class Sound {
   private echoes = false;
   private left = 1;
   private echo: { send: GainNode; hall: ConvolverNode; wet: GainNode } | null = null;
+  /** The pending end of the echo. */
+  private cutOff: ReturnType<typeof setTimeout> | undefined;
   private hum: Loop | null = null;
   /** For the tests: how many voices were started. */
   started = 0;
@@ -246,6 +248,8 @@ export class Sound {
     const { ctx } = this;
     if (!ctx || on === this.echoes) return;
     this.echoes = on;
+    // One cut-off at a time: an older one would take apart what has been joined since.
+    clearTimeout(this.cutOff);
     if (on && !this.echo) {
       const send = ctx.createGain();
       const hall = ctx.createConvolver();
@@ -264,8 +268,7 @@ export class Sound {
       return;
     }
     // Cut off once it has faded, so that nothing is worked out for silence.
-    setTimeout(() => {
-      if (this.echoes) return;
+    this.cutOff = setTimeout(() => {
       this.bus.effects.disconnect(echo.send);
       this.bus.back.disconnect(echo.send);
     }, 800);

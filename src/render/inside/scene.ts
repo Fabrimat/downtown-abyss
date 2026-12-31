@@ -50,6 +50,7 @@ interface Kind {
 const at = new Object3D();
 at.rotation.order = 'YXZ';
 const spot = new Vector3();
+const size = new Vector2();
 
 export class InsideView {
   readonly scene = new Scene();
@@ -179,7 +180,7 @@ export class InsideView {
   /** Where a place of the hall is on the screen, in CSS pixels. False behind the eye. */
   project(x: number, y: number, z: number, out: { x: number; y: number }): boolean {
     spot.set(x, y, z).project(this.camera);
-    const size = this.renderer.getSize(new Vector2());
+    this.renderer.getSize(size);
     out.x = ((spot.x + 1) / 2) * size.x;
     out.y = ((1 - spot.y) / 2) * size.y;
     return spot.z > -1 && spot.z < 1;
@@ -252,8 +253,8 @@ export class InsideView {
     this.scene.add(mesh);
   }
 
-  private stand(t: Thing, y: number): void {
-    at.position.set(t.x, y, t.z);
+  private stand(t: Thing, y: number, x = t.x, z = t.z): void {
+    at.position.set(x, y, z);
     at.rotation.set(0, (t.turn * Math.PI) / 2, 0);
     at.scale.setScalar(1);
     at.updateMatrix();
@@ -334,16 +335,19 @@ void main(){
         this.held[i] = room.held[i]!;
         const wide = t.turn ? b : a;
         const deep = t.turn ? a : b;
-        if (t.x + wide < x0 || t.x - wide > x1 || t.z + deep < z0 || t.z - deep > z1) continue;
+        const x = room.xs[i]!;
+        const z = room.zs[i]!;
+        if (x + wide < x0 || x - wide > x1 || z + deep < z0 || z - deep > z1) continue;
+        // What it leaves lies where it stood.
         if (drop > 0) this.litter!.add(t, i, drop);
         if (drop > 0.999) continue;
         const taken = hold > 0 ? Math.min(1, room.held[i]! / hold) : 0;
 
-        this.stand(t, -SINK * (room.gone[i] ? 1 : taken) - 3 * drop * drop);
+        this.stand(t, -SINK * (room.gone[i] ? 1 : taken) - 3 * drop * drop, x, z);
         if (!calm) {
           const jolt = room.gone[i] ? 0 : this.shake[i]! * 0.09;
-          at.position.x += Math.sin(this.clock * 47 + i) * jolt + (me.x - t.x) * drop * 0.6;
-          at.position.z += Math.cos(this.clock * 39 + i) * jolt + (me.z - t.z) * drop * 0.6;
+          at.position.x += Math.sin(this.clock * 47 + i) * jolt + (me.x - x) * drop * 0.6;
+          at.position.z += Math.cos(this.clock * 39 + i) * jolt + (me.z - z) * drop * 0.6;
           at.rotation.x = drop * 0.7;
           at.rotation.z = drop * (i % 2 ? 0.5 : -0.5);
           at.scale.setScalar(1 - drop * 0.6);
@@ -356,14 +360,14 @@ void main(){
         const left = 1 - taken * 0.5;
         // A pane lets the light through: hardly any shadow.
         const soft = t.kind === 'pane' ? 0.2 : t.kind === 'wall' ? 0.6 : 1.1;
-        at.position.set(t.x, 0, t.z);
+        at.position.set(x, 0, z);
         at.rotation.set(0, 0, 0);
         at.scale.set((wide * 2 + soft) * left, 1, (deep * 2 + soft) * left);
         at.updateMatrix();
         this.tint!.set(SHADE, blob * 4);
         this.blobs!.setMatrixAt(blob++, at.matrix);
         if (t.kind === 'furnace') {
-          at.position.z = t.z + deep + 0.7;
+          at.position.z = z + deep + 0.7;
           at.scale.set(4.2 * left, 1, 3 * left);
           at.updateMatrix();
           this.tint!.set(FIRE, blob * 4);

@@ -128,7 +128,7 @@ Safari goes further. It deletes everything a page has stored, this game's saves 
 
 ## Inside a building
 
-A kept run has a list `insides`, at most 20 entries, one for each foundry that has been entered: `at` (which office), `v` (which version of the hall), `gone` (one bit for each thing that has been eaten) and `weak`. An entry that does not read is left out, and never refuses the run. When the hall has changed (another `v`), only `weak` is kept. Old runs have no list: a foundry that had fallen stays fallen, one that stands has to be entered.
+A kept run has a list `insides`, one entry for each foundry that has been entered: `at` (which office), `v` (which version of the hall), `gone` (one bit for each thing that has been eaten) and `weak`. Of the last 20 everything is kept. A weakened foundry is never forgotten: beyond those 20 it has an entry with `v` 0 and no bits. For the hall as it is now, the bits have to fit (length, nothing beyond the last thing, the boss only with 60 percent gone) and `weak` follows from them. An entry that does not read is left out, and never refuses the run. Of an older hall only `weak` is kept. Old runs have no list: a foundry that had fallen stays fallen, one that stands has to be entered.
 
 Closing the game inside brings the run back outside, under the building, with what was eaten still gone. Where one stood in the hall is not kept, and the narrowing by the sprayer is written as the `dent` one would have on leaving. `WORLD` did not change.
 

@@ -51,6 +51,34 @@ describe('the sprayer', () => {
     expect(SPRAYER.warn * tuning.calm.warning).toBeGreaterThan(SPRAYER.warn * tuning.merciless.warning);
   });
 
+  it('does no harm without its full warning, also to who sits on it or rushes at it', () => {
+    for (const level of Object.values(tuning)) {
+      for (const rush of [false, true]) {
+        // A hall that has been visited for a while, so that the machine rests between blows as usual.
+        const v = visit(3, machine.x, machine.z + (rush ? 18 : 1));
+        if (rush) Object.assign(v.me, { iz: -1, vz: -INSIDE.speed });
+        let warned = 0;
+        let cone: number | null = null;
+        for (let k = 0; k < 30 * 20; k++) {
+          const before = v.me.hurt;
+          // Over and over onto it.
+          v.me.iz = v.me.z > machine.z + 1 ? -1 : 0;
+          step(v, level);
+          const s = v.room.sprayer;
+          if (s.phase === 'warn') warned += DT;
+          if (v.me.hurt > before) expect(warned).toBeGreaterThanOrEqual(SPRAYER.warn * level.warning - DT);
+          if (s.phase === 'rest') [warned, cone] = [0, null];
+          else {
+            cone ??= s.aim;
+            expect(s.aim).toBe(cone);
+          }
+          v.room.gone[0] = 0;
+        }
+        expect(v.me.hurt).toBeGreaterThan(0);
+      }
+    }
+  });
+
   it('is felt by a hole of every width that stands still, more on a harder level', () => {
     for (const r of [INSIDE.r, 3, INSIDE.most]) {
       const lost = [tuning.calm, tuning.normal, tuning.merciless].map((level) => {
