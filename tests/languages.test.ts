@@ -279,8 +279,8 @@ describe('the code', () => {
 
   /** Two words in a row, or one that begins like a sentence, are something to read. */
   test('has nothing to read in it', () => {
-    /** The name of the game, which is the same everywhere. */
-    const names = ['Downtown Abyss', 'Downtown', 'Abyss'];
+    /** The names of the game and of who made it, which are the same everywhere. */
+    const names = ['Downtown Abyss', 'Downtown', 'Abyss', 'Fabrizio La Rosa'];
     const found = UI.flatMap((file) =>
       literals(file).flatMap(({ text, line, node }) => {
         const p = node.parent;

@@ -63,7 +63,7 @@ function trouble(small: boolean): string[] {
   view.project(x + r, 0, z, edge);
   const wide = edge.x - at.x;
   const out: string[] = [];
-  for (const e of document.querySelectorAll('.title .paper, .title .dossier, .title .logo')) {
+  for (const e of document.querySelectorAll('.title .paper, .title .dossier, .title .logo, .title .byline')) {
     const b = e.getBoundingClientRect();
     const name = e.className;
     if (b.left < 0 || b.right > innerWidth + 0.5) out.push(`off the screen: ${name}`);
@@ -87,6 +87,9 @@ function trouble(small: boolean): string[] {
     const first = tiles.find((p) => p.top === o.top)!;
     if (first !== tiles[k] && o.lines.some((y, n) => Math.abs(y - first.lines[n]!) > 0.6)) out.push(`${o.name} is not level with ${first.name}: ${o.lines.map(Math.round).join()} and ${first.lines.map(Math.round).join()}`);
   }
+  const stamp = document.querySelector('.title .byline')!.getBoundingClientRect();
+  const form = document.querySelector('.title .run')!.getBoundingClientRect();
+  if (stamp.width && stamp.left < form.right - 1 && stamp.right > form.left + 1 && stamp.top < form.bottom - 1 && stamp.bottom > form.top + 1) out.push('the form is on the name of who made it');
   const go = document.querySelector('.title .primary')!.getBoundingClientRect();
   if (go.bottom > innerHeight || go.top < 0) out.push('the way in is out of sight');
   for (const e of document.querySelectorAll('.title .mode, .title .left')) {
@@ -333,3 +336,95 @@ for (const screen of pick('SCREEN', Object.keys(SCREENS))) {
     }
   }
 }
+
+/** Runs in the page. What keeps the name of who made the game from being read or pressed. */
+function hidden(): string[] {
+  const out: string[] = [];
+  const line = document.querySelector<HTMLElement>('.logo .byline')!;
+  const link = line.querySelector('a')!;
+  const box = line.getBoundingClientRect();
+  if (box.left < 0 || box.right > innerWidth + 0.5 || box.top < 0 || box.bottom > innerHeight + 0.5) out.push('off the screen');
+  for (const e of [line, ...line.querySelectorAll<HTMLElement>('*')]) if (e.clientWidth > 0 && e.scrollWidth > e.clientWidth + 1) out.push(`cut off: ${e.textContent}`);
+  const b = link.getBoundingClientRect();
+  if (b.height < 43.5) out.push(`too small: ${b.height}`);
+  if (parseFloat(getComputedStyle(link).fontSize) < 15.5) out.push('small print');
+  for (const [x, y] of [[0.5, 0.5], [0.05, 0.2], [0.95, 0.8]] as const) {
+    if (document.elementFromPoint(b.left + b.width * x, b.top + b.height * y) !== link) out.push(`covered at ${x} ${y}`);
+  }
+  // Nothing lies on it, and it lies on nothing.
+  for (const e of document.querySelectorAll('.title button, .title .mode, .title .paper')) {
+    const o = e.getBoundingClientRect();
+    if (box.left < o.right - 1 && box.right > o.left + 1 && box.top < o.bottom - 1 && box.bottom > o.top + 1) out.push(`on ${e.textContent}`);
+  }
+  return out;
+}
+
+for (const [width, height] of [[320, 568], [390, 740], [640, 360], [844, 390], [1280, 800]] as const) {
+  for (const lang of ['en', 'it']) {
+    test(`the name of who made the game is in sight, ${width}x${height} ${lang}`, async ({ browser }) => {
+      test.setTimeout(600_000);
+      const found: string[] = [];
+      for (const [theme, big] of [['light', false], ['dark', false], ['light', true]] as const) {
+        const touch = width < 1000;
+        const context = await browser.newContext({ viewport: { width, height }, hasTouch: touch, isMobile: touch });
+        const page = await context.newPage();
+        await page.addInitScript((save) => (localStorage['downtown-abyss'] ??= JSON.stringify(save)), { ...SAVE, settings: { theme, bigText: big } });
+        await page.goto(`./?debug&nosw&fixed=low&seed=7&lang=${lang}`);
+        await expect(page.locator('.title .primary')).toBeVisible({ timeout: 60_000 });
+        await page.waitForTimeout(2500);
+        // The camera is at rest after this many pictures, see above.
+        await page.evaluate(async () => {
+          for (let i = 0; i < 30; i++) await new Promise(requestAnimationFrame);
+        });
+        const name = `${width}x${height}-${lang}-${theme}${big ? '-big' : ''}`;
+        const lines = [...(await page.evaluate(hidden)), ...(await page.evaluate(trouble, width === 320 || big))];
+        if (shots) await page.screenshot({ path: `shots/byline-${name}.png` });
+        // What is amiss without the line as well is not its doing.
+        await page.addStyleTag({ content: '.byline { display: none !important }' });
+        const before = await page.evaluate(trouble, width === 320 || big);
+        for (const line of lines.filter((l) => !before.includes(l))) found.push(`${name}: ${line}`);
+        await context.close();
+      }
+      expect(found).toEqual([]);
+    });
+  }
+}
+
+test('the name is a link for keyboard and screen reader, also after a run and in the settings', async ({ page }) => {
+  await page.addInitScript((save) => (localStorage['downtown-abyss'] ??= JSON.stringify(save)), SAVE);
+  await page.goto('./?debug&nosw&fixed=low&seed=7&lang=en');
+  const primary = page.locator('.title .primary');
+  await expect(primary).toBeVisible({ timeout: 60_000 });
+  const link = page.getByRole('link', { name: 'Fabrizio La Rosa' });
+  await expect(link).toHaveAttribute('href', 'https://larosa.work');
+  await expect(link).toHaveAttribute('target', '_blank');
+  await expect(link).toHaveAttribute('rel', 'noopener');
+  await expect(page.locator('.logo .byline')).toHaveText('A game by Fabrizio La Rosa');
+  await primary.focus();
+  for (let k = 0; k < 20 && !(await link.evaluate((e) => e === document.activeElement)); k++) await page.keyboard.press('Shift+Tab');
+  await expect(link).toBeFocused();
+  await page.locator('.title .dossier.settings').click();
+  await expect(link).toBeVisible();
+  if (shots) {
+    await link.scrollIntoViewIfNeeded();
+    await page.screenshot({ path: 'shots/byline-settings.png' });
+  }
+  // Back with the keyboard, the way into the game has the focus and not the name, and one press starts it.
+  await page.keyboard.press('Escape');
+  await expect(primary).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect.poll(() => page.evaluate(() => (window as never as { abyss: Hook }).abyss.mode)).toBe('play');
+  // A run without points ends without a report.
+  await page.evaluate(() => {
+    const { abyss } = window as never as { abyss: Hook };
+    abyss.advance(12, 1 / 30, false);
+    abyss.game.score = 48_310;
+  });
+  await page.keyboard.press('Escape');
+  await page.getByRole('button', { name: t('pause.end') }).click();
+  await expect(page.locator('.report .byline')).toBeVisible();
+  if (shots) {
+    await link.scrollIntoViewIfNeeded();
+    await page.screenshot({ path: 'shots/byline-report.png' });
+  }
+});

@@ -8,6 +8,7 @@ import './ui/folder.css';
 import './ui/pages.css';
 import './ui/museum.css';
 import './ui/title.css';
+import './ui/byline.css';
 import './ui/slips.css';
 import './ui/map.css';
 import type { CueName } from './audio/cues';
