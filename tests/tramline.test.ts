@@ -5,6 +5,7 @@ import { Cutter } from '../src/sim/plan/chunk';
 import { Land } from '../src/sim/plan/land';
 import type { Line } from '../src/sim/plan/net';
 import { Plan } from '../src/sim/plan/plan';
+import { HALF } from '../src/sim/plan/profile';
 import { along, away, lengthOf } from '../src/sim/plan/shape';
 import { railed, terminus } from '../src/sim/plan/tracks';
 
@@ -78,7 +79,7 @@ test('a bus line in a street with a tram runs beside its line, not under it', ()
     for (const s of all) {
       for (const w of s.bus?.ways ?? []) {
         const [x, z] = along(w, lengthOf(w) / 2);
-        const l = streetsOf.find((q) => away(q.pts, x, z) < q.half + 1);
+        const l = streetsOf.find((q) => away(q.pts, x, z) < Math.max(q.half, HALF.tram) + 1);
         if (!l) continue;
         shared++;
         expect(away(l.pts, x, z), `${seed}: ${x.toFixed()}, ${z.toFixed()}`).toBeGreaterThan(8);

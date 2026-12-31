@@ -14,6 +14,7 @@ import { Plan } from './plan/plan';
 import { rankOf, type Rank } from './plan/ranks';
 import type { Sport } from './plan/stadium';
 import { along, area2, centroid, inside, offset, slice, type Pts } from './plan/shape';
+import { HALF } from './plan/profile';
 import { railed, terminus } from './plan/tracks';
 import { CH } from './terrain';
 
@@ -321,8 +322,9 @@ export class Survey {
       for (const [k, { line, dir }] of route.legs.entries()) {
         if (!line) continue;
         // Traffic keeps right, and so do the lines on the map: both directions can be seen.
-        // Beside a tram they keep to the edge, or its line would cover them.
-        const way = offset(line.pts, dir * line.half * (railed(line) ? 1 : 0.5));
+        // Beside a tram they keep to the edge, or its line would cover them. A narrow street of an old town
+        // is not as wide as that line: there they stay as far out as beside any other tram.
+        const way = offset(line.pts, dir * (railed(line) ? Math.max(line.half, HALF.tram) : line.half * 0.5));
         out.bus.ways.push(way);
         if (!route.calls.has(k)) continue;
         const stop = cutter.halts(line).find((q) => q.side === dir);
