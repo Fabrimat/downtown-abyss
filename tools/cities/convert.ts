@@ -115,6 +115,11 @@ interface Recipe {
   houses?: { why: string; building: string; outlines: number[][] }[];
   /** Buildings of the map that landmarks stand for. */
   without: number[];
+  /**
+   * Those of `without` whose models stand just where the walls of the map are: they narrow a street as a house would.
+   * A street with lanes for cycles keeps them beside such a wall as long as the narrowest of them have room.
+   */
+  narrows?: number[];
   /** Buildings with a style of their own, and how many floors they have. A long front has windows on its long sides only. */
   /** Do houses stand wall to wall? See terraces.ts in src/sim/plan. */
   terraces?: boolean;
@@ -329,12 +334,18 @@ const NONE = new Set(['no', 'roof', 'carport', 'ruins', 'construction']);
 /** What the map draws as a building and is none that one lives or works in. */
 const noHouse = (t: Record<string, string>): boolean =>
   t.ruins === 'yes' || t.artwork_type === 'statue' || t.artwork_type === 'sculpture' || /^(monument|memorial|ruins)$/.test(t.historic ?? '') || /^(storage_tank|silo|gasometer|water_tower|chimney|mast)$/.test(t.man_made ?? '');
+/** Outlines of the buildings that models stand for: no house is made of them, but their walls narrow a street as before. */
+const stoodFor: XZ[][] = [];
 for (const q of osm.elements) {
   const kind = q.tags?.building;
-  if (!kind || NONE.has(kind) || recipe.without.includes(q.id)) continue;
+  if (!kind || NONE.has(kind)) continue;
   const parts = q.type === 'way' ? [{ role: 'outer', geometry: q.geometry }] : (q.members ?? []);
   const holes = loops(parts.filter((m) => m.role === 'inner').map((m) => line(m.geometry)));
   for (const outer of loops(parts.filter((m) => m.role !== 'inner').map((m) => line(m.geometry)))) {
+    if (recipe.without.includes(q.id)) {
+      if (recipe.narrows?.includes(q.id)) stoodFor.push(outer);
+      continue;
+    }
     if (Math.abs(area2(outer)) / 2 < 25 || !outer.some(([x, z]) => x > x0 && x < x1 && z > z0 && z < z1)) continue;
     if (noHouse(q.tags!) && !recipe.styles?.some((s) => s.ways.includes(q.id))) {
       console.log(`no house, left out: ${q.id} ${q.tags!.name ?? q.tags!.man_made ?? q.tags!.historic ?? kind} at ${outer[0]!.map(Math.round).join()}`);
@@ -804,6 +815,10 @@ const walls = houses.map((h) => {
   const [xs, zs] = [h.outer.map((p) => p[0]), h.outer.map((p) => p[1])];
   return { h, line: [...h.outer, h.outer[0]!], box: [Math.min(...xs), Math.min(...zs), Math.max(...xs), Math.max(...zs)] as const };
 });
+const narrowing = [...walls, ...stoodFor.map((outer) => {
+  const [xs, zs] = [outer.map((p) => p[0]), outer.map((p) => p[1])];
+  return { h: { outer }, line: [...outer, outer[0]!], box: [Math.min(...xs), Math.min(...zs), Math.max(...xs), Math.max(...zs)] as const };
+})];
 for (const e of g.edges) {
   if (e.kind !== 'street') continue;
   const one = waysOf[g.edges.indexOf(e)]!.flatMap((q) => joined.get(q.id) ?? [])[0];
@@ -812,17 +827,22 @@ for (const e of g.edges) {
     continue;
   }
   const rooms: number[] = [];
+  /** The same without the walls of stand-ins. */
+  const open: number[] = [];
   for (let k = 1; k < e.pts.length; k++) {
     const [a, b] = [e.pts[k - 1]!, e.pts[k]!];
     const n = Math.ceil(dist(a, b) / 6);
     for (let i = 0; i < n; i++) {
       const [x, z] = [a[0] + ((b[0] - a[0]) * (i + 0.5)) / n, a[1] + ((b[1] - a[1]) * (i + 0.5)) / n];
-      let d = 30;
-      for (const { h, line, box } of walls) {
-        if (Math.abs(h.outer[0]![0] - x) >= 200 || Math.abs(h.outer[0]![1] - z) >= 200 || box[0] - x > d || x - box[2] > d || box[1] - z > d || z - box[3] > d) continue;
-        d = Math.min(d, away(line, x, z));
+      let [d, free] = [30, 30];
+      for (const { h, line, box } of narrowing) {
+        if (Math.abs(h.outer[0]![0] - x) >= 200 || Math.abs(h.outer[0]![1] - z) >= 200 || box[0] - x > free || x - box[2] > free || box[1] - z > free || z - box[3] > free) continue;
+        const to = away(line, x, z);
+        d = Math.min(d, to);
+        if (!stoodFor.includes(h.outer)) free = Math.min(free, to);
       }
       rooms.push(d);
+      open.push(free);
     }
   }
   const room = rooms.sort((a, b) => a - b)[Math.floor(rooms.length * 0.25)]!;
@@ -830,7 +850,10 @@ for (const e of g.edges) {
   const fits = (half: number): boolean => room > half + WALK - 0.8;
   // The widths say what a street has, see `PROFILES` in real.ts: 8.9 and 5.5 have lanes for cycles.
   const broad = !wide ? 0 : forCycles(e) ? (fits(8.9) ? 8.9 : fits(5.5) ? 5.5 : 0) : fits(7) ? 7 : fits(5) ? 5 : 0;
-  const half = broad || (room > 3.6 + WALK - 0.5 ? 3.6 : 3);
+  // There the pavement may be a little narrower, but the lanes do not stop for one block.
+  const before = open.sort((a, b) => a - b)[Math.floor(open.length * 0.25)]!;
+  const kept = !broad && wide && forCycles(e) && room >= 5.5 && before > 5.5 + WALK - 0.8 ? 5.5 : 0;
+  const half = broad || kept || (room > 3.6 + WALK - 0.5 ? 3.6 : 3);
   // Two tracks need more than the narrowest street has.
   if (half < 3.6 && tracks(e)) console.log(`street with trams made wider: ${g.edges.indexOf(e)} at ${e.pts[0]!.map(Math.round).join(',')}, walls ${room.toFixed(1)} m from its middle`);
   halfOf.set(e, tracks(e) ? Math.max(half, 3.6) : half);
