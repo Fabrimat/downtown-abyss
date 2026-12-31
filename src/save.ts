@@ -40,8 +40,9 @@ export const FILED = 40;
  * are longer, and take other room, and all browsers build the same city.
  * 61: streets in old towns where the tram shares its lane with the cars and the bicycles, and
  * streets that belong to the bicycles.
+ * 63: the hedges and trees between fields stop before whatever crosses them, and before water.
  */
-export const WORLD = 61;
+export const WORLD = 63;
 
 export const TEXT_SIZES = [1, 1.25, 1.5, 2] as const;
 export type TextSize = (typeof TEXT_SIZES)[number];
