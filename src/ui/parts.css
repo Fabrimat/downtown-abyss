@@ -197,6 +197,8 @@
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 6.5rem), 1fr));
   gap: var(--gap-2);
+  /* In the dark theme the chosen card has the ink of the day, but its edge is that of its neighbours. */
+  --edge: var(--ink);
 }
 
 .stamp-card {
@@ -207,7 +209,7 @@
   min-width: 0;
   min-height: calc(var(--touch) * 1.2);
   padding: var(--gap-3) var(--gap-2);
-  border: var(--line) solid var(--ink);
+  border: var(--line) solid var(--edge);
   border-radius: var(--corner);
   background: var(--sheet);
   color: var(--ink);

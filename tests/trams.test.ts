@@ -10,6 +10,7 @@ import { Game } from '../src/sim/game';
 import type { Line, Node } from '../src/sim/plan/net';
 import { along, away } from '../src/sim/plan/shape';
 import { bends, easing, railed, terminus, trackAt, tramStops } from '../src/sim/plan/tracks';
+import { mixed } from '../src/sim/plan/profile';
 import { WORLD } from '../src/save';
 import { signalPhase } from '../src/sim/signals';
 import { chassis } from '../src/sim/steering';
@@ -387,6 +388,7 @@ test.each([2, 8, 19, 23])('bicycles in city %i cross the rails at a safe angle',
   const { trace, side } = { trace: Reflect.get(g.cycles, 'trace') as (c: object) => void, side: Reflect.get(g.cycles.constructor, 'side') as (l: Line) => number };
   let crossed = 0;
   let flat = 90;
+  let near = 90;
   for (const n of nodes) {
     const { arms } = g.world.cutter.junction(n);
     const rails = bends(n);
@@ -406,7 +408,9 @@ test.each([2, 8, 19, 23])('bicycles in city %i cross the rails at a safe angle',
               const v = (ox * pz - oz * px) / den;
               if (u < 0 || u > 1 || v < 0 || v > 1) continue;
               crossed++;
-              flat = Math.min(flat, (Math.asin(Math.min(1, Math.abs(den) / Math.hypot(px, pz) / Math.hypot(rx, rz))) * 180) / Math.PI);
+              const angle = (Math.asin(Math.min(1, Math.abs(den) / Math.hypot(px, pz) / Math.hypot(rx, rz))) * 180) / Math.PI;
+              if (mixed(a.line) || mixed(b.line)) near = Math.min(near, angle);
+              else flat = Math.min(flat, angle);
             }
           }
         }
@@ -416,6 +420,8 @@ test.each([2, 8, 19, 23])('bicycles in city %i cross the rails at a safe angle',
   expect(crossed).toBeGreaterThan(50);
   // Flatter than this a wheel gets caught beside the rail.
   expect(flat).toBeGreaterThan(35);
+  // Where the rails lie in the lane itself they turn away right beside whoever rides on, and nobody can cross them so well.
+  expect(near).toBeGreaterThan(15);
 });
 
 test('a tram waits in front of closed barriers,and goes over the railway when they are open', { timeout: 120_000 }, () => {

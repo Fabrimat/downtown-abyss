@@ -111,6 +111,9 @@ export const en = {
     source_gent: 'Map © OpenStreetMap contributors · Heights: Digitaal Vlaanderen',
     pause: 'Pause',
     map: 'City map',
+    /** The button that lets the camera go around a building, and what is read out when it does. */
+    sight: 'Go around: {building}',
+    sight_said: '{building}. Press any key or tap to go back',
     gulp: 'Gulp',
     gulp_spare: 'Gulp, {n} in reserve',
     fullness: 'Fullness',
@@ -851,6 +854,7 @@ export const en = {
     gulp: 'Gulp',
     map: 'City map',
     case: 'Case file',
+    sight: 'Go around a landmark',
     pause: 'Pause',
     change: '{what}: {key}. Change',
     press: 'Press a key',
@@ -1024,6 +1028,8 @@ export const en = {
     keys_open: 'Change',
     marks: 'Signs over food',
     marks_note: 'An arrow fits, a cross is too big',
+    sights: 'Step back for landmarks',
+    sights_note: 'Near a church or a tower you see all of it, once it fits beside the hole',
     charms: 'Mutations on the hole',
     charms_note: 'Shows what you wear around the rim. The pause menu always lists it',
     big: 'Text size',
@@ -1963,6 +1969,17 @@ export const en = {
     hqtower: 'headquarters',
   },
 
+  /** Buildings that stand in several parts, as a whole. */
+  sight: {
+    duomo: 'Cathedral of Messina',
+    niklaas: "Saint Nicholas' Church",
+    baafs: "Saint Bavo's Cathedral",
+    michiels: "Saint Michael's Church",
+    belfort: 'Belfry and Cloth Hall',
+    castle: 'Castle of the Counts',
+    meathall: 'Great meat hall',
+  },
+
   /** One of a kind, for the largest meal of a run. Stands alone. */
   thing: {
     can: 'Soda can',
@@ -1976,6 +1993,7 @@ export const en = {
     lamp: 'Street lamp',
     signal: 'Traffic light',
     sign: 'Road sign',
+    cyclesign: 'Cycle street sign',
     bike: 'Bicycle',
     planter: 'Planter',
     table: 'Cafe table',
@@ -2187,6 +2205,7 @@ export const en = {
     tramcar: 'Tram, middle part',
     worktram: 'Works tram',
     trammast: 'Mast of the tram wire',
+    wirepole: 'Tram mast on the pavement',
     tramwire: 'Tram wire',
     wirehang: 'Tram wire',
     wireflat: 'Tram wire',
@@ -2819,6 +2838,7 @@ export const en = {
     lamp: 'It lit the way down.',
     signal: 'It was green. Nobody is to blame.',
     sign: 'It pointed somewhere else.',
+    cyclesign: 'Cars were guests here. So was the street.',
     bike: 'The lock held. The street did not.',
     planter: 'Greenery, as required by the city. Moved, as required by you.',
     table: 'Two coffees, one bill, no waiter.',
@@ -2996,6 +3016,7 @@ export const en = {
     tramcar: 'Please hold on. It was written above every door.',
     worktram: 'It came to look after the tracks. They are fine.',
     trammast: 'It held up a wire. The wire has been informed.',
+    wirepole: 'It kept the wire at arm\'s length.',
     tramwire: 'It was always under tension. It has relaxed.',
     tramsign: 'Next tram in four minutes. The stop could not wait.',
     tramshelter: 'The board said "due". It did not say what.',

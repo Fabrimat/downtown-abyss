@@ -4,11 +4,11 @@
  * look at +z. Built from the same primitives as everything else, see geometry.ts.
  */
 import type { ArchKey } from '../../sim/archetypes';
-import { WIRE } from '../../sim/wires';
+import { ARM, WIRE } from '../../sim/wires';
 import type { Geo } from '../geometry';
 import { ALWAYS, CREAM, DARK, GLASS, LAMP, LIGHT, RED, SLATE, STEEL, STONE, T, TEAL, TYRE, WHITE, WOOD, YELLOW } from './parts';
 
-type Key = Extract<ArchKey, 'oldtram' | 'tramcab' | 'tramcar' | 'worktram' | 'trammast' | 'tramwire' | 'wirehang' | 'wireflat' | 'tramsign' | 'tramshelter' | 'tramdeck' | 'tramlight'>;
+type Key = Extract<ArchKey, 'oldtram' | 'tramcab' | 'tramcar' | 'worktram' | 'trammast' | 'wirepole' |'tramwire' | 'wirehang' | 'wireflat' | 'tramsign' | 'tramshelter' | 'tramdeck' | 'tramlight'>;
 
 const AMBER = 0xffb347;
 const BRASS = 0xe0b45c;
@@ -101,6 +101,12 @@ export const TRAMS: Record<Key, (g: Geo) => void> = {
       g.box(s * 1.05, WIRE + 0.34, 0, 2.0, 0.08, 0.08, 0x3f6b62).limb(0, WIRE - 0.35, 0, s * 1.3, WIRE + 0.34, 0, 0.03, 0x3f6b62, 0.03);
       g.box(s * 1.8, WIRE + 0.02, 0, 0.09, 0.32, 0.09, CREAM);
     }
+  },
+  // Stands on the pavement and holds one wire over the lane, at the end of a long arm.
+  wirepole: (g) => {
+    g.cyl(0, 0, 0, 0.2, 0.18, 0.4, 7, STONE).cyl(0, 0.4, 0, 0.11, 0.08, 5.7, 6, 0x3f6b62, 0, 0, false).ball(0, 6.16, 0, 0.13, 0.13, 0.13, BRASS);
+    g.box(0, WIRE + 0.34, ARM / 2 + 0.1, 0.08, 0.08, ARM, 0x3f6b62).limb(0, WIRE + 0.8, 0, 0, WIRE + 0.4, 2.7, 0.025, 0x3f6b62, 0.025);
+    g.box(0, WIRE + 0.02, ARM, 0.09, 0.32, 0.09, CREAM);
   },
   // Ten metres of it, made longer or shorter to reach from mast to mast.
   // The clamps at both ends hang on the arms of the masts.
