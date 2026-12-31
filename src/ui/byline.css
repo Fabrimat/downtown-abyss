@@ -1,0 +1,103 @@
+/* The line of byline.ts: the name of who made the game, as a link. */
+.byline {
+  font-size: var(--text-s);
+  font-weight: var(--strong);
+  line-height: 1.2;
+}
+
+/* A finger gets the height of a button, and the line does not get higher by it. */
+.byline a {
+  display: inline-block;
+  margin-block: calc((1.2em - var(--touch)) / 2);
+  color: inherit;
+  font-size: var(--text-m);
+  line-height: var(--touch);
+  white-space: nowrap;
+  text-underline-offset: 0.2em;
+}
+
+/* Under the name of the game, a stamp on a scrap of paper. */
+.logo .byline {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  column-gap: 0.35em;
+  width: max-content;
+  max-width: 100%;
+  margin-top: var(--gap-2);
+  padding: var(--gap-1) var(--gap-2);
+  border: 3px double var(--rust);
+  border-radius: var(--corner);
+  background: var(--sheet);
+  color: var(--ink);
+  text-align: center;
+  transform: rotate(-1.5deg);
+}
+
+/* Upright it hangs into the window of the hole and takes no height from the papers. */
+@media (orientation: portrait) {
+  .title .logo {
+    position: relative;
+  }
+
+  .logo .byline {
+    position: absolute;
+    top: 100%;
+    left: 0;
+    max-width: calc(100vw - var(--left) - var(--right) - var(--gap-3));
+  }
+}
+
+/*
+  On a very small phone the window of the hole has no height to spare: the stamp goes beside the
+  name, below the settings in the corner. Doubled text keeps it under the name.
+*/
+@media (orientation: portrait) and (max-height: 620px) {
+  /* A filter would hold the stamp inside the name. */
+  :root:not(.huge-text) .title .logo {
+    position: static;
+    filter: none;
+  }
+
+  :root:not(.huge-text) .title .logo h1 {
+    filter: drop-shadow(0 4px 0 var(--ink));
+  }
+
+  :root:not(.huge-text) .logo .byline {
+    top: calc(var(--top) + var(--touch) + var(--gap-2));
+    right: var(--right);
+    left: auto;
+    max-width: 9rem;
+    margin: 0;
+  }
+}
+
+/* A phone on its side: the files are under the name, and above the form there is room. */
+@media (orientation: landscape) and (max-height: 560px) {
+  /* A filter would hold the stamp inside the name. */
+  .title .logo {
+    filter: none;
+  }
+
+  .title .logo h1 {
+    filter: drop-shadow(0 4px 0 var(--ink));
+  }
+
+  .logo .byline {
+    position: absolute;
+    top: var(--top);
+    left: var(--left);
+    margin: 0;
+  }
+
+  /* A long form ends below the stamp, and not on it. */
+  .screen.title .run {
+    margin-top: 3rem;
+  }
+
+  /* With doubled text the form begins at the top, so the stamp stays with the name. */
+  :root.huge-text .logo .byline {
+    position: static;
+  }
+}
