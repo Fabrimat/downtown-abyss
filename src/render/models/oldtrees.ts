@@ -96,16 +96,26 @@ export const OLDTREES = {
       const [lean, side] = [1.8 * (odd(k, 0.3247) - 0.5), 1.8 * (odd(k, 0.8191) - 0.5)];
       g.limb(x + lean, hangs ? 1.9 + 2.6 * odd(k) : 0, z + side, x, 6 + 2.4 * odd(k, 0.414), z, thick, [STEM, PALE, SHADE][k % 3]!, hangs ? thick * 1.3 : thick * 0.7);
     }
+    // Roots that reach out to the front, past the edge of the crown: a tree is known by them from above.
+    for (let k = 0; k < 9; k++) {
+      const a = 0.42 + k * 0.29;
+      const far = 7.2 + 2.2 * odd(k, 0.414);
+      const [c, s] = [Math.cos(a), Math.sin(a)];
+      const top = 5.4 + 1.6 * odd(k);
+      g.limb(c * (far + 0.4), 0, s * (far + 0.4), c * far, top, s * far, 0.34 + 0.2 * odd(k, 0.732), k % 2 ? PALE : STEM, 0.2).limb(c * far, top, s * far, c * 4.6, top + 1.6, s * 4.6, 0.28, STEM, 0.4);
+      buttress(g, a + 0.14, 1, far - 2, far + 2.4, 0.3);
+    }
     // The crown, a ring of clumps after another. Towards the front it begins higher, so that the roots are seen.
     let k = 0;
     for (const [far, n, y, r, high] of [[11.4, 21, 7, 2.7, 1.5], [9.4, 16, 9.6, 3, 1.7], [7.2, 12, 12, 3.3, 1.9], [4.8, 9, 14.4, 3.4, 2], [2.4, 5, 16.6, 3.4, 2]] as const) {
       for (let i = 0; i < n; i++, k++) {
         const a = (i / n) * Math.PI * 2 + far;
-        const out = far + 1.3 * (odd(k) - 0.5);
-        const front = far > 7 ? Math.max(0, Math.sin(a)) ** 2 : 0;
+        const front = far > 4 ? Math.max(0, Math.sin(a)) ** 2 : 0;
+        // Towards the front the crown ends sooner, the more the farther out, so that the roots stand out below it.
+        const out = far + 1.3 * (odd(k) - 0.5) - front * (far > 7 ? 3.4 : 1);
         // At the sides and behind it hangs down low.
         const low = far > 11 && front < 0.15 ? (i % 2 === 0 ? 3.1 : 1.2) : 0;
-        clump(g, Math.cos(a) * out, y - low + front * (far > 9 ? 2.6 : 1.2)+ 1.3 * (odd(k, 0.414) - 0.5), Math.sin(a) * out, r - front * 0.4, high, k);
+        clump(g, Math.cos(a) * out, y - low + front * (far > 9 ? 4.2 : 2.2) + 1.3 * (odd(k, 0.414) - 0.5), Math.sin(a) * out, r - front * 0.9, high, k);
       }
     }
     clump(g, 0, 18.8, 0, 4.2, 2, k++, LIT);
@@ -130,11 +140,11 @@ export const OLDTREES = {
     for (const [far, n, y, r, high] of [[6.8, 13, 7.6, 2.3, 1.6], [6, 11, 10, 2.5, 1.7], [4.6, 8, 12.8, 2.8, 1.9], [2.9, 6, 15.2, 2.9, 1.9], [1.4, 3, 17, 2.8, 1.8]] as const) {
       for (let i = 0; i < n; i++, k++) {
         const a = (i / n) * Math.PI * 2 + far;
-        const out = far + (odd(k) - 0.5);
-        const front = far > 5 ? Math.max(0, Math.sin(a)) ** 2 : 0;
+        const front = far > 4 ? Math.max(0, Math.sin(a)) ** 2 : 0;
+        const out = far + (odd(k) - 0.5) - front * 1.8;
         // At the sides and behind, the branches hang down towards the ground.
         const low = far > 6.5 && front < 0.15 && i % 2 === 0 ? 3.4 : 0;
-        clump(g, Math.cos(a) * out, y - low + front * 1.6 + 1.2 * (odd(k, 0.414) - 0.5), Math.sin(a) * out, r, high, k);
+        clump(g, Math.cos(a) * out, y - low + front * 3 + 1.2 * (odd(k, 0.414) - 0.5), Math.sin(a) * out, r - front * 0.5, high, k);
       }
     }
     clump(g, 0.2, 18, -0.2, 3, 1.8, k++, LIT);

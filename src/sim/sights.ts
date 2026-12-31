@@ -12,7 +12,7 @@ import { CH } from './terrain';
 import { State, type Obj, type World } from './world';
 
 /** Buildings of several parts have a name of their own, all others that of their kind. */
-export type SightName = 'duomo' | 'niklaas' | 'baafs' | 'michiels' | 'belfort' | 'castle' | 'meathall';
+export type SightName = 'duomo' | 'niklaas' | 'baafs' | 'michiels' | 'belfort' | 'castle' | 'meathall' | 'mazzini';
 
 /** A building as a whole. */
 export interface Sight extends Box {
@@ -25,6 +25,8 @@ export interface Sight extends Box {
 /** What a building of several parts is called, the part that it is known by, and what else belongs to it. */
 const WHOLES: readonly { name: SightName; heart: ArchKey; parts: RegExp }[] = [
   { name: 'duomo', heart: 'duomofront', parts: /^duomo/ },
+  // The garden is known by the rockwork in its middle: a box around all of it would keep the camera far away from anyone who plays in it.
+  { name: 'mazzini', heart: 'rockgrotto', parts: /^rockgrotto$/ },
   { name: 'niklaas', heart: 'niklaasfront', parts: /^(niklaas|gothic)/ },
   { name: 'baafs', heart: 'baafstower', parts: /^(baafs|gothic)/ },
   { name: 'michiels', heart: 'gothicstump', parts: /^gothic/ },

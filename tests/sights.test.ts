@@ -208,6 +208,11 @@ describe('landmarks of real cities', () => {
     expect(all.filter((b) => b.name === null).map((b) => b.kind).sort()).toEqual(['banyan', 'banyan', 'catalani', 'harbourtower', 'orion', 'zancafront']);
   });
 
+  test('a garden is known by the grotto in its middle, under its own name', () => {
+    const garden = buildings(messina.landmarks).find((b) => b.name === 'mazzini')!;
+    expect(garden.parts.map((p) => p.key)).toEqual(['rockgrotto']);
+  });
+
   test('every part of a church in Gent belongs to its own one', () => {
     const all = buildings(gent.landmarks);
     expect(all.filter((b) => b.name).map((b) => b.name).sort()).toEqual(['baafs', 'belfort', 'castle', 'meathall', 'michiels', 'niklaas']);

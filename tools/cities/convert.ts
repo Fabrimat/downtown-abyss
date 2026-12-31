@@ -27,7 +27,22 @@ interface Recipe {
   /** Outlines in which the streets stay exactly as they are: dead ends, both carriageways, the blocks between them. */
   exact?: [number, number][][];
   /** Gardens that the map has only as an outline, see `instead`: their beds, and the trees with their kind and height. A `paved` one is no grass where the map says so. */
-  gardens?: { why: string; paved?: boolean; instead: number[]; beds: [number, number][][]; trees: [lat: number, lon: number, kind: string, high: number][] }[];
+  gardens?: {
+    why: string; paved?: boolean; instead: number[]; beds: [number, number][][]; trees: [lat: number, lon: number, kind: string, high: number][];
+    /** Outlines in metres of the game: beds of bare earth, and ponds. */
+    earth?: number[][]; water?: number[][];
+    /** Railings on a low wall along this way of the map, with a gate at each of these places, `wide` metres of it left open. */
+    fence?: { way: number; gates: [x: number, z: number, wide: number][] };
+    /** What stands there, in metres of the game: kind, x, z, direction in degrees, and how much wider and higher than usual and in what colour. */
+    stands?: [what: string, x: number, z: number, turn: number, wide?: number, high?: number, tint?: string][];
+    /** The recipe has all that stands in this block: nothing is strewn about but people. */
+    alone?: boolean;
+    /**
+     * Trees, shrubs and flowers between what stands there, inside the fence. The `paths` of the map stay free, and so do the
+     * circles of `open` and the `boxes` from west and north to east and south.
+     */
+    planting?: { paths: number[]; open: [x: number, z: number, r: number][]; boxes: [w: number, n: number, e: number, s: number][] };
+  }[];
   /**
    * Ground with levels of its own, all in metres of the game, because its ground has a height every 7 metres: each level
    * is a box with its height above the sea in the west and in the east, `stone` is light paving, and `stairs` lie on the
@@ -791,6 +806,94 @@ const HEAD = { along: 3, wide: 1.1 };
 
 type Railing = [what: string, x: number, z: number, turn: number, wide: number, high: number, tint: number];
 
+/** The fences of gardens, piece by piece, and their gates. A gate is `wide` metres of fence that are left out; it faces out of the garden. */
+function enclosures(): Railing[] {
+  const out: Railing[] = [];
+  for (const { fence } of recipe.gardens ?? []) {
+    if (!fence) continue;
+    const way = osm.elements.find((q) => q.type === 'way' && q.id === fence.way);
+    if (!way) throw new Error(`the fence ${fence.way} is not in the map`);
+    let rim = line(way.geometry).slice(0, -1);
+    // Walked round so that outside is at the right hand of the direction of the front.
+    if (area2(rim) < 0) rim = rim.reverse();
+    const open = new Set<number>();
+    rim.forEach(([ax, az], k) => {
+      const [bx, bz] = rim[(k + 1) % rim.length]!;
+      const d = Math.hypot(bx - ax, bz - az);
+      if (d < 0.1) return;
+      const [ux, uz] = [(bx - ax) / d, (bz - az) / d];
+      const turn = Math.round((Math.atan2(uz, -ux) * 1800) / Math.PI) / 10;
+      const gaps: [number, number][] = [];
+      fence.gates.forEach(([x, z, wide], n) => {
+        const s = (x - ax) * ux + (z - az) * uz;
+        if (s < 0 || s > d || away([[ax, az], [bx, bz]], x, z) > 1.5) return;
+        gaps.push([s - wide / 2, s + wide / 2]);
+        if (!open.has(n)) out.push(['parkgate', round2(ax + ux * s), round2(az + uz * s), turn, round2(wide / 7), 1, 0xffffff]);
+        open.add(n);
+      });
+      let from = 0;
+      for (const [to, next] of [...gaps.sort((a, b) => a[0] - b[0]), [d, d] as [number, number]]) {
+        const long = to - from;
+        const n = Math.max(1, Math.round(long / 3));
+        for (let q = 0; q < n && long > 0.4; q++) {
+          const s = from + (long / n) * (q + 0.5);
+          out.push(['parkrail', round2(ax + ux * s), round2(az + uz * s), turn, round2(long / n / 3), 1, 0xffffff]);
+        }
+        from = next;
+      }
+    });
+    if (open.size !== fence.gates.length) throw new Error(`a gate of the fence ${fence.way} is not on it`);
+  }
+  return out;
+}
+
+/** A dense old garden: trees on a loose grid wherever there is room, and then what a small hole begins with beside the paths. */
+function plantings(): Railing[] {
+  const out: Railing[] = [];
+  const TALL = [['ficus', 1.15, 1.15, 0x4d7f43], ['ficus', 1.05, 1.2, 0x3f7040], ['bigtree', 2.1, 1.4, 0x6c9668], ['pine', 3, 1.6, 0x34603c], ['ficus', 1.2, 1.1, 0x335f36], ['bigtree', 1.9, 1.3, 0x5d8f4c], ['datepalm', 0.95, 1.1, 0xffffff], ['pine', 2.6, 1.4, 0x3a6a39]] as const;
+  const SMALL = [['bush', 0x4d7f43], ['bush', 0x3f7040], ['flowers', 0xf2b8c6], ['bush', 0x5d8f4c], ['bloom', 0xf4d35e], ['bush', 0x6c9668], ['bloom', 0xffffff]] as const;
+  /** A number from 0 to 1 that looks like chance and is the same every time. */
+  const odd = (k: number, m = 0.618034): number => (k * m + 0.137) % 1;
+  const way = (id: number): XZ[] => {
+    const q = osm.elements.find((e) => e.type === 'way' && e.id === id);
+    if (!q) throw new Error(`the way ${id} of a planting is not in the map`);
+    return line(q.geometry);
+  };
+  for (const { planting, fence, stands = [] } of recipe.gardens ?? []) {
+    if (!planting || !fence) continue;
+    const rim = way(fence.way);
+    const paths = planting.paths.map(way);
+    const [w, n, e, s] = [Math.min(...rim.map((p) => p[0])), Math.min(...rim.map((p) => p[1])), Math.max(...rim.map((p) => p[0])), Math.max(...rim.map((p) => p[1]))];
+    const all: XZ[] = stands.map(([, x, z]) => [x, z]);
+    const tall: XZ[] = stands.filter(([what]) => what in TREES).map(([, x, z]) => [x, z]);
+    const free = (x: number, z: number, edge: number): boolean => inside(rim, x, z) && away(rim, x, z) > edge
+      && !planting.boxes.some(([a, b, c, d]) => x > a && x < c && z > b && z < d) && !planting.open.some(([a, b, r]) => Math.hypot(x - a, z - b) < r);
+    let k = 0;
+    for (let j = 0; n + j * 5 < s; j++) {
+      for (let i = 0; w + i * 5.5 < e; i++) {
+        k++;
+        const x = w + i * 5.5 + (j % 2) * 2.7 + (odd(k) - 0.5) * 2.5;
+        const z = n + j * 5 + (odd(k, 0.754877) - 0.5) * 2.5;
+        if (!free(x, z, 2.5) || paths.some((p) => away(p, x, z) < 3) || tall.some((q) => dist(q, [x, z]) < 5.5)) continue;
+        const [kind, wide, high, tint] = TALL[k % TALL.length]!;
+        tall.push([x, z]);
+        out.push([kind, round2(x), round2(z), (k * 137) % 360, wide, high, tint]);
+      }
+    }
+    for (let got = 0, tried = 0; got < 150 && tried < 3000; tried++) {
+      k++;
+      const [x, z] = [w + odd(k) * (e - w), n + odd(k, 0.754877) * (s - n)];
+      const d = Math.min(...paths.map((p) => away(p, x, z)));
+      if (!free(x, z, 1.2) || d < 2 || d > 7 || [...all, ...tall].some((q) => dist(q, [x, z]) < 2.2)) continue;
+      const [kind, tint] = SMALL[k % SMALL.length]!;
+      all.push([x, z]);
+      out.push([kind, round2(x), round2(z), (k * 71) % 360, 1, 1, tint]);
+      got++;
+    }
+  }
+  return out;
+}
+
 /** Rails along the yards and the terraces, and the steps down into them. Only once the heights of the land are known. */
 function railings(): Railing[] {
   const out: Railing[] = [];
@@ -1116,6 +1219,11 @@ function floorsIn(pts: XZ[]): number[][] {
     ]),
     ...[...yards, ...raised.map((r) => ({ slabs: undefined, stone: r.stone })), ...(recipe.paving ?? [])].flatMap(({ slabs, stone }) => [[1, stone], [3, slabs]] as const).flatMap(([what, p]) => (p ? [{ what, p: Array.from({ length: p.length / 2 }, (_, k): XZ => [p[k * 2]!, p[k * 2 + 1]!]) }] : [])),
     ...lawns.map((p) => ({ what: 0, p })),
+    ...(recipe.gardens ?? []).flatMap((h) => [[5, h.earth ?? []], [6, h.water ?? []]] as const).flatMap(([what, list]) => list.map((q) => {
+      const p = Array.from({ length: q.length / 2 }, (_, k): XZ => [q[k * 2]!, q[k * 2 + 1]!]);
+      // Round the same way as the lawns, or the kerb would go outwards.
+      return { what, p: area2(p) < 0 ? p.reverse() : p };
+    })),
   ];
   const up = flights.filter(({ pts: p }) => inside(pts, ...halfway(p))).map((f) => {
     const row = [4, f.half, 0, ...f.pts.flat().map(round2)];
@@ -1193,7 +1301,9 @@ const blocks = sorted.map(({ ring, pts }) => {
   const near = chosen.has(ring);
   const shut: number[] = [];
   let count = 0;
-  const houseIn = real ? houses.flatMap((h, k) => {
+  // A garden whose recipe has all that stands there: the outlines of the map in it give way to models of their own.
+  const alone = recipe.gardens?.some((h) => h.alone && h.stands!.some(([, x, z]) => inside(pts, x, z))) ?? false;
+  const houseIn = real && !alone ? houses.flatMap((h, k) => {
     const out = h.outer.some((p) => inside(pts, ...p)) || inside(h.outer, ...at) ? cut(h, ring, pts, k % COLOURS, near) : [];
     if (near && publicHouse(h.tags)) shut.push(...out.map((_, i) => count + i));
     count += out.length;
@@ -1211,6 +1321,7 @@ const blocks = sorted.map(({ ring, pts }) => {
     // Where the streets are exact there is only what the source has. The quay keeps its own.
     ...(strict && !ring.some(({ e }) => e.kind === 'shore') ? { cars: Math.min(4, lots.filter((p) => inside(pts, ...p)).length), things: thingsIn(ring, pts) } : ring.some(({ e }) => railway.get(e)?.station) ? { cars: 0 } : {}),
     ...(floors.length > 0 ? { floors } : {}),
+    ...(alone ? { cars: 0, things: [] } : {}),
     ...(houseIn.length > 0 ? { houses: houseIn.flat() } : {}),
     ...(shut.length > 0 ? { shut } : {}),
     ...(houseIn.length > 0 && inCentre(at) ? shopsIn(pts) : {}),
@@ -1796,7 +1907,7 @@ const map = {
     const [c, s] = [Math.cos((turn * Math.PI) / 180), Math.sin((turn * Math.PI) / 180)];
     const whole = what ? [[what, 0, 0, 0] as (typeof parts)[number]] : [];
     return [...whole, ...parts].map(([key, right, behind, more, wide = 1, high = 1]) => [key, round(x + c * right - s * behind), round(z - s * right - c * behind), (turn + more) % 360, wide, high, parseInt(tint, 16)]);
-  }), ...railings(), ...parapets()],
+  }), ...enclosures(), ...plantings(),...(recipe.gardens ?? []).flatMap((h) => h.stands ?? []).map(([key, x, z, turn, wide = 1, high = 1, tint = 'ffffff']): Railing => [key, x, z, turn, wide, high, parseInt(tint, 16)]), ...railings(), ...parapets()],
   ...(berths.length > 0 ? { berths } : {}),
   ...(lanes.length > 0 ? { lanes } : {}),
   fence: fence.flatMap((p) => p.map((v) => round(v))),
