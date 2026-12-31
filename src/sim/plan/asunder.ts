@@ -28,6 +28,10 @@ const CROWNS: Readonly<Partial<Record<ArchKey, readonly [trunk: number, crown: n
   magnolia: [0.4, 2.8, 1.5],
   ficus: [0.7, 4.1, 2.6],
   datepalm: [0.5, 3.2, 5],
+  banyan: [6.4, 14, 2.5],
+  greatfig: [1.7, 9, 3],
+  columnpine: [0.6, 2.5, 3],
+  podocarp: [0.7, 5.5, 3.5],
   jacaranda: [0.3, 2.7, 2.2],
   appletree: [0.2, 1.42, 1.0],
 };
@@ -46,6 +50,8 @@ export const movable = (it: Item): boolean => it.arch.key in MOVES;
 /** Soft or flat: nobody minds what grows into them. */
 const SOFT: ReadonlySet<ArchKey> = new Set<ArchKey>(['bloom', 'flowers', 'wheat', 'corn', 'cabbage', 'sunflower', 'vine', 'pumpkin', 'bush', 'lilies', 'shoal', 'campfire', 'tramdeck', 'straittramdeck']);
 const STONES: ReadonlySet<ArchKey> = new Set<ArchKey>(['crag', 'rock']);
+/** So old and large that no young tree comes up below them: those make way, as they do for a wall. */
+const OLD: ReadonlySet<ArchKey> = new Set<ArchKey>(['banyan', 'greatfig']);
 /** Sixteen directions, without asking the browser for a sine. */
 const RING = [1, 0, 0.92388, 0.38268, 0.70711, 0.70711, 0.38268, 0.92388, 0, 1, -0.38268, 0.92388, -0.70711, 0.70711, -0.92388, 0.38268, -1, 0, -0.92388, -0.38268, -0.70711, -0.70711, -0.38268, -0.92388, 0, -1, 0.38268, -0.92388, 0.70711, -0.70711, 0.92388, -0.38268] as const;
 /** Metres that two things keep between them once one of them had to move. */
@@ -143,7 +149,7 @@ export function asunder(items: Item[], cx: number, cz: number, others: readonly 
     if (!matters(it)) return;
     const { key } = it.arch;
     const t: Thing = { it, k, r: size(it), moves: key in MOVES, body: null };
-    (key in CROWNS ? trees : STONES.has(key) ? stones : rest).push(t);
+    (key in CROWNS && !OLD.has(key) ? trees : STONES.has(key) ? stones : rest).push(t);
     if (k >= 0 && t.moves) movers.push(t);
   };
   for (const it of others) add(it, -1);

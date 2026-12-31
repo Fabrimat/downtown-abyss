@@ -36,6 +36,8 @@ const board = (y: number): readonly Joint[] => [over(y, CUT), right(0)];
 const wide = (y: number, ...feet: readonly Joint[]): readonly Joint[] => [over(y, { x: [0, MAX], cut: true }), over(y, CUT), ...feet];
 
 export const JOINTS: Readonly<Partial<Record<ArchKey, readonly Joint[]>>> = {
+  // The top of the column goes first, then the middle: the foot stays whole.
+  columnpine: [over(17.5, CUT), over(9.5, CUT)],
   // Along the street: what is at the top comes off, and the post breaks
   lamp: [over(4.6), over(2.6, CUT)],
   signal: [over(2.85), over(1.45, CUT)],
