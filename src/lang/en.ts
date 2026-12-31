@@ -302,10 +302,6 @@ export const en = {
     waiting_note: 'The next part of the city needs a connection once',
     refused: 'This part of the map did not arrive',
     refused_note: 'There may be a new version of the game. It begins with the next visit',
-    messina: 'Messina, from the hills to the harbour',
-    messina_note: 'Map data © OpenStreetMap contributors (ODbL), openstreetmap.org/copyright. Heights: Regione Siciliana and, for buildings, Ministero dell\'Ambiente e della Sicurezza Energetica (both CC BY 4.0), modified. The names of the shops are invented. To have one changed, write at github.com/Fabrimat/downtown-abyss/issues',
-    gent: 'Gent, between the three towers and the castle',
-    gent_note: 'Map data © OpenStreetMap contributors (ODbL), openstreetmap.org/copyright. Heights: source Digitaal Vlaanderen, modified',
     arrived: 'You have arrived',
     arrived_note: '{place}. The Department would rather you had not',
     police: 'Police',
@@ -954,6 +950,15 @@ export const en = {
     time: 'Time open',
   },
 
+  sources: {
+    title: 'Map sources',
+    show: 'Show',
+    map: 'Map data © OpenStreetMap contributors, under the ODbL.',
+    heights_messina: 'Heights: Regione Siciliana and, for buildings, Ministero dell\'Ambiente e della Sicurezza Energetica (both CC BY 4.0), modified.',
+    heights_gent: 'Heights: source Digitaal Vlaanderen, modified.',
+    shops: 'The names of the shops are invented.',
+    ask: 'Ask for another name',
+  },
   settings: {
     language: 'Language',
     language_auto: 'Same as device',
