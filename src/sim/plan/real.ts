@@ -385,6 +385,23 @@ export class RealPlan extends Plan {
     this.version++;
   }
 
+  /** What has been asked for since the block that is being filled was begun. None of it is dropped before that block is done. */
+  private readonly needed = new Set<Place>();
+  private filling = false;
+
+  override work<T>(step: () => T): T {
+    this.filling = true;
+    try {
+      return step();
+    } finally {
+      this.filling = false;
+    }
+  }
+
+  override release(): void {
+    this.needed.clear();
+  }
+
   private near(x0: number, z0: number, x1: number, z1: number): Place[] {
     this.look();
     return this.places.filter(({ tile: { bounds: [w, n, e, s] } }) => w <= x1 && e >= x0 && n <= z1 && s >= z0);
@@ -412,7 +429,10 @@ export class RealPlan extends Plan {
   }
 
   override around(x0: number, z0: number, x1: number, z1: number): Face[] {
-    return this.near(x0, z0, x1, z1).map((p) => (p.face ??= this.make(p.tile)));
+    return this.near(x0, z0, x1, z1).map((p) => {
+      if (this.filling) this.needed.add(p);
+      return (p.face ??= this.make(p.tile));
+    });
   }
 
   override here(x0: number, z0: number, x1: number, z1: number): boolean {
@@ -449,7 +469,8 @@ export class RealPlan extends Plan {
     if (missing.length > 0) return false;
     const drop = Math.max(DROP, reach * 1.6, deep * 1.6);
     for (const p of this.places) {
-      if (!p.face || this.fixed.includes(p) || far(p) < drop) continue;
+      // A block far away may look farther than tiles are kept. Dropped again at once, it would be begun anew for ever.
+      if (!p.face || this.fixed.includes(p) || far(p) < drop || this.needed.has(p)) continue;
       this.unmake(p.face);
       p.face = null;
       this.version++;
