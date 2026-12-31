@@ -91,6 +91,8 @@ import { DAWN_OFFSET, State, World, type Obj, type Stage } from './world';
 
 /** Seconds that something slides on a wet floor before it lies still again. */
 const SLIDING = 1.6;
+/** Metres that are left of something under a lid: less than the thinnest lid is thick. */
+const PRESSED = 0.2;
 /** Seconds that one may look at the ruins of the headquarters before the question comes. */
 const RUINS = 4;
 
@@ -1885,7 +1887,10 @@ export class Game {
     this.hooks.lidLanded(l, how);
   }
 
-  /** What a lid comes down on, and would stick out of it, is pressed flat. Walls and people are not. */
+  /**
+   * What a lid comes down on, and would stick out of it, is pressed flat. It stays where it is, in dust, as nothing
+   * may vanish in the picture. Walls and people are left as they are.
+   */
   private press(l: Lid): void {
     const under: Obj[] = [];
     const look = (o: Obj | null): void => {
@@ -1894,7 +1899,11 @@ export class Game {
     };
     for (const c of this.world.chunks.values()) c.objs.forEach(look);
     this.world.strays.forEach(look);
-    for (const o of under) this.crushed(o);
+    for (const o of under) {
+      o.sy = Math.min(o.sy, PRESSED / o.arch.h);
+      this.hooks.wrecked(o.x, o.z, o.reach);
+      this.world.stage.moved(o);
+    }
   }
 
   /** The survey crawler reports. */

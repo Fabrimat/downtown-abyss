@@ -125,7 +125,7 @@ describe('a load on the cable', () => {
 });
 
 describe('what a lid comes down on', () => {
-  test('is pressed flat, unless it is a wall or somebody', () => {
+  test('is pressed flat and stays there, unless it is a wall', () => {
     const game = new Game({ seed: 5, mass: massFor(6), mode: 'sated', hooks: { ...NO_HOOKS } });
     game.prepare();
     const lid = { ...game.crews.lid, x: game.hole.x + 14, z: game.hole.z, r: 5 };
@@ -136,8 +136,9 @@ describe('what a lid comes down on', () => {
     };
     const [car, clear, shed] = [put('car', 1), put('car', 9), put('shed', -1)];
     (game as unknown as { lidLanded(l: typeof lid, how: 'miss'): void }).lidLanded(lid, 'miss');
-    expect(car.state).toBe(State.Gone);
-    expect(clear.state).toBe(State.Still);
-    expect(shed.state).toBe(State.Still);
+    expect(car.state).toBe(State.Still);
+    expect(car.arch.h * car.sy).toBeLessThanOrEqual(0.2 + 1e-9);
+    expect(clear.sy).toBe(1);
+    expect(shed.sy).toBe(1);
   });
 });
