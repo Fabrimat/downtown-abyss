@@ -22,7 +22,7 @@ import {
   type WebGLRenderer,
 } from 'three';
 import { damp } from '../../core/math';
-import { WALLS, type Floor, type Interior, type Rect, type Thing, type ThingKind } from '../../sim/inside/layout';
+import { WALLS, areaAt, type Floor, type Interior, type Rect, type Thing, type ThingKind } from '../../sim/inside/layout';
 import { THINGS } from '../../sim/inside/numbers';
 import type { Room, Visitor } from '../../sim/inside/room';
 import { ahead, place, sight, target } from './camera';
@@ -56,16 +56,17 @@ if (min(off.x, min(off.y, off.z)) > .499 && code > .5 && code < 6.5) {
   vColor.rgb = uPaint[int(aArea + .5) * 4 + slot];
 }`;
 
+/** Pieces of partition that are drawn with the model of another one, so much longer. One draw for both. */
+const AS: Partial<Record<ThingKind, { of: ThingKind; long: number }>> = { stub: { of: 'wall', long: 0.5 }, slope: { of: 'backwall', long: 0.725 } };
+
 /** Which area's colours a thing wears: where it stands, and for a partition the side that is seen. */
 function dressed(floor: Floor, t: Thing): number {
-  let { x, z } = t;
+  const { x, z } = t;
+  let a = areaAt(floor, x, z);
   if (t.kind === 'jamb' || WALLS.has(t.kind)) {
-    // The posts beside the main way are the house's own.
-    if (t.kind === 'jamb' && Math.abs(x) < 6) x = 0;
-    else if (t.turn) x += Math.sign(x);
-    else z += 1;
+    // A slanted or a long one shows its front, one that runs towards the camera the side of the room.
+    a = t.turn ? (areaAt(floor, x + Math.sign(x), z) ?? areaAt(floor, x - Math.sign(x), z)) : (areaAt(floor, x + Math.sin(t.yaw ?? 0), z + 1) ?? (t.kind === 'jamb' ? undefined : areaAt(floor, x, z - 1.5)));
   }
-  const a = floor.areas?.find((r) => x >= r.x0 && x < r.x1 && z >= r.z0 && z < r.z1);
   return a ? Object.keys(LOOKS).indexOf(a.id) : AREA_LOOKS.length - 1;
 }
 
@@ -155,7 +156,7 @@ export class InsideView {
         this.scene.add(this.hole.floor, this.hole.group);
       },
       () => this.build(floor),
-      ...[...new Set(floor.things.map((t) => (t.kind === 'stub' ? 'wall' : t.kind)))].map((kind) => () => this.kind(floor, kind)),
+      ...[...new Set(floor.things.map((t) => AS[t.kind]?.of ?? t.kind))].map((kind) => () => this.kind(floor, kind)),
       () => this.shadows(floor),
       () => {
         this.litter = new Litter(floor.things.length);
@@ -282,8 +283,7 @@ export class InsideView {
   }
 
   private kind(floor: Floor, kind: ThingKind): void {
-    // A short piece of wall is a long one drawn half as long: one draw for both.
-    const of = floor.things.flatMap((t, i) => (t.kind === kind || (kind === 'wall' && t.kind === 'stub') ? [i] : []));
+    const of = floor.things.flatMap((t, i) => ((AS[t.kind]?.of ?? t.kind) === kind ? [i] : []));
     if (kind === 'pane') this.pane = this.painted(this.glazing(0.55));
     const geometry = model(kind);
     const area = new InstancedBufferAttribute(new Float32Array(of.length), 1);
@@ -307,7 +307,7 @@ export class InsideView {
   private stand(t: Thing, y: number, x = t.x, z = t.z): void {
     at.position.set(x, y, z);
     at.rotation.set(0, (t.turn * Math.PI) / 2 + (t.yaw ?? 0), 0);
-    at.scale.set(t.kind === 'stub' ? 0.5 : 1, 1, 1);
+    at.scale.set((AS[t.kind]?.long ?? 1) * (t.long ?? 1), 1, 1);
     at.updateMatrix();
   }
 

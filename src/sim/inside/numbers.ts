@@ -64,13 +64,13 @@ export const THINGS = {
   crate: { w: 1, hold: 0.08, a: 0.6, b: 0.6 },
   pallet: { w: 1, hold: 0.08, a: 0.8, b: 0.8 },
   forklift: { w: 4, hold: 1.1, a: 1.1, b: 1.8 },
-  truck: { w: 8, hold: 2.9, a: 1.7, b: 3.6 },
+  truck: { w: 8, hold: 2.6, a: 1.7, b: 3.6 },
   bale: { w: 2, hold: 0.45, a: 1, b: 0.8 },
   rack: { w: 4, hold: 1.25, a: 0.7, b: 2.2 },
   shelf: { w: 2, hold: 0.65, a: 0.5, b: 1.6 },
   belt: { w: 2, hold: 0.35, a: 1.5, b: 0.7 },
   press: { w: 4, hold: 1.45, a: 1.6, b: 1.6 },
-  furnace: { w: 8, hold: 2.9, a: 2.5, b: 2.5 },
+  furnace: { w: 8, hold: 2.6, a: 2.5, b: 2.5 },
   barrel: { w: 1, hold: 0.08, a: 0.5, b: 0.5 },
   stock: { w: 2, hold: 0.35, a: 1.6, b: 0.5 },
   stamp: { w: 4, hold: 1.1, a: 1.1, b: 1.1 },
@@ -106,7 +106,12 @@ export const THINGS = {
   gallery: { w: 1, hold: 0, a: 2, b: 0.28 },
   shelfwall: { w: 1, hold: 0, a: 2, b: 0.28 },
   toolwall: { w: 1, hold: 0, a: 2, b: 0.28 },
+  // A piece at a slant: its box is what it covers of the two directions, corner to corner with the next one.
+  slope: { w: 1, hold: 0, a: 1.03, b: 1.03 },
   jamb: { w: 1, hold: 0.3, a: 0.29, b: 0.29 },
+  // What the two places of the main way are built around. At first they take their time.
+  giant: { w: 12, hold: 5, a: 3, b: 3 },
+  greatcork: { w: 12, hold: 5, a: 2.6, b: 2.6 },
   // What only one or two of the rooms have.
   shower: { w: 2, hold: 0.45, a: 0.9, b: 0.9 },
   basin: { w: 2, hold: 0.45, a: 1.2, b: 0.45 },

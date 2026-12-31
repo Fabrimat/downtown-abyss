@@ -4,6 +4,9 @@
  */
 import type { ArchKey } from '../archetypes';
 import { THINGS } from './numbers';
+import { DOORWAYS, OUTLINES, PATH, WAY, edges, within, type AreaId, type Corner } from './plan';
+
+export type { AreaId };
 
 export type ThingKind = keyof typeof THINGS;
 
@@ -26,16 +29,18 @@ export interface Thing {
   z: number;
   turn: 0 | 1;
   yaw?: number;
+  /** A piece of partition drawn this much longer, so that it reaches the next one. For the picture only. */
+  long?: number;
 }
 
-/** The parts of a building. Each has its own floor, walls and things. */
-export type AreaId =
-  | 'loading' | 'store' | 'packing' | 'production' | 'furnaces' | 'workshop' | 'painting' | 'lab'
-  | 'canteen' | 'changing' | 'control' | 'office' | 'meeting' | 'archive' | 'anteroom' | 'boss';
-
+/** A part of a building with its own floor, walls and things. The rectangle is the one around its outline. */
 export interface Area extends Rect {
   id: AreaId;
+  outline: readonly Corner[];
 }
+
+/** The area at a place of the floor. None on the main way. */
+export const areaAt = (floor: { areas?: readonly Area[] }, x: number, z: number): Area | undefined => floor.areas?.find((a) => within(a.outline, x, z));
 
 export interface Floor {
   w: number;
@@ -50,8 +55,8 @@ export interface Floor {
   areas?: readonly Area[];
   /** Carpets and marked places. Painted on the floor. */
   rugs?: readonly Rect[];
-  /** The main way, from the door to the far end. Painted on the floor. */
-  way?: Rect;
+  /** The middle of the main way, from the door to the far end. Painted on the floor. */
+  way?: readonly Corner[];
   /** Places kept free for further sprayers. */
   posts?: readonly Spot[];
 }
@@ -64,41 +69,25 @@ export interface Interior {
 }
 
 /** The pieces of partitions, and those of them that are as high as a room. */
-export const WALLS: ReadonlySet<ThingKind> = new Set<ThingKind>(['wall', 'stub', 'pane', 'backwall', 'gallery', 'shelfwall', 'toolwall']);
-export const HIGH: ReadonlySet<ThingKind> = new Set<ThingKind>(['backwall', 'gallery', 'shelfwall', 'toolwall']);
+export const WALLS: ReadonlySet<ThingKind> = new Set<ThingKind>(['wall', 'stub', 'pane', 'backwall', 'gallery', 'shelfwall', 'toolwall', 'slope']);
+export const HIGH: ReadonlySet<ThingKind> = new Set<ThingKind>(['backwall', 'gallery', 'shelfwall', 'toolwall', 'slope']);
 
 const W = 166;
 const D = 120;
 /** Metres kept free behind a high wall, or it would hide what stands there. */
 const SHADOW = 1.2;
 
-const area = (id: AreaId, x0: number, z0: number, x1: number, z1: number): Area => ({ id, x0, z0, x1, z1 });
+const AREAS: readonly Area[] = (Object.entries(OUTLINES) as [AreaId, readonly Corner[]][]).map(([id, outline]) => {
+  const xs = outline.map(([x]) => x);
+  const zs = outline.map(([, z]) => z);
+  return { id, outline, x0: Math.min(...xs), z0: Math.min(...zs), x1: Math.max(...xs), z1: Math.max(...zs) };
+});
 
-/** From the door at z = 60 to the boss at z = -60. The main way is in the middle, the areas lie on both sides. */
-const AREAS: readonly Area[] = [
-  area('loading', -83, 32, -5, 60),
-  area('store', 5, 32, 44, 60),
-  area('packing', 44, 32, 83, 60),
-  area('production', -83, -6, -5, 32),
-  area('canteen', 5, 12, 44, 32),
-  area('changing', 44, 12, 83, 32),
-  area('painting', 5, -10, 44, 12),
-  area('lab', 44, -10, 83, 12),
-  area('furnaces', -83, -30, -44, -6),
-  area('workshop', -44, -30, -5, -6),
-  area('control', 5, -30, 44, -10),
-  area('office', 44, -60, 83, -10),
-  area('meeting', 18, -60, 44, -30),
-  area('archive', -83, -60, -18, -30),
-  area('anteroom', -18, -42, 18, -30),
-  area('boss', -18, -60, 18, -42),
-];
-
-/** Kept free of everything, for the sprayers to come. */
+/** Kept free of everything, for the sprayers to come: open places, with something to go round. */
 const POSTS: readonly Spot[] = [
-  { x: -40, z: 13 },
-  { x: -62, z: -18 },
-  { x: 24, z: 46 },
+  { x: -18, z: 21 },
+  { x: 21, z: 4 },
+  { x: -56, z: 16 },
   { x: 62, z: -35 },
   { x: -40, z: 46 },
 ];
@@ -115,8 +104,11 @@ const FACES: Record<Face, { turn: 0 | 1; yaw: number; dx: number; dz: number }> 
 };
 /** What people push about: it never stands quite straight. */
 const LOOSE: ReadonlySet<ThingKind> = new Set<ThingKind>(['chair', 'boxes', 'pallet', 'papers', 'tools', 'trolley', 'heap', 'spill', 'bale', 'crate', 'rig']);
-/** An opening of a partition: its middle and its width. */
+/** So small that it may lie in the middle of the way: it is what leads along it. */
+export const SMALL: ReadonlySet<ThingKind> = new Set<ThingKind>(['crate', 'boxes', 'barrel', 'papers', 'plant']);
+/** An opening of a partition within an area: its middle and its width. */
 type Gap = readonly [number, number];
+const DOOR = 6.4;
 
 function foundry(): Floor {
   const things: Thing[] = [];
@@ -127,16 +119,35 @@ function foundry(): Floor {
     const { a, b } = THINGS[kind];
     return turn ? [b, a] : [a, b];
   };
+  /** What is being furnished: nothing is put outside of it. And how far its things are from where they are written. */
+  let here: readonly Corner[] | null = null;
+  let [dx0, dz0] = [0, 0];
+  const into = (id: AreaId | 'way', dx = 0, dz = 0): void => {
+    here = id === 'way' ? WAY : OUTLINES[id];
+    [dx0, dz0] = [dx, dz];
+  };
+  const clear = (x: number, z: number, a: number, b: number): boolean => {
+    for (let i = 0; i + 1 < PATH.length; i++) {
+      const [[ax, az], [bx, bz]] = [PATH[i]!, PATH[i + 1]!];
+      for (let t = 0; t <= 1; t += 0.02) {
+        if (Math.hypot(Math.max(0, Math.abs(ax + (bx - ax) * t - x) - a), Math.max(0, Math.abs(az + (bz - az) * t - z) - b)) < 3.05) return false;
+      }
+    }
+    return true;
+  };
   /** Puts a thing down where there is room for it, and nowhere else. So what is put first has its place. */
-  const put = (kind: ThingKind, x: number, z: number, turn: 0 | 1 = 0, yaw = 0): void => {
+  const put = (kind: ThingKind, px: number, pz: number, turn: 0 | 1 = 0, yaw = 0, long = 1): void => {
+    const [x, z] = [px + dx0, pz + dz0];
     const [a, b] = half(kind, turn);
+    if (here && [[-a, -b], [a, -b], [-a, b], [a, b]].some(([p, q]) => !within(here!, x + p!, z + q!))) return;
     if (Math.abs(x) + a > W / 2 - 0.1 || Math.abs(z) + b > D / 2 - 0.1) return;
     const near = (p: Spot, r: number): boolean => Math.hypot(Math.max(0, Math.abs(p.x - x) - a), Math.max(0, Math.abs(p.z - z) - b)) < r;
     if (near(start, 2.4) || near(door, 3.2)) return;
-    // The middle of the main way stays clear up to the office of the boss: only a sprayer may stand in it.
-    if (kind !== 'sprayer' && z + b > VAULT.z1 && Math.abs(x) - a < 3.05) return;
-    if (kind !== 'sprayer' && POSTS.some((p) => near(p, 1.5))) return;
+    // The middle of the main way stays clear up to the office of the boss, but for what its places are built around.
     const built = kind === 'jamb' || WALLS.has(kind);
+    const mark = kind === 'sprayer' || kind === 'giant' || kind === 'greatcork';
+    if (!mark && !built && !SMALL.has(kind) && z > VAULT.z1 && !clear(x, z, a, b)) return;
+    if (!mark && POSTS.some((p) => near(p, 1.5))) return;
     for (const t of things) {
       const [c, d] = half(t.kind, t.turn);
       const behind = HIGH.has(t.kind) && !built ? SHADOW : 0;
@@ -144,7 +155,7 @@ function foundry(): Floor {
     }
     // By its place, so that it is the same every time.
     const off = LOOSE.has(kind) ? (((Math.abs(Math.sin(x * 12.9898 + z * 78.233)) * 43758.5453) % 1) - 0.5) * 0.44 : 0;
-    things.push(yaw + off ? { kind, x, z, turn, yaw: yaw + off } : { kind, x, z, turn });
+    things.push({ kind, x, z, turn, ...(yaw + off ? { yaw: yaw + off } : {}), ...(long === 1 ? {} : { long }) });
   };
   /** The same, with its front to a side. Who sits on a chair looks there. */
   const to = (kind: ThingKind, x: number, z: number, face: Face): void => {
@@ -167,7 +178,12 @@ function foundry(): Floor {
   const some = (kind: ThingKind, places: readonly (readonly [number, number])[]): void => {
     for (const [x, z] of places) put(kind, x, z);
   };
-  const rug = (x0: number, z0: number, x1: number, z1: number): void => void rugs.push({ x0, z0, x1, z1 });
+  /** A carpet, if all of it lies in the area. */
+  const rug = (x0: number, z0: number, x1: number, z1: number): void => {
+    const r = { x0: x0 + dx0, z0: z0 + dz0, x1: x1 + dx0, z1: z1 + dz0 };
+    if (here && [[r.x0, r.z0], [r.x1, r.z0], [r.x0, r.z1], [r.x1, r.z1]].some(([x, z]) => !within(here!, x!, z!))) return;
+    rugs.push(r);
+  };
   /** A place to work at: whatever it is, with a chair before it that was not pushed back quite straight. */
   const seat = (kind: ThingKind, x: number, z: number, face: Face, aside = 0): void => {
     to(kind, x, z, face);
@@ -226,32 +242,70 @@ function foundry(): Floor {
     stretch(lo, till, sorted.length > 0, false);
   };
 
-  // The partitions between the areas, first of all. The openings lie on straight lines from the main way through
-  // the rooms to the outer wall, so that one sees from one room into the next.
-  const DOOR = 6.4;
+  // The partitions between the areas, first of all, straight from the plan. Those that run along x or at a slant
+  // stand behind a room and are high, those along z are low or of glass. A post stands at every corner and doorway.
   const LINED: readonly ThingKind[] = ['backwall', 'gallery', 'backwall', 'shelfwall'];
-  for (const s of [-1, 1]) {
-    wall('z', s * 5.2, -29.7, 59.8, [[47, DOOR], [22, DOOR], [1, DOOR], [-18.5, 5.8]], ['wall', 'wall', 'pane'], true);
-    wall('z', s * 18.4, -59.8, -30.35, [[-33.6, 6]], ['wall'], true);
-  }
-  for (const z of [32, 12, -10]) wall('x', z, 5.55, 82.8, [[24, DOOR], [64, DOOR]], LINED, true);
-  wall('x', -30, 5.55, 43.6, [[24, DOOR]], LINED, true);
-  wall('x', 32, -82.8, -5.55, [[-64, DOOR], [-24, DOOR]], LINED, true);
-  wall('x', -6, -82.8, -5.55, [[-64, DOOR], [-24, DOOR]], LINED, true);
-  wall('x', -30, -82.8, -5.55, [[-64, DOOR], [-24, DOOR]], ['toolwall', 'backwall', 'gallery', 'toolwall'], true);
-  wall('z', 44, 32.35, 59.8, [[47, DOOR]], ['wall'], true);
-  wall('z', 44, 12.35, 31.65, [[22, 5.7]], ['wall'], true);
-  wall('z', 44, -9.65, 11.65, [[1, DOOR]], ['pane', 'wall'], true);
-  wall('z', 44, -59.8, -10.35, [[-45.5, DOOR], [-18.5, DOOR]], ['wall', 'wall', 'pane'], true);
-  wall('z', -44, -29.65, -6.35, [[-18.5, DOOR]], ['wall'], true);
+  const SIDES: readonly ThingKind[] = ['wall', 'pane', 'wall'];
+  let taken = 0;
+  const partition = (a: Corner, b: Corner): void => {
+    const [dx, dz] = [b[0] - a[0], b[1] - a[1]];
+    const long = Math.max(Math.abs(dx), Math.abs(dz));
+    const slant = dx !== 0 && dz !== 0;
+    const [ux, uz] = [dx / long, dz / long];
+    // The closed office has its own walls: these stand just outside.
+    const aside = !slant && dx === 0 && Math.abs(a[0]) === VAULT.x1 && Math.max(a[1], b[1]) <= VAULT.z1 ? Math.sign(a[0]) * 0.45 : 0;
+    const post = (m: number): void => put('jamb', a[0] + ux * m + aside, a[1] + uz * m);
+    const pieces = (from: number, to: number): void => {
+      const room = to - from;
+      const step = slant ? 2.09 : 4.03;
+      const n = Math.floor(room / step);
+      // A short piece where a long one does not fit, and what is left over makes all of them a little longer.
+      const short = !slant && room - n * step >= 2.03 ? 1 : 0;
+      if (n + short === 0) {
+        // Too short even for that: a broad post fills it.
+        const m = from + room / 2;
+        if (room > 0.6) put('jamb', a[0] + ux * m + aside, a[1] + uz * m, dx === 0 ? 1 : 0, slant ? (-Math.sign(dx * dz) * Math.PI) / 4 : 0, (room * (slant ? Math.SQRT2 : 1)) / 0.58);
+        return;
+      }
+      const more = room / (n * step + short * 2.03);
+      let m = from;
+      for (let k = 0; k < n + short; k++) {
+        const own = (k < n ? step : 2.03) * more;
+        const kind = k === n ? 'stub' : slant ? 'slope' : dz === 0 ? LINED[taken++ % LINED.length]! : SIDES[taken++ % SIDES.length]!;
+        put(kind, a[0] + ux * (m + own / 2) + aside, a[1] + uz * (m + own / 2), dx === 0 ? 1 : 0, slant ? (-Math.sign(dx * dz) * Math.PI) / 4 : 0, more);
+        m += own;
+      }
+    };
+    const cuts = DOORWAYS.flatMap(([x, z, w]) => {
+      const m = (x - a[0]) * ux + (z - a[1]) * uz;
+      const off = Math.abs((x - a[0]) * dz - (z - a[1]) * dx);
+      const mid = slant ? m / 2 : m;
+      return off < 1e-6 && mid > 0 && mid < long ? [[mid, slant ? w / Math.SQRT2 / 2 : w / 2] as const] : [];
+    }).sort((p, q) => p[0] - q[0]);
+    let from = 0.32;
+    for (const [mid, w] of cuts) {
+      post(mid - w - 0.29);
+      post(mid + w + 0.29);
+      pieces(from, mid - w - 0.6);
+      from = mid + w + 0.6;
+    }
+    pieces(from, long - 0.32);
+  };
+  const lines = edges(AREAS.map((a) => a.outline), W, D, ({ a, b }) => (a[1] === VAULT.z1 && b[1] === VAULT.z1) || (a[1] === -18 && b[1] === -18 && a[0] === -7));
+  for (const [x, z] of new Map(lines.flatMap(({ a, b }) => [a, b]).map((c) => [c.join(), c])).values()) if (Math.abs(x) < W / 2 && Math.abs(z) < D / 2 && z !== VAULT.z1) put('jamb', x, z);
+  for (const { a, b } of lines) partition(a, b);
 
-  // The one sprayer of this trial: on the way, before the anteroom.
-  put('sprayer', 0, -25);
+  // What the places of the way are built around: too large to be quick at first, and a feast on the way back. And
+  // the one sprayer of this trial, in the open place before the office.
+  put('giant', -13, 27);
+  put('greatcork', 15, -2);
+  put('sprayer', -2, -29);
 
+  into('loading', 0, 0.7);
   // 1 the loading bay: trucks at their ramp with what goes into them, one ramp empty but for what fell there, stacks
   // behind and the box of whoever keeps the lists.
   wall('x', 41.5, -82.8, -72.3, [[-74.6, 4.6]], ['pane']);
-  wall('z', -72, 32.35, 41.2, [], ['wall']);
+  wall('z', -71.7, 32.65, 41.2, [], ['wall']);
   seat('desk', -78.5, 37, 's', 0.3);
   to('pigeon', -78.6, 33, 's');
   to('coffee', -74.4, 33.1, 's');
@@ -281,6 +335,7 @@ function foundry(): Floor {
   some('boxes', [[-81, 58.6], [-73, 58.4], [-71.4, 57.2], [-62.6, 58.6], [-34, 58.8], [-23.6, 58.8]]);
   put('bucket', -61.8, 46.2);
 
+  into('store', 2.4, 5);
   // 2 the cork store: high racks in aisles with one pulled out of its row, sacks and bales in their blocks.
   grid('rack', 9.4, 37.4, 3, 3.9, 1, 1);
   grid('rack', 28.6, 37.2, 4, 3.9, 1, 1);
@@ -301,6 +356,7 @@ function foundry(): Floor {
   put('corkcase', 42, 40.4);
   some('barrel', [[20, 39.6], [21.2, 40.3], [6.8, 40.4], [42.9, 34.2]]);
 
+  into('packing', 1.6, 1);
   // 3 packing: two belts that end at the tables, one of them open where a piece is missing, and pallets ready to go.
   row('belt', 49, 38.6, 6, 3.2);
   row('belt', 49, 42, 3, 3.2);
@@ -319,6 +375,7 @@ function foundry(): Floor {
   some('trolley', [[63.6, 46], [71.4, 51.6]]);
   put('mugs', 60.8, 53.6);
 
+  into('production', 0, 4);
   // 4 the production hall: long lines of belts and the presses between them. One press is being mended.
   for (const [z, from, n, gap] of [[8.4, -79, 10, 4], [15.8, -79, 9, 7], [27.4, -79, 4, 9]] as const) {
     for (let k = 0; k < n; k++) if (k !== gap) put('belt', from + k * 3.2, z);
@@ -353,6 +410,7 @@ function foundry(): Floor {
   put('forklift', -20.4, 2.2);
   put('helmet', -69.4, -0.6);
 
+  into('furnaces', 0, 4.6);
   // 5 the furnaces, no two with the same beside them, and the place where one has been taken away.
   for (const [x, z] of [[-76.5, -12.4], [-68.6, -11.6], [-53.4, -12], [-74, -24], [-56.4, -24.4], [-49, -23.6]] as const) {
     put('furnace', x, z);
@@ -373,6 +431,7 @@ function foundry(): Floor {
   some('spill', [[-64, -21.4]]);
   put('fan', -64.6, -14.2);
 
+  into('workshop', 8, 10);
   // 6 the workshop: benches along the walls, a machine in pieces in the middle, and the glass box of the foreman.
   wall('x', -14.4, -17, -5.55, [[-8.2, 4.8]], ['pane']);
   wall('z', -17.2, -14, -7.4, [], ['pane']);
@@ -405,35 +464,30 @@ function foundry(): Floor {
   some('chair', [[-21, -14]]);
   put('bale', -13.8, -18.4);
 
-  // 7 painting and stamping: boards that dry, the colours in a store of their own, and the stamps behind a wall.
-  wall('z', 29, -9.65, 10.4, [[1, DOOR]], ['wall', 'pane']);
-  wall('x', 4.4, 5.55, 20, [[18, 4]], ['wall']);
-  grid('stock', 8.6, -8.4, 3, 3.9, 1, 1);
-  grid('stock', 7.6, -5.8, 2, 3.9, 2, 2.4);
-  put('stock', 17.6, -4.4, 1);
-  put('stock', 19.6, -4.8, 1);
-  seat('workbench', 12.8, 2.6, 'n', 0.3);
-  put('fan', 27, -7.8);
-  grid('barrel', 7, 6.2, 3, 1.25, 3, 1.25);
-  grid('barrel', 12.2, 6.6, 3, 1.25, 2, 1.25);
-  some('barrel', [[13, 9.8], [17.4, 9.6], [18.4, 8.4], [21.4, 6.4]]);
-  some('tools', [[15.4, 9.6], [22.6, 9.8]]);
-  for (const [x, z, f] of [[33.4, -6.4, 's'], [40, -5.6, 's'], [33.8, 7.6, 'n'], [39.8, 6.6, 'w']] as const) {
+  into('painting');
+  // 7 painting and stamping: boards that dry before the fan, the colours in the pointed corner, and the stamps behind
+  // a wall.
+  wall('z', 36.6, -7.65, 18.65, [[3.4, DOOR]], ['wall', 'pane']);
+  put('fan', 28.7, -6.6);
+  some('stock', [[31.6, -6.9], [34.9, -6.9], [32.2, -4.8], [34.5, -3.1], [30.2, 5.6], [33.6, 5.6], [31.2, 7.9], [34.7, 8.1]]);
+  seat('workbench', 32, 0.6, 'n', 0.3);
+  some('tools', [[30, -0.6], [29.7, 10.6], [42.6, 4]]);
+  rug(31.4, 11.2, 36.2, 15.4);
+  grid('barrel', 32.4, 12, 3, 1.25, 2, 1.25);
+  some('barrel', [[33.2, 14.7], [34.8, 15], [34.3, 16.4], [35.6, 16.6], [28, 5], [28.4, 3.4]]);
+  for (const [x, z, f] of [[39.8, -4.6, 's'], [44.8, -1.6, 's'], [40, 7.4, 'n'], [45.6, 9.4, 'w']] as const) {
     seat('stamp', x, z, f, 0.2);
-    rug(x - 2.6, z - 2.6, x + 2.6, z + 2.6);
+    rug(x - 2.2, z - 2, x + 2.2, z + 2.4);
   }
-  grid('crate', 36.4, -8.6, 2, 1.3, 2, 1.4);
-  grid('crate', 42.6, -8.6, 1, 1.3, 2, 1.5);
-  grid('boxes', 36.4, 8.4, 1, 1.4, 2, 1.1);
-  some('boxes', [[31, -2], [42.6, 9.8], [30.4, 10]]);
-  put('trolley', 24.6, 9.2);
-  put('stock', 24.2, -4.2);
-  put('stock', 22.6, 3.4);
-  some('barrel', [[26.4, 2.4], [27.3, 3.6], [18.6, 1.6]]);
-  some('tools', [[25.2, 4.6], [34.4, 2.6]]);
-  seat('workbench', 37.6, 0.8, 's', -0.3);
-  some('crate', [[8.4, 0.4], [7, -0.6]]);
+  seat('workbench', 40.6, 1.2, 's', -0.3);
+  some('crate', [[37.8, -6.9], [37.9, -5.3], [42, -6.6], [42.8, -5.2], [48.6, 1.6], [47.4, 12.8]]);
+  grid('boxes', 37.8, 11.4, 2, 1.4, 3, 1.1);
+  some('boxes', [[45.6, 3.4], [47.2, 3.9]]);
+  some('stock', [[39.2, 16.6], [42.8, 16]]);
+  some('barrel', [[43, 13], [44.3, 13.6], [43.6, 11.6]]);
+  put('trolley', 38.7, 14.6);
 
+  into('lab', 0, 0.8);
   // 8 the laboratory: a hall where corks are tried on holes, and two small rooms where nobody may disturb.
   wall('z', 69, -9.65, 10.4, [[-4.6, 4.4], [6.4, 4.4]], ['wall']);
   wall('x', 1, 69.35, 82.8, [], ['gallery', 'shelfwall']);
@@ -474,6 +528,7 @@ function foundry(): Floor {
   put('lamp', 82.2, 8);
   put('corkcase', 71, 2.6);
 
+  into('canteen', -8.2, 7);
   // 9 the canteen: the kitchen with its counter in one corner, tables of all sorts, and the machines on the other side.
   wall('z', 28.6, 12.35, 16.6, [], ['wall']);
   line('counter', 31.4, 18, 2, 5.3, 's');
@@ -504,6 +559,7 @@ function foundry(): Floor {
   some('plant', [[6.2, 30], [20, 13], [42.8, 25.6], [28.8, 30]]);
   put('papers', 24, 29);
 
+  into('changing', 0, 1);
   // 10 the changing room: lockers along the walls, benches between them, showers behind a wall and a room to dry in.
   wall('z', 69, 12.35, 20.7, [], ['wall']);
   wall('x', 21.2, 68.7, 82.8, [[71.6, 5]], ['wall']);
@@ -547,6 +603,7 @@ function foundry(): Floor {
   put('trolley', 73, 26.8);
   some('boxes', [[77.6, 28], [78.6, 29.4]]);
 
+  into('control', 5, 2);
   // 11 the control room: desks in an arc before the wall, the chief on a carpet behind them, and the machines behind
   // glass.
   wall('z', 28.6, -29.65, -23.6, [], ['pane']);
@@ -577,9 +634,10 @@ function foundry(): Floor {
   some('boxes', [[26.8, -24.8], [25.6, -25.8]]);
   some('papers', [[17, -23.4], [6.6, -21.8]]);
 
+  into('office', 0.6);
   // 12 the offices. Four of glass with one desk each at the far wall, and along a passage a corner with sofas, the post
   // room, a room for many and the one with the copiers.
-  wall('x', -50.8, 44.35, 82.8, [[51.4, 4.8], [61, 4.8], [70.6, 4.8], [80.2, 4.8]], ['pane']);
+  wall('x', -50.8, 45.75, 82.1, [[51.4, 4.8], [61, 4.8], [70.6, 4.8], [80.2, 4.8]], ['pane']);
   for (const x of [54.2, 63.8, 73.4]) wall('z', x, -59.6, -51.15, [], ['pane', 'wall']);
   wall('x', -41.5, 44.35, 60.2, [], ['gallery', 'backwall', 'shelfwall']);
   wall('x', -41.5, 67.8, 82.8, [], ['shelfwall', 'backwall', 'gallery']);
@@ -670,8 +728,9 @@ function foundry(): Floor {
   put('fan', 77.4, -17.6);
   some('papers', [[74, -13]]);
 
+  into('meeting', 0.2, -0.6);
   // 13 the meeting room with one long table, and before it the room where plans are shown to those who have to wait.
-  wall('x', -41, 18.75, 43.6, [[24, DOOR]], ['gallery', 'backwall', 'gallery']);
+  wall('x', -41, 18.25, 39.5, [[24, DOOR]], ['gallery', 'backwall', 'gallery']);
   rug(25, -55.4, 38.6, -46.4);
   set('meeting', 31.8, -51, 0, [-2.4, -0.8, 0.9, 2.4], [-2.3, -0.7, 0.8]);
   to('chair', 27.8, -51, 'e');
@@ -694,6 +753,7 @@ function foundry(): Floor {
   some('plant', [[43, -40.2], [27.8, -32.2]]);
   some('papers', [[31.8, -34]]);
 
+  into('archive');
   // 14 the archive: narrow aisles in one half. In the other a table to read at, a room where the paper has won, and the
   // desk where one has to ask.
   wall('z', -49.5, -59.6, -30.35, [[-34, DOOR]], ['wall']);
@@ -742,6 +802,22 @@ function foundry(): Floor {
   to('bench', -45.6, -32.4, 'n');
   put('lamp', -31.6, -36);
 
+  // The far end of the boss's office is cut at both corners, like a stage.
+  into('boss');
+  for (const s of [-1, 1]) for (const [x, z] of [[16.85, -56.7], [14.75, -58.8]] as const) put('slope', s * x, z, 0, (-s * Math.PI) / 4);
+  put('corkcase', -13.4, -55.4);
+  // The machine in the open place has columns around it, and a way out on every side.
+  into('anteroom');
+  some('trophy', [[-8.4, -25.4], [6.6, -25], [-8.6, -31.4], [6.8, -31]]);
+  some('crate', [[-14, -26.4], [-12.6, -25.6], [9.6, -27.4]]);
+  some('barrel', [[-3.4, -20], [2.6, -21.6], [12.4, -28.4], [11.2, -29]]);
+  some('trophy', [[-13.4, -29.8], [13.6, -30.2]]);
+  some('crate', [[-0.6, -20.6], [0.2, -24.4], [1, -33.4], [-0.8, -36.2]]);
+  some('boxes', [[0.8, -22.4], [-10, -21.6], [-11.2, -22.2], [0.4, -34.8], [1.2, -38]]);
+  put('bench', -16.6, -27.4, 1);
+  put('bench', 4.6, -20.4);
+  some('plant', [[-15.4, -22.4], [-7, -19.4]]);
+  here = null;
   // 15 the anteroom: waiting on a carpet behind a rope. And the office of the boss.
   for (const s of [-1, 1] as const) {
     rug(s * 11.5 - 5.5, -41, s * 11.5 + 5.5, -31.6);
@@ -768,24 +844,120 @@ function foundry(): Floor {
   rug(-7.5, -57.5, 7.5, -43.5);
   put('boss', 0, -55);
   set('meeting', 0, -46.5, 0, [], []);
-  put('corkcase', -13.5, -58);
   put('slippers', 4.6, -56.4);
   put('cake', 13.4, -49);
 
-  // Along the way, at its two edges: a few things set down together, with room between.
-  const passing: readonly (readonly ThingKind[])[] = [['pallet', 'crate', 'boxes'], ['bench', 'plant'],['barrel', 'barrel', 'crate'], ['plant', 'papers', 'lamp']];
-  for (let k = 0, z = 57; z > -28; k++, z -= 8.2) {
-    for (const [side, shift] of [[-1, 0], [1, 2]] as const) {
-      const group = passing[(k + shift) % passing.length]!;
-      let at = z - (side > 0 ? 3 : 0);
-      for (const kind of group) {
-        const turn = kind === 'bench' ? 1 : 0;
-        const [, b] = half(kind, turn);
-        put(kind, side * 4.05, at - b, turn);
-        at -= 2 * b + 0.2;
-      }
-    }
+  // The entrance, full of small things: whoever comes in grows at once.
+  into('way');
+  some('boxes', [[-7.6, 58.8], [-6.2, 57.6], [-7.8, 56.6], [6.2, 58.6], [7.8, 58.9], [3.4, 53], [-3.6, 51.4], [8.8, 49], [5.4, 45.6]]);
+  some('crate', [[-6, 59.2], [-7.4, 50.2], [-5.6, 48.8], [9.6, 58.8], [10.9, 57.6], [9.4, 56.9], [4.6, 50.4], [-1.6, 46.9], [7.6, 46.6]]);
+  some('barrel', [[-5, 54.4], [-6.2, 53.4], [-4.8, 53], [7, 55.6], [8.2, 54.8], [6.9, 54.2], [1.6, 46.6]]);
+  some('pallet', [[-6.4, 51.7], [10.6, 47.6], [6.6, 51.8]]);
+  some('plant', [[-4.6, 47.2], [11.2, 59.3], [-3.6, 57]]);
+  some('papers', [[-3.4, 49], [3.2, 48], [5.2, 56.8]]);
+  // Food along the tight stretches, in the middle, where one goes anyway.
+  some('crate', [[2.4, 42.6], [-1.4, 38.4], [1, 15], [6, 10], [6, -9.6]]);
+  some('boxes', [[0.6, 40.4], [-3.4, 37], [-1.4, 17.2], [3.4, 12.4], [8, -7.6], [1.6, -14.2]]);
+  some('barrel', [[-0.6, 41.4], [-0.4, 14.6], [4.6, 11.6], [4.2, -11.8]]);
+  some('papers', [[1.6, 39], [2.2, 14.2], [7.4, -9.6], [-0.2, -15.6]]);
+  // The place of the stamp: benches to look at it from, and what waits to be stamped.
+  for (const s of [-1, 1]) {
+    put('bench', -13 + s * 6.2, 30.6, 1);
+    put('plant', -13 + s * 6.2, 32.4);
+    put('lamp', -13 + s * 6.2, 28.8);
   }
+  grid('pallet', -21.4, 31.8, 2, 1.9, 2, 1.9);
+  grid('boxes', -17.6, 37.6, 2, 1.4, 1, 1.1);
+  some('stock', [[-14.2, 18], [-8.2, 18.6]]);
+  some('crate', [[-23.4, 23], [-22, 23.8], [-9, 35.6], [-10.6, 36.4], [-4.4, 32.6], [-4, 24.6]]);
+  put('trolley', -9.8, 21.2);
+  row('rope', -15.4, 31.4, 3, 2.4);
+  // The place of the great cork, behind its rope.
+  row('rope', 12.6, 2.2, 3, 2.4);
+  row('rope', 12.6, -6.2, 3, 2.4);
+  some('plant', [[19, -10.6], [9.4, -10.8], [24.4, -6.4], [24.6, 2.6]]);
+  some('bench', [[13.6, 6.2], [19, -8.4]]);
+  to('sofa', 23, -4.6, 'w');
+  some('barrel', [[6.2, 3.4], [6.4, 4.8], [7.6, 5.8], [5, -6.4]]);
+  some('crate', [[23.4, 5], [22, 6.6], [17.4, 7], [19.6, 8.4], [10, 7.6]]);
+  some('papers', [[21, -9.4], [9.4, 5]]);
+
+  // What the bays and corners of the areas hold.
+  into('loading');
+  grid('crate', -32, 38, 3, 1.5, 2, 1.5);
+  grid('pallet', -20.6, 43, 3, 1.9, 2, 1.9);
+  some('boxes', [[-12, 47], [-10.4, 44.4], [-7.6, 43.6]]);
+  into('store');
+  grid('crate', 21.4, 46.6, 3, 1.5, 2, 1.5);
+  grid('bale', 27.6, 47, 2, 2.3, 2, 1.9);
+  put('corkcase', 17.6, 49);
+  put('trolley', 24.4, 51.4);
+  some('barrel', [[9.4, 41.2], [10.4, 40.4], [34, 53.6]]);
+  some('boxes', [[14.4, 47.4], [44.4, 58.8], [43.2, 58.6]]);
+  some('crate', [[16, 42.4], [17.6, 42.8], [10.4, 42]]);
+  into('packing');
+  grid('boxes', 52, 43, 3, 1.4, 2, 1.15);
+  grid('pallet', 66, 36.4, 3, 1.9, 2, 1.9);
+  to('workbench', 43.4, 42.6, 's');
+  into('production');
+  grid('barrel', -57.4, 37, 4, 1.2, 2, 1.2);
+  grid('pallet', -50, 37, 2, 1.9, 1, 1.9);
+  some('press', [[-30, 11.6]]);
+  put('press', -31, 21.6);
+  some('tools', [[-33.6, 22], [-28.4, 20.4]]);
+  some('stock', [[-30.4, 16], [-33.4, 13.8]]);
+  grid('crate', -35.6, 29, 3, 1.5, 2, 1.5);
+  grid('barrel', -37.2, 25, 2, 1.2, 2, 1.2);
+  some('boxes', [[-29.6, 29.8], [-28.6, 31], [-24, 16.4], [-23, 17.8]]);
+  into('canteen');
+  set('table', 14, 14.6, 0, [-1, 0.2], [-1.1, 0.9]);
+  set('table', 5.4, 34.4, 0, [-1.1, 0.8], [0]);
+  set('table', 16.6, 34.6, 0, [-1, 0, 1.1], [-0.8, 0.6]);
+  set('table', 27.4, 34.4, 0, [-1, 0.2, 1.1], [-0.8]);
+  some('plant', [[2, 21], [34.6, 37], [7.6, 37.2]]);
+  into('changing');
+  line('locker', 39.4, 20.4, 2, 2.5, 's');
+  to('locker', 36.9, 24, 'e');
+  some('bench', [[40.4, 23.4], [42, 33.8], [47, 35.4]]);
+  line('locker', 42.6, 37, 3, 2.5, 'n');
+  some('boxes', [[38.4, 35.6], [52.6, 35.6]]);
+  some('vending', [[3.6, 19.8], [6, 17.2]]);
+  into('lab');
+  put('testbed', 56.6, 1.6);
+  some('plant', [[45.6, -6.4], [52, 11.8]]);
+  seat('labbench', 47.6, -1.4, 'n', 0.2);
+  into('furnaces');
+  put('furnace', -78, 1.4);
+  put('furnace', -41.4, -12.6);
+  grid('bale', -56, -4.4, 4, 2.3, 1, 1.9);
+  into('workshop');
+  seat('workbench', -13.4, 12.4, 'n', 0);
+  put('stamp', -1.6, 4.4);
+  grid('crate', -7.6, 10.6, 2, 1.5, 2, 1.5);
+  some('tools', [[-10, 7], [-19.4, 10.6], [-13, -14.6]]);
+  put('forklift', -14.6, 5.4);
+  some('barrel', [[-9.4, -14.8], [-10.6, -15.2], [-0.6, -8.6]]);
+  into('control');
+  seat('console', 11.4, -18.6, 's', 0.1);
+  seat('console', 31, -10.7, 'n', 0.1);
+  seat('console', 41.4, -11, 'n', -0.2);
+  seat('console', 43.6, -17, 'w', 0.2);
+  to('plan', 27, -20.4, 's');
+  into('office');
+  line('cabinet', 47.6, -14.4, 2, 2.2, 's');
+  some('plant', [[43.4, -38], [42, -33], [56.4, -10]]);
+  seat('workdesk', 43.4, -29.6, 'e', 0.1);
+  to('sofa', 50, -10.6, 'n');
+  into('meeting');
+  line('chair', 21, -37, 3, 1.2, 'n');
+  into('archive');
+  row('shelf', -79.6, -29.2, 4, 3.4, 0, 1);
+  row('shelf', -54.4, -29.4, 2, 3.4, 0, 1);
+  row('shelf', -57.4, -35.6, 2, 3.4, 0, 1);
+  put('heap', -49.6, -32.6);
+  line('shelf', -40.4, -28.6, 2, 3.4, 's');
+  some('heap', [[-33.2, -29], [-22, -28.4]]);
+  some('boxes', [[-36.8, -21.4], [-35.4, -24.8], [-28.6, -28], [-20.6, -31]]);
 
   return {
     w: W,
@@ -796,7 +968,7 @@ function foundry(): Floor {
     things,
     areas: AREAS,
     rugs,
-    way: { x0: -5, z0: VAULT.z1, x1: 5, z1: D / 2 },
+    way: PATH,
     posts: POSTS,
   };
 }

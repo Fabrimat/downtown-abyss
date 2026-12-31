@@ -3,9 +3,9 @@
  * the layers of the city's abyss, and in it the same eyes. Everything flat on the floor is painted by its shader,
  * so that nothing lies over the hole.
  */
-import { BackSide, CircleGeometry, Color, CylinderGeometry, Group, Mesh, PlaneGeometry, ShaderMaterial, Vector2, Vector3, Vector4 } from 'three';
+import { BackSide, CircleGeometry, Color, CylinderGeometry, DataTexture, Group, Mesh, PlaneGeometry, RedFormat, ShaderMaterial, Vector2, Vector3, Vector4 } from 'three';
 import { damp } from '../../core/math';
-import type { Floor, Rect } from '../../sim/inside/layout';
+import { areaAt, type Floor, type Rect } from '../../sim/inside/layout';
 import type { Visitor } from '../../sim/inside/room';
 import { Eyes, type Mood } from '../eyes';
 import { wallUniforms } from '../materials';
@@ -22,18 +22,49 @@ const AREAS = 16;
 /** Rugs and marked places that the floor can paint. */
 const RUGS = 48;
 
+/** Corners of the main way that the floor can paint. */
+const BENDS = 8;
+/** Metres of floor to one dot of its map. */
+const DOT = 0.125;
+/** What the map says where no area is. */
+const NONE = 255;
+
 /** The colour of a rug: that of the area it lies in. */
 function rugTone(floor: Floor, r: Rect): number {
-  const x = (r.x0 + r.x1) / 2;
-  const z = (r.z0 + r.z1) / 2;
-  const a = floor.areas?.find((q) => x >= q.x0 && x < q.x1 && z >= q.z0 && z < q.z1);
+  const a = areaAt(floor, (r.x0 + r.x1) / 2, (r.z0 + r.z1) / 2);
   return a ? LOOKS[a.id].rug : LOOKS.anteroom.rug;
+}
+
+/** Which area each piece of the floor belongs to. The outlines have any shape, so the shader looks it up. */
+function floorMap(floor: Floor): DataTexture {
+  const w = Math.ceil(floor.w / DOT);
+  const h = Math.ceil(floor.d / DOT);
+  const data = new Uint8Array(w * h).fill(NONE);
+  floor.areas?.forEach(({ outline }, area) => {
+    for (let j = 0; j < h; j++) {
+      const z = (j + 0.5) * DOT - floor.d / 2;
+      const cuts: number[] = [];
+      outline.forEach(([ax, az], i) => {
+        const [bx, bz] = outline[(i + 1) % outline.length]!;
+        if (az > z !== bz > z) cuts.push(((bx - ax) * (z - az)) / (bz - az) + ax);
+      });
+      cuts.sort((p, q) => p - q);
+      for (let k = 0; k + 1 < cuts.length; k += 2) {
+        const [from, to] = [cuts[k]!, cuts[k + 1]!].map((x) => Math.round((x + floor.w / 2) / DOT)) as [number, number];
+        data.fill(area, j * w + from, j * w + to);
+      }
+    }
+  });
+  const map = new DataTexture(data, w, h, RedFormat);
+  map.unpackAlignment = 1;
+  map.needsUpdate = true;
+  return map;
 }
 
 const lit = (hex: number): { value: Color } => ({ value: new Color(hex) });
 
 function floorMaterial(floor: Floor): ShaderMaterial {
-  const { door, vault, way } = floor;
+  const { door, vault, way = [] } = floor;
   const areas = floor.areas ?? [];
   const rugs = floor.rugs ?? [];
   const nowhere = (): Vector4 => new Vector4(1e4, 1e4, 1e4, 1e4);
@@ -42,13 +73,13 @@ function floorMaterial(floor: Floor): ShaderMaterial {
     uniforms: {
       ...disc,
       uGlow: wallUniforms.uGlow,
-      uArea: { value: Array.from({ length: AREAS }, (_, i) => (areas[i] ? new Vector4(areas[i]!.x0, areas[i]!.z0, areas[i]!.x1, areas[i]!.z1) : new Vector4(1e4, 1e4, 1e4, 1e4))) },
+      uMap: { value: floorMap(floor) },
       uTone: { value: Array.from({ length: AREAS }, (_, i) => new Color(areas[i] ? LOOKS[areas[i]!.id].floor : 0)) },
       uKind: { value: Array.from({ length: AREAS }, (_, i) => (areas[i] ? LOOKS[areas[i]!.id].pattern : 0)) },
-      uEdge: { value: Array.from({ length: AREAS }, (_, i) => new Color(areas[i] ? LOOKS[areas[i]!.id].skirt : 0)) },
       uRugs: { value: Array.from({ length: RUGS }, (_, i) => (rugs[i] ? new Vector4(rugs[i]!.x0, rugs[i]!.z0, rugs[i]!.x1, rugs[i]!.z1) : nowhere())) },
       uRugTone: { value: Array.from({ length: RUGS }, (_, i) => new Color(rugs[i] ? rugTone(floor, rugs[i]!) : 0)) },
-      uWay: { value: way ? new Vector4(way.x0, way.z0, way.x1, way.z1) : new Vector4(1e4, 1e4, 1e4, 1e4) },
+      // The last corner again and again: stretches without any length.
+      uWay: { value: Array.from({ length: BENDS }, (_, i) => new Vector2(...(way[Math.min(i, way.length - 1)] ?? [1e4, 1e4]))) },
       uDoor: { value: new Vector3(door?.x ?? 1e4, door?.z ?? 1e4, door?.half ?? 0) },
       uVault: { value: vault ? new Vector4(vault.x0, vault.z0, vault.x1, vault.z1) : new Vector4(1e4, 1e4, 1e4, 1e4) },
       uHalf: { value: new Vector2(floor.w / 2, floor.d / 2) },
@@ -66,13 +97,13 @@ void main(){
 }`,
     fragmentShader: /* glsl */ `
 uniform vec3 uDisc, uDoor, uGlow;
-uniform vec4 uArea[${AREAS}];
+uniform highp sampler2D uMap;
 uniform vec3 uTone[${AREAS}];
 uniform float uKind[${AREAS}];
-uniform vec3 uEdge[${AREAS}];
 uniform vec4 uRugs[${RUGS}];
 uniform vec3 uRugTone[${RUGS}];
-uniform vec4 uVault, uWay;
+uniform vec4 uVault;
+uniform vec2 uWay[${BENDS}];
 uniform vec2 uHalf;
 uniform vec3 uStone, uLane, uYellow, uNavy;
 varying vec2 vP;
@@ -93,16 +124,8 @@ void main(){
   float away = length(vP - uDisc.xy);
   if (away < uDisc.z) discard;
   float w = max(fwidth(vP.x), fwidth(vP.y));
-  vec3 c = ground(uStone, 0., vP, w);
-  for (int i = 0; i < ${AREAS}; i++) {
-    vec4 r = uArea[i];
-    if (vP.x >= r.x && vP.y >= r.y && vP.x < r.z && vP.y < r.w) {
-      c = ground(uTone[i], uKind[i], vP, w);
-      // A band in the colour of the skirting where one area ends and the next begins.
-      vec2 in_ = min(vP - r.xy, r.zw - vP);
-      c = mix(c, uEdge[i], .65 * smoothstep(.35 + w, .35 - w, min(in_.x, in_.y)));
-    }
-  }
+  int area = int(texture2D(uMap, vP / (uHalf * 2.) + .5).r * 255. + .5);
+  vec3 c = area < ${AREAS} ? ground(uTone[area], uKind[area], vP, w) : ground(uWay[0].x < 1e3 ? uLane : uStone, 0., vP, w);
   // Rugs, each with a light line along its edge.
   for (int i = 0; i < ${RUGS}; i++) {
     vec4 r = uRugs[i];
@@ -111,15 +134,21 @@ void main(){
     c = mix(c, uRugTone[i], in_);
     c = mix(c, mix(uRugTone[i], vec3(1.), .5), within(vP - m_, h_ - .3, w) - within(vP - m_, h_ - .5, w));
   }
-  // The main way, from the door to the boss, with its yellow edges and its arrows.
-  vec2 wm = (uWay.xy + uWay.zw) * .5, ws = (uWay.zw - uWay.xy) * .5;
-  float on = within(vP - wm, ws, w);
-  vec3 lane = ground(uLane, 0., vP, w);
-  lane = mix(lane, uYellow, smoothstep(.35 + w, .35 - w, abs(abs(vP.x - wm.x) - ws.x + .35)));
-  float z_ = fract(vP.y / 9.) * 9.;
-  float chevron = step(abs(z_ - 4. - abs(vP.x) * .8), .45) * step(abs(vP.x), 1.5);
-  lane = mix(lane, uYellow, chevron * .8);
-  c = mix(c, lane, on);
+  // Where to go, from the door to the boss: a yellow line on either side, and arrows between them.
+  float off = 1e4, aside = 0., gone = 0., so_far = 0.;
+  for (int i = 0; i < ${BENDS - 1}; i++) {
+    vec2 to = uWay[i + 1] - uWay[i], at = vP - uWay[i];
+    float long_ = length(to);
+    if (long_ < .01) continue;
+    to /= long_;
+    float along = dot(at, to), near = length(at - to * clamp(along, 0., long_));
+    if (near < off) { off = near; aside = abs(at.x * to.y - at.y * to.x); gone = so_far + along; }
+    so_far += long_;
+  }
+  if (vP.y > uVault.w) {
+    c = mix(c, uYellow, smoothstep(.16 + w, .16 - w, abs(off - 3.4)));
+    c = mix(c, uYellow, .8 * step(abs(fract(gone / 9.) * 9. - 5. + aside * .8), .45) * step(aside, 1.5) * step(off, 1.6));
+  }
   // The golden border of the boss's carpet.
   vec2 mid = (uVault.xy + uVault.zw) * .5, size = (uVault.zw - uVault.xy) * .5 - vec2(10., 1.6);
   c = mix(c, uYellow, within(vP - mid, size, w) - within(vP - mid, size - .25, w));

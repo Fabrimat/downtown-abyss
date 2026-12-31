@@ -3,8 +3,9 @@ import { readFileSync, readdirSync } from 'node:fs';
 import { describe, expect, test } from 'vitest';
 import { clamp } from '../src/core/math';
 import { tuning } from '../src/sim/difficulty';
-import { FOUNDRY, HIGH, INTERIORS, WALLS, type Interior, type Thing } from '../src/sim/inside/layout';
+import { FOUNDRY, HIGH, INTERIORS, SMALL, WALLS, type Interior, type Thing } from '../src/sim/inside/layout';
 import { INSIDE, THINGS } from '../src/sim/inside/numbers';
+import { DOORWAYS, edges, within } from '../src/sim/inside/plan';
 import { HUG, Room, type RoomEvent, type Visitor } from '../src/sim/inside/room';
 
 const floor = FOUNDRY.floors[0]!;
@@ -29,10 +30,10 @@ function step(room: Room, me: Visitor, told: [RoomEvent, number][] = []): void {
 
 /** Holds the hole over a thing until it is gone. */
 function eat(room: Room, me: Visitor, i: number, told: [RoomEvent, number][] = []): void {
-  const t = room.interior.floors[0]!.things[i]!;
   for (let k = 0; k < 600 && !room.gone[i]; k++) {
-    me.x = t.x;
-    me.z = t.z;
+    // The last small ones have moved.
+    me.x = room.xs[i]!;
+    me.z = room.zs[i]!;
     me.vx = me.vz = 0;
     step(room, me, told);
   }
@@ -76,7 +77,7 @@ describe('the hall', () => {
       // Some go together with a neighbour.
       if (room.gone[i]) continue;
       eat(room, me, i);
-      expect(room.gone[i]).toBe(1);
+      expect(room.gone[i], `${things[i]!.kind} ${things[i]!.x} ${things[i]!.z}`).toBe(1);
       expect(room.share).toBeGreaterThan(share);
       share = room.share;
     }
@@ -92,7 +93,7 @@ describe('the hall', () => {
 describe('the building', () => {
   const total = weightOf(things);
   const areas = floor.areas!;
-  const inArea = (a: (typeof areas)[number]): Thing[] => things.filter((t) => t.x >= a.x0 && t.x < a.x1 && t.z >= a.z0 && t.z < a.z1);
+  const inArea = (a: (typeof areas)[number]): Thing[] => things.filter((t) => within(a.outline, t.x, t.z));
 
   test('is about 165 by 120 metres, with many areas that all have their things', () => {
     expect([floor.w, floor.d]).toEqual([166, 120]);
@@ -109,17 +110,30 @@ describe('the building', () => {
     expect(shares.slice(0, 5).reduce((n, v) => n + v, 0)).toBeLessThan(INSIDE.open);
   });
 
-  test('has a main way from the door to the boss, ten metres wide and clear of all that is large', () => {
+  test('has a main way from the door to the boss, clear of all that is large but for what its places are built around', () => {
     const way = floor.way!;
-    expect(way.x1 - way.x0).toBeGreaterThanOrEqual(8);
-    expect(way.z1).toBe(floor.d / 2);
-    expect(way.z0).toBe(vault.z1);
-    for (const t of things) {
-      const [a, b] = half(t);
-      if (t.z - b >= way.z1 || t.z + b <= way.z0) continue;
-      // Down the middle, six metres, there is only the sprayer of this trial.
-      if (t.kind !== 'sprayer') expect(Math.abs(t.x) - a, `${t.kind} ${t.x} ${t.z}`).toBeGreaterThan(3);
+    expect(way[0]).toEqual([floor.door!.x, floor.door!.z]);
+    expect(way.at(-1)).toEqual([0, vault.z1]);
+    const marks = new Set(['sprayer', 'giant', 'greatcork']);
+    const met = new Set<string>();
+    for (let i = 0; i + 1 < way.length; i++) {
+      const [[ax, az], [bx, bz]] = [way[i]!, way[i + 1]!];
+      for (let k = 0; k <= 60; k++) {
+        for (const t of things) {
+          // The box of a slanted partition is wider than the partition itself.
+          const least = WALLS.has(t.kind) ? 2.5 : 3;
+          if (SMALL.has(t.kind) || inVault(t) || away(t, ax + ((bx - ax) * k) / 60, az + ((bz - az) * k) / 60) >= least) continue;
+          if (marks.has(t.kind)) met.add(t.kind);
+          else expect.fail(`${t.kind} ${t.x} ${t.z}`);
+        }
+      }
     }
+    expect(met).toEqual(marks);
+  });
+
+  test('begins with small food, enough for the hole to have grown after ten seconds', () => {
+    const near = things.filter((t) => SMALL.has(t.kind) && Math.hypot(t.x - floor.start.x, t.z - floor.start.z) < 13);
+    expect(near.length).toBeGreaterThan(20);
   });
 
   test('has nothing close behind a high wall, where it could not be seen', () => {
@@ -129,8 +143,9 @@ describe('the building', () => {
       for (const t of things) {
         if (WALLS.has(t.kind) || t.kind === 'jamb') continue;
         const [a, b] = half(t);
-        const beside = Math.abs(t.x - wall.x) >= a + THINGS.backwall.a;
-        const gap = wall.z - THINGS.backwall.b - (t.z + b);
+        const [c, d] = half(wall);
+        const beside = Math.abs(t.x - wall.x) >= a + c;
+        const gap = wall.z - d - (t.z + b);
         expect(beside || t.z > wall.z || gap >= 1.2, `${t.kind} ${t.x} ${t.z}`).toBe(true);
       }
     }
@@ -138,34 +153,24 @@ describe('the building', () => {
 
   test('closes every area with partitions that are open only at their doorways', () => {
     const walls = things.filter((t) => WALLS.has(t.kind) || t.kind === 'jamb');
-    /** Metres of an edge from `lo` to `hi` that no partition stands on, one stretch after the other. */
-    const open = (along: 'x' | 'z', at: number, lo: number, hi: number): number[] => {
-      const spans = walls
-        .filter((t) => (along === 'x' ? !t.turn : !!t.turn || t.kind === 'jamb') && Math.abs((along === 'x' ? t.z : t.x) - at) < 0.7)
-        .map((t) => [(along === 'x' ? t.x : t.z) - THINGS[t.kind].a, (along === 'x' ? t.x : t.z) + THINGS[t.kind].a] as const)
-        .filter(([p, q]) => q > lo && p < hi)
-        .sort((p, q) => p[0] - q[0]);
-      const out: number[] = [];
-      let to = lo;
-      for (const [p, q] of [...spans, [hi, hi] as const]) {
-        if (p - to > 1.2) out.push(p - to);
-        to = Math.max(to, q);
+    const all = edges(areas.map((a) => a.outline), floor.w, floor.d, ({ a, b }) => a[1] === b[1] && (a[1] === vault.z1 || (a[1] === -18 && a[0] === -7)));
+    let doorways = 0;
+    const holes: string[] = [];
+    for (const { a, b } of all) {
+      const long = Math.hypot(b[0] - a[0], b[1] - a[1]);
+      // Every quarter of a metre: is a partition near, and if not, is it a doorway?
+      for (let m = 0.7; m < long - 0.7; m += 0.25) {
+        const [x, z] = [a[0] + ((b[0] - a[0]) * m) / long, a[1] + ((b[1] - a[1]) * m) / long];
+        const closed = walls.some((t) => away(t, x, z) < 0.5);
+        const doorway = DOORWAYS.some(([p, q, w]) => Math.hypot(p - x, q - z) < w / 2);
+        if (doorway) doorways++;
+        else if (!closed) holes.push(`${x.toFixed(1)} ${z.toFixed(1)}`);
       }
-      return out;
-    };
-    for (const a of areas) {
-      if (a.id === 'boss' || a.id === 'anteroom') continue;
-      const edges: [string, number[]][] = [];
-      if (a.z0 > -floor.d / 2) edges.push(['back', open('x', a.z0, a.x0, a.x1)]);
-      if (a.z1 < floor.d / 2) edges.push(['front', open('x', a.z1, a.x0, a.x1)]);
-      if (a.x0 > -floor.w / 2) edges.push(['left', open('z', a.x0, a.z0, a.z1)]);
-      if (a.x1 < floor.w / 2) edges.push(['right', open('z', a.x1, a.z0, a.z1)]);
-      for (const [side, gaps] of edges) {
-        expect(gaps.length, `${a.id} ${side}`).toBeLessThanOrEqual(3);
-        for (const g of gaps) expect(g, `${a.id} ${side}`).toBeLessThanOrEqual(8.5);
-      }
-      expect(edges.some(([, gaps]) => gaps.some((g) => g >= 6)), a.id).toBe(true);
     }
+    expect(holes).toEqual([]);
+    expect(doorways * 0.25).toBeGreaterThan(DOORWAYS.length * 5);
+    // And the doorways are free of partitions.
+    for (const [x, z, w] of DOORWAYS) for (const t of walls) expect(away(t, x, z), `${x} ${z}`).toBeGreaterThan(w / 2 - 1);
   });
 
   test('has no long rows of the same thing, but for racks, belts and walls', () => {
@@ -372,15 +377,14 @@ function visit(): { sixty: number; time: number; weak: boolean; dry: number } {
       things.forEach((t, i) => {
         if (room.gone[i] || (!room.open && inVault(t))) return;
         const { w, hold } = THINGS[t.kind];
-        const d = (Math.hypot(t.x - me.x, t.z - me.z) / INSIDE.speed + hold) / w ** 0.25;
+        const d = (Math.hypot(room.xs[i]! - me.x, room.zs[i]! - me.z) / INSIDE.speed + hold) / w ** 0.25;
         if (d < best) {
           best = d;
           target = i;
         }
       });
     }
-    const to = things[target]!;
-    const [dx, dz] = [to.x - me.x, to.z - me.z];
+    const [dx, dz] = [room.xs[target]! - me.x, room.zs[target]! - me.z];
     const d = Math.hypot(dx, dz) || 1;
     me.ix = dx / d;
     me.iz = dz / d;

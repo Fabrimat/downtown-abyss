@@ -272,7 +272,21 @@ export const MODELS: Record<ThingKind, (g: Geo) => void> = {
   },
   // A piece of solid partition cut open as in a doll's house: skirting, body, and the light top that draws the plan.
   wall: (g) => partition(g, LOW),
+  // These two are drawn with the models of `wall` and `backwall`, see `AS` in scene.ts.
   stub: (g) => partition(g, LOW, PIECE / 2),
+  slope: (g) => g.box(0, 0, 0, 2.06, HIGH, 2.06, PAINT.wall),
+  // The largest stamp of the house, taller than any wall, on its pad: one steers by it.
+  giant: (g) => {
+    g.cyl(0, 0, 0, 3, 2.9, 0.4, 16, NAVY).cyl(0, 0.4, 0, 2.6, 2.6, 0.12, 16, YELLOW).cyl(0, 0.52, 0, 2.3, 2.3, 0.1, 16, RED);
+    g.cyl(0, 1.3, 0, 2, 2, 0.7, 14, NAVY).cyl(0, 2, 0, 1.8, 0.7, 0.8, 14, YELLOW).cyl(0, 2.8, 0, 0.6, 0.6, 1.8, 8, WOOD).ball(0, 5.2, 0, 1.15, 0.95, 1.15, RED);
+    for (const s of [-1, 1]) g.box(s * 2.5, 0.4, 0, 0.4, 3.4, 0.5, STEEL).box(s * 1.5, 3.5, 0, 2.2, 0.3, 0.4, STEEL);
+  },
+  // The first cork that was ever too large, on its pedestal.
+  greatcork: (g) => {
+    g.cyl(0, 0, 0, 2.6, 2.6, 0.35, 16, NAVY).cyl(0, 0.35, 0, 2.2, 2.2, 0.5, 14, CREAM).cyl(0, 0.85, 0, 2.3, 2.3, 0.12, 14, GOLD);
+    g.cyl(0, 0.97, 0, 1.35, 1.55, 2.4, 14, CORK).cyl(0, 3.37, 0, 1.62, 1.62, 0.5, 14, RED).cyl(0, 3.87, 0, 1.9, 1.75, 1.3, 14, CORK);
+    for (const [x, z, r] of [[0.8, 0.5, 0.3], [-0.6, 0.8, 0.24], [-0.7, -0.6, 0.34]] as const) g.cyl(x, 5.17, z, r, r, 0.04, 6, DARKCORK);
+  },
   // The wall behind a room, twice as high.
   backwall: (g) => partition(g, HIGH),
   // The same with two pictures and the clock of the house. One picture is of the hole, struck through.
@@ -551,16 +565,25 @@ function wall(g: Geo, x: number, z: number, w: number, d: number, h: number, loo
   g.box(x, 0, z, w, foot, d, look.skirt).box(x, foot, z, w - 0.08, h - foot - cap, d - 0.08, look.wall).box(x, h - cap, z, w, cap, d, topOf(look.wall));
 }
 
-/** The stretches of one edge from `lo` to `hi`: one for each area that lies on it, the house's own in between. */
-function stretches(lo: number, hi: number, on: readonly Area[], ends: (a: Area) => [number, number]): [number, number, Look][] {
+/**
+ * The stretches of one outer wall from `lo` to `hi`: one for each area that lies on it, the house's own in between.
+ * `axis`: which of x and z stays the same along it, and at `at`.
+ */
+function stretches(lo: number, hi: number, areas: readonly Area[], axis: 0 | 1, side: number): [number, number, Look][] {
   const out: [number, number, Look][] = [];
+  const on = areas.flatMap(({ id, outline }) =>
+    outline.flatMap((c, i) => {
+      const d = outline[(i + 1) % outline.length]!;
+      const [p, q] = [c[1 - axis]!, d[1 - axis]!];
+      return c[axis] === side && d[axis] === side ? [{ id, from: Math.min(p, q), to: Math.min(hi, Math.max(p, q)) }] : [];
+    }),
+  );
   let at = lo;
-  for (const a of [...on].sort((p, q) => ends(p)[0] - ends(q)[0])) {
-    const [from, to] = ends(a);
-    if (from > at + 0.01) out.push([at, from, HOUSE]);
+  for (const { id, from, to } of on.sort((p, q) => p.from - q.from)) {
+    if (from > at + 0.01) out.push([at, Math.min(hi, from), HOUSE]);
     const start = Math.max(at, from);
-    if (to > start + 0.01) out.push([start, to, LOOKS[a.id]]);
-    at = Math.max(at, to);
+    if (to > start + 0.01) out.push([start, to, LOOKS[id]]);
+    at = Math.min(hi, Math.max(at, to, from));
   }
   if (hi > at + 0.01) out.push([at, hi, HOUSE]);
   return out;
@@ -572,19 +595,17 @@ export function walls(floor: Floor): BufferGeometry {
   const wide = floor.w / 2 + THICK / 2;
   const deep = floor.d / 2 + THICK / 2;
   const areas = floor.areas ?? [];
-  const across = (a: Area): [number, number] => [a.x0, a.x1];
-  const along = (a: Area): [number, number] => [a.z0, a.z1];
   const edge = floor.w / 2 + THICK;
-  for (const [from, to, look] of stretches(-edge, edge, areas.filter((a) => a.z0 <= -floor.d / 2), across)) wall(g, (from + to) / 2, -deep, to - from, THICK, FAR, look);
+  for (const [from, to, look] of stretches(-edge, edge, areas, 1, -floor.d / 2)) wall(g, (from + to) / 2, -deep, to - from, THICK, FAR, look);
   for (const s of [-1, 1]) {
-    for (const [from, to, look] of stretches(-floor.d / 2, floor.d / 2, areas.filter((a) => (s < 0 ? a.x0 <= -floor.w / 2 : a.x1 >= floor.w / 2)), along)) {
+    for (const [from, to, look] of stretches(-floor.d / 2, floor.d / 2, areas, 0, (s * floor.w) / 2)) {
       wall(g, s * wide, (from + to) / 2, THICK, to - from, SIDE, look);
     }
   }
   const { door } = floor;
   const gap = door ? [door.x - door.half, door.x + door.half] : [0, 0];
   for (const [lo, hi] of [[-edge, gap[0]!], [gap[1]!, edge]] as const) {
-    for (const [from, to, look] of stretches(lo, hi, areas.filter((a) => a.z1 >= floor.d / 2 && a.x1 > lo && a.x0 < hi), across)) wall(g, (from + to) / 2, deep, to - from, THICK, NEAR, look);
+    for (const [from, to, look] of stretches(lo, hi, areas, 1, floor.d / 2)) wall(g, (from + to) / 2, deep, to - from, THICK, NEAR, look);
   }
   // The way out has a frame in the colours of the house.
   if (door) for (const s of [-1, 1]) g.box(door.x + s * (door.half + 0.25), 0, deep, 0.5, 1.4, THICK + 0.1, YELLOW).box(door.x + s * (door.half + 0.25), 1.4, deep, 0.3, 0.3, 0.3, ORANGE, 0, GLOW.always);
