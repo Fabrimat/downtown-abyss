@@ -89,8 +89,13 @@ interface Recipe {
   across?: [number, number][];
   /** The city is so large that its blocks come in sheets, see src/sim/plan/parts.ts. */
   sheets?: boolean;
-  /** Both ends of a line over the water that the border takes, from north to south, instead of following the shore between them. */
-  mouth?: [[number, number], [number, number]];
+  /**
+   * The border out on the water, from north to south, in metres of the game. It takes the place of the whole way along
+   * the shore: the first and the last point are where the border on land begins and ends, the line between is smoothed.
+   */
+  offing?: [number, number][];
+  /** So many metres more of real city in the west and in the north, where the hills let the camera see further. */
+  wider?: { west?: number; north?: number };
   /** Rivers of the map: outlines of water that is inside the city. Without them there has to be a coast. */
   rivers?: number[];
   /** Whose heights these are, and under which licence. */
@@ -207,9 +212,9 @@ const round = (v: number, by = 10): number => Math.round(v * by) / by;
 // The window: what can be played in, and the scenery around it.
 const around = recipe.around.map((p) => local(...p));
 const grid = (v: number): number => (recipe.sheets ? Math.floor(v / GRID) * GRID : v);
-const x0 = grid(Math.min(...around.map((p) => p[0])) - recipe.scenery);
+const x0 = grid(Math.min(...around.map((p) => p[0])) - recipe.scenery - (recipe.wider?.west ?? 0));
 const x1 = Math.max(...around.map((p) => p[0])) + recipe.scenery;
-const z0 = grid(Math.min(...around.map((p) => p[1])) - recipe.scenery);
+const z0 = grid(Math.min(...around.map((p) => p[1])) - recipe.scenery - (recipe.wider?.north ?? 0));
 const z1 = Math.max(...around.map((p) => p[1])) + recipe.scenery;
 
 /** The parts of a line in the window. */
@@ -617,7 +622,7 @@ for (let again = recipe.sheets; again; ) {
 }
 
 // Everything beyond the window.
-const F = { w: x0 - recipe.far, n: z0 - recipe.far, s: z1 + recipe.far, e: (coast ? Math.max(...shore.map((p) => p[0])) : x1) + recipe.far };
+const F = { w: x0 - recipe.far, n: z0 - recipe.far, s: z1 + recipe.far, e: (coast ? Math.max(...shore.map((p) => p[0]), ...(recipe.offing ?? []).map((p) => p[0])) : x1) + recipe.far };
 const corner = (x: number, z: number): Knot => ({ x, z, fixed: 3 });
 const [fn, fs, ne, se, fnw, fsw] = [corner(top.x, F.n), corner(low.x, F.s), corner(F.e, F.n), corner(F.e, F.s), corner(F.w, F.n), corner(F.w, F.s)];
 const straight = (a: Knot, b: Knot, kind: Edge['kind']): Edge => g.add(a, b, [[0, 0], [0, 0]], kind, 9);
@@ -1281,7 +1286,9 @@ const blocks = sorted.map(({ ring, pts }) => {
   const at = middle(pts);
   // The world ends at the frame, and nobody should get to see that.
   const last = recipe.sheets && pts.some(([x, z]) => x < x0 + 1 || z < z0 + 1 || z > z1 - 1);
-  if ((!water || !coast) && !outside && !last && inside(around, ...at)) chosen.add(ring);
+  // What a wider frame adds is only looked at: the border stays where it is.
+  const added = pts.some(([x, z]) => (recipe.wider?.west !== undefined && x < x0 + recipe.wider.west + 1) || (recipe.wider?.north !== undefined && z < z0 + recipe.wider.north + 1));
+  if ((!water || !coast) && !outside && !last && !added && inside(around, ...at)) chosen.add(ring);
   const real = !water && !outside;
   const near = chosen.has(ring);
   const shut: number[] = [];
@@ -1311,6 +1318,21 @@ const blocks = sorted.map(({ ring, pts }) => {
   };
 });
 
+/** A curve through all of these points, a corner every 40 metres or less. */
+function smooth(p: XZ[]): XZ[] {
+  const out: XZ[] = [p[0]!];
+  for (let k = 0; k + 1 < p.length; k++) {
+    const [a, b, c, d] = [p[Math.max(0, k - 1)]!, p[k]!, p[k + 1]!, p[Math.min(p.length - 1, k + 2)]!];
+    const steps = Math.ceil(dist(b, c) / 40);
+    for (let i = 1; i <= steps; i++) {
+      const t = i / steps;
+      const at = (j: 0 | 1): number => 0.5 * (2 * b[j] + (c[j] - a[j]) * t + (2 * a[j] - 5 * b[j] + 4 * c[j] - d[j]) * t * t + (3 * b[j] - a[j] - 3 * c[j] + d[j]) * t * t * t);
+      out.push([at(0), at(1)]);
+    }
+  }
+  return out;
+}
+
 // The border: around all chosen blocks, and out on the water where they lie at the shore.
 const own = new Set([...chosen].flatMap((r) => r.map(({ e, ahead }) => `${g.edges.indexOf(e)} ${ahead}`)));
 const rim = [...chosen].flatMap((r) => r).filter(({ e, ahead }) => !own.has(`${g.edges.indexOf(e)} ${!ahead}`));
@@ -1338,17 +1360,12 @@ do {
   if (!next) throw new Error('the border has a gap');
   side = next;
 } while (side !== first);
-if (recipe.mouth) {
-  const [from, to] = recipe.mouth.map((p) => {
-    const at = local(...p);
-    let best = -1;
-    parts.forEach((q, k) => {
-      if (q.sea && (best < 0 || dist(q.a, at) < dist(parts[best]!.a, at))) best = k;
-    });
-    return best;
-  }) as [number, number];
-  if (from < 0 || to <= from) throw new Error('the mouth is not on the way along the shore');
-  parts.splice(from, to - from, { a: parts[from]!.a, b: parts[to]!.a, by: 0, sea: true });
+if (recipe.offing) {
+  const sea = parts.filter((q) => q.sea).length;
+  const from = parts.findIndex((q) => q.sea);
+  if (from < 0 || parts.slice(from, from + sea).some((q) => !q.sea)) throw new Error('the way along the shore is not in one piece');
+  const way = smooth(recipe.offing);
+  parts.splice(from, sea, ...way.slice(1).map((b, k) => ({ a: way[k]!, b, by: 0, sea: true })));
 }
 const fence: XZ[] = [];
 const shoreParts = parts.filter((p) => p.sea).length;
