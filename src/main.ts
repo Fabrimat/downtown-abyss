@@ -993,7 +993,7 @@ async function boot(): Promise<void> {
 
   /** Is this run in a real city? It ends with the page: it is not kept, and does not count for the records. */
   let visiting: RealName | null = null;
-  /** Whose map it is: there for as long as the city is. */
+  /** Whose map it is, in short: on the title while such a city is there, see hud.css. In full see ui/sources.ts. */
   const source = el('p', 'source');
   source.hidden = true;
   const cite = (): void => void (source.textContent = visiting ? t(`hud.source_${visiting}`) : '');
@@ -1341,8 +1341,6 @@ async function boot(): Promise<void> {
       storeSave(shelf, save);
     }
     if (save.taught) ui.notice(...(game.rules.hunger ? areaNews(game.district, game.seed) : news('endless')));
-    // The last one stays the longest.
-    if (visiting) ui.notice(...news(visiting));
     // The cards that were on the table still are.
     if (asking() && !auto) {
       input.release();
@@ -1656,6 +1654,7 @@ async function boot(): Promise<void> {
         return news;
       },
       live: () => (ledger ? game : null),
+      visiting: () => visiting,
       museum,
       exhibit: (key, on, turn, bare, guest) => (exhibits ??= new Exhibits(view.renderer)).draw(key, on, turn, bare, guest),
       aside: (key, on) => (exhibits ??= new Exhibits(view.renderer)).side(key, on),

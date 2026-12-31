@@ -513,8 +513,10 @@ test('the map of a real city comes when it is opened, and is there without a con
   down = false;
   await context.setOffline(false);
   await page.getByRole('button', { name: t('offline.retry') }).tap();
-  await expect(page.locator('.source')).toContainText('OpenStreetMap');
   await expect.poll(() => read(page, (a) => a.mode)).toBe('play');
+  // The line of the city is not to be seen during a run.
+  await expect(page.locator('.source')).toContainText('OpenStreetMap');
+  await expect(page.locator('.source')).toBeHidden();
   expect(maps().every((p) => p.includes('messina'))).toBe(true);
   const kept = (): Promise<string[]> => page.evaluate(async () => {
     const all = await Promise.all((await caches.keys()).map(async (k) => (await (await caches.open(k)).keys()).map((r) => r.url)));
@@ -541,6 +543,7 @@ test('the map of a real city comes when it is opened, and is there without a con
   await page.getByRole('button', { name: t('title.start') }).tap();
   await page.getByRole('radio', { name: t('title.at_cairoli') }).tap();
   await expect(page.locator('.source')).toContainText('OpenStreetMap');
+  await expect(page.locator('.source')).toBeHidden();
   await page.goto(`${home}?debug&fixed=low&place=gent`);
   await expect(page.getByText(t('title.map_lost'))).toBeVisible();
   await page.getByRole('button', { name: t('page.back') }).tap();
