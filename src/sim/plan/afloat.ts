@@ -8,7 +8,7 @@
 import { atan2, hypot } from '../../core/exact';
 import { hash, hash01 } from '../../core/rng';
 import { ARCH, type ArchKey } from '../archetypes';
-import { CH, WATER } from '../terrain';
+import { CH, ROADS, WATER } from '../terrain';
 import { frameOf } from './dam';
 import type { Area, Face } from './face';
 import type { Item } from './fill';
@@ -136,6 +136,8 @@ type Mix = readonly (readonly [what: 'gulls' | 'swans' | 'shoal' | 'weed' | 'lil
 
 const COAST: Mix = [['gulls', 0.23], ['shoal', 0.12], ['weed', 0.12], ['buoy', 0.05], ['angler', 0.045], ['sailor', 0.03], ['boat', 0.025], ['perch', 0.02]];
 const OFFSHORE: Mix = [['gulls', 0.24], ['shoal', 0.14], ['weed', 0.08], ['buoy', 0.05], ['angler', 0.01], ['sailor', 0.015]];
+/** Out on the sea of a real city there is nothing else to feed a small hole, so more shoals and a few boats are. */
+const FAR_OUT: Mix = [['shoal', 0.42], ['gulls', 0.18], ['buoy', 0.06], ['angler', 0.08], ['sailor', 0.02], ['boat', 0.02]];
 const LAKE: Mix = [['swans', 0.18], ['gulls', 0.08], ['shoal', 0.1], ['lilies', 0.12], ['buoy', 0.03], ['angler', 0.06], ['sailor', 0.03], ['perch', 0.025]];
 
 /** Adds what is on the water to the things of a chunk. `standing` are those along a shore already. */
@@ -212,7 +214,8 @@ export function fillWater(out: Item[], cx: number, cz: number, plan: Plan, land:
       const h = hash(seed, i, j, 922);
       spare.push([x, z, h, kind]);
       let roll = hash01(seed, i, j, 923);
-      for (const [what, share] of kind === 'lake' ? LAKE : off > OFFING ? OFFSHORE : COAST) {
+      // The sea of a real city feeds a hole sooner: it swims out to the border and back.
+      for (const [what, share] of kind === 'lake' ? LAKE : plan.fence && off > ROADS ? FAR_OUT : off > OFFING ? OFFSHORE : COAST) {
         roll -= share;
         if (roll > 0) continue;
         cell(what, x, z, h, d, kind);
