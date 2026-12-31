@@ -49,6 +49,7 @@ import { PLAIN, SHOPFRONTS, TRADES, chance, choose, tradeNumber, type Front } fr
 import { WALK, clearance, round, turning } from './streets';
 import { terraces, type Part, type Terrace } from './terraces';
 import { FLOORS, THINGS, type Given } from './real';
+import { POST, byBench, byDoor, byWall, type Small } from './tidy';
 import { gardens, home, square, type Heart } from './villages';
 
 export interface Item {
@@ -101,6 +102,9 @@ export interface Doorstep {
   /** Nothing may stand in front of it: the pavement is too narrow. */
   bare?: true;
 }
+
+/** So many of the ordinary streets of a real city have a bag at a basket, on each side. */
+const RARE = 0.12;
 
 /** A place on a ground floor where a business can be. */
 interface Window {
@@ -1622,6 +1626,30 @@ export function fillLine(l: Line, seed: number, areaOf: (b: Block | null) => Are
       const [, , dx, dz] = spot(s, 0);
       return out2 ? [dz * side, -dx * side] : [-dz * side, dx * side];
     };
+    /**
+     * In place of a piece of rubbish in a real city: by the door of a business, else by a bench, else at the kerb or the
+     * wall. Another place nearby if that one is taken.
+     */
+    const tidy = (large: boolean, s: number, k: number): void => {
+      const put = ([key, scale, tint]: Small, at: number, o: number): boolean => at > a + 0.5 && at < b - 0.5 && drop(key, at, o, ...face(at, true), tint, scale) >= 0;
+      const doors = doorsteps.filter((d) => d.side === side && d.s >= a && d.s <= b);
+      for (let t = 0; t < doors.length; t++) {
+        const d = doors[(k + t) % doors.length]!;
+        const thing = byDoor(TRADES[d.trade]!.key, large);
+        // Out on the pavement, where somebody passes, and only then close to the wall.
+        for (const o of [wall - side * 1.5, wall - side * 0.8, wall]) for (const u of [0.42, -0.42]) if (put(thing, d.s + u * d.w, o)) return;
+      }
+      for (const it of items) {
+        if (it.arch !== ARCH.bench) continue;
+        const [d, at, where] = locate(l.pts, it.x, it.z);
+        if (where !== side) continue;
+        for (const u of [1.4, -1.4, 2.1, -2.1]) if (put(byBench(large), at + u, side * d)) return;
+      }
+      for (let t = 0; t < 8; t++) {
+        const at = a + ((s - a + t * 1.7) % (b - a));
+        if (large && k % 2 === 0 ? put(POST, at, kerb) : put(byWall(large), at, wall - side * (k % 3) * 0.7)) return;
+      }
+    };
     // The stop comes first, everything else finds a place around it.
     for (const h of halts) {
       if (h.side !== side) continue;
@@ -1718,7 +1746,12 @@ export function fillLine(l: Line, seed: number, areaOf: (b: Block | null) => Are
       if (s > a + 1 && s < b - 1) drop(h.tint % 2 ? 'icekiosk' : 'kiosk', s, side * (l.half + WALK - 0.7), ...face(s, true), h.tint, 0.65);
     }
     if (rng.chance(0.75)) drop('hydrant', any(), kerb, 0, 1, 0xd9483b);
-    for (let n = lively ? 2 : 1; n > 0; n--) drop('bin', any(), basket, 0, 1, rng.pick([0x3f7d6e, 0x46597a, 0x8a5a44]));
+    /** Metres along the line where the baskets stand. */
+    const bins: number[] = [];
+    for (let n = lively ? 2 : 1; n > 0; n--) {
+      const s = any();
+      if (drop('bin', s, basket, 0, 1, rng.pick([0x3f7d6e, 0x46597a, 0x8a5a44])) >= 0) bins.push(s);
+    }
     if (!known && rng.chance(0.4)) {
       const s = any();
       drop('postbox', s, wall, ...face(s, true), 0xe0a52e);
@@ -1753,7 +1786,18 @@ export function fillLine(l: Line, seed: number, areaOf: (b: Block | null) => Are
       }
     }
     const litter = Math.round(((lively ? 7 : 5) * (b - a)) / 34);
-    for (let k = 0; k < litter; k++) drop(rng.pick(['can', 'can', 'boxes', 'bag'] as const), any(), side * rng.range(l.half + 0.55, l.half + WALK - 0.45), rng.range(-1, 1), rng.range(-1, 1), rng.pick([0xd9574a, 0x3a9aa8, 0xf0b63c, 0xffffff]));
+    for (let k = 0; k < litter; k++) {
+      // The same draws in every city, so that nothing else moves.
+      const piece = [rng.pick(['can', 'can', 'boxes', 'bag'] as const), any(), side * rng.range(l.half + 0.55, l.half + WALK - 0.45), rng.range(-1, 1), rng.range(-1, 1), rng.pick([0xd9574a, 0x3a9aa8, 0xf0b63c, 0xffffff])] as const;
+      if (drop(...piece) < 0 || !l.free) continue;
+      // As many as there would be of the other, no more: taken up again, and something else is put down.
+      items.pop();
+      taken.pop();
+      tidy(piece[0] !== 'can', piece[1], k);
+    }
+    // On an ordinary street with cars somebody has left a bag beside a basket, now and then.
+    const plain = l.free && !l.foot && [l.left, l.right].every((q) => areaOf(q) !== 'water' && areaOf(q) !== 'park' && (!q?.given || (q.given.houses.length > 0 && q.given.marks.length === 0)));
+    if (plain && bins.length > 0 && hash01(seed, l.id % 4294967296, side, 790) < RARE) drop('bag', bins[0]! + 0.8, basket, 0, 1, 0x3b4252);
   }
   signpost(0.8, a + 2, b - 2);
   // Last, so that the numbers of the bus stops stay right.

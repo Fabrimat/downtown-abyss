@@ -17,6 +17,7 @@ import { spotOf } from './plan/dam';
 import type { Area } from './plan/face';
 import type { Node } from './plan/net';
 import { Plan } from './plan/plan';
+import { BREAKFAST } from './plan/tidy';
 import { corner } from './plan/streets';
 import { born } from './birth';
 import { cradle, type Cradle } from './cradle';
@@ -961,12 +962,15 @@ export class Game {
       const good = s.reduce((sum, [x, z], n) => (!world.solids.hit(x, z, 0.45) && !world.cutter.onRoad(x, z, 0.3) && world.cutter.areaAt(x, z) !== null ? sum + first.length - n : sum), 0);
       if (good > most) [trail, most] = [s, good];
     }
-    first.forEach((arch, k) => {
+    first.forEach((usual, k) => {
+      // A real city is tidy.
+      const [key, scale, tint] = this.plan.real ? BREAKFAST[k]! : ([usual.key, 1, usual === ARCH.cone ? 0xf2703a : 0xe4574c] as const);
+      const arch = ARCH[key];
       const [x, z] = trail[k]!;
       const at = world.solids.free(x, z, 0.45, 5, (qx, qz) => hypot(qx - hole.x, qz - hole.z) > hole.r + 1.2 && !world.cutter.onRoad(qx, qz, 0.3));
       if (!at) return;
       const [px, pz] = at;
-      this.world.abandon(this.world.spawn(arch, px, pz, k * 1.3, 1, 1, 1, arch === ARCH.cone ? 0xf2703a : 0xe4574c, State.Still));
+      this.world.abandon(this.world.spawn(arch, px, pz, k * 1.3, scale, scale, scale, tint, State.Still));
     });
   }
 

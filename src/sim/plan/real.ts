@@ -215,6 +215,7 @@ interface Place {
 }
 
 export class RealPlan extends Plan {
+  override readonly real = true;
   /** What is always there. Of a small city that is all of it. */
   private readonly home: Face;
   private readonly fixed: Place[];
