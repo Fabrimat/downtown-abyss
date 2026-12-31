@@ -16,7 +16,7 @@ import { CHANGE } from './audio/changes';
 import { Coach } from './coach';
 import { clamp } from './core/math';
 import { Backdrop, Held, type Outlook } from './backdrop';
-import { Maps, type Held as HeldMap, type NoMap } from './cities/maps';
+import { Maps, type Held as MapHeld, type NoMap } from './cities/maps';
 import { PLACES, SQUARES, placesOf, realCityOf, type PlaceName, type RealName } from './cities/names';
 import { seedOfCity } from './core/rng';
 import { Demo } from './demo';
@@ -992,7 +992,7 @@ async function boot(): Promise<void> {
   const cite = (): void => void (source.textContent = visiting ? t(`hud.source_${visiting}`) : '');
   app.append(source);
 
-  type Asked = Pick<GameOptions, 'seed' | 'mode' | 'x' | 'z' | 'square' | 'near' | 'mass' | 'from'>;
+  type Asked = Pick<GameOptions, 'seed' | 'mode' | 'x' | 'z' | 'near' | 'square' | 'mass' | 'from'>;
   const gameOf = (opts: Asked & Pick<GameOptions, 'plan' | 'stage' | 'site'>, season: Season): Game => {
     const shuffle = debug ? 0 : (Math.random() * 0x7fffffff) | 0;
     const g = new Game({ difficulty: save.settings.difficulty, ...opts, hooks, season, christmas: christmas(), feast: feastOn(...day()), cards: save.settings.cards, shuffle, density: level().density });
@@ -1092,7 +1092,7 @@ async function boot(): Promise<void> {
 
   /** Builds a city beside the one that can be seen. */
   function* raise({ seed, real }: Outlook): Generator<boolean, Next | null> {
-    const got: { map: HeldMap | NoMap | null } = { map: real && maps.get(real) };
+    const got: { map: MapHeld | NoMap | null } = { map: real && maps.get(real) };
     if (real && !got.map) {
       void maps.load(real).then((map) => (got.map = map));
       while (!got.map) yield true;

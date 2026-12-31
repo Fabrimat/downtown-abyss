@@ -51,7 +51,7 @@ async function get(f, cache) {
 
 /** The maps of the cities that an older version has here, by the names they have in this one. All files of a city belong together. */
 async function opened() {
-  const place = (f) => f.replace(/^.*\/|-[^/]*$/g, '').replace(/_\d+$/, '');
+  const place = (f) => f.replace(/^.*\/|-[^/]*$/g, '').replace(/_(\d+|buses)$/, '');
   const had = new Set();
   for (const k of await mine()) for (const r of await (await caches.open(k)).keys()) if (r.url.endsWith('.json')) had.add(place(r.url));
   return Object.keys(MAPS).filter((f) => had.has(place(f)));

@@ -23,7 +23,7 @@ import { mixed } from './plan/profile';
 import { laneAt, ride as placeOn } from './plan/streets';
 import { saddled, yawOf } from './saddles';
 import { CH, WATER } from './terrain';
-import { SHOPFRONTS, TRADES, type TradeKey } from './trades';
+import { PLAIN, SHOPFRONTS, TRADES, type TradeKey } from './trades';
 import { locate, type Car, type Traffic, type TrafficEnv } from './traffic';
 import { State, type Obj, type World } from './world';
 
@@ -378,7 +378,9 @@ export class Deliveries {
         if (!o || o.arch.cat !== 'buildings') continue;
         const dish = COOKED[o.arch.key];
         if (dish) this.shops.add(dish);
+        // A shop with a name of its own is never where one is sent.
         for (const f of o.fronts) {
+          if (f.name > PLAIN) continue;
           const goods = SOLD[TRADES[f.trade]!.key];
           if (goods) this.shops.add(goods);
         }
@@ -427,7 +429,7 @@ export class Deliveries {
     const { key } = o.arch;
     const dish = COOKED[key] ?? null;
     if (dish) add(o, key === 'supermarket' ? -1 : o.arch.w * KITCHEN_DOOR, dish, false);
-    for (const f of o.fronts) add(o, f.x + f.w * SHOP_DOOR, SOLD[TRADES[f.trade]!.key] ?? null, false);
+    for (const f of o.fronts) if (f.name <= PLAIN) add(o, f.x + f.w * SHOP_DOOR, SOLD[TRADES[f.trade]!.key] ?? null, false);
     const home = DOORS[key];
     // Behind a shop front there is no other door, unless it is in the middle between two of them.
     if (home && (o.fronts.length === 0 || (home.x === 0 && SHOPFRONTS[key]))) add(o, home.x, null, home.steps ?? false);
@@ -448,7 +450,7 @@ export class Deliveries {
     const { line, dir } = ride;
     // Where the tram shares the lane everybody would wait behind whoever stops.
     if (mixed(line) || line.half < NARROW[r.open ? 0 : 1] || ride.turn >= 0 || ride.stop < Infinity) return;
-    if ('lane' in ride && (ride.lane !== line.lanes - 1 || ride.visit || line.profile === 'bus' || line.profile === 'cycle' || line.profile === 'tram' || line.profile === 'road')) return;
+    if ('lane' in ride && (ride.lane !== line.lanes - 1 || ride.visit || line.profile === 'bus' || line.profile === 'cycle' || line.profile === 'tram' || line.profile === 'strip' || line.profile === 'road')) return;
     const list = this.doorsOf(line);
     if (list.length === 0) return;
     r.fetches = r.load === 0;

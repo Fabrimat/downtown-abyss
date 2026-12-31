@@ -4,7 +4,7 @@
  * has no life of its own, it goes wherever its building goes.
  */
 import { BufferAttribute, BufferGeometry, Color, DynamicDrawUsage, InstancedBufferAttribute, InstancedMesh, Quaternion, Vector3, type Group, type Material, type Texture } from 'three';
-import { SHOPFRONTS, TRADES, type Front, type Shade } from '../sim/trades';
+import { PLAIN, SHOPFRONTS, TRADES, type Front, type Shade } from '../sim/trades';
 import type { Obj } from '../sim/world';
 import { cityMaterial, cityShadowMaterial } from './materials';
 import { NAME, SHEET, SYMBOL, WINDOW } from './signs';
@@ -300,7 +300,7 @@ export class Fronts {
         old.dispose();
       }
       mine.push(this.owners.length);
-      this.owners.push({ o, f, dusk: TRADES[f.trade]!.late ? 2 : early });
+      this.owners.push({ o, f, dusk: TRADES[f.trade]!.closed ? -1 : TRADES[f.trade]!.late ? 2 : early });
     }
     this.slots.set(o, mine);
     this.write(o);
@@ -353,7 +353,7 @@ export class Fronts {
     // Its own width counts in the shader, that of the building is meant.
     const s = Math.max(o.sx, o.sz) / Math.max(sx, 1);
     this.extra.aSee.setXYZW(i, behind * s, over * s, hole * s, 100);
-    this.extra.aTrade.setXYZW(i, f.trade, f.trade * 3 + f.name, SHADES[shade], dusk);
+    this.extra.aTrade.setXYZW(i, f.trade, f.name > PLAIN ? TRADES.length * (PLAIN + 1) + f.name - PLAIN - 1 : f.trade * (PLAIN + 1) + f.name, SHADES[shade], dusk);
     colour.setHex(b).toArray(this.extra.aSecond.array as Float32Array, i * 3);
     colour.setHex(a).toArray(this.mesh.instanceColor!.array as Float32Array, i * 3);
     this.dirty = true;
