@@ -61,7 +61,9 @@ export const OLDTREES = {
       const r = 0.95 - 0.45 * odd(k, 0.414);
       g.limb(x * 1.15, 0, z * 1.15, x * 0.8, 3.4, z * 0.8, r * 1.15, k % 3 ? STEM : PALE, r).limb(x * 0.8, 3.3, z * 0.8, x * 2, 7.6 + 2 * odd(k, 0.732), z * 2, r, STEM, r * 0.6);
     }
-    g.cyl(0, 0, 0, 2.1, 1.3, 3.4, 8, SHADE).cyl(0, 3.4, 0, 1.3, 1.7, 3, 8, STEM);
+    g.cyl(0, 0, 0, 2.1, 1.3, 3.4, 8, SHADE, 0, 0, false).cyl(0, 3.4, 0, 1.3, 1.7, 3, 8, STEM);
+    // A lid below the crown: or one would look down into an empty trunk when the crown is open.
+    g.cyl(0, 2, 0, 1.68, 0, 0.1, 8, SHADE, 0, 0, false);
     for (let k = 0; k < 11; k++) buttress(g, k * 0.571 + 0.2, 1.5 + odd(k), 2.4, 6 + 2.2 * odd(k, 0.414), 0.5);
     // Great limbs that run almost level.
     for (let k = 0; k < 9; k++) {
@@ -135,6 +137,8 @@ export const OLDTREES = {
   // One huge trunk, fluted like a bundle, that divides low into seven limbs, and a broad dense crown. 18 across, 20 high.
   greatfig(g: Geo) {
     g.cyl(0, 0, 0, 1.45, 1.1, 2, 9, STEM, 0, 0, false).cyl(0, 2, 0, 1.1, 1.35, 1.6, 9, STEM);
+    // A lid below the crown, as on the banyan.
+    g.cyl(0, 2.2, 0, 1.14, 0, 0.1, 9, PALE, 0, 0, false);
     for (let k = 0; k < 7; k++) {
       const a = k * 0.898;
       const [c, s] = [Math.cos(a), Math.sin(a)];
