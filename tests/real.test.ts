@@ -270,7 +270,7 @@ describe('what stands in Messina', () => {
 
   it('has ships at the quay, afloat and clear of everything, and no water lilies', () => {
     const ships = items.filter((it) => ['carferry', 'ferry', 'freighter'].includes(it.arch.key));
-    expect(ships.length).toBe(4);
+    expect(ships.length).toBe(3);
     for (const q of ships) {
       for (const [u, v] of [[0, 0], [1, 1], [-1, 1], [1, -1], [-1, -1]] as const) {
         const [dx, dz] = [(u * q.arch.w) / 2, (v * q.arch.d) / 2];

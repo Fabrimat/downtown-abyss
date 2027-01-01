@@ -408,7 +408,7 @@ export class Cutter {
     // What stands along a line depends on its ends, which have to be known first.
     this.junction(l.a);
     this.junction(l.b);
-    const trams =this.tramStops(l).map(({ side, s }) => ({ side, s, tint: TRAMS, tram: true }));
+    const trams =this.tramStops(l).map(({ side, s, open }) => ({ side, s, tint: TRAMS, tram: true, open: open ?? false }));
     // No hedge grows across the way to a station, and nothing stands on the pavement where it arrives.
     const [mx, mz] = along(l.pts, l.length / 2);
     const gates = this.plan.around(mx - 2, mz - 2, mx + 2, mz + 2).flatMap((f) => f.net.lines).flatMap((q) => q.layout?.gate?.pts ?? []);
