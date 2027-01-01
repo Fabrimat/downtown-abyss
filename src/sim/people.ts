@@ -1432,25 +1432,46 @@ export class People {
     }
   }
 
-  /** Drops a dancing crowd around a point. */
-  party(x: number, z: number, n: number): void {
+  /**
+   * Calls a crowd to a point, where it dances. Each of them sets out from somewhere nobody sees and walks there, the
+   * nearest ones first. `from`: may somebody set out here?
+   */
+  party(x: number, z: number, n: number, from: (x: number, z: number) => boolean): void {
     for (let k = 0; k < n; k++) {
       const w = this.slot();
       if (!w) return;
       const a = this.rng.range(0, TAU);
       const d = Math.sqrt(this.rng.next()) * 7;
       if (this.wet(x + Math.cos(a) * d, z + Math.sin(a) * d)) continue;
-      const at = this.place(x + Math.cos(a) * d, z + Math.sin(a) * d, 5);
+      const to = this.place(x + Math.cos(a) * d, z + Math.sin(a) * d, 5);
+      if (!to) continue;
+      const at = this.setOut(to, from);
       if (!at) continue;
       const o = this.world.spawn(ARCH.reveller, at[0], at[1], a, 1, 1, 1, this.rng.pick(CLOTHES), State.Driven);
       o.look = hash(this.world.seed, ++this.born, 42);
       cast(o, 'oldtown', this.world.night);
       this.start(w, o);
-      o.act = Act.Dance;
-      w.mode = 'idle';
-      w.timer = this.rng.range(24, 38);
-      w.speed = 1.5;
+      w.speed = w.v = 1.5;
+      this.send(w, to[0], to[1]);
+      w.sent = true;
     }
+  }
+
+  /** A place nobody sees from which one gets straight to where one wants to go. */
+  private setOut(to: readonly [number, number], from: (x: number, z: number) => boolean): [number, number] | null {
+    for (let tries = 0; tries < 12; tries++) {
+      const a = this.rng.range(0, TAU);
+      const d = this.rng.range(8, 26);
+      const [x, z] = [to[0] + Math.cos(a) * d, to[1] + Math.sin(a) * d];
+      if (!this.vacant(x, z) || this.wet(x, z) || !this.world.hidden(x, z, 0.5, 2) || !from(x, z)) continue;
+      let clear = true;
+      for (let s = 1; clear && s < d; s++) {
+        const [px, pz] = [x + ((to[0] - x) * s) / d, z + ((to[1] - z) * s) / d];
+        clear = !this.world.solids.hit(px, pz, BODY) && !this.wet(px, pz);
+      }
+      if (clear) return [x, z];
+    }
+    return null;
   }
 
   prefill(env: PeopleEnv): void {
@@ -2478,6 +2499,15 @@ export class People {
           return;
         }
         if (w.mode === 'board') return this.enter(w);
+        // Who has come to a party begins to dance.
+        if (w.sent && o.arch === ARCH.reveller) {
+          w.sent = false;
+          w.mode = 'idle';
+          w.timer = this.rng.range(24, 38);
+          w.v = 0;
+          o.act = Act.Dance;
+          return;
+        }
         if (w.sent) {
           w.mode = 'busy';
           w.timer = Infinity;

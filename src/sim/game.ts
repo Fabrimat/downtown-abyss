@@ -24,7 +24,7 @@ import { cradle, type Cradle } from './cradle';
 import { Larder } from './larder';
 import type { Lens } from './lens';
 import type { Gap } from './gaps';
-import { RUN_FORMAT, packPairs, packTaken, unpackPairs, unpackTaken, type Frozen } from './frozen';
+import { RUN_FORMAT, packDressed, packPairs, packTaken, unpackDressed, unpackPairs, unpackTaken, type Frozen } from './frozen';
 import { RULES, type ModeId, type Rules } from './modes';
 import { MUTATIONS, TREATS, baseTraits,offer, traitsOf, type Mutation, type MutationId, type Traits } from './mutations';
 import { GULP, Organs, treat } from './organs';
@@ -789,6 +789,7 @@ export class Game {
       spare: organs.spare,
       trail: packPairs(this.trail),
       taken: packTaken(this.world.missing()),
+      dressed: packDressed(this.world.worn()),
       ferries: this.ferries.timetable.save(),
       ufo: this.ufo.due,
       matches: packPairs(this.match.ended),
@@ -847,6 +848,7 @@ export class Game {
     this.lastDay = this.day;
     for (const [cx, cz] of unpackPairs(f.trail)) this.trail.mark(cx, cz);
     this.world.miss(unpackTaken(f.taken));
+    if (f.dressed) this.world.wear(unpackDressed(f.dressed));
     if (f.ferries) this.ferries.timetable.load(f.ferries);
     // Whoever was here when the run was put away has left since.
     if (f.ufo !== undefined) this.ufo.due = f.ufo;
@@ -1981,7 +1983,7 @@ export class Game {
   }
 
   private party(): boolean {
-    // On a crossing just out of sight, so that nobody sees the guests arrive out of thin air.
+    // On a crossing just out of sight. The guests walk there, so that whoever comes by sees them arrive.
     let x = 0;
     let z = 0;
     let found = false;
@@ -1994,7 +1996,8 @@ export class Game {
       found = this.world.chunkAt(x, z) !== undefined && Math.hypot(x - this.hole.x, z - this.hole.z) < this.range * 1.05 + 6 && this.world.hidden(x, z, 8, 4);
     }
     if (!found) return false;
-    this.people.party(x, z, 26);
+    // Nobody sets out from so far away that they are taken off the streets again.
+    this.people.party(x, z, 26, (px, pz) => Math.hypot(px - this.hole.x, pz - this.hole.z) < this.range * 1.15 + 6);
     this.setBeacon(x, z, null, 26);
     this.hooks.cityEvent('party');
     return true;

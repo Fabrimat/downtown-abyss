@@ -27,6 +27,7 @@ The city is only its seed. Kept is what is different:
 
 - `taken`: for each chunk one bit for everything that is gone from it, for the last 600 chunks that were touched
 - `trail`: the chunks the hole has been in
+- `dressed`: in which season the last 2,000 chunks with something of a season in them were first seen, so that they look the same on coming back and nothing is put up there; runs without it take the season they are taken up in
 - `ferries`: the numbers of the ferry berths and of the ferries that are gone, and how many seconds others are late; a run without it has lost none
 - `matches`: the chunks of the stadiums in which the match is over; runs from before there were stadiums do not have it
 - `stones`: for each row of dominoes that has begun to fall where it is, and one bit for every stone that did; also where a house on its roof has begun to turn over, and where the smallest museum is empty; a run without it has none

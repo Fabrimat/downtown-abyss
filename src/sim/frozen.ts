@@ -86,6 +86,8 @@ export interface Frozen {
   /** Chunks the hole has been in, and what was taken from the city. Both packed. */
   trail: string;
   taken: string;
+  /** As what the chunks have been dressed, packed too. Older runs dress them for the season they are taken up in. */
+  dressed?: string;
   /** Berths and ferries that are gone. Runs from before there were any do not have it. */
   ferries?: FerryLog;
   /** Chunks of the stadiums in which the match is over, packed as well. Older runs have none. */
@@ -120,6 +122,29 @@ export function unpackPairs(text: string): [number, number][] {
   const b = toBytes(text);
   const out: [number, number][] = [];
   for (let i = 0; i + 3 < b.length; i += 4) out.push([signed(b[i]!, b[i + 1]!), signed(b[i + 2]!, b[i + 3]!)]);
+  return out;
+}
+
+/** A chunk and as what it has been dressed, see `extras` in world.ts. */
+export type Dressed = readonly [cx: number, cz: number, as: number];
+/** How many chunks remember that. */
+export const DRESSED = 2000;
+
+export function packDressed(list: Iterable<Dressed>): string {
+  const out: number[] = [];
+  for (const [a, b, as] of list) {
+    if (Math.abs(a) > 32767 || Math.abs(b) > 32767) continue;
+    out.push((a >> 8) & 255, a & 255, (b >> 8) & 255, b & 255, as);
+  }
+  return toText(Uint8Array.from(out));
+}
+
+export function unpackDressed(text: string): Dressed[] {
+  const b = toBytes(text);
+  if (b.length % 5 || b.length > DRESSED * 5) throw new Error('cut off');
+  const out: Dressed[] = [];
+  // Four seasons of the ground and four of the calendar.
+  for (let i = 0; i < b.length; i += 5) out.push([signed(b[i]!, b[i + 1]!), signed(b[i + 2]!, b[i + 3]!), b[i + 4]! & 15]);
   return out;
 }
 
@@ -207,7 +232,8 @@ export function parseFrozen(v: unknown, world: number): Frozen | null {
   // Nor this one, from when the Department could not be closed.
   const department = parseClosed(f['department']);
   if (!department) return null;
-  const { dice, waits, counts, owned, choice, trail, taken, matches, biggest } = f;
+  const { dice, waits, counts, owned, choice, trail, taken, matches, biggest, dressed } = f;
+  if (dressed !== undefined && typeof dressed !== 'string') return null;
   if (!Array.isArray(dice) || dice.length !== 2 || !dice.every(finite)) return null;
   if (!Array.isArray(waits) || waits.length !== 4 || !waits.every((w) => finite(w) && w >= 0 && w <= 600)) return null;
   if (typeof counts !== 'object' || counts === null || !CATEGORIES.every((c) => finite((counts as Record<string, unknown>)[c]))) return null;
@@ -224,6 +250,7 @@ export function parseFrozen(v: unknown, world: number): Frozen | null {
     unpackPairs(trail);
     if (matches !== undefined) unpackPairs(matches as string);
     unpackTaken(taken);
+    if (dressed !== undefined) unpackDressed(dressed);
   } catch {
     return null;
   }
