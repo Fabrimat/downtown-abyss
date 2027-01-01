@@ -6,7 +6,7 @@
 import { atan2, cos, hypot, sin } from '../../core/exact';
 import { hash, hash01 } from '../../core/rng';
 import { AFLOAT, ARCH } from '../archetypes';
-import { CH } from '../terrain';
+import { CH, inYard } from '../terrain';
 import { Fairways, fillWater } from './afloat';
 import { Ports } from './port';
 import { ISLE, SWING, bay, raised, reachOf, within, type Bay } from './bays';
@@ -149,6 +149,8 @@ const PLAIN: readonly Bay[] = [];
 const TRAMS = 0x3f6b62;
 const NO_DRIVES: readonly Drive[] = [];
 const NO_YARDS: readonly Yard[] = [];
+/** So close to ground below the street nothing of a pavement stands, in metres. */
+const BRINK = 1;
 /** Can there be a yard in this block? */
 const laid = (b: Block, area: Area): boolean => b.use !== undefined || LAID.has(area) || parks(area);
 
@@ -636,8 +638,11 @@ export class Cutter {
         }
         // A lane knows neither its bridge nor what stands behind the hedge: there it goes without its brown sign.
         if (it.arch === ARCH.sightsign && ((land.ground(it.x, it.z) < -0.3 && !land.deck(it.x, it.z)) || [...items, ...beside].some((q) => across(it, q)))) return;
+        // Where the pavement of a real city runs over the edge of ground below the street, nothing of it goes down there or stands on the brink.
+        const put = settled(it, near);
+        if (land.yards.some((y) => y.floor < land.streets(put.x, put.z) && inYard(y, put.x, put.z, BRINK))) return;
         first.set(k, items.length);
-        items.push(settled(it, near));
+        items.push(put);
       });
       for (const s of made.stops) {
         const item = first.get(s.item);

@@ -6,9 +6,9 @@
  */
 import type { ArchKey } from '../../sim/archetypes';
 import type { Geo } from '../geometry';
-import { arcade, figure, prism } from './messina';
+import { arcade, arch, figure, prism } from './messina';
 
-type Key = Extract<ArchKey, 'giulianofront' | 'giulianocross' | 'giulianoapse' | 'francescofront' | 'francesconave' | 'francescoapse'>;
+type Key = Extract<ArchKey, 'giulianofront' | 'giulianocross' | 'giulianoapse' | 'francescofront' | 'francesconave' | 'francescoapse' | 'alemanna'>;
 
 const WALL = 0xf7e8c4;
 const TRIM = 0xfcf2d8;
@@ -302,7 +302,92 @@ const SANFRANCESCO: Record<Extract<ArchKey, 'francescofront' | 'francesconave' |
   },
 };
 
+/**
+ * Santa Maria Alemanna: a short body of brown stone under one large roof of old tiles, three apses with fan-shaped
+ * roofs of their own, the middle one clearly larger, a glass front at the other end and a pointed portal in the north
+ * wall. It stands on ground below the street. The apses are at +x, the glass at -x, north at -z.
+ */
+const FIELDSTONE = 0xae9a7c;
+const ASHLARS = 0xc3ad87;
+const OLDTILE = 0xa85d44;
+const APSETILES = [0xc2805c, 0xad6a4c] as const;
+const GLAZING = 0x35444f;
+
+function alemannaApse(g: Geo, z: number, r: number, h: number, rise: number): void {
+  const [cx, n] = [8, r > 3 ? 11 : 7];
+  // From the south to the north, which is from left to right as seen from the east.
+  const at = (k: number, out: number, y: number): number[] => {
+    const a = Math.PI / 2 - (k / n) * Math.PI;
+    return [cx + Math.cos(a) * out, y, z + Math.sin(a) * out];
+  };
+  for (let k = 0; k < n; k++) {
+    g.quad(at(k, r, 0), at(k + 1, r, 0), at(k + 1, r, h * 0.36), at(k, r, h * 0.36), ASHLARS);
+    g.quad(at(k, r, h * 0.36), at(k + 1, r, h * 0.36), at(k + 1, r, h), at(k, r, h), k % 3 ? FIELDSTONE : 0xa39680);
+    g.quad(at(k, r + 0.25, h - 0.18), at(k + 1, r + 0.25, h - 0.18), at(k + 1, r + 0.25, h), at(k, r + 0.25, h), 0xd2c3a3);
+    g.tri3(at(k, r + 0.25, h), at(k + 1, r + 0.25, h), [cx, h + rise, z], APSETILES[k % 2]!, 0);
+  }
+}
+
+function alemanna(g: Geo): void {
+  const [x0, x1, half, eaves] = [-11.65, 8, 7.3, 9.4];
+  const [long, mid] = [x1 - x0, (x0 + x1) / 2];
+  g.box(mid, 0, 0, long, eaves, half * 2, FIELDSTONE);
+  const [over, rise] = [half + 0.35, 2.7];
+  g.roof(mid, eaves, 0, long + 0.3, rise, over * 2, OLDTILE, 0, FIELDSTONE);
+  // Old tiles of many shades, and the pale line along the edges.
+  const slope = (x: number, t: number, s: number): number[] => [x, eaves + rise * t + 0.04, s * over * (1 - t)];
+  for (let k = 0; k < 96; k++) {
+    const [s, x, t] = [k % 2 ? 1 : -1, x0 + 0.3 + ((k * 7.31) % (long - 1.4)), ((k * 0.6180339) % 1) * 0.88];
+    const w = 0.45 + (k % 3) * 0.2;
+    const [a, b] = s > 0 ? [x, x + w] : [x + w, x];
+    g.quad(slope(a, t, s), slope(b, t, s), slope(b, t + 0.09, s), slope(a, t + 0.09, s), [0xbd7a58, 0x8f4d3b, 0xc4906c, 0x9a5540][(k >> 1) % 4]!);
+  }
+  const edge = 0xdccfb4;
+  g.limb(x0 - 0.15, eaves + rise + 0.05, 0, x1 + 0.15, eaves + rise + 0.05, 0.001, 0.14, edge, 0.14);
+  for (const s of [-1, 1]) {
+    g.box(mid, eaves - 0.12, s * over, long + 0.35, 0.18, 0.14, edge);
+    for (const x of [x0 - 0.12, x1 + 0.12]) g.limb(x, eaves + 0.04, s * over, x + 0.001, eaves + rise + 0.04, 0, 0.12, edge, 0.12);
+  }
+  // Squared blocks below, with their courses, and rubble of several colours above.
+  g.box(mid, 0, 0, long + 0.16, 3.3, half * 2 + 0.16, ASHLARS);
+  for (const y of [1.1, 2.2, 3.3]) g.box(mid, y, 0, long + 0.22, 0.08, half * 2 + 0.22, 0x94816a);
+  for (let k = 0; k < 40; k++) {
+    const [s, x, y] = [k % 2 ? 1 : -1, x0 + 0.8 + ((k * 5.77) % (long - 2)), 3.6 + ((k * 2.39) % 5)];
+    g.box(x, y, s * half, 0.5 + (k % 4) * 0.22, 0.28 + (k % 3) * 0.12, 0.08, [0x8f8373, 0xc7b391, 0x9c8266, 0xbcae94][(k >> 1) % 4]!);
+  }
+  // Small windows with round heads high in the long walls.
+  for (const x of [-7.6, -3.2, 1.2, 5.4]) {
+    for (const s of [-1, 1]) {
+      arch(g, x, 5.7, s * half, 1, 1.5, 0xd8cbac);
+      arch(g, x, 5.9, s * (half + 0.06), 0.6, 1.2, GLAZING);
+    }
+  }
+  // The portal in the north wall: pointed, with a double arch of pale carved stone.
+  g.box(-2.6, 0, -half - 0.12, 4.4, 5.9, 0.24, ASHLARS);
+  const frames = [[3.6, 5.6, 0xe2d5b6], [3, 5, 0x8f7c62], [2.4, 4.4, 0xd8c8a4], [1.8, 3.8, 0x8f7c62], [1.4, 3.3, 0x54402f]] as const;
+  frames.forEach(([w, h, hex], k) => {
+    const z = -half - 0.27 - k * 0.03;
+    arcade(g, [-2.6 + w / 2, z], [-2.6 - w / 2, z], 0, 1, h, hex, 1, 0.42);
+  });
+  // The glass front to the court, between what is left of the old walls of stone, broken at their ends.
+  const glass = x0 - 0.14;
+  g.quad([glass, 0, -5.9], [glass, 0, 5.9], [glass, eaves, 5.9], [glass, eaves, -5.9], GLAZING);
+  g.tri3([x0 - 0.17, eaves, -5.9], [x0 - 0.17, eaves, 5.9], [x0 - 0.17, eaves + rise - 0.45, 0], GLAZING, 0);
+  for (const z of [-3.95, -1.97, 0, 1.97, 3.95]) g.box(glass - 0.04, 0, z, 0.06, eaves + (rise - 0.6) * (1 - Math.abs(z) / 5.9), 0.1, 0xc9d0d2);
+  for (const y of [3.1, 6.2, eaves]) g.box(glass - 0.04, y, 0, 0.08, 0.14, 11.8, 0xc9d0d2);
+  for (const s of [-1, 1]) {
+    for (let k = 0; k < 8; k++) g.box(x0 - 0.02, k * 1.17, s * (6.55 - (k % 2) * 0.25), 0.4, 1.15, 1.5 + (k % 2) * 0.5, k % 3 ? ASHLARS : 0xb09a78);
+  }
+  alemannaApse(g, 0, 3.65, 7.6, 1.6);
+  for (const s of [-1, 1]) alemannaApse(g, s * 5.3, 1.9, 6.4, 1.1);
+  // The one tall window with a round head in the middle apse.
+  const face = 8 + 3.65 * Math.cos(Math.PI / 22);
+  arch(g, face, 2.6, 0, 1.25, 3.5, 0xdccfb0, true, 0.1);
+  arch(g, face + 0.06, 2.85, 0, 0.75, 3.2, GLAZING, true, 0.1);
+}
+
 export const MESSINACHURCHES: Record<Key, (g: Geo) => void> = {
+  alemanna,
   ...SANFRANCESCO,
   // The end away from the square: three chapels on either side and the round apse. From -29.8 to -8 of the whole.
   giulianoapse: (g) => {
