@@ -10,6 +10,7 @@ import { sellerNear, serve, type Seller } from './food';
 import { SEATS } from './plan/folk';
 import { MEMORY, type Taken } from './frozen';
 import { Halt } from './halts';
+import { platformOf } from './plan/platforms';
 import { Lens } from './lens';
 import { Cutter, type Item, type Tile } from './plan/chunk';
 import { crowdAt } from './plan/crowds';
@@ -726,7 +727,9 @@ export class World {
       if (!chunk.objs[s.item]) continue;
       // Between the kerb and the shelter. Traffic keeps right, so that side of the line runs with it.
       const b = this.cutter.bays(s.line).find((q) => q.side === s.side) ?? null;
-      const o = s.side * (b?.island ? front(s.line, b) + WAIT : s.line.half + WALK * 0.36);
+      // On the platform of a real city, where it is wide enough to stand on.
+      const raised = s.tram ? platformOf(s.line, s.s) : null;
+      const o = s.side * (b?.island ? front(s.line, b) + WAIT : raised && !raised.narrow ? raised.from + 0.9 : s.line.half + WALK * 0.36);
       const [x, z, dx, dz] = along(s.line.pts, s.s);
       chunk.halts.push(new Halt(chunk, s.tram ? 'tram' : 'bus', s.item, s.side, x - dz * o, z + dx * o, dx, dz, 6, s.side > 0 ? s.s : s.line.length - s.s, s.line, 0, b));
     }

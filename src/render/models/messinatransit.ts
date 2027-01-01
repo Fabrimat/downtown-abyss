@@ -4,11 +4,12 @@
  */
 import type { ArchKey } from '../../sim/archetypes';
 import type { Geo } from '../geometry';
+import { write } from './busstops';
 import { lineBoard } from './lineboard';
 import { ALWAYS, CREAM, DARK, LAMP, LIGHT, STEEL, TYRE, WOOD, YELLOW } from './parts';
 import { arm } from './trams';
 
-type Key = Extract<ArchKey, 'straitbus' | 'straittramcab' | 'straittrammid' | 'straittramlink' | 'straittramdeck' | 'straittramshelter'>;
+type Key = Extract<ArchKey, 'straitbus' | 'straittramcab' | 'straittrammid' | 'straittramlink' | 'straittramdeck' | 'straittramshelter' | 'straittramramp' | 'straittramsign' | 'straittramboard'>;
 
 const AMBER = 0xffb347;
 /** Red bodies below dark glass, as they drive in Messina today. */
@@ -119,6 +120,27 @@ export const MESSINA_TRANSIT: Record<Key, (g: Geo) => void> = {
     for (const [from, to, colour] of [[-1, 0.48, 0xd3c6b1], [0.48, 0.71, YELLOW], [0.71, 0.86, STEEL], [0.86, 1, CREAM]] as const) {
       g.box(0, 0, (from + to) / 2, 3.9, 0.15, to - from, colour);
     }
+  },
+  // From the height of the platform down to the pavement, towards +x. The same on both sides, so it can be turned round.
+  straittramramp: (g) => {
+    const [x, z, hi, lo, hex] = [0.6, 1.025, 0.15, 0.015, 0xbdb4a2];
+    g.quad([-x, hi, z], [x, lo, z], [x, lo, -z], [-x, hi, -z], hex);
+    g.quad([-x, 0, -z], [x, 0, -z], [x, 0, z], [-x, 0, z], hex);
+    g.quad([-x, 0, z], [x, 0, z], [x, lo, z], [-x, hi, z], hex);
+    g.quad([x, 0, -z], [-x, 0, -z], [-x, hi, -z], [x, lo, -z], hex);
+    g.quad([x, 0, z], [x, 0, -z], [x, lo, -z], [x, lo, z], hex);
+    g.quad([-x, 0, -z], [-x, 0, z], [-x, hi, z], [-x, hi, -z], hex);
+  },
+  // A dark post with the word on a pale plate, for both sides of the platform.
+  straittramsign: (g) => {
+    g.cyl(0, 0, 0, 0.06, 0.05, 2.4, 6, COAL, 0, 0, false).box(0, 2.4, 0, 1.0, 0.42, 0.06, CREAM).box(0, 2.82, 0, 1.0, 0.08, 0.08, BODY);
+    write(g, 'FERMATA', 0, 2.52, 0.032, 0.18);
+  },
+  // The board with the lines: a dark frame on two legs, and on it a pale sheet with the lines as strokes.
+  straittramboard: (g) => {
+    for (const x of [-0.42, 0.42]) g.box(x, 0, 0, 0.07, 0.75, 0.07, COAL);
+    g.box(0, 0.75, 0, 1.0, 1.1, 0.08, COAL).box(0, 0.83, 0, 0.86, 0.94, 0.12, LIGHT, 0, LAMP);
+    for (const [y, hex] of [[1.55, BODY], [1.3, 0x3b6fb6], [1.05, 0x4c9a5b]]) g.box(0, y!, 0, 0.66, 0.06, 0.18, hex!);
   },
   // As the shelter of the game, flatter and in the dark grey of the tram.
   straittramshelter: (g) => {

@@ -42,6 +42,7 @@ import { along, area2, away, centroid, inside, inset, lengthOf, locate, reversed
 import { ASPHALT, LAWN, SURFACE, paved, type Surface } from './ground';
 import { reach } from './routes';
 import { POLE, type Poles } from './tramway';
+import { DECK, NARROW, RAMP, SLAB_LONG, platformOf } from './platforms';
 import { PLANTED, SHELTERED, kerbed, planted, verge } from './tracks';
 import { SLOPE, docks } from './land';
 import type { junction } from './streets';
@@ -1834,6 +1835,50 @@ export function fillLine(l: Line, seed: number, areaOf: (b: Block | null) => Are
         for (let s = h.s - ISLE - SWING; s <= h.s + ISLE + SWING; s += 2) {
           const [x, z, ux, uz] = spot(s, side * (l.half + WALK / 2));
           taken.push({ x, z, ux, uz, hw: 1.1, hd: WALK / 2 });
+        }
+        continue;
+      }
+      // A real city has a platform beside the track, which goes up and down at its ends.
+      const raised = platformOf(l, h.s);
+      if (raised) {
+        const { from, to, slabs, narrow } = raised;
+        const half = (slabs * SLAB_LONG) / 2;
+        const put = (key: ArchKey, u: number, o: number, turned = false, sz = 1, tint = 0xffffff): number => {
+          const s = h.s + side * u;
+          const [x, z] = spot(s, side * o);
+          const [fx, fz] = face(s, true);
+          return items.push({ arch: ARCH[key], x, z, yaw: atan2(turned ? -fx : fx, turned ? -fz : fz), sx: 1, sy: 1, sz, tint }) - 1;
+        };
+        const sz = (to - from) / DECK;
+        for (let k = 0; k < slabs; k++) put('straittramdeck', half - (k + 0.5) * SLAB_LONG, (from + to) / 2, false, sz);
+        // Their local x runs along the street, one way or the other with the side they are on.
+        const [, , dx, dz] = spot(h.s, 0);
+        const [fx, fz] = face(h.s, true);
+        const ahead = Math.sign(fz * dx - fx * dz) * side;
+        for (const end of [1, -1]) put('straittramramp', end * (half + RAMP / 2), (from + to) / 2, end !== ahead, sz);
+        if (!narrow) {
+          const edgeOf = (key: ArchKey): number => to - 0.06 - ARCH[key].d / 2;
+          const stands = (key: ArchKey, u: number, tint?: number): number => put(key, u, edgeOf(key), false, 1, tint);
+          const item = h.open ? stands('bench', 0) : stands('straittramshelter', 0, h.tint);
+          out.stops.push({ item, side, s: h.s, tram: true });
+          for (const u of [-6.2, 6.2]) stands('bench', u);
+          stands('straittramsign', half - 1.4);
+          stands('straittramboard', half - 3);
+          stands('bin', 3.6, 0x46597a);
+          for (const u of [-half + 0.8, half - 5]) stands('lamp', u);
+          // Behind a platform in a street where one drives, a railing between the ramps.
+          if (!l.foot) for (let u = -half + ARCH.railing.w; u <= half - ARCH.railing.w; u += ARCH.railing.w) put('railing', u, to + 0.12, false, 1, 0x4b4e52);
+        } else {
+          // No room but for the edge: one waits on the pavement, as before.
+          const item = drop(h.open ? 'bench' : 'straittramshelter', h.s, wall, ...face(h.s, true), h.tint);
+          out.stops.push({ item, side, s: h.s, tram: true });
+          drop('straittramsign', h.s + side * 5.4, kerb, ...face(h.s, true));
+          drop('straittramboard', h.s + side * 4, kerb, ...face(h.s, true));
+          drop('bin', h.s - side * 3.2, basket, 0, 1, 0x46597a);
+        }
+        for (let s = h.s - half - RAMP; s <= h.s + half + RAMP; s += 2) {
+          const [x, z, ux, uz] = spot(s, side * (from + (narrow ? NARROW : DECK) / 2));
+          taken.push({ x, z, ux, uz, hw: 1.1, hd: (to - from) / 2 + 0.2 });
         }
         continue;
       }
