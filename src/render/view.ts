@@ -62,7 +62,7 @@ import { Eyes, type Mood } from './eyes';
 import { Flyby } from './flyby';
 import { carrier, CARRIER_ROTORS, craft, Geo } from './geometry';
 import { Curtain } from './curtain';
-import { applyLook, cityMaterial, DECAL, decalMaterial, depthStep, markMaterial, placePool, ringMaterial, shaftMaterial, shared, type LookColours, wallUniforms } from './materials';
+import { applyLook, cityMaterial, DECAL, decalMaterial, depthStep, markMaterial, placePool, ringMaterial, shaftMaterial, shared, SIDES, type LookColours, wallUniforms } from './materials';
 import { SKY } from './daylight';
 import { BAR, LAMP, LAMPS, barGeometry, lampLight } from './lamps';
 import type { Lustre } from './lustre';
@@ -86,6 +86,8 @@ const PATTERN = CH * 64;
 const UP = new Vector3(0, 1, 0);
 /** Shaft depth in radii. */
 const DEPTH = 2.3;
+/** Its edge in radii. */
+const LIP = 1.065;
 
 /**
  * What is seen when a mutation goes off: the colour of a ring on the ground, what flies up
@@ -304,7 +306,7 @@ export class View {
 
     // The shaft: an open cylinder closed at the bottom, seen from the inside. Its lip lies
     // outside the widest wobble of the opening (1.048), so the edge never shows a gap.
-    const wall = new CylinderGeometry(1.065, 0.9, 1, 48, 10, true).translate(0, -0.5, 0);
+    const wall = new CylinderGeometry(LIP, 0.9, 1, SIDES, 10, true).translate(0, -0.5, 0);
     const mat = shaftMaterial();
     this.shaft = new Mesh(wall, mat);
     const bottom = new Mesh(new CircleGeometry(0.92, 32).rotateX(Math.PI / 2).translate(0, -1, 0), mat);
@@ -1144,6 +1146,10 @@ export class View {
     shared.uLift.value = this.ground(h.x, h.z) + deep - this.deep;
     const edge = land.walled(h.x, h.z, h.r * 2 + NODE * 1.5);
     shared.uSill.value.set(hx, hz, shared.uLift.value, edge ? h.r * 2 : 0);
+    shared.uBank.value.forEach((_, k, all) => {
+      const a = (k / SIDES) * TAU;
+      all[k] = edge ? Math.max(0, land.ground(h.x + Math.cos(a) * h.r * LIP, h.z + Math.sin(a) * h.r * LIP) - shared.uLift.value) : 0;
+    });
     placePool(this.stage.land.pool, origin.x, origin.z);
     const eye = shared.uEye.value;
     this.v.set(hx - eye.x, shared.uLift.value - eye.y, hz - eye.z);

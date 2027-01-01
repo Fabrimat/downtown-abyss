@@ -24,6 +24,8 @@ const P = Object.fromEntries(Object.entries(PORT).map(([k, v]) => [k, v.toFixed(
 
 /** Nodes along each side of the height texture. A power of two. */
 export const RELIEF = 128;
+/** Corners around the shaft. */
+export const SIDES = 48;
 
 export const shared = {
   /** x, z, radius, depth of the hole in scene space. */
@@ -33,6 +35,8 @@ export const shared = {
   /** Heights of the nodes around the camera, see relief.ts, and the node at the origin of the scene. */
   uRelief: { value: null as Texture | null },
   uSill: { value: new Vector4(0, 0, 0, 0) },
+  /** How much higher than `uLift` the ground is around the edge of the hole, where a wall is close: one for each corner of the shaft. */
+  uBank: { value: new Float32Array(SIDES) },
   uNodes: { value: new Vector2() },
   /**
    * The dam nearby, see `Pool` in terrain.ts: where it stands in scene space and the direction upstream, half of
@@ -1272,9 +1276,13 @@ varying vec3 vL;
 varying vec3 vW;
 uniform float uLift;
 uniform vec4 uHole;
+#ifndef GAP
+uniform float uBank[${SIDES}];
+#endif
 ${SURFACE}
 void main(){
   vL = position;
+  float bank = 0.;
   #ifdef GAP
     vAxis = aAxis;
     float lift = aLift;
@@ -1283,9 +1291,11 @@ void main(){
   #else
     float lift = uLift;
     vec4 w = modelMatrix * vec4(position, 1.);
+    // Across a wall it goes up to the higher ground, or one would look out between the two.
+    bank = uBank[int(mod(atan(position.z, position.x) * ${(SIDES / (Math.PI * 2)).toFixed(6)} + ${SIDES}.5, ${SIDES}.))];
   #endif
   // The lip lies on the land, just below its surface. The bottom is level.
-  w.y += (surface(w.xz) - lift - .02) * (1. + position.y);
+  w.y += (surface(w.xz) - lift - .02 + bank) * (1. + position.y);
   vW = w.xyz;
   gl_Position = projectionMatrix * viewMatrix * w;
 }`,
