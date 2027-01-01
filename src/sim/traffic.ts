@@ -3131,6 +3131,9 @@ export class Traffic {
     // Whoever waits in there for the same place goes first, as in every roundabout.
     if (this.cars.some((o) => o !== c && o.active && o.turn < 0 && o.ahead === c.ahead && o.queued > 1 && o.queued < OVERDUE && isIn(o.line, o.dir))) return true;
     for (const o of this.cars) if (o !== c && o.active && (isIn(o.line, o.dir) || ((o.turn >= 0 || o.over) && o.next && isIn(o.next, o.nextDir)))) n++;
+    // A stream from another entrance can fill the ring on every green. Keep the
+    // last place for whoever has already missed several turns of the lights.
+    if (n === INSIDERS - 1 && this.cars.some((o) => o.active && o.turn < 0 && o.queued > STARVED && o.queued > c.queued && o.next && !isIn(o.line, o.dir) && isIn(o.next, o.nextDir))) return true;
     return n >= INSIDERS;
   }
 
