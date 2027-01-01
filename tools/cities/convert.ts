@@ -15,7 +15,7 @@ import { basename, dirname, join } from 'node:path';
 import { Graph, area2, away, dist, inside, lengthOf, outline, simplify, type Edge, type Knot, type Ring, type XZ } from './graph.ts';
 import { lay, profiles, type Profile, type Way } from './bed.ts';
 import { pack } from '../../src/cities/heights.ts';
-import { FLOORS } from '../../src/sim/plan/real.ts';
+import { FLOORS } from '../../src/sim/plan/floors.ts';
 import { BANK } from '../../src/sim/plan/bank.ts';
 import { PAINTED } from '../../src/cities/paints.ts';
 import { frame, type Thing } from './place.ts';
@@ -1447,28 +1447,28 @@ function treads({ top, foot, steps }: { top: number[]; foot: number[]; steps: nu
       const parts = Math.ceil(long / 8);
       return Array.from({ length: parts }, (_, i) => {
         const [x0, z0, x1, z1] = [ax + ((bx - ax) * i) / parts, az + ((bz - az) * i) / parts, ax + ((bx - ax) * (i + 1)) / parts, az + ((bz - az) * (i + 1)) / parts];
-        return { what: 2, p: [[x0 - ox, z0 - oz], [x1 - ox, z1 - oz], [x1 + ox, z1 + oz], [x0 + ox, z0 + oz]] as XZ[] };
+        return { what: floor('step'), p: [[x0 - ox, z0 - oz], [x1 - ox, z1 - oz], [x1 + ox, z1 + oz], [x0 + ox, z0 + oz]] as XZ[] };
       });
     }).flat();
   }).flat();
 }
-/** What is painted on the ground of a block, see `FLOORS` in real.ts: what has its middle there. */
+/** What is painted on the ground of a block, see `FLOORS` in floors.ts: what has its middle there. */
 function floorsIn(pts: XZ[]): number[][] {
   const own = [
     ...(recipe.levels ?? []).flatMap((l) => [
-      ...(l.red ? [{ what: floor('red'), p: Array.from({ length: l.red.length / 2 }, (_, k): XZ => [l.red![k * 2]!, l.red![k * 2 + 1]!]) }] : []),
+      ...(l.red ? [{ what: floor('red'), p: ringOf(l.red) }] : []),
       ...(l.flights ?? []).flatMap(treads),
-      ...(l.stone ? [{ what: 1, p: Array.from({ length: l.stone.length / 2 }, (_, k): XZ => [l.stone![k * 2]!, l.stone![k * 2 + 1]!]) }] : []),
+      ...(l.stone ? [{ what: floor('stone'), p: ringOf(l.stone) }] : []),
       ...(l.stairs ?? []).flatMap(({ box: [w, n, e, s], steps }) => Array.from({ length: steps }, (_, k) => {
         const x = w! + ((e! - w!) * (k + 1)) / steps;
-        return { what: 2, p: box([x - 0.17, n!, x, s!]) };
+        return { what: floor('step'), p: box([x - 0.17, n!, x, s!]) };
       })),
     ]),
     ...[...yards.map(({ slabs, stone }) => ({ slabs, stone })), ...raised.map(({ stone }) => ({ stone })), ...(recipe.paving ?? [])].flatMap((q: Partial<Record<'stone' | 'slabs' | 'rubber' | 'dark' | 'inlay', number[]>>) => ([['stone', q.stone], ['slabs', q.slabs], ['rubber', q.rubber], ['dark', q.dark], ['step', q.inlay]] as const).flatMap(([what, p]) => (p ? [{ what: floor(what), p: ringOf(p) }] : []))),
     ...(recipe.paving ?? []).flatMap(({ pink, stripe }) => [['pink', pink], ['stripe', stripe]] as const).flatMap(([what, p]) => (p ? [{ what: floor(what), p: ringOf(p) }] : [])),
     // Grey is the whole of every block whose middle lies in it, up to the streets, which are painted over it.
     ...(onGrey(middle(pts)) ? [{ what: floor('grey'), p: pts }] : []),
-    ...lawns.map((p) => ({ what: 0, p })),
+    ...lawns.map((p) => ({ what: floor('lawn'), p })),
     ...(recipe.gardens ?? []).flatMap((h) => [[floor('earth'), h.earth ?? []], [floor('pond'), h.water ?? []]] as const).flatMap(([what, list]) => list.map((q) => {
       const p = Array.from({ length: q.length / 2 }, (_, k): XZ => [q[k * 2]!, q[k * 2 + 1]!]);
       // Round the same way as the lawns, or the kerb would go outwards.
