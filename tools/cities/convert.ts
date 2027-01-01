@@ -111,6 +111,14 @@ interface Recipe {
   rows?: { every: number; along: [number, number][] }[];
   /** Ways of the map that are only paving: a square is one block, and nobody drives across it. */
   paved: number[];
+  /**
+   * Parking bays painted at an angle, with cars in two of three: `along` is their edge at the road in metres of the
+   * game, they reach `deep` metres away from `from`. Where no street is tarred beside them, `lane` is so many metres
+   * of asphalt towards `from`.
+   */
+  angled?: { why: string; from: [number, number]; deep: number; lane?: number; along: [number, number][] }[];
+  /** Zebra stripes on a street: their middle, the way the street runs in degrees, and half of its width. */
+  zebras?: { at: [number, number]; turn: number; half: number }[];
   /** Buildings that the map does not have: their kind as in the map, and x and z of their corners in turn, in metres of the game. */
   houses?: { why: string; building: string; outlines: number[][] }[];
   /** Buildings of the map that landmarks stand for. */
@@ -1215,6 +1223,50 @@ const halfway = (p: XZ[]): XZ => {
   }
   return p[0]!;
 };
+/** What is painted for the bays and stripes of the recipe, with its number in `FLOORS`, and the cars in the bays. */
+const painted: { what: number; p: XZ[] }[] = [];
+const bayed: [string, number, number, number, number, number, number][] = [];
+/** How the bays lie to the road, and metres between their lines along it. */
+const SLANT = (55 * Math.PI) / 180;
+const PITCH = 2.8;
+const BAYED = ['e9e6de', '2f3c4f', 'c8443c', '3a7ca5', 'f0b23a', '6fae9a', '8c8f99'];
+(recipe.angled ?? []).forEach(({ from, deep, lane = 0.15, along }, q) => {
+  const long = lengthOf(along);
+  /** The place `s` metres along and `o` metres in from the road, and the way along there. */
+  const at = (s: number, o: number): [XZ, XZ] => {
+    let [k, rest] = [1, s];
+    while (k < along.length - 1 && rest > dist(along[k - 1]!, along[k]!)) rest -= dist(along[k - 1]!, along[k++]!);
+    const [a, b] = [along[k - 1]!, along[k]!];
+    const [dx, dz] = [(b[0] - a[0]) / dist(a, b), (b[1] - a[1]) / dist(a, b)];
+    const side = -dz * (a[0] - from[0]) + dx * (a[1] - from[1]) > 0 ? 1 : -1;
+    return [[a[0] + dx * rest - dz * side * o, a[1] + dz * rest + dx * side * o], [dx, dz]];
+  };
+  for (let s = 0; s < long - 0.1; s += 2) {
+    const to = Math.min(long, s + 2);
+    painted.push({ what: 7, p: [at(s, -lane)[0], at(to, -lane)[0], at(to, deep)[0], at(s, deep)[0]] });
+  }
+  const lean = deep / Math.tan(SLANT);
+  const n = Math.floor((long - lean) / PITCH);
+  const start = (long - lean - n * PITCH) / 2;
+  for (let k = 0; k <= n; k++) {
+    const [a] = at(start + k * PITCH, 0);
+    const [b] = at(start + k * PITCH + lean, deep);
+    const [u, v] = [((b[1] - a[1]) * 0.07) / dist(a, b), ((a[0] - b[0]) * 0.07) / dist(a, b)];
+    painted.push({ what: 8, p: [[a[0] - u, a[1] - v], [b[0] - u, b[1] - v], [b[0] + u, b[1] + v], [a[0] + u, a[1] + v]] });
+    // One of three is empty, not the same ones in every row.
+    if (k === n || (k + q) % 3 === 2) continue;
+    const s = start + (k + 0.5) * PITCH + lean / 2;
+    const [[x, z]] = at(s, deep / 2);
+    const [head] = at(s + lean / 2, deep);
+    const tint = BAYED[(k * 3 + q * 2) % BAYED.length]!;
+    bayed.push(['car', Math.round(x * 100) / 100, Math.round(z * 100) / 100, Math.round((Math.atan2(head[0] - x, head[1] - z) * 180) / Math.PI), 1, 1, parseInt(tint, 16)]);
+  }
+});
+for (const { at: [x, z], turn, half } of recipe.zebras ?? []) {
+  const [dx, dz] = [Math.sin((turn * Math.PI) / 180), Math.cos((turn * Math.PI) / 180)];
+  const at = (u: number, o: number): XZ => [x + dx * u - dz * o, z + dz * u + dx * o];
+  for (let o = -half + 0.35; o < half - 0.6; o += 1.15) painted.push({ what: 8, p: [at(-1.5, o), at(1.5, o), at(1.5, o + 0.6), at(-1.5, o + 0.6)] });
+}
 /** What is painted on the ground of a block, see `FLOORS` in real.ts: what has its middle there. */
 function floorsIn(pts: XZ[]): number[][] {
   const own = [
@@ -1230,6 +1282,7 @@ function floorsIn(pts: XZ[]): number[][] {
     ...(onGrey(middle(pts)) ? [{ what: 5, p: pts }] : []),
     ...lawns.map((p) => ({ what: 0, p })),
     ...isles.map((p) => ({ what: 6, p })),
+    ...painted.map(({ what, p }) => ({ what, p: area2(p) < 0 ? [...p].reverse() : p })),
   ];
   const up = flights.filter(({ pts: p }) => inside(pts, ...halfway(p))).map((f) => {
     const row = [4, f.half, 0, ...f.pts.flat().map(round2)];
@@ -1917,7 +1970,7 @@ const map = {
     const [c, s] = [Math.cos((turn * Math.PI) / 180), Math.sin((turn * Math.PI) / 180)];
     const whole = what ? [[what, 0, 0, 0] as (typeof parts)[number]] : [];
     return [...whole, ...parts].map(([key, right, behind, more, wide = 1, high = 1]) => [key, round(x + c * right - s * behind), round(z - s * right - c * behind), (turn + more) % 360, wide, high, parseInt(tint, 16)]);
-  }), ...railings(), ...parapets()],
+  }), ...bayed, ...railings(), ...parapets()],
   ...(berths.length > 0 ? { berths } : {}),
   ...(lanes.length > 0 ? { lanes } : {}),
   fence: fence.flatMap((p) => p.map((v) => round(v))),

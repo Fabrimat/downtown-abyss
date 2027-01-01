@@ -39,7 +39,7 @@ import { OVER_SHIPS, REACH_OUT, STRIP, wharf, type Port } from './port';
 import { ROADS, type Block, type Line } from './net';
 import { laneFor } from './profile';
 import { along, area2, away, centroid, inside, inset, lengthOf, locate, reversed, triangles, type Pts } from './shape';
-import { LAWN, SURFACE, paved, type Surface } from './ground';
+import { ASPHALT, LAWN, MARKING, SURFACE, paved, type Surface } from './ground';
 import { reach } from './routes';
 import { POLE, type Poles } from './tramway';
 import { PLANTED, SHELTERED, kerbed, planted, verge } from './tracks';
@@ -1010,7 +1010,7 @@ function* real(l: Lot, { houses, shut, shops, named, trees, marks, cars, things,
     if (need > 7 && !AFLOAT.has(key)) l.hold(x + sin(yaw) * (d / 2 + 5), z + cos(yaw) * (d / 2 + 5), cos(yaw), -sin(yaw), w * 0.45, 5);
   }
   for (const [what, ...p] of floors) {
-    const cover = (q: Pts, layer: 0 | 1 | 2 | 3 | 4, surface: Surface, colour: number): void => {
+    const cover = (q: Pts, layer: Pad['layer'], surface: Surface, colour: number): void => {
       const t = triangles(q);
       for (let k = 0; k < t.length; k += 3) l.pads.push({ layer, pts: [0, 1, 2].flatMap((n) => [q[t[k + n]! * 2]!, q[t[k + n]! * 2 + 1]!]), surface, colour });
     };
@@ -1021,6 +1021,8 @@ function* real(l: Lot, { houses, shut, shops, named, trees, marks, cars, things,
       cover(p, 0, SURFACE.paving, PALE);
       slabs(p, (q) => cover(q, 1, SURFACE.plain, DARK_SLAB));
     } else if (FLOORS[what!] === 'flight') flight(l, p, cover);
+    else if (FLOORS[what!] === 'tar') cover(p, 5, SURFACE.asphalt, ASPHALT);
+    else if (FLOORS[what!] === 'paint') cover(p, 6, SURFACE.plain, MARKING);
     else {
       // An island of grass lies on the pavement, which would else be painted over it.
       const up = FLOORS[what!] === 'isle' ? 2 : 0;

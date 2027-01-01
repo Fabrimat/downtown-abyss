@@ -51,7 +51,7 @@ const PLOUGHED = 1.25;
 const KERB = 0.15;
 
 export const ASPHALT = 0x616367;
-const MARKING = 0xf3efe2;
+export const MARKING = 0xf3efe2;
 /** Paving of a promenade: under its rails and before its shops. Metres that such a field is long, and from the middle to a zebra across a side street. */
 const PALE = 0xc9c5b9;
 const WHITISH = 0xdedcd4;
@@ -425,9 +425,9 @@ function beyond(p: Pts, a: number, b: number, limit: number): Pts {
 }
 
 /** Lanes, car parks, squares and lawns of what is laid out as a whole, and lanes in a harbour. Call right after the block. */
-export function paintPads(g: Painter, pads: readonly { pts: Pts; surface: Surface; colour: number; layer: 0 | 1 | 2 | 3 | 4 }[], heaps: readonly { pts: Pts; side: 1 | -1 }[] = [], deck = false): void {
+export function paintPads(g: Painter, pads: readonly { pts: Pts; surface: Surface; colour: number; layer: 0 | 1 | 2 | 3 | 4 | 5 | 6 }[], heaps: readonly { pts: Pts; side: 1 | -1 }[] = [], deck = false): void {
   g.deck = deck;
-  for (const p of pads) g.piece(p.pts, [LAYER.river, LAYER.yard, LAYER.verge, LAYER.drop, LAYER.pit][p.layer]!, p.surface, p.colour);
+  for (const p of pads) g.piece(p.pts, [LAYER.river, LAYER.yard, LAYER.verge, LAYER.drop, LAYER.pit, LAYER.strip, LAYER.mark][p.layer]!, p.surface, p.colour);
   // Only up to the line: a heap to both sides of it must not lie over itself.
   for (const h of heaps) g.slush(h.pts, -KERB, h.side, SNOWED);
 }

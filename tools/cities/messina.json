@@ -270,6 +270,18 @@
    ["Il Panino del Faro", 183.0, 780.0],
    ["Pollo del Porto", 218.1, 723.5], ["Cinema Stellamare", 29.4, 274.6, "theatre"]]
  },
+ "angled": [
+  {"why": "the north western curved lane of Piazza Antonello, where the cars stand on the aerial photo of 2019", "from": [-31, -162.5], "deep": 4, "along": [[-35.7, -187.6], [-43.9, -184.2], [-52, -177.1], [-53, -175.1]]},
+  {"why": "the south western lane, painted on the aerial photo of 2019", "from": [-31, -162.5], "deep": 4, "along": [[-56.2, -165.5], [-56.7, -161.9], [-54.4, -152.6], [-51, -147.8], [-49.1, -146.3]]},
+  {"why": "the north eastern lane, as the other quarters", "from": [-31, -162.5], "deep": 4, "lane": 3.4, "along": [[-11.5, -176.5], [-8.6, -171.4], [-7.3, -161.9], [-8.4, -157.5]]},
+  {"why": "the south eastern lane, as the other quarters", "from": [-31, -162.5], "deep": 4, "lane": 2.8, "along": [[-12.6, -148.3], [-15.6, -144.2], [-22.7, -139.5], [-29.3, -138.8]]}
+ ],
+ "zebras": [
+  {"at": [-28.8, -165.6], "turn": 155, "half": 8.6},
+  {"at": [-33.6, -155.4], "turn": 155, "half": 8.6},
+  {"at": [-21.1, -156.7], "turn": 69, "half": 3.4},
+  {"at": [-41.3, -164.3], "turn": 69, "half": 3.4}
+ ],
  "gardens": [
   {"why": "Piazza Zaera: the grove by the roundabout, from the aerial photo of 2019; kinds by their look", "onPaving": true, "ring": 1.2, "instead": [], "beds": [], "trees": [[38.180845, 15.548005, "ficus", 8.5], [38.180862, 15.548120, "bigtree", 9], [38.180889, 15.548211, "ficus", 9], [38.180906, 15.548303, "bigtree", 8], [38.180763, 15.548062, "bigtree", 9], [38.180772, 15.548176, "ficus", 9], [38.180789, 15.548290, "ficus", 8.5], [38.180691, 15.548141, "bigtree", 8], [38.180726, 15.548244, "ficus", 8], [38.180843, 15.548325, "bigtree", 8.5], [38.180996, 15.548337, "bigtree", 7], [38.180960, 15.548429, "ficus", 7.5], [38.180997, 15.548258, "magnolia", 6]]},
   {"why": "Piazza Venti Settembre: trees in the paved square before the park, from the aerial photo of 2019; kinds by their look", "onPaving": true, "ring": 1.2, "instead": [], "beds": [], "trees": [[38.192241, 15.546949, "ficus", 11], [38.192304, 15.546961, "bigtree", 8], [38.192223, 15.547040, "magnolia", 6], [38.192386, 15.546961, "magnolia", 6], [38.192367, 15.547007, "magnolia", 6], [38.192340, 15.547052, "magnolia", 6], [38.192313, 15.547098, "magnolia", 5.5], [38.192462, 15.546939, "bigtree", 9], [38.192485, 15.547008, "ficus", 8], [38.192457, 15.547076, "bigtree", 8.5], [38.192448, 15.547121, "magnolia", 6], [38.192530, 15.546968, "magnolia", 6], [38.192620, 15.547009, "magnolia", 5.5], [38.192642, 15.547032, "magnolia", 5.5], [38.192592, 15.547054, "magnolia", 5.5], [38.192565, 15.547122, "magnolia", 5]]},
