@@ -43,7 +43,7 @@ describe('every kind of thing', () => {
     const shown = new Set<string>(PIECES.map((p) => p.key));
     // Something that nobody can meet must not be missing, and something new must not be forgotten.
     // These only stand in real cities, where nothing counts. And nobody eats what belongs to the land.
-    const abroad = new Set<string>(['palazzo', 'casa', 'canto', 'condominio', 'palazzata', 'zanca', 'stepgable', 'bellgable', 'longhouse', 'tilehouse', 'cityhall', 'postwing', 'fortwall', 'travertine', 'straittramcab', 'straittrammid', 'straittramlink', 'straittramshelter', 'straittramdeck', 'straitbus', 'duomofront', 'gothicstump', 'niklaasfront', 'baafstower', 'gentbelfry', 'meathall', 'meatgable', 'countsgate']);
+    const abroad = new Set<string>(['palazzo', 'casa', 'canto', 'condominio', 'palazzata', 'zanca', 'stepgable', 'bellgable', 'longhouse', 'tilehouse', 'cityhall', 'postwing', 'fortwall', 'travertine', 'straittramcab', 'straittrammid', 'straittramlink', 'straittramshelter', 'straittramdeck', 'straitbus', 'duomofront', 'gothicstump', 'niklaasfront', 'baafstower', 'gentbelfry', 'meathall', 'meatgable', 'countsgate', 'datepalm', 'bedhedge', 'balltree', 'planetree', 'darktree', 'busdeck', 'busramp', 'buspost', 'lanekerb', 'solarshelter', 'buspole', 'rimbin', 'giulianocross', 'montaltofront', 'francescoapse', 'maltachurch', 'prefettfront', 'galleriafront', 'galleryhouse', 'leonifront', 'leonibay', 'leoniside', 'leonirear', 'leonimid', 'leoniglass', 'carminecross', 'rockgrotto']);
     expect(ARCHETYPES.filter((a) => shown.has(SAME[a.key] ?? a.key) !== (made(a.key) && !abroad.has(a.key) && !rooted(a))).map((a) => a.key)).toEqual([]);
     expect(new Set(PIECES.map((p) => p.key)).size).toBe(PIECES.length);
   });

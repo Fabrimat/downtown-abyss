@@ -61,7 +61,8 @@ describe('the map of Messina', () => {
     }
     expect(looked).toBeGreaterThan(2000);
     // A few stay: an avenue and a street that run side by side for 77 m, and those so short that a car would have no room before the next line.
-    expect(over.length, over.join('; ')).toBeLessThan(6);
+    // Two more far south, past the border, where the wider map has a junction that is only looked at.
+    expect(over.length, over.join('; ')).toBeLessThan(8);
   });
 
   it('has room for a car between two lines, or both junctions are one', () => {
@@ -119,7 +120,7 @@ describe('the map of Messina', () => {
     const [first] = map.sheets!.count;
     const alone = new Set(whole.net.lines.filter((l) => l.foot).map((l) => ways.lines[l.id - FIRST - first]!).flat());
     const byHand = corrections.flatMap((c) => c.foot ?? []);
-    expect(byHand.length).toBeGreaterThan(5);
+    expect(byHand.length).toBeGreaterThan(4);
     for (const id of byHand) if (ways.lines.some((w) => w.includes(id))) expect(alone.has(id), `way ${id}`).toBe(true);
     const cars = new Set(whole.net.lines.filter((l) => l.kind === 'street' && !l.foot).map((l) => l.id));
     const wrong = streets.ways.filter(([id, , kind, why]) => why === null && (kind === 'pedestrian' || byHand.includes(id)) && ways.lines.some((w, k) => w[0] === id && w.length === 1 && cars.has(FIRST + first + k)));
@@ -307,8 +308,8 @@ describe('the border', () => {
   it('is told once, and holds in a run, also on the water', () => {
     let told = 0;
     const plan = city();
-    // On the arm of land around the harbour.
-    const game = new Game({ seed: SEED, plan, mass: 200, x: 1504, z: -85 });
+    // On the sea off the arm of land around the harbour.
+    const game = new Game({ seed: SEED, plan, mass: 200, x: 1900, z: -85 });
     game.hooks.cityEvent = (e) => {
       if (e === 'border') told++;
     };

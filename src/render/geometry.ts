@@ -21,14 +21,23 @@ import { MALL } from './models/mall';
 import { OFFICES } from './models/offices';
 import { FEAST_THINGS } from './models/feasts';
 import { VISITORS } from './models/visitors';
+import { BUS_STOPS } from './models/busstops';
 import { MESSINA_TRANSIT } from './models/messinatransit';
 import { CENTRALE } from './models/centrale';
 import { MESSINA } from './models/messina';
+import { MESSINACHURCHES } from './models/messinachurches';
+import { OLDGARDEN } from './models/oldgarden';
 import { MESSINASCHOOL } from './models/messinaschool';
+import { BANKS } from './models/banks';
 import { MESSINASQUARE } from './models/messinasquare';
 import { MESSINASTATION } from './models/messinastation';
+import { MESSINAUNITA } from './models/messinaunita';
+import { MESSINACARMINE } from './models/messinacarmine';
 import { ODDITIES } from './models/oddities';
+import { OLDTREES } from './models/oldtrees';
+import { PARK } from './models/park';
 import { BOXED, MOVES, SLICE } from './models/parts';
+import { PLANTING } from './models/planting';
 import { PORT } from './models/port';
 import { RAIL } from './models/rail';
 import { RETAIL } from './models/retail';
@@ -539,11 +548,20 @@ function parapet(g: Geo, y: number, w: number, d: number, hex: number, tint: num
 const MODELS: Record<ArchKey, (g: Geo) => void> = {
   ...CENTRALE,
   ...MESSINA,
+  ...MESSINACHURCHES,
+  ...OLDGARDEN,
   ...TERRACES,
+  ...BUS_STOPS,
   ...MESSINA_TRANSIT,
   ...MESSINASCHOOL,
   ...MESSINASQUARE,
+  ...OLDTREES,
+  ...PARK,
+  ...BANKS,
+  ...PLANTING,
   ...MESSINASTATION,
+  ...MESSINAUNITA,
+  ...MESSINACARMINE,
   ...GENT,
   ...PORT,
   ...SHORE,
@@ -856,6 +874,20 @@ const MODELS: Record<ArchKey, (g: Geo) => void> = {
   },
   rock: (g) => void g.ball(0, 0.4, 0, 0.9, 0.7, 0.75, WHITE, T).ball(0.55, 0.25, 0.3, 0.45, 0.4, 0.4, 0xdddddd, T),
   hedge: (g) => void g.box(0, 0, 0, 4, 1.15, 0.8, WHITE, SHRUB, 0, 0.96),
+  // A dense hedge in a low trough of grey stone. Its pieces join end to end.
+  bedhedge: (g) => {
+    for (const z of [-0.52, 0.52]) g.box(0, 0, z, 4, 0.42, 0.16, 0xa8a59e);
+    g.box(0, 0, 0, 4, 0.34, 0.9, 0x6e5a48).box(0, 0.34, 0, 4, 0.66, 0.82, WHITE, SHRUB, 0, 0.96);
+  },
+  // High over the trams and the cars: a long bare trunk, and a broad crown that almost meets the one across the street.
+  planetree: (g) => {
+    boughs(g, 5.2, 12.2, 0.36, [[2.8, 8.4, 1.1], [-2.9, 8.6, 0.9], [0.9, 8.8, -2.8], [-0.8, 8.5, 2.9], [2.4, 10.8, -1.4], [-2.2, 11, -0.6], [0.2, 12.4, 0.3]]);
+    g.cyl(0, 0, 0, 0.4, 0.26, 6, 6, 0x8d7c62, 0, 0, false).leavesFromHere();
+    g.ball(2.2, 8.8, 0.8, 2.8, 2, 2.8, 0xe9e9e9, LEAF).ball(-2.2, 9.1, -0.6, 2.8, 2.1, 2.8, WHITE, LEAF);
+    g.ball(0.3, 10.9, -0.2, 3, 2.3, 3, 0xf6f6f6, LEAF);
+  },
+  // A small tree clipped round.
+  balltree: (g) => void g.cyl(0, 0, 0, 0.14, 0.1, 2.4, 6, 0x7d6350, 0, 0, false).ball(0, 3.15, 0, 1.3, 1.2, 1.3, WHITE, LEAF),
   crag: (g) => {
     // Reaches below the ground, so that it grows out of a slope instead of lying on it.
     g.ball(-0.5, 1.2, 0, 2.3, 3.4, 2.1, WHITE, T).ball(1.4, 0.6, 0.6, 1.7, 2.3, 1.8, 0xe2e2e2, T).ball(-1.7, 0.3, 1.1, 1.4, 1.5, 1.4, 0xd2d2d2, T).ball(0.7, 0.4, -1.4, 1.5, 1.9, 1.2, 0xeeeeee, T);
@@ -1286,6 +1318,39 @@ export function carrier(g: Geo, y: number): Geo {
 
 const GRIMY: ReadonlySet<Category> = new Set<Category>(['vehicles', 'rail', 'civic']);
 
+/**
+ * Trees, and the height in metres from which their crown begins: all that is higher opens around the hole, what
+ * stands lower is the trunk and stays, so that one knows what is there to be eaten.
+ */
+export const CROWNS: Partial<Record<ArchKey, number>> = {
+  tree: 1.8,
+  pine: 1.05,
+  poplar: 0.95,
+  bigtree: 2.6,
+  balltree: 1.9,
+  appletree: 1,
+  magnolia: 1.65,
+  ficus: 3.4,
+  clipfig: 1.35,
+  datepalm: 6.6,
+  fanpalm: 1,
+  jacaranda: 3.1,
+  banyan: 2.2,
+  greatfig: 2.4,
+  columnpine: 3.6,
+  podocarp: 3.5,
+  yuletree: 1.35,
+  planetree: 5,
+  darktree: 3.35,
+  evergreen: 2.5,
+  umbrellapine: 8.5,
+  yucca: 2.05,
+  youngtree: 2.1,
+  olive: 1.4,
+};
+/** What the last number of `aSee` says of a vertex of a crown. It is a tree, which takes all the snow there is, as with 100. */
+export const CROWN = 101;
+
 export function buildModel(key: ArchKey): { geometry: BufferGeometry; triangles: number; veil: Veil } {
   const g = new Geo();
   g.grimy = GRIMY.has(ARCH[key].cat) && !AFLOAT.has(key);
@@ -1307,6 +1372,14 @@ export function buildModel(key: ArchKey): { geometry: BufferGeometry; triangles:
   for (let i = 0; i < position.count; i++) {
     see.set(steps, i * 4);
     see[i * 4 + 3] = snow[i]!;
+  }
+  const base = CROWNS[key];
+  if (base !== undefined) {
+    veil.crown = true;
+    for (let i = 0; i < position.count; i += 3) {
+      if (Math.min(position.getY(i), position.getY(i + 1), position.getY(i + 2)) < base - 1e-5) continue;
+      for (let k = i; k < i + 3; k++) see[k * 4 + 3] = CROWN;
+    }
   }
   geometry.setAttribute('aSee', new BufferAttribute(see, 4, false));
   return { geometry, triangles: g.triangles, veil };

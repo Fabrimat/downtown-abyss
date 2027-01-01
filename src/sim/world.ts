@@ -136,6 +136,8 @@ export interface Chunk {
   halts: Halt[];
   /** Animals and machines on the fields: their numbers among `objs`. */
   herd: number[];
+  /** What marks the border of a real city. It is drawn, and nothing else knows of it. */
+  marks: Obj[];
 }
 
 /** What the simulation tells whoever draws it. */
@@ -175,6 +177,10 @@ export const QUEUE = 5;
 /** Runs start in the morning: time of day at the first step, see `dayPhase` of the game. */
 export const DAWN_OFFSET = 0.12;
 
+/** How large the buoys of the border are, how far outside of the line they are drawn, and metres between their floats. */
+const BUOYED = 1.25;
+const OUTSIDE = 1.2;
+const FLOATS = 2;
 /** Things without a home chunk that may lie around. More only while all of them are in view. */
 const LITTER = 80;
 /** Metres per second by which something slides out of a wall. */
@@ -716,7 +722,7 @@ export class World {
     const key = chunkKey(cx, cz);
     const data = this.kept.get(key) ?? this.cutter.cut(cx, cz);
     this.kept.delete(key);
-    const chunk: Chunk = { key, cx, cz, data, objs: [], halts: [], herd: [] };
+    const chunk: Chunk = { key, cx, cz, data, objs: [], halts: [], herd: [], marks: [] };
     this.chunks.set(key, chunk);
     this.stage.chunkAdded(chunk);
     const bits = this.taken.get(key);
@@ -777,6 +783,12 @@ export class World {
     const melted = !this.snowy(chunk.data);
     for (const it of items) {
       const i = chunk.objs.length;
+      // It keeps its number, so that runs of before still find everything else, also those that took it.
+      if (it.mark) {
+        this.mark(chunk, it);
+        chunk.objs.push(null);
+        continue;
+      }
       if ((melted && it.arch === ARCH.snowman) || (bits && bits[i >> 3]! & (1 << (i & 7)) && !rooted(it.arch))) {
         chunk.objs.push(null);
         continue;
@@ -793,6 +805,24 @@ export class World {
       // Somebody is at the wheel, so the lamps are on.
       o.riders = 1;
       this.stage.moved(o);
+    }
+  }
+
+  /**
+   * A barrier of the border, or a buoy with the floats that link it to the next ones. The buoys are drawn a little
+   * outside of the line, or the rim of a hole that slides along it would run through them.
+   */
+  private mark(chunk: Chunk, it: Item): void {
+    const add = (x: number, z: number, sx: number, sy: number, tint: number): void => void chunk.marks.push(this.spawn(it.arch, x, z, it.yaw, sx, sy, sx, tint, State.Still));
+    if (it.arch !== ARCH.buoy) return add(it.x, it.z, it.sx, it.sy, it.tint);
+    const [sin, cos] = [Math.sin(it.yaw), Math.cos(it.yaw)];
+    const [x, z] = [it.x - sin * OUTSIDE, it.z - cos * OUTSIDE];
+    add(x, z, BUOYED, BUOYED, it.tint);
+    // Halfway to the next buoy each way, red and white in turn like the barriers.
+    for (let k = -3; k <= 4; k++) {
+      if (k === 0) continue;
+      const [fx, fz] = [x + cos * k * FLOATS, z - sin * k * FLOATS];
+      if (this.land.ground(fx, fz) < -0.2 && !this.land.deck(fx, fz)) add(fx, fz, 0.5, 0.3, k % 2 ? 0xffffff : it.tint);
     }
   }
 
@@ -920,6 +950,11 @@ export class World {
       this.solids.remove(o);
       o.chunk = null;
       o.index = -1;
+      o.state = State.Gone;
+      this.stage.removed(o);
+      this.pool.push(o);
+    }
+    for (const o of c.marks) {
       o.state = State.Gone;
       this.stage.removed(o);
       this.pool.push(o);

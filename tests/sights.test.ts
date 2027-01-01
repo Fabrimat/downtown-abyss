@@ -206,7 +206,44 @@ describe('landmarks of real cities', () => {
     const all = buildings(messina.landmarks);
     const parts = messina.landmarks.filter((m) => m[0].startsWith('duomo')).length;
     expect(all.find((b) => b.name === 'duomo')!.parts).toHaveLength(parts);
-    expect(all.filter((b) => b.name === null).map((b) => b.kind).sort()).toEqual(['catalani', 'harbourtower', 'orion', 'zancafront']);
+    expect(all.filter((b) => b.name === null).map((b) => b.kind).sort()).toEqual(['alemanna', 'altarino', 'banyan', 'banyan', 'catalani', 'harbourtower', 'orion', 'zancafront']);
+  });
+
+  test('the three pieces of San Giuliano are one church, seen from the square to its north', () => {
+    const church = buildings(messina.landmarks).find((b) => b.name === 'giuliano')!;
+    expect(church.parts.map((p) => p.key).sort()).toEqual(['giulianoapse', 'giulianocross', 'giulianofront']);
+    expect(Math.cos(church.front)).toBeLessThan(-0.99);
+  });
+
+  test('San Francesco is one church of three pieces, its front to the west', () => {
+    const church = buildings(messina.landmarks).find((b) => b.name === 'francesco')!;
+    expect(church.parts.map((p) => p.key).sort()).toEqual(['francescoapse', 'francescofront', 'francesconave']);
+    expect(Math.sin(church.front)).toBeLessThan(-0.9);
+  });
+
+  test('Montalto is one church of two pieces, seen from the east', () => {
+    const church = buildings(messina.landmarks).find((b) => b.name === 'montalto')!;
+    expect(church.parts.map((p) => p.key).sort()).toEqual(['montaltobody', 'montaltofront']);
+    expect(Math.sin(church.front)).toBeGreaterThan(0.99);
+  });
+
+  test('a garden is known by the grotto in its middle, under its own name', () => {
+    const garden = buildings(messina.landmarks).find((b) => b.name === 'mazzini')!;
+    expect(garden.parts.map((p) => p.key)).toEqual(['rockgrotto']);
+  });
+
+  test('San Giovanni di Malta has its court gate, and the Prefecture is one building that looks east', () => {
+    const all = buildings(messina.landmarks);
+    expect(all.find((b) => b.name === 'malta')!.parts.map((p) => p.key).sort()).toEqual(['maltachurch', 'maltagate']);
+    const palace = all.find((b) => b.name === 'prefettura')!;
+    expect(palace.parts).toHaveLength(messina.landmarks.filter((m) => m[0].startsWith('prefett')).length);
+    expect(Math.sin(palace.front)).toBeGreaterThan(0.99);
+  });
+
+  test('the Carmine is one church of five pieces that looks south', () => {
+    const church = buildings(messina.landmarks).find((b) => b.name === 'carmine')!;
+    expect(church.parts.map((p) => p.key).sort()).toEqual(['carmineback', 'carmineconvent', 'carminecross', 'carminefront', 'carminetower']);
+    expect(Math.cos(church.front)).toBeGreaterThan(0.95);
   });
 
   test('every part of a church in Gent belongs to its own one', () => {

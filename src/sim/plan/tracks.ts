@@ -35,7 +35,7 @@ const ROADSIDE = 48;
 const ROOM = TRAM + 7;
 
 export function railed(l: Line): boolean {
-  return l.profile === 'tram' || l.profile === 'strip' || mixed(l);
+  return l.profile === 'tram' || l.profile === 'strip' || l.profile === 'promenade' || l.profile === 'boulevard' || mixed(l);
 }
 
 /** Metres from the middle of the road to the middle of a track. */
@@ -208,8 +208,35 @@ export function masts(l: Line): number[] {
 
 /** Metres from the middle of the road to the edge of the ground that belongs to the trams alone. 0 where they share it. */
 export function verge(l: Line): number {
-  const lane = mixed(l) ? null : laneFor(l, 'tram');
+  // On a boulevard each track has its own strip, and the cars have the middle.
+  const lane = mixed(l) || l.profile === 'boulevard' ? null : laneFor(l, 'tram');
   return lane ? lane.at + lane.wide / 2 : 0;
+}
+
+/** Metres from the middle of a promenade to that of its planters. A tram reaches 3 m, and people pass behind them. */
+export const PLANTED = 3.85;
+/** And to the middle of a shelter, which has its back to those who pass. */
+export const SHELTERED = 4.9;
+
+/** Metres that are left free before a side street, and more where the viale itself begins or ends. */
+const BEFORE = 5;
+const AFTER_SQUARE = 10;
+export const HATCHED = 12;
+
+/** Where the planters of a promenade lie along one of its pieces, and where its hatched field is, if it ends at the south. */
+export function planted(l: Line): { from: number; to: number; hatch: [number, number] | null } {
+  let from = clearance(l, true) + BEFORE;
+  let to = l.length - clearance(l, false) - BEFORE;
+  let hatch: [number, number] | null = null;
+  for (const [node, other, start] of [[l.a, l.b, true], [l.b, l.a, false]] as const) {
+    if (node.lines.some((q) => q !== l && q.profile === 'promenade')) continue;
+    // The square lies at the northern end, the great crossing at the southern one.
+    const more = node.z < other.z ? AFTER_SQUARE : HATCHED;
+    if (start) from += more;
+    else to -= more;
+    if (node.z > other.z) hatch = start ? [from - HATCHED, from - 0.5] : [to + 0.5, to + HATCHED];
+  }
+  return { from, to, hatch };
 }
 
 /** In a real city this ground is paved with setts between low kerbs, with clipped hedges along it. */

@@ -10,6 +10,7 @@ import { PORT } from '../sim/lens';
 import { LAYERS, SNOWED, THAW } from '../sim/plan/ground';
 import { NODE, WATER, type Pool } from '../sim/terrain';
 import { MOST } from './curtain';
+import { CROWN } from './geometry';
 import { TIER } from './drape';
 import { GAPS, GAP_CITY, GAP_GROUND, GAP_WATER, gapUniforms } from './openings';
 import { NOTCH, TERRACE } from '../sim/plan/terraces';
@@ -285,6 +286,12 @@ float cutShare(){
     }
     vec2 room = mix(vec2(${P.clear}, ${P.whole}), vec2(${P.past}, ${P.beyond}), vUpright > .5 ? vOpen * step(${P.narrow}, vSee.z) : 0.);
     share = max(share, max(vGone, 1. - smoothstep(room.x, room.y, length(rel) / uSight.w)));
+    // Crowns open around the hole, whether they cover it or not: as large in the picture at any height.
+    if (vCrown > .5 && vUpright > .5) {
+      float clear = max(${P.leavesLeast}, r * ${P.leaves});
+      float end = max(clear + ${P.leavesSoft}, r * ${P.leavesEnd});
+      share = max(share, 1. - smoothstep(clear, end, length(rel - uSight.xyz * t) * uSight.w / max(t, 1.)));
+    }
   }
   // What an open house stands on is too low to be cut with the rest, and would lie around the hole like a lid.
   if (uCutaway > .5 && vUpright > .5 && vSee.z >= ${P.narrow} && vHigh > .02 && vHigh <= ${P.above})
@@ -321,6 +328,7 @@ flat varying float vSnow;
 flat varying vec3 vSee;
 flat varying float vOpen;
 flat varying float vGone;
+flat varying float vCrown;
 varying vec3 vWPos;
 varying float vHigh;
 varying vec3 vFacade;
@@ -354,6 +362,8 @@ flat varying float vUpright;
     vHigh = vWPos.y - uLift;
   #endif
   vSee = aSee.xyz * .1 * max(scl.x, scl.z);
+  // ${CROWN} marks the crown of a tree, see geometry.ts.
+  vCrown = step(${CROWN - 0.5}, aSee.w) * step(aSee.w, 150.);
   vec3 lp = transformed * scl;
   // Horizontal metres along the wall, height in metres, and whether this is a wall at all.
   vFacade = vec3(abs(normal.x) > .5 ? lp.z : lp.x, lp.y, abs(normal.y) < .3 ? 1. : 0.);
@@ -448,6 +458,7 @@ uniform float uLift;
 flat varying vec3 vSee;
 flat varying float vOpen;
 flat varying float vGone;
+flat varying float vCrown;
 varying vec3 vWPos;
 varying float vHigh; // metres above the land right there
 varying vec3 vFacade;

@@ -62,8 +62,6 @@ export interface Given {
   floors?: readonly (readonly number[])[];
 }
 
-/** What may be painted on the ground of a block, in the order of the converter: a lawn with its kerb, light stone, the edge of a step, light and dark slabs in turn, and a street of steps, which has half its width, the number of its steps and its middle line instead of corners. */
-export const FLOORS = ['lawn', 'stone', 'step', 'slabs', 'flight'] as const;
 /** What a map may put on a square, in the order of the converter. */
 export const THINGS = ['bench', 'bin', 'lamp', 'kiosk', 'postbox'] as const satisfies readonly ArchKey[];
 
@@ -147,8 +145,8 @@ const DRIFT = 0.06;
 /** What the width of a street says about it. Both of the ones for cycles have a lane for them on each side. */
 const PROFILES = ['avenue', 'cycle', 'road'] as const;
 
-/** What a street with rails is, by how wide it is. Where there is no room for a strip of its own the tram shares the lane. */
-const laid = (way: Way, half: number): Profile => (way !== 'own' || half < HALF.strip ? 'setts' : half < HALF.tram ? 'strip' : 'tram');
+/** What a street with rails is, by how wide it is and whether people have it for themselves. Where there is no room for a strip of its own the tram shares the lane. */
+const laid = (way: Way, half: number): Profile => (half >= HALF.promenade && way !== 'shared' ? (way === 'foot' ? 'promenade' : 'boulevard') : way !== 'own' || half < HALF.strip ? 'setts' : half < HALF.tram ? 'strip' : 'tram');
 
 const NOWHERE: Site = { i: 0, j: 0, x: 0, z: 0, ux: 1, uz: 0, sea: false, pop: 0, kind: 'core' };
 const NO_HUB: Hub = { x: 0, z: 0, ux: 1, uz: 0, arms: [false, false, false, false], count: 0, yard: -1, curves: [] };
@@ -227,6 +225,7 @@ interface Place {
 }
 
 export class RealPlan extends Plan {
+  override readonly real = true;
   /** What is always there. Of a small city that is all of it. */
   private readonly home: Face;
   private readonly fixed: Place[];
@@ -329,6 +328,10 @@ export class RealPlan extends Plan {
       if (!laneFor(l, 'cycle')) l.bare = true;
       if (sheet.foot?.includes(k)) l.foot = true;
       if (sheet.lava?.includes(k)) l.lava = true;
+      if (sheet.trading?.includes(k)) l.trading = true;
+      if (sheet.grey?.includes(k)) l.grey = true;
+      // As for the rails. Only Messina asks for it yet.
+      if (this.map.tarred && !l.foot && this.buses?.on(l).length) l.bused = true;
       l.free = true;
       if (this.map.tarred) l.tarred = true;
       this.streets.set(n, l);
@@ -588,7 +591,7 @@ export class Fence {
       for (let s = gap / 2; s < length; s += gap) {
         const [x, z, dx, dz] = along(part, s);
         if (key === 'buoy' && ways.some((w) => away(w.pts, x, z) < PASSAGE)) continue;
-        posts.push({ arch: ARCH[key], x: x + dz * by, z: z - dx * by, yaw: atan2(-dz, dx), sx: 1, sy: 1, sz: 1, tint });
+        posts.push({ arch: ARCH[key], x: x + dz * by, z: z - dx * by, yaw: atan2(-dz, dx), sx: 1, sy: 1, sz: 1, tint, mark: true });
       }
     };
     const part = (from: number, to: number): Pts => Array.from({ length: to - from + 1 }, (_, k) => corner(from + k)).flat();

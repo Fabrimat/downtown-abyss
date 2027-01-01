@@ -26,6 +26,8 @@ export const STEEPEST = 0.68;
 export const BANK = 1.02;
 /** Level of all open water, beside a dam aside. A little below the level land, so that every shore has a beach. */
 export const WATER = -1.2;
+/** So many metres from the shore one is out on the sea of a real city, where shoals are all there is. */
+export const ROADS = 40;
 
 /**
  * Water with levels of its own, one on each side of a dam. The dam stands at (x, z) across the direction

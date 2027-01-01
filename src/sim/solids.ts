@@ -23,7 +23,19 @@ const FEET: Readonly<Partial<Record<ArchKey, readonly [number, number]>>> = {
   bigtree: [0.5, 0.45],
   magnolia: [0.4, 0.4],
   ficus: [0.7, 0.7],
+  evergreen: [0.6, 0.6],
+  clipfig: [0.4, 0.4],
   datepalm: [0.5, 0.5],
+  balltree: [0.2, 0.2],
+  planetree: [0.12, 0.45],
+  darktree: [0.16, 0.45],
+  // All of the curtain of roots.
+  banyan: [6.4, 6.4],
+  greatfig: [1.7, 1.7],
+  columnpine: [0.6, 0.6],
+  camerapole: [0.15, 0.15],
+  triplelamp: [0.2, 0.2],
+  podocarp: [0.7, 0.7],
   jacaranda: [0.3, 0.3],
   globelamp: [0.2, 0.2],
   appletree: [1.05, 1.05],
@@ -54,7 +66,7 @@ export const FRONT: Readonly<Partial<Record<ArchKey, number>>> = {
   cabin: 0.2,
 };
 /** People walk through these, below them, over them or up onto them. */
-const OPEN: ReadonlySet<ArchKey> = new Set<ArchKey>(['abutment', 'garland', 'tramwire', 'stadiumgate', 'finisharch', 'hallcorner', 'zoogate', 'fuelroof', 'bloom', 'flowers', 'wheat', 'corn', 'cabbage', 'sunflower', 'vine', 'pumpkin', 'bush', 'leafpile', 'busstop', 'platform', 'portal', 'jetty', 'pontoon', 'mole', 'linkspan', 'mallgate', 'woolroof', 'tramshelter', 'straittramshelter', 'tramdeck', 'straittramdeck', 'centraleroof', 'marittimagate']);
+const OPEN: ReadonlySet<ArchKey> = new Set<ArchKey>(['abutment', 'garland', 'tramwire', 'stadiumgate', 'finisharch', 'hallcorner', 'zoogate', 'fuelroof', 'bloom', 'flowers', 'wheat', 'corn', 'cabbage', 'sunflower', 'vine', 'pumpkin', 'bush', 'leafpile', 'busstop', 'platform', 'portal', 'jetty', 'pontoon', 'mole', 'linkspan', 'mallgate', 'woolroof', 'tramshelter', 'straittramshelter', 'tramdeck', 'straittramdeck', 'centraleroof', 'marittimagate', 'busdeck', 'busramp', 'lanekerb', 'solarshelter']);
 
 /** So low and small that people step over it and cars drive over it. */
 export const trifle = (a: Archetype): boolean => a.h < 0.45 && a.w * a.d < 0.4;

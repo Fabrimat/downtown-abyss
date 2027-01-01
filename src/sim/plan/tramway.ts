@@ -101,7 +101,8 @@ export function hang(l: Line, beside: Poles | null = null): Item[] {
   if (beside) {
     for (const side of [1, -1]) {
       for (const s of beside[side > 0 ? 0 : 1]) {
-        const [x, z, dx, dz] = spot(l, s, side * POLE);
+        // Further out where the track lies far from the middle: the arm reaches as far as ever.
+        const [x, z, dx, dz] = spot(l, s, side * (l.profile === 'boulevard' ? trackAt(l) + POLE - 1.8 : POLE));
         const [hx, hz] = spot(l, s, side * trackAt(l));
         // It looks at the road, and holds the wire at the end of its arm.
         out.push({ arch: ARCH.wirepole, x, z, yaw: atan2(dz * side, -dx * side), sx: 1, sy: 1, sz: 1, tint, holds: [hx, hz] });

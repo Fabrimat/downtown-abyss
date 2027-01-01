@@ -9,7 +9,7 @@ import { expect, test } from 'vitest';
 import { lerp, smoothstep } from '../src/core/math';
 import { buildModel } from '../src/render/geometry';
 import type { Veil } from '../src/render/veil';
-import { Lens, PORT, porthole, ZOOM } from '../src/sim/lens';
+import { leaves, Lens, PORT, porthole, ZOOM } from '../src/sim/lens';
 import { START_RADIUS } from '../src/sim/rules';
 import { measure, walks, type Cut, type Seen } from './sight';
 
@@ -76,7 +76,17 @@ const OPEN = rule((r, len, t, d, _, veil, open, far, need) => {
   const more = veil.porthole >= PORT.narrow ? open : 0;
   return Math.max(share, 1 - smoothstep(lerp(PORT.clear, PORT.past, more), lerp(PORT.whole, PORT.beyond, more), far / len));
 });
-const NOW: Cut = (s, at) => Math.max(s.high > PORT.above ? s.gone : FOOT(s, at), OPEN(s, at));
+/** A crown around the hole, the same share of the picture at any height. */
+const LEAVES: Cut = ({ x, y, z, high, crown }, { eye, hole, lift }) => {
+  if (!crown || high <= PORT.above) return 0;
+  const [ax, ay, az] = [hole.x - eye.x, lift - eye.y, hole.z - eye.z];
+  const len = Math.hypot(ax, ay, az);
+  const [bx, by, bz] = [x - eye.x, y - eye.y, z - eye.z];
+  const t = (ax * bx + ay * by + az * bz) / len;
+  const [clear, end] = leaves(hole.r);
+  return 1 - smoothstep(clear, end, (Math.sqrt(Math.max(0, bx * bx + by * by + bz * bz - t * t)) * len) / Math.max(t, 1));
+};
+const NOW: Cut = (s, at) => Math.max(s.high > PORT.above ? s.gone : FOOT(s, at), OPEN(s, at), LEAVES(s, at));
 /** What an open house stands on, for example a base of stone. */
 const FOOT: Cut = ({ x, z, high, veil, open, gone }, { hole, need }) => {
   if (high <= 0.02 || veil.porthole < PORT.narrow) return 0;
@@ -145,18 +155,31 @@ test('a small hole and the ground around it stay in sight', { timeout: 900_000 }
 });
 
 /** What is left out of a spot of a thing, seen from the usual place. x and z are metres from the hole. */
-function cutAt(key: 'tree' | 'house' | 'tower', r: number, x: number, y: number, z: number): number {
+function cutAt(key: 'tree' | 'house' | 'tower', r: number, x: number, y: number, z: number, crown = false): number {
   const lens = new Lens();
   const hole = { x: 0, z: 0, r, vx: 0, vz: 0 };
   lens.cut(hole);
   lens.follow(hole, 0, 390 / 844);
-  return NOW({ x, y, z, high: y, veil: buildModel(key).veil, open: 1, gone: 0 }, { eye: new Vector3(lens.x, lens.y, lens.z), hole, lift: 0, need: 1 });
+  // A tree that is narrow takes no place in the curtain.
+  return NOW({ x, y, z, high: y, veil: buildModel(key).veil, open: key === 'tree' ? 0 : 1, gone: 0, crown },{ eye: new Vector3(lens.x, lens.y, lens.z), hole, lift: 0, need: 1 });
 }
 
-test('a tree is a screen only where it covers the hole', () => {
-  // Its crown is at 4 m, and hides the ground 2.3 m north of it.
-  expect(cutAt('tree', START_RADIUS, 0, 4, 2.3)).toBeGreaterThan(0.6);
-  for (const [x, z] of [[2.9, 0], [-2.9, 0], [2.9, 2.3], [0, -3], [0, 6.5]] as const) expect(cutAt('tree', START_RADIUS, x, 4, z), `${x}, ${z}`).toBe(0);
+test('a crown is gone over the hole and the ground around it, and only there', () => {
+  // At 4 m it hides the ground 2.3 m north of it.
+  for (const [x, z] of [[0, 2.3], [1.5, 2.3], [-1.5, 2.3], [0, 1]] as const) expect(cutAt('tree', START_RADIUS, x, 4, z, true), `${x}, ${z}`).toBe(1);
+  for (const [x, z] of [[4.5, 2.3], [-4.5, 2.3], [0, -5], [0, 8]] as const) expect(cutAt('tree', START_RADIUS, x, 4, z, true), `${x}, ${z}`).toBe(0);
+  // The trunk stays, so that one knows what is there.
+  expect(cutAt('tree', START_RADIUS, 0, 1.5, 1.6)).toBe(0);
+});
+
+test('the opening in a crown has no hard edge', () => {
+  let last = cutAt('tree', 3, 0, 4, 2.3, true);
+  for (let x = 0; x < 12; x += 0.05) {
+    const now = cutAt('tree', 3, x, 4, 2.3, true);
+    expect(Math.abs(now - last), `${x} m beside it`).toBeLessThan(0.12);
+    last = now;
+  }
+  expect(last).toBe(0);
 });
 
 test('a porthole has no hard edge', () => {

@@ -14,8 +14,8 @@ export interface Pad {
   pts: Pts;
   surface: Surface;
   colour: number;
-  /** 0 is the yard itself, 1 lies on it, 2 is paint on top of that. */
-  layer: 0 | 1 | 2;
+  /** 0 is the yard itself, 1 lies on it, 2 is paint on top of that. 3 is paint on a road, level with its markings. 4 and 5 lie above the pavement, below the road. */
+  layer: 0 | 1 | 2 | 3 | 4 | 5;
 }
 
 /** A heap of snow along a line, highest on it and running out to one side: 1 is on the left of the way along it. */

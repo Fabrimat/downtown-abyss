@@ -36,6 +36,8 @@ const board = (y: number): readonly Joint[] => [over(y, CUT), right(0)];
 const wide = (y: number, ...feet: readonly Joint[]): readonly Joint[] => [over(y, { x: [0, MAX], cut: true }), over(y, CUT), ...feet];
 
 export const JOINTS: Readonly<Partial<Record<ArchKey, readonly Joint[]>>> = {
+  // The top of the column goes first, then the middle: the foot stays whole.
+  columnpine: [over(17.5, CUT), over(9.5, CUT)],
   // Along the street: what is at the top comes off, and the post breaks
   lamp: [over(4.6), over(2.6, CUT)],
   signal: [over(2.85), over(1.45, CUT)],
@@ -52,6 +54,9 @@ export const JOINTS: Readonly<Partial<Record<ArchKey, readonly Joint[]>>> = {
   cyclesign: [over(1.6, CUT)],
   stopsign: [over(2.1), over(1, CUT)],
   busstop: [over(2.35), { x: [-1.84, 1.84], y: [0.25, 2.2], z: [-MAX, -0.45] }, { x: [-1.4, 1.4], y: [0.3, 0.6] }, { x: [1.6, 1.8] }, right(0)],
+  // The pole as that of any stop, and the shelter in its totem, its roof and what carries that.
+  buspole: [over(2.45), over(1.1, CUT)],
+  solarshelter: [over(2.38), right(1.15), { z: [-MAX, -0.45] }, { y: [0.3, 0.6] }],
   // Both posts, and the wire of lights between them tears beside the bulb in the middle.
   garland: [right(3.8), { x: [-MAX, -3.8] }, right(-0.2)],
   // Along the rails. The tram mast loses its arms one by one.
@@ -85,6 +90,12 @@ export const JOINTS: Readonly<Partial<Record<ArchKey, readonly Joint[]>>> = {
   fence: [right(0, CUT)],
   railing: [right(0, CUT)],
   zoofence: [right(0.12, CUT)],
+  // The railings of a garden and the two leaves of its gate, and the lamps, the camera and the board that stand in it.
+  parkrail: [right(0, CUT)],
+  parkgate: [right(0)],
+  triplelamp: [over(2.85), over(1.45, CUT)],
+  camerapole: [over(5.4), over(2.7, CUT)],
+  noticeboard: board(1.5),
   // One field after the other
   scaffold: [right(1.7, CUT), { x: [-MAX, -1.7], cut: true }, over(3.77, CUT)],
   fuelroof: wide(4.29, right(0)),

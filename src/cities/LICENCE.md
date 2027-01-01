@@ -6,7 +6,7 @@ The maps contain information from [OpenStreetMap](https://www.openstreetmap.org/
 
 Heights of Messina: Regione Siciliana, SITR, digital terrain model 2013, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), averaged and measured from the level of the quay.
 
-Positions of trees and flower beds, and the outline of one school, were drawn by eye with reference to the 2013 orthophoto (ortofoto_2013_15cm_comuni) of the Regione Siciliana, Assessorato del Territorio e dell'Ambiente (map.sitr.regione.sicilia.it). No part of the image is included. The Regione Siciliana does not endorse this project.
+Positions of trees and flower beds, and the outline of one school, were drawn by eye with reference to the 2013 orthophoto (ortofoto_2013_15cm_comuni) of the Regione Siciliana, Assessorato del Territorio e dell'Ambiente (map.sitr.regione.sicilia.it). Places and crown widths of the old trees were measured by eye on the same photo and on ortofoto_2013_25cm_sicilia; their heights are those of the list of monumental trees of the Regione Siciliana of 17 July 2026. No part of the images is included. The Regione Siciliana does not endorse this project.
 
 Heights of the buildings of Messina: Ministero dell'Ambiente e della Sicurezza Energetica, Piano Straordinario di Telerilevamento, LiDAR models of the surface and of the terrain, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), turned into floors.
 

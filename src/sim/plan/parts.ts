@@ -21,6 +21,10 @@ export interface Sheet {
   foot?: number[];
   /** Those of them that are paved in dark stone. */
   lava?: number[];
+  /** Streets where every ground floor has a shop front. */
+  trading?: number[];
+  /** Ways across a square of grey stone. */
+  grey?: number[];
   /** Which ones of the whole city these are, if it has more. A line between two sheets is in both, with the same number. */
   numbers?: { nodes: number[]; lines: number[]; blocks: number[] };
   /** Lines with the rails of trams, by their place in `lines`: on a strip of their own, in the lane of the cars, or in a street for people on foot. */

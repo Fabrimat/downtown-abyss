@@ -66,6 +66,10 @@ const AIR: Readonly<Record<Area, readonly [green: number, water: number, height:
   zoo: [0.3, 0, 0],
 };
 
+/** How far off the sea is listened for, in metres, and the share of those places that is all the water there can be. */
+const SHORES = [60, 120] as const;
+const FULL = 1 / 4;
+
 /** Seconds between two looks at the city. */
 const LOOK = 0.1;
 /** The sound of a passing car is loudest this long after it starts. */
@@ -427,7 +431,8 @@ export class Ears {
   private scene(dt: number, game: Game, cars: number): Scene {
     const { hole, district } = game;
     const area = game.world.cutter.areaAt(hole.x, hole.z) ?? district;
-    const [green, water, height] = AIR[area];
+    const [green, air, height] = AIR[area];
+    const water = Math.max(air, this.sea(game));
     // Areas have hard edges, what is heard has none.
     const k = damp(0.7, dt);
     this.green += (green - this.green) * k;
@@ -449,6 +454,19 @@ export class Ears {
       gusts: Math.max(game.weather.air[1], game.weather.air[2] * 0.7),
       snow: game.weather.snow,
     };
+  }
+
+  /**
+   * How much of the surroundings is water, 0 to 1, in a real city. Its map has hardly a block that says so, and the
+   * sea is no block at all. A city that is made up knows its shores by the names of its areas.
+   */
+  private sea(game: Game): number {
+    if (!game.world.plan.fence) return 0;
+    const { x, z } = game.hole;
+    let wet = 0;
+    for (const far of SHORES)
+      for (let k = 0; k < 8; k++) if (game.organs.wet(x + far * Math.cos((k * Math.PI) / 4), z + far * Math.sin((k * Math.PI) / 4))) wet++;
+    return Math.min(1, wet / (SHORES.length * 8) / FULL);
   }
 
   /** Birds, crickets and ships that are somewhere, but not in the picture. */

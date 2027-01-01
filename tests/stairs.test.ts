@@ -2,7 +2,8 @@
 import { describe, expect, it } from 'vitest';
 import { ARCH } from '../src/sim/archetypes';
 import { Cutter } from '../src/sim/plan/chunk';
-import { FLOORS, RealPlan } from '../src/sim/plan/real';
+import { FLOORS } from '../src/sim/plan/floors';
+import { RealPlan } from '../src/sim/plan/real';
 import { along, away, lengthOf } from '../src/sim/plan/shape';
 import { CH } from '../src/sim/terrain';
 import { everything, messina as map, parts } from './cities';

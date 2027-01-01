@@ -12,7 +12,7 @@ import { CH } from './terrain';
 import { State, type Obj, type World } from './world';
 
 /** Buildings of several parts have a name of their own, all others that of their kind. */
-export type SightName = 'duomo' | 'niklaas' | 'baafs' | 'michiels' | 'belfort' | 'castle' | 'meathall';
+export type SightName = 'duomo' | 'niklaas' | 'baafs' | 'michiels' | 'belfort' | 'castle' | 'meathall' | 'giuliano' | 'montalto' | 'francesco' | 'mazzini' | 'malta' | 'prefettura' | 'gallery' | 'leoni' | 'carmine';
 
 /** A building as a whole. */
 export interface Sight extends Box {
@@ -25,6 +25,16 @@ export interface Sight extends Box {
 /** What a building of several parts is called, the part that it is known by, and what else belongs to it. */
 const WHOLES: readonly { name: SightName; heart: ArchKey; parts: RegExp }[] = [
   { name: 'duomo', heart: 'duomofront', parts: /^duomo/ },
+  { name: 'giuliano', heart: 'giulianocross', parts: /^giuliano/ },
+  { name: 'montalto', heart: 'montaltofront', parts: /^montalto/ },
+  { name: 'francesco', heart: 'francescoapse', parts: /^francesco/ },
+  // The garden is known by the rockwork in its middle: a box around all of it would keep the camera far away from anyone who plays in it.
+  { name: 'mazzini', heart: 'rockgrotto', parts: /^rockgrotto$/ },
+  { name: 'malta', heart: 'maltachurch', parts: /^malta/ },
+  { name: 'prefettura', heart: 'prefettfront', parts: /^prefett/ },
+  { name: 'gallery', heart: 'galleriafront', parts: /^galler/ },
+  { name: 'leoni', heart: 'leonifront', parts: /^leoni/ },
+  { name: 'carmine', heart: 'carminecross', parts: /^carmine/ },
   { name: 'niklaas', heart: 'niklaasfront', parts: /^(niklaas|gothic)/ },
   { name: 'baafs', heart: 'baafstower', parts: /^(baafs|gothic)/ },
   { name: 'michiels', heart: 'gothicstump', parts: /^gothic/ },
@@ -34,8 +44,10 @@ const WHOLES: readonly { name: SightName; heart: ArchKey; parts: RegExp }[] = [
 ];
 /** Single ones, in real cities and in all others. */
 const SINGLE: ReadonlySet<ArchKey> = new Set<ArchKey>([
-  'orion', 'catalani', 'zancafront', 'harbourtower', 'masonhouse', 'grainhouse', 'spijker', 'tollhouse', 'measurers', 'skippers', 'unfreeskippers', 'cityhallbay', 'posttower', 'fishgate',
-  'chapel', 'keep', 'belfry', 'towngate', 'windmill', 'cuckoohouse',
+  'orion', 'catalani', 'alemanna', 'zancafront', 'harbourtower', 'masonhouse', 'grainhouse', 'spijker', 'tollhouse', 'measurers', 'skippers', 'unfreeskippers', 'cityhallbay', 'posttower', 'fishgate',
+  'chapel', 'keep', 'belfry', 'towngate', 'windmill', 'cuckoohouse', 'altarino',
+  // Trees that are older than the houses around them.
+  'banyan',
 ]);
 
 /** So close to the hole a building has to be, in metres from its walls and in radii of the hole, and so far away it is left again. */

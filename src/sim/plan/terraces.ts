@@ -51,6 +51,9 @@ export interface Part {
   high: number;
   tint: number;
   modern?: boolean;
+  /** A colour that the map has chosen for this house, and whether it has tiles on its roof. */
+  paint?: number;
+  tiles?: boolean;
 }
 
 /** What it becomes. */
@@ -125,8 +128,8 @@ export function* terraces(parts: readonly Part[], street: (x: number, z: number)
     const [front, right, back, left] = sides[k]!;
     const modern = a.modern === true || high > MODERN;
     const paint = modern ? LATER : PLASTER;
-    const base = paint[Math.floor(luck(881) * paint.length)]!;
-    const roof = !modern && luck(882) < 0.25 ? OPEN.tiles : 0;
+    const base = a.paint ?? paint[Math.floor(luck(881) * paint.length)]!;
+    const roof = (a.paint === undefined ? !modern && luck(882) < 0.25 : a.tiles) ? OPEN.tiles : 0;
     const done = (key: Terrace['key'], yaw: number, w: number, d: number, open: number): Terrace => ({ x, z, yaw, w: w + LAP, d: d + LAP, high, tint, key, colour: (base & 0xfffff0) | open | roof });
     if (!modern && floorsOf(high) > 1 && Math.min(a.w, a.d) >= NARROW && front.street !== null) {
       const other = (s: Side): boolean => s.street !== null && s.street !== front.street;

@@ -6,7 +6,7 @@
 import { atan2, cos, hypot, sin } from '../../core/exact';
 import { hash, hash01 } from '../../core/rng';
 import { AFLOAT, ARCH } from '../archetypes';
-import { CH } from '../terrain';
+import { CH, inYard } from '../terrain';
 import { Fairways, fillWater } from './afloat';
 import { Ports } from './port';
 import { ISLE, SWING, bay, raised, reachOf, within, type Bay } from './bays';
@@ -19,8 +19,9 @@ import { signOf, type Kitchen } from '../eateries';
 import { BERTH, FLARE, spot, type Berth, type Drive } from './drives';
 import { parks } from './carparks';
 import { carve } from './carve';
+import { crumbs } from './crumbs';
 import { clearOf, type Yard } from './stands';
-import { Lot, fillBlock, fillClimb, fillGiven, fillLine, fillNode, finish, wild, type Doorstep, type Filled, type Item, type LineItems } from './fill';
+import { Lot, fillBlock, fillClimb, inBusWay, fillGiven, fillLine, fillNode, finish, wild, type Doorstep, type Filled, type Item, type LineItems } from './fill';
 import { GATE_WIDE, Painter, paintBlock, paintClimb, paintFence, paintFootway, paintGate, paintLine, paintNode, paintPads, paintPits, paintRails, paintStop, paintTracks, paintWalls, paved } from './ground';
 import { WAY as PARK_WAY } from './funfair';
 import { WAY as PAD_WAY } from './launch';
@@ -155,6 +156,8 @@ const NO_DRIVES: readonly Drive[] = [];
 const NO_YARDS: readonly Yard[] = [];
 /** Metres of grass between the end of a hedge and the bed of a track or the edge of a street. */
 const HEDGE_GAP = 0.5;
+/** So close to ground below the street nothing of a pavement stands, in metres. */
+const BRINK = 1;
 /** Can there be a yard in this block? */
 const laid = (b: Block, area: Area): boolean => b.use !== undefined || LAID.has(area) || parks(area);
 
@@ -532,7 +535,7 @@ export class Cutter {
 
   /** Where the masts on the pavements of a street stand that trams share with cars. Null on all others. */
   poles(l: Line): Poles | null {
-    if (!mixed(l)) return null;
+    if (!mixed(l) && l.profile !== 'boulevard') return null;
     this.refresh();
     return this.polesOf.get(l.id, () => {
       const stops = [...this.halts(l), ...this.tramStops(l)].map(({ side, s }) => ({ side, s, half: HOP }));
@@ -549,6 +552,8 @@ export class Cutter {
   /** What a stop looks like. An island that would reach into such an entrance is none: the path rises instead, which takes less room. */
   private shape(l: Line, h: { side: number; s: number }, tram = false): Bay | null {
     const b = bay(l, h, tram);
+    // Where the buses have stops of their own, the path goes straight on over a platform.
+    if (b && !tram && this.plan.buses) return { side: b.side, s: b.s, island: false, platform: true };
     return b?.island && this.fronts(l, h, reachOf(b) + 1) ? { ...b, island: false, deck: false } : b;
   }
 
@@ -653,9 +658,11 @@ export class Cutter {
       const r = 5 + hypot(it.arch.w * it.sx, it.arch.d * it.sz) / 2;
       return it.x > x0 - r && it.x < x0 + CH + r && it.z > z0 - r && it.z < z0 + CH + r;
     };
+    const bused = near.filter((l) => l.bused);
     for (const { block, area } of blocks) {
       let last = false;
       for (const it of this.fill(block, area).items) {
+        if (inBusWay(bused, it)) continue;
         // What stands on a roof belongs to the same square as the house, even if it is already over the next one.
         if (!it.on) last = here(it);
         if (last) items.push(it);
@@ -667,6 +674,7 @@ export class Cutter {
       const first = new Map<number, number>();
       let last = false;
       made.items.forEach((it, k) => {
+        if (inBusWay(bused, it)) return;
         // A span goes with its pier, even if its middle lies in the next square.
         if (!it.on) last = here(it);
         if (!last) {
@@ -675,8 +683,11 @@ export class Cutter {
         }
         // A lane knows neither its bridge nor what stands behind the hedge: there it goes without its brown sign.
         if (it.arch === ARCH.sightsign && ((land.ground(it.x, it.z) < -0.3 && !land.deck(it.x, it.z)) || [...items, ...beside].some((q) => across(it, q)))) return;
+        // Where the pavement of a real city runs over the edge of ground below the street, nothing of it goes down there or stands on the brink.
+        const put = settled(it, near);
+        if (land.yards.some((y) => y.floor < land.streets(put.x, put.z) && inYard(y, put.x, put.z, BRINK))) return;
         first.set(k, items.length);
-        items.push(settled(it, near));
+        items.push(put);
       });
       for (const s of made.stops) {
         const item = first.get(s.item);
@@ -761,6 +772,8 @@ export class Cutter {
     // Now the trees are where they stay.
     paintPits(g, near.filter(paved), items);
     fillWater(items, cx, cz, plan, land, this.fairways, faces, near, plan.areaOf, (l) => this.dress(l).items, this.ports);
+    // Last of all, and in real cities only: what a newborn hole lives on, see crumbs.ts.
+    if (plan.fence) items.push(...crumbs({ seed: plan.seed, lines: near, blocks, items, beside, free: (x, z) => !barred(x, z) && grounds.every((y) => clearOf(y, x, z, 0.6)) && this.areaAt(x, z) !== null && !land.deck(x, z) && land.ground(x, z) > -0.2 && plan.fence!.within(x, z, 1) }, cx, cz));
     items.forEach((it, k) => void (AFLOAT.has(it.arch.key) && out.floats.push(k)));
     out.area = this.main(blocks, x0, z0);
     out.beach = blocks.some((b) => b.area === 'beach');

@@ -18,6 +18,24 @@ const LEAF = 0x4f7f45;
 const FRESH = 0x6b9a4e;
 const REED = 0x8aa552;
 
+const ROOF = 0xb4533a;
+const ROOFEDGE = 0x4c332c;
+
+/** A field of the long pavilion, `wide` metres of wall with its middle at `at`. The roof is 8.8 m long, with a dark strip at both ends of the field. */
+function pavilion(g: Geo, wide: number, at: number): void {
+  g.box(at, 0, 0, wide, 2.95, 5.8, 0x35383d);
+  for (const side of [-1, 1]) {
+    for (let k = 0; k < 4; k++) {
+      const x = at - wide / 2 + (wide / 4) * (k + 0.5);
+      g.box(x, 0.2, side * 2.93, wide / 4 - 0.25, 2.3, 0.08, k === 2 ? 0x22252a : 0x5b7684, 0, LIGHT);
+    }
+    // A little longer than the roof and lower than its top, so that no two faces lie in one plane.
+    g.box(0, 2.9, side * 4.62, 8.86, 0.42, 0.16, ROOFEDGE);
+  }
+  g.box(0, 2.95, 0, 8.8, 0.4, 9.2, ROOF);
+  for (const x of [-4.28, 4.28]) g.box(x, 3.35, 0, 0.24, 0.05, 9.2, ROOFEDGE);
+}
+
 /** A round half, its flat side at the back, from the depth `z`. */
 function half(g: Geo, y: number, z: number, r: number, h: number, hexes: readonly number[]): void {
   const n = 9;
@@ -108,6 +126,11 @@ export const MESSINASQUARE = {
     g.ball(0, 3.3, 0, 2.7, 1.6, 2.7, DEEP).ball(1.05, 4.4, 0.5, 1.7, 1.4, 1.7, LEAF).ball(-1.1, 4.3, -0.4, 1.7, 1.5, 1.7, 0x46753f).ball(0.1, 5.1, -0.2, 1.4, 1.05, 1.4, LEAF).ball(-0.3, 2.9, 1.5, 1.5, 1, 1.2, LEAF);
     for (const [x, y, z] of [[1.5, 5.5, 1.2], [-1.6, 5.4, 0.7], [2.2, 3.9, -0.9], [-0.6, 3.6, 2.5], [0.4, 6.05, 0.1], [-2.2, 4.1, -1.3]] as const) g.ball(x, y, z, 0.2, 0.15, 0.2, 0xfaf4e4);
   },
+  // Huge and dark all year, as high as three floors: the crowns of a row grow together. Few faces, for there are many.
+  evergreen(g: Geo) {
+    g.cyl(0, 0, 0, 0.55, 0.42, 3.4, 6, BARK, 0, 0, false);
+    g.ball(0, 6, 0, 4.7, 3.4, 4.7, 0x2b4a2e).ball(1.7, 8.4, 0.9, 3.2, 2.8, 3.2, 0x345636).ball(-1.8, 8.2, -0.9, 3.2, 2.8, 3.2, 0x2f5032).ball(0.1, 10.2, -0.2, 2.6, 2, 2.6, 0x3a5f3a);
+  },
   // Very large: a short pale trunk that divides at once, and a dark crown as broad as a street.
   ficus(g: Geo) {
     g.cyl(0, 0, 0, 0.75, 0.5, 0.5, 7, PALE, 0, 0, false).cyl(0, 0.5, 0, 0.5, 0.62, 1.1, 7, PALE);
@@ -115,16 +138,57 @@ export const MESSINASQUARE = {
     g.ball(1.9, 5.3, 0.9, 2.2, 1.6, 2.2, DEEP).ball(-1.9, 5.5, 0.8, 2.2, 1.7, 2.2, LEAF).ball(0.2, 5.6, -1.8, 2.3, 1.7, 2.2, 0x46753f).ball(-0.2, 5.2, 2.2, 1.9, 1.4, 1.8, 0x46753f);
     g.ball(0.9, 7.1, 0.2, 2, 1.5, 2, LEAF).ball(-1.1, 7.2, -0.3, 1.8, 1.4, 1.8, 0x5a8c4b);
   },
-  // A thick trunk that grows wider below the crown, where old leaves were cut.
+  // Tall, with a thick round dark crown that stays all year.
+  darktree(g: Geo) {
+    g.cyl(0, 0, 0, 0.45, 0.3, 4.6, 6, BARK, 0, 0, false).limb(0, 3.4, 0, 1.6, 6, 0.5, 0.2, BARK, 0.12).limb(0, 3.4, 0, -1.5, 6.2, -0.4, 0.2, BARK, 0.12);
+    g.ball(0.9, 6.9, 0.5, 2.7, 2.2, 2.7, 0x35592f).ball(-1, 7.4, -0.6, 2.7, 2.3, 2.7, 0x3a6338).ball(0.1, 9, 0.1, 2.5, 2, 2.5, 0x416c3c);
+  },
+  // Clipped into a dense low dome on a short trunk. Several grow together.
+  clipfig(g: Geo) {
+    g.cyl(0, 0, 0, 0.36, 0.28, 1.7, 7, PALE, 0, 0, false);
+    g.ball(0, 3.1, 0, 2.9, 1.7, 2.9, DEEP).ball(1.2, 3.6, 0.6, 1.8, 1.25, 1.8, 0x46753f).ball(-1.1, 3.7, -0.55, 1.8, 1.25, 1.8, 0x3a6338).ball(-0.2, 4.0, 0.9, 1.6, 1.0, 1.6, 0x46753f);
+  },
+  // A block of white stone to sit on.
+  stonebench(g: Geo) {
+    for (const x of [-0.8, 0.8]) g.box(x, 0, 0, 0.35, 0.3, 0.5, 0xcfccc4);
+    g.box(0, 0.3, 0, 2.4, 0.2, 0.65, 0xeeece5);
+  },
+  // One field of the long flat pavilion: glass in the shade below a red roof that stands out.
+  pavbay(g: Geo) {
+    pavilion(g, 8.8, 0);
+  },
+  // The same where the pavilion ends, at +x: there the walls stand back as well.
+  pavend(g: Geo) {
+    pavilion(g, 7.4, -0.7);
+  },
+  // Small and square: a broad red rim on posts, open to the sky in the middle.
+  squarepav(g: Geo) {
+    for (const x of [-2.6, 0, 2.6]) for (const z of [-2.6, 0, 2.6]) if (x || z) g.box(x, 0, z, 0.24, 3, 0.24, DARK);
+    g.box(0, 0, -2.6, 5.2, 2.4, 0.12, 0x5d7d8c, 0, LIGHT).box(-2.6, 0, 0, 0.12, 2.4, 5.2, 0x5d7d8c, 0, LIGHT);
+    for (const s of [-1, 1]) {
+      g.box(0, 3, s * 2.7, 7.4, 0.55, 2, ROOF).box(s * 2.7, 3, 0, 2, 0.55, 3.4, ROOF);
+      g.box(0, 2.95, s * 3.72, 7.5, 0.3, 0.1, ROOFEDGE).box(s * 3.72, 2.95, 0, 0.1, 0.3, 7.5, ROOFEDGE);
+    }
+  },
+  // Round and old, with a pointed hat.
+  oldkiosk(g: Geo) {
+    g.cyl(0, 0, 0, 1.6, 1.6, 1.1, 10, 0x2f4f45).cyl(0, 1.1, 0, 1.45, 1.45, 1.3, 10, 0xd8c9a0, 0, LAMP, false);
+    for (let k = 0; k < 10; k++) {
+      const a = (k / 10) * Math.PI * 2;
+      g.box(Math.cos(a) * 1.46, 1.1, Math.sin(a) * 1.46, 0.14, 1.3, 0.14, 0x2f4f45);
+    }
+    g.cyl(0, 2.4, 0, 1.6, 1.6, 0.25, 10, 0x2f4f45).cyl(0, 2.65, 0, 2.1, 0.25, 1.15, 10, 0x3f6a5a).ball(0, 3.95, 0, 0.22, 0.3, 0.22, 0xc9a24a);
+  },
+  // A tall slim trunk with a small swelling under a full crown, where old leaves were cut.
   datepalm(g: Geo) {
-    g.cyl(0, 0, 0, 0.5, 0.36, 0.5, 8, 0x96785a, 0, 0, false).cyl(0, 0.5, 0, 0.36, 0.34, 4.6, 8, 0x96785a, 0, 0, false);
-    for (let k = 0; k < 5; k++) g.cyl(0, 1 + k * 0.85, 0, 0.36, 0.42, 0.16, 8, 0x7f6348);
-    g.cyl(0, 5.1, 0, 0.38, 0.85, 1.2, 8, 0xa8834f, 0, 0, false).cyl(0, 6.3, 0, 0.85, 0.5, 0.6, 8, 0x8b6b45);
-    fronds(g, 6.8, 9, 3.15, 1.2, 0.5, 0.42, 0, [LEAF, FRESH, DEEP]);
-    fronds(g, 6.95, 7, 2.5, 1.9, -0.7, 0.36, 0.4, [FRESH, LEAF]);
-    fronds(g, 7.05, 4, 1.3, 1.95, -2.1, 0.3, 0.2, [0x86b05c]);
+    g.cyl(0, 0, 0, 0.34, 0.25, 0.5, 8, 0x96785a, 0, 0, false).cyl(0, 0.5, 0, 0.25, 0.23, 7, 8, 0x96785a, 0, 0, false);
+    for (let k = 0; k < 6; k++) g.cyl(0, 1.3 + k * 1.05, 0, 0.25, 0.29, 0.14, 8, 0x7f6348);
+    g.cyl(0, 7.5, 0, 0.26, 0.48, 0.7, 8, 0xa8834f, 0, 0, false).cyl(0, 8.2, 0, 0.48, 0.28, 0.4, 8, 0x8b6b45);
+    fronds(g, 8.55, 11, 3.2, 1.25, 0.6, 0.44, 0, [LEAF, FRESH, DEEP]);
+    fronds(g, 8.7, 9, 2.7, 1.95, -0.6, 0.4, 0.4, [FRESH, LEAF, DEEP]);
+    fronds(g, 8.8, 5, 1.5, 2.1, -2.1, 0.32, 0.2, [0x86b05c, FRESH]);
     // Dates.
-    for (const a of [0.6, 2.7, 4.7]) g.ball(Math.cos(a) * 0.95, 6.45, Math.sin(a) * 0.95, 0.24, 0.4, 0.24, 0xd98a35);
+    for (const a of [0.6, 2.7, 4.7]) g.ball(Math.cos(a) * 0.55, 8.2, Math.sin(a) * 0.55, 0.18, 0.34, 0.18, 0xd98a35);
   },
   // Low, several trunks from one root, each with a tuft of fans.
   fanpalm(g: Geo) {

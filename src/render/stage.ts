@@ -28,6 +28,7 @@ import { LARGE } from '../sim/founder';
 import { SLICES, slicesOf } from '../sim/slices';
 import { State, type Chunk, type Obj, type Stage } from '../sim/world';
 import { lineLetter } from './models/lineboard';
+import { SHADELESS } from './models/park';
 import { buildModel, KIT, type Parts } from './geometry';
 import { bulkOf, type Bulk } from './curtain';
 import { drape } from './drape';
@@ -53,7 +54,7 @@ const RAISE = 0.7;
 /** Things with next to no ground under them. */
 const THIN: ReadonlySet<ArchKey> = new Set<ArchKey>(['bike', 'fence', 'railing', 'sign', 'stopsign', 'cyclesign', 'sightsign', 'washline', 'netrack']);
 /** At the edge of a yard: half of their shadow would hang in the air. */
-const LINING: ReadonlySet<ArchKey> = new Set<ArchKey>(['yardrail', 'yardsteps']);
+const LINING: ReadonlySet<ArchKey> = new Set<ArchKey>(['yardrail', 'yardsteps', 'bankwall', 'bankstair', 'wallrail']);
 /** Shadow slots from here on belong to the decals that bend. */
 export const BENT = 65536;
 /** Deepest foundation in metres. */
@@ -792,7 +793,7 @@ export class CityStage implements Stage {
     } else if (lamps && a.cat === 'vehicles' && !AFLOAT.has(a.key) && a.key !== 'caravan' && a.key !== 'canoe' && !vacant(o)) {
       kind = DECAL.car;
       margin = 7;
-    } else if (a.key === 'tree' || a.key === 'bigtree' || a.key === 'poplar' || a.key === 'appletree') {
+    } else if (a.key === 'tree' || a.key === 'bigtree' || a.key === 'planetree' || a.key === 'poplar' || a.key === 'appletree') {
       // Its leaves and petals come down around it.
       kind = DECAL.tree;
       hw = hd = Math.max(hw, hd) * 0.9;
@@ -964,7 +965,7 @@ export class CityStage implements Stage {
       }
       p.flush(fade > 0);
       // Tiny things rely on their contact shadow alone.
-      p.mesh.castShadow = shadows && p.arch.h > radius * 0.16 + climb * 1.6;
+      p.mesh.castShadow = shadows && p.arch.h > radius * 0.16 + climb * 1.6 && !SHADELESS.has(p.arch.key);
     }
     this.folk.crowd.shadows = this.pools[ARCH.person.id]!.mesh.castShadow;
     if (this.fine !== null && this.fronts.count > 0 && this.written !== spoken()) {
