@@ -932,6 +932,8 @@ const CROWN = 8;
 const PALE = 0xe2dccd;
 /** Large slabs of grey stone. */
 const GREY = 0xa3a39f;
+/** And of dark stone, as that in front of a cathedral. */
+const DUSKSTONE = 0x7b7672;
 const RISER = 0xa9a294;
 /** The dark slabs between the light ones, and how large they are. */
 const DARK_SLAB = 0xa39c90;
@@ -1016,6 +1018,7 @@ function* real(l: Lot, { houses, shut, shops, named, trees, marks, cars, things,
     };
     if (FLOORS[what!] === 'stone') cover(p, 0, SURFACE.paving, PALE);
     else if (FLOORS[what!] === 'grey') cover(p, 0, SURFACE.paving, GREY);
+    else if (FLOORS[what!] === 'dark') cover(p, 0, SURFACE.paving, DUSKSTONE);
     else if (FLOORS[what!] === 'step') cover(p, 1, SURFACE.plain, RISER);
     else if (FLOORS[what!] === 'slabs') {
       cover(p, 0, SURFACE.paving, PALE);

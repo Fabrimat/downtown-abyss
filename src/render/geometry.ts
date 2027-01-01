@@ -30,6 +30,7 @@ import { MESSINASTATION } from './models/messinastation';
 import { ODDITIES } from './models/oddities';
 import { OLDTREES } from './models/oldtrees';
 import { BOXED, MOVES, SLICE } from './models/parts';
+import { PLANTING } from './models/planting';
 import { PORT } from './models/port';
 import { RAIL } from './models/rail';
 import { RETAIL } from './models/retail';
@@ -543,6 +544,7 @@ const MODELS: Record<ArchKey, (g: Geo) => void> = {
   ...MESSINASCHOOL,
   ...MESSINASQUARE,
   ...OLDTREES,
+  ...PLANTING,
   ...MESSINASTATION,
   ...GENT,
   ...PORT,
