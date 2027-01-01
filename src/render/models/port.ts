@@ -127,7 +127,7 @@ export const PORT: Record<Key, (g: Geo) => void> = {
   },
   // Four legs of concrete each, thrown one against the other.
   tetrapods: (g) => {
-    const lie = [[-2.7, 0, 2.2, 0.2], [0.2, 0.1, 2, 1.4], [3, 0, 2.3, 2.5], [-1.4, -0.7, 4.3, 0.9], [1.7, -0.75, 4.2, 1.9], [-3.4, -1, 4.6, 2.9]] as const;
+    const lie = [[-2.7, 0.5, 2.6, 0.2], [0.2, 0.6, 2.4, 1.4], [3, 0.5, 2.7, 2.5], [-1.4, -0.25, 4.3, 0.9], [1.7, -0.3, 4.2, 1.9], [-3.4, -0.6, 4.6, 2.9]] as const;
     lie.forEach(([x, y, z, turn], k) => {
       const hex = k % 2 ? 0xb9bab6 : 0xa9aba8;
       for (let n = 0; n < 3; n++) {

@@ -981,14 +981,35 @@ function shoreBanks(): (string | number)[][] {
   const out: (string | number)[][] = [];
   for (const { what, along } of recipe.banks ?? []) {
     const pts = along.map((p) => local(...p));
-    let next = 3.8;
+    const shores = g.edges.filter((e) => e.kind === 'shore').map((e) => e.pts);
+    let [next, moved] = [3.8, 0];
     for (let k = 1; k < pts.length; k++) {
       const [a, b] = [pts[k - 1]!, pts[k]!];
       const d = dist(a, b);
       const [dx, dz] = [(b[0] - a[0]) / d, (b[1] - a[1]) / d];
-      for (; next < d; next += 7.6) out.push([what, round(a[0] + dx * next + dz * 2), round(a[1] + dz * next - dx * 2), Math.round((Math.atan2(-dz, dx) * 180) / Math.PI + 360) % 360, 1, 1, 0xffffff]);
+      for (; next < d; next += 7.6) {
+        // The line of the recipe says which stretch and which side is the sea. The stones lie on the shore that the game draws.
+        const [px, pz] = [a[0] + dx * next, a[1] + dz * next];
+        let [x, z, ux, uz, far] = [px, pz, dx, dz, 15];
+        for (const line of shores) {
+          for (let j = 1; j < line.length; j++) {
+            const [[ax, az], [bx, bz]] = [line[j - 1]!, line[j]!];
+            const long = dist(line[j - 1]!, line[j]!);
+            const t = Math.min(1, Math.max(0, ((px - ax) * (bx - ax) + (pz - az) * (bz - az)) / (long * long || 1)));
+            const [qx, qz] = [ax + (bx - ax) * t, az + (bz - az) * t];
+            const by = Math.hypot(px - qx, pz - qz);
+            if (by >= far || long === 0) continue;
+            const way = (bx - ax) * dx + (bz - az) * dz < 0 ? -1 : 1;
+            [x, z, ux, uz, far] = [qx, qz, (way * (bx - ax)) / long, (way * (bz - az)) / long, by];
+          }
+        }
+        if (far === 15) continue;
+        moved = Math.max(moved, far);
+        out.push([what, round(x + uz * 2), round(z - ux * 2), Math.round((Math.atan2(-uz, ux) * 180) / Math.PI + 360) % 360, 1, 1, 0xffffff]);
+      }
       next -= d;
     }
+    console.log(`${what}: laid on the shore of the game, at most ${moved.toFixed(1)} m from the line of the recipe`);
   }
   return out;
 }
