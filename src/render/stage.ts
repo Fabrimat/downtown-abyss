@@ -194,6 +194,19 @@ const AROUND = new Sphere();
 const seen = new Frustum();
 const looking = new Matrix4();
 
+/** Three clears the range on upload. A hidden mesh can miss several uploads in a row. */
+function dirty(attribute: InstancedBufferAttribute, first: number, count: number): void {
+  const start = first * attribute.itemSize;
+  const size = count * attribute.itemSize;
+  const pending = attribute.updateRanges[0];
+  if (pending) {
+    const end = Math.max(pending.start + pending.count, start + size);
+    pending.start = Math.min(pending.start, start);
+    pending.count = end - pending.start;
+  } else attribute.addUpdateRange(start, size);
+  attribute.needsUpdate = true;
+}
+
 /** All instances of one archetype, or of a part of one: one draw call. */
 export class Pool {
   mesh: InstancedMesh;
@@ -395,12 +408,14 @@ export class Pool {
    */
   inSight(frustum: Frustum): boolean {
     const at = this.mesh.instanceMatrix.array;
-    return this.objs.some((o) => {
+    for (let i = 0; i < this.objs.length; i++) {
+      const o = this.objs[i]!;
       const k = o.slot * 16;
       AROUND.center.set(at[k + 12]!, at[k + 13]!, at[k + 14]!);
       AROUND.radius = o.reach + this.arch.h * o.sy * SHADOWS + MARGIN;
-      return frustum.intersectsSphere(AROUND);
-    });
+      if (frustum.intersectsSphere(AROUND)) return true;
+    }
+    return false;
   }
 
   /** Marks changed ranges for upload. */
@@ -414,14 +429,8 @@ export class Pool {
       // Whatever was written may have been removed again since.
       const count = Math.min(this.hi, n - 1) - this.lo + 1;
       if (count > 0) {
-        a.clearUpdateRanges();
-        a.addUpdateRange(this.lo * 16, count * 16);
-        a.needsUpdate = true;
-        if (this.landDirty) {
-          this.under.clearUpdateRanges();
-          this.under.addUpdateRange(this.lo * 4, count * 4);
-          this.under.needsUpdate = true;
-        }
+        dirty(a, this.lo, count);
+        if (this.landDirty) dirty(this.under, this.lo, count);
       }
       this.landDirty = false;
       this.lo = Infinity;
@@ -971,7 +980,6 @@ export class CityStage implements Stage {
     for (const g of this.grounds.values()) g.move();
   }
 
-  /** `climb` is 1 high on a mountain, where so much is in view that only tall things cast a real shadow. */
   /** Leaves out the kinds of which nothing is in the picture of `camera`. After `flush`, every picture anew. */
   cull(camera: Camera): void {
     camera.updateMatrixWorld();
@@ -979,6 +987,7 @@ export class CityStage implements Stage {
     for (const p of this.pools) if (p.mesh.visible && p.objs.length <= FEW) p.mesh.visible = p.inSight(seen);
   }
 
+  /** `climb` is 1 high on a mountain, where so much is in view that only tall things cast a real shadow. */
   flush(radius: number, shadows: boolean, climb = 0): void {
     for (const p of this.pools) {
       // In steps, because every step writes the whole pool again.
