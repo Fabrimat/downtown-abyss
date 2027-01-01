@@ -774,7 +774,7 @@ function foundry(): Floor {
   into('meeting', 0.2, -0.6);
   // 13 the meeting room with one long table, and before it the room where plans are shown to those who have to wait.
   wall('x', -41, 18.25, 39.5, [[24, DOOR]], ['gallery', 'backwall', 'gallery']);
-  rug(31, -49.8, 41.4, -42.8);
+  rug(31.4, -49.2, 40.9, -43.8);
   set('meeting', 36.2, -46.3, 0, [-2.4, -0.8, 0.9, 2.4], [-2.3, -0.7, 0.8]);
   to('chair', 32.2, -46.3, 'e');
   to('chair', 40.4, -46.1, 'w');
