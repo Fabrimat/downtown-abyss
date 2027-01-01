@@ -12,7 +12,7 @@ import { CH } from './terrain';
 import { State, type Obj, type World } from './world';
 
 /** Buildings of several parts have a name of their own, all others that of their kind. */
-export type SightName = 'duomo' | 'niklaas' | 'baafs' | 'michiels' | 'belfort' | 'castle' | 'meathall' | 'giuliano' | 'montalto' | 'francesco' | 'mazzini' | 'malta' | 'prefettura' | 'gallery' | 'leoni' | 'carmine' | 'cittadella';
+export type SightName = 'duomo' | 'niklaas' | 'baafs' | 'michiels' | 'belfort' | 'castle' | 'meathall' | 'giuliano' | 'montalto' | 'francesco' | 'mazzini' | 'malta' | 'prefettura' | 'gallery' | 'leoni' | 'carmine' | 'cittadella' | 'rigoletto';
 
 /** A building as a whole. */
 export interface Sight extends Box {
@@ -37,6 +37,8 @@ const WHOLES: readonly { name: SightName; heart: ArchKey; parts: RegExp; spread?
   { name: 'carmine', heart: 'carminecross', parts: /^carmine/ },
   // The middle of the fortress only: its walls are so long that the camera would stay far away from anyone who plays there.
   { name: 'cittadella', heart: 'polveriera', parts: /^(polveriera|rovina)$/, spread: 90 },
+  // The hull stays when the bow is left out, so the wreck is known by it.
+  { name: 'rigoletto', heart: 'rigopoppa', parts: /^rigo/, spread: 60 },
   { name: 'niklaas', heart: 'niklaasfront', parts: /^(niklaas|gothic)/ },
   { name: 'baafs', heart: 'baafstower', parts: /^(baafs|gothic)/ },
   { name: 'michiels', heart: 'gothicstump', parts: /^gothic/ },

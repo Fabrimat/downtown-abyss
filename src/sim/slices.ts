@@ -26,6 +26,9 @@ const PIECES: Readonly<Partial<Record<ArchKey, number | readonly number[]>>> = {
   containership: [-35.9, -12, 12, 35.9],
   // Between the lifeboats, on both sides of the funnels.
   carferry: [-16, -7.4, 7.4, 16],
+  // Behind the forecastle of the wreck, and between its decks. What is left sinks like any large ship.
+  rigoletto: [4],
+  rigopoppa: [-8, 8],
   // Beside a picket, a post or a pilaster, and between the clothes and the planks. Every piece keeps something that it stands on.
   fence: [0.3],
   railing: 2,

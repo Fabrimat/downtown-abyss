@@ -4,7 +4,7 @@
  */
 import type { Geo } from '../geometry';
 import { prism } from './messina';
-import { ALWAYS, CREAM, DARK, GLASS, LAMP, LIGHT, RED, SLATE, STEEL, STONE, TEAL, TYRE, WOOD, YELLOW } from './parts';
+import { ALWAYS, CREAM, DARK, GLASS, LAMP, LIGHT, RED, SLATE, STEEL, STONE, T, TEAL, TYRE, WHITE, WOOD, YELLOW } from './parts';
 
 const RUST = 0xb0563f;
 const SAND = 0xe7d5b3;
@@ -25,6 +25,10 @@ const THICKET = 0x4f7440;
 const MOSS = 0x7a9a52;
 const HAY = 0xa2ac62;
 const BRICK = 0xb98263;
+/** A wreck: brown scale, the black of a hole, and what is left of pale paint. */
+const SCALE = 0x5a3428;
+const SOOT = 0x2b2522;
+const PALE = 0xd9d2c3;
 
 /** A window as the houses have it: glass in a pale frame, with a bar and a sill. `s` is the side it looks to. */
 function pane(g: Geo, x: number, y: number, z: number, w: number, h: number, s: number): void {
@@ -40,6 +44,16 @@ function lantern(g: Geo, x: number, y: number, z: number): void {
 function rampartBody(g: Geo, h: number): void {
   g.box(0, 0, 0, 10, 0.9, 6.3, WORN).box(0, 0.9, 0, 10, h - 0.9, 6.1, WALL, 0, 0, 1, 0.9).roll(0, h - 0.06, 2.72, 0.2, 9.95, 7, STONE, 0, true).box(0, h, -0.45, 10, 0.12, 4.3, GRASS);
   for (const [x, y, w] of [[-3.6, 1.9, 1.6], [0.6, 1.5, 1.2], [2, 4, 1.5]] as const) g.box(x, y, 0.05, w, 0.4, 6.02, 0xc2a77e);
+}
+
+/** A side view, given as z and y from the front over the top to the back, drawn out across from `x0` to `x1`. */
+function across(g: Geo, side: readonly (readonly [number, number])[], x0: number, x1: number, hex: number, tint: number): void {
+  const at = (x: number, k: number): number[] => {
+    const [z, y] = side[k % side.length]!;
+    return [x, y, z];
+  };
+  for (let k = 0; k < side.length; k++) g.quad(at(x0, k), at(x1, k), at(x1, k + 1), at(x0, k + 1), hex, tint);
+  for (let k = 1; k + 1 < side.length; k++) g.tri3(at(x1, 0), at(x1, k + 1), at(x1, k), hex, tint).tri3(at(x0, 0), at(x0, k), at(x0, k + 1), hex, tint);
 }
 
 export const FALCATA = {
@@ -257,5 +271,115 @@ export const FALCATA = {
     for (const x of [-1.05, 1.05]) g.box(x - 0.6, 6.7, 0, 0.5, 0.7, 1.2, BRICK, 0, 0, 0.3, 1).box(x + 0.6, 6.7, 0, 0.5, 0.7, 1.2, BRICK, 0, 0, 0.3, 1);
     g.box(-3.6, 8.4, 0, 2, 1.6, 1.2, WORN, 0, 0, 0.6, 0.9).box(-0.8, 8.4, 0, 1.6, 0.5, 1.2, WALL, 0, 0, 0.8);
     g.ball(3.6, 7.7, 0, 1.2, 0.6, 0.8, GRASS).ball(-3.4, 9.2, 0, 0.9, 0.5, 0.75, LEAVES).ball(4, 2.2, 0.65, 0.9, 1.8, 0.33, THICKET);
+  },
+  // The small round old car that the wreck carries: a domed roof, a round bonnet, round lamps, and four mudguards of
+  // their own. The colour is that of the car, +z forward.
+  roundcar(g: Geo) {
+    across(g, [[1.9, 0.34], [1.82, 0.62], [1.45, 0.86], [0.85, 0.98], [-0.9, 0.98], [-1.5, 0.82], [-1.88, 0.52], [-1.88, 0.34]], -0.62, 0.62, WHITE, T);
+    across(g, [[0.88, 0.96], [0.52, 1.34], [0.1, 1.5], [-0.5, 1.47], [-1.08, 1.22], [-1.44, 0.9]], -0.66, 0.66, WHITE, T);
+    across(g, [[0.64, 1.04], [0.42, 1.3], [0.08, 1.39], [-0.46, 1.37], [-0.9, 1.18], [-1.04, 1.04]], -0.68, 0.68, GLASS, 0);
+    g.quad([-0.54, 1.01, 0.88], [0.54, 1.01, 0.88], [0.54, 1.34, 0.565], [-0.54, 1.34, 0.565], GLASS);
+    for (const s of [-1, 1]) {
+      for (const z of [1.22, -1.22]) {
+        across(g, [[z + 0.62, 0.3], [z + 0.42, 0.68], [z, 0.8], [z - 0.42, 0.68], [z - 0.62, 0.3]], Math.min(s * 0.6, s * 0.85), Math.max(s * 0.6, s * 0.85), WHITE, T);
+        g.roll(s * 0.72, 0.3, z, 0.3, 0.2, 8, TYRE, 0, true);
+      }
+      g.roll(s * 0.5, 0.7, 1.72, 0.13, 0.14, 8, CREAM).box(s * 0.5, 0.52, -1.89, 0.14, 0.14, 0.02, RED);
+    }
+    // Rust along the sills and on the bonnet.
+    g.box(0.63, 0.36, 0.1, 0.02, 0.2, 0.9, RUST).box(-0.63, 0.4, -0.35, 0.02, 0.26, 0.5, RUST).box(0.18, 0.955, 1.1, 0.4, 0.02, 0.35, RUST);
+  },
+  // The Rigoletto, a car carrier that has been lying off this beach since 1980, as it was while its bow still stood
+  // high out of the water. Two things of their own, so that the bow can be left out: this is the bow, +z forward, with
+  // the water at y = 0. It leans to one side.
+  rigoletto(g: Geo) {
+    const lean = 0.14;
+    // The middle of the model lies behind the forecastle.
+    const fore = 3.8;
+    // A place on the ship, turned over to its side around the keel line.
+    const at = (x: number, y: number, z: number): number[] => [x * Math.cos(lean) - y * Math.sin(lean) + 0.55, x * Math.sin(lean) + y * Math.cos(lean), z + fore];
+    const line = (a: number[], b: number[], r: number, hex: number): void => void g.limb(a[0]!, a[1]!, a[2]!, b[0]!, b[1]!, b[2]!, r, hex, r);
+    // Along the ship: where, half the width at the water and at the top, and how high the side is.
+    const ribs = [[-1, 3.5, 4.1, 7.6], [4, 3.4, 4.1, 7.9], [8.5, 2.6, 3.5, 8.3], [11.8, 1.2, 2.1, 8.7], [13.2, 0.05, 0.2, 9]] as const;
+    for (const s of [-1, 1]) {
+      for (let k = 0; k + 1 < ribs.length; k++) {
+        const [z0, w0, t0, h0] = ribs[k]!;
+        const [z1, w1, t1, h1] = ribs[k + 1]!;
+        // A panel from one height to another, both given as parts of the side.
+        const band = (f0: number, f1: number, hex: number): void => {
+          const p = (z: number, w: number, t: number, h: number, f: number): number[] => at(s * (w + (t - w) * f), -1 + (h + 1) * f, z);
+          const [a, b, c, d] = [p(z0, w0, t0, h0, f0), p(z1, w1, t1, h1, f0), p(z1, w1, t1, h1, f1), p(z0, w0, t0, h0, f1)];
+          if (s > 0) g.quad(b, a, d, c, hex);
+          else g.quad(a, b, c, d, hex);
+        };
+        band(0, 0.16, SOOT);
+        band(0.16, 0.46, k % 2 ? 0x7a4330 : SCALE);
+        band(0.46, 0.84, k % 2 ? 0xc4703a : RUST);
+        band(0.84, 1, k > 1 ? PALE : RUST);
+        line(at(s * t0, h0 + 0.9, z0), at(s * t1, h1 + 0.9, z1), 0.09, SCALE);
+        line(at(s * t0, h0, z0), at(s * t0, h0 + 0.9, z0), 0.07, SCALE);
+      }
+      // Holes at the water line, and the hawse hole with its streak of rust.
+      for (const [x, y, z, w, h] of [[3.75, 1.2, 1.4, 0.9, 1.1], [3.55, 0.7, 5.6, 1.2, 0.8], [2.5, 6, 10, 0.9, 0.9]] as const) {
+        const p = at(s * x, y, z);
+        g.box(p[0]!, p[1]!, p[2]!, 0.3, h, w, SOOT);
+      }
+      const p = at(s * 2.3, 3.6, 10);
+      g.box(p[0]!, p[1]!, p[2]!, 0.2, 2.4, 0.4, 0x8a3f28);
+    }
+    // The deck of the forecastle, and the torn wall below it towards the stern.
+    for (let k = 0; k + 1 < ribs.length; k++) {
+      const [z0, , t0, h0] = ribs[k]!;
+      const [z1, , t1, h1] = ribs[k + 1]!;
+      g.quad(at(-t0, h0 - 0.15, z0), at(-t1, h1 - 0.15, z1), at(t1, h1 - 0.15, z1), at(t0, h0 - 0.15, z0), 0x8f5b41);
+    }
+    g.quad(at(-3.5, -1, -1), at(3.5, -1, -1), at(4.1, 7.5, -1), at(-4.1, 7.5, -1), SOOT);
+    // Winches, bollards, the stump of a mast, and the thick red rope that hangs from the bow.
+    for (const [x, z, w, h, d, hex] of [[-1.4, 2.5, 1.6, 1, 1.2, SCALE], [1.5, 3, 1.4, 0.8, 1.4, SOOT], [0, 7, 2.2, 0.7, 1, SCALE], [-2.6, 5.5, 0.4, 0.8, 0.4, SOOT], [2.6, 6, 0.4, 0.8, 0.4, SOOT], [-1.2, 10, 0.4, 0.8, 0.4, SOOT], [1.2, 10, 0.4, 0.8, 0.4, SOOT]] as const) {
+      const p = at(x, 7.8 + (z > 6 ? 0.5 : 0), z);
+      g.box(p[0]!, p[1]!, p[2]!, w, h, d, hex, 0, 0);
+    }
+    line(at(0, 7.8, 5), at(0.5, 10.4, 5), 0.18, SCALE);
+    line(at(0, 9, 13.1), at(1.6, 4, 12.4), 0.22, 0xb3362c);
+    line(at(1.6, 4, 12.4), at(2.4, -0.5, 10.8), 0.22, 0xb3362c);
+    // Aft of the forecastle: low sides, bare frames going down into the water, and plates that have come loose.
+    for (let k = 0; k < 10; k++) {
+      const z = -3 - k * 2;
+      const high = 4.6 - k * 0.45;
+      for (const s of [-1, 1]) {
+        line(at(s * 3.5, -1, z), at(s * 4.2, high + (s > 0 ? 0 : 0.5), z), 0.16, k % 2 ? SCALE : 0x8a4a32);
+        if (k % 2 === 0) g.box(s * 3.9 - 0.3, -0.6, z + fore - 0.9, 0.25, high * 0.6 + 0.6, 1.9, k % 4 ? RUST : 0x7a4330, 0, 0, 0.8);
+      }
+      if (k % 3 === 1) line(at(-4.1, high, z), at(2.4, 0.2, z - 0.8), 0.14, SCALE);
+    }
+    g.box(0.8, -0.8, -5, 3.6, 1.1, 2.8, 0x7a4330, 0, 0, 0.7).box(-2.2, -0.8, -11, 2.2, 0.9, 2, SCALE, 0, 0, 0.8);
+  },
+  // The rest of the Rigoletto, +z towards the bow: just under and at the surface. Broken plates, a few ribs, the open
+  // hatches with its old cars, what is left of the bridge, and the funnel.
+  rigopoppa(g: Geo) {
+    // The two sides, broken, here a little above the water and there just under it.
+    const rim = [0.5, 0.9, -0.2, 0.7, 0.3, -0.3, 1.1, 0.6, -0.2, 0.9];
+    rim.forEach((top, k) => {
+      const z = -19.6 + k * 4.33;
+      for (const s of [-1, 1]) {
+        const w = k < 1 ? 5.2 : k > 8 ? 4.6 : 6;
+        const y = s > 0 ? top : rim[(k + 3) % rim.length]!;
+        g.box(s * w, -1.6, z, 0.5, 1.75 + y, 4, k % 3 === 0 ? SCALE : k % 3 === 1 ? RUST : 0x7a4330);
+        if (y > 0.4) g.box(s * (w - 0.3), y - 0.1, z + 0.6, 0.9, 0.25, 2.2, 0xc4703a);
+      }
+    });
+    // Decks that are still there, and pale weed on them.
+    for (const [x, z, w, d, hex] of [[0, -18.5, 10, 5, 0x8a4a32], [-2.5, -9, 5, 6, SCALE], [2, 1.5, 6.5, 4, 0x7a4330], [-1, 13, 9, 3.5, 0x8a4a32], [1.5, 19, 7, 5, SCALE]] as const) g.box(x, -0.5, z, w, 0.65, d, hex);
+    for (const [x, z] of [[-3, -17.5], [3.5, 2], [-2, 19.5]] as const) g.box(x, 0.15, z, 2.2, 0.08, 1.6, 0x5f7a4a);
+    // Ribs, bare and curved.
+    for (const z of [-3, 10.5, 17.5]) {
+      for (const s of [-1, 1]) g.limb(s * 5.9, -1, z, s * 5.6, 1.9, z, 0.18, SCALE, 0.16).limb(s * 5.6, 1.9, z, s * 3.8, 2.4, z, 0.16, SCALE, 0.08);
+    }
+    // What is left of the bridge, and the funnel, lying over.
+    g.box(0, -0.6, -13, 7, 2.4, 5, 0x7a4330).box(-0.6, 1.8, -13.4, 4.6, 1.3, 3.2, RUST).box(-0.6, 2.2, -11.75, 4, 0.5, 0.15, SOOT);
+    g.limb(1.8, 1.5, -16, 3.4, 4.4, -16.6, 0.85, SCALE, 0.7).limb(3.4, 4.4, -16.6, 3.8, 5.1, -16.8, 0.72, SOOT, 0.72);
+    // A derrick that has come down, and loose plates.
+    g.limb(-1, 0.2, 2, 4.5, 2.2, 14, 0.2, SCALE, 0.14);
+    g.box(3, -0.6, -2, 3, 0.9, 2.2, RUST, 0, 0, 0.6).box(-3.4, -0.6, 0.5, 2.4, 1, 3, SCALE, 0, 0, 0.7).box(0.4, -0.8, 21, 4, 1, 1.9, 0x7a4330, 0, 0, 0.6);
   },
 };

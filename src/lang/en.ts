@@ -1979,6 +1979,8 @@ export const en = {
     leoni: 'Palazzo dei Leoni',
     cittadella: 'Real Cittadella',
     cittadella_line: 'Built from 1680 to keep an eye on Messina. Now nobody keeps an eye on it.',
+    rigoletto: 'Rigoletto',
+    rigoletto_line: 'Built in 1955 to carry cars. It has been parked here since 1980.',
   },
 
   /** One of a kind, for the largest meal of a run. Stands alone. */
@@ -2630,6 +2632,9 @@ export const en = {
     polveriera: 'Powder store',
     rovina: 'Roofless building',
     bifora: 'Two-light window',
+    rigoletto: 'Bow of a wreck',
+    rigopoppa: 'Wreck',
+    roundcar: 'Old round car',
     lettera: 'Madonna of the Letter',
     fortwall: 'Fort wall',
     cristore: 'Church of Christ the King',
