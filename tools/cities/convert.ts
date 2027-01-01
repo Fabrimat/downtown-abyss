@@ -53,7 +53,7 @@ interface Recipe {
    * is a box with its height above the sea in the west and in the east, `stone` is light paving, and `stairs` lie on the
    * ramp between two levels, so many steps going down to the east.
    */
-  levels?: { why: string; boxes: number[][]; stone?: number[]; stairs?: { box: number[]; steps: number }[] }[];
+  levels?: { why: string; boxes: number[][]; stone?: number[]; stairs?: { box: number[]; steps: number }[]; flights?: { top: number[]; foot: number[]; steps: number }[]; red?: number[] }[];
   /**
    * Yards that lie below the streets around them, with upright walls, all in metres of the game: the height of the floor
    * above the sea, and the corners clockwise, each with the height of the street there. No corner points inwards. There is
@@ -916,7 +916,7 @@ type Piece = [number, number, number, number, number, number, number];
 
 const round2 = (v: number): number => Math.round(v * 100) / 100;
 /** Trees with a model of their own, and how high it is. */
-const TREES: Record<string, number> = { magnolia: 6.2, ficus: 8.7, clipfig: 5, datepalm: 9.4, fanpalm: 2.7, jacaranda: 6.4 };
+const TREES: Record<string, number> = { magnolia: 6.2, ficus: 8.7, clipfig: 5, datepalm: 9.4, fanpalm: 2.7, jacaranda: 6.4, evergreen: 12.2 };
 const yards = recipe.yards ?? [];
 const raised = recipe.raised ?? [];
 const rims = yards.map(({ rim }) => rim.map(([x, z]): XZ => [x, z]));
@@ -1373,10 +1373,30 @@ function stripes([x0, z0, x1, z1]: [number, number, number, number]): XZ[][] {
 
 const floor = (name: (typeof FLOORS)[number]): number => FLOORS.indexOf(name);
 
+/** The edges of the steps of a long flight that may bend: lines between its top and its foot, point for point, as thin strips. */
+function treads({ top, foot, steps }: { top: number[]; foot: number[]; steps: number }): { what: number; p: XZ[] }[] {
+  return Array.from({ length: steps }, (_, k) => {
+    const f = k / (steps - 1);
+    const at = (n: number): XZ => [top[n * 2]! + (foot[n * 2]! - top[n * 2]!) * f, top[n * 2 + 1]! + (foot[n * 2 + 1]! - top[n * 2 + 1]!) * f];
+    // Cut into pieces, each of which is painted in the block that holds its middle.
+    return Array.from({ length: top.length / 2 - 1 }, (_, n) => {
+      const [[ax, az], [bx, bz]] = [at(n), at(n + 1)];
+      const long = Math.hypot(bx - ax, bz - az);
+      const [ox, oz] = [(-(bz - az) / long) * 0.22, ((bx - ax) / long) * 0.22];
+      const parts = Math.ceil(long / 8);
+      return Array.from({ length: parts }, (_, i) => {
+        const [x0, z0, x1, z1] = [ax + ((bx - ax) * i) / parts, az + ((bz - az) * i) / parts, ax + ((bx - ax) * (i + 1)) / parts, az + ((bz - az) * (i + 1)) / parts];
+        return { what: 2, p: [[x0 - ox, z0 - oz], [x1 - ox, z1 - oz], [x1 + ox, z1 + oz], [x0 + ox, z0 + oz]] as XZ[] };
+      });
+    }).flat();
+  }).flat();
+}
 /** What is painted on the ground of a block, see `FLOORS` in real.ts: what has its middle there. */
 function floorsIn(pts: XZ[]): number[][] {
   const own = [
     ...(recipe.levels ?? []).flatMap((l) => [
+      ...(l.red ? [{ what: floor('red'), p: Array.from({ length: l.red.length / 2 }, (_, k): XZ => [l.red![k * 2]!, l.red![k * 2 + 1]!]) }] : []),
+      ...(l.flights ?? []).flatMap(treads),
       ...(l.stone ? [{ what: 1, p: Array.from({ length: l.stone.length / 2 }, (_, k): XZ => [l.stone![k * 2]!, l.stone![k * 2 + 1]!]) }] : []),
       ...(l.stairs ?? []).flatMap(({ box: [w, n, e, s], steps }) => Array.from({ length: steps }, (_, k) => {
         const x = w! + ((e! - w!) * (k + 1)) / steps;

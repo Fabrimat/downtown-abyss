@@ -937,6 +937,7 @@ const GREY = 0xa3a39f;
 const RISER = 0xa9a294;
 /** White paint on the road. */
 const PAINT = 0xe9e6dc;
+const RED = 0x9c6256;
 /** The dark slabs between the light ones, and how large they are. */
 const DARK_SLAB = 0xa39c90;
 const EARTH = 0x86705a;
@@ -1024,6 +1025,7 @@ function* real(l: Lot, { houses, shut, shops, named, trees, marks, cars, things,
     else if (FLOORS[what!] === 'grey') cover(p, 0, SURFACE.paving, GREY);
     else if (FLOORS[what!] === 'step') cover(p, 1, SURFACE.plain, RISER);
     else if (FLOORS[what!] === 'paint') cover(p, 3, SURFACE.plain, PAINT);
+    else if (FLOORS[what!] === 'red') cover(p, 0, SURFACE.paving, RED);
     else if (FLOORS[what!] === 'slabs') {
       cover(p, 0, SURFACE.paving, PALE);
       slabs(p, (q) => cover(q, 1, SURFACE.plain, DARK_SLAB));

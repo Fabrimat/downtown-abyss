@@ -27,6 +27,7 @@ const CROWNS: Readonly<Partial<Record<ArchKey, readonly [trunk: number, crown: n
   bigtree: [0.5, 2.5, 2.7],
   magnolia: [0.4, 2.8, 1.5],
   ficus: [0.7, 4.1, 2.6],
+  evergreen: [0.6, 4.6, 3],
   datepalm: [0.5, 3.2, 5],
   banyan: [6.4, 14, 2.5],
   greatfig: [1.7, 9, 3],
