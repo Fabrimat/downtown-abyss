@@ -21,7 +21,7 @@ const plan = new RealPlan(messina, 1, false, parts());
 const streets = everything(plan).net.lines.filter((l) => l.kind === 'street' && !l.foot);
 const gallery = marks.filter((m) => m[0].startsWith('galler'));
 /** The fronts of the round square and what belongs to them. */
-const square = marks.filter((m) => /^(galler|leoni)/.test(m[0]));
+const square = marks.filter((m) => /^(galler|leoni|poste)/.test(m[0]));
 
 /** The ground that something covers. */
 function corners(x: number, z: number, turn: number, w: number, d: number): XZ[] {
@@ -79,7 +79,7 @@ test('no landmark of Messina that was made by hand stands on a carriageway or a 
 
 test('the fronts of the round square leave the pavements free as well', () => {
   expect(gallery.length).toBe(11 - 3);
-  expect(square.length).toBe(8 + 20);
+  expect(square.length).toBe(8 + 20 + 27);
   // Only the streets around the square: every corner of every part is measured against them.
   const near = streets.filter((l) => l.pts.some((v, k) => !(k % 2) && Math.hypot(v + 31, l.pts[k + 1]! + 162) < 200));
   // By the corners of the model itself: the box of a curved front has much empty air in its corners.

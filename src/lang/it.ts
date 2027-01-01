@@ -1927,6 +1927,7 @@ export const it: Words = {
     meathall: 'Grande macelleria',
     gallery: 'Galleria Vittorio Emanuele',
     leoni: 'Palazzo dei Leoni',
+    poste: 'Palazzo delle Poste',
   },
 
   thing: {
@@ -2537,6 +2538,11 @@ export const it: Words = {
     leonirear: 'Ala di Palazzo dei Leoni',
     leonimid: 'Ala di Palazzo dei Leoni',
     leoniglass: 'Tetto a vetri di Palazzo dei Leoni',
+    postefront: 'Palazzo delle Poste',
+    postebay: 'Palazzo delle Poste',
+    posteblock: 'Tetto del Palazzo delle Poste',
+    postewing: 'Ala del Palazzo delle Poste',
+    postecourt: 'Cortile del Palazzo delle Poste',
     leoninorth: 'Loggia di Palazzo dei Leoni',
     leoniend: 'Palazzo dei Leoni sul Corso',
     leonistub: 'Ala di Palazzo dei Leoni',

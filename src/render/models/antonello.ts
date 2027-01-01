@@ -8,7 +8,7 @@ import type { ArchKey } from '../../sim/archetypes';
 import type { Geo } from '../geometry';
 import { archFace, column, curve, flat, opening, rad, railing, sector, span, steps, type Curve, type P } from './gallery';
 
-export type AntonelloKey = Extract<ArchKey, 'leonifront' | 'leonibay' | 'leoninorth' | 'leoniend' | 'leonistub' | 'leoniside' | 'leonirear' | 'leonimid' | 'leoniglass'>;
+export type AntonelloKey = Extract<ArchKey, 'leonifront' | 'leonibay' | 'leoninorth' | 'leoniend' | 'leonistub' | 'leoniside' | 'leonirear' | 'leonimid' | 'leoniglass' | 'postefront' | 'postebay' | 'posteblock' | 'postewing' | 'postecourt'>;
 
 /** The radius of the gallery's helpers. */
 const R = 31;
@@ -136,7 +136,66 @@ function corsoFront(g: Geo, bays = 3): void {
   }
 }
 
+/** The former post office, south: plain pale stone and a flat roof of a pale blue grey. */
+const POST = 0xd8d0c0;
+const BLUE = 0xd3dce4;
+const CELL = 0x2f4468;
+const COURT = 0xa4553f;
+/** Half the angle of one of its three parts. */
+export const POSTE = { half: rad(10), middle: 3.05, floor: 0.9, steps: 5 } as const;
+
+function posteFront(g: Geo, entrance: boolean): void {
+  const c = curve(-POSTE.middle);
+  const half = POSTE.half;
+  const f = POSTE.floor;
+  const top = f + 13;
+  sector(g, c, -half, half, R - 0.5, R + 8, -1, f, BASE, 0, 2);
+  steps(g, c, half, R - 0.5, f, POSTE.steps, 2);
+  sector(g, c, -half, half, R + 1.2, R + 8, f, top, POST, 0, 2);
+  if (entrance) {
+    // One giant arch with the doors deep in it, and three windows above.
+    opening(g, c, 0, half, R, 6.4, f, f + 6.4, f + 10.4, 0.6, 1.2, [POST, LIGHT, SHADE]);
+    archFace(g, c, 0, R + 1.15, f, 6.4, f + 6.4, DEEP);
+    for (const u of [-2, 0, 2]) flat(g, c, span(u - 0.7), span(u + 0.7), R + 1.1, f, f + 4.2, DARK);
+    sector(g, c, -half, half, R, R + 1.2, f + 10.4, top, POST, 0, 4);
+    for (const u of [-3.4, 0, 3.4]) flat(g, c, span(u - 0.9), span(u + 0.9), R - 0.15, f + 10.8, f + 12.2, WINDOW, LAMP);
+  } else {
+    // Two tall arches below and a row of upright windows above, between flat pillars.
+    sector(g, c, -half, half, R, R + 1.2, f, top, POST, 0, 4);
+    for (const u of [-2.6, 2.6]) {
+      archFace(g, c, span(u), R - 0.12, f, 3.6, f + 4.6, LIGHT);
+      archFace(g, c, span(u), R - 0.18, f, 2.8, f + 4.6, WINDOW, LAMP);
+    }
+    for (const u of [-3.7, -1.25, 1.25, 3.7]) flat(g, c, span(u - 0.7), span(u + 0.7), R - 0.15, f + 8.2, f + 11.6, WINDOW, LAMP);
+    for (const u of [-5.1, 0, 5.1]) sector(g, c, span(u - 0.25), span(u + 0.25), R - 0.3, R, f, top - 0.8, LIGHT);
+  }
+  sector(g, c, -half, half, R - 0.5, R + 0.8, top - 0.8, top, LIGHT, 0, 4);
+  sector(g, c, -half, half, R - 0.2, R + 0.4, top, top + 1.2, POST, 0, 4);
+  if (entrance) sector(g, c, -span(2.6), span(2.6), R - 0.3, R + 0.5, top + 1.2, top + 2.6, LIGHT, 0, 2);
+  sector(g, c, -half, half, R + 0.4, R + 8, top, top + 0.2, BLUE, 0, 2);
+}
+
+/** Walls of the post office behind the front, with windows on the two long sides and the flat roof. */
+function posteWalls(g: Geo, w: number, d: number, bays: number): void {
+  g.box(0, -1, 0, w, 14.4, d, POST).box(0, 13.4, 0, w, 0.25, d, BLUE);
+  windows(g, w, d / 2, 1, bays);
+  windows(g, w, -d / 2, -1, bays);
+}
+
 export const ANTONELLO: Record<AntonelloKey, (g: Geo) => void> = {
+  postefront: (g) => posteFront(g, true),
+  postebay: (g) => posteFront(g, false),
+  // A stretch of the block with panels for the sun in rows on its roof.
+  posteblock: (g) => {
+    posteWalls(g, 14.2, 15, 3);
+    for (const z of [-4.5, -1.5, 1.5, 4.5]) g.quad([-5.5, 13.8, z + 0.8], [5.5, 13.8, z + 0.8], [5.5, 14.5, z - 0.8], [-5.5, 14.5, z - 0.8], CELL);
+  },
+  postewing: (g) => posteWalls(g, 11.2, 9, 2),
+  // A stretch of the red brown floor of a court, with a small tree.
+  postecourt: (g) => {
+    g.box(0, -1, 0, 12.5, 1.15, 11, COURT);
+    g.cyl(0, 0.15, 0, 0.25, 0.2, 2, 5, 0x6b4f3a).ball(0, 3.2, 0, 2, 1.7, 2, 0x4f7a43);
+  },
   leonifront: (g) => leoniFront(g, curve(-LEONI.middle), LOGGIA.leonifront, true, 0),
   leonibay: (g) => leoniFront(g, curve(-LEONI.middle), LOGGIA.leonibay, false, -1),
   leoninorth: (g) => leoniFront(g, curve(-LEONI.middle), LOGGIA.leoninorth, false, 1),
