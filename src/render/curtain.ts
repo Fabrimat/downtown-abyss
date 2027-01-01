@@ -252,7 +252,7 @@ export class Curtain {
       for (const o of c.objs) {
         const near = Math.hypot(o.x - eye.x, o.z - eye.z) < o.reach + far * LOOM.out;
         // What is too small to hide the hole can still reach up to the camera.
-        const hides = !slim && behind * Math.max(o.sx, o.sz) > r &&off(o.x, o.z) <= room + o.reach;
+        const hides = !slim && behind * Math.max(o.sx, o.sz) > r && off(o.x, o.z) <= room + o.reach;
         if (!near && !hides) continue;
         // What tips over is on its way down and stays whole.
         if (Math.abs(o.qx) + Math.abs(o.qz) > 0.05) continue;

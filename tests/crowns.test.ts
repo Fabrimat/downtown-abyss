@@ -2,6 +2,7 @@
 import type { BufferAttribute } from 'three';
 import { expect, test } from 'vitest';
 import { buildModel, CROWN, CROWNS } from '../src/render/geometry';
+import { ARCH, type ArchKey } from '../src/sim/archetypes';
 import { leaves } from '../src/sim/lens';
 
 test.each([1, 2, 3, 5, 8, 12])('the opening of a hole of %s m is wide enough, with a soft edge', (r) => {
@@ -47,6 +48,13 @@ test.each(trees)('the crown of a %s opens and its foot does not', (key) => {
   // Most of the upper half of it is crown.
   expect(crown).toBeGreaterThan(pos.count / 3 / 5);
   expect(CROWNS[key]!).toBeLessThan(top * 0.7);
+});
+
+test('no kind of tree is left out', () => {
+  // What is as high as a tree and has no crown.
+  const bare = new Set<string>(['crag', 'sunflower', 'corn', 'whale', 'meteor', 'meteorite', 'boulders']);
+  const high = (Object.keys(ARCH) as ArchKey[]).filter((key) => ARCH[key].cat === 'nature' && ARCH[key].h >= 3.5 && !bare.has(key));
+  expect(high.filter((key) => CROWNS[key] === undefined)).toEqual([]);
 });
 
 test('nothing that is built is a crown', () => {

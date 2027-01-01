@@ -1335,6 +1335,13 @@ export const CROWNS: Partial<Record<ArchKey, number>> = {
   columnpine: 3.6,
   podocarp: 3.5,
   yuletree: 1.35,
+  planetree: 5,
+  darktree: 3.35,
+  evergreen: 2.5,
+  umbrellapine: 8.5,
+  yucca: 2.05,
+  youngtree: 2.1,
+  olive: 1.4,
 };
 /** What the last number of `aSee` says of a vertex of a crown. It is a tree, which takes all the snow there is, as with 100. */
 export const CROWN = 101;
