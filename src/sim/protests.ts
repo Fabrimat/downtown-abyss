@@ -281,7 +281,14 @@ export class Protests {
         const a = Math.atan2(m.w.obj.z - h.z, m.w.obj.x - h.x) + ((k % 3) - 1) * 0.15;
         const d = h.r + 4.5 + (k % 3);
         const [x, z] = [h.x + Math.cos(a) * d, h.z + Math.sin(a) * d];
-        if (Math.hypot(x - m.w.obj.x, z - m.w.obj.z) > 1 && this.free(x, z, 0.4)) this.people.send(m.w, x, z);
+        const { x: mx, z: mz } = m.w.obj;
+        // As near as there is pavement: often it is out in the road, and they do not step into that.
+        for (let f = 1; f > 0.1; f -= 0.2) {
+          const [tx, tz] = [mx + (x - mx) * f, mz + (z - mz) * f];
+          if (!this.free(tx, tz, 0.4)) continue;
+          if (Math.hypot(tx - mx, tz - mz) > 1) this.people.send(m.w, tx, tz);
+          break;
+        }
       }
       if (p.t > FOLLOW) this.leave(p);
     }

@@ -102,11 +102,18 @@ describe('a protest', { timeout: 180_000 }, () => {
     const { game, said, step } = called(FANS);
     step(45);
     approach(game, 12);
-    step(12);
     const p = game.protests.on!;
+    const near = (): number => {
+      const far = p.members.map((m) => Math.hypot(m.w.obj.x - game.hole.x, m.w.obj.z - game.hole.z));
+      return far.sort((a, b) => a - b)[far.length >> 1]!;
+    };
+    step(1);
+    const first = near();
+    step(11);
     expect(p.phase).toBe('follow');
     expect(said).toContain('cheer');
     expect(p.members.length).toBeGreaterThanOrEqual(FEWEST - 2);
+    expect(near()).toBeLessThan(first - 1);
   });
 
   test('is kept with a run, and its people walk there again', () => {
