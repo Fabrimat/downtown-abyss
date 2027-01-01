@@ -4,8 +4,11 @@ import { expect, test } from 'vitest';
 const map = JSON.parse(readFileSync('src/cities/messina.json', 'utf8')) as { landmarks: [string, number, number, ...number[]][] };
 const all = (what: string): [string, number, number, ...number[]][] => map.landmarks.filter((m) => m[0] === what);
 
-test('the fountain on the headland stays where the map has it', () => {
-  expect(all('fountain').filter(([, x, z]) => Math.hypot(x - 455, z + 1008) < 15)).toHaveLength(1);
+test('the oval place of the headland has its own fountain, and a low step around it', () => {
+  const near = (what: string, far: number): number => all(what).filter(([, x, z]) => Math.hypot(x - 451, z + 1011) < far).length;
+  expect(near('seafountain', 2)).toBe(1);
+  expect(near('fountain', 30)).toBe(0);
+  expect(near('parapetwall', 25)).toBeGreaterThan(9);
 });
 
 test('the headland has boulders, and tetrapods lie north of it', () => {

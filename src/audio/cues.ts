@@ -351,6 +351,8 @@ export const OF: Readonly<Partial<Record<ArchKey, Matter>>> = {
   travertine: 'stone',
   galleriafront: 'stone',
   masotto: 'stone',
+  seafountain: 'stone',
+  archwing: 'stone',
   woodpile: 'wood',
   maypole: 'wood',
   cheesestand: 'wood',

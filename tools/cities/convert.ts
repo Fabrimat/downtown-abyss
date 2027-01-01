@@ -51,7 +51,7 @@ interface Recipe {
   walls?: { why: string; at: [x: number, z: number] }[];
   raised?: { why: string; floor: number; rim: [x: number, z: number][]; open?: number[]; stone?: number[] }[];
   /** Squares with a paving of their own, all in metres of the game: `stone` is light, `slabs` light and dark in turn. */
-  paving?: { why: string; stone?: number[]; slabs?: number[]; grey?: number[]; pink?: number[]; stripe?: number[] }[];
+  paving?: { why: string; stone?: number[]; slabs?: number[]; grey?: number[]; step?: number[]; pink?: number[]; stripe?: number[] }[];
   /** Stones at the foot of a shore: a line along the coast from south to north, with the sea on its right. */
   banks?: { why: string; what: 'boulders' | 'tetrapods'; along: [number, number][] }[];
   /**
@@ -1262,7 +1262,7 @@ function floorsIn(pts: XZ[]): number[][] {
       })),
     ]),
     ...[...yards, ...raised.map((r) => ({ slabs: undefined, stone: r.stone })), ...(recipe.paving ?? [])].flatMap(({ slabs, stone }) => [[1, stone], [3, slabs]] as const).flatMap(([what, p]) => (p ? [{ what, p: Array.from({ length: p.length / 2 }, (_, k): XZ => [p[k * 2]!, p[k * 2 + 1]!]) }] : [])),
-    ...(recipe.paving ?? []).flatMap(({ pink, stripe }) => [[6, pink], [7, stripe]] as const).flatMap(([what, p]) => (p ? [{ what, p: Array.from({ length: p.length / 2 }, (_, k): XZ => [p[k * 2]!, p[k * 2 + 1]!]) }] : [])),
+    ...(recipe.paving ?? []).flatMap(({ step, pink, stripe }) => [[2, step], [6, pink], [7, stripe]] as const).flatMap(([what, p]) => (p ? [{ what, p: Array.from({ length: p.length / 2 }, (_, k): XZ => [p[k * 2]!, p[k * 2 + 1]!]) }] : [])),
     // Grey is the whole of every block whose middle lies in it, up to the streets, which are painted over it.
     ...(onGrey(middle(pts)) ? [{ what: 5, p: pts }] : []),
     ...lawns.map((p) => ({ what: 0, p })),

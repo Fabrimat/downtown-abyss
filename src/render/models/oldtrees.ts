@@ -65,6 +65,17 @@ function tuft(g: Geo, x: number, y: number, z: number, r: number, high: number, 
 }
 
 export const OLDTREES = {
+  // The umbrella pine: a bare leaning trunk that forks high up, under a flat and dark dome. 9 across, 11 high.
+  stonepine(g: Geo) {
+    g.cyl(0, 0, 0, 0.36, 0.28, 3.2, 6, 0x6d5140, 0, 0, false).limb(0, 3.1, 0, 0.35, 7, 0.1, 0.28, 0x7a5a44, 0.2);
+    for (const [x, z] of [[-2.4, -0.6], [2.6, 0.8], [0.2, -2.4], [0, 2.3]] as const) g.limb(0.3, 6.4, 0.1, x, 8.9, z, 0.19, 0x8a6248, 0.1);
+    const hex = [0x2d5a36, 0x3b6b3e, 0x336140] as const;
+    for (let k = 0; k < 6; k++) {
+      const a = (k / 6) * Math.PI * 2;
+      tuft(g, Math.cos(a) * 2.9, 9.1 + 0.4 * odd(k), Math.sin(a) * 2.9, 1.9, 0.9, k, hex[k % 3]!);
+    }
+    tuft(g, 0, 10, 0, 2.9, 1, 7, 0x46794a);
+  },
   // Many stems grown into one another, a curtain of roots that came down from the limbs, and a low flat crown as wide
   // as a square. 28 metres across, 21 high.
   banyan(g: Geo) {
