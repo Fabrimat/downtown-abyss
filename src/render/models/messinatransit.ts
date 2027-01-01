@@ -129,13 +129,15 @@ export const MESSINA_TRANSIT: Record<Key, (g: Geo) => void> = {
   // From the height of the platform down to the pavement, towards +x, with pale edges and grooves across. The same on both sides, so it can be turned round.
   straittramramp: (g) => {
     const [x, z, hi, lo] = [0.6, 1.025, 0.28, 0.015];
-    const slope = (x0: number, x1: number, z0: number, z1: number, up: number, hex: number): void => {
-      const y = (at: number): number => hi + ((lo - hi) * (at + x)) / (2 * x) + up;
+    // One surface in pieces side by side: nothing lies on it that could be looked under.
+    const slope = (x0: number, x1: number, z0: number, z1: number, hex: number): void => {
+      const y = (at: number): number => hi + ((lo - hi) * (at + x)) / (2 * x);
       g.quad([x0, y(x0), z1], [x1, y(x1), z1], [x1, y(x1), z0], [x0, y(x0), z0], hex);
     };
-    slope(-x, x, -z, z, 0, SLOPE);
-    for (const side of [-1, 1]) slope(-x, x, side * z - 0.09, side * z + 0.09, 0.028, KERB);
-    for (const at of [-0.34, 0, 0.34]) slope(at - 0.05, at + 0.05, -0.86, 0.86, 0.028, PLINTH);
+    const inner = z - 0.18;
+    for (const side of [-1, 1]) slope(-x, x, Math.min(side * inner, side * z), Math.max(side * inner, side * z), KERB);
+    const cuts = [-x, -0.39, -0.29, -0.05, 0.05, 0.29, 0.39, x];
+    for (let k = 0; k + 1 < cuts.length; k++) slope(cuts[k]!, cuts[k + 1]!, -inner, inner, k % 2 ? PLINTH : SLOPE);
     g.quad([-x, 0, -z], [x, 0, -z], [x, 0, z], [-x, 0, z], PLINTH);
     g.quad([-x, 0, z], [x, 0, z], [x, lo, z], [-x, hi, z], PLINTH);
     g.quad([x, 0, -z], [-x, 0, -z], [-x, hi, -z], [x, lo, -z], PLINTH);
