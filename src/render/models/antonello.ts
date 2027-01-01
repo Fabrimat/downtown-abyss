@@ -158,6 +158,9 @@ function posteFront(g: Geo, entrance: boolean): void {
     archFace(g, c, 0, R + 1.15, f, 6.4, f + 6.4, DEEP);
     for (const u of [-2, 0, 2]) flat(g, c, span(u - 0.7), span(u + 0.7), R + 1.1, f, f + 4.2, DARK);
     sector(g, c, -half, half, R, R + 1.2, f + 10.4, top, POST, 0, 4);
+    // The two ends of the porch below it.
+    g.quad(c(-half, R + 1.2, f), c(-half, R, f), c(-half, R, f + 10.4), c(-half, R + 1.2, f + 10.4), POST);
+    g.quad(c(half, R, f), c(half, R + 1.2, f), c(half, R + 1.2, f + 10.4), c(half, R, f + 10.4), POST);
     for (const u of [-3.4, 0, 3.4]) flat(g, c, span(u - 0.9), span(u + 0.9), R - 0.15, f + 10.8, f + 12.2, WINDOW, LAMP);
   } else {
     // Two tall arches below and a row of upright windows above, between flat pillars.

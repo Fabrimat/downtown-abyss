@@ -123,7 +123,7 @@ export const PORT: Record<Key, (g: Geo) => void> = {
   // The sea is at +z. From the edge of the land, a metre in front of the middle, down to the water and into it.
   boulders: (g) => {
     const stones = [[-3, 0.05, 2, 1.25], [-0.6, 0.1, 1.8, 1.05], [2.1, 0, 2.1, 1.35], [-2, -0.55, 3.7, 1.15], [0.6, -0.5, 3.5, 1.4], [3.3, -0.6, 3.6, 1.1], [-3.4, -0.35, 4.8, 0.9], [-0.9, -0.75, 5.2, 1], [1.9, -0.2, 4.6, 0.95]] as const;
-    stones.forEach(([x, y, z, r], k) => void g.ball(x, y, z, r * 1.15, r * 0.8, r, [0xd8d2c4, 0xc4bfb3, 0xe6e0d2][k % 3]!, T, 0, k < 6));
+    stones.forEach(([x, y, z, r], k) => void g.ball(x, y, z, r * 1.15, r * 0.8, r, [0xd8d2c4, 0xc4bfb3, 0xe6e0d2][k % 3]!, T, 0, k < 6 && 'shut'));
   },
   // Four legs of concrete each, thrown one against the other.
   tetrapods: (g) => {
@@ -132,9 +132,9 @@ export const PORT: Record<Key, (g: Geo) => void> = {
       const hex = k % 2 ? 0xb9bab6 : 0xa9aba8;
       for (let n = 0; n < 3; n++) {
         const a = turn + n * 2.094;
-        g.limb(x, y + 0.2, z, x + Math.cos(a) * 1.35, y - 0.45, z + Math.sin(a) * 1.35, 0.55, hex, 0.3, T);
+        g.limb(x, y + 0.2, z, x + Math.cos(a) * 1.35, y - 0.45, z + Math.sin(a) * 1.35, 0.55, hex, 0.3, T, 'tip');
       }
-      g.limb(x, y + 0.2, z, x, y + 1.7, z, 0.55, hex, 0.3, T);
+      g.limb(x, y + 0.2, z, x, y + 1.7, z, 0.55, hex, 0.3, T, 'tip');
     });
   },
   // Only its posts go down to the bottom, see PLINTH.

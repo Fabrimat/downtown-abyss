@@ -323,9 +323,10 @@ function alemannaApse(g: Geo, z: number, r: number, h: number, rise: number): vo
   for (let k = 0; k < n; k++) {
     g.quad(at(k, r, 0), at(k + 1, r, 0), at(k + 1, r, h * 0.36), at(k, r, h * 0.36), ASHLARS);
     g.quad(at(k, r, h * 0.36), at(k + 1, r, h * 0.36), at(k + 1, r, h), at(k, r, h), k % 3 ? FIELDSTONE : 0xa39680);
-    g.quad(at(k, r + 0.25, h - 0.18), at(k + 1, r + 0.25, h - 0.18), at(k + 1, r + 0.25, h), at(k, r + 0.25, h), 0xd2c3a3);
+    g.quad(at(k, r, h - 0.18), at(k + 1, r, h - 0.18), at(k + 1, r + 0.25, h), at(k, r + 0.25, h), 0xd2c3a3);
     g.tri3(at(k, r + 0.25, h), at(k + 1, r + 0.25, h), [cx, h + rise, z], APSETILES[k % 2]!, 0);
   }
+  for (let k = 1; k < n; k++) g.tri3(at(0, r, 0), at(k + 1, r, 0), at(k, r, 0), ASHLARS, 0);
 }
 
 function alemanna(g: Geo): void {

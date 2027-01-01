@@ -103,7 +103,7 @@ export const PARK = {
       if (Math.sin(a) > 0.8) continue;
       const [x, z] = [Math.cos(a) * 3.2, Math.sin(a) * 2.5 - 0.8];
       const h = 1.7 + 0.7 * odd(k);
-      g.limb(x * 1.08, 0, z * 1.05, x * 0.9, h, z * 0.95, 0.75 + 0.3 * odd(k, 0.414), ROCK[k % 3]!, 0.5);
+      g.limb(x * 1.08, 0, z * 1.05, x * 0.9, h, z * 0.95, 0.75 + 0.3 * odd(k, 0.414), ROCK[k % 3]!, 0.5, 0, 'foot');
       g.ball(x, 0.3, z + 0.2, 0.8, 0.55, 0.75, ROCK[(k + 1) % 3]!);
     }
     // The overhang, lumpy, and what hangs from it.
@@ -191,6 +191,8 @@ export const PARK = {
     for (const x of [-0.4, 0.4]) g.box(x, 0, -1.35, 0.1, 2.4, 0.1, 0x3f6fb0).box(x, 0, -0.85, 0.1, 1.7, 0.1, 0x3f6fb0);
     for (let i = 0; i < 5; i++) g.box(0, 0.25 + i * 0.3, -1.9 + i * 0.12, 0.7, 0.05, 0.14, DARK);
     g.quad([-0.35, 1.8, -0.75], [-0.35, 0.32, 1.35], [0.35, 0.32, 1.35], [0.35, 1.8, -0.75], ORANGE).quad([-0.35, 0.32, 1.35], [-0.35, 0.3, 1.9], [0.35, 0.3, 1.9], [0.35, 0.32, 1.35], ORANGE);
+    // And its underside.
+    g.quad([0.35, 1.8, -0.75], [0.35, 0.32, 1.35], [-0.35, 0.32, 1.35], [-0.35, 1.8, -0.75], ORANGE).quad([0.35, 0.32, 1.35], [0.35, 0.3, 1.9], [-0.35, 0.3, 1.9], [-0.35, 0.32, 1.35], ORANGE);
     for (const x of [-0.4, 0.4]) g.limb(x, 1.9, -0.75, x, 0.45, 1.35, 0.07, 0xf29a4a, 0.07).limb(x, 0.45, 1.35, x, 0.4, 1.9, 0.07, 0xf29a4a, 0.07);
     g.box(0, 0, 1.6, 0.1, 0.3, 0.1, DARK);
   },
@@ -210,6 +212,9 @@ export const PARK = {
       g.tri3([Math.cos(a) * 2.6, 2.95, Math.sin(a) * 2.6], [0, 4.5, 0], [Math.cos(b) * 2.6, 2.95, Math.sin(b) * 2.6], i % 2 ? ORANGE : GOLD, 0);
       g.quad([Math.cos(a) * 2.6, 2.65, Math.sin(a) * 2.6], [Math.cos(a) * 2.6, 2.95, Math.sin(a) * 2.6], [Math.cos(b) * 2.6, 2.95, Math.sin(b) * 2.6], [Math.cos(b) * 2.6, 2.65, Math.sin(b) * 2.6], i % 2 ? GOLD : ORANGE);
     }
+    // The tent from underneath.
+    const eave = (i: number): number[] => [Math.cos((i / 12) * Math.PI * 2) * 2.6, 2.65, Math.sin((i / 12) * Math.PI * 2) * 2.6];
+    for (let i = 1; i < 11; i++) g.tri3(eave(0), eave(i), eave(i + 1), GOLD, 0);
     g.ball(0, 4.65, 0, 0.2, 0.2, 0.2, GOLD);
   },
   // Three white globes on a dark post.

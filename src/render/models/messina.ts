@@ -369,7 +369,7 @@ export const MESSINA: Record<Key, (g: Geo) => void> = {
       const hex = k % 2 ? MARBLE : DARK;
       // Around the top of the door, in wedges.
       const p = (t: number, r: number): number[] => [4.34, 4.1 + Math.sin(t) * r, Math.cos(t) * r];
-      g.quad(p(a, 1.5), p(a, 2.3), p(b, 2.3), p(b, 1.5), hex);
+      g.quad(p(b, 1.5), p(b, 2.3), p(a, 2.3), p(a, 1.5), hex);
     }
     for (const s of [-1, 1]) for (let k = 0; k < 6; k++) g.box(4.2, k * 0.68, s * 1.9, 0.3, 0.68, 0.8, k % 2 ? MARBLE : DARK);
     g.box(4.16, 0, 0, 0.2, 4.1, 3, BRONZE).roll(4.14, 4.1, 0, 1.5, 0.2, 14, BRONZE, 0, true).box(4.3, 0, 0, 0.06, 4.1, 0.14, DARK);
