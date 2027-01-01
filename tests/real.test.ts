@@ -42,6 +42,19 @@ describe('the map of Messina', () => {
     expect(faults(whole, true)).toEqual([]);
   });
 
+  it('has the marks that lie out on the sea, each once, and they float', () => {
+    // In the bay north of the Neptune, from beside the quay to far out. Their tint tells them from what is there anyway.
+    const out = [[370, -800], [400, -837], [460, -913]] as const;
+    const marked = new RealPlan({ ...map, landmarks: [...map.landmarks, ...out.map(([x, z]): (typeof map.landmarks)[number] => ['pontoon', x, z, 90, 1, 1, 1])] }, SEED, false, parts());
+    const cutter = new Cutter(marked, marked.land());
+    for (const [x, z] of out) {
+      const chunk = cutter.cut(Math.floor(x / CH), Math.floor(z / CH));
+      const found = chunk.items.flatMap((it, k) => (it.tint === 1 && it.x === x && it.z === z ? [k] : []));
+      expect(found, `${x},${z}`).toHaveLength(1);
+      expect(chunk.floats).toContain(found[0]);
+    }
+  });
+
   it('has its stop lines where a street has left the one beside it, or a car would wait on the rails there', () => {
     const over: string[] = [];
     let looked = 0;
