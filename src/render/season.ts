@@ -276,7 +276,7 @@ export const SHAPE_BODY = /* glsl */ `
         if (move == ${MOVES.load}) transformed.y -= .7 * reach * (smoothstep(0., .1, ship) - smoothstep(.15, .25, ship)) + reach * 8.8 * (smoothstep(.39, .49, at) - smoothstep(.58, .68, at));
       }
     }
-    if (part == 3 || part == 7 || part == 8) {
+    if (part == 3 || part == 7 || part == 8 || part == 9) {
       float left = part == 8 ? uCrop.w : uLeaf.x;
       // Not all of them drop their leaves on the same day. Where it is always winter there are none.
       left = clamp(left + left * (1. - left) * (ownNumber() - .5) * 2.4, 0., 1.);
@@ -316,14 +316,15 @@ vec3 seasonTint(int part, vec3 tint, float own){
   else if (part >= ${BOXED}) leaf = boxColour(floor(fract(own * 7.7 + float(part - ${BOXED}) * .375) * 8.));
   // Out of season flowers and lily pads are dry and brown, but still there to be eaten.
   else if (part == 6) leaf = mix(vec3(.33, .23, .13) * (.8 + .4 * facet), tint, uMood.x);
-  else if (part == 3 || part == 5 || part == 7) {
+  else if (part == 3 || part == 5 || part == 7 || part == 9) {
+  bool tree = part == 3 || part == 9;
   float a = fract(own * 7.7);
   float b = fract(own * 5.3);
   // A few trees are planned in warm colours. Outside autumn they are green like the others.
   leaf = mix(tint, vec3(.19, .4, .075) * (.8 + .4 * a), smoothstep(0., .1, tint.r - tint.g));
-  leaf = mix(leaf, vec3(.36, .62, .13) * (.85 + .3 * facet), uLeaf.y * (part == 3 ? .62 : .4));
+  leaf = mix(leaf, vec3(.36, .62, .13) * (.85 + .3 * facet), uLeaf.y * (tree ? .62 : .4));
   if (part == 3 && a < .62) leaf = mix(leaf, petalColour(fract(a * 6.) * .7 + facet * .3), uLeaf.z * step(.1, facet));
-  if (part == 3) {
+  if (tree) {
     vec3 gold = fallColour(b * 1.06 + (facet - .5) * .24);
     // Some take their time.
     leaf = mix(leaf, b > .95 ? vec3(.42, .45, .08) : gold, uLeaf.w);
