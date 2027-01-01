@@ -11,6 +11,7 @@ import { PARTS, type Branch, type Office } from '../src/sim/plan/offices';
 import { Plan } from '../src/sim/plan/plan';
 import { siteOf } from '../src/sim/plan/site';
 import { tuning } from '../src/sim/difficulty';
+import { inVault } from './greedy';
 import { massFor } from './places';
 
 const SEED = 3;
@@ -122,7 +123,7 @@ describe('the foundry from start to the open headquarters', () => {
     // 4: what is in there can be eaten and counts. 5: at 60 percent the office of the boss opens.
     const boss = things.findIndex((t) => t.kind === 'boss');
     eat(post);
-    for (let i = 0; i < things.length && room!.share < INSIDE.open; i++) if (i !== boss && !room!.gone[i]) eat(i);
+    for (let i = 0; i < things.length && room!.share < INSIDE.open; i++) if (!inVault(things[i]!) && !room!.gone[i]) eat(i);
     expect(room!.open).toBe(true);
     expect(said).toContain('open');
     eat(boss);

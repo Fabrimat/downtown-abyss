@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest';
-import { FOUNDRY } from '../src/sim/inside/layout';
+import { FOUNDRY, areaAt } from '../src/sim/inside/layout';
 import { THINGS } from '../src/sim/inside/numbers';
 import { Room } from '../src/sim/inside/room';
 import { goalOf, nearestArea, open } from '../src/ui/inside-guide';
@@ -11,9 +11,9 @@ describe('the way inside a building', () => {
     const room = new Room(FOUNDRY, 1);
     const me = room.admit();
     const first = nearestArea(room, me)!;
-    const a = floor.areas!.find((q) => first.x >= q.x0 && first.x < q.x1 && first.z >= q.z0 && first.z < q.z1)!;
+    const a = areaAt(floor, first.x, first.z)!;
     floor.things.forEach((t, i) => {
-      if (t.x >= a.x0 && t.x < a.x1 && t.z >= a.z0 && t.z < a.z1) room.gone[i] = 1;
+      if (areaAt(floor, t.x, t.z) === a) room.gone[i] = 1;
     });
     const next = nearestArea(room, me)!;
     expect(next).not.toEqual(first);

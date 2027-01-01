@@ -1,6 +1,7 @@
 /** Where the arrow inside a building leads when there is nothing to eat in sight. */
 import type { Area, Spot, Thing } from '../sim/inside/layout';
 import { THINGS } from '../sim/inside/numbers';
+import { within } from '../sim/inside/plan';
 import type { Room, Visitor } from '../sim/inside/room';
 
 /** An area with this share of its weight still standing has much left. */
@@ -13,7 +14,7 @@ export function open(room: Room, i: number, t: Thing): boolean {
   return room.open || !v || t.x < v.x0 || t.x > v.x1 || t.z < v.z0 || t.z > v.z1;
 }
 
-const inside = (a: Area, p: Spot): boolean => p.x >= a.x0 && p.x < a.x1 && p.z >= a.z0 && p.z < a.z1;
+const inside = (a: Area, p: Spot): boolean => within(a.outline, p.x, p.z);
 
 /**
  * The nearest area with much left, as the middle of what stands there. Where no area has much any more, the one

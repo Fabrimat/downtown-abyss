@@ -22,13 +22,14 @@ import {
   type WebGLRenderer,
 } from 'three';
 import { damp } from '../../core/math';
-import type { Floor, Interior, Rect, Thing, ThingKind } from '../../sim/inside/layout';
-import { THINGS } from '../../sim/inside/numbers';
+import { WALLS, areaAt, type Floor, type Interior, type Rect, type Thing, type ThingKind } from '../../sim/inside/layout';
+import { INSIDE, THINGS } from '../../sim/inside/numbers';
 import type { Room, Visitor } from '../../sim/inside/room';
 import { ahead, place, sight, target } from './camera';
 import { disc, Hole } from './hole';
 import { Litter } from './litter';
-import { glass, model, shutter, walls } from './models';
+import { HOUSE, LOOKS, topOf } from './looks';
+import { glass, lamp, model, shutter, walls } from './models';
 import { cone, drawSprayer } from './sprayer';
 
 /** Seconds a thing takes to drop out of sight, and the walls of the office to go down. */
@@ -41,10 +42,40 @@ const SINK = 0.9;
 const SHADE = [0.02, 0.015, 0.05, 0.4];
 const FIRE = [1, 0.32, 0.03, 0.75];
 
+/**
+ * The colours of the areas, four each: wall, top, skirting, accent, see `PAINT`. The house's own come last. A part
+ * painted in a stand-in has nothing but noughts and ones in it, and is neither black nor white.
+ */
+const AREA_LOOKS = [...Object.values(LOOKS), HOUSE];
+const paint = { value: AREA_LOOKS.flatMap((l) => [l.wall, topOf(l.wall), l.skirt, l.accent].map((hex) => new Color(hex))) };
+const PAINTED = /* glsl */ `#include <color_vertex>
+vec3 off = abs(color - .5);
+float code = dot(step(.5, color), vec3(1., 2., 4.));
+if (min(off.x, min(off.y, off.z)) > .499 && code > .5 && code < 6.5) {
+  int slot = code > 5.5 ? 1 : code > 4.5 ? 0 : code > 3.5 ? 3 : 2;
+  vColor.rgb = uPaint[int(aArea + .5) * 4 + slot];
+}`;
+
+/** Pieces of partition that are drawn with the model of another one, so much longer. One draw for both. */
+const AS: Partial<Record<ThingKind, { of: ThingKind; long: number }>> = { stub: { of: 'wall', long: 0.5 }, slope: { of: 'backwall', long: 0.725 } };
+
+/** Which area's colours a thing wears: where it stands, and for a partition the side that is seen. */
+function dressed(floor: Floor, t: Thing): number {
+  const { x, z } = t;
+  let a = areaAt(floor, x, z);
+  if (t.kind === 'jamb' || WALLS.has(t.kind)) {
+    // A slanted or a long one shows its front, one that runs towards the camera the side of the room.
+    a = t.turn ? (areaAt(floor, x + Math.sign(x), z) ?? areaAt(floor, x - Math.sign(x), z)) : (areaAt(floor, x + Math.sin(t.yaw ?? 0), z + 1) ?? (t.kind === 'jamb' ? undefined : areaAt(floor, x, z - 1.5)));
+  }
+  return a ? Object.keys(LOOKS).indexOf(a.id) : AREA_LOOKS.length - 1;
+}
+
 /** The things of one kind, and which of the room's they are. */
 interface Kind {
   mesh: InstancedMesh;
   of: readonly number[];
+  /** The area of each instance that is drawn, written with its place. */
+  area: InstancedBufferAttribute;
 }
 
 const at = new Object3D();
@@ -68,6 +99,9 @@ export class InsideView {
   private litter: Litter | null = null;
   private tint: Float32Array | null = null;
   private walling: Mesh[] = [];
+  /** Red over the door of the boss while it is shut, green once it is open. */
+  private lamps: Mesh[] = [];
+  private dress = new Float32Array(0);
   private room: Room | null = null;
   /** Per thing: seconds since it went, and how far it had been taken the frame before. */
   private fallen = new Float32Array(0);
@@ -87,17 +121,24 @@ export class InsideView {
     const sun = new DirectionalLight(0xffffff, 1.5);
     sun.position.set(14, 30, 18);
     this.scene.add(sky, sun, cone);
-    // What always glows, furnaces and lamps, is as bright as it is painted.
-    this.things.onBeforeCompile = (s) => {
+    this.painted(this.things);
+  }
+
+  /** The colours of the area, and what always glows, furnaces and lamps, as bright as it is painted. */
+  private painted(material: MeshLambertMaterial): MeshLambertMaterial {
+    material.onBeforeCompile = (s) => {
       s.uniforms['uHot'] = this.uGlow;
+      s.uniforms['uPaint'] = paint;
       s.vertexShader = s.vertexShader
-        .replace('#include <common>', '#include <common>\nattribute vec4 aFx;\nvarying float vHot;')
+        .replace('#include <common>', `#include <common>\nattribute vec4 aFx;\nattribute float aArea;\nuniform vec3 uPaint[${paint.value.length}];\nvarying float vHot;`)
+        .replace('#include <color_vertex>', PAINTED)
         .replace('#include <begin_vertex>', '#include <begin_vertex>\nfloat kind = mod(aFx.y + .5, 8.) - .5;\nvHot = step(3.5, kind) * step(kind, 4.5);');
       s.fragmentShader = s.fragmentShader
         .replace('#include <common>', '#include <common>\nuniform float uHot;\nvarying float vHot;')
         .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += diffuseColor.rgb * vHot * uHot * .8;\ndiffuseColor.rgb *= 1. - .8 * vHot;');
     };
-    this.things.customProgramCacheKey = () => 'hall-things';
+    material.customProgramCacheKey = () => 'hall-things';
+    return material;
   }
 
   /** Makes ready what `step` will build. Called again with the same building it does nothing. */
@@ -108,11 +149,14 @@ export class InsideView {
     const floor = interior.floors[0]!;
     this.jobs = [
       () => {
+        this.dress = Float32Array.from(floor.things, (t) => dressed(floor, t));
+      },
+      () => {
         this.hole = new Hole(floor);
         this.scene.add(this.hole.floor, this.hole.group);
       },
       () => this.build(floor),
-      ...[...new Set(floor.things.map((t) => t.kind))].map((kind) => () => this.kind(floor, kind)),
+      ...[...new Set(floor.things.map((t) => AS[t.kind]?.of ?? t.kind))].map((kind) => () => this.kind(floor, kind)),
       () => this.shadows(floor),
       () => {
         this.litter = new Litter(floor.things.length);
@@ -208,7 +252,7 @@ export class InsideView {
   }
 
   private clear(): void {
-    for (const o of [this.hole?.floor, this.hole?.group, this.blobs, this.litter?.mesh, ...this.walling, ...this.kinds.map((k) => k.mesh)]) {
+    for (const o of [this.hole?.floor, this.hole?.group, this.blobs, this.litter?.mesh, ...this.walling, ...this.lamps, ...this.kinds.map((k) => k.mesh)]) {
       if (!o) continue;
       this.scene.remove(o);
       o.traverse((c) => (c as Mesh).geometry?.dispose());
@@ -216,6 +260,7 @@ export class InsideView {
     this.hole = this.blobs = this.litter = this.room = null;
     this.kinds = [];
     this.walling = [];
+    this.lamps = [];
     this.pane?.dispose();
     this.pane = null;
     this.ready = false;
@@ -229,7 +274,8 @@ export class InsideView {
     if (floor.vault) {
       this.walling.push(new Mesh(shutter(floor), this.things), new Mesh(glass(floor), this.glazing(0.3)));
     }
-    this.scene.add(...this.walling);
+    if (floor.vault) this.lamps = [false, true].map((open) => new Mesh(lamp(floor, open), this.things));
+    this.scene.add(...this.walling, ...this.lamps);
   }
 
   private glazing(opacity: number): MeshLambertMaterial {
@@ -237,9 +283,13 @@ export class InsideView {
   }
 
   private kind(floor: Floor, kind: ThingKind): void {
-    const of = floor.things.flatMap((t, i) => (t.kind === kind ? [i] : []));
-    if (kind === 'pane') this.pane = this.glazing(0.55);
-    const mesh = new InstancedMesh(model(kind), kind === 'pane' ? this.pane! : this.things, of.length);
+    const of = floor.things.flatMap((t, i) => ((AS[t.kind]?.of ?? t.kind) === kind ? [i] : []));
+    if (kind === 'pane') this.pane = this.painted(this.glazing(0.55));
+    const geometry = model(kind);
+    const area = new InstancedBufferAttribute(new Float32Array(of.length), 1);
+    area.setUsage(DynamicDrawUsage);
+    geometry.setAttribute('aArea', area);
+    const mesh = new InstancedMesh(geometry, kind === 'pane' ? this.pane! : this.things, of.length);
     mesh.name = kind;
     mesh.instanceMatrix.setUsage(DynamicDrawUsage);
     // Things move and drop: where they can be is the whole hall.
@@ -248,15 +298,16 @@ export class InsideView {
       const t = floor.things[i]!;
       this.stand(t, 0);
       mesh.setMatrixAt(k, at.matrix);
+      area.setX(k, this.dress[i]!);
     });
-    this.kinds.push({ mesh, of });
+    this.kinds.push({ mesh, of, area });
     this.scene.add(mesh);
   }
 
   private stand(t: Thing, y: number, x = t.x, z = t.z): void {
     at.position.set(x, y, z);
-    at.rotation.set(0, (t.turn * Math.PI) / 2, 0);
-    at.scale.setScalar(1);
+    at.rotation.set(0, (t.turn * Math.PI) / 2 + (t.yaw ?? 0), 0);
+    at.scale.set((AS[t.kind]?.long ?? 1) * (t.long ?? 1), 1, t.thick ? 1.35 : 1);
     at.updateMatrix();
   }
 
@@ -319,12 +370,13 @@ void main(){
     let blob = 0;
     const { x0, z0, x1, z1 } = this.seen;
     this.litter!.begin();
-    for (const { mesh, of } of this.kinds) {
+    for (const { mesh, of, area } of this.kinds) {
       let n = 0;
       for (let k = 0; k < of.length; k++) {
         const i = of[k]!;
         const t = floor.things[i]!;
-        const { a, b, hold } = THINGS[t.kind];
+        const { a, b } = THINGS[t.kind];
+        const hold = t.thick ? INSIDE.thick : THINGS[t.kind].hold;
         let drop = 0;
         if (room.gone[i]) {
           if (this.fallen[i] === 0) this.gape = 1;
@@ -350,16 +402,17 @@ void main(){
           at.position.z += Math.cos(this.clock * 39 + i) * jolt + (me.z - z) * drop * 0.6;
           at.rotation.x = drop * 0.7;
           at.rotation.z = drop * (i % 2 ? 0.5 : -0.5);
-          at.scale.setScalar(1 - drop * 0.6);
+          at.scale.multiplyScalar(1 - drop * 0.6);
         }
         if (t.kind === 'sprayer') at.rotation.y = room.sprayer.yaw;
         at.updateMatrix();
+        area.setX(n, this.dress[i]!);
         mesh.setMatrixAt(n++, at.matrix);
 
         if (room.gone[i]) continue;
         const left = 1 - taken * 0.5;
         // A pane lets the light through: hardly any shadow.
-        const soft = t.kind === 'pane' ? 0.2 : t.kind === 'wall' ? 0.6 : 1.1;
+        const soft = t.kind === 'pane' ? 0.2 : WALLS.has(t.kind) ? 0.6 : 1.1;
         at.position.set(x, 0, z);
         at.rotation.set(0, 0, 0);
         at.scale.set((wide * 2 + soft) * left, 1, (deep * 2 + soft) * left);
@@ -377,6 +430,7 @@ void main(){
       mesh.count = n;
       mesh.visible = n > 0;
       mesh.instanceMatrix.needsUpdate = true;
+      area.needsUpdate = true;
     }
     this.litter!.end();
     this.blobs!.count = blob;
@@ -388,6 +442,7 @@ void main(){
   private office(room: Room, dt: number, calm: boolean): void {
     const goal = room.open ? 0 : 1;
     this.shut = calm ? goal : Math.max(goal, this.shut - dt / DOWN);
+    this.lamps.forEach((mesh, i) => (mesh.visible = i === Number(room.open)));
     for (const mesh of this.walling.slice(1)) {
       mesh.visible = this.shut > 0;
       mesh.scale.y = Math.max(this.shut, 0.001);
