@@ -8,7 +8,7 @@ import { Split, type Packed } from '../../cities/split';
 import { atan2, cos, hypot, sin } from '../../core/exact';
 import { clamp } from '../../core/math';
 import { AFLOAT, ARCH, type ArchKey } from '../archetypes';
-import { BANK, CH, stripOf } from '../terrain';
+import { BANK, CH, stripOf, type Strip } from '../terrain';
 import type { Lines, Route } from './buses';
 import type { Area, Border, Face } from './face';
 import type { Berth, Route as Fairway } from './ferries';
@@ -638,15 +638,25 @@ export class Fence {
   }
 }
 
+/** The strips of each map. To cut the net takes a moment, and the land of a city is made more than once. */
+const strips = new WeakMap<CityMap, readonly Strip[]>();
+function stripsOf(map: CityMap): readonly Strip[] {
+  let all = strips.get(map);
+  if (!all) {
+    const { walls, land } = map;
+    const cut = walls ? Split.unpack({ x: land.x, z: land.z, step: land.step, wide: land.wide, high: land.high! }, walls) : [];
+    strips.set(map, (all = [...(map.strips ?? []), ...cut].map(stripOf)));
+  }
+  return all;
+}
+
 /** Land with measured heights. At the water it is like anywhere else. */
 class RealLand extends Land {
   constructor(private readonly city: RealPlan) {
     super(city);
     if (city.map.sheets) this.steepest = BANK;
     this.yards = (city.map.yards ?? []).map(([floor, ...pts]) => ({ floor: floor!, pts }));
-    const { strips = [], walls, land } = city.map;
-    const cut = walls ? Split.unpack({ x: land.x, z: land.z, step: land.step, wide: land.wide, high: land.high! }, walls) : [];
-    this.pave([...strips, ...cut].map(stripOf));
+    this.pave(stripsOf(city.map));
   }
 
   override rise(): number {
