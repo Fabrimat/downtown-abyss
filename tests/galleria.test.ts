@@ -65,9 +65,8 @@ const KNOWN: Record<string, number> = {
   'zancawing 20.3 -233.1': 0.11,
   'zancaend 65.6 -233': 1.9,
   'zancawing 43.8 -238.6': 1.1,
-  // Three churches, where the street is drawn wider than the room beside them: a corner of San Giovanni di Malta and of Santa Maria Alemanna, and the front of the Carmine.
+  // Two churches, where the street is drawn wider than the room beside them: a corner of San Giovanni di Malta, and the front of the Carmine.
   'maltachurch 171.8 -768.5': 1.3,
-  'alemanna 208.8 436.6': 1,
   'carminefront -314.1 443.2': 1.2,
 };
 

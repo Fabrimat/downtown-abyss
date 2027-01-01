@@ -1,7 +1,7 @@
 /** Crowns open around the hole so that it can be seen under them; trunks stay as they are. */
 import type { BufferAttribute } from 'three';
 import { expect, test } from 'vitest';
-import { buildModel, CROWN, CROWNS } from '../src/render/geometry';
+import { buildModel, CROWN, CROWNS, STEM } from '../src/render/geometry';
 import { ARCH, type ArchKey } from '../src/sim/archetypes';
 import { leaves } from '../src/sim/lens';
 
@@ -39,15 +39,26 @@ test.each(trees)('the crown of a %s opens and its foot does not', (key) => {
     const lowest = Math.min(pos.getY(i), pos.getY(i + 1), pos.getY(i + 2));
     expect([see.getW(i + 1), see.getW(i + 2)]).toEqual([see.getW(i), see.getW(i)]);
     if (marked) crown++;
-    if (marked) expect(lowest).toBeGreaterThanOrEqual(CROWNS[key]! - 1e-5);
-    if (lowest < 0.5) expect(marked).toBe(false);
+    // The banyan has roots that hang from its crown down to the ground.
+    if (marked && key !== 'banyan') expect(lowest).toBeGreaterThanOrEqual(CROWNS[key]! - 1e-5);
+    if (!marked) expect(see.getW(i)).toBe(STEM);
     top = Math.max(top, pos.getY(i));
     above += lowest >= CROWNS[key]! - 1e-5 ? 1 : 0;
   }
-  expect(crown).toBe(above);
+  if (key === 'banyan') expect(crown).toBeGreaterThan(above);
+  else expect(crown).toBe(above);
   // Most of the upper half of it is crown.
   expect(crown).toBeGreaterThan(pos.count / 3 / 5);
   expect(CROWNS[key]!).toBeLessThan(top * 0.7);
+});
+
+test.each(['banyan', 'greatfig'] as const)('what stays of a %s is its trunk, and nothing thin that reaches up', (key) => {
+  const { geometry } = buildModel(key);
+  const pos = geometry.getAttribute('position') as BufferAttribute;
+  const see = geometry.getAttribute('aSee') as BufferAttribute;
+  let high = 0;
+  for (let i = 0; i < pos.count; i++) if (see.getW(i) === STEM) high = Math.max(high, pos.getY(i));
+  expect(high).toBeLessThan(4);
 });
 
 test('no kind of tree is left out', () => {

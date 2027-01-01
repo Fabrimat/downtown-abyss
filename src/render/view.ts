@@ -1189,6 +1189,8 @@ export class View {
     this.diggers.update(game, lived);
     this.stage.people(lived, h, this.camera, this.renderer.domElement.height / (2 * Math.tan((this.camera.fov * Math.PI) / 360)));
     this.rehearsal.step(this.scene, this.draw);
+    // After the rehearsal, which wants to see everything once.
+    this.stage.cull(this.camera);
     this.renderer.info.reset();
     this.expose(dt);
   }
