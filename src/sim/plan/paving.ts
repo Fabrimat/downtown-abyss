@@ -116,8 +116,9 @@ export function makeOf(l: Line, areaOf: AreaOf): Make {
  */
 export function topOf(j: Junction, areaOf: AreaOf): Make | null {
   // Several nodes that are one crossing for cars have one surface. Where people are alone every node keeps the one of
-  // its own roads, or the dark stone of a street nearby would lie as a triangle where short ways meet on a light square.
-  const arms = j.outer?.some((a) => !a.line.foot) ? j.outer : j.arms;
+  // its own roads, or the dark stone or asphalt of a street nearby would lie as a triangle where short ways meet on a
+  // light square. A node whose own roads are all without cars is such a place, also when cars cross close by.
+  const arms = j.outer && j.arms.some((a) => !a.line.foot) ? j.outer : j.arms;
   const drivers = arms.filter((a) => a.line.kind !== 'lane' && !a.line.foot);
   const all = drivers.length > 0 ? drivers : arms.filter((a) => a.line.kind !== 'lane');
   const town = all.filter((a) => makeOf(a.line, areaOf) !== COUNTRY);
