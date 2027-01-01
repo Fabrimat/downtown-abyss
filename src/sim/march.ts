@@ -67,9 +67,14 @@ function heading(l: Line, from: Node): [number, number] {
   return [dx / d, dz / d];
 }
 
+function crossing(world: World, node: Node): boolean {
+  return world.cutter.junction(node).rail || node.lines.some((l) => l.profile === 'tram' || l.profile === 'setts');
+}
+
 /** The way from one end of a line, straight on as long as the streets stay wide enough. `null`: too short, or it does not suit. */
-export function route(world: World, first: Line, start: Node, allowed: (x: number, z: number) => boolean): Route | null {
-  if (!motorway(first) || world.cutter.junction(start).rail) return null;
+function geometry(world: World, first: Line, start: Node): Route | null {
+  if (!motorway(first) || crossing(world, start)) return null;
+  let limit = LONGEST;
   let line = first;
   let from = start;
   let pts: Pts = [];
@@ -80,8 +85,14 @@ export function route(world: World, first: Line, start: Node, allowed: (x: numbe
     pts = pts.length === 0 ? piece.slice() : join(pts, piece);
     lines.add(line.id);
     const end = line.a === from ? line.b : line.a;
-    nodes.set(end.id, lengthOf(pts));
-    if (lengthOf(pts) >= LONGEST || world.cutter.junction(end).rail) break;
+    const distance = lengthOf(pts);
+    if (crossing(world, end)) {
+      // Leave room for the crossing street and the target ahead of the front row.
+      limit = Math.min(limit, distance - Math.max(8, ...end.lines.map((l) => l.half + 4)));
+      break;
+    }
+    nodes.set(end.id, distance);
+    if (distance >= LONGEST) break;
     const [dx, dz] = heading(line, end);
     let on: Line | null = null;
     let most = 0.85;
@@ -95,25 +106,35 @@ export function route(world: World, first: Line, start: Node, allowed: (x: numbe
     line = on;
     from = end;
   }
-  const length = Math.min(LONGEST, lengthOf(pts));
+  const length = Math.min(limit, lengthOf(pts));
   if (length < SHORTEST) return null;
   const off = laneAt(first, 0);
-  for (let s = 0; s <= length; s += 6) {
-    const [x, z] = place(pts, s, off);
-    if (!world.chunkAt(x, z) || world.open(x, z) || !allowed(x, z)) return null;
-  }
   const [hx, hz] = heading(first, start);
   return { pts, length, off, lines, nodes, x: start.x, z: start.z, yaw: Math.atan2(hx, hz) };
 }
 
+/** Only occupied ground needs to be loaded when resuming an existing march. */
+export function suitable(world: World, way: Route, from: number, to: number, allowed: (x: number, z: number) => boolean): boolean {
+  for (let s = from;; s = Math.min(s + 6, to)) {
+    const [x, z] = place(way.pts, s, way.off);
+    if (!world.chunkAt(x, z) || world.open(x, z) || !allowed(x, z)) return false;
+    if (s >= to) return true;
+  }
+}
+
+export function route(world: World, first: Line, start: Node, allowed: (x: number, z: number) => boolean): Route | null {
+  const way = geometry(world, first, start);
+  return way && suitable(world, way, 0, way.length, allowed) ? way : null;
+}
+
 /** Finds again a way that was kept with a run. */
-export function routeAt(world: World, x: number, z: number, yaw: number, allowed: (x: number, z: number) => boolean): Route | null {
+export function routeAt(world: World, x: number, z: number, yaw: number): Route | null {
   for (const l of world.cutter.lines(x, z)) {
     for (const end of [l.a, l.b]) {
       if (Math.hypot(end.x - x, end.z - z) > 0.5) continue;
       const [hx, hz] = heading(l, end);
       if (hx * Math.sin(yaw) + hz * Math.cos(yaw) < 0.99) continue;
-      const r = route(world, l, end, allowed);
+      const r = geometry(world, l, end);
       if (r) return r;
     }
   }

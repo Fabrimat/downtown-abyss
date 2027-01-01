@@ -77,13 +77,22 @@ describe('a protest', { timeout: 180_000 }, () => {
     const p = game.protests.on!;
     const members = [...p.members];
     const things = p.things.map((t) => ({ o: t.o, serial: t.serial }));
-    step(STAY[1] + 20);
+    expect(p.left).toBeLessThanOrEqual(STAY[1]);
+    step(p.left + DT);
+    expect(p.phase).toBe('leave');
+    const next = game.protests.next;
+    expect(next).toBeGreaterThanOrEqual(CALM[0]);
+    expect(next).toBeLessThanOrEqual(CALM[1]);
+    const saved = game.protests.save();
+    expect(saved).toHaveLength(2);
+    expect(saved[0]).toBe(next);
+    for (let t = 0; t < 20 && game.protests.on; t += DT) step(DT);
     expect(game.protests.on).toBeNull();
     // Whoever is still the same person walks about like anybody.
     for (const m of members) if (m.w.n === m.n) expect(m.w.sent).toBe(false);
     // What the world has taken back may be something else by now.
     for (const { o, serial } of things) expect(o.serial !== serial || o.state === State.Gone).toBe(true);
-    expect(game.protests.next).toBeGreaterThan(CALM[0] - 30);
+    expect(game.protests.next).toBe(next);
   });
 
   test('those against the hole point, step back and run, and their placards stay', () => {

@@ -45,6 +45,8 @@ const LINGER: ReadonlySet<Area> = new Set<Area>(['oldtown', 'downtown', 'village
 export const ROOM = { bus: 20, tram: 26, rail: 30 } as const;
 
 export class Walker {
+  /** Serial of the last walker removed solely because the player went away. */
+  culled = -1;
   obj!: Obj;
   active = false;
   mode: Mode = 'walk';
@@ -311,6 +313,9 @@ export class People {
   closed: (line: Line) => boolean = () => false;
   /** Whims have their own luck, so that they do not change what the rest of the city does. */
   private readonly whim: Rng;
+  private readonly partyDice: Rng;
+  private readonly protestDice: Rng;
+  private guests = 0;
   private readonly tosses: Toss[] = [];
   /** The numbers of all things that somebody has put down with care, see Obj.serial. */
   private readonly placed = new Set<number>();
@@ -327,6 +332,8 @@ export class People {
     for (let k = 0; k < max; k++) this.list.push(new Walker());
     for (let k = 0; k < DROPPED; k++) this.tosses.push(new Toss());
     this.whim = new Rng(hash(world.seed, 77));
+    this.partyDice = new Rng(hash(world.seed, 102));
+    this.protestDice = new Rng(hash(world.seed, 103));
     this.swimming = new Swimming(world, (x, z) => this.wet(x, z));
   }
 
@@ -1309,7 +1316,7 @@ export class People {
     return yaw;
   }
 
-  private start(w: Walker, o: Obj): void {
+  private start(w: Walker, o: Obj, dice?: Rng): void {
     w.active = true;
     w.obj = o;
     w.rank = -1;
@@ -1317,7 +1324,7 @@ export class People {
     w.walls.length = 0;
     w.rowX = o.x;
     w.mode = 'walk';
-    w.phase = this.rng.range(0, 6);
+    w.phase = (dice ?? this.rng).range(0, 6);
     w.calm = 0;
     w.via.length = 0;
     w.line = w.over = null;
@@ -1342,7 +1349,7 @@ export class People {
     w.heedless = o.arch === ARCH.gazer;
     w.yaw = w.face = 2 * Math.atan2(o.qy, o.qw);
     w.v = 0;
-    w.mind = this.whim.range(2, 20);
+    w.mind = (dice ?? this.whim).range(2, 20);
     w.shy = w.greet = w.tilt = w.dazed = 0;
     w.friend = null;
     w.n++;
@@ -1438,20 +1445,21 @@ export class People {
    * nearest ones first. `from`: may somebody set out here?
    */
   party(x: number, z: number, n: number, from: (x: number, z: number) => boolean): void {
+    const dice = this.partyDice;
     for (let k = 0; k < n; k++) {
       const w = this.slot();
       if (!w) return;
-      const a = this.rng.range(0, TAU);
-      const d = Math.sqrt(this.rng.next()) * 7;
+      const a = dice.range(0, TAU);
+      const d = Math.sqrt(dice.next()) * 7;
       if (this.wet(x + Math.cos(a) * d, z + Math.sin(a) * d)) continue;
       const to = this.place(x + Math.cos(a) * d, z + Math.sin(a) * d, 5);
       if (!to) continue;
-      const at = this.setOut(to, from);
+      const at = this.setOut(to, from, dice);
       if (!at) continue;
-      const o = this.world.spawn(ARCH.reveller, at[0], at[1], a, 1, 1, 1, this.rng.pick(CLOTHES), State.Driven);
-      o.look = hash(this.world.seed, ++this.born, 42);
+      const o = this.world.spawn(ARCH.reveller, at[0], at[1], a, 1, 1, 1, dice.pick(CLOTHES), State.Driven);
+      o.look = hash(this.world.seed, ++this.guests, 43);
       cast(o, 'oldtown', this.world.night);
-      this.start(w, o);
+      this.start(w, o, dice);
       w.speed = w.v = 1.5;
       this.send(w, to[0], to[1]);
       w.sent = true;
@@ -1463,16 +1471,17 @@ export class People {
    * until they hear more. See protests.ts.
    */
   member(x: number, z: number, held: number, from: (x: number, z: number) => boolean, unseen = false): Walker | null {
+    const dice = this.protestDice;
     const w = this.slot();
     if (!w || this.wet(x, z)) return null;
     // `unseen`: where there is no way there from out of sight, but the spot itself is out of it, they are just there.
-    const at = this.setOut([x, z], from) ?? (unseen && this.vacant(x, z) && this.world.hidden(x, z, 0.5, 2) && from(x, z) ? ([x, z] as [number, number]) : null);
+    const at = this.setOut([x, z], from, dice) ?? (unseen && this.vacant(x, z) && this.world.hidden(x, z, 0.5, 2) && from(x, z) ? ([x, z] as [number, number]) : null);
     if (!at) return null;
-    const o = this.world.spawn(ARCH.person, at[0], at[1], 0, 1, this.rng.range(0.92, 1.06), 1, this.rng.pick(CLOTHES), State.Driven);
-    o.look = hash(this.world.seed, ++this.born, 42);
+    const o = this.world.spawn(ARCH.person, at[0], at[1], 0, 1, dice.range(0.92, 1.06), 1, dice.pick(CLOTHES), State.Driven);
+    o.look = hash(this.world.seed, ++this.guests, 43);
     cast(o, this.world.cutter.areaAt(x, z) ?? 'suburbs', this.world.night);
     o.held = held;
-    this.start(w, o);
+    this.start(w, o, dice);
     w.speed = w.v = 1.5;
     this.send(w, x, z);
     w.sent = true;
@@ -1485,10 +1494,10 @@ export class People {
   }
 
   /** A place nobody sees from which one gets straight to where one wants to go. */
-  private setOut(to: readonly [number, number], from: (x: number, z: number) => boolean): [number, number] | null {
+  private setOut(to: readonly [number, number], from: (x: number, z: number) => boolean, dice: Rng): [number, number] | null {
     for (let tries = 0; tries < 12; tries++) {
-      const a = this.rng.range(0, TAU);
-      const d = this.rng.range(8, 26);
+      const a = dice.range(0, TAU);
+      const d = dice.range(8, 26);
       const [x, z] = [to[0] + Math.cos(a) * d, to[1] + Math.sin(a) * d];
       if (!this.vacant(x, z) || this.wet(x, z) || !this.world.hidden(x, z, 0.5, 2) || !from(x, z)) continue;
       let clear = true;
@@ -1524,6 +1533,7 @@ export class People {
       const dz = o.z - env.z;
       const d = Math.hypot(dx, dz);
       if (d > env.range * 1.15 + 8 && !(w.car && (w.mode === 'busy' || w.outing)) && this.world.hidden(o.x, o.z, 0.5, 2)) {
+        w.culled = w.n;
         this.release(w);
         this.world.destroy(o);
         continue;

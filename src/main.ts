@@ -208,8 +208,6 @@ async function boot(): Promise<void> {
   let city = '';
   let game: Game;
   let auto: Autoplayer | null = null;
-  /** The run in which somebody has already been told about a protest. */
-  let met: Game | null = null;
   /** The books of the run that is being played. */
   let ledger: Ledger | null = null;
   /** Makes the pictures of the museum. Most visits never need it. */
@@ -840,8 +838,8 @@ async function boot(): Promise<void> {
       // The game has no drum: its dull knock keeps the step of a march.
       if (e === 'drum') return sound.play('bonk', from(x, z));
       // The card only once: after that the signs speak for themselves.
-      if (e !== 'sign' || met === game) return;
-      met = game;
+      if (e !== 'sign' || game.protests.notified) return;
+      game.protests.notified = true;
       const [title, note] = news('protest_sign');
       sound.play('notice');
       ui.notice(title, note, 'yellow');
@@ -1008,7 +1006,7 @@ async function boot(): Promise<void> {
     const shuffle = debug ? 0 : (Math.random() * 0x7fffffff) | 0;
     const g = new Game({ ...opts, hooks, season, christmas: christmas(), feast: feastOn(...day()), cards: save.settings.cards, shuffle, density: level().density });
     g.crowd = level().crowd;
-    g.birds.still = g.animals.still = g.ufo.still = view.reducedMotion;
+    g.birds.still = g.animals.still = g.ufo.still = g.protests.still = view.reducedMotion;
     g.lens.wish = distance();
     return g;
   };
@@ -1767,7 +1765,7 @@ async function boot(): Promise<void> {
     input.reach = s.reach;
     view.shakeOn = s.shake;
     view.charmsOn = s.charms;
-    view.reducedMotion = game.birds.still = game.animals.still = game.ufo.still = ui.reduced;
+    view.reducedMotion = game.birds.still = game.animals.still = game.ufo.still = game.protests.still = ui.reduced;
     if (mode !== 'title') view.marksOn = s.marks;
     else if (shown !== planned()) {
       // Only when another one has been chosen: the title may have moved on by itself.
