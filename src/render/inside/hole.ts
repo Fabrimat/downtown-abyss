@@ -10,7 +10,7 @@ import { boxed } from '../../sim/inside/plan';
 import type { Visitor } from '../../sim/inside/room';
 import { Eyes, type Mood } from '../eyes';
 import { wallUniforms } from '../materials';
-import { isYard, LOOKS } from './looks';
+import { GROUND, LOOKS } from './looks';
 
 const DEPTH = 2.3;
 
@@ -27,12 +27,14 @@ const RUGS = 48;
 const BENDS = 8;
 /** Metres of floor to one dot of its map. */
 const DOT = 0.125;
-/** What the map says on the main way, where no floor is, and in a yard under the sky. */
+/** What the map says on the main way, outside the building, and in a court under the sky. */
 const NONE = 255;
 const OUT = 254;
 const YARD = 253;
 /** Metres from a wall in which the floor gets darker. */
 const DIM = 2.5;
+/** Metres the floor and its map go on beyond the hall: more than `DIM`, so that at their edge there is no shade. */
+const MARGIN = 3;
 
 /** The colour of a rug: that of the area it lies in. */
 function rugTone(floor: Floor, r: Rect): number {
@@ -45,17 +47,18 @@ function rugTone(floor: Floor, r: Rect): number {
  * shader looks both up.
  */
 function floorMap(floor: Floor): DataTexture {
-  const w = Math.ceil(floor.w / DOT);
-  const h = Math.ceil(floor.d / DOT);
+  const [wide, deep] = [floor.w + MARGIN * 2, floor.d + MARGIN * 2];
+  const w = Math.ceil(wide / DOT);
+  const h = Math.ceil(deep / DOT);
   const data = new Uint8Array(w * h * 2);
-  const { shell } = floor;
+  const shell = floor.shell ?? boxed(floor.w, floor.d);
   for (let i = 0; i < data.length; i += 2) {
-    data[i] = shell ? OUT : NONE;
+    data[i] = OUT;
     data[i + 1] = 255;
   }
   const fill = (outline: readonly (readonly [number, number])[], what: number): void => {
     for (let j = 0; j < h; j++) {
-      const z = (j + 0.5) * DOT - floor.d / 2;
+      const z = (j + 0.5) * DOT - deep / 2;
       const cuts: number[] = [];
       outline.forEach(([ax, az], i) => {
         const [bx, bz] = outline[(i + 1) % outline.length]!;
@@ -63,22 +66,22 @@ function floorMap(floor: Floor): DataTexture {
       });
       cuts.sort((p, q) => p - q);
       for (let k = 0; k + 1 < cuts.length; k += 2) {
-        const [from, to] = [cuts[k]!, cuts[k + 1]!].map((x) => Math.round((x + floor.w / 2) / DOT)) as [number, number];
+        const [from, to] = [cuts[k]!, cuts[k + 1]!].map((x) => Math.round((x + wide / 2) / DOT)) as [number, number];
         for (let i = from; i < to; i++) data[(j * w + i) * 2] = what;
       }
     }
   };
   // The outer ring, then what is not of the building, then the areas. What is left is the main way.
-  shell?.forEach((ring, k) => fill(ring.map(({ a }) => a), k === 0 ? NONE : isYard(ring) ? YARD : OUT));
+  shell.forEach((ring, k) => fill(ring.map(({ a }) => a), k === 0 ? NONE : YARD));
   floor.areas?.forEach(({ outline }, area) => fill(outline, area));
-  for (const { a, b } of (shell ?? boxed(floor.w, floor.d)).flat()) {
+  for (const { a, b } of shell.flat()) {
     const [dx, dz] = [b[0] - a[0], b[1] - a[1]];
     const cell = (v: number, half: number, most: number): number => Math.min(most, Math.max(0, Math.round((v + half) / DOT)));
-    const [i0, i1] = [cell(Math.min(a[0], b[0]) - DIM, floor.w / 2, w), cell(Math.max(a[0], b[0]) + DIM, floor.w / 2, w)];
-    const [j0, j1] = [cell(Math.min(a[1], b[1]) - DIM, floor.d / 2, h), cell(Math.max(a[1], b[1]) + DIM, floor.d / 2, h)];
+    const [i0, i1] = [cell(Math.min(a[0], b[0]) - DIM, wide / 2, w), cell(Math.max(a[0], b[0]) + DIM, wide / 2, w)];
+    const [j0, j1] = [cell(Math.min(a[1], b[1]) - DIM, deep / 2, h), cell(Math.max(a[1], b[1]) + DIM, deep / 2, h)];
     for (let j = j0; j < j1; j++) {
       for (let i = i0; i < i1; i++) {
-        const [x, z] = [(i + 0.5) * DOT - floor.w / 2 - a[0], (j + 0.5) * DOT - floor.d / 2 - a[1]];
+        const [x, z] = [(i + 0.5) * DOT - wide / 2 - a[0], (j + 0.5) * DOT - deep / 2 - a[1]];
         const t = Math.min(1, Math.max(0, (x * dx + z * dz) / (dx * dx + dz * dz)));
         const near = (Math.hypot(x - dx * t, z - dz * t) / DIM) * 255;
         const at = (j * w + i) * 2 + 1;
@@ -113,7 +116,10 @@ function floorMaterial(floor: Floor): ShaderMaterial {
       uWay: { value: Array.from({ length: BENDS }, (_, i) => new Vector2(...(way[Math.min(i, way.length - 1)] ?? [1e4, 1e4]))) },
       uDoor: { value: new Vector3(door?.x ?? 1e4, door?.z ?? 1e4, door?.half ?? 0) },
       uVault: { value: vault ? new Vector4(vault.x0, vault.z0, vault.x1, vault.z1) : new Vector4(1e4, 1e4, 1e4, 1e4) },
-      uHalf: { value: new Vector2(floor.w / 2, floor.d / 2) },
+      uHalf: { value: new Vector2(floor.w / 2 + MARGIN, floor.d / 2 + MARGIN) },
+      uGround: lit(GROUND),
+      uPave: lit(0xc4bcab),
+      uMoss: lit(0x6f9a5c),
       uStone: lit(0xa7a196),
       uLane: lit(0xd8cfb8),
       uYellow: lit(0xf0b63c),
@@ -136,7 +142,7 @@ uniform vec3 uRugTone[${RUGS}];
 uniform vec4 uVault;
 uniform vec2 uWay[${BENDS}];
 uniform vec2 uHalf;
-uniform vec3 uStone, uLane, uYellow, uNavy;
+uniform vec3 uStone, uLane, uYellow, uNavy, uGround, uPave, uMoss;
 varying vec2 vP;
 float within(vec2 p, vec2 half_, float w){ vec2 e = smoothstep(half_ + w, half_ - w, abs(p)); return e.x * e.y; }
 float joint(float v, float every, float w){ return smoothstep(every * .5 - .05 - w, every * .5 - .05 + w, abs(fract(v / every) - .5) * every); }
@@ -157,10 +163,11 @@ void main(){
   float w = max(fwidth(vP.x), fwidth(vP.y));
   vec2 told = texture2D(uMap, vP / (uHalf * 2.) + .5).rg;
   int area = int(told.r * 255. + .5);
-  if (area == ${OUT}) discard;
-  if (area == ${YARD}) {
-    // Paving with moss between its stones.
-    gl_FragColor = vec4(mix(vec3(.3, .36, .3), vec3(.12, .24, .1), max(joint(vP.x, 1.6, w), joint(vP.y, 1.6, w))), 1.);
+  // Under the sky: the ground around the building, and in its courts paving with moss between the stones. Each has a
+  // little shade beside the wall, which itself stands just outside the line of the outline.
+  if (area == ${OUT} || area == ${YARD}) {
+    vec3 open_ = area == ${OUT} ? uGround : mix(uPave, uMoss, max(joint(vP.x, 1.2, w), joint(vP.y, 1.2, w)));
+    gl_FragColor = vec4(open_ * mix(.68, 1., smoothstep(.2, .9, told.g)), 1.);
     #include <colorspace_fragment>
     return;
   }
@@ -261,7 +268,7 @@ export class Hole {
   private clock = 0;
 
   constructor(floor: Floor) {
-    this.floor = new Mesh(new PlaneGeometry(floor.w, floor.d).rotateX(-Math.PI / 2), floorMaterial(floor));
+    this.floor = new Mesh(new PlaneGeometry(floor.w + MARGIN * 2, floor.d + MARGIN * 2).rotateX(-Math.PI / 2), floorMaterial(floor));
     const mat = shaftMaterial();
     const wall = new CylinderGeometry(1, 0.88, 1, 40, 1, true).translate(0, -0.5, 0).scale(1, DEPTH, 1);
     const bottom = new CircleGeometry(0.9, 24).rotateX(Math.PI / 2).translate(0, -DEPTH, 0);
