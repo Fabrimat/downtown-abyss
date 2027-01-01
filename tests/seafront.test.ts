@@ -4,6 +4,13 @@ import { expect, test } from 'vitest';
 const map = JSON.parse(readFileSync('src/cities/messina.json', 'utf8')) as { landmarks: [string, number, number, ...number[]][] };
 const all = (what: string): [string, number, number, ...number[]][] => map.landmarks.filter((m) => m[0] === what);
 
+test('the school at Piazza Vittoria is low wings with arched windows, and pines in its court', () => {
+  const parts = [...all('archwing'), ...all('stonepine')];
+  expect(all('archwing')).toHaveLength(7);
+  expect(all('stonepine')).toHaveLength(7);
+  for (const [, x, z] of parts) expect(Math.hypot(x - 375, z + 1057)).toBeLessThan(40);
+});
+
 test('the oval place of the headland has its own fountain, and a low step around it', () => {
   const near = (what: string, far: number): number => all(what).filter(([, x, z]) => Math.hypot(x - 451, z + 1011) < far).length;
   expect(near('seafountain', 2)).toBe(1);

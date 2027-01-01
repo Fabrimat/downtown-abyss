@@ -1059,7 +1059,8 @@ export const MESSINA: Record<Key, (g: Geo) => void> = {
   // A piece of a long low building of two floors: cream, a window with a round top after the other, dark red shutters and
   // pale heads over the upper ones, under a flat roof. Both long sides have their windows, and no gap to the next piece.
   archwing: (g) => {
-    g.box(0, 0, 0, 12, 8.4, 10.6, 0xecdcb4, T).box(0, 0, 0, 12, 0.7, 10.8, PLINTH).box(0, 4.3, 0, 12, 0.25, 10.9, MARBLE);
+    // The bands end a little short of the wall, so that no two faces lie in one plane.
+    g.box(0, 0, 0, 12, 8.4, 10.6, 0xecdcb4, T).box(0, 0, 0, 11.94, 0.7, 10.8, PLINTH).box(0, 4.3, 0, 11.94, 0.25, 10.9, MARBLE);
     g.box(0, 8.4, 0, 12, 0.4, 11.2, MARBLE).box(0, 8.8, 0, 11.9, 0.06, 10, 0xc9bda8);
     for (const s of [-1, 1]) {
       const z = s * 5.34;
