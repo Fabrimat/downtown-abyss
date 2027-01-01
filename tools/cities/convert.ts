@@ -83,7 +83,9 @@ interface Recipe {
   /** Squares with a paving of their own, all in metres of the game: `stone` is light, `slabs` light and dark in turn. */
   paving?: { why: string; stone?: number[]; slabs?: number[]; grey?: number[]; /** Strips of the road hatched in white, from one end to the other: x and z of both. */ hatched?: [number, number, number, number][]; rubber?: number[]; bare?: boolean }[];
   /** Houses with a colour of their own, see src/cities/paints.ts: the pieces whose middle lies in one of the boxes. */
-  painted?: { why: string; colour: string; boxes: [number, number, number, number][] }[];
+  painted?: { why: string; colour: string; boxes: [number, number, number, number][]; /** Dark stone, the streets for people across it too. */ dark?: number[]; /** A thin pale line set into a paving. */ inlay?: number[] }[];
+  /** Outlines on which nothing stands and nothing grows: no benches, lamps or trees, of the map or of our own. */
+  bare?: { why: string; rim: number[] }[];
   /**
    * Between two corners in metres of the game, the ground floors have the businesses of the map and no others. `without`
    * are those that cannot be there, by their numbers in the map, and why.
@@ -801,6 +803,12 @@ const dark = new Set([...foot].filter((k) => waysOf[k]!.length > 0 && waysOf[k]!
 const onGrey = (at: XZ): boolean => (recipe.paving ?? []).some(({ grey }) => grey && inside(Array.from({ length: grey.length / 2 }, (_, k): XZ => [grey[k * 2]!, grey[k * 2 + 1]!]), ...at));
 /** On a square that is `bare` nothing is strewn about: there are only the things set by hand, and people. */
 const isBare = (at: XZ): boolean => (recipe.paving ?? []).some(({ bare, grey }) => bare && grey && inside(Array.from({ length: grey.length / 2 }, (_, k): XZ => [grey[k * 2]!, grey[k * 2 + 1]!]), ...at));
+/** Corners in turn, as pairs. */
+const ringOf = (p: readonly number[]): XZ[] => Array.from({ length: p.length / 2 }, (_, k): XZ => [p[k * 2]!, p[k * 2 + 1]!]);
+/** Ways across dark paving are dark as well. */
+for (const k of foot) if ((recipe.paving ?? []).some(({ dark: p }) => p && inside(ringOf(p), ...middle(g.edges[k]!.pts)))) dark.add(k);
+/** Does nothing stand here? */
+const bare = (x: number, z: number): boolean => (recipe.bare ?? []).some(({ rim }) => inside(ringOf(rim), x, z));
 /** The ways across such a square are grey as well. A way of our own, like that of a tram, keeps its light strip. */
 const greyed = new Set([...foot].filter((k) => {
   const at = middle(g.edges[k]!.pts);
@@ -923,7 +931,7 @@ type Piece = [number, number, number, number, number, number, number];
 
 const round2 = (v: number): number => Math.round(v * 100) / 100;
 /** Trees with a model of their own, and how high it is. */
-const TREES: Record<string, number> = { magnolia: 6.2, ficus: 8.7, clipfig: 5, datepalm: 9.4, fanpalm: 2.7, jacaranda: 6.4, evergreen: 12.2, bigtree: 8.6 };
+const TREES: Record<string, number> = { magnolia: 6.2, ficus: 8.7, clipfig: 5, datepalm: 9.4, fanpalm: 2.7, jacaranda: 6.4, evergreen: 12.2, bigtree: 8.6, umbrellapine: 13.8, yucca: 5.2, youngtree: 3.8 };
 /** How wide the crown is of those that can be given a width of their own. */
 const CROWNS: Record<string, number> = { bigtree: 4.8 };
 const yards = recipe.yards ?? [];
@@ -1295,7 +1303,7 @@ for (let [x, z] of trees) {
       continue;
     }
   }
-  if (planted.some((q) => dist(q, [x, z]) < 2.5) || atRailway(x, z) || g.edges.some((e, k) => foot.has(k) && waysOf[k]!.some((q) => q.id < 0) && away(e.pts, x, z) < 4) || houses.some((h) => Math.abs(h.outer[0]![0] - x) < 200 && Math.abs(h.outer[0]![1] - z) < 200 && inside(h.outer, x, z))) {
+  if (bare(x, z) || planted.some((q) => dist(q, [x, z]) < 2.5) || atRailway(x, z) || g.edges.some((e, k) => foot.has(k) && waysOf[k]!.some((q) => q.id < 0) && away(e.pts, x, z) < 4) || houses.some((h) => Math.abs(h.outer[0]![0] - x) < 200 && Math.abs(h.outer[0]![1] - z) < 200 && inside(h.outer, x, z))) {
     felled++;
     continue;
   }
@@ -1314,6 +1322,7 @@ function thingsIn(ring: Ring, pts: XZ[]): number[] {
   const wall = (x: number, z: number): number => near.reduce((d, { line }) => Math.min(d, away(line, x, z)), Infinity);
   const seen: XZ[] = [];
   const put = (what: number, x: number, z: number, turn: number): void => {
+    if (bare(x, z)) return;
     seen.push([x, z]);
     out.push(what, round(x), round(z), Math.round((turn + 360) % 360));
   };
@@ -1412,7 +1421,7 @@ function floorsIn(pts: XZ[]): number[][] {
         return { what: 2, p: box([x - 0.17, n!, x, s!]) };
       })),
     ]),
-    ...[...yards.map((y) => ({ slabs: y.slabs, stone: y.stone, rubber: undefined })), ...raised.map((r) => ({ slabs: undefined, rubber: undefined, stone: r.stone })), ...(recipe.paving ?? []).map((q) => ({ slabs: q.slabs, stone: q.stone, rubber: q.rubber }))].flatMap(({ slabs, stone, rubber }) => [[1, stone], [3, slabs], [floor('rubber'), rubber]] as const).flatMap(([what, p]) => (p ? [{ what, p: Array.from({ length: p.length / 2 }, (_, k): XZ => [p[k * 2]!, p[k * 2 + 1]!]) }] : [])),
+    ...[...yards.map(({ slabs, stone }) => ({ slabs, stone })), ...raised.map(({ stone }) => ({ stone })), ...(recipe.paving ?? [])].flatMap((q: Partial<Record<'stone' | 'slabs' | 'rubber' | 'dark' | 'inlay', number[]>>) => ([['stone', q.stone], ['slabs', q.slabs], ['rubber', q.rubber], ['dark', q.dark], ['step', q.inlay]] as const).flatMap(([what, p]) => (p ? [{ what: floor(what), p: ringOf(p) }] : []))),
     // Grey is the whole of every block whose middle lies in it, up to the streets, which are painted over it.
     ...(onGrey(middle(pts)) ? [{ what: floor('grey'), p: pts }] : []),
     ...lawns.map((p) => ({ what: 0, p })),
@@ -1534,8 +1543,7 @@ const blocks = sorted.map(({ ring, pts }) => {
     // Where the streets are exact there is only what the source has. The quay keeps its own.
     ...(strict && !ring.some(({ e }) => e.kind === 'shore') ? { cars: Math.min(4, lots.filter((p) => inside(pts, ...p)).length), things: thingsIn(ring, pts) } : ring.some(({ e }) => railway.get(e)?.station) ? { cars: 0 } : {}),
     ...(floors.length > 0 ? { floors } : {}),
-    ...(alone ? { cars: 0, things: [] } : {}),
-    ...(!strict && real && isBare(at) ? { cars: 0, things: [] } : {}),
+    ...(alone || (!strict && real && isBare(at)) ? { cars: 0, things: [] } : {}),
     ...(houseIn.length > 0 ? { houses: houseIn.flat() } : {}),
     ...(shut.length > 0 ? { shut } : {}),
     ...(houseIn.length > 0 && inCentre(at) ? shopsIn(pts) : {}),

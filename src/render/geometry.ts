@@ -34,6 +34,7 @@ import { ODDITIES } from './models/oddities';
 import { OLDTREES } from './models/oldtrees';
 import { PARK } from './models/park';
 import { BOXED, MOVES, SLICE } from './models/parts';
+import { PLANTING } from './models/planting';
 import { PORT } from './models/port';
 import { RAIL } from './models/rail';
 import { RETAIL } from './models/retail';
@@ -550,6 +551,7 @@ const MODELS: Record<ArchKey, (g: Geo) => void> = {
   ...OLDTREES,
   ...PARK,
   ...BANKS,
+  ...PLANTING,
   ...MESSINASTATION,
   ...MESSINAUNITA,
   ...GENT,

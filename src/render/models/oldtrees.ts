@@ -31,7 +31,7 @@ function buttress(g: Geo, a: number, high: number, near: number, far: number, r:
  * One flat clump of leaves, lumpy and like no other: a ring of seven corners below and one above, each a little in or
  * out, and turned by its number. The underside is darker.
  */
-function clump(g: Geo, x: number, y: number, z: number, r: number, high: number, k: number, hex: number = FIG[k % FIG.length]!): void {
+export function clump(g: Geo, x: number, y: number, z: number, r: number, high: number, k: number, hex: number = FIG[k % FIG.length]!): void {
   const ring = (up: number, far: number, twist: number): number[][] =>
     Array.from({ length: 7 }, (_, i) => {
       const a = ((i + twist) / 7) * Math.PI * 2 + k * GOLD;

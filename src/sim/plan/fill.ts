@@ -938,6 +938,8 @@ const PALE = 0xe2dccd;
 const GREY = 0xa3a39f;
 /** The soft red floor of a playground. */
 const RUBBER = 0xb4584a;
+/** And of dark stone, as that in front of a cathedral. */
+const DUSKSTONE = 0x7b7672;
 const RISER = 0xa9a294;
 /** White paint on the road. */
 const PAINT = 0xe9e6dc;
@@ -1027,6 +1029,7 @@ function* real(l: Lot, { houses, shut, shops, named, trees, marks, cars, things,
     };
     if (FLOORS[what!] === 'stone') cover(p, 0, SURFACE.paving, PALE);
     else if (FLOORS[what!] === 'grey') cover(p, 0, SURFACE.paving, GREY);
+    else if (FLOORS[what!] === 'dark') cover(p, 0, SURFACE.paving, DUSKSTONE);
     else if (FLOORS[what!] === 'step') cover(p, 1, SURFACE.plain, RISER);
     else if (FLOORS[what!] === 'paint') cover(p, 3, SURFACE.plain, PAINT);
     else if (FLOORS[what!] === 'red') cover(p, 0, SURFACE.paving, RED);

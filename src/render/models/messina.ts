@@ -10,7 +10,7 @@ import { GALLERY } from './gallery';
 
 type Key = Extract<
   ArchKey,
-  | 'duomofront' | 'duomonave' | 'duomoaisle' | 'duomotransept' | 'duomoapse' | 'duomoarch' | 'duomotower' | 'orion' | 'pierstatue' | 'senatefountain'
+  | 'duomofront' | 'duomonave' | 'duomoaisle' | 'duomotransept' | 'duomoapse' | 'duomoarch' | 'duomowing' | 'duomogate' | 'duomotower' | 'immacolata' | 'orion' | 'pierstatue' | 'senatefountain'
   | 'catalani' | 'palazzo' | 'palazzata' | 'zanca' | 'zancafront' | 'zancawing' | 'zancaglass' | 'zancaend' | 'zancaside' | 'harbourtower' | 'quaybay' | 'quaydoor'
   | 'lettera' | 'fortwall' | 'cristore' | 'matagrifone' | 'montaltofront' | 'montaltobody' | 'nettuno'
   | 'sanraineri' | 'teatrofront' | 'travertine' | 'galleriafront' | 'gallerywest' | 'galleryeast' | 'gallerydome' | 'galleryarm' | 'galleryhouse' | 'masotto'
@@ -25,6 +25,8 @@ const BLUSH = 0xbd8a82;
 const LEAF = 0x5d8a4a;
 const SMOKE = 0x9a938c;
 const OCHRE = 0xd9b07c;
+/** The pale stone of the apse. */
+const APSIS = 0xeee8da;
 const TILE = 0xc06a48;
 const MARBLE = 0xfbf7ee;
 const VEIN = 0xe4dccb;
@@ -227,6 +229,16 @@ function quayBody(g: Geo, w: number): void {
   for (const z of [-5, 0, 5]) for (const y of [6.4, 9.8, 13.2]) for (const s of [-1, 1]) g.box(s * (w / 2 - 0.03), y, z, 0.12, 1.8, 1.3, GLASS, 0, LAMP);
 }
 
+/** A piece of the low wing beside the cathedral, 11.6 m long, with windows at these places of its outer wall. */
+function wing(g: Geo, windows: readonly number[]): void {
+  g.box(0, 0, 0, 8, 8, 11.62, OCHRE).box(0.05, 0, 0, 8.1, 0.9, 11.6, STONE).box(0.1, 8, 0, 8.3, 0.4, 11.62, STONE);
+  prism(g, [[-4.1, 8.4], [4.3, 8.4], [4.3, 8.6], [-4.1, 9.8]], -5.81, 5.81, TILE);
+  for (const z of windows) {
+    g.box(4.02, 3.4, z, 0.1, 1.9, 1.3, MARBLE).box(4.06, 3.6, z, 0.1, 1.5, 0.9, GLASS, 0, WINDOWS);
+    g.box(4.1, 5.3, z, 0.2, 0.22, 1.5, STONE).box(4.1, 3.2, z, 0.2, 0.2, 1.4, STONE);
+  }
+}
+
 export const MESSINA: Record<Key, (g: Geo) => void> = {
   // A high gable between two low ones. Stripes below, three windows and a rose above.
   duomofront: (g) => {
@@ -337,13 +349,54 @@ export const MESSINA: Record<Key, (g: Geo) => void> = {
       g.box(10.4, 0, s * 9.6, 1, 22.6, 1, STONE);
     }
   },
+  // Pale all over, almost white, the roof as well: from above it stands out against the red tiles.
   duomoapse: (g) => {
     // Its foot stands in the yard behind the church, on the ground of the old city. The small ones are not as high, so it reaches further down than it has to.
-    g.cyl(0, -6, 0, 8.9, 8.75, 6, 16, COPING, 0, 0, false).cyl(0, -3.7, 0, 8.98, 8.98, 0.5, 16, STONE).cyl(0, 0, 0, 8.6, 8.4, 15, 16, OCHRE, 0, 0, false).cyl(0, 0, 0, 8.9, 8.7, 1.2, 16, STONE).cyl(0, 15, 0, 8.7, 8.7, 0.7, 16, STONE).cyl(0, 15.7, 0, 8.6, 0.3, 3.8, 16, TILE);
+    g.cyl(0, -6, 0, 8.9, 8.75, 6, 16, PALE, 0, 0, false).cyl(0, -3.7, 0, 8.98, 8.98, 0.5, 16, VEIN).cyl(0, 0, 0, 8.6, 8.4, 15, 16, APSIS, 0, 0, false).cyl(0, 0, 0, 8.9, 8.7, 1.2, 16, VEIN).cyl(0, 15, 0, 8.7, 8.7, 0.7, 16, MARBLE).cyl(0, 15.7, 0, 8.6, 0.3, 3.8, 16, VEIN);
     for (let k = 0; k < 9; k++) {
       const a = (k / 8) * Math.PI;
-      g.box(Math.cos(a) * 8.35, 6, Math.sin(a) * 8.35, 0.9 + Math.abs(Math.cos(a)) * 0.3, 5.6, 0.9 + Math.abs(Math.sin(a)) * 0.3, k % 2 ? GLASS : STONE);
+      g.box(Math.cos(a) * 8.35, 6, Math.sin(a) * 8.35, 0.9 + Math.abs(Math.cos(a)) * 0.3, 5.6, 0.9 + Math.abs(Math.sin(a)) * 0.3, k % 2 ? GLASS : PALE);
     }
+  },
+  // The long low wing on the north side: one floor of warm ochre with small framed windows, under its own tiles. Its outer wall is at +x.
+  duomowing: (g) => wing(g, [-4.2, -1.4, 1.4, 4.2]),
+  // The same with the side gate in the middle: an arch in black and white stripes.
+  duomogate: (g) => {
+    wing(g, [-4.4, 4.4]);
+    for (let k = 0; k < 9; k++) {
+      const [a, b] = [(k * Math.PI) / 9, ((k + 1) * Math.PI) / 9];
+      const hex = k % 2 ? MARBLE : DARK;
+      // Around the top of the door, in wedges.
+      const p = (t: number, r: number): number[] => [4.34, 4.1 + Math.sin(t) * r, Math.cos(t) * r];
+      g.quad(p(a, 1.5), p(a, 2.3), p(b, 2.3), p(b, 1.5), hex);
+    }
+    for (const s of [-1, 1]) for (let k = 0; k < 6; k++) g.box(4.2, k * 0.68, s * 1.9, 0.3, 0.68, 0.8, k % 2 ? MARBLE : DARK);
+    g.box(4.16, 0, 0, 0.2, 4.1, 3, BRONZE).roll(4.14, 4.1, 0, 1.5, 0.2, 14, BRONZE, 0, true).box(4.3, 0, 0, 0.06, 4.1, 0.14, DARK);
+  },
+  // The Madonna of white marble on her tall pedestal, on two steps with eight sides: scrolls and tablets below, children with wings half way up, a crown on top.
+  immacolata: (g) => {
+    g.cyl(0, 0, 0, 4.6, 4.6, 0.25, 8, VEIN).cyl(0, 0.25, 0, 3.7, 3.7, 0.25, 8, MARBLE);
+    g.box(0, 0.5, 0, 3.6, 0.45, 3.6, MARBLE).box(0, 0.95, 0, 3, 0.35, 3, VEIN).box(0, 1.3, 0, 2.4, 2.1, 2.4, MARBLE).box(0, 3.4, 0, 2.9, 0.25, 2.9, VEIN);
+    for (const s of [-1, 1]) {
+      // Tablets on all four sides.
+      g.box(0, 1.6, s * 1.22, 1.5, 1.4, 0.08, VEIN).box(s * 1.22, 1.6, 0, 0.08, 1.4, 1.5, VEIN);
+      g.box(0, 1.78, s * 1.27, 1.1, 1.0, 0.05, ASHLAR).box(s * 1.27, 1.78, 0, 0.05, 1.0, 1.1, ASHLAR);
+      // Scrolls at the corners.
+      for (const t of [-1, 1]) g.limb(s * 1.8, 0.95, t * 1.8, s * 1.55, 2.2, t * 1.55, 0.3, MARBLE, 0.18).limb(s * 1.55, 2.2, t * 1.55, s * 1.25, 3.3, t * 1.25, 0.18, MARBLE, 0.3).ball(s * 1.82, 1.15, t * 1.82, 0.34, 0.34, 0.34, VEIN);
+    }
+    g.box(0, 3.65, 0, 1.9, 1.7, 1.9, MARBLE).box(0, 5.35, 0, 2.3, 0.22, 2.3, VEIN);
+    for (const s of [-1, 1]) for (const t of [-1, 1]) figure(g, s * 1.15, 3.65, t * 1.15, 1.35, MARBLE);
+    g.box(0, 5.57, 0, 1.3, 2.9, 1.3, MARBLE, 0, 0, 0.8).box(0, 8.47, 0, 1.5, 0.2, 1.5, VEIN);
+    for (let k = 0; k < 4; k++) {
+      const [c, d] = [Math.cos(k * 1.571 + 0.785), Math.sin(k * 1.571 + 0.785)];
+      g.ball(c * 0.72, 6.5, d * 0.72, 0.28, 0.32, 0.28, MARBLE).ball(c * 0.98, 6.55, d * 0.98, 0.3, 0.12, 0.3, VEIN);
+    }
+    // The clouds under her feet.
+    for (const [x, y, z, r] of [[0, 8.95, 0, 0.72], [0.5, 8.85, 0.3, 0.42], [-0.45, 8.85, -0.35, 0.45], [-0.3, 8.9, 0.45, 0.38]] as const) g.ball(x, y, z, r, r * 0.7, r, VEIN);
+    g.cyl(0, 9.3, 0, 0.55, 0.3, 1.55, 9, MARBLE).ball(0, 10.75, 0, 0.36, 0.34, 0.28, MARBLE).ball(0, 11.28, 0.04, 0.24, 0.28, 0.24, MARBLE);
+    g.box(0, 9.5, -0.3, 0.85, 1.4, 0.12, VEIN, 0, 0, 0.7).limb(-0.3, 10.7, 0.05, -0.1, 10.45, 0.36, 0.09, MARBLE, 0.07).limb(0.3, 10.7, 0.05, 0.1, 10.45, 0.36, 0.09, MARBLE, 0.07);
+    g.cyl(0, 11.55, 0, 0.24, 0.3, 0.22, 8, GOLD, 0, 0, false).box(0, 11.77, 0, 0.06, 0.4, 0.06, GOLD).box(0, 11.98, 0, 0.24, 0.06, 0.06, GOLD);
+    for (let k = 0; k < 10; k++) g.ball(Math.cos(k * 0.628) * 0.5, 11.35 + Math.sin(k * 0.628) * 0.5, -0.08, 0.055, 0.055, 0.04, GOLD);
   },
   // The way through between the tower and the church.
   duomoarch: (g) => {
