@@ -68,6 +68,8 @@ export const shared = {
   uStep: { value: 4e-6 },
   /** Fade buildings that stand between the camera and the hole. */
   uCutaway: { value: 1 },
+  /** How much the ground opens that lies higher than the hole and covers it, 0 to 1: above a wall on the side of the camera. */
+  uBrow: { value: 0 },
   ...gapUniforms,
   ...climate,
   ...rideUniforms,
@@ -260,6 +262,12 @@ export function patch(m: Material, key: string, vertexHead: string, vertexBody: 
   m.customProgramCacheKey = () => key;
 }
 
+const SIEVE = /* glsl */ `
+// Ordered dots in blocks of eight by eight pixels: 1/128 to 127/128, all of them the same number of times.
+float sieve2(vec2 p){ return fract(dot(mod(floor(p), 2.), vec2(.5, .75))); }
+float sieve(vec2 p){ return sieve2(p * .25) * .0625 + sieve2(p * .5) * .25 + sieve2(p) + .0078125; }
+`;
+
 /**
  * What is left out of a thing so that the hole can be seen. `cutShare` says how much of a place is
  * gone, 0 to 1 with soft edges: by the porthole in whatever covers the hole, see curtain.ts and PORT
@@ -267,10 +275,7 @@ export function patch(m: Material, key: string, vertexHead: string, vertexBody: 
  * big to fall. Things that are falling in stay whole. `sieve` turns the share into dots.
  */
 const CUT = /* glsl */ `
-// Ordered dots in blocks of eight by eight pixels: 1/128 to 127/128, all of them the same number of times.
-float sieve2(vec2 p){ return fract(dot(mod(floor(p), 2.), vec2(.5, .75))); }
-float sieve(vec2 p){ return sieve2(p * .25) * .0625 + sieve2(p * .5) * .25 + sieve2(p) + .0078125; }
-float cutShare(){
+${SIEVE}float cutShare(){
   float r = uHole.z, share = 0.;
   if (uCutaway > .5 && vHigh > ${P.above}) {
     vec3 rel = vWPos - uEye;
@@ -840,6 +845,11 @@ varying float vTake; // how thick the slush is here, see drape.ts
 varying vec3 vNor;
 flat varying float vKind;
 uniform vec3 uSun;
+uniform float uBrow;
+uniform float uLift;
+uniform vec3 uEye;
+uniform vec4 uSight;
+${SIEVE}
 ${STREET_HEAD}
 `,
     /* glsl */ `
@@ -851,6 +861,11 @@ vec3 glowOut = vec3(0.);
   if (dist < uHole.z * 1.4 + .5) {
     rr = rimRadius(dh);
     if (dist < rr) discard;
+  }
+  if (uBrow > .01 && vWPos.y > uLift + 1.) {
+    vec3 rel = vWPos - uEye;
+    float t = dot(rel, uSight.xyz), core = (uHole.z * ${PORT.core.toFixed(2)} + ${PORT.rim.toFixed(2)}) * t / uSight.w;
+    if (t > 0. && t < uSight.w && uBrow * (1. - smoothstep(core, core * 1.5, length(rel - uSight.xyz * t))) > sieve(gl_FragCoord.xy)) discard;
   }
   // Where Christmas is, there is snow in every season.
   float snowed = step(${SNOWED}. - .5, vKind);

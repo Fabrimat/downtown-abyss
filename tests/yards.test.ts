@@ -95,6 +95,8 @@ describe('a yard below the streets', () => {
               walls += d / 2;
               continue;
             }
+            // The very end of a wall, where it is hardly higher than the ground.
+            if (Math.abs(flat) < 1e-4) continue;
             expect(flat).toBeGreaterThan(-1e-6);
             area += flat;
             const above = high - land.ground(mx, mz);

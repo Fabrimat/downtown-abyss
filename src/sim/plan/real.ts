@@ -4,6 +4,7 @@
  * face. Those of the map itself are always there. Those of its sheets are made when somebody comes close, and dropped
  * when nobody is around any more. The files come from `tools/cities/convert.ts`, see docs/cities.md.
  */
+import { Split, type Packed } from '../../cities/split';
 import { atan2, cos, hypot, sin } from '../../core/exact';
 import { clamp } from '../../core/math';
 import { AFLOAT, ARCH, type ArchKey } from '../archetypes';
@@ -107,6 +108,8 @@ export interface CityMap extends Sheet {
   yards?: number[][];
   /** Streets with walls beside them, in triangles, see `stripOf` in terrain.ts. */
   strips?: number[][];
+  /** Upright walls in the net of heights, see src/cities/split.ts. */
+  walls?: Packed;
   /** The rest of a large city. */
   sheets?: Index;
   /** The number of the tram line. */
@@ -641,7 +644,9 @@ class RealLand extends Land {
     super(city);
     if (city.map.sheets) this.steepest = BANK;
     this.yards = (city.map.yards ?? []).map(([floor, ...pts]) => ({ floor: floor!, pts }));
-    this.pave((city.map.strips ?? []).map(stripOf));
+    const { strips = [], walls, land } = city.map;
+    const cut = walls ? Split.unpack({ x: land.x, z: land.z, step: land.step, wide: land.wide, high: land.high! }, walls) : [];
+    this.pave([...strips, ...cut].map(stripOf));
   }
 
   override rise(): number {

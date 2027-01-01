@@ -9,7 +9,7 @@ import { Color } from 'three';
 import { clamp } from '../core/math';
 import type { Tile } from '../sim/plan/chunk';
 import { SLUSH_LAYER, SNOWED, THAW } from '../sim/plan/ground';
-import { CH, NODE, NODES, onStrip, type Strip, type Terrain } from '../sim/terrain';
+import { CH, NODE, NODES, inYard, onStrip, type Strip, type Terrain } from '../sim/terrain';
 
 /** Right above the block, below all that is laid out on it. */
 const THAW_LAYER = 1;
@@ -148,7 +148,14 @@ class Drape {
         const [mx, mz] = [ax + (dx * (t + u)) / 2, az + (dz * (t + u)) / 2];
         if (u - t < 1e-6 || mx < 0 || mz < 0 || mx >= CH || mz >= CH) continue;
         const [px, pz, qx, qz] = [ax + dx * t, az + dz * t, ax + dx * u, az + dz * u];
-        const [p, r, f, g] = [this.height(px, pz), this.height(qx, qz), onStrip(yard, px, pz), onStrip(yard, qx, qz)];
+        // What lies beyond it: another strip, or the land. Two strips share one wall, which the first of them draws.
+        const far = Math.hypot(dx, dz) * 100;
+        const [ox, oz] = [mx + dz / far, mz - dx / far];
+        const beyond = this.yards.findIndex((y) => y !== yard && inYard(y, ox, oz));
+        if (beyond >= 0 && beyond < this.yards.indexOf(yard)) continue;
+        const next = this.yards[beyond];
+        const [f, g] = [onStrip(yard, px, pz), onStrip(yard, qx, qz)];
+        const [p, r] = next ? [onStrip(next, px, pz), onStrip(next, qx, qz)] : [this.height(px, pz), this.height(qx, qz)];
         // Its face looks into the yard, or away from the terrace. The ground hides what reaches too deep.
         const sides = (f - p) * (g - r) < 0 ? [1, -1] : [f + g > p + r ? 1 : -1];
         for (const side of sides) {

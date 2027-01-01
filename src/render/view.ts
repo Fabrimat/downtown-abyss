@@ -39,7 +39,7 @@ import { Lookout } from '../sim/lookout';
 import { GATES } from '../sim/quiet';
 import { porthole, type Port } from '../sim/lens';
 import type { Tour } from './tour';
-import { CH, NODE, WATER, inYard } from '../sim/terrain';
+import { CH, NODE, WATER } from '../sim/terrain';
 import type { MutationId } from '../sim/mutations';
 import type { Tile } from '../sim/plan/chunk';
 import { DEPARTMENT } from '../sim/department';
@@ -1142,7 +1142,7 @@ export class View {
     const deep = land.yards.length > 0 || land.strips.length > 0 ? land.streets(h.x, h.z) - land.ground(h.x, h.z) : 0;
     this.deep += (deep - this.deep) * damp(12, dt);
     shared.uLift.value = this.ground(h.x, h.z) + deep - this.deep;
-    const edge = [...land.yards, ...land.strips].some((y) => inYard(y, h.x, h.z, h.r * 2 + NODE * 1.5));
+    const edge = land.walled(h.x, h.z, h.r * 2 + NODE * 1.5);
     shared.uSill.value.set(hx, hz, shared.uLift.value, edge ? h.r * 2 : 0);
     placePool(this.stage.land.pool, origin.x, origin.z);
     const eye = shared.uEye.value;
@@ -1150,6 +1150,12 @@ export class View {
     const far = this.v.length();
     this.v.divideScalar(far);
     shared.uSight.value.set(this.v.x, this.v.y, this.v.z, far);
+    // So does the ground, where a wall holds it on the side of the camera.
+    let covered = 0;
+    if (!this.tour && land.strips.length > 0) {
+      for (let s = 1; s < 30 && covered === 0; s++) if (land.ground(h.x - this.v.x * s, h.z - this.v.z * s) > shared.uLift.value - this.v.y * s) covered = 1;
+    }
+    shared.uBrow.value += (covered - shared.uBrow.value) * damp(8, dt);
     // Whatever covers the hole opens up.
     this.v.set(eye.x + origin.x, eye.y, eye.z + origin.z);
     if (this.tour) this.curtain.clear();
