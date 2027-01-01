@@ -45,6 +45,7 @@ interface Fuse {
   x: number;
   z: number;
   r: number;
+  reach: number;
   /** Seconds left, or 0. */
   t: number;
 }
@@ -71,7 +72,7 @@ export class Organs {
   spare = 0;
   /** What the Department aims at instead of the hole, while t is above 0. */
   readonly paint = { x: 0, z: 0, r: 1, vx: 0, vz: 0, t: 0 };
-  readonly fuses: Fuse[] = Array.from({ length: 3 }, () => ({ x: 0, z: 0, r: 1, t: 0 }));
+  readonly fuses: Fuse[] = Array.from({ length: 3 }, () => ({ x: 0, z: 0, r: 1, reach: 0, t: 0 }));
   dish: Category | null = null;
   dishTime = 0;
   /** What the hole fancies: it counts more, and has a mark. */
@@ -339,6 +340,8 @@ export class Organs {
       f.x = hole.x + Math.cos(a) * d;
       f.z = hole.z + Math.sin(a) * d;
       f.r = r;
+      // Reach past the ground the gulp just cleared. Minefield already sets its traps off to the sides.
+      f.reach = (n === 1 ? hole.r * 3.5 : r * 1.7) + 1.5;
       f.t = TRAP_WAIT;
     }
   }
@@ -802,7 +805,7 @@ export class Organs {
       f.t = 0;
       const g = gaps.open('trap', f.x, f.z, f.r, TRAP_OPEN);
       if (!g) continue;
-      this.shake(f.x, f.z, f.r * 1.7 + 1.5, 10, f.r * 0.95, 1.4, 0, g);
+      this.shake(f.x, f.z, f.reach, 10, f.r * 0.95, 1.4, 0, g);
       this.tell(level.minefield ? 'minefield' : 'trap', f.x, f.z, f.r);
     }
     gaps.update(dt, game.bodies);

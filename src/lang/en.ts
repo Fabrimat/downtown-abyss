@@ -1579,7 +1579,7 @@ export const en = {
     echo_effect2: 'Every gulp comes back twice, a second apart, for free',
     echo_remark: 'Complaints will be repeated.',
     trap: 'Trapdoor',
-    trap_effect: 'Gulp leaves a trapdoor, {n}% of your size, that opens two seconds later',
+    trap_effect: 'Gulp leaves a trapdoor {n}% of your size. After two seconds it opens and pulls nearby objects in',
     trap_remark: 'Mind the gap. And the next one.',
     helping: 'Second helping',
     helping_effect: 'A gulp that lands something over half your size recharges at once',

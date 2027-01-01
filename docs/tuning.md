@@ -490,7 +490,7 @@ Two numbers are the first and the second level. "Early" is a hole up to 3 m, "la
 | Deep breath | Gulp | Common | One / two gulps in reserve | | A pair of lungs, dots on the button | Dodging, chasing | |
 | Long throat | Gulp | Unusual | Gulp reaches 1.8 / 2.3 times as far ahead | Half as far to the sides | A funnel that points ahead and swells | Avenues, trains, crowds that run | Echo |
 | Echo | Gulp | Unusual | Every gulp comes back once / twice for free | | A gong, rings that repeat | Dense streets | Long throat |
-| Trapdoor | Gulp | Unusual | Gulp leaves a trapdoor, 70 / 100% of your size, open after two seconds | Late by design | A hatch, a mark on the street, then an opening | Traffic, places you circle | Loose seam |
+| Trapdoor | Gulp | Unusual | Gulp leaves a trapdoor, 70 / 100% of your size. After two seconds it opens for 2.6 s and draws up to ten objects from within 3.5 hole radii + 1.5 m | Late by design | A hatch, a mark on the street, then an opening | Traffic, places you circle | Loose seam |
 | Second helping | Gulp | Rare | A gulp that lands something over half your size recharges at once, once / twice in a row | | Knife and fork | One size above the crowd | |
 | People person | Appetite | Unusual | People walk up to you / and count double | More people in every chain, no more variety | A moustache | Squares, stations, by day | Long lunch |
 | Season ticket | Appetite | Unusual | Trains crawl past you, rails count 2 / 3 times | | A conductor's cap | Near a line or a station | |
@@ -528,7 +528,7 @@ Evolved. These have one level and always need both halves.
 | Crocodile | Wide grin, Loose jaw | The slot takes things up to 50% of your size | A wider slot, a snapping head |
 | Joyride | Restless ground, High octane | While a vehicle makes you faster, things 25% too big fit in | A steering wheel |
 | Event horizon | Long throat, Echo | Gulp lasts 1.4 seconds and reaches as far to all sides as ahead | A black ball in a ring of light |
-| Minefield | Trapdoor, Loose seam | Three trapdoors around you | Three hatches, a mine |
+| Minefield | Trapdoor, Loose seam | Three trapdoors around you, each pulling from within 1.7 trapdoor radii + 1.5 m | Three hatches, a mine |
 | Headliner | People person, Long lunch | Every person makes a chain last a second longer, and 40 in one chain are a square meal | A microphone |
 | Fault line | Undermining, Rumbling tummy | Every tremor makes the buildings around you 25% easier to swallow | Ground that is split in two |
 | Own goal | Acid lining, Bad breath | Cement that fizzes away lands on a mixer and sends it home | A football |

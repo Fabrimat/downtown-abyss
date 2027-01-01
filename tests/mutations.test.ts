@@ -264,6 +264,21 @@ describe('what they do', () => {
     expect(eaten.has(o)).toBe(true);
   });
 
+  test.each([1, 2])('trapdoor level %i draws in a crate beyond the gulp when it opens', (level) => {
+    const eaten = new Set<Obj>();
+    const { game, run } = wearing([['trap', level]], 4, { hooks: { swallowed: (o) => void eaten.add(o) } });
+    deserted(game);
+    const crate = game.world.spawn(ARCH.crate, game.hole.x - 13, game.hole.z, 0, 1, 1, 1, 0xffffff, State.Still);
+    game.world.strays.push(crate);
+    game.gulp();
+    run(1.9, 1);
+    expect(crate.state).toBe(State.Still);
+    run(0.2, 1);
+    expect(game.bodies.list.find((b) => b.active && b.obj === crate)?.home?.kind).toBe('trap');
+    run(2.4, 1);
+    expect(eaten.has(crate)).toBe(true);
+  });
+
   test('a trapdoor closes again, but not on what is still falling', () => {
     const world = new World(1);
     const eaten: Obj[] = [];

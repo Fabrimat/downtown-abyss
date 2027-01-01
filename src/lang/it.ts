@@ -1538,7 +1538,7 @@ export const it: Words = {
     echo_effect2: 'Ogni risucchio torna due volte, a un secondo di distanza, gratis',
     echo_remark: 'I reclami verranno ripetuti.',
     trap: 'Botola',
-    trap_effect: 'Il risucchio lascia una botola, pari al {n}% della tua taglia, che si apre dopo due secondi',
+    trap_effect: 'Il risucchio lascia una botola pari al {n}% della tua taglia. Dopo due secondi si apre e attira gli oggetti vicini',
     trap_remark: 'Attenzione al vuoto. E a quello dopo.',
     helping: 'Il bis',
     helping_effect: 'Un risucchio che prende qualcosa di più grande di metà di te si ricarica subito',
