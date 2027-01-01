@@ -457,7 +457,23 @@ Now and then people hold a sit-in before an office of the Department or on a str
 | Those against it | point, step back 3 m, run after 6 s or when it is at their heels |
 | Its fans | follow it for 30 s, at 4.5 to 6.5 m from the rim |
 
-In the developer tools there is the event "A protest near by". `tests/protests.test.ts` goes through one.
+Every second protest is a march instead (`src/sim/march.ts`): a warden in front, a banner with the drawing of the cause between two poles, rows of three with placards, a few flags, a drum and a megaphone, and a warden at the end.
+
+| | |
+|---|---|
+| People | 30 to 40 marchers and 2 wardens, with fewer than 24 who can come unseen there is none |
+| Street | at least 3.4 m from the middle to the kerb, no lane, no tram rails, no railway crossing, no church or hospital within 30 m |
+| Way | 60 to 110 m straight on, in the lane of its direction: who comes the other way gets past |
+| Pace | 0.9 m/s, one who lags goes up to 2.4 m/s |
+| Rows | 1.35 m apart, about 0.95 m between two |
+| Cars | behind it they wait, nobody new turns into its streets or drives across it at a junction, and its front waits up to 20 s for a car that stands across the way |
+| Where it begins | in the outer third of what the camera could see, and out of the picture: people walk to their places, and where they cannot come unseen they are there already |
+| Those against the hole | as at a sit-in, and they march on if it goes away within 9 s |
+| Drum | every 1.3 s, with the sound of a knock |
+
+It gathers when everybody, or 40 s, is there, and walks off at the end of its way.
+
+In the developer tools there are the events "A protest near by" and "A march near by". `tests/protests.test.ts` goes through a sit-in, `tests/march.test.ts` through marches in many cities.
 
 ## The events of the year
 

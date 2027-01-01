@@ -795,6 +795,7 @@ const MODELS: Record<ArchKey, (g: Geo) => void> = {
   shopping: stand('shopping'),
   parcel: stand('parcel'),
   placard: stand('placard'),
+  drum: stand('drum'),
   suitcase: stand('suitcase'),
   pizzaslice: stand('pizzaslice'),
   pizzabox: stand('pizzabox'),

@@ -474,6 +474,8 @@ export class Traffic {
   people: People | null = null;
   /** Is this street closed off? Only those who are called drive into it, or who have no other way. */
   closed: (line: Line) => boolean = () => false;
+  /** Is something passing through this junction that bars this way through it? */
+  barred: (node: Node, from: Line, to: Line) => boolean = () => false;
   trams: Trams | null = null;
   /** Everybody who sits on two wheels, whoever drives them. */
   readonly saddles: Saddles;
@@ -1317,6 +1319,12 @@ export class Traffic {
     let most = 0;
     for (const o of this.cars) if (o.active) most = Math.max(most, depth(b, o.box), o.tow ? depth(b, o.tow.box) : 0);
     return most;
+  }
+
+  /** Does a car that is moving reach into this box? */
+  driven(b: Box): boolean {
+    for (const o of this.cars) if (o.active && o.v > 0.4 && depth(b, o.box) > 0) return true;
+    return false;
   }
 
   // For those on bicycles, who are no cars but share the road with them.
@@ -2976,6 +2984,7 @@ export class Traffic {
   private mayEnter(c: Car, j: Junction, env: TrafficEnv): boolean {
     const { node } = j;
     if (j.rail && env.railClosed(node)) return false;
+    if (this.barred(node, c.line, c.next!)) return false;
     const rush = c.rushing;
     if (!rush && this.sirens.length > 0) {
       // Whoever stands in the way of one of them drives on, also when another one comes: that one may be waiting for the first.

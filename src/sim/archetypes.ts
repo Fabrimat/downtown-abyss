@@ -87,6 +87,7 @@ const rows = {
   shopping: ['street', 0.42, 0.24, 0.44],
   parcel: ['street', 0.38, 0.3, 0.34],
   placard: ['street', 0.85, 0.12, 2.1],
+  drum: ['street', 0.56, 0.56, 0.42],
   suitcase: ['street', 0.42, 0.26, 0.7],
   // Food that fell out of a hand, a little larger than in reality so that it can be told apart.
   pizzaslice: ['street', 0.3, 0.05, 0.3],

@@ -7,14 +7,14 @@ import type { ArchKey } from './archetypes';
 import type { Area } from './plan/face';
 import type { Obj } from './world';
 
-export const ROLES = ['casual', 'shopper', 'office', 'tourist', 'builder', 'farmer', 'fisher', 'nurse', 'police', 'pupil', 'sport', 'cleaner', 'courier', 'smart', 'waiter', 'cook', 'biker', 'racer', 'prisoner', 'home', 'guest', 'keeper', 'referee', 'skater', 'skaterguest', 'goalie', 'fielder', 'fielderguest', 'batter', 'batterguest', 'zookeeper'] as const;
+export const ROLES = ['casual', 'shopper', 'office', 'tourist', 'builder', 'farmer', 'fisher', 'nurse', 'police', 'pupil', 'sport', 'cleaner', 'courier', 'smart', 'waiter', 'cook', 'biker', 'racer', 'prisoner', 'home', 'guest', 'keeper', 'referee', 'skater', 'skaterguest', 'goalie', 'fielder', 'fielderguest', 'batter', 'batterguest', 'zookeeper', 'warden'] as const;
 export type Role = (typeof ROLES)[number];
 export type Age = 'child' | 'adult' | 'old';
 export const AIDS = ['none', 'stick', 'wheelchair', 'pram', 'dog'] as const;
 export type Aid = (typeof AIDS)[number];
 
 /** Everything that somebody can hold, by the way it is held. An object only carries the number. */
-export const HELD = ['none', 'phone', 'call', 'film', 'bag', 'groceries', 'coffee', 'newspaper', 'suitcase', 'briefcase', 'flowers', 'hammer', 'balloon', 'icecream', 'camera', 'parcel', 'book', 'broom', 'hoe', 'rod', 'plate', 'pizza', 'pizzabox', 'hamburger', 'hotdog', 'chips', 'kebab', 'sandwich', 'doughnut', 'croissant', 'apple', 'noodles', 'popcorn', 'drink', 'hockeystick', 'bat', 'racket', 'noholes', 'holelove', 'nocork', 'sadcone', 'coffeeclock', 'benchbird', 'lampmiss', 'moredonuts'] as const;
+export const HELD = ['none', 'phone', 'call', 'film', 'bag', 'groceries', 'coffee', 'newspaper', 'suitcase', 'briefcase', 'flowers', 'hammer', 'balloon', 'icecream', 'camera', 'parcel', 'book', 'broom', 'hoe', 'rod', 'plate', 'pizza', 'pizzabox', 'hamburger', 'hotdog', 'chips', 'kebab', 'sandwich', 'doughnut', 'croissant', 'apple', 'noodles', 'popcorn', 'drink', 'hockeystick', 'bat', 'racket', 'noholes', 'holelove', 'nocork', 'sadcone', 'coffeeclock', 'benchbird', 'lampmiss', 'moredonuts', 'megaphone', 'drum', 'flag', 'banner_noholes', 'banner_holelove', 'banner_nocork', 'banner_sadcone', 'banner_coffeeclock', 'banner_benchbird', 'banner_lampmiss', 'banner_moredonuts'] as const;
 export type Held = (typeof HELD)[number];
 
 const numbers = <T extends string>(names: readonly T[]): Readonly<Record<T, number>> => Object.fromEntries(names.map((n, i) => [n, i])) as Record<T, number>;
@@ -67,6 +67,17 @@ const DROPS: Readonly<Partial<Record<Held, ArchKey>>> = {
   benchbird: 'placard',
   lampmiss: 'placard',
   moredonuts: 'placard',
+  megaphone: 'tool',
+  drum: 'drum',
+  flag: 'placard',
+  banner_noholes: 'placard',
+  banner_holelove: 'placard',
+  banner_nocork: 'placard',
+  banner_sadcone: 'placard',
+  banner_coffeeclock: 'placard',
+  banner_benchbird: 'placard',
+  banner_lampmiss: 'placard',
+  banner_moredonuts: 'placard',
 };
 export const dropOf = (held: number): ArchKey | undefined => DROPS[HELD[held]!];
 

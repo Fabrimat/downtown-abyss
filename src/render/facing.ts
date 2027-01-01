@@ -26,7 +26,7 @@ export const SHOWN: Record<Side, readonly PieceKey[]> = {
     table picnic beertable menuboard garland pizza doughnut burger gelato taco maki loaf burgersign conesign doughnutsign pizzasign icekiosk chestnuts
     pizzabox hamburger hotdog chips kebab sandwich ringdoughnut apple noodles popcorn drink
     pizzeria bakery cafe gelateria burgerbar kebabhouse sushibar noodlebar taqueria trattoria fishgrill brewery inn farmshop diner
-    stall kiosk cornershop parcel placard supermarket mall fuelroof fuelshop pump priceboard pylon flowerkiosk marketstall xmasstall
+    stall kiosk cornershop parcel placard drum supermarket mall fuelroof fuelshop pump priceboard pylon flowerkiosk marketstall xmasstall
     bike car sedan taxi mini estate suv sports cabrio classic pickup electric police motorhome
     straddle harvester
     gate buffers platform points railsignal trammast wirepole tramsign tramshelter tramdeck station terminus

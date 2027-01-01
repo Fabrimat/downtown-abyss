@@ -32,7 +32,7 @@ function run(seed = 7): Run {
 /** A run with a protest that has just been called. */
 function called(cause?: number): Run {
   const r = run();
-  for (let k = 0; k < 20 && !r.game.protests.start(r.game.hole, r.game.range); k++) r.step(1);
+  for (let k = 0; k < 20 && !r.game.protests.start(r.game.hole, r.game.range, false, 'sitin'); k++) r.step(1);
   expect(r.game.protests.on).not.toBeNull();
   if (cause !== undefined) r.game.protests.on!.cause = cause;
   return r;

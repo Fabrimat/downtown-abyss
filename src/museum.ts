@@ -96,6 +96,7 @@ const PLACES = {
   shopping: ['shops', 'hands'],
   parcel: ['shops', 'hands'],
   placard: ['street', 'hands'],
+  drum: ['street', 'hands'],
   suitcase: ['street', 'hands'],
   pizzaslice: ['food', 'snack'],
   pizzabox: ['food', 'snack'],

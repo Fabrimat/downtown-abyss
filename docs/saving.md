@@ -38,7 +38,7 @@ The city is only its seed. Kept is what is different:
 - `christmas`: whether it was Christmas when the run began. The date of the device decides that once, see `calendar.ts`. The city of the run stays like that, also when it is taken up again in February, because what was eaten is counted by its place in the chunk. Runs without it are from builds where every day was Christmas
 - `feast`: the event of the year in which the run began, if there was one. It stays for the whole run, for the same reason
 - `ufo`: the second of the run at which the visitors from far away come, or -1 when they have been there or do not come at all. Whoever was in the city when the run was put away is gone after coming back, and what hung in the beam stands in its place
-- `protest`: seconds of play until the next protest and the state of its dice, and while one goes on also its cause, its place, which way it faces and the seconds it may still last. Whoever takes part walks there again from out of sight
+- `protest`: seconds of play until the next protest and the state of its dice, and while one goes on also its cause, its place, which way it faces and the seconds it may still last, and of a march the beginning of its way instead of its place and how far its front has come. Whoever takes part walks there again from out of sight
 - `golden`: whether the golden train has been there, because it comes once in a run
 - `waits`: the seconds until a gulp, the lip, the sights and the files work again
 - `books`: what counts towards permits within one run

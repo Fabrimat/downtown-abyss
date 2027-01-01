@@ -837,6 +837,8 @@ async function boot(): Promise<void> {
     protest(e, x, z) {
       if (mode !== 'play') return;
       if (e === 'cheer') return sound.play('cheer', from(x, z));
+      // The game has no drum: its dull knock keeps the step of a march.
+      if (e === 'drum') return sound.play('bonk', from(x, z));
       // The card only once: after that the signs speak for themselves.
       if (e !== 'sign' || met === game) return;
       met = game;

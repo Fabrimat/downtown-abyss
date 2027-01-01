@@ -1,17 +1,22 @@
 /**
  * Protests: now and then some people stand somewhere with placards, for a cause that only this world knows. Whoever takes
  * part walks there from out of sight, and walks away again. The tent and the table go up when the first ones are there,
- * and are folded away at the end. See docs/tuning.md for the numbers.
+ * and are folded away at the end. Or they march down a street behind a banner, see march.ts. See docs/tuning.md for the
+ * numbers.
  *
  * Luck of its own, so that nothing else in a run is different because of them.
  */
 import { TAU } from '../core/math';
 import { Rng } from '../core/rng';
 import { ARCH, type ArchKey } from './archetypes';
-import { Act, HOLD } from './folk';
+import { Box } from './boxes';
+import { Act, HOLD, JOB } from './folk';
+import { FEWEST_MARCHING, MARCHERS, PACE, column, place, route, routeAt, type Route, type Slot } from './march';
 import type { People, Walker } from './people';
+import type { Line, Node } from './plan/net';
 import { corner } from './plan/streets';
 import { CH } from './terrain';
+import type { Traffic } from './traffic';
 import { State, type Obj, type World } from './world';
 
 /** What they are for or against. Each of them has a sign of the same name, see folk.ts. The second are the hole's fans. */
@@ -19,8 +24,9 @@ export const CAUSES = ['noholes', 'holelove', 'nocork', 'sadcone', 'coffeeclock'
 export type Cause = (typeof CAUSES)[number];
 const FANS = CAUSES.indexOf('holelove');
 
-/** `sign`: they have gathered near by. `wary`: they have seen the hole. `cheer`: so have its fans. */
-export type ProtestEvent = 'sign' | 'wary' | 'cheer';
+/** `sign`: they have gathered near by. `wary`: they have seen the hole. `cheer`: so have its fans. `drum`: a beat of a march. */
+export type ProtestEvent = 'sign' | 'wary' | 'cheer' | 'drum';
+export type ProtestKind = 'sitin' | 'march';
 
 export interface ProtestHooks {
   protest(e: ProtestEvent, x: number, z: number, cause: Cause): void;
@@ -45,14 +51,34 @@ const NOTICE = 16;
 const FOLLOW = 30;
 /** Seconds to put up the tent and the table, or to fold them. */
 const RAISE = 2;
+/** Part of the protests that march. */
+const MARCHING = 0.5;
+/** Seconds between two beats of the drum. */
+const BEAT = 1.3;
+/** So long a march waits at most for a car that stands across its way. */
+const HINDERED = 20;
+/** Metres that somebody in a march is steered ahead of their place, so that they never stop and start. */
+const LEAD = 1.5;
 
-type Phase = 'gather' | 'stand' | 'wary' | 'follow' | 'leave';
+type Phase = 'gather' | 'stand' | 'march' | 'wary' | 'follow' | 'leave';
 
 interface Member {
   w: Walker;
   n: number;
   x: number;
   z: number;
+  /** Their place in a march. */
+  slot?: Slot;
+}
+
+/** A march: its way, once it is found again, what is kept of it, and how far its front has come. */
+interface Walk {
+  route: Route | null;
+  readonly from: readonly [x: number, z: number, yaw: number];
+  s: number;
+  /** Seconds it has been waiting for a car. */
+  waited: number;
+  beat: number;
 }
 
 interface Thing {
@@ -82,6 +108,8 @@ export interface Protest extends Spot {
   told: boolean;
   /** Have they been here since the hole last went far away, or since the run was taken up? */
   came: boolean;
+  /** Only a march has one. */
+  walk?: Walk;
 }
 
 const UNSUITED = /church|hospital/;
@@ -91,10 +119,12 @@ export class Protests {
   /** Seconds of play until the next one. */
   next: number;
   private readonly rng: Rng;
+  private readonly box = new Box();
 
   constructor(
     private readonly world: World,
     private readonly people: People,
+    private readonly traffic: Traffic,
     seed: number,
     private readonly hooks: ProtestHooks,
   ) {
@@ -117,10 +147,35 @@ export class Protests {
     return false;
   }
 
-  /** Begins one somewhere around. `close`: the developer tools want it in view. */
-  start(h: { x: number; z: number; r: number }, range: number, close = false): boolean {
+  /** Is a march on its way along this street? Nobody else turns into it then. */
+  holds(line: Line): boolean {
+    const p = this.on;
+    return p !== null && p.phase !== 'leave' && (p.walk?.route?.lines.has(line.id) ?? false);
+  }
+
+  /**
+   * Is a march in this junction, or nearly? Then nobody drives in, except straight along its own street: on the other
+   * side of it there is room.
+   */
+  bars(node: Node, from: Line, to: Line): boolean {
+    const p = this.on;
+    const walk = p?.walk;
+    if (!p || !walk?.route || p.phase === 'leave') return false;
+    const at = walk.route.nodes.get(node.id);
+    const tail = p.members.reduce((m, q) => Math.max(m, q.slot!.back), 0);
+    if (at === undefined || at > walk.s + 12 || at < walk.s - tail - 6) return false;
+    return !(walk.route.lines.has(from.id) && walk.route.lines.has(to.id));
+  }
+
+  /** Begins one somewhere around. `close`: the developer tools want it in view. Without a `kind`, luck picks. */
+  start(h: { x: number; z: number; r: number }, range: number, close = false, kind?: ProtestKind): boolean {
     if (this.on) return false;
     const from = close ? 0.3 : 0.7;
+    if (kind === 'march' || (kind === undefined && this.rng.chance(MARCHING))) {
+      // A whole column cannot come unseen close by, so a march always begins further out.
+      if (this.startMarch(h, range, range * 0.7)) return true;
+      if (kind === 'march') return false;
+    }
     for (const spot of this.spots(h, range * from, range * 1.05)) {
       const p = this.make(spot, this.rng.int(CAUSES.length), this.rng.range(...STAY));
       if (!this.gather(p, h, range)) continue;
@@ -132,6 +187,30 @@ export class Protests {
 
   private make(spot: Spot, cause: number, left: number): Protest {
     return { x: spot.x, z: spot.z, yaw: spot.yaw, cause, left, phase: 'gather', t: 0, members: [], things: [], told: false, came: false };
+  }
+
+  private startMarch(h: { x: number; z: number }, range: number, least: number): boolean {
+    const d = (x: number, z: number): number => Math.hypot(x - h.x, z - h.z);
+    for (let tries = 0; tries < 24; tries++) {
+      const a = this.rng.range(0, TAU);
+      const r = this.rng.range(least, range * 1.05);
+      for (const l of this.world.cutter.lines(h.x + Math.cos(a) * r, h.z + Math.sin(a) * r)) {
+        for (const end of [l.a, l.b]) {
+          if (d(end.x, end.z) < least * 0.6 || d(end.x, end.z) > range * 1.1) continue;
+          const way = route(this.world, l, end, (x, z) => !this.hallowed(x, z));
+          if (!way) continue;
+          // It comes past, not away.
+          const [mx, mz] = place(way.pts, way.length * 0.6, way.off);
+          if (d(mx, mz) > d(end.x, end.z)) continue;
+          const p = this.make({ x: way.x, z: way.z, yaw: way.yaw }, this.rng.int(CAUSES.length), 0);
+          p.walk = { route: way, from: [way.x, way.z, way.yaw], s: 0, waited: 0, beat: 0 };
+          if (!this.gather(p, h, range)) continue;
+          this.on = p;
+          return true;
+        }
+      }
+    }
+    return false;
   }
 
   /** Before the offices first, then on squares. The nearest to the middle of the wanted ring are not sorted: luck picks. */
@@ -169,17 +248,26 @@ export class Protests {
   }
 
   private suits(s: Spot): boolean {
-    if (!this.world.chunkAt(s.x, s.z) || !this.free(s.x, s.z, 1)) return false;
+    return this.world.chunkAt(s.x, s.z) !== undefined && this.free(s.x, s.z, 1) && !this.hallowed(s.x, s.z);
+  }
+
+  /** Is there a church or a hospital close by? */
+  private hallowed(x: number, z: number): boolean {
     for (let i = -1; i <= 1; i++) {
       for (let j = -1; j <= 1; j++) {
-        for (const o of this.world.chunkAt(s.x + i * CH, s.z + j * CH)?.objs ?? []) if (o && UNSUITED.test(o.arch.key) && Math.hypot(o.x - s.x, o.z - s.z) < 30) return false;
+        for (const o of this.world.chunkAt(x + i * CH, z + j * CH)?.objs ?? []) if (o && UNSUITED.test(o.arch.key) && Math.hypot(o.x - x, o.z - z) < 30) return true;
       }
     }
-    return true;
+    return false;
   }
 
   private free(x: number, z: number, r: number): boolean {
     return !this.world.solids.hit(x, z, r) && !this.world.cutter.onRoad(x, z) && !this.world.open(x, z);
+  }
+
+  /** The same for those in a march, who are in the road already. */
+  private passable(p: Protest, x: number, z: number): boolean {
+    return p.walk ? !this.world.solids.hit(x, z, 0.4) && !this.world.open(x, z) : this.free(x, z, 0.4);
   }
 
   /** Where `a` metres to the right and `b` ahead of the middle are. */
@@ -191,6 +279,7 @@ export class Protests {
   /** Calls them there. Each sets out from somewhere nobody sees, and not so far away that they are taken off again. */
   private gather(p: Protest, h: { x: number; z: number }, range: number): boolean {
     const from = (x: number, z: number): boolean => Math.hypot(x - h.x, z - h.z) < range * 1.15 + 6;
+    if (p.walk) return this.muster(p, p.walk, from);
     for (let k = 0; k < SITIN * 2 && p.members.length < SITIN; k++) {
       // Two loose rows along the front, filled from the middle.
       const a = ((k % 2 ? 1 : -1) * Math.ceil((k % 14) / 2) * 1.15) + this.rng.range(-0.25, 0.25);
@@ -201,10 +290,82 @@ export class Protests {
       if (w) p.members.push({ w, n: w.n, x, z });
     }
     if (p.members.length >= FEWEST) return (p.came = true);
-    // Too few could come unseen: those few go on as anybody.
-    for (const m of p.members) this.people.dismiss(m.w);
+    return this.disband(p);
+  }
+
+  /** Too few could come unseen: those few go on as anybody. */
+  private disband(p: Protest): false {
+    for (const m of p.members) {
+      m.w.heedless = false;
+      this.people.dismiss(m.w);
+    }
     p.members.length = 0;
     return false;
+  }
+
+  /** Calls those of a march to their places in the column. */
+  private muster(p: Protest, walk: Walk, from: (x: number, z: number) => boolean): boolean {
+    const way = (walk.route ??= routeAt(this.world, ...walk.from, (x, z) => !this.hallowed(x, z)));
+    if (!way) return false;
+    const slots = column(MARCHERS[0] + this.rng.int(MARCHERS[1] - MARCHERS[0] + 1));
+    walk.s = Math.max(walk.s, slots[slots.length - 1]!.back + 1);
+    const cause = CAUSES[p.cause]!;
+    const held = { warden: HOLD.none, pole: HOLD.none, banner: HOLD[`banner_${cause}`], drum: HOLD.drum, megaphone: HOLD.megaphone, flag: HOLD.flag };
+    for (const slot of slots) {
+      const [x, z] = place(way.pts, walk.s - slot.back, way.off + slot.side);
+      if (this.world.solids.hit(x, z, 0.4)) continue;
+      const w = this.people.member(x, z, slot.part ? held[slot.part] : HOLD[cause], from, true);
+      if (!w) continue;
+      if (slot.part === 'warden') w.obj.job = JOB.warden;
+      // On the road they walk at their own pace, and do not hurry over it.
+      w.heedless = true;
+      p.members.push({ w, n: w.n, x, z, slot });
+    }
+    if (p.members.length < FEWEST_MARCHING) return this.disband(p);
+    p.left = (way.length - walk.s) / PACE + 90;
+    [p.x, p.z] = place(way.pts, walk.s / 2, way.off);
+    return (p.came = true);
+  }
+
+  /** One step of a march: the front moves on, and everybody makes for their place behind it. */
+  private march(p: Protest, walk: Walk, dt: number): void {
+    const way = walk.route!;
+    const { box } = this;
+    const [x, z, dx, dz] = place(way.pts, walk.s + 2.2, way.off);
+    [box.x, box.z, box.fx, box.fz, box.hw, box.hd] = [x, z, dx, dz, 1.4, 1.4];
+    // Not into a car that stands there, but not for ever either.
+    const hindered = walk.waited < HINDERED && this.traffic.touching(box) > 0;
+    if (hindered) walk.waited += dt;
+    else {
+      // Once it has given up waiting it stays so until the way is free again.
+      if (walk.waited >= HINDERED && this.traffic.touching(box) === 0) walk.waited = 0;
+      walk.s += PACE * dt;
+    }
+    let tail = 0;
+    for (const m of p.members) {
+      const { w } = m;
+      const { back, side } = m.slot!;
+      tail = Math.max(tail, back);
+      const [tx, tz] = place(way.pts, walk.s - back + LEAD, way.off + side);
+      const far = Math.hypot(tx - w.obj.x, tz - w.obj.z);
+      if (w.mode === 'busy') this.people.send(w, tx, tz);
+      else if (w.mode !== 'walk' && w.mode !== 'wait') continue;
+      w.tx = tx;
+      w.tz = tz;
+      w.via.length = 0;
+      w.speed = Math.max(0, Math.min(2.4, (hindered ? 0 : PACE) + (far - LEAD) * 0.9));
+      // Nobody walks into the side of a car that passes. It stands at once, which nobody would do who is in front of one.
+      const d = Math.hypot(tx - w.obj.x, tz - w.obj.z) || 1;
+      const [ux, uz] = [(tx - w.obj.x) / d, (tz - w.obj.z) / d];
+      [box.x, box.z, box.fx, box.fz, box.hw, box.hd] = [w.obj.x + ux * 0.7, w.obj.z + uz * 0.7, ux, uz, 0.35, 0.6];
+      if (this.traffic.driven(box)) w.speed = w.v = 0;
+    }
+    [p.x, p.z] = place(way.pts, walk.s - tail / 2, way.off);
+    walk.beat -= dt;
+    if (walk.beat <= 0) {
+      walk.beat = BEAT;
+      this.hooks.protest('drum', p.x, p.z, CAUSES[p.cause]!);
+    }
   }
 
   private go(p: Protest, dt: number, h: { x: number; z: number; r: number }, range: number): void {
@@ -219,6 +380,7 @@ export class Protests {
       else if (!w.sent && p.phase !== 'leave') {
         // Running from the hole takes all of them along. A car that runs into one does not.
         broken ||= Math.hypot(w.obj.x - h.x, w.obj.z - h.z) < h.r * 1.5 + 9;
+        w.heedless = false;
         p.members.splice(k, 1);
       }
     }
@@ -245,21 +407,25 @@ export class Protests {
       m.w.keen = p.cause === FANS;
       if (m.w.mode !== 'busy') continue;
       there++;
-      m.w.face = p.phase === 'gather' || p.phase === 'stand' ? p.yaw : Math.atan2(h.x - m.w.obj.x, h.z - m.w.obj.z);
+      m.w.face = p.phase === 'wary' || p.phase === 'follow' ? Math.atan2(h.x - m.w.obj.x, h.z - m.w.obj.z) : p.yaw;
     }
-    if (there > 0 && p.things.length === 0 && (p.phase === 'gather' || p.phase === 'stand')) this.pitch(p);
-    if (!p.told && there >= FEWEST / 2) {
+    const waiting = p.phase === 'gather' || p.phase === 'stand' || p.phase === 'march';
+    if (!p.walk && there > 0 && p.things.length === 0 && waiting) this.pitch(p);
+    if (!p.told && (p.walk ? p.phase === 'march' : there >= FEWEST / 2)) {
       p.told = true;
       this.hooks.protest('sign', p.x, p.z, CAUSES[p.cause]!);
     }
     const sees = far < h.r + NOTICE;
-    if (p.phase === 'gather' || p.phase === 'stand') {
-      if (p.phase === 'gather' && (there === p.members.length || p.t > GATHER)) this.turn(p, 'stand');
+    if (waiting) {
+      if (p.phase === 'gather' && (there >= p.members.length * (p.walk ? 0.85 : 1) || p.t > GATHER)) this.turn(p, p.walk ? 'march' : 'stand');
       if (sees) {
         const fans = p.cause === FANS;
         this.turn(p, fans ? 'follow' : 'wary');
+        // A march stops where it is.
+        if (p.walk) for (const m of p.members) if (m.w.mode === 'walk') this.people.send(m.w, m.w.obj.x, m.w.obj.z);
         this.hooks.protest(fans ? 'cheer' : 'wary', p.x, p.z, CAUSES[p.cause]!);
-      } else if (p.left <= 0) this.leave(p);
+      } else if (p.left <= 0 || (p.walk?.route && p.walk.s >= p.walk.route.length)) this.leave(p);
+      else if (p.phase === 'march') this.march(p, p.walk!, dt);
     } else if (p.phase === 'wary') {
       for (const m of p.members) if (m.w.mode === 'busy') m.w.obj.act = Act.Point;
       // First they point, then a few steps back, and then nothing holds them.
@@ -268,11 +434,14 @@ export class Protests {
           const { x, z } = m.w.obj;
           const d = Math.hypot(x - h.x, z - h.z) || 1;
           const [bx, bz] = [x + ((x - h.x) / d) * 3, z + ((z - h.z) / d) * 3];
-          if (this.free(bx, bz, 0.4)) this.people.send(m.w, bx, bz);
+          if (this.passable(p, bx, bz)) this.people.send(m.w, bx, bz);
         }
       }
       if (p.t > 6 && sees) this.scatter(p);
-      else if (p.t > 9) this.leave(p);
+      else if (p.t > 9) {
+        if (p.walk) this.turn(p, 'march');
+        else this.leave(p);
+      }
     } else {
       for (const [k, m] of p.members.entries()) {
         if (m.w.mode === 'busy') m.w.obj.act = k % 3 ? Act.Wave : Act.Dance;
@@ -286,7 +455,7 @@ export class Protests {
         // As near as there is pavement: often it is out in the road, and they do not step into that.
         for (let f = 1; f > 0.1; f -= 0.2) {
           const [tx, tz] = [mx + (x - mx) * f, mz + (z - mz) * f];
-          if (!this.free(tx, tz, 0.4)) continue;
+          if (!this.passable(p, tx, tz)) continue;
           if (Math.hypot(tx - mx, tz - mz) > 1) this.people.send(m.w, tx, tz);
           break;
         }
@@ -302,14 +471,18 @@ export class Protests {
 
   /** All run. What they have put up stays where it is, and so does whatever falls from their hands. */
   private scatter(p: Protest): void {
-    for (const m of p.members) this.people.rout(m.w);
+    for (const m of p.members) {
+      m.w.heedless = false;
+      this.people.rout(m.w);
+    }
     this.end();
   }
 
   /** They have had their say, and walk off with their signs. */
   private leave(p: Protest): void {
     for (const m of p.members) {
-      m.w.keen = false;
+      m.w.keen = m.w.heedless = false;
+      m.w.speed = 1.4;
       this.people.dismiss(m.w);
     }
     this.turn(p, 'leave');
@@ -360,19 +533,24 @@ export class Protests {
     }
   }
 
-  /** What is kept with a run: when the next one comes, the dice, and the one that is going on. */
+  /**
+   * What is kept with a run: when the next one comes, the dice, and the one that is going on. Of a march it is the
+   * beginning of its way instead of the place, and how far it has come.
+   */
   save(): number[] {
     const p = this.on;
     const out = [this.next, this.rng.state];
-    return p && p.phase !== 'leave' && p.left > 0 ? [...out, p.cause, p.x, p.z, p.yaw, p.left] : out;
+    if (!p || p.phase === 'leave' || p.left <= 0) return out;
+    return p.walk ? [...out, p.cause, ...p.walk.from, p.left, p.walk.s] : [...out, p.cause, p.x, p.z, p.yaw, p.left];
   }
 
   load(kept: readonly number[]): void {
-    const [next, dice, cause, x, z, yaw, left] = kept as [number, number, number?, number?, number?, number?, number?];
+    const [next, dice, cause, x, z, yaw, left, s] = kept as [number, number, number?, number?, number?, number?, number?, number?];
     this.next = next;
     this.rng.state = dice;
     if (cause === undefined || !CAUSES[cause]) return;
     this.on = this.make({ x: x!, z: z!, yaw: yaw! }, cause, left!);
+    if (s !== undefined) this.on.walk = { route: null, from: [x!, z!, yaw!], s, waited: 0, beat: 0 };
     this.on.told = true;
   }
 }

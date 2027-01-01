@@ -500,60 +500,89 @@ const placard = (draw: (s: Shape) => void): Piece => (s) => {
   draw(s);
 };
 
-const SIGNS = {
-  noholes: placard((s) => {
-    roundel(s, 0, 0, 0.22, fixed('ink'));
+/** The drawings, each around the middle of the board. A placard and the banner of the same cause show the same one. */
+const DRAWN = {
+  noholes: (s: Shape) => {
+    roundel(s, 0, 0, 0.23, fixed('ink'));
     cross(s);
-  }),
-  holelove: placard((s) => {
-    for (const x of [-0.11, 0.11]) roundel(s, x, 0.07, 0.165, fixed('red'));
-    bar(s, 0, -0.045, 0.28, 0.28, fixed('red'), Math.PI / 4);
-    roundel(s, 0, 0.02, 0.11, fixed('ink'), 1);
-  }),
-  nocork: placard((s) => {
-    bar(s, 0, 0, 0.24, 0.42, fixed('camel'), 0, 0, 0.34);
+  },
+  holelove: (s: Shape) => {
+    for (const x of [-0.12, 0.12]) roundel(s, x, 0.075, 0.18, fixed('red'));
+    bar(s, 0, -0.05, 0.31, 0.31, fixed('red'), Math.PI / 4);
+    roundel(s, 0, 0.02, 0.13, fixed('ink'), 1);
+  },
+  nocork: (s: Shape) => {
+    bar(s, 0, 0, 0.28, 0.48, fixed('camel'), 0, 0, 0.4);
     cross(s);
-  }),
-  sadcone: placard((s) => {
-    bar(s, 0, 0.02, 0.44, 0.5, fixed('orange'), 0, 0, 0.1);
-    bar(s, 0, -0.25, 0.58, 0.08, fixed('orange'), 0, 1);
-    for (const x of [-0.05, 0.05]) bar(s, x, 0.01, 0.04, 0.06, fixed('ink'), 0, 1);
-    for (const k of [-1, 1]) bar(s, k * 0.04, -0.13, 0.1, 0.035, fixed('ink'), -k * 0.45, 1);
-  }),
-  coffeeclock: placard((s) => {
-    bar(s, -0.15, -0.09, 0.2, 0.28, fixed('earth'), 0, 0, 0.27);
-    bar(s, -0.31, -0.08, 0.08, 0.12, fixed('earth'));
-    roundel(s, 0.17, 0.1, 0.18, fixed('navy'));
-    roundel(s, 0.17, 0.1, 0.14, fixed('white'), 1);
-    bar(s, 0.17, 0.15, 0.035, 0.12, fixed('ink'), 0, 2);
-    bar(s, 0.21, 0.1, 0.1, 0.035, fixed('ink'), 0, 2);
-  }),
-  benchbird: placard((s) => {
-    bar(s, 0, -0.12, 0.66, 0.08, fixed('forest'));
-    for (const x of [-0.24, 0.24]) bar(s, x, -0.23, 0.06, 0.15, fixed('ink'));
-    roundel(s, 0, 0.02, 0.14, fixed('slate'));
-    roundel(s, 0.11, 0.18, 0.08, fixed('slate'), 1);
-    bar(s, 0.22, 0.175, 0.09, 0.045, fixed('orange'));
-    bar(s, -0.17, 0.03, 0.18, 0.08, fixed('slate'), -0.4);
-  }),
-  lampmiss: placard((s) => {
-    bar(s, -0.14, -0.05, 0.06, 0.5, fixed('ink'));
-    roundel(s, -0.14, 0.21, 0.1, fixed('sun'), 1);
-    roundel(s, 0.16, -0.06, 0.09, fixed('denim'));
-    bar(s, 0.16, 0.035, 0.155, 0.13, fixed('denim'), 0, 0, 0.01);
-  }),
-  moredonuts: placard((s) => {
-    roundel(s, -0.12, -0.02, 0.21, fixed('rose'));
-    roundel(s, -0.12, -0.02, 0.075, fixed('paper'), 1);
-    bar(s, 0.24, -0.06, 0.08, 0.34, fixed('forest'));
-    bar(s, 0.24, 0.16, 0.22, 0.17, fixed('forest'), 0, 0, 0.01);
-  }),
+  },
+  sadcone: (s: Shape) => {
+    bar(s, 0, 0.02, 0.48, 0.54, fixed('orange'), 0, 0, 0.1);
+    bar(s, 0, -0.27, 0.64, 0.09, fixed('orange'), 0, 1);
+    for (const x of [-0.06, 0.06]) bar(s, x, 0.01, 0.055, 0.075, fixed('ink'), 0, 1);
+    for (const k of [-1, 1]) bar(s, k * 0.045, -0.14, 0.12, 0.045, fixed('ink'), -k * 0.45, 1);
+  },
+  coffeeclock: (s: Shape) => {
+    bar(s, -0.16, -0.08, 0.22, 0.32, fixed('earth'), 0, 0, 0.3);
+    bar(s, -0.33, -0.07, 0.08, 0.14, fixed('earth'));
+    roundel(s, 0.18, 0.09, 0.2, fixed('navy'));
+    roundel(s, 0.18, 0.09, 0.15, fixed('white'), 1);
+    bar(s, 0.18, 0.14, 0.05, 0.13, fixed('ink'), 0, 2);
+    bar(s, 0.23, 0.09, 0.12, 0.05, fixed('ink'), 0, 2);
+  },
+  benchbird: (s: Shape) => {
+    bar(s, 0, -0.13, 0.7, 0.1, fixed('forest'));
+    for (const x of [-0.25, 0.25]) bar(s, x, -0.25, 0.08, 0.16, fixed('ink'));
+    roundel(s, 0, 0.03, 0.16, fixed('slate'));
+    roundel(s, 0.12, 0.2, 0.1, fixed('slate'), 1);
+    bar(s, 0.25, 0.19, 0.11, 0.06, fixed('orange'));
+    bar(s, -0.19, 0.04, 0.2, 0.1, fixed('slate'), -0.4);
+  },
+  lampmiss: (s: Shape) => {
+    bar(s, -0.15, -0.04, 0.08, 0.52, fixed('ink'));
+    roundel(s, -0.15, 0.21, 0.12, fixed('sun'), 1);
+    roundel(s, 0.16, -0.07, 0.11, fixed('denim'));
+    bar(s, 0.16, 0.045, 0.19, 0.15, fixed('denim'), 0, 0, 0.01);
+  },
+  moredonuts: (s: Shape) => {
+    roundel(s, -0.12, -0.02, 0.23, fixed('rose'));
+    roundel(s, -0.12, -0.02, 0.085, fixed('paper'), 1);
+    bar(s, 0.25, -0.07, 0.1, 0.36, fixed('forest'));
+    bar(s, 0.25, 0.17, 0.25, 0.2, fixed('forest'), 0, 0, 0.01);
+  },
 };
+
+/** Held up high and a good part larger than a board in the hand would be, to be read on a telephone from the usual camera. */
+const SIGNS = Object.fromEntries(Object.entries(DRAWN).map(([k, draw]) => [k, sized(1.35, -0.3, 0, placard(draw))])) as Record<keyof typeof DRAWN, Piece>;
+
+/** A broad cloth between two poles, with the drawing of the cause on both sides and a red stripe at either end. */
+const BANNERS = Object.fromEntries(
+  Object.entries(DRAWN).map(([k, draw]) => [
+    `banner_${k}`,
+    ((s) => {
+      for (const x of [-1.05, 1.05]) s.box(HAND, x, -0.35, 0, 0.06, BOARD + 0.75, 0.06, fixed('wood'));
+      s.box(HAND, 0, BOARD - 0.4, 0, 2.1, 0.8, 0.03, fixed('paper'));
+      for (const x of [-0.82, 0.82]) bar(s, x, 0, 0.18, 0.8, fixed('red'));
+      s.sized(1.15, 0, -0.16, () => draw(s));
+    }) satisfies Piece,
+  ]),
+) as Record<`banner_${keyof typeof DRAWN}`, Piece>;
+
+/** What makes the noise and what flutters in a march. */
+const MARCH = {
+  megaphone: (s) => void s.placed(euler(Math.PI / 2), 0, 0, 0.04, () => s.tube(HAND, [[0, 0.035, 0.035], [0.12, 0.05, 0.05], [0.4, 0.17, 0.17]], s.far ? 4 : 7, fixed('white'), { top: fixed('red') })).box(HAND, 0, -0.12, 0.08, 0.05, 0.14, 0.05, fixed('ink')),
+  drum: (s) => void s.tube(HAND, [[-0.24, 0.27, 0.27, 0, 0.12], [-0.18, 0.28, 0.28, 0, 0.12], [0.12, 0.28, 0.28, 0, 0.12], [0.18, 0.27, 0.27, 0, 0.12]], s.far ? 6 : 8, (span) => fixed(span === 1 ? 'red' : 'white'), { top: fixed('cream'), bottom: fixed('cream') }),
+  flag: (s) => {
+    s.rod(HAND, 0, -0.2, 0, 0.024, 2.0, fixed('wood'));
+    for (const [y, paint] of [[1.5, DYE.item], [1.22, fixed('white')]] as const) s.box(HAND, 0.4, y, 0, 0.76, 0.28, 0.025, paint);
+  },
+} satisfies Record<string, Piece>;
 
 // Things in the hands. The grip is at the origin; bags, sticks and brooms hang down from it.
 
 const ITEM = {
   ...SIGNS,
+  ...BANNERS,
+  ...MARCH,
   phone: (s) => void s.box(HAND, 0, -0.05, 0, 0.1, 0.19, 0.018, fixed('ink')).fine(() => s.box(HAND, 0, -0.035, -0.012, 0.086, 0.16, 0.008, SCREEN)),
   bag: (s) => void s.box(HAND, 0, -0.5, 0, 0.17, 0.34, 0.3, DYE.item, 1.1).fine(() => [-0.05, 0.05].map((x) => s.box(HAND, x, -0.17, 0, 0.014, 0.18, 0.13, fixed('cream'), 0.3))),
   groceries: (s) => {

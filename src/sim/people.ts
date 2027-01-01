@@ -1462,10 +1462,11 @@ export class People {
    * Somebody who sets out from a place nobody sees and walks to a spot, with something in their hand, and stands there
    * until they hear more. See protests.ts.
    */
-  member(x: number, z: number, held: number, from: (x: number, z: number) => boolean): Walker | null {
+  member(x: number, z: number, held: number, from: (x: number, z: number) => boolean, unseen = false): Walker | null {
     const w = this.slot();
     if (!w || this.wet(x, z)) return null;
-    const at = this.setOut([x, z], from);
+    // `unseen`: where there is no way there from out of sight, but the spot itself is out of it, they are just there.
+    const at = this.setOut([x, z], from) ?? (unseen && this.vacant(x, z) && this.world.hidden(x, z, 0.5, 2) && from(x, z) ? ([x, z] as [number, number]) : null);
     if (!at) return null;
     const o = this.world.spawn(ARCH.person, at[0], at[1], 0, 1, this.rng.range(0.92, 1.06), 1, this.rng.pick(CLOTHES), State.Driven);
     o.look = hash(this.world.seed, ++this.born, 42);

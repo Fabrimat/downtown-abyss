@@ -238,7 +238,7 @@ export function parseFrozen(v: unknown, world: number): Frozen | null {
   if (f['ferries'] !== undefined && !sunk(f['ferries'])) return null;
   if (f['ufo'] !== undefined && !(finite(f['ufo']) && Math.abs(f['ufo']) <= 1e6)) return null;
   const { protest } = f;
-  if (protest !== undefined && !(Array.isArray(protest) && (protest.length === 2 || protest.length === 7) && protest.every((v) => finite(v) && Math.abs(v) <= 1e10))) return null;
+  if (protest !== undefined && !(Array.isArray(protest) && (protest.length === 2 || protest.length === 7 || protest.length === 8) && protest.every((v) => finite(v) && Math.abs(v) <= 1e10))) return null;
   const { stones } = f;
   if (stones !== undefined && !(Array.isArray(stones) && stones.length < 1000 && stones.every((s) => Array.isArray(s) && s.length === 3 && s.every(finite)))) return null;
   try {
