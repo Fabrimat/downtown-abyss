@@ -20,6 +20,8 @@ export const RAMP = 1.2;
 const MOST = 6;
 /** What stands on a platform stands so high: a little less than its top, so that nothing hovers over it. */
 export const ON = 0.26;
+/** So far behind the edge at the track people wait. */
+export const WAIT_AT = 0.7;
 /** Metres behind a wide platform, and beyond its ends, that the benches and other things of the square leave free. */
 const APRON = 4.5;
 const BEYOND = 3;
@@ -42,6 +44,21 @@ export function platformOf(l: Line, s: number): Platform | null {
   const room = 2 * Math.min(s, l.length - s) - 2 * RAMP - 1;
   const slabs = Math.max(2, Math.min(MOST, Math.floor(room / SLAB_LONG)));
   return { from, to: from + (narrow ? NARROW : DECK), slabs, narrow };
+}
+
+/** Somebody of the square who stands or sits on a platform does so on top of it, not in it. */
+export function perch(lines: readonly Line[], it: Item): void {
+  if (it.arch.cat !== 'people' || it.y !== undefined) return;
+  const on = lines.some((l) =>
+    (l.halts ?? []).some((h) => {
+      const p = platformOf(l, h.s);
+      if (!p || p.narrow) return false;
+      const [x, z, dx, dz] = along(l.pts, h.s);
+      const off = ((it.z - z) * dx - (it.x - x) * dz) * h.side;
+      return Math.abs((it.x - x) * dx + (it.z - z) * dz) <= (p.slabs * SLAB_LONG) / 2 && off >= p.from && off <= p.to;
+    }),
+  );
+  if (on) it.y = ON;
 }
 
 /** Is this a thing of the square, or somebody sitting or standing about on it, that crowds the platform of one of these lines? */

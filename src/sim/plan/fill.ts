@@ -31,7 +31,7 @@ import { camp, field, meadow, settle } from './farm';
 import { entrance, type Heap, type Pad } from './plot';
 import type { Round } from '../rounds';
 import { clearOf, type Yard } from './stands';
-import { settleIn, takeSeats } from './folk';
+import { settleIn, sitter, takeSeats } from './folk';
 import type { Climb } from './macro';
 import { LANDING } from './ferries';
 import { pitches } from './pitches';
@@ -1866,7 +1866,9 @@ export function fillLine(l: Line, seed: number, areaOf: (b: Block | null) => Are
           const item = h.open ? stands('bench', 0) : stands('straittramshelter', 0, h.tint);
           out.stops.push({ item, side, s: h.s, tram: true });
           // In one line, facing the track: with a shelter in its place in the middle.
-          for (const u of h.open ? [-5.2, -2.6, 2.6] : [-6.2, -3.9, 4.2]) stands('bench', u);
+          // Somebody sits on the first of them and on the last.
+          const benches = (h.open ? [-5.2, -2.6, 2.6] : [-6.2, -3.9, 4.2]).map((u) => items[stands('bench', u)]!);
+          guests.push(sitter(benches[0]!, 0, CLOTHES[1]), sitter(benches[2]!, 1, CLOTHES[5]));
           stands('straittramsign', half - 2.2);
           stands('straittramboard', half - 3.8);
           stands('bin', 5.4, 0x46597a);

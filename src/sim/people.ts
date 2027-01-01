@@ -10,6 +10,7 @@ import { AID, Act, FALL, FREE, HOLD, JOB, RISE, TRIP, ageOf, cast, dropOf, helps
 import { isFood, serve } from './food';
 import { passed, type Outing } from './outings';
 import { DECK, type Halt } from './halts';
+import { RAMP } from './plan/platforms';
 import { ISLE, LANESIDE, SLIM as PATH, SWING, ZEBRA, besideAt, crossAt, front, longOf, pathAt, reachOf, type Bay } from './plan/bays';
 import type { Area } from './plan/face';
 import { CLOTHES } from './plan/fill';
@@ -119,6 +120,8 @@ export class Walker {
   /** How many more times it waits when nothing lets it on, before it gives up the way it was led. */
   patience = 0;
   base = 0;
+  /** The stop on whose platform somebody may be standing, also after they have stopped waiting for a ride. */
+  perch: Halt | null = null;
   /** Is somebody on asphalt or rails? Refreshed in every step. */
   exposed = false;
   /** Present pace. Nobody stops or starts from one moment to the next. */
@@ -556,7 +559,7 @@ export class People {
     w.line = h.line;
     w.side = h.side;
     w.dir = h.side;
-    w.halt = h;
+    w.halt = w.perch = h;
     w.place = place;
     w.obj.x = this.placeX(h, place);
     w.obj.z = this.placeZ(h, place);
@@ -579,6 +582,11 @@ export class People {
     return h.z + h.uz * (place - (h.places - 1) / 2) * (h.kind === 'rail' ? 1.45 : 0.8);
   }
 
+  /** On a station platform, on that of a tram stop, or on the ground. */
+  private height(w: Walker): number {
+    return w.base + (w.perch?.rise(w.obj.x, w.obj.z) ?? 0);
+  }
+
   /** Stands still in the queue, looking at the road or the rails. */
   private settle(w: Walker): void {
     const h = w.halt!;
@@ -588,7 +596,7 @@ export class People {
     w.face = Math.atan2(h.uz * h.side, -h.ux * h.side);
     w.v = 0;
     w.obj.act = Act.Free;
-    w.obj.y = w.base;
+    w.obj.y = this.height(w);
     this.world.stage.moved(w.obj);
   }
 
@@ -1333,6 +1341,7 @@ export class People {
     w.goalX = w.goalZ = NaN;
     w.seat = null;
     w.base = 0;
+    w.perch = null;
     w.dash = false;
     w.timer = 0;
     w.exposed = false;
@@ -2201,7 +2210,7 @@ export class People {
   private join(w: Walker, h: Halt): void {
     const place = h.claim(this.rng.int(h.places));
     if (place < 0) return;
-    w.halt = h;
+    w.halt = w.perch = h;
     w.place = place;
     w.tx = this.placeX(h, place);
     w.tz = this.placeZ(h, place);
@@ -2215,6 +2224,15 @@ export class People {
       w.cross = h.bay;
       t = crossAt(h.bay);
       w.via.push(...this.over(w.line, h.bay, false), ...this.over(w.line, h.bay, true));
+    }
+    if (h.flat) {
+      // Onto a platform by its nearer ramp, and along it to the place: behind it stand its benches.
+      const [, middle] = this.closest(w.line, h.x, h.z);
+      const end = s < middle ? -1 : 1;
+      const far = h.flat + RAMP + 0.4;
+      w.via.push(h.x + h.ux * far * end, h.z + h.uz * far * end);
+      t = middle + far * end;
+      w.via.push(...this.beside(w.line, w.side, t));
     }
     const n = Math.max(1, Math.ceil(Math.abs(t - s) / pace(this.world.cutter.bays(w.line))));
     for (let k = n - 1; k > 0; k--) {
@@ -2371,8 +2389,8 @@ export class People {
       if (!h.standing || w.timer <= 0) return this.walkOn(w);
       this.look(w, dt);
       if (h.isOpen(env.tick) && env.time >= h.nextAt) this.head(w, h, env.time);
-      else if (o.y !== w.base) {
-        o.y = w.base;
+      else if (o.y !== this.height(w)) {
+        o.y = this.height(w);
         this.world.stage.moved(o);
       }
       return;
@@ -2502,8 +2520,8 @@ export class People {
         if (o.act === Act.Wave) o.act = Act.Free;
         w.face = Math.atan2(gx, gz);
         this.look(w, dt);
-        if (o.y !== w.base) {
-          o.y = w.base;
+        if (o.y !== this.height(w)) {
+          o.y = this.height(w);
           this.world.stage.moved(o);
         }
         return;
@@ -2552,7 +2570,7 @@ export class People {
     w.v = pace;
     // The body follows the feet around a corner.
     w.yaw += turnTo(w.yaw, Math.atan2(vx, vz)) * damp(runs ? 14 : 9, dt);
-    o.y = w.base;
+    o.y = this.height(w);
     o.setYaw(w.yaw);
     this.world.stage.moved(o);
   }

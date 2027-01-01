@@ -1,9 +1,10 @@
 import { describe, expect, test } from 'vitest';
 import { ARCH } from '../src/sim/archetypes';
+import { Act } from '../src/sim/folk';
 import { Game } from '../src/sim/game';
 import { Cutter } from '../src/sim/plan/chunk';
 import { Land } from '../src/sim/plan/land';
-import { DECK, RAMP, SLAB_LONG, platformOf } from '../src/sim/plan/platforms';
+import { DECK, ON, RAMP, SLAB_LONG, platformOf } from '../src/sim/plan/platforms';
 import { RealPlan } from '../src/sim/plan/real';
 import { along, away } from '../src/sim/plan/shape';
 import { CH } from '../src/sim/terrain';
@@ -37,7 +38,7 @@ describe('the platforms of the tram of Messina', () => {
     const items = [-1, 0, 1].flatMap((i) => [-1, 0, 1].flatMap((j) => cutter.cut(Math.floor(x / CH) + i, Math.floor(z / CH) + j).items));
     const slabs = items.filter((it) => it.arch === ARCH.straittramdeck && Math.hypot(it.x - x, it.z - z) < 20);
     expect(slabs).toHaveLength(12);
-    const own = new Set([ARCH.straittramdeck, ARCH.straittramramp, ARCH.straittramsign, ARCH.straittramboard, ARCH.bench, ARCH.bin, ARCH.lamp]);
+    const own = new Set([ARCH.straittramdeck, ARCH.straittramramp, ARCH.straittramsign, ARCH.straittramboard, ARCH.bench, ARCH.bin, ARCH.lamp, ARCH.person]);
     const [, , dx, dz] = along(cairoli.pts, s);
     const on = items.filter((it) => {
       const u = (it.x - x) * dx + (it.z - z) * dz;
@@ -78,6 +79,30 @@ describe('the platforms of the tram of Messina', () => {
     expect(masts.filter((it) => Math.abs((it.x - x) * dx + (it.z - z) * dz) < half)).toEqual([]);
   });
 
+  test('carry whoever stands or sits on them, and somebody sits on a bench in Piazza Cairoli', () => {
+    const cutter = new Cutter(plan, new Land(plan));
+    let seated = 0;
+    const low: string[] = [];
+    for (const l of lines) {
+      for (const h of l.halts!) {
+        const p = platformOf(l, h.s)!;
+        if (p.narrow) continue;
+        const [x, z, dx, dz] = along(l.pts, h.s);
+        const items = [-1, 0, 1].flatMap((i) => [-1, 0, 1].flatMap((j) => cutter.cut(Math.floor(x / CH) + i, Math.floor(z / CH) + j).items));
+        for (const it of items) {
+          if (it.arch.cat !== 'people') continue;
+          const u = (it.x - x) * dx + (it.z - z) * dz;
+          const off = ((it.z - z) * dx - (it.x - x) * dz) * h.side;
+          if (Math.abs(u) > (p.slabs * SLAB_LONG) / 2 || off < p.from || off > p.to) continue;
+          if (it.y !== ON) low.push(`${h.name} ${h.side} ${u.toFixed(1)} ${off.toFixed(1)}`);
+          else if (h.name === 'Cairoli' && it.folk?.act === Act.Sit) seated++;
+        }
+      }
+    }
+    expect(low).toEqual([]);
+    expect(seated).toBeGreaterThan(0);
+  });
+
   test('are where trams stop and from where they go on for three minutes, and nobody waits on the tracks', { timeout: 300_000 }, () => {
     const s = cairoli.halts![0]!.s;
     const [x, z, dx, dz] = along(cairoli.pts, s);
@@ -108,6 +133,8 @@ describe('the platforms of the tram of Messina', () => {
         if (!w.active || (w.mode !== 'wait' && w.mode !== 'queue') || Math.hypot(w.obj.x - x, w.obj.z - z) > 20) continue;
         waited++;
         expect(away(cairoli.pts, w.obj.x, w.obj.z)).toBeGreaterThan(3.05);
+        // On top of the platform, not with the feet in it.
+        if (w.mode === 'queue') expect(w.obj.y).toBeCloseTo(ON, 5);
       }
     }
     expect([...stopped].sort()).toEqual([-1, 1]);
