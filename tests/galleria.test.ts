@@ -16,7 +16,8 @@ interface Recipe {
 const recipe = JSON.parse(readFileSync('tools/cities/messina.json', 'utf8')) as Recipe;
 /** What somebody has put there by hand. */
 const byHand = new Set(recipe.landmarks.flatMap((l) => [...(l.what ? [l.what] : []), ...(l.parts ?? []).map((p) => p[0])]));
-const marks = messina.landmarks.filter((m) => byHand.has(m[0]));
+/** Cars that are parked belong on the road. */
+const marks = messina.landmarks.filter((m) => byHand.has(m[0]) && m[0] !== 'car');
 const plan = new RealPlan(messina, 1, false, parts());
 const streets = everything(plan).net.lines.filter((l) => l.kind === 'street' && !l.foot);
 const gallery = marks.filter((m) => m[0].startsWith('galler'));
@@ -26,7 +27,9 @@ function corners(x: number, z: number, turn: number, w: number, d: number): XZ[]
   const [c, s] = [Math.cos((turn * Math.PI) / 180), Math.sin((turn * Math.PI) / 180)];
   return ([[-1, -1], [1, -1], [1, 1], [-1, 1]] as const).map(([i, j]) => [x + (c * i * w) / 2 + (s * j * d) / 2, z - (s * i * w) / 2 + (c * j * d) / 2]);
 }
-const footprint = ([key, x, z, turn, wide]: Mark): XZ[] => corners(x, z, turn, ARCH[key].w * wide, ARCH[key].d * wide);
+/** Of a tree it is the trunk: its crown may reach over a street. */
+const CROWNED: ReadonlySet<ArchKey> = new Set<ArchKey>(['tree', 'pine', 'bigtree', 'greatfig', 'ficus', 'clipfig', 'datepalm', 'fanpalm', 'banyan', 'magnolia', 'jacaranda', 'evergreen', 'umbrellapine', 'youngtree']);
+const footprint = ([key, x, z, turn, wide]: Mark): XZ[] => (CROWNED.has(key) ? corners(x, z, turn, 0.8 * wide, 0.8 * wide) : corners(x, z, turn, ARCH[key].w * wide, ARCH[key].d * wide));
 
 function toSegment([px, pz]: XZ, [ax, az]: XZ, [bx, bz]: XZ): number {
   const t = Math.max(0, Math.min(1, ((px - ax) * (bx - ax) + (pz - az) * (bz - az)) / ((bx - ax) ** 2 + (bz - az) ** 2 || 1)));
@@ -63,6 +66,9 @@ const KNOWN: Record<string, number> = {
   'zancawing 20.3 -233.1': 3.5,
   'zancaend 65.6 -233': 2.5,
   'zancawing 43.8 -238.6': 1.7,
+  // Two churches, for the same reason: the corner of San Giovanni di Malta, and of Santa Maria Alemanna.
+  'maltachurch 171.8 -768.5': 1.3,
+  'alemanna 208.8 436.6': 1,
 };
 
 test('no landmark of Messina that was made by hand stands on a carriageway or a cycle lane', () => {

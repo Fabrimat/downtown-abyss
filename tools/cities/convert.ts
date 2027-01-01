@@ -1056,7 +1056,13 @@ function hedges(): Railing[] {
         const n = Math.ceil(d / 2.8);
         for (let i = 0; i < n; i++) {
           const s = (d * (i + 0.5)) / n;
-          const [x, z] = [a[0] + ux * s - uz * hedge, a[1] + uz * s + ux * hedge];
+          // The streets of the game are wider than those of the aerial photo: where one reaches over the bed, the hedge moves in.
+          let deep = hedge;
+          const place = (on = 0): XZ => [a[0] + ux * (s + on) - uz * deep, a[1] + uz * (s + on) + ux * deep];
+          const onRoad = (): boolean => [-d / n / 2, 0, d / n / 2].some((on) => g.edges.some((e, j) => e.kind === 'street' && !foot.has(j) && away(e.pts, ...place(on)) < halfOf.get(e)! + 0.5));
+          while (deep < hedge + 2.5 && onRoad()) deep += 0.25;
+          if (onRoad()) continue;
+          const [x, z] = place();
           if (open.some((q) => dist(q, [x, z]) < 1.8)) continue;
           // A little short of its place, so that two never share a face at a corner.
           const wide = Math.round((d / n / 4) * 92) / 100;
@@ -1143,6 +1149,21 @@ for (const q of osm.elements) {
 const onSteps = (x: number, z: number): boolean => flights.some(({ box: [w, n, e, s], pts, half }) => x > w && x < e && z > n && z < s && away(pts, x, z) < half + 0.4);
 console.log(`${flights.length} streets of steps, ${Math.round(flights.reduce((n, f) => n + lengthOf(f.pts), 0))} m`);
 const landmarks = recipe.landmarks.map((l) => ({ ...l, xz: local(...l.at) }));
+/** The streets of the game are wider than the real ones: a tree set by hand that would stand in one moves to the pavement, up to 3 m, or is left out. */
+function offRoad(x: number, z: number): XZ | null {
+  const roads = g.edges.filter((e, k) => e.kind === 'street' && !foot.has(k));
+  const clear = (px: number, pz: number): boolean => roads.every((e) => away(e.pts, px, pz) > halfOf.get(e)! + 0.6);
+  if (clear(x, z)) return [x, z];
+  for (let r = 0.25; r <= 3; r += 0.25) {
+    for (let k = 0; k < 16; k++) {
+      const [px, pz] = [x + Math.cos((k * Math.PI) / 8) * r, z + Math.sin((k * Math.PI) / 8) * r];
+      if (clear(px, pz)) return [px, pz];
+    }
+  }
+  console.log(`tree in the middle of a street, left out: ${Math.round(x)},${Math.round(z)}`);
+  return null;
+}
+
 /** The stones at the foot of the shore, one piece behind the other. Their middle stays 2 m inside of the land, so that a block has them. */
 function shoreBanks(): (string | number)[][] {
   const out: (string | number)[][] = [];
@@ -2377,7 +2398,11 @@ const map = {
   }), ...landmarks.flatMap(({ what, xz: [x, z], turn, tint = 'ffffff', parts = [] }) => {
     const [c, s] = [Math.cos((turn * Math.PI) / 180), Math.sin((turn * Math.PI) / 180)];
     const whole = what ? [[what, 0, 0, 0] as (typeof parts)[number]] : [];
-    return [...whole, ...parts].map(([key, right, behind, more, wide = 1, high = 1]) => [key, round(x + c * right - s * behind), round(z - s * right - c * behind), (turn + more) % 360, wide, high, parseInt(tint, 16)]);
+    return [...whole, ...parts].flatMap(([key, right, behind, more, wide = 1, high = 1]) => {
+      const at: XZ = [x + c * right - s * behind, z - s * right - c * behind];
+      const on = key === 'tree' || key in TREES ? offRoad(...at) : at;
+      return on ? [[key, round(on[0]), round(on[1]), (turn + more) % 360, wide, high, parseInt(tint, 16)]] : [];
+    });
   }), ...enclosures(), ...plantings(), ...(recipe.gardens ?? []).flatMap((h) => h.stands ?? []).map(([key, x, z, turn, wide = 1, high = 1, tint = 'ffffff']): Railing => [key, x, z, turn, wide, high, parseInt(tint, 16)]), ...hedges(), ...railings(), ...parapets(), ...highWalls(), ...shoreBanks()],
   ...(berths.length > 0 ? { berths } : {}),
   ...(lanes.length > 0 ? { lanes } : {}),
