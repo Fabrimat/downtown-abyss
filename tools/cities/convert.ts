@@ -116,7 +116,7 @@ interface Recipe {
    * game, they reach `deep` metres away from `from`. Where no street is tarred beside them, `lane` is so many metres
    * of asphalt towards `from`.
    */
-  angled?: { why: string; from: [number, number]; deep: number; lane?: number; along: [number, number][] }[];
+  angled?: { why: string; from: [number, number]; deep: number; lane?: number; /** No cars: beside a street for people alone. */ empty?: boolean; along: [number, number][] }[];
   /** Zebra stripes on a street: their middle, the way the street runs in degrees, and half of its width. */
   zebras?: { at: [number, number]; turn: number; half: number }[];
   /** Buildings that the map does not have: their kind as in the map, and x and z of their corners in turn, in metres of the game. */
@@ -1230,7 +1230,7 @@ const bayed: [string, number, number, number, number, number, number][] = [];
 const SLANT = (55 * Math.PI) / 180;
 const PITCH = 2.8;
 const BAYED = ['e9e6de', '2f3c4f', 'c8443c', '3a7ca5', 'f0b23a', '6fae9a', '8c8f99'];
-(recipe.angled ?? []).forEach(({ from, deep, lane = 0.15, along }, q) => {
+(recipe.angled ?? []).forEach(({ from, deep, lane = 0.15, empty, along }, q) => {
   const long = lengthOf(along);
   /** The place `s` metres along and `o` metres in from the road, and the way along there. */
   const at = (s: number, o: number): [XZ, XZ] => {
@@ -1254,7 +1254,7 @@ const BAYED = ['e9e6de', '2f3c4f', 'c8443c', '3a7ca5', 'f0b23a', '6fae9a', '8c8f
     const [u, v] = [((b[1] - a[1]) * 0.07) / dist(a, b), ((a[0] - b[0]) * 0.07) / dist(a, b)];
     painted.push({ what: 8, p: [[a[0] - u, a[1] - v], [b[0] - u, b[1] - v], [b[0] + u, b[1] + v], [a[0] + u, a[1] + v]] });
     // One of three is empty, not the same ones in every row.
-    if (k === n || (k + q) % 3 === 2) continue;
+    if (empty || k === n || (k + q) % 3 === 2) continue;
     const s = start + (k + 0.5) * PITCH + lean / 2;
     const [[x, z]] = at(s, deep / 2);
     const [head] = at(s + lean / 2, deep);
