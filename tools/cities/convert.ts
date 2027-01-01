@@ -34,7 +34,7 @@ interface Recipe {
    * With `hedge` a low clipped hedge runs round every bed, that many metres inside its edge, open near the `gaps`.
    */
   gardens?: {
-    why: string; paved?: boolean; instead: number[]; beds: [number, number][][]; hedge?: number; gaps?: [number, number][]; trees: [lat: number, lon: number, kind: string, high: number][];
+    why: string; paved?: boolean; /** Its beds lie on pavements and show there, see `isle` in `FLOORS`. */ onPaving?: boolean; instead: number[]; beds: [number, number][][]; hedge?: number; gaps?: [number, number][]; trees: [lat: number, lon: number, kind: string, high: number, wide?: number, leaves?: string][];
     /** Outlines in metres of the game: beds of bare earth, and ponds. */
     earth?: number[][]; water?: number[][];
     /** Railings on a low wall along this way of the map, with a gate at each of these places, `wide` metres of it left open. */
@@ -892,7 +892,9 @@ const atRailway = (x: number, z: number): boolean => [...railway].some(([e, l]) 
 const lots = osm.elements.filter((q) => q.type === 'way' && q.tags?.amenity === 'parking' && (q.tags.parking ?? 'surface') === 'surface').map((q) => middle(line(q.geometry)));
 const greens = osm.elements.filter((q) => q.type === 'way' && !recipe.gardens?.some((h) => h.paved && h.instead.includes(q.id)) && (q.tags?.leisure === 'park' || q.tags?.leisure === 'garden' || q.tags?.landuse === 'grass')).map((q) => line(q.geometry)).filter((p) => p.length > 3);
 /** Lawns and flower beds, for the blocks that have just what the source has. */
-const lawns = [...osm.elements.filter((q) => q.type === 'way' && !recipe.gardens?.some((h) => h.instead.includes(q.id)) && (q.tags?.leisure === 'park' || q.tags?.leisure === 'garden' || q.tags?.landuse === 'grass' || q.tags?.natural === 'grassland')).map((q) => line(q.geometry).slice(0, -1)), ...(recipe.gardens ?? []).flatMap((h) => h.beds.map((b) => b.map((p) => local(...p))))].filter((p) => p.length > 2).map((p) => (area2(p) < 0 ? p.reverse() : p));
+const lawns = [...osm.elements.filter((q) => q.type === 'way' && !recipe.gardens?.some((h) => h.instead.includes(q.id)) && (q.tags?.leisure === 'park' || q.tags?.leisure === 'garden' || q.tags?.landuse === 'grass' || q.tags?.natural === 'grassland')).map((q) => line(q.geometry).slice(0, -1)), ...(recipe.gardens ?? []).filter((h) => !h.onPaving).flatMap((h) => h.beds.map((b) => b.map((p) => local(...p))))].filter((p) => p.length > 2).map((p) => (area2(p) < 0 ? p.reverse() : p));
+/** Beds that show on the pavement they lie on. */
+const isles = (recipe.gardens ?? []).filter((h) => h.onPaving).flatMap((h) => h.beds.map((b) => b.map((p) => local(...p)))).map((p) => (area2(p) < 0 ? p.reverse() : p));
 const trees: XZ[] = [];
 for (const q of osm.elements) {
   if (recipe.gardens?.some((h) => h.instead.includes(q.id))) continue;
@@ -921,7 +923,9 @@ type Piece = [number, number, number, number, number, number, number];
 
 const round2 = (v: number): number => Math.round(v * 100) / 100;
 /** Trees with a model of their own, and how high it is. */
-const TREES: Record<string, number> = { magnolia: 6.2, ficus: 8.7, clipfig: 5, datepalm: 9.4, fanpalm: 2.7, jacaranda: 6.4, evergreen: 12.2 };
+const TREES: Record<string, number> = { magnolia: 6.2, ficus: 8.7, clipfig: 5, datepalm: 9.4, fanpalm: 2.7, jacaranda: 6.4, evergreen: 12.2, bigtree: 8.6 };
+/** How wide the crown is of those that can be given a width of their own. */
+const CROWNS: Record<string, number> = { bigtree: 4.8 };
 const yards = recipe.yards ?? [];
 const raised = recipe.raised ?? [];
 const rims = yards.map(({ rim }) => rim.map(([x, z]): XZ => [x, z]));
@@ -1343,7 +1347,7 @@ function thingsIn(ring: Ring, pts: XZ[]): number[] {
         const [ix, iz] = [x - uz * OPEN, z + ux * OPEN];
         if (!inside(pts, x, z) || !inside(pts, ix, iz) || wall(x, z) < OPEN || wall(ix, iz) < 4) continue;
         if (ring.some((q) => q.e !== e && q.e.kind === 'street' && away(q.e.pts, x, z) < keep(q.e) + 4)) continue;
-        if (views.some((v) => away(v.line, x, z) < v.half) || seen.some((q) => dist(q, [x, z]) < 6) || planted.some((q) => dist(q, [x, z]) < 1.6) || taken(x, z) || rails.some((p) => away(p, x, z) < 5) || lawns.some((p) => inside(p, x, z))) continue;
+        if (views.some((v) => away(v.line, x, z) < v.half) || seen.some((q) => dist(q, [x, z]) < 6) || planted.some((q) => dist(q, [x, z]) < 1.6) || taken(x, z) || rails.some((p) => away(p, x, z) < 5) || [...lawns, ...isles].some((p) => inside(p, x, z))) continue;
         put(0, x, z, (Math.atan2(-uz, ux) * 180) / Math.PI);
       }
       s -= d + ROW;
@@ -1418,6 +1422,7 @@ function floorsIn(pts: XZ[]): number[][] {
       return { what, p: area2(p) < 0 ? p.reverse() : p };
     })),
     ...(recipe.paving ?? []).flatMap(({ hatched = [] }) => hatched.flatMap(stripes).map((p) => ({ what: floor('paint'), p }))),
+    ...isles.map((p) => ({ what: floor('isle'), p })),
   ];
   const up = flights.filter(({ pts: p }) => inside(pts, ...halfway(p))).map((f) => {
     const row = [4, f.half, 0, ...f.pts.flat().map(round2)];
@@ -2304,11 +2309,14 @@ const map = {
   ...(recipe.terraces ? { terraces: true } : {}),
   bounds: [F.w, F.n, F.e, F.s].map((v) => round(v)),
   ...(recipe.sheets ? part(always) : { nodes: nodes.flatMap((n) => [round(n.x), round(n.z)]), lines: lines.map((l) => [l.kind, l.a, l.b, l.half, ...l.pts.slice(2, -2)]), ...(foot.size > 0 ? { foot: [...foot] } : {}), blocks }),
-  landmarks: [...monuments, ...(recipe.gardens ?? []).flatMap((h) => h.trees).map(([lat, lon, kind, high], k) => {
+  landmarks: [...monuments, ...(recipe.gardens ?? []).flatMap((h) => h.trees).map(([lat, lon, kind, high, wide, leaves], k) => {
     const [x, z] = local(lat, lon);
     if (!(kind in TREES)) throw new Error(`no tree is called ${kind}`);
-    const size = Math.min(1.4, Math.max(0.7, high / TREES[kind]!));
-    return [kind, round(x), round(z), (k * 137) % 360, Math.round(size * 100) / 100, Math.round(size * 100) / 100, 0xffffff];
+    if (wide !== undefined && !(kind in CROWNS)) throw new Error(`the width of a ${kind} goes with its height`);
+    const sized = (v: number, most: number): number => Math.round(Math.min(most, Math.max(0.7, v)) * 100) / 100;
+    const size = sized(high / TREES[kind]!, wide === undefined ? 1.4 : 1.6);
+    // A broad old tree is a good deal wider than it is high.
+    return [kind, round(x), round(z), (k * 137) % 360, wide === undefined ? size : sized(wide / CROWNS[kind]!, 2.6), size, parseInt(leaves ?? 'ffffff', 16)];
   }), ...landmarks.flatMap(({ what, xz: [x, z], turn, tint = 'ffffff', parts = [] }) => {
     const [c, s] = [Math.cos((turn * Math.PI) / 180), Math.sin((turn * Math.PI) / 180)];
     const whole = what ? [[what, 0, 0, 0] as (typeof parts)[number]] : [];

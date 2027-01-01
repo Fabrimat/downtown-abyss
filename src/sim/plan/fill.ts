@@ -1021,7 +1021,7 @@ function* real(l: Lot, { houses, shut, shops, named, trees, marks, cars, things,
     if (need > 7 && !AFLOAT.has(key)) l.hold(x + sin(yaw) * (d / 2 + 5), z + cos(yaw) * (d / 2 + 5), cos(yaw), -sin(yaw), w * 0.45, 5);
   }
   for (const [what, ...p] of floors) {
-    const cover = (q: Pts, layer: 0 | 1 | 2 | 3, surface: Surface, colour: number): void => {
+    const cover = (q: Pts, layer: Pad['layer'], surface: Surface, colour: number): void => {
       const t = triangles(q);
       for (let k = 0; k < t.length; k += 3) l.pads.push({ layer, pts: [0, 1, 2].flatMap((n) => [q[t[k + n]! * 2]!, q[t[k + n]! * 2 + 1]!]), surface, colour });
     };
@@ -1041,10 +1041,12 @@ function* real(l: Lot, { houses, shut, shops, named, trees, marks, cars, things,
       const inner = inset(p, KERB);
       if (inner) cover(inner, 2, SURFACE.plain, FLOORS[what!] === 'earth' ? EARTH : POND);
     } else {
+      // An island of grass lies on the pavement, which would else be painted over it.
+      const up = FLOORS[what!] === 'isle' ? 2 : 0;
       // Narrow ones have no kerb.
       const inner = area2(p) > lengthOf([...p, p[0]!, p[1]!]) * KERB * 4 ? inset(p, KERB) : null;
-      if (inner) cover(p, 1, SURFACE.plain, KERBSTONE);
-      cover(inner ?? p, 2, SURFACE.grass, LAWN);
+      if (inner) cover(p, up ? 4 : 1, SURFACE.plain, KERBSTONE);
+      cover(inner ?? p, up ? 5 : 2, SURFACE.grass, LAWN);
     }
   }
   let built = 0;
