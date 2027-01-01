@@ -8,7 +8,7 @@ import { Rng, hash, hash01 } from '../../core/rng';
 import { AFLOAT, ARCH, type Archetype, type ArchKey } from '../archetypes';
 import { paint, parked } from '../fleet';
 import { Act, type Held, type Role } from '../folk';
-import { ISLE, LANESIDE, PLATFORM, SHELTER, SIGN, SWING, TRACKSIDE, edge, reachOf, type Bay } from './bays';
+import { ISLE, LANESIDE, PLATFORM, RAISED, SHELTER, SIGN, SWING, TRACKSIDE, edge, reachOf, type Bay } from './bays';
 import { civic, isCivic, isStation } from './civic';
 import type { Crowd } from './crowds';
 import { Nearby } from './nearby';
@@ -1440,10 +1440,14 @@ export interface Shelter {
   tram?: boolean;
   /** Only a bench, under the open sky. */
   open?: boolean;
+  /** A shelter under solar panels, with its own pole and bin. */
+  solar?: boolean;
 }
 
 /** Metres from the kerb to the middle of a row of cones, on the pavement: cars pull over to the kerb. */
 const CONES = 0.3;
+/** So many pieces of low kerb before and behind a platform. */
+const KERBS = 5;
 /** The shelter of an island is not as deep as others. */
 const SLAB = 0.65;
 /** So many slabs make a platform beside the track. */
@@ -1502,6 +1506,45 @@ export function fillLine(l: Line, seed: number, areaOf: (b: Block | null) => Are
       const turn = Math.abs(fz) >= 0.5 ? 0 : fx * fz > 0 ? 0.5 : -0.5;
       const keep = turn === 0 ? 1 : 0.866;
       if (drop('sightsign', s, side * (l.half + out), fx * keep - fz * turn, fz * keep + fx * turn) >= 0) return;
+    }
+  };
+  /** The platform over the path for cycles at a stop, the post at its head, and low kerbs before and behind it. */
+  const platform = (side: number, at: number): void => {
+    const inner = edge(l);
+    const put = (key: ArchKey, s: number, o: number, fx: number, fz: number): void => {
+      const [x, z] = spot(s, side * o);
+      items.push({ arch: ARCH[key], x, z, yaw: atan2(fx, fz), sx: 1, sy: 1, sz: 1, tint: 0xffffff });
+    };
+    /** Towards the road, and against the traffic. */
+    const road = (s: number): [number, number] => {
+      const [, , dx, dz] = spot(s, 0);
+      return [dz * side, -dx * side];
+    };
+    const back = (s: number): [number, number] => {
+      const [, , dx, dz] = spot(s, 0);
+      return [-dx * side, -dz * side];
+    };
+    const middle = inner + ARCH.busdeck.d / 2;
+    const long = ARCH.busdeck.w;
+    for (let k = -2; k < 2; k++) {
+      const s = at + (k + 0.5) * long;
+      put('busdeck', s, middle, ...road(s));
+    }
+    // The ramps go down to both ends, the one behind turned round.
+    for (const end of [-1, 1]) {
+      const s = at + side * end * (long * 2 + ARCH.busramp.w / 2);
+      const [fx, fz] = road(s);
+      put('busramp', s, middle, -fx * end, -fz * end);
+    }
+    const head = at - side * (long * 2 + ARCH.busramp.w + 0.3);
+    put('buspost', head, inner + 0.2, ...back(head));
+    // The kerbs keep the cars out of the path, never across a way into a yard.
+    for (const end of [-1, 1]) {
+      for (let k = 0; k < KERBS; k++) {
+        const s = at + side * end * (RAISED + 1.7 + k * 2.2);
+        if (s < a + 1 || s > b - 1 || drives.some((q) => q.side === side && Math.abs(q.s - s) < q.wide / 2 + 1)) continue;
+        put('lanekerb', s, inner - 0.14, ...road(s));
+      }
     }
   };
   // Nothing stands where vehicles turn into a yard.
@@ -1731,7 +1774,7 @@ export function fillLine(l: Line, seed: number, areaOf: (b: Block | null) => Are
       const b = bays.find((q) => q.side === side && q.island);
       // A real city has its own.
       const [stand, deck] = l.halts ? (['straittramshelter', 'straittramdeck'] as const) : (['tramshelter', 'tramdeck'] as const);
-      const shelter = h.open ? 'bench' : h.tram ? stand : 'busstop';
+      const shelter = h.open ? 'bench' : h.tram ? stand : h.solar ? 'solarshelter' : 'busstop';
       if (b?.deck) {
         // Beside the track, with its back to the cars. Slabs lie from behind the crossing to the other end.
         const long = ARCH[deck].w;
@@ -1776,8 +1819,9 @@ export function fillLine(l: Line, seed: number, areaOf: (b: Block | null) => Are
       // Hands off the pavement in front of it, where people queue and get off.
       const [qx, qz, ux, uz] = spot(h.s, side * (inside ? PLANTED : l.half + 1.1));
       taken.push({ x: qx, z: qz, ux, uz, hw: 3.3, hd: 0.7 });
-      drop(h.tram ? 'tramsign' : 'stopsign', h.s + side * 5.4, inside ? side * PLANTED : kerb, ...face(h.s, true), h.tint);
-      drop('bin', h.s - side * 3.2, inside ? side * SHELTERED : basket, 0, 1, 0x46597a);
+      drop(h.tram ? 'tramsign' : h.solar ? 'buspole' : 'stopsign', h.s + side * 5.4, inside ? side * PLANTED : kerb, ...face(h.s, true), h.tint);
+      drop(h.solar ? 'rimbin' : 'bin', h.s - side * 3.2, inside ? side * SHELTERED : basket, 0, 1, 0x46597a);
+      if (bays.some((q) => q.platform && q.side === side && q.s === h.s)) platform(side, h.s);
     }
     // A street for people alone that runs over a square is part of it: the lamps and benches there are those of the square.
     if (l.foot && !doorsteps.some((d) => d.side === side)) continue;

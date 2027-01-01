@@ -510,6 +510,8 @@ export class Cutter {
   /** What a stop looks like. An island that would reach into such an entrance is none: the path rises instead, which takes less room. */
   private shape(l: Line, h: { side: number; s: number }, tram = false): Bay | null {
     const b = bay(l, h, tram);
+    // Where the buses have stops of their own, the path goes straight on over a platform.
+    if (b && !tram && this.plan.buses) return { side: b.side, s: b.s, island: false, platform: true };
     return b?.island && this.fronts(l, h, reachOf(b) + 1) ? { ...b, island: false, deck: false } : b;
   }
 

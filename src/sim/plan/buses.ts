@@ -86,15 +86,15 @@ export function routesOn(plan: Plan, line: Line): { route: Route; leg: number }[
 }
 
 /** Sides of a road with a bus stop: 1 right, -1 left. All faces around both ends have to be there. */
-export function stopsOn(plan: Plan, line: Line): { side: number; s: number; tint: number }[] {
+export function stopsOn(plan: Plan, line: Line): { side: number; s: number; tint: number; solar?: boolean }[] {
   if ((line.kind !== 'link' && line.kind !== 'street') || line.foot || line.length < ROADSIDE) return [];
   // Where the tram stops, people take the tram.
   if (tramStops(plan, line).length > 0) return [];
-  const out: { side: number; s: number; tint: number }[] = [];
+  const out: ReturnType<typeof stopsOn> = [];
   if (plan.buses) {
     const lo = clearance(line, true) + ROOM / 2;
     const hi = line.length - clearance(line, false) - ROOM / 2;
-    if (hi >= lo) for (const { side, s } of plan.buses.stops(line)) out.push({ side, s: Math.min(hi, Math.max(lo, s)), tint: plan.buses.tint });
+    if (hi >= lo) for (const { side, s } of plan.buses.stops(line)) out.push({ side, s: Math.min(hi, Math.max(lo, s)), tint: plan.buses.tint, solar: true });
     return out.sort((p, q) => q.side - p.side);
   }
   for (const { route, leg } of routesOn(plan, line)) {

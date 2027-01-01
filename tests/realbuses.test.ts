@@ -2,7 +2,12 @@
 import { expect, test } from 'vitest';
 import { Game } from '../src/sim/game';
 import { after, routeOf, stopsOn, type Route } from '../src/sim/plan/buses';
+import { Cutter } from '../src/sim/plan/chunk';
 import type { Line, Node } from '../src/sim/plan/net';
+import { laneFor } from '../src/sim/plan/profile';
+import { along } from '../src/sim/plan/shape';
+import { Land } from '../src/sim/plan/land';
+import { CH } from '../src/sim/terrain';
 import { RealPlan } from '../src/sim/plan/real';
 import { inside } from '../src/sim/plan/shape';
 import { railed } from '../src/sim/plan/tracks';
@@ -54,6 +59,33 @@ test('they stop where the map says, on the side where they drive, but not where 
     expect(s).toBeLessThan(l.length);
     expect(railed(l) && l.halts!.length > 0).toBe(false);
   }
+});
+
+test('every stop has a solar shelter, and where a path for cycles passes, it goes on over a platform', () => {
+  const cutter = new Cutter(plan, new Land(plan));
+  let beside = 0;
+  let without = 0;
+  for (const l of used) {
+    const stops = cutter.halts(l);
+    if (stops.length === 0) continue;
+    const bays = cutter.bays(l);
+    expect(bays.every((b) => b.platform && !b.island)).toBe(true);
+    for (const stop of stops) {
+      const [x, z] = along(l.pts, stop.s);
+      const near = [-1, 0, 1].flatMap((i) => [-1, 0, 1].flatMap((j) => cutter.cut(Math.floor(x / CH) + i, Math.floor(z / CH) + j).items)).filter((it) => Math.hypot(it.x - x, it.z - z) < l.half + 8);
+      const count = (key: string): number => near.filter((it) => it.arch.key === key).length;
+      expect(count('busstop') + count('stopsign')).toBe(0);
+      if (laneFor(l, 'cycle')) {
+        beside++;
+        expect([count('busdeck') >= 4, count('busramp') >= 2, count('buspost') >= 1, count('lanekerb') > 0]).toEqual([true, true, true, true]);
+      } else {
+        without++;
+        expect(count('busdeck') + count('busramp') + count('lanekerb')).toBe(0);
+      }
+    }
+  }
+  expect(beside).toBeGreaterThan(4);
+  expect(without).toBeGreaterThan(80);
 });
 
 test('a bus finds its own way again, not another one with the same number on the same street', () => {

@@ -19,6 +19,8 @@ export interface Bay {
   readonly island: boolean;
   /** It lies beside the track, and the cars drive behind it. */
   readonly deck?: boolean;
+  /** A raised path with a platform of tiles on it, which the path goes on over. */
+  readonly platform?: boolean;
 }
 
 /** Half the length of the island, and the metres in which the path swings behind it. */
