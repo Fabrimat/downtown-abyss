@@ -6,6 +6,7 @@
  */
 import type { ArchKey } from '../../sim/archetypes';
 import type { Geo } from '../geometry';
+import { ANTONELLO } from './antonello';
 import { GALLERY } from './gallery';
 
 type Key = Extract<
@@ -13,7 +14,7 @@ type Key = Extract<
   | 'duomofront' | 'duomonave' | 'duomoaisle' | 'duomotransept' | 'duomoapse' | 'duomoarch' | 'duomotower' | 'orion' | 'pierstatue' | 'senatefountain'
   | 'catalani' | 'palazzo' | 'palazzata' | 'zanca' | 'zancafront' | 'zancawing' | 'zancaend' | 'zancaside' | 'harbourtower' | 'quaybay' | 'quaydoor'
   | 'lettera' | 'fortwall' | 'cristore' | 'matagrifone' | 'montaltofront' | 'montaltobody' | 'nettuno'
-  | 'sanraineri' | 'teatrofront' | 'travertine' | 'galleriafront' | 'gallerywest' | 'galleryeast' | 'gallerydome' | 'galleryarm' | 'galleryhouse' | 'masotto'
+  | 'sanraineri' | 'teatrofront' | 'travertine' | 'galleriafront' | 'gallerywest' | 'galleryeast' | 'gallerydome' | 'galleryarm' | 'galleryhouse' | 'leonifront' | 'leonibay' | 'leoniside' | 'leonirear' | 'leonimid' | 'leoniglass' | 'masotto'
 >;
 
 const WHITE = 0xffffff;
@@ -920,6 +921,7 @@ export const MESSINA: Record<Key, (g: Geo) => void> = {
     }
   },
   ...GALLERY,
+  ...ANTONELLO,
   // The gunners of the battery of Masotto, who stayed with their cannon at Adua.
   masotto: (g) => {
     g.box(0, 0, 0, 11.6, 0.5, 9.4, VEIN).box(0, 0.5, 0, 9.4, 0.5, 7.4, SMOKE).box(0, 1, 0, 6.4, 1.9, 4.4, STONE, 0, 0, 0.9);

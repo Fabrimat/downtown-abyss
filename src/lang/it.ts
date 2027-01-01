@@ -1926,6 +1926,7 @@ export const it: Words = {
     castle: 'Castello dei Conti',
     meathall: 'Grande macelleria',
     gallery: 'Galleria Vittorio Emanuele',
+    leoni: 'Palazzo dei Leoni',
   },
 
   thing: {
@@ -2530,6 +2531,12 @@ export const it: Words = {
     gallerydome: 'Cupola della Galleria',
     galleryarm: 'Tetto a vetri della Galleria',
     galleryhouse: 'Palazzo della Galleria',
+    leonifront: 'Palazzo dei Leoni',
+    leonibay: 'Loggia di Palazzo dei Leoni',
+    leoniside: 'Palazzo dei Leoni sul Corso',
+    leonirear: 'Ala di Palazzo dei Leoni',
+    leonimid: 'Ala di Palazzo dei Leoni',
+    leoniglass: 'Tetto a vetri di Palazzo dei Leoni',
     masotto: 'Monumento alla Batteria Masotto',
     stepgable: 'Casa con timpano a gradoni',
     bellgable: 'Casa con timpano a campana',

@@ -664,6 +664,12 @@ const rows = {
   gallerydome: ['buildings', 17.4, 26.0, 17.4, { need: 8.4, solid: true, worth: 1.8 }],
   galleryarm: ['buildings', 10.0, 19.2, 12.0, { need: 6, solid: true }],
   galleryhouse: ['buildings', 12.0, 17.0, 10.4, S],
+  leonifront: ['buildings', 10.4, 19.0, 11.6, { need: 8, solid: true, worth: 2 }],
+  leonibay: ['buildings', 10.4, 15.6, 11.6, { need: 6, solid: true, worth: 1.4 }],
+  leoniside: ['buildings', 12.8, 14.8, 12.0, { need: 6, solid: true, worth: 1.4 }],
+  leonirear: ['buildings', 13.1, 13.7, 8.5, { need: 6, solid: true, worth: 1.4 }],
+  leonimid: ['buildings', 17.6, 13.7, 8.2, { need: 6, solid: true, worth: 1.4 }],
+  leoniglass: ['buildings', 17.6, 14.2, 8.2, { need: 6, solid: true, worth: 1.4 }],
   masotto: ['street', 11.6, 5.5, 9.4, { need: 4.2, solid: true, worth: 2 }],
   // Gent, see docs/cities.md. The churches, the castle and the halls come in parts.
   stepgable: ['buildings', 8.0, 13.4, 9.0, S],
