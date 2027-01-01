@@ -39,7 +39,7 @@ import { Lookout } from '../sim/lookout';
 import { GATES } from '../sim/quiet';
 import { porthole, type Port } from '../sim/lens';
 import type { Tour } from './tour';
-import { CH, NODE, WATER, inYard } from '../sim/terrain';
+import { CH, NODE, WATER } from '../sim/terrain';
 import type { MutationId } from '../sim/mutations';
 import type { Tile } from '../sim/plan/chunk';
 import { DEPARTMENT } from '../sim/department';
@@ -62,7 +62,7 @@ import { Eyes, type Mood } from './eyes';
 import { Flyby } from './flyby';
 import { carrier, CARRIER_ROTORS, craft, Geo } from './geometry';
 import { Curtain } from './curtain';
-import { applyLook, cityMaterial, DECAL, decalMaterial, depthStep, markMaterial, placePool, ringMaterial, shaftMaterial, shared, type LookColours, wallUniforms } from './materials';
+import { applyLook, cityMaterial, DECAL, decalMaterial, depthStep, markMaterial, placePool, ringMaterial, shaftMaterial, shared, SIDES, type LookColours, wallUniforms } from './materials';
 import { SKY } from './daylight';
 import { BAR, LAMP, LAMPS, barGeometry, lampLight } from './lamps';
 import type { Lustre } from './lustre';
@@ -86,6 +86,8 @@ const PATTERN = CH * 64;
 const UP = new Vector3(0, 1, 0);
 /** Shaft depth in radii. */
 const DEPTH = 2.3;
+/** Its edge in radii. */
+const LIP = 1.065;
 
 /**
  * What is seen when a mutation goes off: the colour of a ring on the ground, what flies up
@@ -304,7 +306,7 @@ export class View {
 
     // The shaft: an open cylinder closed at the bottom, seen from the inside. Its lip lies
     // outside the widest wobble of the opening (1.048), so the edge never shows a gap.
-    const wall = new CylinderGeometry(1.065, 0.9, 1, 48, 10, true).translate(0, -0.5, 0);
+    const wall = new CylinderGeometry(LIP, 0.9, 1, SIDES, 10, true).translate(0, -0.5, 0);
     const mat = shaftMaterial();
     this.shaft = new Mesh(wall, mat);
     const bottom = new Mesh(new CircleGeometry(0.92, 32).rotateX(Math.PI / 2).translate(0, -1, 0), mat);
@@ -1142,14 +1144,24 @@ export class View {
     const deep = land.yards.length > 0 || land.strips.length > 0 ? land.streets(h.x, h.z) - land.ground(h.x, h.z) : 0;
     this.deep += (deep - this.deep) * damp(12, dt);
     shared.uLift.value = this.ground(h.x, h.z) + deep - this.deep;
-    const edge = [...land.yards, ...land.strips].some((y) => inYard(y, h.x, h.z, h.r * 2 + NODE * 1.5));
+    const edge = land.walled(h.x, h.z, h.r * 2 + NODE * 1.5);
     shared.uSill.value.set(hx, hz, shared.uLift.value, edge ? h.r * 2 : 0);
+    shared.uBank.value.forEach((_, k, all) => {
+      const a = (k / SIDES) * TAU;
+      all[k] = edge ? Math.max(0, land.ground(h.x + Math.cos(a) * h.r * LIP, h.z + Math.sin(a) * h.r * LIP) - shared.uLift.value) : 0;
+    });
     placePool(this.stage.land.pool, origin.x, origin.z);
     const eye = shared.uEye.value;
     this.v.set(hx - eye.x, shared.uLift.value - eye.y, hz - eye.z);
     const far = this.v.length();
     this.v.divideScalar(far);
     shared.uSight.value.set(this.v.x, this.v.y, this.v.z, far);
+    // So does the ground, where a wall holds it on the side of the camera.
+    let covered = 0;
+    if (!this.tour && land.strips.length > 0) {
+      for (let s = 1; s < 30 && covered === 0; s++) if (land.ground(h.x - this.v.x * s, h.z - this.v.z * s) > shared.uLift.value - this.v.y * s) covered = 1;
+    }
+    shared.uBrow.value += (covered - shared.uBrow.value) * damp(8, dt);
     // Whatever covers the hole opens up.
     this.v.set(eye.x + origin.x, eye.y, eye.z + origin.z);
     if (this.tour) this.curtain.clear();

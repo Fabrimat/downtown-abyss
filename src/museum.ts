@@ -649,6 +649,7 @@ const PLACES = {
   yardsteps: null,
   bankwall: null,
   bankstair: null,
+  plainwall: null,
   wallfountain: null,
   stonelion: null,
   globelamp: null,

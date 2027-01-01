@@ -3,6 +3,7 @@
  * other. A model of the terrain has the slope, and walls beside a street. What differs goes into a bank behind the pavement.
  */
 import { dist, lengthOf, type XZ } from './graph.ts';
+import type { Net, Split } from '../../src/cities/split.ts';
 
 /** A line on the ground that needs a bed. `a` and `b` are the numbers of its ends: lines that share one meet at one height. */
 export interface Way {
@@ -137,27 +138,32 @@ export function profiles(ways: readonly Way[], ground: (x: number, z: number) =>
   return all;
 }
 
-export interface Net {
-  x: number;
-  z: number;
-  /** Metres between two places, how many there are to the east, and to the south. */
-  step: number;
-  wide: number;
-  high: number;
-}
-
 /** Nothing in the net gets steeper than `most` from one place to the next: as much higher, or lower, as the closest others allow. */
-function limit(h: Float64Array, wide: number, most: number, side: 1 | -1): Float64Array {
+export function limit(h: Float64Array, wide: number, most: number, side: 1 | -1, split?: Split): Float64Array {
+  let moved: boolean;
   const go = (k: number, from: number): void => {
-    if ((h[from]! + side * most - h[k]!) * side < 0) h[k] = h[from]! + side * most;
+    if ((h[from]! + side * most - h[k]!) * side >= -1e-9) return;
+    h[k] = h[from]! + side * most;
+    moved = true;
   };
-  for (let k = 0; k < h.length; k++) {
-    if (k % wide > 0) go(k, k - 1);
-    if (k >= wide) go(k, k - wide);
-  }
-  for (let k = h.length - 1; k >= 0; k--) {
-    if (k % wide < wide - 1) go(k, k + 1);
-    if (k + wide < h.length) go(k, k + wide);
+  const all = split ? split.net.wide * split.net.high : h.length;
+  const { east, south, links = [] } = split ?? {};
+  // Around the walls the way from one place to another is no straight one, so it takes a few turns.
+  for (let turn = 0; turn < 40; turn++) {
+    moved = false;
+    for (let k = 0; k < all; k++) {
+      if (k % wide > 0 && !east?.[k - 1]) go(k, k - 1);
+      if (k >= wide && !south?.[k - wide]) go(k, k - wide);
+    }
+    for (let k = all - 1; k >= 0; k--) {
+      if (k % wide < wide - 1 && !east?.[k]) go(k, k + 1);
+      if (k + wide < all && !south?.[k]) go(k, k + wide);
+    }
+    for (const [a, b] of links) {
+      go(a, b);
+      go(b, a);
+    }
+    if (!split || !moved) break;
   }
   return h;
 }
@@ -168,8 +174,9 @@ function limit(h: Float64Array, wide: number, most: number, side: 1 | -1): Float
  * `loose` says so nobody sees the ground, so it only follows what is beside it. Nothing gets
  * steeper than `slope` along each axis. First come the beds, then the ground between them as close to its own height as that
  * allows. Where two beds are too close to each other for what lies between them, both give way.
+ * `split` has the walls, and `heights`, `fixed` and `loose` then have a place for each of its heights.
  */
-export function lay(net: Net, heights: Float64Array, fixed: Uint8Array, beds: readonly Profile[], slope: number, loose = new Uint8Array(heights.length), rounds = 12): void {
+export function lay(net: Net, heights: Float64Array, fixed: Uint8Array, beds: readonly Profile[], slope: number, loose = new Uint8Array(heights.length), rounds = 12, split?: Split): void {
   const { x: x0, z: z0, step, wide, high } = net;
   const wished = Float64Array.from(heights);
   /** Three corners, how much each of them counts, and the height that should be there. */
@@ -190,11 +197,13 @@ export function lay(net: Net, heights: Float64Array, fixed: Uint8Array, beds: re
       const [x, z, dx, dz] = p.at(s);
       for (let q = 0; q <= across; q++) {
         const o = p.way.half * ((2 * q) / across - 1);
+        // What is beyond a wall is no part of the street.
+        if (split && Math.abs(o) > p.way.road && split.between([x - dz * p.way.road * Math.sign(o), z + dx * p.way.road * Math.sign(o)], [x - dz * o, z + dx * o])) continue;
         const [u, v] = [(x - dz * o - x0) / step, (z + dx * o - z0) / step];
         const [i, j] = [Math.floor(u), Math.floor(v)];
         if (i < 0 || j < 0 || i >= wide - 1 || j >= high - 1) continue;
         const [fx, fz, a] = [u - i, v - j, j * wide + i];
-        const three = fx > fz ? [[a, 1 - fx], [a + 1, fx - fz], [a + wide + 1, fz]] as const : [[a, 1 - fz], [a + wide, fz - fx], [a + wide + 1, fx]] as const;
+        const three = split ? split.at(x - dz * o, z + dx * o)! : fx > fz ? [[a, 1 - fx], [a + 1, fx - fz], [a + wide + 1, fz]] as const : [[a, 1 - fz], [a + wide, fz - fx], [a + wide + 1, fx]] as const;
         for (const [c, w] of three) {
           corners.push(c);
           parts.push(w);
@@ -209,7 +218,7 @@ export function lay(net: Net, heights: Float64Array, fixed: Uint8Array, beds: re
     }
   }
   const most = slope * step;
-  const bound = (keep: (k: number) => boolean, side: 1 | -1): Float64Array => limit(Float64Array.from(heights, (h, k) => (keep(k) ? h : side * Infinity)), wide, most, side);
+  const bound = (keep: (k: number) => boolean, side: 1 | -1): Float64Array => limit(Float64Array.from(heights, (h, k) => (keep(k) ? h : side * Infinity)), wide, most, side, split);
   const [roof, floor] = ([1, -1] as const).map((side) => bound((k) => fixed[k] === 1, side)) as [Float64Array, Float64Array];
   const within = (k: number, h: number): number => Math.min(roof[k]!, Math.max(floor[k]!, h));
   // Begin as high as the closest bed.
@@ -240,6 +249,6 @@ export function lay(net: Net, heights: Float64Array, fixed: Uint8Array, beds: re
   // What is left lies between what the beds allow.
   const held = (k: number): boolean => onBed[k] === 1 || fixed[k] === 1;
   const [up, low] = ([1, -1] as const).map((side) => bound(held, side)) as [Float64Array, Float64Array];
-  const [top, bottom] = ([1, -1] as const).map((side) => limit(Float64Array.from(wished, (h, k) => (loose[k] ? side * Infinity : h)), wide, most, side)) as [Float64Array, Float64Array];
+  const [top, bottom] = ([1, -1] as const).map((side) => limit(Float64Array.from(wished, (h, k) => (loose[k] ? side * Infinity : h)), wide, most, side, split)) as [Float64Array, Float64Array];
   for (let k = 0; k < heights.length; k++) if (!held(k)) heights[k] = Math.min(up[k]!, Math.max(low[k]!, (top[k]! + bottom[k]!) / 2));
 }

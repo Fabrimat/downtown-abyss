@@ -11,7 +11,8 @@ import { messina as map, parts } from './cities';
 
 const plan = new RealPlan(map, 7, false, parts());
 const land = plan.land();
-const { strips } = land;
+// Those of the streets that are laid out by hand. For walls in the net of heights see split.test.ts.
+const strips = land.strips.slice(0, map.strips!.length);
 
 describe('a street with walls', () => {
   it('has its three heights at its three corners', () => {
@@ -25,6 +26,7 @@ describe('a street with walls', () => {
 
   it('is found at every place in it, and nowhere else', () => {
     expect(strips.length).toBeGreaterThan(30);
+    expect(land.strips.length).toBeGreaterThan(1000);
     let [all, much] = [0, 0];
     for (const s of strips) {
       const [x, z] = [0, 1].map((q) => (s.pts[q]! + s.pts[q + 2]! + s.pts[q + 4]!) / 3) as [number, number];
@@ -46,11 +48,11 @@ describe('a street with walls', () => {
 
   it('never lies on another one', () => {
     const twice: string[] = [];
-    for (const s of strips) {
+    for (const s of land.strips) {
       const [ax, az, bx, bz, cx, cz] = s.pts as [number, number, number, number, number, number];
       for (const [u, v] of [[0.1, 0.1], [0.8, 0.1], [0.1, 0.8], [0.33, 0.33], [0.45, 0.45]] as const) {
         const [x, z] = [ax + (bx - ax) * u + (cx - ax) * v, az + (bz - az) * u + (cz - az) * v];
-        const other = strips.find((q) => q !== s && inYard(q, x, z, -0.1));
+        const other = land.stripsAt(Math.floor(x / CH), Math.floor(z / CH)).find((q) => q !== s && inYard(q, x, z, -0.1));
         if (other) twice.push(`${x.toFixed(1)}, ${z.toFixed(1)}: ${onStrip(s, x, z).toFixed(1)} and ${onStrip(other, x, z).toFixed(1)}`);
       }
     }

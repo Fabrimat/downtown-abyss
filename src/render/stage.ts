@@ -55,7 +55,7 @@ const RAISE = 0.7;
 /** Things with next to no ground under them. */
 const THIN: ReadonlySet<ArchKey> = new Set<ArchKey>(['bike', 'fence', 'railing', 'sign', 'stopsign', 'cyclesign', 'sightsign', 'washline', 'netrack']);
 /** At the edge of a yard: half of their shadow would hang in the air. */
-const LINING: ReadonlySet<ArchKey> = new Set<ArchKey>(['yardrail', 'yardsteps', 'bankwall', 'bankstair', 'wallrail']);
+const LINING: ReadonlySet<ArchKey> = new Set<ArchKey>(['yardrail', 'yardsteps', 'bankwall', 'bankstair', 'wallrail', 'plainwall']);
 /** Shadow slots from here on belong to the decals that bend. */
 export const BENT = 65536;
 /** Deepest foundation in metres. */
@@ -137,6 +137,8 @@ function settle(o: Obj, land: Terrain): void {
     hi = Math.max(hi, y);
     if (land.yards.length > 0 && land.yard(x + a * cos + b * sin, z - a * sin + b * cos)) sunk++;
   }
+  // With a wall of the ground below it a house stays at the street in front of it, and is not lifted to what lies above.
+  if (hi - lo > 1.5 && land.strips.length > 0 && land.strip(x, z)) hi = Math.min(hi, seat.y + Math.hypot(land.gx, land.gz) * Math.hypot(hw, hd));
   // At the edge of a yard a house stands on the street, and its foundation goes down to the floor of the yard.
   if (arch.cat === 'buildings' && sunk > 0 && sunk < 4) seat.y += (hi - seat.y) * (1 - o.lean);
   else if (arch.cat === 'buildings' && (land.gx !== 0 || land.gz !== 0)) seat.y += (hi - seat.y) * RAISE * (1 - o.lean);

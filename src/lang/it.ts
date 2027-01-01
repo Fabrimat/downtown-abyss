@@ -2538,6 +2538,7 @@ export const it: Words = {
     yardsteps: 'Scala verso un cortile',
     bankwall: 'Alto muro di mattoni',
     bankstair: 'Scalinata doppia',
+    plainwall: 'Muro di sostegno',
     wallfountain: 'Fontana sotto il muro',
     stonelion: 'Leone di pietra',
     globelamp: 'Lampione a globi',

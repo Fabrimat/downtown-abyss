@@ -4,10 +4,11 @@
  * face. Those of the map itself are always there. Those of its sheets are made when somebody comes close, and dropped
  * when nobody is around any more. The files come from `tools/cities/convert.ts`, see docs/cities.md.
  */
+import { Split, type Packed } from '../../cities/split';
 import { atan2, cos, hypot, sin } from '../../core/exact';
 import { clamp } from '../../core/math';
 import { AFLOAT, ARCH, type ArchKey } from '../archetypes';
-import { BANK, CH, stripOf } from '../terrain';
+import { BANK, CH, stripOf, type Strip } from '../terrain';
 import type { Lines, Route } from './buses';
 import type { Area, Border, Face } from './face';
 import type { Berth, Route as Fairway } from './ferries';
@@ -105,6 +106,8 @@ export interface CityMap extends Sheet {
   yards?: number[][];
   /** Streets with walls beside them, in triangles, see `stripOf` in terrain.ts. */
   strips?: number[][];
+  /** Upright walls in the net of heights, see src/cities/split.ts. */
+  walls?: Packed;
   /** The rest of a large city. */
   sheets?: Index;
   /** The number of the tram line. */
@@ -638,13 +641,25 @@ export class Fence {
   }
 }
 
+/** The strips of each map. To cut the net takes a moment, and the land of a city is made more than once. */
+const strips = new WeakMap<CityMap, readonly Strip[]>();
+function stripsOf(map: CityMap): readonly Strip[] {
+  let all = strips.get(map);
+  if (!all) {
+    const { walls, land } = map;
+    const cut = walls ? Split.unpack({ x: land.x, z: land.z, step: land.step, wide: land.wide, high: land.high! }, walls) : [];
+    strips.set(map, (all = [...(map.strips ?? []), ...cut].map(stripOf)));
+  }
+  return all;
+}
+
 /** Land with measured heights. At the water it is like anywhere else. */
 class RealLand extends Land {
   constructor(private readonly city: RealPlan) {
     super(city);
     if (city.map.sheets) this.steepest = BANK;
     this.yards = (city.map.yards ?? []).map(([floor, ...pts]) => ({ floor: floor!, pts }));
-    this.pave((city.map.strips ?? []).map(stripOf));
+    this.pave(stripsOf(city.map));
   }
 
   override rise(): number {

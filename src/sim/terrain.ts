@@ -125,6 +125,8 @@ export abstract class Terrain {
   /** All strips, and those in each chunk. */
   strips: readonly Strip[] = [];
   private readonly stripsIn = new Map<number, Strip[]>();
+  /** The same for each square between four nodes: a city has thousands of strips, and every step asks for one. */
+  private readonly stripsBy = new Map<number, Strip[]>();
   /** The dam nearby, if there is one. */
   pool: Pool | null = null;
 
@@ -177,14 +179,18 @@ export abstract class Terrain {
   protected pave(strips: readonly Strip[]): void {
     this.strips = strips;
     this.stripsIn.clear();
+    this.stripsBy.clear();
     for (const s of strips) {
       const [xs, zs] = [s.pts.filter((_, k) => k % 2 === 0), s.pts.filter((_, k) => k % 2 === 1)];
-      for (let cx = Math.floor(Math.min(...xs) / CH); cx <= Math.floor(Math.max(...xs) / CH); cx++) {
-        for (let cz = Math.floor(Math.min(...zs) / CH); cz <= Math.floor(Math.max(...zs) / CH); cz++) {
-          const key = cx * 67108864 + cz;
-          const all = this.stripsIn.get(key);
-          if (all) all.push(s);
-          else this.stripsIn.set(key, [s]);
+      for (const [into, size] of [[this.stripsIn, CH], [this.stripsBy, NODE]] as const) {
+        // One that ends right at the edge of a square is found from both sides.
+        for (let cx = Math.floor(Math.min(...xs) / size - SEAM); cx <= Math.floor(Math.max(...xs) / size + SEAM); cx++) {
+          for (let cz = Math.floor(Math.min(...zs) / size - SEAM); cz <= Math.floor(Math.max(...zs) / size + SEAM); cz++) {
+            const key = cx * 67108864 + cz;
+            const all = into.get(key);
+            if (all) all.push(s);
+            else into.set(key, [s]);
+          }
         }
       }
     }
@@ -195,9 +201,19 @@ export abstract class Terrain {
     return this.stripsIn.get(cx * 67108864 + cz) ?? NO_STRIPS;
   }
 
+  /** Is a yard or a strip closer to a place than `reach`? */
+  walled(x: number, z: number, reach: number): boolean {
+    if (this.yards.some((y) => inYard(y, x, z, reach))) return true;
+    if (this.strips.length === 0) return false;
+    for (let cx = Math.floor((x - reach) / CH); cx <= Math.floor((x + reach) / CH); cx++) {
+      for (let cz = Math.floor((z - reach) / CH); cz <= Math.floor((z + reach) / CH); cz++) if (this.stripsAt(cx, cz).some((s) => inYard(s, x, z, reach))) return true;
+    }
+    return false;
+  }
+
   /** The strip at a place, if there is one. */
   strip(x: number, z: number): Strip | null {
-    if (this.strips.length > 0) for (const s of this.stripsAt(Math.floor(x / CH), Math.floor(z / CH))) if (inYard(s, x, z, SEAM)) return s;
+    if (this.strips.length > 0) for (const s of this.stripsBy.get(Math.floor(x / NODE) * 67108864 + Math.floor(z / NODE)) ?? NO_STRIPS) if (inYard(s, x, z, SEAM)) return s;
     return null;
   }
 

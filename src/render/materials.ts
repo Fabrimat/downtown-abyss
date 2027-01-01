@@ -25,6 +25,8 @@ const P = Object.fromEntries(Object.entries(PORT).map(([k, v]) => [k, v.toFixed(
 
 /** Nodes along each side of the height texture. A power of two. */
 export const RELIEF = 128;
+/** Corners around the shaft. */
+export const SIDES = 48;
 
 export const shared = {
   /** x, z, radius, depth of the hole in scene space. */
@@ -34,6 +36,8 @@ export const shared = {
   /** Heights of the nodes around the camera, see relief.ts, and the node at the origin of the scene. */
   uRelief: { value: null as Texture | null },
   uSill: { value: new Vector4(0, 0, 0, 0) },
+  /** How much higher than `uLift` the ground is around the edge of the hole, where a wall is close: one for each corner of the shaft. */
+  uBank: { value: new Float32Array(SIDES) },
   uNodes: { value: new Vector2() },
   /**
    * The dam nearby, see `Pool` in terrain.ts: where it stands in scene space and the direction upstream, half of
@@ -69,6 +73,8 @@ export const shared = {
   uStep: { value: 4e-6 },
   /** Fade buildings that stand between the camera and the hole. */
   uCutaway: { value: 1 },
+  /** How much the ground opens that lies higher than the hole and covers it, 0 to 1: above a wall on the side of the camera. */
+  uBrow: { value: 0 },
   ...gapUniforms,
   ...climate,
   ...rideUniforms,
@@ -261,6 +267,12 @@ export function patch(m: Material, key: string, vertexHead: string, vertexBody: 
   m.customProgramCacheKey = () => key;
 }
 
+const SIEVE = /* glsl */ `
+// Ordered dots in blocks of eight by eight pixels: 1/128 to 127/128, all of them the same number of times.
+float sieve2(vec2 p){ return fract(dot(mod(floor(p), 2.), vec2(.5, .75))); }
+float sieve(vec2 p){ return sieve2(p * .25) * .0625 + sieve2(p * .5) * .25 + sieve2(p) + .0078125; }
+`;
+
 /**
  * What is left out of a thing so that the hole can be seen. `cutShare` says how much of a place is
  * gone, 0 to 1 with soft edges: by the porthole in whatever covers the hole, see curtain.ts and PORT
@@ -268,10 +280,7 @@ export function patch(m: Material, key: string, vertexHead: string, vertexBody: 
  * big to fall. Things that are falling in stay whole. `sieve` turns the share into dots.
  */
 const CUT = /* glsl */ `
-// Ordered dots in blocks of eight by eight pixels: 1/128 to 127/128, all of them the same number of times.
-float sieve2(vec2 p){ return fract(dot(mod(floor(p), 2.), vec2(.5, .75))); }
-float sieve(vec2 p){ return sieve2(p * .25) * .0625 + sieve2(p * .5) * .25 + sieve2(p) + .0078125; }
-float cutShare(){
+${SIEVE}float cutShare(){
   float r = uHole.z, share = 0.;
   if (uCutaway > .5 && vHigh > ${P.above}) {
     vec3 rel = vWPos - uEye;
@@ -854,6 +863,11 @@ varying float vTake; // how thick the slush is here, see drape.ts
 varying vec3 vNor;
 flat varying float vKind;
 uniform vec3 uSun;
+uniform float uBrow;
+uniform float uLift;
+uniform vec3 uEye;
+uniform vec4 uSight;
+${SIEVE}
 ${STREET_HEAD}
 `,
     /* glsl */ `
@@ -865,6 +879,11 @@ vec3 glowOut = vec3(0.);
   if (dist < uHole.z * 1.4 + .5) {
     rr = rimRadius(dh);
     if (dist < rr) discard;
+  }
+  if (uBrow > .01 && vWPos.y > uLift + 1.) {
+    vec3 rel = vWPos - uEye;
+    float t = dot(rel, uSight.xyz), core = (uHole.z * ${PORT.core.toFixed(2)} + ${PORT.rim.toFixed(2)}) * t / uSight.w;
+    if (t > 0. && t < uSight.w && uBrow * (1. - smoothstep(core, core * 1.5, length(rel - uSight.xyz * t))) > sieve(gl_FragCoord.xy)) discard;
   }
   // Where Christmas is, there is snow in every season.
   float snowed = step(${SNOWED}. - .5, vKind);
@@ -1271,9 +1290,13 @@ varying vec3 vL;
 varying vec3 vW;
 uniform float uLift;
 uniform vec4 uHole;
+#ifndef GAP
+uniform float uBank[${SIDES}];
+#endif
 ${SURFACE}
 void main(){
   vL = position;
+  float bank = 0.;
   #ifdef GAP
     vAxis = aAxis;
     float lift = aLift;
@@ -1282,9 +1305,11 @@ void main(){
   #else
     float lift = uLift;
     vec4 w = modelMatrix * vec4(position, 1.);
+    // Across a wall it goes up to the higher ground, or one would look out between the two.
+    bank = uBank[int(mod(atan(position.z, position.x) * ${(SIDES / (Math.PI * 2)).toFixed(6)} + ${SIDES}.5, ${SIDES}.))];
   #endif
   // The lip lies on the land, just below its surface. The bottom is level.
-  w.y += (surface(w.xz) - lift - .02) * (1. + position.y);
+  w.y += (surface(w.xz) - lift - .02 + bank) * (1. + position.y);
   vW = w.xyz;
   gl_Position = projectionMatrix * viewMatrix * w;
 }`,

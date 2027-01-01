@@ -30,6 +30,15 @@ export const BANKS = {
     g.box(-long / 2 + 0.3, 3.85, 0.02, 0.5, high - 3.97, deep + 0.02, LAVA);
     g.box(1.1, 2.9, deep / 2 + 0.02, 0.28, 0.2, 0.12, MOSS).box(-0.9, 0.55, deep / 2 + 0.05, 0.4, 0.22, 0.14, MOSS);
   },
+  // The wall of an ordinary street: plaster or stone in the colour of its place, and pale on top. Hundreds of them can be in
+  // view at once, each with its shadow, so it has no more than six faces.
+  plainwall(g: Geo) {
+    const { long, high, deep } = BANK;
+    const at = (x: number, y: number, z: number): number[] => [(x * long) / 2, y ? high : -0.2, (z * deep) / 2];
+    for (const [ax, az, bx, bz] of [[-1, 1, 1, 1], [1, 1, 1, -1], [1, -1, -1, -1], [-1, -1, -1, 1]] as const) g.quad(at(ax, 0, az), at(bx, 0, bz), at(bx, 1, bz), at(ax, 1, az), 0xffffff, 1);
+    g.quad(at(-1, 0, -1), at(1, 0, -1), at(1, 0, 1), at(-1, 0, 1), 0xffffff, 1);
+    g.quad(at(-1, 1, 1), at(1, 1, 1), at(1, 1, -1), at(-1, 1, -1), COPING);
+  },
   // Two flights, each from one end up to the landing in the middle, with half a landing on the way. Below them a brick wall
   // that is highest in the middle, and iron bars with rings along the edge.
   bankstair(g: Geo) {

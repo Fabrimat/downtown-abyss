@@ -538,12 +538,12 @@ describe('the sheets of a large city', () => {
     const plan = city(SEED, some);
     const late = new Cutter(plan, plan.land());
     // Somebody looked at the hills before they were there.
-    expect(late.land.ground(-900, 700)).toBe(0);
+    expect(late.land.streets(-900, 700)).toBe(0);
     sheets.forEach((s, k) => some.take(k, s));
     expect(late.renew()).toBe(true);
     expect(late.renew()).toBe(false);
-    expect(late.land.ground(-900, 700)).toBe(land.ground(-900, 700));
-    expect(land.ground(-900, 700)).toBeGreaterThan(10);
+    expect(late.land.streets(-900, 700)).toBe(land.streets(-900, 700));
+    expect(land.streets(-900, 700)).toBeGreaterThan(10);
     // Steps between the last sheet and what lies behind it would be cliffs.
     for (let z = -1500; z < 1790; z += 35) expect(land.steepness(-1792, z)).toBeLessThan(BANK);
     for (let x = -1790; x < 0; x += 35) expect(land.steepness(x, 1792)).toBeLessThan(BANK);
