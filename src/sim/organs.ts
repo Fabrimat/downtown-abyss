@@ -25,7 +25,8 @@ const TRAP_OPEN = 2.6;
 const DASH = 0.35;
 /** Radius of the small openings, in radii of the hole. */
 const PUP = 0.42;
-const SEAM = 0.34;
+/** Radius of the trail of the loose seam at each level, in radii of the hole: wide, and always narrower than the hole. */
+const SEAM = [0.5, 0.6] as const;
 const SLOT = 0.3;
 /** Seconds between two arrivals that count, and between two dishes. */
 const SIGHT_WAIT = 40;
@@ -853,9 +854,10 @@ export class Organs {
   private unpick(dt: number): void {
     const h = this.game.hole;
     const time = this.dose('seam');
+    const width = h.r * SEAM[this.level.seam > 1 ? 1 : 0];
     this.threadTime += dt;
     if (!this.thread || this.threadTime > time / 3) {
-      const g = this.gaps.open('seam', h.x, h.z, h.r * SEAM);
+      const g = this.gaps.open('seam', h.x, h.z, width);
       if (g) {
         // Without a break: the new piece begins where the last one ends.
         if (this.thread) {
@@ -870,7 +872,7 @@ export class Organs {
     }
     const g = this.thread;
     if (!g) return;
-    g.full = h.r * SEAM;
+    g.full = width;
     g.x = (h.x + this.threadX) / 2;
     g.z = (h.z + this.threadZ) / 2;
     g.ax = (h.x - this.threadX) / 2;

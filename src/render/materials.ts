@@ -1211,7 +1211,8 @@ void main(){
   float floorMask = step(.985, depth);
   // Openings run into each other: no wall stands in the middle of another one.
 #ifdef GAP
-  if (length(vW.xz - uHole.xy) < uHole.z * .97) discard;
+  // A floor reaches further in: down there the hole's own wall is narrower, and one could look out between the two.
+  if (length(vW.xz - uHole.xy) < uHole.z * (floorMask > .5 ? .9 : .97)) discard;
 #endif
   bool gapCut = false;
   for (int i = 0; i < uGaps; i++) {
@@ -1219,7 +1220,9 @@ void main(){
 #ifdef GAP
     other = i != int(vAxis.w + .5) && floorMask <= .5;
 #endif
-    gapCut = gapCut || (other && vW.y > uGapAxis[i].z - uGap[i].w && length(gapOff(i, vW.xz)) < uGap[i].z * .98);
+    // Only what is really inside of the other one: it gets narrower on the way down, from 1.08 to .9 of its radius.
+    float down = (uGapAxis[i].z - vW.y) / uGap[i].w;
+    gapCut = gapCut || (other && down < 1. && length(gapOff(i, vW.xz)) < uGap[i].z * (1.06 - .18 * max(down, 0.)));
   }
   if (gapCut) discard;
   float spin = a + uHole.x * .02;
@@ -1266,6 +1269,8 @@ void main(){
     c = uStrata[4] * .25 + uGlow * (.32 + .3 * uPulse) * mix(.55, 1., sw * (1. - r));
   }
 #ifdef GAP
+  // The pieces of a seam lie on top of each other: their floor is painted by the place in the city, not by the piece.
+  if (floorMask > .5 && vAxis.z > 1.5 && vAxis.z < 2.5) c = uStrata[4] * .25 + uGlow * (.32 + .3 * uPulse) * (.75 + .1 * sin(vW.x * 1.7 + vW.z * 1.1 - uTime));
   if (vAxis.z > .5 && vAxis.z < 1.5) {
     // Pups have eyes, on the wall that faces the camera.
     vec2 e = vec2((abs(a + 1.5708) - .42) * .95, (depth - .34) * 2.2);

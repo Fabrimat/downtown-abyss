@@ -484,7 +484,7 @@ Two numbers are the first and the second level. "Early" is a hole up to 3 m, "la
 | Loose jaw | Shape | Common | Stand still: things 15 / 25 / 35% too big fit | You have to stop | Teeth that grow while the jaw drops | One step below the next size of building | Wide grin |
 | Wide grin | Shape | Unusual | A slot 2 / 2.6 times your width takes small things | | The slot itself, across your path | Crowded pavements, rows of parked cars | Loose jaw |
 | Pothole pup | Shape | Rare | One / two small holes follow you and eat | | The small holes themselves | Everywhere | Slippery rim |
-| Loose seam | Shape | Unusual | The street stays open behind you for 3 / 5 seconds | | The open trail behind you | Circling, being followed | Trapdoor |
+| Loose seam | Shape | Unusual | The street stays open behind you for 3 / 5 seconds, half as wide as you at level 1 and 60% at level 2 | | The open trail behind you | Circling, being followed | Trapdoor |
 | Slippery rim | Shape | Common | Up to 3 / 6 small things a second slide in | | Drops of water | Early, parks and terraces | Pothole pup |
 | Second stomach | Shape | Common | Food eaten while full is kept, up to 20 / 35 / 50 | Not without hunger | A bag with a handle | Late, long ways between meals | |
 | Deep breath | Gulp | Common | One / two gulps in reserve | | A pair of lungs, dots on the button | Dodging, chasing | |
@@ -542,6 +542,7 @@ Evolved. These have one level and always need both halves.
 - The extra mass of a square meal is at most a tenth of the way to the next level, for the same reason.
 - Whatever takes stamps off the file stops at a floor that rises with the clock of the Department, `min(1.6, game.known / 200)`, and does nothing during Operation Cork.
 - The small openings take part in everything: what goes down there feeds the chain, hunger, points and attention like the rest. At most four things a step are pulled in from afar, and 30 places in the solver stay free for the hole itself.
+- The trail of the loose seam is measured against Wide grin, the other unusual card with an opening: about as many things, and never more mass than the hole takes itself. It is narrower than the hole on purpose: from 0.7 radii on it takes about a third of the mass the hole does. `tests/seam.test.ts` holds its share up.
 - Nothing that is pulled in goes faster than 22 m/s plus twice the size of the hole, so that even with every gulp worn it can be seen on its way.
 
 `tests/builds.test.ts` has two slow probes. The first plays whole runs with a player who follows a plan, the second wears one mutation at its highest level and compares it with none:
