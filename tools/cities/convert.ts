@@ -49,6 +49,8 @@ interface Recipe {
   /** Places on streets that lean too much, because the land beside them falls away: there the street gets walls. */
   walls?: { why: string; at: [x: number, z: number] }[];
   raised?: { why: string; floor: number; rim: [x: number, z: number][]; open?: number[]; stone?: number[] }[];
+  /** Squares with a paving of their own, all in metres of the game: `stone` is light, `slabs` light and dark in turn. */
+  paving?: { why: string; stone?: number[]; slabs?: number[] }[];
   /** Streets for people alone that the map does not have, like the way of a tram across a square. */
   own?: { why: string; along: [number, number][] }[];
   /** Ways that carry the trams of the game where the real ones have a way of their own. */
@@ -736,8 +738,9 @@ const greens = osm.elements.filter((q) => q.type === 'way' && (q.tags?.leisure =
 const lawns = [...osm.elements.filter((q) => q.type === 'way' && !recipe.gardens?.some((h) => h.instead.includes(q.id)) && (q.tags?.leisure === 'park' || q.tags?.leisure === 'garden' || q.tags?.landuse === 'grass' || q.tags?.natural === 'grassland')).map((q) => line(q.geometry).slice(0, -1)), ...(recipe.gardens ?? []).flatMap((h) => h.beds.map((b) => b.map((p) => local(...p))))].filter((p) => p.length > 2).map((p) => (area2(p) < 0 ? p.reverse() : p));
 const trees: XZ[] = [];
 for (const q of osm.elements) {
+  if (recipe.gardens?.some((h) => h.instead.includes(q.id))) continue;
   if (q.tags?.natural === 'tree' && q.type === 'node') trees.push(local(q.lat!, q.lon!));
-  if (q.tags?.natural !== 'tree_row' || recipe.gardens?.some((h) => h.instead.includes(q.id))) continue;
+  if (q.tags?.natural !== 'tree_row') continue;
   const p = line(q.geometry);
   for (let k = 1; k < p.length; k++) {
     const n = Math.max(1, Math.round(dist(p[k - 1]!, p[k]!) / 8));
@@ -1095,7 +1098,7 @@ function floorsIn(pts: XZ[]): number[][] {
         return { what: 2, p: box([x - 0.17, n!, x, s!]) };
       })),
     ]),
-    ...[...yards, ...raised.map((r) => ({ slabs: undefined, stone: r.stone }))].flatMap(({ slabs, stone }) => [[1, stone], [3, slabs]] as const).flatMap(([what, p]) => (p ? [{ what, p: Array.from({ length: p.length / 2 }, (_, k): XZ => [p[k * 2]!, p[k * 2 + 1]!]) }] : [])),
+    ...[...yards, ...raised.map((r) => ({ slabs: undefined, stone: r.stone })), ...(recipe.paving ?? [])].flatMap(({ slabs, stone }) => [[1, stone], [3, slabs]] as const).flatMap(([what, p]) => (p ? [{ what, p: Array.from({ length: p.length / 2 }, (_, k): XZ => [p[k * 2]!, p[k * 2 + 1]!]) }] : [])),
     ...lawns.map((p) => ({ what: 0, p })),
   ];
   const up = flights.filter(({ pts: p }) => inside(pts, ...halfway(p))).map((f) => {
