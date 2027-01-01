@@ -228,7 +228,7 @@ export class Protests {
       return;
     }
     // Fans who take fright go on their own, the others all at once.
-    if (broken && p.phase !== 'follow') return this.scatter(p);
+    if (broken && p.cause !== FANS) return this.scatter(p);
     if (p.members.length === 0) {
       // Nobody is here, but it still goes on: they come back when one comes near, as after a run has been put away.
       if (far > range) p.came = false;
@@ -241,6 +241,8 @@ export class Protests {
     }
     let there = 0;
     for (const m of p.members) {
+      // Fans are not afraid of it, from the moment they set out.
+      m.w.keen = p.cause === FANS;
       if (m.w.mode !== 'busy') continue;
       there++;
       m.w.face = p.phase === 'gather' || p.phase === 'stand' ? p.yaw : Math.atan2(h.x - m.w.obj.x, h.z - m.w.obj.z);
@@ -255,7 +257,6 @@ export class Protests {
       if (p.phase === 'gather' && (there === p.members.length || p.t > GATHER)) this.turn(p, 'stand');
       if (sees) {
         const fans = p.cause === FANS;
-        for (const m of p.members) m.w.keen = fans;
         this.turn(p, fans ? 'follow' : 'wary');
         this.hooks.protest(fans ? 'cheer' : 'wary', p.x, p.z, CAUSES[p.cause]!);
       } else if (p.left <= 0) this.leave(p);

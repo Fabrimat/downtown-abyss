@@ -116,6 +116,19 @@ describe('a protest', { timeout: 180_000 }, () => {
     expect(near()).toBeLessThan(first - 1);
   });
 
+  test('its fans stay also when it comes up suddenly at the end of their row', () => {
+    const { game, step } = called(FANS);
+    step(45);
+    const p = game.protests.on!;
+    const end = p.members[p.members.length - 1]!.w.obj;
+    const d = Math.hypot(end.x - p.x, end.z - p.z) || 1;
+    game.hole.x = end.x + ((end.x - p.x) / d) * 4;
+    game.hole.z = end.z + ((end.z - p.z) / d) * 4;
+    step(8);
+    expect(game.protests.on).toBe(p);
+    expect(p.members.length).toBeGreaterThanOrEqual(FEWEST - 2);
+  });
+
   test('is kept with a run, and its people walk there again', () => {
     const { game, step } = called();
     step(45);
