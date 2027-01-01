@@ -1940,7 +1940,7 @@ export const it: Words = {
     leoni: 'Palazzo dei Leoni',
     poste: 'Palazzo delle Poste',
     cittadella: 'Real Cittadella',
-    cittadella_line: 'Costruita dal 1680 per tenere d\u2019occhio Messina. Ora nessuno tiene d\u2019occhio lei.',
+    cittadella_line: 'Costruita dal 1680 per tenere d\'occhio Messina. Ora nessuno tiene d\'occhio lei.',
   },
 
   thing: {

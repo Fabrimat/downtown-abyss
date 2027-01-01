@@ -869,7 +869,7 @@ function marks(g: Painter, l: Line, bays: readonly Bay[]): void {
       paintBox(g, l, bx, bz, -right * bdx, -right * bdz, deep / 2);
       // The path goes on into the box, past the end of the line of the cars. It follows the bends of the street, and the box is straight.
       const lane = laneFor(l, 'cycle');
-      if (lane) {
+      if (lane && right !== l.twin) {
         const [from, to] = start ? [c + deep, c + deep + 2] : [l.length - c - deep - 2, l.length - c - deep];
         const [o0, o1] = [right * (lane.at - lane.wide / 2), right * (l.half - 0.12)];
         g.ribbon(slice(l.pts, from, to), Math.min(o0, o1), Math.max(o0, o1), LAYER.strip, SURFACE.asphalt, CYCLING);
@@ -909,7 +909,8 @@ function marks(g: Painter, l: Line, bays: readonly Bay[]): void {
     if (nose > 0) for (const s of [a + 2 + nose / 2, l.length - b - 2 - nose / 2]) stamp(g, l, s, 0, nose / 2, 0.32, LAYER.strip, SURFACE.paving, PAVING, look(LOOK.lid, 1), nose / 2);
   }
   const cycles = laneFor(l, 'cycle');
-  if (cycles) for (const side of [-1, 1]) path(g, l, a + 2 + (side < 0 ? atA : 0), l.length - b - 2 - (side > 0 ? atB : 0), cycles, side, bays);
+  // Beside the strip between two carriageways there is none: only the one by the pavement.
+  if (cycles) for (const side of [-1, 1]) if (side !== l.twin) path(g, l, a + 2 + (side < 0 ? atA : 0), l.length - b - 2 - (side > 0 ? atB : 0), cycles, side, bays);
   const bus = laneFor(l, 'bus');
   if (bus) {
     for (const dir of [1, -1]) {
@@ -1182,6 +1183,7 @@ function paths(g: Painter, j: Junction): void {
       if (!to || b.inner || a.dx * b.dx + a.dz * b.dz > -0.8) continue;
       for (const side of [-1, 1]) {
         // Seen from the node the right hand side of one road is the left hand side of the other.
+        if ((a.start ? side : -side) === a.line.twin || (b.start ? -side : side) === b.line.twin) continue;
         const place = (r: Arm, c: Strip, f: number): [number, number] => {
           const o = (r.start ? 1 : -1) * f * c.at;
           // Out of a box they begin at its line.
