@@ -334,6 +334,8 @@ export const OF: Readonly<Partial<Record<ArchKey, Matter>>> = {
   fortwall: 'stone',
   cristore: 'stone',
   matagrifone: 'stone',
+  cristostair: 'stone',
+  cristoclimb: 'stone',
   montaltofront: 'stone',
   montaltobody: 'stone',
   giulianofront: 'stone',

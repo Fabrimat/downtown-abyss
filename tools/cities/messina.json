@@ -75,8 +75,8 @@
    [111.4, 1090.0, 120.1, 1077.8, 127.1, 1082.7, 118.4, 1095.0]
   ]},
   {"why": "the two houses round the parking court of Santa Caterina: the map draws them as part of the church, the outlines are those of the aerial photo of 2013", "building": "apartments", "outlines": [
-   [106.0, 424.4, 115.2, 430.9, 105.1, 445.2, 96.9, 437.3],
-   [129.3, 441.1, 140.8, 449.3, 132.9, 460.4, 119.5, 455.4]
+   [108.6, 422.4, 117.9, 428.8, 107.9, 443.1, 99.6, 435.3],
+   [132.1, 438.9, 143.6, 447.0, 135.8, 458.1, 122.3, 453.2]
   ]}
  ],
  "absent": [
@@ -427,8 +427,8 @@
   {"what": "salvatorenave", "at": [38.191246, 15.550812], "turn": 68.3, "room": [25, 14.4]},
   {"what": "salvatoredome", "at": [38.191287, 15.550681], "turn": 68.3, "room": [25, 10.4]},
   {"what": "salvatoreback", "at": [38.191324, 15.550563], "turn": 68.3, "room": [25, 11.8]},
-  {"what": "maltachurch", "at": [38.199187, 15.556534], "turn": 168, "room": [18, 29]},
-  {"what": "maltagate", "at": [38.199367, 15.556492], "turn": 257, "room": [12, 5]},
+  {"what": "maltachurch", "at": [38.199188, 15.556534], "turn": 168, "room": [18, 29]},
+  {"what": "maltagate", "at": [38.199368, 15.556492], "turn": 257, "room": [12, 5]},
   {"what": "prefettfront", "at": [38.19939, 15.557204], "turn": 83.3, "room": [29, 15]},
   {"what": "prefettcorner", "at": [38.199158, 15.55717], "turn": 83.3, "room": [25, 15]},
   {"what": "prefettend", "at": [38.199622, 15.557239], "turn": 83.3, "room": [25, 15]},
@@ -1031,8 +1031,8 @@
   {
    "what": "matagrifone",
    "at": [
-    38.196161,
-    15.55196
+    38.196125,
+    15.551986
    ],
    "turn": 45,
    "room": [
@@ -1040,6 +1040,19 @@
     12
    ]
   },
+  {"what": "cristoclimb", "at": [38.196069, 15.551827], "turn": 0},
+  {"what": "cristostair", "at": [38.196006, 15.551827], "turn": 0},
+  {"what": "cristostair", "at": [38.19597, 15.551827], "turn": 0},
+  {"what": "cristostair", "at": [38.195934, 15.551827], "turn": 0},
+  {"what": "cristostair", "at": [38.195898, 15.551827], "turn": 0},
+  {"what": "cristostair", "at": [38.195862, 15.551827], "turn": 0},
+  {"what": "cristopine", "at": [38.195853, 15.551897], "turn": 20},
+  {"what": "cypress", "at": [38.196186, 15.551765], "turn": 0},
+  {"what": "cypress", "at": [38.196186, 15.551708], "turn": 40},
+  {"what": "cypress", "at": [38.196186, 15.551651], "turn": 80},
+  {"what": "cypress", "at": [38.196186, 15.551583], "turn": 120},
+  {"what": "cypress", "at": [38.196038, 15.551771], "turn": 160},
+  {"what": "cypress", "at": [38.195979, 15.551765], "turn": 200},
   {
    "what": "montaltofront",
    "at": [
