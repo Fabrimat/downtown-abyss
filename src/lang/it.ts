@@ -2116,6 +2116,7 @@ export const it: Words = {
     cradle: 'Barca in secco',
     pontoon: 'Pontile galleggiante',
     boulders: 'Scogli',
+    breakwater: 'Frangiflutti galleggiante',
     tetrapods: 'Tetrapodi',
     yacht: 'Yacht',
     boatlift: 'Gru per barche',

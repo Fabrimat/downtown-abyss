@@ -50,6 +50,7 @@ const FLOATS: Partial<Record<ArchKey, number>> = {
   bloom: 0.6,
   jetty: 0.35,
   pontoon: 0.35,
+  breakwater: 0.35,
   post: 0.7,
 };
 /** Stands on the bed, although it belongs to the water. */

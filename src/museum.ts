@@ -668,6 +668,7 @@ const PLACES = {
   galleriafront: null,
   masotto: null,
   boulders: null,
+  breakwater: null,
   tetrapods: null,
   stepgable: null,
   bellgable: null,

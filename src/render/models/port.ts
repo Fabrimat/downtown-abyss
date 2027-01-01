@@ -3,7 +3,7 @@ import type { ArchKey } from '../../sim/archetypes';
 import type { Geo } from '../geometry';
 import { ALWAYS, CREAM, DARK, GLASS, LAMP, LIGHT, MOVES, PANES, PLANK, RED, SLATE, STEEL, STONE, T, TEAL, TYRE, WHITE, WINDOWS, WOOD, YELLOW, plate, type P } from './parts';
 
-type Key = Extract<ArchKey, 'gantry' | 'stacker' | 'mole' | 'lighthouse' | 'beacon' | 'ferryhall' | 'linkspan' | 'harbourmaster' | 'bollard' | 'pontoon' | 'yacht' | 'boatlift' | 'boulders' | 'tetrapods'>;
+type Key = Extract<ArchKey, 'gantry' | 'stacker' | 'mole' | 'lighthouse' | 'beacon' | 'ferryhall' | 'linkspan' | 'harbourmaster' | 'bollard' | 'pontoon' | 'breakwater' | 'yacht' | 'boatlift' | 'boulders' | 'tetrapods'>;
 
 export const PORT: Record<Key, (g: Geo) => void> = {
   // The water is at +z. The legs stand on the pier, the arm reaches over the ships.
@@ -144,6 +144,8 @@ export const PORT: Record<Key, (g: Geo) => void> = {
     for (const [x, z] of [[-0.95, -5.4], [0.95, 0], [-0.95, 5.4]] as const) g.cyl(x, 0, z, 0.15, 0.15, 0.8, 6, STEEL).cyl(x, 0.8, z, 0.19, 0.06, 0.12, 6, CREAM);
     for (const z of [-3, 3]) g.box(0.8, 0.54, z, 0.26, 0.26, 0.26, CREAM).box(0.8, 0.8, z, 0.2, 0.12, 0.2, LIGHT, 0, ALWAYS);
   },
+  // Floating concrete, pale and plain: a long breakwater, and scaled down the arms of a jetty.
+  breakwater: (g) => void g.box(0, 0, 0, 3.8, 0.45, 19.6, SLATE).box(0, 0.45, 0, 4, 0.2, 20, 0xd6d2c8),
   yacht: (g) => {
     g.hull(-0.45, 3.2, 1.5, -5.3, 0.9, 5.5, WHITE, T, PLANK).box(0, 1.05, 0.7, 1.9, 0.6, 4.4, CREAM, 0, 0, 0.82, 0.9).box(0, 1.25, 0.7, 1.95, 0.2, 3.4, GLASS, 0, 0, 0.94);
     // The cockpit with two benches and a wheel.
