@@ -5,6 +5,7 @@ import { Cutter } from '../src/sim/plan/chunk';
 import { LAYERS } from '../src/sim/plan/ground';
 import { RealPlan } from '../src/sim/plan/real';
 import { clamp } from '../src/core/math';
+import { ARCH } from '../src/sim/archetypes';
 import { CH, STEEPEST, inYard, onStrip, stripOf } from '../src/sim/terrain';
 import { messina as map, parts } from './cities';
 
@@ -100,5 +101,32 @@ describe('a street with walls', () => {
       }
       expect(Math.abs(area - CH * CH)).toBeLessThan(3);
     }
+  });
+});
+
+describe('the high wall of Via Monsignor D’Arrigo', () => {
+  const cutter = new Cutter(plan, land);
+  const items = [0, 1, 2].flatMap((i) => [-18, -17, -16, -15].flatMap((j) => cutter.cut(i, j).items));
+  const panels = items.filter((it) => it.arch === ARCH.bankwall);
+
+  it('stands upright between two streets that are level across', () => {
+    expect(panels.length).toBeGreaterThan(35);
+    let most = 0;
+    for (const p of panels) {
+      // Its front is +z of the piece: the low ground before it, the higher ground behind.
+      const at = (o: number): number => land.ground(p.x + Math.sin(p.yaw) * o, p.z + Math.cos(p.yaw) * o);
+      const rise = at(-1) - at(0.5);
+      expect(Math.abs(at(0.5) - at(1.5)), `${p.x}, ${p.z}`).toBeLessThan(0.3);
+      // The wall with its parapet stands above the ground that it holds.
+      expect(p.arch.h * p.sy).toBeGreaterThan(rise);
+      most = Math.max(most, rise);
+    }
+    expect(most).toBeGreaterThan(4.5);
+  });
+
+  it('has one double stair, and trees at its foot', () => {
+    expect(items.filter((it) => it.arch === ARCH.bankstair)).toHaveLength(1);
+    const feet = items.filter((it) => it.arch === ARCH.bigtree && panels.some((p) => Math.hypot(p.x - it.x, p.z - it.z) < 3));
+    expect(feet.length).toBeGreaterThan(10);
   });
 });

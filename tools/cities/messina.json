@@ -195,6 +195,21 @@
   { "why": "the ground falls away on its east side", "at": [-183, -871] },
   { "why": "a wall 11 metres high along the street", "at": [-74, -833] }
  ],
+ "banks": [
+  {
+   "why": "Via Monsignor D'Arrigo lies 4 to 5 metres below Via Elenuccia beside it, behind a high wall with a double stair in front of the institute, as somebody from Messina says; the map has the wall, the heights were measured from the air",
+   "below": [[58, -810], [100, -914]],
+   "above": [[70, -875]],
+   "from": [51, -795],
+   "to": [115, -950],
+   "stair": [105, -925],
+   "trees": true
+  }
+ ],
+ "painted": [
+  {"why": "the long low pink house across Via Monsignor D'Arrigo from the high wall", "box": [88, -899, 108, -858], "floors": 3, "tint": 0},
+  {"why": "the pale institute of three floors above the double stair", "box": [42, -946, 80, -927], "floors": 3, "tint": 4}
+ ],
  "raised": [
   {
    "why": "the terrace of the sanctuary of Montalto with its retaining walls, above the street that passes south of it; the walls are in the map, the heights were measured from the air",
