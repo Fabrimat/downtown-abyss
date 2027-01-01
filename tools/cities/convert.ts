@@ -58,11 +58,12 @@ interface Recipe {
   /**
    * Yards that lie below the streets around them, with upright walls, all in metres of the game: the height of the floor
    * above the sea, and the corners clockwise, each with the height of the street there. No corner points inwards. There is
-   * a rail along every side but those in `open`, which are counted from 0. `slabs` is an outline with light and dark
+   * a rail along every side but those in `open`, which are counted from 0; `fence` names another kind than the iron rail,
+   * of the same length. `slabs` is an outline with light and dark
    * paving, `stone` one with light paving, `steps` flights against the wall: x, z, direction and how high. Nothing that
    * the map has as a house stands in there.
    */
-  yards?: { why: string; floor: number; rim: [x: number, z: number, high: number][]; open?: number[]; slabs?: number[]; stone?: number[]; steps?: [x: number, z: number, turn: number][] }[];
+  yards?: { why: string; floor: number; rim: [x: number, z: number, high: number][]; open?: number[]; slabs?: number[]; stone?: number[]; steps?: [x: number, z: number, turn: number][]; fence?: string }[];
   /**
    * Terraces above the streets around them, with upright walls: the height of the ground on top above the sea, and the
    * corners clockwise in metres of the game. No corner points inwards. On the sides in `open`, counted from 0, one walks
@@ -1070,7 +1071,7 @@ function hedges(): Railing[] {
 /** Rails along the yards and the terraces, and the steps down into them. Only once the heights of the land are known. */
 function railings(): Railing[] {
   const out: Railing[] = [];
-  for (const { rim, open = [], floor, steps = [], off } of [...yards.map((y) => ({ ...y, off: RAIL.out })), ...raised.map((y) => ({ ...y, off: -RAIL.out, steps: [] }))]) {
+  for (const { rim, open = [], floor, steps = [], off, fence = 'yardrail' } of [...yards.map((y) => ({ ...y, off: RAIL.out })), ...raised.map((y) => ({ ...y, off: -RAIL.out, steps: [], fence: undefined }))]) {
     const heads = steps.map(([x, z, turn]): XZ => {
       const t = (turn * Math.PI) / 180;
       return [x + Math.cos(t) * HEAD.along, z - Math.sin(t) * HEAD.along];
@@ -1088,7 +1089,7 @@ function railings(): Railing[] {
         const long = (to - from) / n;
         for (let q = 0; q < n && long > 0.3; q++) {
           const s = from + long * (q + 0.5);
-          out.push(['yardrail', round2(ax + ux * s + uz * off), round2(az + uz * s - ux * off), Math.round((Math.atan2(-uz, ux) * 1800) / Math.PI) / 10, Math.round((long / RAIL.long) * 1000) / 1000, 1, 0xffffff]);
+          out.push([fence, round2(ax + ux * s + uz * off), round2(az + uz * s - ux * off), Math.round((Math.atan2(-uz, ux) * 1800) / Math.PI) / 10, Math.round((long / RAIL.long) * 1000) / 1000, 1, 0xffffff]);
         }
         from = to + HEAD.wide;
       }

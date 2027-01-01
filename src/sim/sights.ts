@@ -42,7 +42,7 @@ const WHOLES: readonly { name: SightName; heart: ArchKey; parts: RegExp }[] = [
 ];
 /** Single ones, in real cities and in all others. */
 const SINGLE: ReadonlySet<ArchKey> = new Set<ArchKey>([
-  'orion', 'catalani', 'zancafront', 'harbourtower', 'masonhouse', 'grainhouse', 'spijker', 'tollhouse', 'measurers', 'skippers', 'unfreeskippers', 'cityhallbay', 'posttower', 'fishgate',
+  'orion', 'catalani', 'alemanna', 'zancafront', 'harbourtower', 'masonhouse', 'grainhouse', 'spijker', 'tollhouse', 'measurers', 'skippers', 'unfreeskippers', 'cityhallbay', 'posttower', 'fishgate',
   'church', 'onionchurch', 'chapel', 'keep', 'belfry', 'towngate', 'windmill', 'cuckoohouse', 'altarino',
   // Trees that are older than the houses around them.
   'banyan',

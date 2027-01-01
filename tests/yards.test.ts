@@ -1,4 +1,4 @@
-/** Yards below the streets of Messina: the ground of the old city around the Catalani and behind the Duomo. And terraces above them: Montalto and Cristo Re. */
+/** Yards below the streets of Messina: the ground of the old city around the Catalani and behind the Duomo, and around Santa Maria Alemanna. And terraces above them: Montalto and Cristo Re. */
 import { describe, expect, it } from 'vitest';
 import { LAYER, drape } from '../src/render/drape';
 import { CityStage } from '../src/render/stage';
@@ -16,8 +16,10 @@ const plan = new RealPlan(map, 7, false, parts());
 const land = plan.land();
 const all = land.yards;
 /** Below the streets, and above them. */
-const yards = all.slice(0, 3);
-const raised = all.slice(3);
+const yards = all.slice(0, 4);
+const raised = all.slice(4);
+/** How far the street is above the floor, at least and at most. Around the Alemanna the land falls from west to east. */
+const DEPTHS = [[1.7, 3.5], [1.7, 3.5], [1.7, 3.5], [0.5, 3.2]] as const;
 
 /** Places in a yard and right beside it, on a net of half a metre. */
 function* around({ pts }: Yard): Generator<[number, number]> {
@@ -27,17 +29,17 @@ function* around({ pts }: Yard): Generator<[number, number]> {
 }
 
 describe('a yard below the streets', () => {
-  it('is there three times, with a level floor and a street 1.7 to 3.5 metres above it', () => {
-    expect(yards).toHaveLength(3);
-    for (const y of yards) {
+  it('is there four times, with a level floor and the street well above it', () => {
+    expect(yards).toHaveLength(4);
+    for (const [n, y] of yards.entries()) {
       for (const [x, z] of around(y)) {
         const within = inYard(y, x, z);
         const deep = land.streets(x, z) - y.floor;
         if (within) {
           expect(land.ground(x, z)).toBe(y.floor);
           expect(land.steepness(x, z)).toBe(0);
-          expect(deep, `${x}, ${z}`).toBeGreaterThan(1.7);
-          expect(deep, `${x}, ${z}`).toBeLessThan(3.5);
+          expect(deep, `${x}, ${z}`).toBeGreaterThan(DEPTHS[n]![0]);
+          expect(deep, `${x}, ${z}`).toBeLessThan(DEPTHS[n]![1]);
         } else {
           expect(land.ground(x, z)).toBe(land.streets(x, z));
           // The streets beside it do not lean into it.
@@ -124,6 +126,26 @@ describe('a yard below the streets', () => {
       expect(inYard(yards[1]!, church.x + a * Math.cos(church.yaw) + b * Math.sin(church.yaw), church.z - a * Math.sin(church.yaw) + b * Math.cos(church.yaw))).toBe(true);
     }
     expect(items.filter((it) => it.arch === ARCH.yardsteps)).toHaveLength(2);
+  });
+
+  it('holds Santa Maria Alemanna with its garden, closed by a wall with a rail at street level', () => {
+    const cutter = new Cutter(plan, land);
+    const items = [2, 3, 4].flatMap((i) => [5, 6, 7, 8].flatMap((j) => cutter.cut(i, j).items));
+    const yard = yards[3]!;
+    const church = items.find((it) => it.arch === ARCH.alemanna)!;
+    const [w, d] = [church.arch.w / 2, church.arch.d / 2];
+    for (const [a, b] of [[-w, -d], [w, -d], [w, d], [-w, d]] as const) {
+      expect(inYard(yard, church.x + a * Math.cos(church.yaw) + b * Math.sin(church.yaw), church.z - a * Math.sin(church.yaw) + b * Math.cos(church.yaw))).toBe(true);
+    }
+    for (const kind of [ARCH.lamp, ARCH.hydrant, ARCH.bin, ARCH.planter]) expect(items.filter((it) => it.arch === kind && inYard(yard, it.x, it.z)), kind.key).toEqual([]);
+    const walls = items.filter((it) => it.arch === ARCH.wallrail);
+    expect(walls).toHaveLength(28);
+    for (const r of walls) expect(!inYard(yard, r.x, r.z) && inYard(yard, r.x, r.z, 0.6)).toBe(true);
+    for (const kind of [ARCH.cycad, ARCH.olive, ARCH.oldwall, ARCH.stonebasin]) {
+      const found = items.filter((it) => it.arch === kind);
+      expect(found.length, kind.key).toBeGreaterThan(0);
+      for (const it of found) expect(inYard(yard, it.x, it.z), `${kind.key} ${it.x}, ${it.z}`).toBe(true);
+    }
   });
 
   it('may lie above the streets: there the walls are high, and no street runs over an edge that is not level', () => {
