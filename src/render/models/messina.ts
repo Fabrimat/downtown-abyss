@@ -998,7 +998,7 @@ export const MESSINA: Record<Key, (g: Geo) => void> = {
       for (const u of [-1, 1]) g.box(s * 4.3, 31.6, u * 4.3, 0.3, 1.1, 0.3, LEAD);
       g.box(0, 32.5, s * 4.3, 8.8, 0.16, 0.16, LEAD).box(s * 4.3, 32.5, 0, 0.16, 0.16, 8.8, LEAD);
     }
-    arch(g, 0, 0, 8.3, 2.6, 3.2, DARK, false, 0.5);
+    arch(g, 0, 0, 8.24, 2.6, 3.2, DARK, false, 0.5);
     g.cyl(0, 31.6, 0, 1.9, 1.7, 4.2, 12, WHITE, 0, 0, false).cyl(0, 35.8, 0, 2.3, 2.3, 0.3, 12, LEAD).cyl(0, 36.1, 0, 1.4, 1.4, 1.9, 12, GLASS, 0, LAMP, false).cyl(0, 38, 0, 1.8, 0.2, 1.3, 12, LEAD).box(0, 39.3, 0, 0.1, 1.4, 0.1, LEAD);
   },
   // Three arches to drive through, and Time who uncovers Messina above the clock.
