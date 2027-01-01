@@ -1014,7 +1014,8 @@ export class Cycles {
     for (const q of this.list) {
       if (q === c || !q.active || depth(b, q.box) <= Math.max(0, depth(c.box, q.box))) continue;
       free = false;
-      if (q.line === c.line && q.dir === c.dir && q.turn < 0 && q.back <= 0) q.back = c.back;
+      // Only to those behind: two side by side would hand it to each other for ever.
+      if (q.line === c.line && q.dir === c.dir && q.turn < 0 && q.back <= 0 && q.s < c.s - c.box.hd) q.back = c.back;
     }
     if (free) {
       c.back -= by;
