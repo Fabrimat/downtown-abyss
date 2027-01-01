@@ -683,6 +683,14 @@ const rows = {
   masotto: ['street', 11.6, 6.7, 9.4, { need: 4.2, solid: true, worth: 2 }],
   seafountain: ['street', 12.0, 4.8, 12.0, { need: 3.6, solid: true, worth: 1.6 }],
   archwing: ['buildings', 12.0, 8.9, 11.0, S],
+  // The south end of the Fiera park. Tower and pavilion come apart floor by floor, see render/joints.ts.
+  fieratower: ['buildings', 12.0, 20.4, 11.0, { solid: true, worth: 2.4 }],
+  fierahall: ['buildings', 9.0, 5.2, 11.0, S],
+  fieracanopy: ['buildings', 11.8, 3.2, 4.8, S],
+  fierawalk: ['buildings', 8.5, 3.5, 5.6, S],
+  fierahouse: ['buildings', 10.0, 5.6, 13.6, S],
+  fieradeck: ['buildings', 28.0, 1.4, 28.0, { solid: true, worth: 1.6 }],
+  fierapavilion: ['buildings', 14.8, 12.1, 7.3, { solid: true, worth: 1.6 }],
   // Gent, see docs/cities.md. The churches, the castle and the halls come in parts.
   stepgable: ['buildings', 8.0, 13.4, 9.0, S],
   bellgable: ['buildings', 8.2, 13.4, 9.0, S],

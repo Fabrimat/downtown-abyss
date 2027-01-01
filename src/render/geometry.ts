@@ -24,6 +24,7 @@ import { MESSINA_TRANSIT } from './models/messinatransit';
 import { CENTRALE } from './models/centrale';
 import { MESSINA } from './models/messina';
 import { MESSINACHURCHES } from './models/messinachurches';
+import { MESSINAFIERA } from './models/messinafiera';
 import { MESSINASCHOOL } from './models/messinaschool';
 import { MESSINASQUARE } from './models/messinasquare';
 import { MESSINASTATION } from './models/messinastation';
@@ -539,6 +540,7 @@ const MODELS: Record<ArchKey, (g: Geo) => void> = {
   ...CENTRALE,
   ...MESSINA,
   ...MESSINACHURCHES,
+  ...MESSINAFIERA,
   ...TERRACES,
   ...MESSINA_TRANSIT,
   ...MESSINASCHOOL,

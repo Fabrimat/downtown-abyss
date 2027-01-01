@@ -148,7 +148,7 @@ interface Recipe {
    * that is made of several: what, metres to the right of the middle of its front as seen from there, metres behind
    * it, degrees more, and how much higher and wider it is.
    */
-  landmarks: { what?: string; at: [number, number]; turn: number; tint?: string; room?: [number, number]; parts?: [what: string, right: number, behind: number, turn: number, wide?: number, high?: number][] }[];
+  landmarks: { what?: string; at: [number, number]; turn: number; tint?: string; room?: [number, number]; clear?: [number, number]; parts?: [what: string, right: number, behind: number, turn: number, wide?: number, high?: number][] }[];
   /** Where ships land: the middle of the edge where the ramp comes down, and the direction out to sea in degrees, as for landmarks. */
   berths?: { id: number; at: [number, number]; turn: number; kind: 'ferry' | 'ship' }[];
   /** Ways over the water from one berth to another, or out to sea and back. */
@@ -1268,7 +1268,10 @@ function ribbon(line: XZ[], half: number): XZ[][] {
 }
 /** The things of the recipe that stand in rows, as marks. */
 function inRows(): (string | number)[][] {
-  return (recipe.spaced ?? []).flatMap(({ what, every, from = every / 2, aside = [0], turn = 0, size = 1, tint = 'ffffff', along }) => {
+  // Nothing in a row stands where a landmark keeps its ground `clear`.
+  const free = landmarks.flatMap(({ xz: [x, z], turn, clear }) => (clear ? [{ x, z, c: Math.cos((turn * Math.PI) / 180), s: Math.sin((turn * Math.PI) / 180), wide: clear[0] / 2, deep: clear[1] / 2 }] : []));
+  const within = (x: number, z: number): boolean => free.some((f) => Math.abs(f.c * (x - f.x) - f.s * (z - f.z)) < f.wide && Math.abs(f.s * (x - f.x) + f.c * (z - f.z)) < f.deep);
+  const rows = (recipe.spaced ?? []).flatMap(({ what, every, from = every / 2, aside = [0], turn = 0, size = 1, tint = 'ffffff', along }) => {
     const p = smooth(along.map((q) => local(...q)));
     const out: (string | number)[][] = [];
     let [next, n] = [from, 0];
@@ -1286,6 +1289,7 @@ function inRows(): (string | number)[][] {
     }
     return out;
   });
+  return rows.filter(([, x, z]) => !within(x as number, z as number));
 }
 /** Streets of steps as they are in the map. How many steps they have is known once the heights are. */
 const rows: [row: number[], f: Flight][] = [];

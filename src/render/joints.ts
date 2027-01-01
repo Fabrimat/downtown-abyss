@@ -83,6 +83,9 @@ export const JOINTS: Readonly<Partial<Record<ArchKey, readonly Joint[]>>> = {
   fuelroof: wide(4.29, right(0)),
   // A tower on each side, and the beam. In two parts the other tower keeps the beam, so nothing hangs in the air.
   fairgate: [right(3.9, CUT), { x: [-MAX, -3.9], cut: true }],
+  // One floor after the other, the top one first
+  fieratower: [over(15.6, CUT), over(13.3, CUT), over(11, CUT), over(8.7, CUT), over(6.4, CUT), over(5.25, CUT)],
+  fierapavilion: [over(6.7, CUT), over(3.5, CUT)],
   // Trees that are tall and thin
   poplar: [over(1.35, CUT)],
   pine: [over(4.65, FLOOR), over(3.2, FLOOR)],

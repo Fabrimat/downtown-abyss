@@ -131,6 +131,8 @@ const DROP = 1300;
 /** The barriers stand so far outside of the line. */
 const BEHIND = 0.7;
 const RED = 0xd9483b;
+/** What of a map stands out over the water without being a ship. */
+const OUT_OVER_WATER = new Set<ArchKey>(['fieradeck', 'fierahouse']);
 /** Of the shelters at its bus stops. */
 const TEAL = 0x2f8f9d;
 /** Metres in one step out of a place that has become too narrow. */
@@ -251,7 +253,8 @@ export class RealPlan extends Plan {
     this.home.net.lines.push(...[...this.streets.values()].sort((a, b) => a.id - b.id));
     this.home.net.nodes.push(...[...this.nodes.values()].sort((a, b) => a.id - b.id));
     this.places = [...this.fixed];
-    this.fence = new Fence(map.fence, map.wet, map.landmarks.filter((m) => AFLOAT.has(m[0])));
+    // No boat lies where a ship of the map is, nor under what stands out over the water.
+    this.fence = new Fence(map.fence, map.wet, map.landmarks.filter((m) => AFLOAT.has(m[0]) || OUT_OVER_WATER.has(m[0])));
   }
 
   /** The bus lines of the map, by the streets that they use. */
