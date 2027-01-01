@@ -3188,6 +3188,7 @@ export const it: Words = {
     wirepole: 'Teneva il filo a debita distanza.',
     tramwire: 'Era sempre in tensione. Adesso non più.',
     tramsign: 'Prossimo tram tra quattro minuti. La fermata non ha aspettato.',
+    tramlight: 'Una sbarra bianca: sdraiata si aspetta, in piedi si va. Ora è sdraiata.',
     tramshelter: 'Il tabellone diceva "in arrivo". Non diceva che cosa.',
     tramdeck: "Restare dietro la linea gialla. La linea non c'è più.",
     stairs: 'Tenere la destra. Tenere anche il corrimano.',

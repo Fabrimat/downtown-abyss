@@ -267,7 +267,7 @@ const PLACES = {
   buspole: null,
   rimbin: null,
   medianbed: null,
-  tramlight: null,
+  tramlight: ['rail', 'tram'],
   stairs: ['rail', 'station'],
   station: ['rail', 'station'],
   terminus: ['rail', 'station', 'rare'],

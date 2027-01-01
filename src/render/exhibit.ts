@@ -32,7 +32,7 @@ import { NOON } from './daylight';
 import { TURN, above, aslant, facing } from './facing';
 import { Crowd, Person, type Figure } from './figures';
 import { buildModel } from './geometry';
-import { BAR, LAMP, LAMPS, barGeometry, lampLight } from './lamps';
+import { BAR, BARS, LAMP, LAMPS, barGeometry, lampLight } from './lamps';
 import { cityMaterial, shared } from './materials';
 import { colourOf, sitter } from './sitters';
 
@@ -342,6 +342,11 @@ export class Exhibits {
       const bar = this.single(barGeometry(), this.city, 0xffffff);
       bar.scale.x = BAR_LONG;
       bar.position.y = BAR.high;
+      return [bar];
+    }
+    if (key === 'tramlight') {
+      const bar = new Mesh(new BoxGeometry(LAMP.size * BARS.long, LAMP.size * BARS.thin, LAMP.deep), new MeshBasicMaterial({ color: new Color(...BARS.white), fog: false }));
+      bar.position.set(0, LAMPS[key], BARS.out);
       return [bar];
     }
     if (key !== 'signal' && key !== 'railsignal') return [];

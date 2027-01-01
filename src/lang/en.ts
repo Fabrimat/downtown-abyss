@@ -3239,6 +3239,7 @@ export const en = {
     wirepole: 'It kept the wire at arm\'s length.',
     tramwire: 'It was always under tension. It has relaxed.',
     tramsign: 'Next tram in four minutes. The stop could not wait.',
+    tramlight: 'One white bar: lying, wait; standing, go. It is lying now.',
     tramshelter: 'The board said "due". It did not say what.',
     tramdeck: 'Please stand behind the yellow line. There is no more line.',
     stairs: 'They led down already.',
