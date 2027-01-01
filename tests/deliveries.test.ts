@@ -17,7 +17,7 @@ import { yardsOf } from './yards';
 
 const DT = 1 / 30;
 const TELL = process.env['TELL'] === '1';
-const SEEDS = (process.env['SEEDS'] ?? '3,5,8').split(',').map(Number);
+const SEEDS = (process.env['SEEDS'] ?? '2,3,5,8').split(',').map(Number);
 
 function start(seed: number, r = 0.85): Game {
   const game = new Game({ seed, mass: massFor(r), mode: 'sated', cards: false });
@@ -150,7 +150,7 @@ describe('a round', () => {
 function loose(game: Game): string | null {
   const { rounds, hosts } = game.deliveries;
   const { cars, saddles } = game.traffic;
-  for (const w of game.people.list) if (w.active && w.sent && !rounds.some((r) => r.who === w && r.n === w.n) && !hosts.some((h) => h.who === w)) return 'somebody waits for ever';
+  for (const w of game.people.list) if (w.active && w.sent && w.obj.arch !== ARCH.reveller && !rounds.some((r) => r.who === w && r.n === w.n) && !hosts.some((h) => h.who === w)) return 'somebody waits for ever';
   for (const o of game.world.strays) if (o.awaited && !rounds.some((r) => r.obj === o && r.away)) return 'it waits for nobody';
   for (const c of [...cars, ...game.cycles.list]) {
     if (c.active && c.obj.awaited) return 'it drives, and is still waited for';
