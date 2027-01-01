@@ -471,7 +471,7 @@ Every second protest is a march instead (`src/sim/march.ts`): a warden in front,
 | Those against the hole | as at a sit-in, and they march on if it goes away within 9 s |
 | Drum | every 1.3 s while the drummer is marching |
 | Departure | the original deadline holds through pauses and returns. The march gives way to Department operations and ends after 8 s without a walker within 10 m of the point 2.2 m ahead of the front |
-| Drawing | marchers have the simple body of people seen from far, however near; what they hold is drawn as ever |
+| Drawing | marchers, and what they hold, have the simple shapes of people seen from far, however near |
 
 It gathers when everybody, or 40 s, is there, and walks off at the end of its way.
 

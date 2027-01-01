@@ -326,7 +326,7 @@ export class Protests {
       if (slot.part === 'warden') w.obj.job = JOB.warden;
       // On the road they walk at their own pace, and do not hurry over it.
       w.heedless = true;
-      // So many at once cost too much in detail. What they hold is drawn as ever.
+      // So many at once cost too much in detail. What they hold is then as simple as they are.
       w.obj.plain = true;
       p.members.push({ w, n: w.n, x, z, slot });
     }

@@ -534,7 +534,9 @@ const DRAWN = {
     for (const x of [-0.25, 0.25]) bar(s, x, -0.25, 0.08, 0.16, fixed('ink'));
     roundel(s, 0, 0.03, 0.16, fixed('slate'));
     roundel(s, 0.12, 0.2, 0.1, fixed('slate'), 1);
-    bar(s, 0.25, 0.19, 0.11, 0.06, fixed('orange'));
+    // From far away the beak is a plain point: a corner less on each face.
+    if (s.far) mark(s, [[0.195, 0.16], [0.305, 0.19], [0.195, 0.22]], fixed('orange'));
+    else bar(s, 0.25, 0.19, 0.11, 0.06, fixed('orange'));
     bar(s, -0.19, 0.04, 0.2, 0.1, fixed('slate'), -0.4);
   },
   lampmiss: (s: Shape) => {
@@ -559,8 +561,13 @@ const BANNERS = Object.fromEntries(
   Object.entries(DRAWN).map(([k, draw]) => [
     `banner_${k}`,
     ((s) => {
-      for (const x of [-1.05, 1.05]) s.box(HAND, x, -0.35, 0, 0.06, BOARD + 0.75, 0.06, fixed('wood'));
-      s.box(HAND, 0, BOARD - 0.4, 0, 2.1, 0.8, 0.03, fixed('paper'));
+      // From far away the poles have three sides and the cloth no edges, which nobody sees even from close by.
+      for (const x of [-1.05, 1.05]) {
+        if (s.far) s.rod(HAND, x, -0.35, 0, 0.035, BOARD + 0.75, fixed('wood'));
+        else s.box(HAND, x, -0.35, 0, 0.06, BOARD + 0.75, 0.06, fixed('wood'));
+      }
+      if (s.far) mark(s, [[-1.05, -0.4], [1.05, -0.4], [1.05, 0.4], [-1.05, 0.4]], fixed('paper'), -1);
+      else s.box(HAND, 0, BOARD - 0.4, 0, 2.1, 0.8, 0.03, fixed('paper'));
       for (const x of [-0.82, 0.82]) bar(s, x, 0, 0.18, 0.8, fixed('red'));
       s.sized(1.15, 0, -0.16, () => draw(s));
     }) satisfies Piece,

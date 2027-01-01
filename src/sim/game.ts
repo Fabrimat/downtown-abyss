@@ -659,8 +659,9 @@ export class Game {
     this.ufo = new Ufo(this.world, this.people, hash(opts.seed, 92, opts.shuffle ?? 0), { ufo: (e, x, z) => this.visited(e, x, z), dropped: (o) => this.dropped(o) }, calm);
     if (this.feast === 'visits') this.ufo.again = (from?.time ?? 0) + FIRST;
     this.protests = new Protests(this.world, this.people, this.traffic, hash(opts.seed, 101, opts.shuffle ?? 0), {
+      // What it is doing now. Not `department.closed`: that is for good, and marches go on without a Department.
       department: () => this.field.ring.phase !== 'none' || this.tender.plug.phase !== 'idle' ||
-        this.crews.lid.phase !== 'idle' || this.inspection.warning || this.inspection.closed || this.department.closed || this.department.stand > 0,
+        this.crews.lid.phase !== 'idle' || this.inspection.warning || this.inspection.closed || this.department.stand > 0,
       protest: (e, x, z) => {
         // The arrow shows the way to whoever has been told.
         if (e === 'sign') this.setBeacon(x, z, null, 40);

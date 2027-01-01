@@ -268,6 +268,18 @@ describe('march regressions', () => {
     expect(game.protests.start(game.hole, game.range, false, 'march')).toBe(false);
   });
 
+  test('a Department whose headquarters are gone no longer stands in the way', () => {
+    const { game } = run(1);
+    // For good, and whoever plays on has answered the question: nothing of it works any more.
+    vi.spyOn(game.department, 'closed', 'get').mockReturnValue(true);
+    game.department.asked = true;
+    let started = false;
+    for (let k = 0; k < 8 && !started; k++) started = game.protests.start(game.hole, game.range, false, 'march');
+    expect(started).toBe(true);
+    game.update(DT, 0, 0);
+    expect(game.protests.on?.phase).not.toBe('leave');
+  });
+
   test('no drummer, no beat, and no people near the front, no march', () => {
     const { game, said } = called(1);
     const e = game.protests;
@@ -287,8 +299,12 @@ describe('march regressions', () => {
     const b = { id: 2, x: 80, z: 0, lines: [{ profile: kind, half: 4 }] };
     const road = { a, b, kind: 'street', half: 4, pts: [0, 0, 80, 0] } as unknown as Line;
     vi.spyOn(game.world.cutter, 'junction').mockImplementation(node => ({ rail: node === road.b && kind === 'rail' } as Junction));
+    // Nothing else may stand against this made-up road, or there is no way to measure.
+    vi.spyOn(game.world, 'chunkAt').mockReturnValue({} as NonNullable<ReturnType<World['chunkAt']>>);
+    vi.spyOn(game.world, 'open').mockReturnValue(false);
     const way = route(game.world, road, road.a, () => true);
-    expect(way?.length ?? 0).toBeLessThan(75);
+    expect(way).not.toBeNull();
+    expect(way!.length).toBeLessThan(75);
   });
 
   test('reduced motion keeps fans still and consumed fans do not come back', () => {
