@@ -42,7 +42,7 @@ import { along, area2, away, centroid, inside, inset, lengthOf, locate, reversed
 import { ASPHALT, LAWN, SURFACE, paved, type Surface } from './ground';
 import { reach } from './routes';
 import { POLE, type Poles } from './tramway';
-import { DECK, NARROW, RAMP, SLAB_LONG, platformOf } from './platforms';
+import { DECK, NARROW, ON, RAMP, SLAB_LONG, platformOf } from './platforms';
 import { PLANTED, SHELTERED, kerbed, planted, verge } from './tracks';
 import { SLOPE, docks } from './land';
 import type { junction } from './streets';
@@ -1858,14 +1858,19 @@ export function fillLine(l: Line, seed: number, areaOf: (b: Block | null) => Are
         for (const end of [1, -1]) put('straittramramp', end * (half + RAMP / 2), (from + to) / 2, end !== ahead, sz);
         if (!narrow) {
           const edgeOf = (key: ArchKey): number => to - 0.06 - ARCH[key].d / 2;
-          const stands = (key: ArchKey, u: number, tint?: number): number => put(key, u, edgeOf(key), false, 1, tint);
+          const stands = (key: ArchKey, u: number, tint?: number): number => {
+            const k = put(key, u, edgeOf(key), false, 1, tint);
+            items[k]!.y = ON;
+            return k;
+          };
           const item = h.open ? stands('bench', 0) : stands('straittramshelter', 0, h.tint);
           out.stops.push({ item, side, s: h.s, tram: true });
-          for (const u of [-6.2, 6.2]) stands('bench', u);
-          stands('straittramsign', half - 1.4);
-          stands('straittramboard', half - 3);
-          stands('bin', 3.6, 0x46597a);
-          for (const u of [-half + 0.8, half - 5]) stands('lamp', u);
+          // In one line, facing the track: with a shelter in its place in the middle.
+          for (const u of h.open ? [-5.2, -2.6, 2.6] : [-6.2, -3.9, 4.2]) stands('bench', u);
+          stands('straittramsign', half - 2.2);
+          stands('straittramboard', half - 3.8);
+          stands('bin', 5.4, 0x46597a);
+          for (const u of [-half + 1, half - 1]) stands('lamp', u);
           // Behind a platform in a street where one drives, a railing between the ramps.
           if (!l.foot) for (let u = -half + ARCH.railing.w; u <= half - ARCH.railing.w; u += ARCH.railing.w) put('railing', u, to + 0.12, false, 1, 0x4b4e52);
         } else {

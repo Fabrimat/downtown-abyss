@@ -36,14 +36,15 @@ test('the tram of Messina has five sections that touch', () => {
 test.each(['bus', 'tramshelter', 'tramdeck'] as const)('Messina %s fits the same place', (original) => {
   const key = `strait${original}` as const;
   const { w, h, d, need, cat, upright } = ARCH[original];
-  expect(ARCH[key]).toMatchObject({ w, h, d, need, cat, upright });
+  // The platform of Messina is higher than that of the endless city: it has to be seen on the paving.
+  expect(ARCH[key]).toMatchObject({ w, h: original === 'tramdeck' ? 0.28 : h, d, need, cat, upright });
   expect(en.thing[key]).toMatch(/\S/);
   expect(it.thing[key]).toMatch(/\S/);
   const { geometry, triangles } = buildModel(key);
   geometry.computeBoundingBox();
   const { min, max } = geometry.boundingBox!;
   expect(min.y).toBeCloseTo(0, 3);
-  expect(Math.abs(max.y - h)).toBeLessThan(0.1);
+  expect(Math.abs(max.y - ARCH[key].h)).toBeLessThan(0.1);
   expect(Math.abs(max.x - min.x - w)).toBeLessThan(0.1);
   expect(Math.abs(max.z - min.z - d)).toBeLessThan(0.1);
   if (original === 'tramdeck') expect(max.x - min.x).toBeCloseTo(w, 5);

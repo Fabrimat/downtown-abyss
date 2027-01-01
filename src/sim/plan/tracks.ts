@@ -12,6 +12,7 @@ import type { Plan } from './plan';
 import { laneFor, mixed } from './profile';
 import { along, curve, type Pts } from './shape';
 import { clearance, junction, ride, type Arm, type Junction } from './streets';
+import { RAMP, SLAB_LONG, platformOf } from './platforms';
 
 /** Half of the distance between two rails. */
 export const GAUGE = 0.72;
@@ -200,6 +201,23 @@ export function masts(l: Line): number[] {
     const d = fixed[k]! - fixed[k - 1]!;
     const n = Math.max(1, Math.ceil(d / SPAN));
     for (let q = 1; q <= n; q++) out.push(fixed[k - 1]! + (d * q) / n);
+  }
+  return clearOfPlatforms(l, out);
+}
+
+/** A mast that would stand in the middle of a platform goes to its ends, which are less than a span apart. */
+function clearOfPlatforms(l: Line, all: number[]): number[] {
+  let out = all;
+  for (const h of l.halts ?? []) {
+    const p = platformOf(l, h.s);
+    if (!p) continue;
+    const half = (p.slabs * SLAB_LONG) / 2 + RAMP + 1.5;
+    const [lo, hi] = [h.s - half, h.s + half];
+    const [first, last] = [out[0]!, out[out.length - 1]!];
+    const within = (s: number): boolean => s > lo && s < hi && s !== first && s !== last;
+    if (!out.some(within)) continue;
+    out = [...out.filter((s) => !within(s)), ...[lo, hi].filter((s) => s > first && s < last)].sort((a, b) => a - b);
+    out = out.filter((s, k) => k === 0 || s - out[k - 1]! > 0.5);
   }
   return out;
 }

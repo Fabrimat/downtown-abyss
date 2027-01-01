@@ -67,6 +67,17 @@ describe('the platforms of the tram of Messina', () => {
     expect(bad).toEqual([]);
   });
 
+  test('have no mast of the wire along them', () => {
+    const cutter = new Cutter(plan, new Land(plan));
+    const s = cairoli.halts![0]!.s;
+    const [x, z, dx, dz] = along(cairoli.pts, s);
+    const half = (platformOf(cairoli, s)!.slabs * SLAB_LONG) / 2 + RAMP;
+    const items = [-1, 0, 1].flatMap((i) => [-1, 0, 1].flatMap((j) => cutter.cut(Math.floor(x / CH) + i, Math.floor(z / CH) + j).items));
+    const masts = items.filter((it) => (it.arch === ARCH.trammast || it.arch === ARCH.wirepole) && away(cairoli.pts, it.x, it.z) < 8);
+    expect(masts.length).toBeGreaterThan(1);
+    expect(masts.filter((it) => Math.abs((it.x - x) * dx + (it.z - z) * dz) < half)).toEqual([]);
+  });
+
   test('are where trams stop and from where they go on for three minutes, and nobody waits on the tracks', { timeout: 300_000 }, () => {
     const s = cairoli.halts![0]!.s;
     const [x, z, dx, dz] = along(cairoli.pts, s);

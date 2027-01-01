@@ -18,6 +18,8 @@ const NIGHT = 0x29313d;
 const COAL = 0x383d48;
 const FOLD = 0x20242c;
 const BUMPER = 0x8b919b;
+/** The stone of a platform, cooler than the paving around it, its kerb, its ramp and what is below. */
+const [SLATE, KERB, SLOPE, PLINTH] = [0xe9f2fc, 0xffffff, 0xbccddd, 0x4e5561];
 
 /** A stretch of the tram from z0 to z1: red up to the windows, one band of dark glass, dark above, a thin yellow line between them. */
 function shell(g: Geo, z0: number, z1: number, posts: readonly number[]): void {
@@ -115,26 +117,36 @@ export const MESSINA_TRANSIT: Record<Key, (g: Geo) => void> = {
     wheels(g, 0);
     g.box(0, 3.0, 0, 1.6, 0.26, 1.1, BUMPER);
   },
+  // A plinth in shadow below a top of cool stone with a pale kerb, and the yellow strip with its studs at the track.
   straittramdeck: (g) => {
-    // Identical cross section at both ends, including the tactile strip.
-    for (const [from, to, colour] of [[-1, 0.48, 0xd3c6b1], [0.48, 0.71, YELLOW], [0.71, 0.86, STEEL], [0.86, 1, CREAM]] as const) {
-      g.box(0, 0, (from + to) / 2, 3.9, 0.15, to - from, colour);
+    // Identical cross section at both ends. The plinth is inset, so that no two sides lie in one plane.
+    g.box(0, 0, 0, 3.84, 0.22, 1.92, PLINTH);
+    for (const [from, to, colour] of [[-1, -0.76, KERB], [-0.76, -0.68, PLINTH], [-0.68, 0.38, SLATE], [0.38, 0.72, YELLOW], [0.72, 0.8, PLINTH], [0.8, 1, KERB]] as const) {
+      g.box(0, 0.21, (from + to) / 2, 3.9, 0.07, to - from, colour);
     }
+    for (let k = 0; k < 8; k++) g.box(-1.65 + k * 0.47, 0.27, 0.55, 0.12, 0.035, 0.12, 0xc98f12);
   },
-  // From the height of the platform down to the pavement, towards +x. The same on both sides, so it can be turned round.
+  // From the height of the platform down to the pavement, towards +x, with pale edges and grooves across. The same on both sides, so it can be turned round.
   straittramramp: (g) => {
-    const [x, z, hi, lo, hex] = [0.6, 1.025, 0.15, 0.015, 0xbdb4a2];
-    g.quad([-x, hi, z], [x, lo, z], [x, lo, -z], [-x, hi, -z], hex);
-    g.quad([-x, 0, -z], [x, 0, -z], [x, 0, z], [-x, 0, z], hex);
-    g.quad([-x, 0, z], [x, 0, z], [x, lo, z], [-x, hi, z], hex);
-    g.quad([x, 0, -z], [-x, 0, -z], [-x, hi, -z], [x, lo, -z], hex);
-    g.quad([x, 0, z], [x, 0, -z], [x, lo, -z], [x, lo, z], hex);
-    g.quad([-x, 0, -z], [-x, 0, z], [-x, hi, z], [-x, hi, -z], hex);
+    const [x, z, hi, lo] = [0.6, 1.025, 0.28, 0.015];
+    const slope = (x0: number, x1: number, z0: number, z1: number, up: number, hex: number): void => {
+      const y = (at: number): number => hi + ((lo - hi) * (at + x)) / (2 * x) + up;
+      g.quad([x0, y(x0), z1], [x1, y(x1), z1], [x1, y(x1), z0], [x0, y(x0), z0], hex);
+    };
+    slope(-x, x, -z, z, 0, SLOPE);
+    for (const side of [-1, 1]) slope(-x, x, side * z - 0.09, side * z + 0.09, 0.028, KERB);
+    for (const at of [-0.34, 0, 0.34]) slope(at - 0.05, at + 0.05, -0.86, 0.86, 0.028, PLINTH);
+    g.quad([-x, 0, -z], [x, 0, -z], [x, 0, z], [-x, 0, z], PLINTH);
+    g.quad([-x, 0, z], [x, 0, z], [x, lo, z], [-x, hi, z], PLINTH);
+    g.quad([x, 0, -z], [-x, 0, -z], [-x, hi, -z], [x, lo, -z], PLINTH);
+    g.quad([x, 0, z], [x, 0, -z], [x, lo, -z], [x, lo, z], PLINTH);
+    g.quad([-x, 0, -z], [-x, 0, z], [-x, hi, z], [-x, hi, -z], PLINTH);
   },
-  // A dark post with the word on a pale plate, for both sides of the platform.
+  // A tall dark post with the word on a pale plate, and a red cap that shows from above.
   straittramsign: (g) => {
-    g.cyl(0, 0, 0, 0.06, 0.05, 2.4, 6, COAL, 0, 0, false).box(0, 2.4, 0, 1.0, 0.42, 0.06, CREAM).box(0, 2.82, 0, 1.0, 0.08, 0.08, BODY);
-    write(g, 'FERMATA', 0, 2.52, 0.032, 0.18);
+    g.cyl(0, 0, 0, 0.07, 0.06, 2.75, 6, COAL, 0, 0, false).box(0, 2.72, 0, 1.0, 0.46, 0.06, CREAM);
+    g.box(0, 3.18, 0, 1.1, 0.12, 0.55, BODY).box(0, 3.29, 0, 0.82, 0.035, 0.3, CREAM);
+    write(g, 'FERMATA', 0, 2.85, 0.032, 0.18);
   },
   // The board with the lines: a dark frame on two legs, and on it a pale sheet with the lines as strokes.
   straittramboard: (g) => {

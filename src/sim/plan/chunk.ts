@@ -43,6 +43,7 @@ import { YARD_HALF, furnish, semaphores, type Semaphore } from './yards';
 import { along, away, centroid, inside, locate, offset, slice, type Pts } from './shape';
 import { FAR, forget, group, INSIDE, type Junction, junction, round, turning, WALK } from './streets';
 import { mixed } from './profile';
+import { crowds } from './platforms';
 import { railed, tramArms, tramStops, type TramStop } from './tracks';
 import { hang, hangOver, poles, type Kept, type Poles } from './tramway';
 import { VILLAGES, fair, hearts, type Heart } from './villages';
@@ -623,7 +624,7 @@ export class Cutter {
     for (const { block, area } of blocks) {
       let last = false;
       for (const it of this.fill(block, area).items) {
-        if (inBusWay(bused, it)) continue;
+        if (inBusWay(bused, it) || crowds(near, it)) continue;
         // What stands on a roof belongs to the same square as the house, even if it is already over the next one.
         if (!it.on) last = here(it);
         if (last) items.push(it);
@@ -634,7 +635,7 @@ export class Cutter {
       const made = this.dress(l);
       const first = new Map<number, number>();
       made.items.forEach((it, k) => {
-        if (inBusWay(bused, it)) return;
+        if (inBusWay(bused, it) || crowds(near, it)) return;
         if (!here(it)) {
           if (close(it)) beside.push(it);
           return;
