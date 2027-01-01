@@ -19,6 +19,7 @@ import { signOf, type Kitchen } from '../eateries';
 import { BERTH, FLARE, spot, type Berth, type Drive } from './drives';
 import { parks } from './carparks';
 import { carve } from './carve';
+import { crumbs } from './crumbs';
 import { clearOf, type Yard } from './stands';
 import { Lot, fillBlock, fillClimb, inBusWay, fillGiven, fillLine, fillNode, finish, wild, type Doorstep, type Filled, type Item, type LineItems } from './fill';
 import { GATE_WIDE, Painter, paintBlock, paintClimb, paintFence, paintFootway, paintGate, paintLine, paintNode, paintPads, paintPits, paintRails, paintStop, paintTracks, paintWalls, paved } from './ground';
@@ -718,6 +719,8 @@ export class Cutter {
     // Now the trees are where they stay.
     paintPits(g, near.filter(paved), items);
     fillWater(items, cx, cz, plan, land, this.fairways, faces, near, plan.areaOf, (l) => this.dress(l).items, this.ports);
+    // Last of all, and in real cities only: what a newborn hole lives on, see crumbs.ts.
+    if (plan.fence) items.push(...crumbs({ seed: plan.seed, lines: near, blocks, items, beside, free: (x, z) => !barred(x, z) && grounds.every((y) => clearOf(y, x, z, 0.6)) && this.areaAt(x, z) !== null && !land.deck(x, z) && land.ground(x, z) > -0.2 && plan.fence!.within(x, z, 1) }, cx, cz));
     items.forEach((it, k) => void (AFLOAT.has(it.arch.key) && out.floats.push(k)));
     out.area = this.main(blocks, x0, z0);
     out.beach = blocks.some((b) => b.area === 'beach');
