@@ -493,7 +493,7 @@ export class Cutter {
 
   /** Where the masts on the pavements of a street stand that trams share with cars. Null on all others. */
   poles(l: Line): Poles | null {
-    if (!mixed(l)) return null;
+    if (!mixed(l) && l.profile !== 'boulevard') return null;
     this.refresh();
     return this.polesOf.get(l.id, () => {
       const stops = [...this.halts(l), ...this.tramStops(l)].map(({ side, s }) => ({ side, s, half: HOP }));

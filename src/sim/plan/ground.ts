@@ -14,7 +14,7 @@ import { SLOPE, docks, type Deck } from './land';
 import { ROADS, wheeled, type Block, type Line, type Node } from './net';
 import { along, away, dist, lengthOf, offset, reversed, slice, triangles, type Pts } from './shape';
 import { BOARDS, LOOK, bed, detail, duct, knot, look, loose, makeOf, pave, ramps, ruts, signs, stamp, thresholds, type Frame } from './paving';
-import { laneFor, mixed, type Lane as Strip } from './profile';
+import { TRACK as RAILBED, laneFor, mixed, type Lane as Strip } from './profile';
 import { first, reach } from './routes';
 import { aside, courses, type Course, type Gate } from './yards';
 import { inner, round, turning, WALK, clearance, junction, type Arm, type Junction } from './streets';
@@ -879,7 +879,8 @@ function marks(g: Painter, l: Line, bays: readonly Bay[]): void {
   const [atA, atB] = [boxAt(l, true), boxAt(l, false)].map((d) => (d > 0 ? d - 0.8 : 0)) as [number, number];
   const mid = slice(l.pts, a + 2, l.length - b - 2);
   // Where the rails lie in the lane of everybody there is no green between them.
-  const track = mixed(l) ? null : laneFor(l, 'tram');
+  const track = mixed(l) || l.profile === 'boulevard' ? null : laneFor(l, 'tram');
+  if (l.profile === 'boulevard') boulevard(g, l, mid);
   if (l.guests) {
     // The sign of a bicycle at both ends, for those who drive in.
     for (const [start, s] of [[true, a + 5], [false, l.length - b - 5]] as const) {
@@ -926,6 +927,18 @@ function marks(g: Painter, l: Line, bays: readonly Bay[]): void {
   }
 }
 const LINE = 3.5;
+
+/** A bed of setts between low kerbs under each of the two tracks of a boulevard. */
+function boulevard(g: Painter, l: Line, mid: Pts): void {
+  // The lane reaches to the kerb, the bed is only as wide as the track.
+  const { at } = laneFor(l, 'tram')!;
+  const wide = RAILBED;
+  const [from, to] = [at - wide / 2, at + wide / 2];
+  for (const side of [-1, 1]) {
+    g.ribbon(mid, side * from, side * to, LAYER.strip, SURFACE.asphalt, STONES, { wide: wide / 2, look: LOOK.setts });
+    for (const o of [from, to]) g.ribbon(mid, side * (o - 0.12), side * (o + 0.12), LAYER.mark, SURFACE.plain, CURB);
+  }
+}
 /** Length of the paved end of the green between the lanes. */
 const NOSE = 3;
 

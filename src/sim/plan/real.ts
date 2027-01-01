@@ -138,7 +138,7 @@ const DRIFT = 0.06;
 const PROFILES = ['avenue', 'cycle', 'road'] as const;
 
 /** What a street with rails is, by how wide it is and whether people have it for themselves. Where there is no room for a strip of its own the tram shares the lane. */
-const laid = (way: Way, half: number): Profile => (way === 'foot' && half >= HALF.promenade ? 'promenade' : way !== 'own' || half < HALF.strip ? 'setts' : half < HALF.tram ? 'strip' : 'tram');
+const laid = (way: Way, half: number): Profile => (half >= HALF.promenade && way !== 'shared' ? (way === 'foot' ? 'promenade' : 'boulevard') : way !== 'own' || half < HALF.strip ? 'setts' : half < HALF.tram ? 'strip' : 'tram');
 
 const NOWHERE: Site = { i: 0, j: 0, x: 0, z: 0, ux: 1, uz: 0, sea: false, pop: 0, kind: 'core' };
 const NO_HUB: Hub = { x: 0, z: 0, ux: 1, uz: 0, arms: [false, false, false, false], count: 0, yard: -1, curves: [] };
@@ -529,7 +529,7 @@ export class Fence {
       const length = part.reduce((s, _, k) => (k >= 2 && k % 2 === 0 ? s + hypot(part[k]! - part[k - 2]!, part[k + 1]! - part[k - 1]!) : s), 0);
       for (let s = gap / 2; s < length; s += gap) {
         const [x, z, dx, dz] = along(part, s);
-        posts.push({ arch: ARCH[key], x: x + dz * by, z: z - dx * by, yaw: atan2(-dz, dx), sx: 1, sy: 1, sz: 1, tint });
+        posts.push({ arch: ARCH[key], x: x + dz * by, z: z - dx * by, yaw: atan2(-dz, dx), sx: 1, sy: 1, sz: 1, tint, mark: true });
       }
     };
     const part = (from: number, to: number): Pts => Array.from({ length: to - from + 1 }, (_, k) => corner(from + k)).flat();

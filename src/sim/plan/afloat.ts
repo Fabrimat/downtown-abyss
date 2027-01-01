@@ -136,8 +136,21 @@ type Mix = readonly (readonly [what: 'gulls' | 'swans' | 'shoal' | 'weed' | 'lil
 
 const COAST: Mix = [['gulls', 0.23], ['shoal', 0.12], ['weed', 0.12], ['buoy', 0.05], ['angler', 0.045], ['sailor', 0.03], ['boat', 0.025], ['perch', 0.02]];
 const OFFSHORE: Mix = [['gulls', 0.24], ['shoal', 0.14], ['weed', 0.08], ['buoy', 0.05], ['angler', 0.01], ['sailor', 0.015]];
-/** Out on the sea of a real city there is nothing else to feed a small hole, so more shoals and a few boats are. */
-const FAR_OUT: Mix = [['shoal', 0.42], ['gulls', 0.18], ['buoy', 0.06], ['angler', 0.08], ['sailor', 0.02], ['boat', 0.02]];
+/**
+ * Out on the sea of a real city it is calm: wide stretches of bare water, a boat now and then, and grounds where the
+ * shoals keep together. They are all that feeds a small hole there, so most squares of so many cells have one.
+ */
+const SHOALS: Mix = [['shoal', 0.8], ['gulls', 0.08], ['angler', 0.06]];
+const BARE: Mix = [['sailor', 0.006], ['boat', 0.004]];
+/** Nearer the shore, where a small hole sets out from, there are shoals everywhere, but little else. */
+const NEAR: Mix = [['shoal', 0.48], ['gulls', 0.05], ['angler', 0.05]];
+/** The grounds begin this far from the shore. */
+const CALM = 200;
+/** Cells along the side of a square that may have a ground, and the share of squares that do. */
+const SQUARE = 4;
+const GROUNDS = 0.85;
+/** Metres from the middle of a ground to its edge. */
+const GATHER = 26;
 const LAKE: Mix = [['swans', 0.18], ['gulls', 0.08], ['shoal', 0.1], ['lilies', 0.12], ['buoy', 0.03], ['angler', 0.06], ['sailor', 0.03], ['perch', 0.025]];
 
 /** Adds what is on the water to the things of a chunk. `standing` are those along a shore already. */
@@ -199,6 +212,7 @@ export function fillWater(out: Item[], cx: number, cz: number, plan: Plan, land:
 
   // One cell after the other. The first one that can be used always holds something when nothing else came along.
   const off = land.offshore(mx, mz);
+  const open = plan.fence !== null && off > ROADS;
   const spare: [number, number, number, Wet][] = [];
   for (let a = 0; a < CELLS; a++) {
     for (let b = 0; b < CELLS; b++) {
@@ -215,7 +229,7 @@ export function fillWater(out: Item[], cx: number, cz: number, plan: Plan, land:
       spare.push([x, z, h, kind]);
       let roll = hash01(seed, i, j, 923);
       // The sea of a real city feeds a hole sooner: it swims out to the border and back.
-      for (const [what, share] of kind === 'lake' ? LAKE : plan.fence && off > ROADS ? FAR_OUT : off > OFFING ? OFFSHORE : COAST) {
+      for (const [what, share] of kind === 'lake' ? LAKE : open ? (off > CALM ? grounds(i, j, x, z) : NEAR) : off > OFFING ? OFFSHORE : COAST) {
         roll -= share;
         if (roll > 0) continue;
         cell(what, x, z, h, d, kind);
@@ -223,9 +237,20 @@ export function fillWater(out: Item[], cx: number, cz: number, plan: Plan, land:
       }
     }
   }
-  if (n === 0 && spare.length > 0) {
+  // Not out in the open there: bare water is what makes it calm.
+  if (n === 0 && spare.length > 0 && !open) {
     const [x, z, h, kind] = spare[hash(seed, cx, cz, 924) % spare.length]!;
     flock(kind === 'lake' ? 'swan' : 'gull', x, z, h);
+  }
+
+  /** Is this place on a ground of shoals? */
+  function grounds(i: number, j: number, x: number, z: number): Mix {
+    const [a, b] = [Math.floor(i / SQUARE), Math.floor(j / SQUARE)];
+    if (hash01(seed, a, b, 925) >= GROUNDS) return BARE;
+    // Its middle is not that of the square, or the grounds would stand in rows.
+    const u = (a + 0.25 + 0.5 * hash01(seed, a, b, 926)) * SQUARE * CELL;
+    const v = (b + 0.25 + 0.5 * hash01(seed, a, b, 927)) * SQUARE * CELL;
+    return dist(x, z, u, v) < GATHER ? SHOALS : BARE;
   }
 
   /** Would a mast stick up through a bridge here? */

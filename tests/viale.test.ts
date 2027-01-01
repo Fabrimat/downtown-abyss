@@ -133,7 +133,8 @@ describe('Viale San Martino', () => {
         if (!chain.some((l) => [l.a, l.b].some((n) => hypot(n.x - x, n.z - z) < 14 && n.lines.some((q) => ROADS[q.kind] && !lines.includes(q))))) missing.push(`${name} at ${x}, ${z}`);
       }
     }
-    expect(seen).toBeGreaterThan(11);
+    // Two short links at Viale Europa belong to the avenue south of it.
+    expect(seen).toBeGreaterThan(9);
     expect(missing).toEqual([]);
     const crossed = new Set(chain.flatMap((l) => [l.a, l.b]).filter((n) => n.lines.some((q) => ROADS[q.kind] && !q.foot)));
     expect(crossed.size).toBeGreaterThan(6);

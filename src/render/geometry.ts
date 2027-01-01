@@ -860,6 +860,13 @@ const MODELS: Record<ArchKey, (g: Geo) => void> = {
     for (const z of [-0.52, 0.52]) g.box(0, 0, z, 4, 0.42, 0.16, 0xa8a59e);
     g.box(0, 0, 0, 4, 0.34, 0.9, 0x6e5a48).box(0, 0.34, 0, 4, 0.66, 0.82, WHITE, SHRUB, 0, 0.96);
   },
+  // High over the trams and the cars: a long bare trunk, and a broad crown that almost meets the one across the street.
+  planetree: (g) => {
+    boughs(g, 5.2, 12.2, 0.36, [[2.8, 8.4, 1.1], [-2.9, 8.6, 0.9], [0.9, 8.8, -2.8], [-0.8, 8.5, 2.9], [2.4, 10.8, -1.4], [-2.2, 11, -0.6], [0.2, 12.4, 0.3]]);
+    g.cyl(0, 0, 0, 0.4, 0.26, 6, 6, 0x8d7c62, 0, 0, false).leavesFromHere();
+    g.ball(2.2, 8.8, 0.8, 2.8, 2, 2.8, 0xe9e9e9, LEAF).ball(-2.2, 9.1, -0.6, 2.8, 2.1, 2.8, WHITE, LEAF);
+    g.ball(0.3, 10.9, -0.2, 3, 2.3, 3, 0xf6f6f6, LEAF);
+  },
   // A small tree clipped round.
   balltree: (g) => void g.cyl(0, 0, 0, 0.14, 0.1, 2.4, 6, 0x7d6350, 0, 0, false).ball(0, 3.15, 0, 1.3, 1.2, 1.3, WHITE, LEAF),
   crag: (g) => {

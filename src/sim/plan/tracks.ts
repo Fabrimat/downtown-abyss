@@ -35,7 +35,7 @@ const ROADSIDE = 48;
 const ROOM = TRAM + 7;
 
 export function railed(l: Line): boolean {
-  return l.profile === 'tram' || l.profile === 'strip' || l.profile === 'promenade' || mixed(l);
+  return l.profile === 'tram' || l.profile === 'strip' || l.profile === 'promenade' || l.profile === 'boulevard' || mixed(l);
 }
 
 /** Metres from the middle of the road to the middle of a track. */
@@ -206,7 +206,8 @@ export function masts(l: Line): number[] {
 
 /** Metres from the middle of the road to the edge of the ground that belongs to the trams alone. 0 where they share it. */
 export function verge(l: Line): number {
-  const lane = mixed(l) ? null : laneFor(l, 'tram');
+  // On a boulevard each track has its own strip, and the cars have the middle.
+  const lane = mixed(l) || l.profile === 'boulevard' ? null : laneFor(l, 'tram');
   return lane ? lane.at + lane.wide / 2 : 0;
 }
 

@@ -87,6 +87,8 @@ export interface Item {
   holds?: readonly [number, number];
   /** It came with an event of the year, see feasts.ts. */
   keepsake?: true;
+  /** It marks the border of a real city: it is only drawn, and nothing can take it. */
+  mark?: true;
 }
 
 /** Where a business opens onto a street. */
@@ -1089,8 +1091,8 @@ function* real(l: Lot, { houses, shut, shops, named, trees, marks, cars, things,
     if (k % 16 === 0) yield;
     // On a pavement the map has made sure that they are in nobody's way.
     const [x, z] = [trees[k]!, trees[k + 1]!];
-    // A promenade has its own trees, in a row.
-    if (block.ring.some(({ line }) => line.profile === 'promenade' && away(line.pts, x, z) < line.half + WALK)) continue;
+    // A promenade and a boulevard have their own trees, in rows.
+    if (block.ring.some(({ line }) => (line.profile === 'promenade' || line.profile === 'boulevard') && away(line.pts, x, z) < line.half + WALK)) continue;
     if (l.free(x, z, 0.6) ||block.ring.some(({ line }) => paved(line) && away(line.pts, x, z) < line.half + WALK + 0.7)) {
       const large = houses.length === 0 && rng.next() < 0.6;
       // No large crown over the rails of a tram.
@@ -1431,6 +1433,12 @@ const SLABS = 4;
 const STOPPING = 17;
 const CLIPPED = 0x4b8a55;
 const BALL = 0x5f9048;
+/** Metres from the middle of a boulevard to its inner rows of trees and to the cars parked beside its lanes, and between two trunks. */
+const AVENUE_IN = 5.9;
+const PARKED = 4.5;
+const TRUNKS = 11;
+/** Of its planes: green, some already turning. */
+const PLANES = [0x6b9a48, 0x7fa64a, 0x5f8f45, 0x97a84a] as const;
 /** Metres from the middle of a promenade to its row of trees, and to its benches behind the planters. */
 const TREES = 9.2;
 const SEATS = 5.2;
@@ -1627,6 +1635,32 @@ export function fillLine(l: Line, seed: number, areaOf: (b: Block | null) => Are
         stand('balltree', 4, 8, TREES, BALL);
         stand('lamp', 8, 24, TREES, 0xffffff);
         stand('bench', 12, 16, SEATS, 0xffffff);
+      }
+    }
+  }
+  if (l.profile === 'boulevard') {
+    // High plane trees between the road and each track with the cars parked between their trunks. Outside of the tracks
+    // planes again in the east, and dark trees that stay green in the west.
+    const middle = spot((a + b) / 2, 0);
+    // Crowns reach into one another and over the cars, so only what stands on the ground keeps its place.
+    const stand = (key: ArchKey, s: number, o: number, fx: number, fz: number, tint: number, scale: number, foot: number): void => {
+      const [x, z] = spot(s, o);
+      if (planned(x, z)) return;
+      items.push({ arch: ARCH[key], x, z, yaw: atan2(fx, fz), sx: scale, sy: scale, sz: scale, tint });
+      taken.push({ x, z, ux: 1, uz: 0, hw: foot, hd: foot });
+    };
+    for (const side of [1, -1]) {
+      const west = spot((a + b) / 2, side * 5)[0] < middle[0];
+      for (let s = a + 5; s < b - 4; s += TRUNKS) {
+        stand('planetree', s, side * AVENUE_IN, rng.range(-1, 1), 1, rng.pick(PLANES), rng.range(0.95, 1.08), 0.6);
+        const [, , dx, dz] = spot(s, 0);
+        for (const at of [s + 3.4, s + 8.4]) {
+          if (at > b - 4 || drives.some((q) => Math.abs(q.s - at) < q.wide / 2 + 2.5) || !rng.chance(0.72)) continue;
+          const [key, tint] = parked(rng, 'drive');
+          stand(key, at, side * PARKED, dx * side, dz * side, tint, 1, 1);
+        }
+        const t = s + TRUNKS / 2;
+        if (t < b - 3 && halts.every((q) => Math.abs(q.s - t) > STOPPING)) stand(west ? 'darktree' : 'planetree', t, side * (l.half + 1.3), rng.range(-1, 1), 1, west ? 0xffffff : rng.pick(PLANES), rng.range(0.9, 1.05), 0.6);
       }
     }
   }

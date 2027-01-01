@@ -784,7 +784,7 @@ export class CityStage implements Stage {
     } else if (lamps && a.cat === 'vehicles' && !AFLOAT.has(a.key) && a.key !== 'caravan' && a.key !== 'canoe' && !vacant(o)) {
       kind = DECAL.car;
       margin = 7;
-    } else if (a.key === 'tree' || a.key === 'bigtree' || a.key === 'poplar' || a.key === 'appletree') {
+    } else if (a.key === 'tree' || a.key === 'bigtree' || a.key === 'planetree' || a.key === 'poplar' || a.key === 'appletree') {
       // Its leaves and petals come down around it.
       kind = DECAL.tree;
       hw = hd = Math.max(hw, hd) * 0.9;

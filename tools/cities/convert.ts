@@ -80,7 +80,7 @@ interface Recipe {
    * Streets with two carriageways that are one street in the game, for people alone, with the tram in the middle: `ways` are both carriageways,
    * `along` is the middle between the fronts in metres of the game, and `half` reaches from there to the pavement. Side streets end in the middle.
    */
-  joined?: { why: string; date: string; ways: number[]; along: XZ[]; half: number; lava?: boolean }[];
+  joined?: { why: string; date: string; ways: number[]; along: XZ[]; half: number; lava?: boolean; road?: boolean }[];
   /** Ways for people alone that are paved in dark stone, like the lava of Etna. */
   lava?: { why: string; ways: number[] };
   /** Streets by their name where no ground floor is a bare one: what the map does not know there has a shop front too. */
@@ -97,7 +97,7 @@ interface Recipe {
    */
   offing?: [number, number][];
   /** So many metres more of real city in the west and in the north, where the hills let the camera see further. */
-  wider?: { west?: number; north?: number };
+  wider?: { west?: number; north?: number; south?: number };
   /** Rivers of the map: outlines of water that is inside the city. Without them there has to be a coast. */
   rivers?: number[];
   /** Whose heights these are, and under which licence. */
@@ -217,7 +217,7 @@ const grid = (v: number): number => (recipe.sheets ? Math.floor(v / GRID) * GRID
 const x0 = grid(Math.min(...around.map((p) => p[0])) - recipe.scenery - (recipe.wider?.west ?? 0));
 const x1 = Math.max(...around.map((p) => p[0])) + recipe.scenery;
 const z0 = grid(Math.min(...around.map((p) => p[1])) - recipe.scenery - (recipe.wider?.north ?? 0));
-const z1 = Math.max(...around.map((p) => p[1])) + recipe.scenery;
+const z1 = Math.max(...around.map((p) => p[1])) + recipe.scenery + (recipe.wider?.south ?? 0);
 
 /** The parts of a line in the window. */
 function clip(p: XZ[]): XZ[][] {
@@ -494,7 +494,7 @@ const joined = new Map((recipe.joined ?? []).map((j, k) => {
     else [q.nodes, q.geometry] = [nodes, geometry];
   }
   const all = [...knotsOf, ...ends.flatMap((s, n) => (knotsOf.some((q) => Math.abs(q.s - s) < 4) ? [] : [{ id: -1000 * (100 + k) - n, s }]))].sort((a, b) => a.s - b.s);
-  osm.elements.push({ type: 'way', id, nodes: all.map((q) => q.id), geometry: all.map((q) => written(place(q.s))), tags: { highway: 'pedestrian', name: twins[0]!.tags!.name ?? '' } });
+  osm.elements.push({ type: 'way', id, nodes: all.map((q) => q.id), geometry: all.map((q) => written(place(q.s))), tags: { highway: j.road ? 'residential' : 'pedestrian', name: twins[0]!.tags!.name ?? '' } });
   console.log(`${twins[0]!.tags!.name}: ${j.ways.length} ways are one street of ${Math.round(total)} m with ${knotsOf.length} junctions, at ${knotsOf.map((q) => Math.round(q.s)).join()}`);
   return [id, j] as const;
 }));
@@ -1299,7 +1299,7 @@ const blocks = sorted.map(({ ring, pts }) => {
   // The world ends at the frame, and nobody should get to see that.
   const last = recipe.sheets && pts.some(([x, z]) => x < x0 + 1 || z < z0 + 1 || z > z1 - 1);
   // What a wider frame adds is only looked at: the border stays where it is.
-  const added = pts.some(([x, z]) => (recipe.wider?.west !== undefined && x < x0 + recipe.wider.west + 1) || (recipe.wider?.north !== undefined && z < z0 + recipe.wider.north + 1));
+  const added = pts.some(([x, z]) => (recipe.wider?.west !== undefined && x < x0 + recipe.wider.west + 1) || (recipe.wider?.north !== undefined && z < z0 + recipe.wider.north + 1) || (recipe.wider?.south !== undefined && z > z1 - recipe.wider.south - 1));
   if ((!water || !coast) && !outside && !last && !added && inside(around, ...at)) chosen.add(ring);
   const real = !water && !outside;
   const near = chosen.has(ring);

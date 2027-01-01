@@ -293,6 +293,8 @@ export class Boats {
   }
 
   private moored(c: Chunk, x: number, z: number, r: number, reach: number): void {
+    // Nobody sails through the buoys of the border either. The floats between them are no matter.
+    for (const o of c.marks) if (o.arch === ARCH.buoy && o.sx >= 1 && Math.abs(o.x - x) < reach + o.reach + r && Math.abs(o.z - z) < reach + o.reach + r) this.add(o.x, o.z, o.reach + r + 0.4);
     for (const k of c.data.floats) {
       const o = c.objs[k];
       // Birds fly up in time, and lilies do not mind.
