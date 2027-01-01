@@ -442,6 +442,23 @@ Pictures of people: `npx playwright test --project=shots people.spec.ts folk.spe
 
 They come at most once in a run, no permit asks for them, and the museum does not count them. `tests/ufo.test.ts` counts over many runs how often they come and goes through a whole visit. In the developer tools there is the event "Visitors from far away". `?debug&ufo` in the address sends them right after the start.
 
+## Protests (`src/sim/protests.ts`)
+
+Now and then people hold a sit-in before an office of the Department or on a street corner, with placards that show a drawn sign, a tent and a folding table. They walk there from out of sight and walk away again. The causes: no more holes, for the hole (its fans), no more corks, the roadworks, longer coffee breaks, benches for pigeons, the lost lamp posts, more doughnuts.
+
+| | |
+|---|---|
+| First one | 180 s + 240 to 540 s of play |
+| Between two | 600 to 900 s of play |
+| Near an office (200 m) or in the middle of a town | the clock runs 1.4 times as fast |
+| People | up to 14, with fewer than 7 who can come unseen there is none |
+| Stays | 120 to 180 s |
+| Notices the hole | within 16 m of its rim |
+| Those against it | point, step back 3 m, run after 6 s or when it is at their heels |
+| Its fans | follow it for 30 s, at 4.5 to 6.5 m from the rim |
+
+In the developer tools there is the event "A protest near by". `tests/protests.test.ts` goes through one.
+
 ## The events of the year
 
 Three events come by themselves, by the date of the device, in every city and for everybody. They are free, they are back every year, and nobody has to do anything for them. One slip tells about an event when a run begins in it for the first time in a year.

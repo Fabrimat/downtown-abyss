@@ -120,6 +120,10 @@ describe('a protest', { timeout: 180_000 }, () => {
     const q = again.protests.on!;
     expect([q.cause, q.x, q.z]).toEqual([p.cause, p.x, p.z]);
     expect(again.protests.next).toBe(game.protests.next);
+    expect(q.members).toHaveLength(0);
+    for (let t = 0; t < 30 && q.members.length === 0; t += DT) again.update(DT, 0, 0);
+    expect(q.members.length).toBeGreaterThanOrEqual(FEWEST);
+    for (const m of q.members) expect(again.world.hidden(m.w.obj.x, m.w.obj.z, 0.5, 2)).toBe(true);
   });
 
   test('the same seed gives the same protest', () => {

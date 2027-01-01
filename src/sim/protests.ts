@@ -80,6 +80,8 @@ export interface Protest extends Spot {
   readonly things: Thing[];
   /** Has anybody said that they are here? */
   told: boolean;
+  /** Have they been here since the hole last went far away, or since the run was taken up? */
+  came: boolean;
 }
 
 const UNSUITED = /church|hospital/;
@@ -129,7 +131,7 @@ export class Protests {
   }
 
   private make(spot: Spot, cause: number, left: number): Protest {
-    return { x: spot.x, z: spot.z, yaw: spot.yaw, cause, left, phase: 'gather', t: 0, members: [], things: [], told: false };
+    return { x: spot.x, z: spot.z, yaw: spot.yaw, cause, left, phase: 'gather', t: 0, members: [], things: [], told: false, came: false };
   }
 
   /** Before the offices first, then on squares. The nearest to the middle of the wanted ring are not sorted: luck picks. */
@@ -198,7 +200,7 @@ export class Protests {
       const w = this.people.member(x, z, HOLD[CAUSES[p.cause]!], from);
       if (w) p.members.push({ w, n: w.n, x, z });
     }
-    if (p.members.length >= FEWEST) return true;
+    if (p.members.length >= FEWEST) return (p.came = true);
     // Too few could come unseen: those few go on as anybody.
     for (const m of p.members) this.people.dismiss(m.w);
     p.members.length = 0;
@@ -229,7 +231,9 @@ export class Protests {
     if (broken && p.phase !== 'follow') return this.scatter(p);
     if (p.members.length === 0) {
       // Nobody is here, but it still goes on: they come back when one comes near, as after a run has been put away.
-      if (p.left <= 0 || far < range * 0.5) return this.turn(p, 'leave');
+      if (far > range) p.came = false;
+      // Gone right in front of the hole: it has had them.
+      if (p.left <= 0 || (p.came && far < range * 0.5)) return this.turn(p, 'leave');
       if (p.t < AGAIN || far > range * 1.05) return;
       p.t = 0;
       if (this.gather(p, h, range)) p.phase = 'gather';

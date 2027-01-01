@@ -140,6 +140,16 @@ export class Shape {
     return this;
   }
 
+  /** A flat shape that looks to the front at `z = deep / 2`, and the same one to the back. */
+  slab(on: number, corners: readonly (readonly [number, number])[], deep: number, paint: number): this {
+    const at = (k: number, z: number): void => this.corner([corners[k]![0], corners[k]![1], z], [on, 0, 0], paint);
+    for (let k = 1; k < corners.length - 1; k++) {
+      for (const n of [0, k, k + 1]) at(n, deep / 2);
+      for (const n of [0, k + 1, k]) at(n, -deep / 2);
+    }
+    return this;
+  }
+
   /** Thin upright rod without ends. */
   rod(on: Hold, x: number, y: number, z: number, r: number, h: number, paint: number): this {
     return this.tube(on, [[y, r, r, x, z], [y + h, r, r, x, z]], 3, paint);
@@ -459,76 +469,84 @@ const LOAD = {
 
 /** A piece that is drawn larger than it is written, see `Shape.sized`. */
 const sized = (k: number, y: number, z: number, piece: Piece): Piece => (shape) => void shape.sized(k, y, z, () => piece(shape));
-
-// Placards: a large board on a stick with a drawn sign that reads from the game camera. No words. Marks are a little
-// deeper than the board, so that they show on both faces.
+// Placards: a large board on a stick with a drawn sign that reads from the game camera. No words. The marks are flat, on
+// both faces, so that a sign costs no more corners than the other things in a hand.
 
 /** Middle of the board above the hand. */
 const BOARD = 1.08;
 
-/** A round mark, `r` wide, around a place on the board. */
-const roundel = (s: Shape, x: number, y: number, r: number, paint: number, deep = 0.05): void =>
-  void s.placed(euler(Math.PI / 2), x, BOARD + y, 0, () => s.tube(HAND, [[-deep / 2, r, r], [deep / 2, r, r]], s.far ? 5 : 8, paint, { top: paint, bottom: paint }));
+type Dot = readonly [x: number, y: number];
 
-/** A straight mark, turned by `a`. */
-const bar = (s: Shape, x: number, y: number, w: number, h: number, paint: number, a = 0, deep = 0.05): void =>
-  void s.placed(euler(0, 0, a), x, BOARD + y, 0, () => s.box(HAND, 0, -h / 2, 0, w, h, deep, paint));
+/** A flat shape on both faces of the board, with its corners listed anticlockwise. `over`: on top of another mark. */
+const mark = (s: Shape, corners: readonly Dot[], paint: number, over = 0): void => void s.slab(HAND, corners.map(([x, y]) => [x, BOARD + y] as const), 0.036 + over * 0.006, paint);
 
-const cross = (s: Shape): void => [0.75, -0.75].forEach((a) => bar(s, 0, 0, 0.74, 0.07, fixed('red'), a, 0.07));
+/** A round mark, `r` wide. */
+const roundel = (s: Shape, x: number, y: number, r: number, paint: number, over = 0): void => {
+  const n = s.far ? 6 : 8;
+  mark(s, Array.from({ length: n }, (_, k) => [x + Math.cos((k / n) * TAU) * r, y + Math.sin((k / n) * TAU) * r] as const), paint, over);
+};
+
+/** A straight mark, turned by `a`. `top`: how wide its upper end is, for one that narrows or widens. */
+const bar = (s: Shape, x: number, y: number, w: number, h: number, paint: number, a = 0, over = 0, top = w): void => {
+  const [c, q] = [Math.cos(a), Math.sin(a)];
+  mark(s, ([[-w / 2, -h / 2], [w / 2, -h / 2], [top / 2, h / 2], [-top / 2, h / 2]] as const).map(([u, v]) => [x + u * c - v * q, y + u * q + v * c] as const), paint, over);
+};
+
+const cross = (s: Shape): void => [0.75, -0.75].forEach((a) => bar(s, 0, 0, 0.76, 0.08, fixed('red'), a, 2));
 
 const placard = (draw: (s: Shape) => void): Piece => (s) => {
-  s.box(HAND, 0, -0.15, 0, 0.04, BOARD - 0.15, 0.04, fixed('wood'));
+  s.rod(HAND, 0, -0.15, 0, 0.024, BOARD - 0.15, fixed('wood'));
   s.box(HAND, 0, BOARD - 0.34, 0, 0.82, 0.68, 0.03, fixed('paper'));
   draw(s);
 };
 
 const SIGNS = {
   noholes: placard((s) => {
-    roundel(s, 0, 0, 0.2, fixed('ink'));
+    roundel(s, 0, 0, 0.22, fixed('ink'));
     cross(s);
   }),
   holelove: placard((s) => {
-    for (const x of [-0.11, 0.11]) roundel(s, x, 0.07, 0.155, fixed('red'));
-    bar(s, 0, -0.04, 0.26, 0.26, fixed('red'), Math.PI / 4);
-    roundel(s, 0, 0.02, 0.11, fixed('ink'), 0.07);
+    for (const x of [-0.11, 0.11]) roundel(s, x, 0.07, 0.165, fixed('red'));
+    bar(s, 0, -0.045, 0.28, 0.28, fixed('red'), Math.PI / 4);
+    roundel(s, 0, 0.02, 0.11, fixed('ink'), 1);
   }),
   nocork: placard((s) => {
-    s.box(HAND, 0, BOARD - 0.18, 0, 0.24, 0.36, 0.05, fixed('camel'), 1.3);
+    bar(s, 0, 0, 0.24, 0.42, fixed('camel'), 0, 0, 0.34);
     cross(s);
   }),
   sadcone: placard((s) => {
-    s.box(HAND, 0, BOARD - 0.22, 0, 0.4, 0.48, 0.05, fixed('orange'), 0.3);
-    bar(s, 0, -0.24, 0.56, 0.07, fixed('orange'), 0, 0.07);
-    for (const x of [-0.05, 0.05]) bar(s, x, -0.01, 0.035, 0.05, fixed('ink'), 0, 0.075);
-    for (const k of [-1, 1]) bar(s, k * 0.038, -0.13, 0.09, 0.028, fixed('ink'), -k * 0.45, 0.075);
+    bar(s, 0, 0.02, 0.44, 0.5, fixed('orange'), 0, 0, 0.1);
+    bar(s, 0, -0.25, 0.58, 0.08, fixed('orange'), 0, 1);
+    for (const x of [-0.05, 0.05]) bar(s, x, 0.01, 0.04, 0.06, fixed('ink'), 0, 1);
+    for (const k of [-1, 1]) bar(s, k * 0.04, -0.13, 0.1, 0.035, fixed('ink'), -k * 0.45, 1);
   }),
   coffeeclock: placard((s) => {
-    s.box(HAND, -0.13, BOARD - 0.26, 0, 0.24, 0.27, 0.05, fixed('earth'), 1.2);
-    bar(s, -0.3, -0.12, 0.08, 0.12, fixed('earth'));
-    roundel(s, 0.16, 0.1, 0.17, fixed('navy'));
-    roundel(s, 0.16, 0.1, 0.13, fixed('white'), 0.06);
-    bar(s, 0.16, 0.15, 0.03, 0.11, fixed('ink'), 0, 0.075);
-    bar(s, 0.2, 0.1, 0.09, 0.03, fixed('ink'), 0, 0.075);
+    bar(s, -0.15, -0.09, 0.2, 0.28, fixed('earth'), 0, 0, 0.27);
+    bar(s, -0.31, -0.08, 0.08, 0.12, fixed('earth'));
+    roundel(s, 0.17, 0.1, 0.18, fixed('navy'));
+    roundel(s, 0.17, 0.1, 0.14, fixed('white'), 1);
+    bar(s, 0.17, 0.15, 0.035, 0.12, fixed('ink'), 0, 2);
+    bar(s, 0.21, 0.1, 0.1, 0.035, fixed('ink'), 0, 2);
   }),
   benchbird: placard((s) => {
-    bar(s, 0, -0.12, 0.64, 0.07, fixed('forest'));
-    for (const x of [-0.24, 0.24]) bar(s, x, -0.22, 0.05, 0.15, fixed('ink'));
-    roundel(s, 0, 0.02, 0.13, fixed('slate'));
-    roundel(s, 0.11, 0.17, 0.075, fixed('slate'));
-    bar(s, 0.21, 0.165, 0.08, 0.035, fixed('orange'));
-    bar(s, -0.16, 0.03, 0.16, 0.07, fixed('slate'), -0.4);
+    bar(s, 0, -0.12, 0.66, 0.08, fixed('forest'));
+    for (const x of [-0.24, 0.24]) bar(s, x, -0.23, 0.06, 0.15, fixed('ink'));
+    roundel(s, 0, 0.02, 0.14, fixed('slate'));
+    roundel(s, 0.11, 0.18, 0.08, fixed('slate'), 1);
+    bar(s, 0.22, 0.175, 0.09, 0.045, fixed('orange'));
+    bar(s, -0.17, 0.03, 0.18, 0.08, fixed('slate'), -0.4);
   }),
   lampmiss: placard((s) => {
-    bar(s, -0.14, -0.05, 0.05, 0.5, fixed('ink'));
-    roundel(s, -0.14, 0.21, 0.09, fixed('sun'));
-    roundel(s, 0.16, -0.04, 0.085, fixed('denim'));
-    bar(s, 0.16, 0.035, 0.085, 0.085, fixed('denim'), Math.PI / 4);
+    bar(s, -0.14, -0.05, 0.06, 0.5, fixed('ink'));
+    roundel(s, -0.14, 0.21, 0.1, fixed('sun'), 1);
+    roundel(s, 0.16, -0.06, 0.09, fixed('denim'));
+    bar(s, 0.16, 0.035, 0.155, 0.13, fixed('denim'), 0, 0, 0.01);
   }),
   moredonuts: placard((s) => {
-    roundel(s, -0.12, -0.02, 0.2, fixed('rose'));
-    roundel(s, -0.12, -0.02, 0.07, fixed('paper'), 0.065);
-    bar(s, 0.24, -0.03, 0.07, 0.36, fixed('forest'));
-    for (const k of [-1, 1]) bar(s, 0.24 + k * 0.06, 0.12, 0.07, 0.19, fixed('forest'), k * 0.7);
+    roundel(s, -0.12, -0.02, 0.21, fixed('rose'));
+    roundel(s, -0.12, -0.02, 0.075, fixed('paper'), 1);
+    bar(s, 0.24, -0.06, 0.08, 0.34, fixed('forest'));
+    bar(s, 0.24, 0.16, 0.22, 0.17, fixed('forest'), 0, 0, 0.01);
   }),
 };
 
