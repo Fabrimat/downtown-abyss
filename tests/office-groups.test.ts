@@ -1,11 +1,28 @@
 import { expect, test } from 'vitest';
+import { WORLD } from '../src/save';
 import { room } from '../src/sim/plan/drives';
 import { ROADS } from '../src/sim/plan/net';
 import { BRANCHES, sizeOf } from '../src/sim/plan/offices';
 import { Plan } from '../src/sim/plan/plan';
 import { inside } from '../src/sim/plan/shape';
 import { siteOf } from '../src/sim/plan/site';
-import start from './office-start.json';
+import publicStart from './office-start.json';
+import previewStart from './office-start-77.json';
+
+/**
+ * Where the four offices of the home town stand. The public game (world 76) keeps the places of world 61. The preview
+ * of 1 January (world 77) has the motorways and state roads, which move offices in most cities, so it has a table of
+ * its own. It is written down by
+ *   RECORD_OFFICES=1 npx vitest run tests/office-groups.test.ts -t 'office groups in city'
+ * which prints a line `OFFICES <seed> <places>` for every city.
+ */
+const record = !!process.env['RECORD_OFFICES'];
+const TABLES: Record<number, typeof publicStart> = { 76: publicStart, 77: previewStart as typeof publicStart };
+const start = TABLES[WORLD];
+
+test('this world has a table of office places', () => {
+  expect(start, `world ${WORLD} needs a table, see above`).toBeDefined();
+});
 
 function group(p: Plan, a: number, b: number, reverse = false) {
   const regions = p.posts(a, b);
@@ -22,12 +39,13 @@ function group(p: Plan, a: number, b: number, reverse = false) {
   return reverse ? offices.reverse() : offices;
 }
 
-for (let seed = 1; seed <= start.length; seed++) {
+for (let seed = 1; seed <= publicStart.length; seed++) {
   test(`office groups in city ${seed}`, () => {
     const plan = new Plan(seed);
     const home = group(plan, 0, 0);
     const coords = (list: typeof home) => list.map((q) => [q.branch, q.x, q.z, q.dx, q.dz]);
-    expect(coords(home)).toEqual(start[seed - 1]);
+    if (record) console.log(`OFFICES ${seed} ${JSON.stringify(coords(home))}`);
+    else expect(coords(home)).toEqual(start?.[seed - 1]);
     const began = performance.now();
     const east = group(plan, 16, 0);
     const elapsed = performance.now() - began;

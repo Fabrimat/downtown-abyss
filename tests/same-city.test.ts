@@ -11,6 +11,7 @@
  * and on 31 December 2026 it showed that all chunks closer than 4 km are alike in the three cities
  * above. Without it one of them is sampled, the one whose offices moved: all chunks around the start
  * and every sixth one out to 2.5 km.
+ * All this holds for the public game only. A preview with a number of its own skips it.
  * When WORLD goes up again, this file and its numbers go, together with the rule in src/kept.ts.
  */
 import { createHash } from 'node:crypto';
@@ -58,7 +59,7 @@ afterAll(() => {
 });
 
 for (const [name, make] of Object.entries(CITIES)) {
-  test.runIf(record || ((WORLD as number) === 76 &&(wide || name === 'seed 11')))(`world 76 builds the town of world 61, ${name}`, () => {
+  test.runIf(record || ((WORLD as number) === 76 &&(wide || name === 'seed 11')))(`public line: world 76 builds the town of world 61, ${name}`, () => {
     const plan = make();
     const land = plan.land();
     const cutter = new Cutter(plan, land);

@@ -504,7 +504,46 @@ describe('two states become one', () => {
   });
 });
 
-test('the previous single group save keeps losses by kind and drops distant object indices', () => {
+/**
+ * The step of the public game from world 61 to 76 (src/kept.ts). A preview has a number of its own, in which no older
+ * run goes on. A new number has to be put here, so that nobody skips these without noticing.
+ */
+const PUBLIC = (WORLD as number) === 76;
+
+test('this world is the public one or a known preview', () => {
+  expect([76, 77]).toContain(WORLD);
+});
+
+// What the preview people played until 31 December (all33c, world 75) left on the device, opened in this one.
+test.runIf(!PUBLIC)(`preview, world ${WORLD}: a run of world 75 ends and counts, and records, looks and settings stay`, () => {
+  const shelf = new Memory();
+  const save = defaultSave();
+  save.device = 'one';
+  save.taught = true;
+  save.settings.city = 'Messina';
+  save.settings.cities = ['Messina'];
+  save.settings.sound = !save.settings.sound;
+  recordRun(save, { ...summary('over', 900), world: 75 });
+  save.permits = { first: 2 };
+  save.open = { ...summary('open', 400), world: 75 };
+  save.world = 75;
+  storeSave(shelf, save);
+  const old = keptRun('open');
+  shelf.write(RUN_KEY, JSON.stringify({ ...old, run: { ...old.run, world: 75, x: 900, z: -400 } }));
+  const before = parseSave(shelf.read(SAVE_KEY));
+
+  const back = loadSave(shelf);
+  expect(foreignRun(shelf)).toBe(true);
+  expect(takeUp({ save: back, kept: readKept(shelf) })).toEqual({ left: null, lost: true });
+  expect(back.modes.hungry.records.map((r) => [r.score, r.world])).toEqual([[900, 75], [400, 75]]);
+  expect(back.totals.runs).toBe(2);
+  expect([back.settings, back.look, back.permits, back.learned, back.taught]).toEqual([before.settings, before.look, before.permits, before.learned, true]);
+  expect(back.feats).toEqual(before.feats);
+  // The title says once that the city is another one.
+  expect(back.world).toBe(75);
+});
+
+test.runIf(PUBLIC)('public line, world 76: the previous single group save keeps losses by kind and drops distant object indices', () => {
   const kept = keptRun('old');
   const taken = packTaken([[0, 0, Uint8Array.of(1)], [300, 0, Uint8Array.of(2)]]);
   for (const parts of [0, 5, 15]) {
@@ -521,7 +560,7 @@ test('the previous single group save keeps losses by kind and drops distant obje
   }
 });
 
-test('a run of the previous world with the hole far from the start ends, like one of an older world', () => {
+test.runIf(PUBLIC)('public line, world 76: a run of world 61 with the hole far from the start ends, like one of an older world', () => {
   const kept = keptRun('old');
   // Where the hole was free in world 61, world 76 has a corner shop.
   const at = (x: number, z: number, world: number) => ({ ...kept, run: { ...kept.run, world, x, z } });
