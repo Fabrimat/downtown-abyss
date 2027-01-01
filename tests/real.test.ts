@@ -4,6 +4,7 @@ import { AFLOAT } from '../src/sim/archetypes';
 import { Autoplayer } from '../src/sim/autoplayer';
 import { Survey } from '../src/sim/atlas';
 import { Game } from '../src/sim/game';
+import { snowAt } from '../src/sim/seasons';
 import { faults } from '../src/sim/plan/check';
 import { Cutter } from '../src/sim/plan/chunk';
 import type { Item } from '../src/sim/plan/fill';
@@ -22,6 +23,16 @@ import { corrections, everything, messina as map, parts, sheets, streets, ways }
 const SEED = 7;
 const all = parts();
 const city = (seed = SEED, of = all): RealPlan => new RealPlan(map, seed, false, of);
+
+it('keeps the hills of Messina as snowy as the streets all year', () => {
+  const game = new Game({ seed: SEED, plan: city() });
+  const y = game.world.land.high(Math.floor(-875 / CH), Math.floor(-426 / CH));
+  expect(y).toBeGreaterThan(74);
+  for (let month = 0; month < 12; month++) {
+    game.setYear(month / 3);
+    expect(snowAt(game.weather, -875, y, -426)).toBe(game.weather.snow);
+  }
+});
 
 /** Metres from a place to a closed line. */
 function apart(p: readonly number[], x: number, z: number): number {

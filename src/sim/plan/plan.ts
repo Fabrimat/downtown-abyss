@@ -31,6 +31,9 @@ export class Plan {
   /** Is it built from the map of a city that there is? */
   readonly real: boolean = false;
 
+  /** Metres above sea level, or use the seasonal line of the endless city. */
+  readonly snowLine: number | undefined;
+
   /** Grows whenever faces are forgotten. Whoever remembers lines or nodes has to start over then. */
   version = 0;
 
