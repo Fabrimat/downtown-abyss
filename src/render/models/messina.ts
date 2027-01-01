@@ -13,7 +13,7 @@ type Key = Extract<
   ArchKey,
   | 'duomofront' | 'duomonave' | 'duomoaisle' | 'duomotransept' | 'duomoapse' | 'duomoarch' | 'duomowing' | 'duomogate' | 'duomotower' | 'immacolata' | 'orion' | 'pierstatue' | 'senatefountain'
   | 'catalani' | 'palazzo' | 'palazzata' | 'zanca' | 'zancafront' | 'zancawing' | 'zancaglass' | 'zancaend' | 'zancaside' | 'harbourtower' | 'quaybay' | 'quaydoor'
-  | 'lettera' | 'fortwall' | 'cristore' | 'matagrifone' | 'montaltofront' | 'montaltobody' | 'nettuno'
+  | 'lettera' | 'fortwall' | 'montaltofront' | 'montaltobody' | 'nettuno'
   | 'sanraineri' | 'teatrofront' | 'travertine' | 'galleriafront' | 'gallerywest' | 'galleryeast' | 'gallerydome' | 'galleryarm' | 'galleryhouse' | 'leonifront' | 'leonibay' | 'leoniside' | 'leonirear' | 'leonimid' | 'leoniglass' | 'leoninorth' | 'leoniend' | 'leonistub' | 'postefront' | 'postebay' | 'posteblock' | 'postewing' | 'postecourt' | 'zancacurve' | 'masotto'
 >;
 
@@ -870,40 +870,6 @@ export const MESSINA: Record<Key, (g: Geo) => void> = {
   fortwall: (g) => {
     g.box(0, 0, 0, 12, 7.4, 10, WHITE, T, 0, 0.97).box(0, 0, 0, 12, 1, 10, SMOKE).box(0, 7.4, 0, 11.9, 0.45, 9.95, PALE).box(0, 7.85, 0, 11.7, 1.35, 9.7, WHITE, T).box(0, 9.2, 0, 11.8, 0.2, 9.8, 0xa99c80);
     for (const s of [-1, 1]) for (const x of [-3, 3]) g.box(x, 4, s * 4.86, 0.45, 1.5, 0.16, DARK).box(x, 3.7, s * 4.88, 1.1, 0.25, 0.16, PALE);
-  },
-  // On the hill: eight sides, a dome with eight ribs, and a lantern on top.
-  cristore: (g) => {
-    const turn = Math.PI / 8;
-    const rib = (r: number, y: number, k: number): [number, number, number] => [Math.cos(k * 2 * turn) * r, y, Math.sin(k * 2 * turn) * r];
-    g.cyl(0, 0, 0, 13.6, 13.6, 1.6, 16, SMOKE).cyl(0, 1.6, 0, 12.6, 12.6, 14, 16, PALE, 0, 0, false).cyl(0, 15.6, 0, 13.3, 13.3, 0.8, 16, MARBLE).cyl(0, 16.4, 0, 11.4, 11.4, 5, 16, PALE, 0, 0, false).cyl(0, 21.4, 0, 12, 12, 0.6, 16, MARBLE);
-    for (const [y, r, up, h] of [[22, 11.4, 10.5, 3.6], [25.6, 10.5, 8.3, 3.5], [29.1, 8.3, 5, 2.8], [31.9, 5, 2.2, 1.3]] as const) g.cyl(0, y, 0, r, up, h, 16, LEAD, 0, 0, false);
-    for (let k = 0; k < 8; k++) {
-      g.limb(...rib(11.4, 22, k), ...rib(10.5, 25.6, k), 0.4, MARBLE, 0.4).limb(...rib(10.5, 25.6, k), ...rib(8.3, 29.1, k), 0.4, MARBLE, 0.36).limb(...rib(8.3, 29.1, k), ...rib(5, 31.9, k), 0.36, MARBLE, 0.32).limb(...rib(5, 31.9, k), ...rib(2.2, 33.2, k), 0.32, MARBLE, 0.28);
-      const [x, , z] = rib(12.7, 0, k);
-      g.box(x, 1.6, z, 1.5, 14, 1.5, MARBLE).ball(x, 17.4, z, 0.6, 1.1, 0.6, MARBLE);
-      const [wx, , wz] = rib(11.1, 0, k + 0.5);
-      g.ball(wx, 18.9, wz, 1, 1.5, 1, GLASS, 0, LAMP);
-    }
-    g.cyl(0, 33.2, 0, 2.2, 2, 3.6, 8, PALE, 0, 0, false).cyl(0, 36.8, 0, 2.5, 2.5, 0.4, 8, MARBLE).cyl(0, 37.2, 0, 2.1, 0.3, 2.2, 8, LEAD).box(0, 39.4, 0, 0.24, 2.8, 0.24, GOLD).box(0, 40.9, 0, 1.5, 0.24, 0.24, GOLD);
-    // A porch on all four sides, the way in with steps.
-    for (const s of [-1, 1]) {
-      g.box(0, 0, s * 13, 9, 11, 5, PALE).box(0, 11, s * 13, 9.6, 0.6, 5.4, MARBLE).box(s * 13, 0, 0, 5, 11, 9, PALE).box(s * 13, 11, 0, 5.4, 0.6, 9.6, MARBLE);
-      prism(g, [[-4.6, 11.6], [4.6, 11.6], [0, 14.2]], s * 13 - 2.5, s * 13 + 2.5, MARBLE);
-      arch(g, 0, 0, s * 15.5, 4, 5.4, DARK, false, 0.2);
-      arch(g, s * 15.5, 2.4, 0, 2.4, 4, GLASS, true, 0.2, LAMP);
-      for (const x of [-3.4, 3.4]) g.box(x, 0, s * 15.5, 0.9, 11, 0.4, MARBLE).box(s * 15.5, 0, x, 0.4, 11, 0.9, MARBLE);
-    }
-  },
-  // What is left of the castle of Richard the Lionheart. A bell from the guns of the war hangs in it.
-  matagrifone: (g) => {
-    g.cyl(0, 0, 0, 5.4, 5.1, 17, 8, STONE, 0, 0, false).cyl(0, 0, 0, 5.6, 5.5, 1.6, 8, SMOKE).cyl(0, 11, 0, 5.4, 5.4, 0.4, 8, SMOKE).cyl(0, 17, 0, 5.6, 5.6, 0.7, 8, PALE);
-    for (let k = 0; k < 8; k++) g.box(Math.cos(k * 0.7854) * 4.7, 17.7, Math.sin(k * 0.7854) * 4.7, 1.3, 1.5, 1.3, STONE);
-    for (const s of [-1, 1]) {
-      arch(g, 0, 12.2, s * 4.85, 1.9, 2.4, DARK, false, 0.3);
-      arch(g, s * 4.85, 12.2, 0, 1.9, 2.4, DARK, true, 0.3);
-      g.box(s * 1.9, 17.7, 0, 0.35, 4.2, 0.35, LEAD);
-    }
-    g.box(0, 21.7, 0, 4.2, 0.35, 0.4, LEAD).cyl(0, 18.9, 0, 1.45, 0.8, 2.6, 12, BRONZE);
   },
   // Two bell towers with a point. Between them three windows side by side, and bells in arches that step up under the gable.
   montaltofront: (g) => {

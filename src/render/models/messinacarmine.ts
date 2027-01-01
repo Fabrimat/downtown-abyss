@@ -43,7 +43,7 @@ function oculus(g: Geo, w: Wall, wide: number, y: number, r: number): void {
 }
 
 /** A dome of lead: rings that lean in, and pale ribs down its sides. */
-function lead(g: Geo, x: number, y: number, z: number, r: number, h: number, sides: number, rings: number): void {
+export function lead(g: Geo, x: number, y: number, z: number, r: number, h: number, sides: number, rings: number): void {
   for (let k = 0; k < rings; k++) {
     const [a, b] = [(k / rings) * (Math.PI / 2), ((k + 1) / rings) * (Math.PI / 2)];
     const [r0, r1] = [Math.cos(a) * r, k + 1 < rings ? Math.cos(b) * r : r * 0.12];
