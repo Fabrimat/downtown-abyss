@@ -1292,6 +1292,32 @@ export function carrier(g: Geo, y: number): Geo {
 
 const GRIMY: ReadonlySet<Category> = new Set<Category>(['vehicles', 'rail', 'civic']);
 
+/**
+ * Trees, and the height in metres from which their crown begins: all that is higher opens around the hole, what
+ * stands lower is the trunk and stays, so that one knows what is there to be eaten.
+ */
+export const CROWNS: Partial<Record<ArchKey, number>> = {
+  tree: 1.8,
+  pine: 1.05,
+  poplar: 0.95,
+  bigtree: 2.6,
+  balltree: 1.9,
+  appletree: 1,
+  magnolia: 1.65,
+  ficus: 3.4,
+  clipfig: 1.35,
+  datepalm: 6.6,
+  fanpalm: 1,
+  jacaranda: 3.1,
+  banyan: 2.2,
+  greatfig: 2.4,
+  columnpine: 3.6,
+  podocarp: 3.5,
+  yuletree: 1.35,
+};
+/** What the last number of `aSee` says of a vertex of a crown. It is a tree, which takes all the snow there is, as with 100. */
+export const CROWN = 101;
+
 export function buildModel(key: ArchKey): { geometry: BufferGeometry; triangles: number; veil: Veil } {
   const g = new Geo();
   g.grimy = GRIMY.has(ARCH[key].cat) && !AFLOAT.has(key);
@@ -1311,6 +1337,14 @@ export function buildModel(key: ArchKey): { geometry: BufferGeometry; triangles:
   // Roofs are warm, so a little of their colour comes through. What is above 100 grows and is cut.
   steps.push(cat === 'people' || cat === 'civic' ? 0 : cat === 'buildings' ? 80 : CROPS.has(key) ? 200 : 100);
   for (let i = 0; i < see.length; i += 4) see.set(steps, i);
+  const base = CROWNS[key];
+  if (base !== undefined) {
+    veil.crown = true;
+    for (let i = 0; i < position.count; i += 3) {
+      if (Math.min(position.getY(i), position.getY(i + 1), position.getY(i + 2)) < base - 1e-5) continue;
+      for (let k = i; k < i + 3; k++) see[k * 4 + 3] = CROWN;
+    }
+  }
   geometry.setAttribute('aSee', new BufferAttribute(see, 4, false));
   return { geometry, triangles: g.triangles, veil };
 }
