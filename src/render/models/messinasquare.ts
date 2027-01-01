@@ -29,7 +29,8 @@ function pavilion(g: Geo, wide: number, at: number): void {
       const x = at - wide / 2 + (wide / 4) * (k + 0.5);
       g.box(x, 0.2, side * 2.93, wide / 4 - 0.25, 2.3, 0.08, k === 2 ? 0x22252a : 0x5b7684, 0, LIGHT);
     }
-    g.box(0, 2.9, side * 4.62, 8.8, 0.45, 0.16, ROOFEDGE);
+    // A little longer than the roof and lower than its top, so that no two faces lie in one plane.
+    g.box(0, 2.9, side * 4.62, 8.86, 0.42, 0.16, ROOFEDGE);
   }
   g.box(0, 2.95, 0, 8.8, 0.4, 9.2, ROOF);
   for (const x of [-4.28, 4.28]) g.box(x, 3.35, 0, 0.24, 0.05, 9.2, ROOFEDGE);
@@ -140,7 +141,7 @@ export const MESSINASQUARE = {
   // Clipped into a dense low dome on a short trunk. Several grow together.
   clipfig(g: Geo) {
     g.cyl(0, 0, 0, 0.36, 0.28, 1.7, 7, PALE, 0, 0, false);
-    g.ball(0, 3.1, 0, 2.9, 1.7, 2.9, DEEP).ball(1.2, 3.6, 0.6, 1.8, 1.25, 1.8, 0x46753f).ball(-1.1, 3.7, -0.5, 1.8, 1.25, 1.8, 0x3a6338).ball(-0.2, 4.0, 0.9, 1.6, 1.0, 1.6, 0x46753f);
+    g.ball(0, 3.1, 0, 2.9, 1.7, 2.9, DEEP).ball(1.2, 3.6, 0.6, 1.8, 1.25, 1.8, 0x46753f).ball(-1.1, 3.7, -0.55, 1.8, 1.25, 1.8, 0x3a6338).ball(-0.2, 4.0, 0.9, 1.6, 1.0, 1.6, 0x46753f);
   },
   // A block of white stone to sit on.
   stonebench(g: Geo) {
