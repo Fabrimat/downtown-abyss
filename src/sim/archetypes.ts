@@ -670,6 +670,9 @@ const rows = {
   leonirear: ['buildings', 13.1, 13.7, 8.5, { need: 6, solid: true, worth: 1.4 }],
   leonimid: ['buildings', 17.6, 13.7, 8.2, { need: 6, solid: true, worth: 1.4 }],
   leoniglass: ['buildings', 17.6, 14.2, 8.2, { need: 6, solid: true, worth: 1.4 }],
+  leoninorth: ['buildings', 10.4, 15.6, 11.6, { need: 6, solid: true, worth: 1.4 }],
+  leoniend: ['buildings', 8.7, 14.8, 12.0, { need: 6, solid: true, worth: 1.4 }],
+  leonistub: ['buildings', 4.9, 13.7, 8.2, { need: 5, solid: true, worth: 1.2 }],
   masotto: ['street', 11.6, 5.5, 9.4, { need: 4.2, solid: true, worth: 2 }],
   // Gent, see docs/cities.md. The churches, the castle and the halls come in parts.
   stepgable: ['buildings', 8.0, 13.4, 9.0, S],
