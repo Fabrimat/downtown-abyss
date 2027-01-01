@@ -27,7 +27,7 @@ interface Recipe {
   /** Outlines in which the streets stay exactly as they are: dead ends, both carriageways, the blocks between them. */
   exact?: [number, number][][];
   /** Gardens that the map has only as an outline, see `instead`: their beds, and the trees with their kind and height. A `paved` one is no grass where the map says so. */
-  gardens?: { why: string; paved?: boolean; instead: number[]; beds: [number, number][][]; trees: [lat: number, lon: number, kind: string, high: number, wide?: number, leaves?: string][] }[];
+  gardens?: { why: string; paved?: boolean; /** Its beds lie on pavements and show there, see `isle` in `FLOORS`. */ onPaving?: boolean; instead: number[]; beds: [number, number][][]; trees: [lat: number, lon: number, kind: string, high: number, wide?: number, leaves?: string][] }[];
   /**
    * Ground with levels of its own, all in metres of the game, because its ground has a height every 7 metres: each level
    * is a box with its height above the sea in the west and in the east, `stone` is light paving, and `stairs` lie on the
@@ -853,7 +853,9 @@ const atRailway = (x: number, z: number): boolean => [...railway].some(([e, l]) 
 const lots = osm.elements.filter((q) => q.type === 'way' && q.tags?.amenity === 'parking' && (q.tags.parking ?? 'surface') === 'surface').map((q) => middle(line(q.geometry)));
 const greens = osm.elements.filter((q) => q.type === 'way' && !recipe.gardens?.some((h) => h.paved && h.instead.includes(q.id)) && (q.tags?.leisure === 'park' || q.tags?.leisure === 'garden' || q.tags?.landuse === 'grass')).map((q) => line(q.geometry)).filter((p) => p.length > 3);
 /** Lawns and flower beds, for the blocks that have just what the source has. */
-const lawns = [...osm.elements.filter((q) => q.type === 'way' && !recipe.gardens?.some((h) => h.instead.includes(q.id)) && (q.tags?.leisure === 'park' || q.tags?.leisure === 'garden' || q.tags?.landuse === 'grass' || q.tags?.natural === 'grassland')).map((q) => line(q.geometry).slice(0, -1)), ...(recipe.gardens ?? []).flatMap((h) => h.beds.map((b) => b.map((p) => local(...p))))].filter((p) => p.length > 2).map((p) => (area2(p) < 0 ? p.reverse() : p));
+const lawns = [...osm.elements.filter((q) => q.type === 'way' && !recipe.gardens?.some((h) => h.instead.includes(q.id)) && (q.tags?.leisure === 'park' || q.tags?.leisure === 'garden' || q.tags?.landuse === 'grass' || q.tags?.natural === 'grassland')).map((q) => line(q.geometry).slice(0, -1)), ...(recipe.gardens ?? []).filter((h) => !h.onPaving).flatMap((h) => h.beds.map((b) => b.map((p) => local(...p))))].filter((p) => p.length > 2).map((p) => (area2(p) < 0 ? p.reverse() : p));
+/** Beds that show on the pavement they lie on. */
+const isles = (recipe.gardens ?? []).filter((h) => h.onPaving).flatMap((h) => h.beds.map((b) => b.map((p) => local(...p)))).map((p) => (area2(p) < 0 ? p.reverse() : p));
 const trees: XZ[] = [];
 for (const q of osm.elements) {
   if (recipe.gardens?.some((h) => h.instead.includes(q.id))) continue;
@@ -1188,7 +1190,7 @@ function thingsIn(ring: Ring, pts: XZ[]): number[] {
         const [ix, iz] = [x - uz * OPEN, z + ux * OPEN];
         if (!inside(pts, x, z) || !inside(pts, ix, iz) || wall(x, z) < OPEN || wall(ix, iz) < 4) continue;
         if (ring.some((q) => q.e !== e && q.e.kind === 'street' && away(q.e.pts, x, z) < keep(q.e) + 4)) continue;
-        if (views.some((v) => away(v.line, x, z) < v.half) || seen.some((q) => dist(q, [x, z]) < 6) || planted.some((q) => dist(q, [x, z]) < 1.6) || taken(x, z) || rails.some((p) => away(p, x, z) < 5) || lawns.some((p) => inside(p, x, z))) continue;
+        if (views.some((v) => away(v.line, x, z) < v.half) || seen.some((q) => dist(q, [x, z]) < 6) || planted.some((q) => dist(q, [x, z]) < 1.6) || taken(x, z) || rails.some((p) => away(p, x, z) < 5) || [...lawns, ...isles].some((p) => inside(p, x, z))) continue;
         put(0, x, z, (Math.atan2(-uz, ux) * 180) / Math.PI);
       }
       s -= d + ROW;
@@ -1223,6 +1225,7 @@ function floorsIn(pts: XZ[]): number[][] {
     // Grey is the whole of every block whose middle lies in it, up to the streets, which are painted over it.
     ...(onGrey(middle(pts)) ? [{ what: 5, p: pts }] : []),
     ...lawns.map((p) => ({ what: 0, p })),
+    ...isles.map((p) => ({ what: 6, p })),
   ];
   const up = flights.filter(({ pts: p }) => inside(pts, ...halfway(p))).map((f) => {
     const row = [4, f.half, 0, ...f.pts.flat().map(round2)];
