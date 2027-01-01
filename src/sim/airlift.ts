@@ -145,6 +145,10 @@ export class Airlift {
   away = false;
   /** Asked when a lid is about to hit: does it, does it bounce off, or does it stay on the hook? */
   shield: () => 'none' | 'bounce' | 'hook' = () => 'none';
+  /** Asked before a lid is aimed: seconds that the hole still has to be left alone. */
+  held: () => number = () => 0;
+  /** A lid is ready and waits for that. The budget of the big operation waits with it. */
+  waiting = false;
 
   constructor(
     private readonly world: World,
@@ -189,6 +193,7 @@ export class Airlift {
     this.gulping = gulping;
     this.truce = Math.max(0, this.truce - dt * this.settings.tuning.reopening);
     this.campaign(dt, attention);
+    this.waiting = false;
     const { heli, lid, siege } = this;
     // Once in the air it stays a little longer than it took to call it.
     const small = siege.phase === 'none' && this.truce <= 0 && attention >= (heli.active ? 2.6 : 3) + (this.late ? 1 : 0);
@@ -242,7 +247,7 @@ export class Airlift {
       this.grounded = 0;
       this.hooks.siege('start');
     } else {
-      if (lid.phase !== 'tug' && lid.phase !== 'crash') siege.t -= dt / this.settings.tuning.force;
+      if (lid.phase !== 'tug' && lid.phase !== 'crash' && !this.waiting) siege.t -= dt / this.settings.tuning.force;
       if (siege.t > 0 || lid.phase !== 'idle') return;
       siege.phase = 'none';
       this.truce = TRUCE_HELD;
@@ -355,8 +360,15 @@ export class Airlift {
       this.hang();
       heli.cooldown -= dt * this.settings.tuning.pace;
       if (heli.cooldown > 0 || leaving || lid.ready < 1) return;
+      const time = (heli.big ? Math.max(1.5, 2.1 - 0.2 * siege.wave) : LID_AIM) * this.settings.tuning.warning;
+      // The circle of a cork that counts stays later, any other where it is drawn. Not before the hole is free.
+      const stays = lid.big && siege.limit > 0 ? Math.max(0, time + LID_FALL - this.settled) : 0;
+      if (this.held() > stays) {
+        this.waiting = true;
+        return;
+      }
       lid.phase = 'aim';
-      lid.t = (heli.big ? Math.max(1.5, 2.1 - 0.2 * siege.wave) : LID_AIM) * this.settings.tuning.warning;
+      lid.t = time;
       lid.notice = LID_AIM * this.settings.tuning.warning;
       this.aim(h, lid.big && siege.limit > 0 ? this.settled : 0.6, 1);
       this.hooks.lidAim(lid);
@@ -469,6 +481,12 @@ export class Airlift {
     this.hooks.corkBite(siege.need - siege.bites);
     if (siege.bites >= siege.need) this.hook();
     else this.rewind(1.8, false);
+  }
+
+  /** The hole has been stunned by somebody else: what is on its way goes back up. */
+  recall(): void {
+    const { phase } = this.lid;
+    if (phase === 'aim' || phase === 'fall') this.rewind(2.2, false);
   }
 
   /** Catches the cable while the lid still hangs on it. */

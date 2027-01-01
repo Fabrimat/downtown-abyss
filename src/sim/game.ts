@@ -65,7 +65,7 @@ import { Reservoir, type DamEvent } from './dam';
 import { Department, type DepartmentEvent } from './department';
 import type { Branch } from './plan/offices';
 import { Field, type FieldEvent } from './field';
-import { Inspection, type InspectionEvent } from './inspection';
+import { Inspection, NOTICE_TIME, type InspectionEvent } from './inspection';
 import { Lookout, type LookoutEvent } from './lookout';
 import { HUSH, Quiet, type QuietEvent } from './quiet';
 import { Funfair, type FairEvent } from './funfair';
@@ -96,6 +96,8 @@ import { DAWN_OFFSET, State, World, type Obj, type Stage } from './world';
 const SLIDING = 1.6;
 /** Metres that are left of something under a lid: less than the thinnest lid is thick. */
 const PRESSED = 0.2;
+/** From this much grip of the cement on, times the force of the level, the hole counts as held: see `held`. */
+const CEMENTED = 0.35;
 /** Seconds that one may look at the ruins of the headquarters before the question comes. */
 const RUINS = 6;
 
@@ -130,6 +132,8 @@ export interface GameHooks {
   returned(p: Patch, x: number, z: number, points: number): void;
   lidAim(lid: Lid): void;
   lidLanded(lid: Lid, how: Landing): void;
+  /** The hole can move again after a lid or a plug. */
+  freed(): void;
   hooked(big: boolean): void;
   snapped(big: boolean): void;
   /** The helicopter is in the hole. */
@@ -232,6 +236,7 @@ export const NO_HOOKS: GameHooks = {
   splat: noop,
   lidAim: noop,
   lidLanded: noop,
+  freed: noop,
   returned: noop,
   hooked: noop,
   snapped: noop,
@@ -531,6 +536,9 @@ export class Game {
   private gulpAge = 99;
   gulpWait = 0;
   stun = 0;
+  /** What is left of the moment to react after a stun, and after cement. */
+  private grace = 0;
+  private gripped = 0;
   private dent = 0;
   /** The buildings that one goes into. */
   readonly insides: Insides;
@@ -640,6 +648,8 @@ export class Game {
       siege: (e) => this.siege(e),
     });
     this.crews.air.plugging = this.rules.plug;
+    this.crews.air.held = () => this.held;
+    this.crews.shelter = () => this.shelter;
     this.organs = new Organs(this, new Rng(hash(opts.seed, 97)));
     const shove = (o: Obj, vx: number, vz: number): void => {
       // The ball of wool goes its own way, however small it is by now.
@@ -672,6 +682,7 @@ export class Game {
     const luck = new Rng(hash(opts.seed, 96));
     this.field = new Field(this.world, luck, { field: (e, x, z) => this.surveyed(e, x, z), shot: (...a) => this.hooks.shot(...a), staked: (x, z) => this.hooks.staked(x, z) }, shove, this.traffic);
     this.tender = new Tender(this.world, this.boats, luck, { plug: (e, x, z) => this.plugged(e, x, z), sink: (o) => this.sink(o) });
+    this.field.held = this.tender.held = () => this.held;
     this.inspection = new Inspection(this.world, new Rng(hash(opts.seed, 98)), { inspection: (e, x, z) => this.inspected(e, x, z) }, this.traffic);
     this.lookout = new Lookout(this.world, this.field, { lookout: (e, x, z) => this.lookedOut(e, x, z), sink: (o) => this.sink(o) });
     this.quiet = new Quiet(this.world, new Rng(hash(opts.seed, 100)), { quiet: (e, x, z) => this.hooks.quiet(e, x, z) }, this.traffic, this.people);
@@ -1239,7 +1250,7 @@ export class Game {
     this.field.update(dt, this.hole, this.attention, quiet, busy || this.inspection.warning, this.range);
     this.lookout.update(dt, this.hole, this.attention, quiet, snap);
     this.tender.update(dt, this.hole, this.attention, quiet, busy || this.inspection.warning, snap, env);
-    this.inspection.update(dt, this.hole, this.attention, quiet, (!this.tuning.combine && (busy || this.struck)) || this.occasions.now !== null || this.ufo.engaged, env);
+    this.inspection.update(dt, this.hole, this.attention, quiet, (!this.tuning.combine && (busy || this.struck)) || this.held > NOTICE_TIME * this.tuning.warning || this.occasions.now !== null || this.ufo.engaged, env);
     this.quiet.update(dt, this.hole, this.attention, this.crews.air.truce > 0, this.range);
     if (this.witnesses.update(dt, this)) this.noticed = watchers(this).length > 0;
     if (active && !this.fasting) this.known += dt * (this.noticed ? CLOCK.seen : CLOCK.unseen) * this.tuning.notice;
@@ -1295,6 +1306,19 @@ export class Game {
     this.insides.watch(dt);
   }
 
+  /**
+   * Seconds in which nothing new may be aimed at a hole that has been stunned: what is left of the stun, and
+   * then a moment to react. A warning that is drawn now must not run out before.
+   */
+  get shelter(): number {
+    return this.stun > 0 ? (this.stun * this.tuning.force) / this.tuning.recovery + this.tuning.react : this.grace;
+  }
+
+  /** The same, and for as long as cement holds the hole, however long that is. */
+  get held(): number {
+    return this.stuck * this.tuning.force > CEMENTED ? Infinity : Math.max(this.shelter, this.gripped);
+  }
+
   /** Something large that the whole city hears about. */
   private alarm(by: number): void {
     this.attention = Math.min(5, this.attention + by * this.tuning.notice);
@@ -1337,8 +1361,14 @@ export class Game {
     const target = (1 - this.dent) * filledRadius(radiusForMass(this.mass), this.filled) * (this.hunger <= 0 ? 0.72 + 0.28 * (this.closing / CLOSING_TIME) : 1);
     h.r += (target - h.r) * damp(3.5, dt);
     this.dent = Math.max(0, this.dent - dt * 0.012 * this.tuning.recovery);
+    const stunned = this.stun > 0;
+    this.grace = Math.max(0, this.grace - dt);
+    this.gripped = Math.max(0, this.gripped - dt);
     this.stun = Math.max(0, this.stun - dt * this.tuning.recovery / this.tuning.force);
     this.stuck = this.crews.grip(h) * this.organs.stick;
+    if (this.stun > 0) this.grace = this.tuning.react;
+    else if (stunned) this.hooks.freed();
+    if (this.stuck * this.tuning.force > CEMENTED) this.gripped = this.tuning.react;
     let top = speedFor(h.r, this.organs.pace) * (1 - 0.62 * this.stuck * this.tuning.force);
     if (this.crews.lid.phase === 'tug') top *= 0.8;
     if (this.stun > 0) top = 0;
@@ -2003,6 +2033,8 @@ export class Game {
       if (this.rules.hunger) this.hunger = Math.max(4, this.hunger - (l.big ? 26 : 18) * this.tuning.force);
       this.chain.reset();
       this.organs.chainBroken();
+      this.tender.callOff();
+      this.field.callOff();
     } else if (how === 'miss') {
       this.organs.wasted(l.x, l.z);
       if (!l.big) this.press(l);
@@ -2070,6 +2102,8 @@ export class Game {
       if (this.rules.hunger) this.hunger = Math.max(4, this.hunger - 12 * this.tuning.force);
       this.chain.reset();
       this.organs.chainBroken();
+      this.crews.air.recall();
+      this.field.callOff();
     }
     if (e === 'sunk') {
       this.plugs++;

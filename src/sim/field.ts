@@ -65,6 +65,8 @@ const HELP = 1.5;
 
 export class Field {
   settings: Source = defaults;
+  /** Asked before stakes are aimed: seconds that the hole still has to be left alone. */
+  held: () => number = () => 0;
   readonly rover = { active: false, obj: null as Obj | null, yaw: 0, v: 0, stock: 0, leaving: false };
   readonly ring = { phase: 'none' as 'none' | 'mark' | 'shoot' | 'taped', x: 0, z: 0, r: 1, t: 0, notice: MARK_TIME, stakes: [] as Stake[], tear: 0 };
   /** Set while somebody up in the balloon tells it where the hole is, see `lookout.ts`. */
@@ -367,6 +369,8 @@ export class Field {
     if (rover.leaving || ring.phase !== 'none') return;
     this.reload -= dt * this.settings.tuning.pace * (this.told ? HELP : 1);
     if (wait || !shown || this.reload > 0 || d > far + 4 || d < h.r + 4 || rover.stock <= 0 || this.outside < 2) return;
+    // The ring closes when the last stake is in the ground.
+    if (this.held() > MARK_TIME * this.settings.tuning.warning + FLIGHT + (STAKES - 1) * VOLLEY) return;
     ring.phase = 'mark';
     ring.t = ring.notice = MARK_TIME * this.settings.tuning.warning;
     // Where the hole is going to be, if nobody warns it.
@@ -376,6 +380,11 @@ export class Field {
     ring.r = h.r * 2 + 4;
     this.reload = 9;
     this.hooks.field('mark', ring.x, ring.z);
+  }
+
+  /** The hole has been stunned: a ring that has not closed yet is given up. */
+  callOff(): void {
+    if (this.ring.phase === 'mark' || this.ring.phase === 'shoot') this.ring.phase = 'none';
   }
 
   /** Knocks lamps, bins and the like out of its way, to the side on which they stand. */

@@ -473,6 +473,11 @@ async function boot(): Promise<void> {
       const [title, note] = news(l.big ? 'cork' : 'lid');
       ui.notice(title, l.big && game.rules.plug ? t('hud.do_dodge') : note, 'pink', true);
     },
+    freed() {
+      // A ring around the hole, and a short sound: it can go again. The eyes open by themselves.
+      view.pulse(game.hole.x, game.hole.z, game.hole.r * 2.2, 0xaef7c8, 0.5);
+      if (mode === 'play') sound.play('grow');
+    },
     lidLanded(l, how) {
       view.shake((how === 'hit' ? 0.9 : 0.5) + (l.big ? 0.2 : 0));
       if (how === 'caught') view.pulse(l.x, l.z, l.r * 2.4, 0xffe07a, 0.5);

@@ -57,6 +57,8 @@ export class Tender {
   private rest = 6;
   private reload = 0;
   private struck = false;
+  /** Asked before the plug is aimed: seconds that the hole still has to be left alone. */
+  held: () => number = () => 0;
 
   constructor(
     private readonly world: World,
@@ -123,6 +125,7 @@ export class Tender {
       const d = Math.hypot(tx - o.x, tz - o.z);
       const want = this.reach(h);
       if (this.leaving || wait || this.reload > 0 || !this.world.shown(o.x, o.z) || d > want * 1.35 + 3 || d < h.r + boat.r + 1) return;
+      if (this.held() > AIM_TIME * this.settings.tuning.warning) return;
       // The arc is only true from a boat that stands still.
       boat.rest = Math.max(boat.rest, 0.3);
       if (boat.v > 0.15) return;
@@ -193,6 +196,11 @@ export class Tender {
       this.hooks.sink(o);
       this.hooks.plug('sunk', h.x, h.z);
     }
+  }
+
+  /** The hole has been stunned by somebody else: the plug is hauled in. */
+  callOff(): void {
+    if (this.plug.phase === 'aim' || this.plug.phase === 'swing') this.back();
   }
 
   private back(): void {

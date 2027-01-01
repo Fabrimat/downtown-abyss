@@ -57,6 +57,9 @@ export class Crews {
     this.air = new Airlift(world, rng, hooks);
   }
 
+  /** Asked before cement is poured: seconds that a stunned hole still has to be left alone. */
+  shelter: () => number = () => 0;
+
   get heli(): Airlift['heli'] {
     return this.air.heli;
   }
@@ -115,7 +118,9 @@ export class Crews {
       }
       const left = (this.reload.get(c) ?? 0) - dt * this.settings.tuning.pace;
       this.reload.set(c, left);
-      if (left <= 0 && this.reaches(c, h)) {
+      // Not at a stunned hole, and not while a lid waits for it to get out of the cement.
+      const fair = this.shelter() <= POUR_TIME * this.settings.tuning.warning && !this.air.waiting;
+      if (left <= 0 && fair && this.reaches(c, h)) {
         this.pour(c, this.bait ?? h);
         this.reload.set(c, 4.6 - attention * 0.35);
       }

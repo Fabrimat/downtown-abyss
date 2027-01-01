@@ -22,6 +22,8 @@ const levels = {
   flee: [0.78, 1, 1.14, 1.3],
   hints: [1.5, 1, 1, 1],
   combine: [0, 0, 1, 1],
+  // Seconds between becoming free and the next warning that may run out, see "After a hit" in docs/tuning.md.
+  react: [1.6, 1.4, 1.2, 1],
 } as const;
 
 type Settings = Readonly<Record<keyof typeof levels, number>>;
