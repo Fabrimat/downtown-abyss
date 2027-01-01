@@ -44,7 +44,7 @@ function bandstand(g: Geo, y: number): void {
 }
 
 /** Small or thin things of a garden: their soft patch is shade enough, and a cast shadow would be a draw of its own. */
-export const SHADELESS: ReadonlySet<string> = new Set(['parkrail', 'parkgate', 'aviary', 'rodcluster', 'longplanter', 'noticeboard', 'camerapole', 'bust', 'papyrus', 'turtle', 'goldfish', 'pigeon', 'playslide', 'flowers', 'bloom']);
+export const SHADELESS: ReadonlySet<string> = new Set(['parkrail', 'parkgate', 'aviary', 'rodcluster', 'longplanter', 'noticeboard', 'camerapole', 'bust', 'papyrus', 'turtle', 'goldfish', 'pigeon', 'playslide', 'flowers', 'bloom', 'rampartgap', 'rampartcorner', 'polveriera', 'bifora', 'rovina']);
 
 export const PARK = {
   // Three metres of straight grey-blue bars on a low wall of pale rough stone.

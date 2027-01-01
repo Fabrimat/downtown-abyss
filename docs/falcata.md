@@ -33,8 +33,25 @@ Three pieces follow the outline of the ruins. They stand on level ground and loo
 | --- | --- | --- |
 | rampart | 10 × 6.4 × 7 | along an edge, its middle 3.1 m inside the outline |
 | rampartgap | 10 × 7.8 × 5.5 | in place of a rampart, about one in four |
-| rampartcorner | 8.2 × 8.2 × 9 | on an outer corner, its middle 4 m inside, turned between the two edges |
+| rampartcorner | 8.2 × 8.2 × 7.6 | on an outer corner, its middle 4 m inside, turned between the two edges |
 
 Along an edge that is no multiple of ten metres the pieces may overlap a little. Leave no space between them. The bastion is for a loose ruin elsewhere.
 
 Anchors estimated from the [2013 regional orthophoto](https://map.sitr.regione.sicilia.it/gis/rest/services/ortofoto/ortofoto_2013_25cm_sicilia/MapServer) and the [OpenStreetMap contributors](https://www.openstreetmap.org/copyright) shoreline in the Messina data (ODbL 1.0). The marks use the repository coordinates. No imagery is included.
+
+## The Real Cittadella
+
+Built in the map as it is today: the two pointed bastions of Santo Stefano and San Diego, the walls beside them and the outworks. The demolished half stays demolished. All of it is one entry of `gardens` in `tools/cities/messina.json`, with its beds as the rough meadow and every piece under `stands`. The yard with the parked cars of today is an entry of `paving`.
+
+Three more pieces belong to it:
+
+| Piece | Size in metres | Where |
+| --- | --- | --- |
+| polveriera | 16 × 16 × 12 | the round powder store at 1211, 414, turn 300 |
+| rovina | 16 × 12 × 9 | four in each of the two long buildings without a roof, centres 1093, 435 and 1144.5, 404.5, long side turned 121, made narrower to fit |
+| bifora | 10 × 2 × 10 | 1072, 452, turn 231. Where the window really is, is not known |
+
+The walls follow the outlines of OpenStreetMap (ways 160678518 to 160678535), a piece every ten metres or less, 3.1 m inside. Each is made a little higher or lower, wider and turned, higher on the two bastions than on the outworks. Pieces closer than 7.5 m to a street are left out, so Via San Raineri stays free. Bushes and wild flowers are strewn over the meadow for a small hole. The incinerator with its two chimneys is not built.
+
+The landmark is "Real Cittadella": the camera tour goes round the powder store and the buildings near it, not round the walls, which are too long for that.
+

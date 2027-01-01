@@ -955,9 +955,10 @@ export class Ui {
   }
 
   /** The name of what the camera goes around, or null when it is back. */
-  touring(name: string | null): void {
+  touring(name: string | null, line?: string): void {
     this.tourName.hidden = name === null;
     this.tourName.textContent = name ?? '';
+    if (line) this.tourName.append(el('small', '', line));
     this.cover(name !== null);
     if (name === null) return;
     this.tourName.setAttribute('aria-label', t('hud.sight_said', { building: name }));

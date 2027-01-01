@@ -1977,6 +1977,8 @@ export const en = {
     mazzini: 'Villa Mazzini',
     gallery: 'Vittorio Emanuele gallery',
     leoni: 'Palazzo dei Leoni',
+    cittadella: 'Real Cittadella',
+    cittadella_line: 'Built from 1680 to keep an eye on Messina. Now nobody keeps an eye on it.',
   },
 
   /** One of a kind, for the largest meal of a run. Stands alone. */
@@ -2625,6 +2627,9 @@ export const en = {
     rampart: 'Rampart',
     rampartgap: 'Broken rampart',
     rampartcorner: 'Corner of the citadel',
+    polveriera: 'Powder store',
+    rovina: 'Roofless building',
+    bifora: 'Two-light window',
     lettera: 'Madonna of the Letter',
     fortwall: 'Fort wall',
     cristore: 'Church of Christ the King',

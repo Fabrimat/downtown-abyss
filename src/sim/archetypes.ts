@@ -813,7 +813,11 @@ const rows = {
   bastion: ['buildings', 14, 7.12, 5, S],
   rampart: ['buildings', 10, 7.0, 6.4, { need: 5.6, solid: true }],
   rampartgap: ['buildings', 10, 5.5, 7.8, { need: 5.6, solid: true }],
-  rampartcorner: ['buildings', 8.2, 9.0, 8.2, { need: 5, solid: true, worth: 1.3 }],
+  rampartcorner: ['buildings', 8.2, 7.6, 8.2, { need: 5, solid: true, worth: 1.3 }],
+  // The Real Cittadella: the powder store, the buildings without a roof, the wall with the window.
+  polveriera: ['buildings', 16.0, 12.0, 16.0, { need: 9, solid: true, worth: 1.8 }],
+  rovina: ['buildings', 16.0, 9.0, 12.0, { need: 7.5, solid: true }],
+  bifora: ['buildings', 10.0, 10.0, 2.0, { need: 5, solid: true, worth: 1.4 }],
 } satisfies Record<string, Row>;
 
 export type ArchKey = keyof typeof rows;

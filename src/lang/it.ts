@@ -1934,6 +1934,8 @@ export const it: Words = {
     mazzini: 'Villa Mazzini',
     gallery: 'Galleria Vittorio Emanuele',
     leoni: 'Palazzo dei Leoni',
+    cittadella: 'Real Cittadella',
+    cittadella_line: 'Costruita dal 1680 per tenere d\u2019occhio Messina. Ora nessuno tiene d\u2019occhio lei.',
   },
 
   thing: {
@@ -2581,6 +2583,9 @@ export const it: Words = {
     rampart: 'Bastione',
     rampartgap: 'Bastione crollato',
     rampartcorner: 'Angolo della Cittadella',
+    polveriera: 'Polveriera',
+    rovina: 'Edificio senza tetto',
+    bifora: 'Bifora',
     lettera: 'Madonna della Lettera',
     fortwall: 'Muro del forte',
     cristore: 'Sacrario di Cristo Re',

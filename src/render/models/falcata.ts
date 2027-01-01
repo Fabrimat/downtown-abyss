@@ -20,6 +20,11 @@ const WALL = 0xcdb48c;
 const WORN = 0xb59a74;
 const GRASS = 0x86a558;
 const LEAVES = 0x5f8a48;
+/** Darker and paler growth, so that no two mounds beside each other look the same. */
+const THICKET = 0x4f7440;
+const MOSS = 0x7a9a52;
+const HAY = 0xa2ac62;
+const BRICK = 0xb98263;
 
 /** A window as the houses have it: glass in a pale frame, with a bar and a sill. `s` is the side it looks to. */
 function pane(g: Geo, x: number, y: number, z: number, w: number, h: number, s: number): void {
@@ -170,28 +175,30 @@ export const FALCATA = {
     g.box(-4, 3.6, 3.86, 0.8, 0.5, 0.4, STEEL).box(6.2, 0.7, 3.86, 0.8, 0.5, 0.4, STEEL).box(8.4, 3.65, -3.86, 0.8, 0.5, 0.4, STEEL);
   },
   // Ten metres of the rampart of the fortress, its outer side towards +z. The wall leans back, a round line runs along it,
-  // and behind the parapet grass grows on the earth. No gap to the next piece.
+  // what is left of the parapet is broken, and the earth behind it lies in mounds that have grown over. The recipe turns
+  // some of them round a little and makes them higher or lower, so that no stretch reads as a row of boxes.
   rampart(g: Geo) {
     rampartBody(g, 5.2);
-    g.box(-3.3, 5.2, 2.25, 3.4, 1.5, 1.1, 0xd6be98).box(3.3, 5.2, 2.25, 3.4, 1.5, 1.1, WALL).box(0, 5.2, 2.2, 3.2, 0.5, 1, WORN);
-    g.box(-3.9, 6.7, 2.25, 1.5, 0.3, 1, WORN, 0, 0, 0.8).box(3, 6.7, 2.25, 2.1, 0.22, 1, GRASS, 0, 0, 0.8);
-    // Stones of another colour where it was mended, and what grows out of a crack.
-    g.box(-2.2, 2.4, 2.98, 1.4, 0.8, 0.3, WORN).box(3.4, 3.3, 2.9, 0.9, 0.6, 0.3, STONE).ball(1, 3.9, 2.88, 0.5, 0.4, 0.3, LEAVES).ball(-1.2, 5.5, -0.6, 0.9, 0.6, 0.8, LEAVES).ball(-0.4, 5.4, -1.1, 0.6, 0.45, 0.6, GRASS);
+    g.box(-3.5, 5.2, 2.25, 2.8, 1.35, 1.1, 0xd6be98, 0, 0, 0.75).box(-0.5, 5.2, 2.2, 1.8, 0.45, 1, WORN).box(3.6, 5.2, 2.25, 2.6, 0.9, 1.1, WALL, 0, 0, 0.7);
+    g.ball(-2.5, 5.2, -0.8, 2.5, 1.75, 2.2, GRASS).ball(0.5, 5.2, -1.3, 2.1, 0.9, 1.8, MOSS).ball(3, 5.2, -0.4, 2, 1.35, 2.5, HAY);
+    // What grows out of the top, over the parapet and down the face.
+    g.ball(-4.1, 6, 1.8, 0.85, 0.75, 1, LEAVES).ball(0.9, 5.4, 2.3, 1.2, 0.85, 0.85, THICKET).ball(1.5, 4.2, 2.85, 0.8, 1.3, 0.32, LEAVES).ball(3.9, 6.2, -1.6, 0.9, 0.7, 1, THICKET);
+    // Stones of another colour where it was mended.
+    g.box(-2.2, 2.4, 2.98, 1.4, 0.8, 0.3, WORN).box(3.4, 3.3, 2.9, 0.9, 0.6, 0.3, STONE);
   },
-  // The same ten metres after they gave way: a gap in the middle, and its stones in front of it.
+  // The same ten metres after they gave way: a gap in the middle, its stones in front of it, and green that came through.
   rampartgap(g: Geo) {
-    for (const [x, w, h] of [[-4.1, 1.8, 5.2], [-2.5, 1.4, 3.6], [-0.9, 1.8, 1.7], [1, 2, 1], [2.7, 1.4, 2.6], [4.2, 1.6, 5.2]] as const) {
+    for (const [x, w, h] of [[-4.1, 1.8, 5.2], [-2.5, 1.4, 3.6], [-0.9, 1.8, 1.7], [1, 2, 1], [2.7, 1.4, 2.6], [4.2, 1.6, 4.4]] as const) {
       g.box(x, 0, 0, w, h, 6.1, w > 1.7 ? WALL : 0xd6be98, 0, 0, 1, 0.9).box(x + 0.1, h, -0.3, w * 0.7, 0.26, 3.6, h > 3 ? GRASS : WORN, 0, 0, 0.8);
     }
-    for (const [x, y, z, r] of [[-0.4, 0.48, 3.1, 0.6], [1.2, 0.4, 3.3, 0.5], [2.3, 0.32, 2.95, 0.4], [0.4, 1.8, 1.3, 0.55], [-1.5, 0.29, 3.5, 0.36], [1.6, 0.32, -3.45, 0.42], [0.2, 0.28, -3.3, 0.34]] as const) g.ball(x, y, z, r * 1.2, r * 0.8, r, r > 0.45 ? WALL : WORN);
-    g.ball(1.2, 1.5, -1, 1.1, 0.9, 0.9, LEAVES).ball(2, 1.5, -0.4, 0.6, 0.6, 0.6, GRASS);
+    for (const [x, y, z, r] of [[-0.4, 0.48, 3.1, 0.6], [1.2, 0.4, 3.3, 0.5], [2.3, 0.32, 2.95, 0.4], [-1.5, 0.29, 3.5, 0.36], [1.6, 0.32, -3.45, 0.42], [0.2, 0.28, -3.3, 0.34]] as const) g.ball(x, y, z, r * 1.2, r * 0.8, r, r > 0.45 ? WALL : WORN);
+    g.ball(-3.8, 5, -0.9, 1.2, 0.55, 2, GRASS).ball(4.1, 4.3, -0.6, 0.9, 0.7, 1.8, HAY).ball(0.3, 1.3, -0.9, 2.1, 1, 1.9, MOSS).ball(0.9, 0.7, 2.2, 1.5, 0.75, 0.95, GRASS).ball(1.8, 2.1, -1.4, 0.9, 1, 0.9, THICKET).ball(-1.9, 3.7, 1.3, 0.8, 0.7, 0.8, LEAVES);
   },
-  // Where two ramparts meet: a round corner, and the small box of the sentry with its dome.
+  // Where two ramparts meet: a round corner, overgrown, with the stump of what once stood watch on it.
   rampartcorner(g: Geo) {
-    g.cyl(0, 0, 0, 4.1, 4.02, 0.9, 12, WORN).cyl(0, 0.9, 0, 3.95, 3.5, 4.3, 12, WALL, 0, 0, false).cyl(0, 5, 0, 3.68, 3.68, 0.34, 12, STONE).cyl(0, 5.34, 0, 3.3, 3.2, 0.5, 12, GRASS);
-    g.cyl(0, 4.7, 2.5, 0.7, 1.25, 0.9, 8, STONE).cyl(0, 5.6, 2.5, 1.1, 1.1, 2, 8, 0xd6be98).cyl(0, 7.6, 2.5, 1.3, 1.3, 0.2, 8, STONE).cyl(0, 7.8, 2.5, 1.15, 0.25, 0.8, 8, WORN).ball(0, 8.7, 2.5, 0.22, 0.24, 0.22, STONE);
-    g.box(0, 6.3, 3.5, 0.34, 0.8, 0.22, DARK).box(1, 6.3, 2.5, 0.22, 0.8, 0.34, DARK).box(-1, 6.3, 2.5, 0.22, 0.8, 0.34, DARK).box(0, 5.8, 1.5, 0.8, 1.5, 0.2, DARK);
-    g.ball(-1.4, 5.9, -0.8, 0.9, 0.6, 0.8, LEAVES).ball(1.5, 5.85, -1.4, 0.6, 0.4, 0.6, 0x7a9a52);
+    g.cyl(0, 0, 0, 4.1, 4.02, 0.9, 12, WORN).cyl(0, 0.9, 0, 3.95, 3.5, 4.3, 12, WALL, 0, 0, false).cyl(0, 5, 0, 3.68, 3.68, 0.34, 12, STONE).cyl(0, 5.34, 0, 3.3, 3.2, 0.2, 12, GRASS);
+    g.box(0.2, 5.3, 2.4, 2, 1.4, 1.5, 0xd6be98).box(-0.3, 6.7, 2.4, 0.8, 0.9, 1.3, WORN, 0, 0, 0.7);
+    g.ball(-0.7, 5.4, -0.7, 2.6, 1.7, 2.4, GRASS).ball(1.5, 5.4, 0.4, 1.7, 1.1, 1.8, HAY).ball(-2.2, 5.5, 1.5, 1, 0.8, 1, THICKET).ball(1.7, 5.7, -1.8, 0.9, 0.75, 0.9, LEAVES).ball(1.9, 3.9, 3, 0.75, 1.2, 0.5, LEAVES);
   },
   // A corner of the old fortress: what stands is high on one side and low on the other, with grass on top and stones that fell.
   bastion(g: Geo) {
@@ -210,5 +217,45 @@ export const FALCATA = {
     for (const [x, y, z, r] of [[0.2, 2.1, 1.3, 0.5], [1.5, 2.8, -0.6, 0.45], [2.1, 2.7, 1, 0.38], [-0.4, 1.9, 1.9, 0.36]] as const) g.ball(x, y, z, r * 1.3, r * 0.8, r, WALL);
     g.ball(0.6, 3, -0.9, 0.7, 0.6, 0.6, LEAVES).ball(1.1, 3.2, -0.5, 0.45, 0.5, 0.45, GRASS).ball(-4.7, 6.75, 0.8, 0.5, 0.3, 0.45, LEAVES);
     g.cyl(3.2, 4.05, 0.6, 0.45, 0.45, 0.3, 9, TYRE);
+  },
+  // The powder store: round, with a door to +z and a dome of stone.
+  polveriera(g: Geo) {
+    g.cyl(0, 0, 0, 8, 7.85, 0.9, 20, WORN).cyl(0, 0.9, 0, 7.5, 7.3, 6.5, 20, 0xd6be98, 0, 0, false).cyl(0, 7.4, 0, 7.75, 7.75, 0.5, 20, STONE);
+    g.cyl(0, 7.9, 0, 6.9, 5.9, 1.3, 20, WALL, 0, 0, false).cyl(0, 9.2, 0, 5.9, 4, 1.25, 20, 0xc9b99c, 0, 0, false).cyl(0, 10.45, 0, 4, 1.5, 0.85, 20, WORN).cyl(0, 11.3, 0, 1.1, 0.6, 0.7, 10, STONE);
+    g.box(0, 0, 7.35, 3.2, 4.2, 0.8, STONE).box(0, 0, 7.55, 1.9, 3.3, 0.5, DARK);
+    for (const s of [-1, 1]) g.box(s * 7.25, 3.4, 0, 0.5, 1.4, 1, DARK).box(s * 5.15, 3.4, -5.15, 0.9, 1.4, 0.9, DARK);
+    g.ball(-4.6, 8.2, 3.2, 1.5, 0.8, 1.3, LEAVES).ball(2.6, 9.6, -3.4, 1.3, 0.7, 1.2, MOSS).ball(5.6, 1.25, 4.4, 1.4, 1.2, 1.3, THICKET);
+  },
+  // A large building without a roof: two floors of empty windows, none of the walls still whole, rubble inside and grass
+  // on what stands.
+  rovina(g: Geo) {
+    const tops = [9, 7.4, 4.8, 8.2, 6.1, 7.8];
+    for (const s of [-1, 1]) {
+      g.box(0, 0, s * 5.6, 15.9, 1.4, 0.8, WORN);
+      [-7.4, -4.44, -1.48, 1.48, 4.44, 7.4].forEach((x, k) => {
+        const h = tops[(k + (s > 0 ? 0 : 3)) % 6]!;
+        g.box(x, 1.4, s * 5.6, 1.15, h - 1.4, 0.75, k % 2 ? WALL : 0xd6be98);
+        if (k % 2 === 0) g.ball(x, h - 0.25, s * 5.6, 0.7, 0.25, 0.4, GRASS);
+      });
+      // What is left of the floor above, over some of the windows.
+      g.box(s * -4.44, 3.6, s * 5.6, 5.9, 1, 0.7, WALL).box(s * 3, 3.6, s * 5.6, 2.9, 1, 0.7, BRICK).box(s * -5.9, 6, s * 5.6, 3, 0.8, 0.7, WALL);
+      g.box(s * 7.55, 0, 0, 0.8, 1.4, 10.4, WORN);
+      for (const [z, h] of [[-3.5, 6.6], [0, 8.4], [3.5, 5.2]] as const) g.box(s * 7.55, 1.4, z * s, 0.75, h - 1.4, 1.4, WALL);
+      g.box(s * 7.55, 3.6, s * -1.75, 0.7, 1, 2.2, BRICK).ball(s * 7.5, 8.15, 0, 0.45, 0.35, 1, MOSS);
+    }
+    // The wall across, and what fell.
+    g.box(1.4, 0, -1.4, 0.6, 3.4, 7.4, BRICK).box(1.4, 3.4, -3.4, 0.6, 1.8, 2.8, WALL, 0, 0, 1, 0.6);
+    for (const [x, z, r] of [[-5, -3, 1.4], [-3.4, 1.8, 1], [4.4, 2.6, 1.6], [3.4, -3, 0.9], [-1, -1, 0.7]] as const) g.ball(x, r * 0.75, z, r * 1.3, r * 0.75, r, r > 1 ? WORN : WALL);
+    g.ball(-4, 1.6, 2.6, 2, 1.6, 1.8, GRASS).ball(5, 1.7, -2.4, 1.6, 1.7, 1.6, THICKET).ball(-6, 2, -4.4, 1.1, 2, 1, LEAVES);
+  },
+  // A wall that still has its window of two lights, with the little column between them.
+  bifora(g: Geo) {
+    g.box(0, 0, 0, 9.96, 1.2, 1.96, WORN, 0, 0, 1, 0.9).box(0, 1.2, 0, 9.6, 3.8, 1.5, WALL);
+    g.box(-3.4, 5, 0, 2.8, 3.4, 1.3, 0xd6be98).box(3.4, 5, 0, 2.8, 2.6, 1.3, WALL).box(0, 7.4, 0, 4, 1, 1.3, BRICK);
+    g.box(0, 4.85, 0, 4.4, 0.3, 1.75, STONE).cyl(0, 5.15, 0, 0.2, 0.17, 1.9, 8, CREAM).box(0, 7.05, 0, 0.7, 0.35, 1, CREAM);
+    // The two little arches.
+    for (const x of [-1.05, 1.05]) g.box(x - 0.6, 6.7, 0, 0.5, 0.7, 1.2, BRICK, 0, 0, 0.3, 1).box(x + 0.6, 6.7, 0, 0.5, 0.7, 1.2, BRICK, 0, 0, 0.3, 1);
+    g.box(-3.6, 8.4, 0, 2, 1.6, 1.2, WORN, 0, 0, 0.6, 0.9).box(-0.8, 8.4, 0, 1.6, 0.5, 1.2, WALL, 0, 0, 0.8);
+    g.ball(3.6, 7.7, 0, 1.2, 0.6, 0.8, GRASS).ball(-3.4, 9.2, 0, 0.9, 0.5, 0.75, LEAVES).ball(4, 2.2, 0.65, 0.9, 1.8, 0.33, THICKET);
   },
 };

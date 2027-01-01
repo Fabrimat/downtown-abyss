@@ -12,7 +12,7 @@ import { CH } from './terrain';
 import { State, type Obj, type World } from './world';
 
 /** Buildings of several parts have a name of their own, all others that of their kind. */
-export type SightName = 'duomo' | 'niklaas' | 'baafs' | 'michiels' | 'belfort' | 'castle' | 'meathall' | 'giuliano' | 'montalto' | 'francesco' | 'mazzini' | 'malta' | 'prefettura' | 'gallery' | 'leoni' | 'carmine';
+export type SightName = 'duomo' | 'niklaas' | 'baafs' | 'michiels' | 'belfort' | 'castle' | 'meathall' | 'giuliano' | 'montalto' | 'francesco' | 'mazzini' | 'malta' | 'prefettura' | 'gallery' | 'leoni' | 'carmine' | 'cittadella';
 
 /** A building as a whole. */
 export interface Sight extends Box {
@@ -23,7 +23,7 @@ export interface Sight extends Box {
 }
 
 /** What a building of several parts is called, the part that it is known by, and what else belongs to it. */
-const WHOLES: readonly { name: SightName; heart: ArchKey; parts: RegExp }[] = [
+const WHOLES: readonly { name: SightName; heart: ArchKey; parts: RegExp; spread?: number }[] = [
   { name: 'duomo', heart: 'duomofront', parts: /^duomo/ },
   { name: 'giuliano', heart: 'giulianocross', parts: /^giuliano/ },
   { name: 'montalto', heart: 'montaltofront', parts: /^montalto/ },
@@ -35,6 +35,8 @@ const WHOLES: readonly { name: SightName; heart: ArchKey; parts: RegExp }[] = [
   { name: 'gallery', heart: 'galleriafront', parts: /^galler/ },
   { name: 'leoni', heart: 'leonifront', parts: /^leoni/ },
   { name: 'carmine', heart: 'carminecross', parts: /^carmine/ },
+  // The middle of the fortress only: its walls are so long that the camera would stay far away from anyone who plays there.
+  { name: 'cittadella', heart: 'polveriera', parts: /^(polveriera|rovina)$/, spread: 90 },
   { name: 'niklaas', heart: 'niklaasfront', parts: /^(niklaas|gothic)/ },
   { name: 'baafs', heart: 'baafstower', parts: /^(baafs|gothic)/ },
   { name: 'michiels', heart: 'gothicstump', parts: /^gothic/ },
@@ -80,21 +82,21 @@ const partOf = ([key, x, z, turn, wide, high]: Mark): Part => ({ key, x, z, yaw:
 /** The buildings among what was put into the map of a real city by hand. */
 export function buildings(marks: readonly Mark[]): Building[] {
   const out: Building[] = [];
-  const hearts: { x: number; z: number; parts: RegExp; of: Building }[] = [];
+  const hearts: { x: number; z: number; parts: RegExp; spread: number; of: Building }[] = [];
   for (const m of marks) {
     const whole = WHOLES.find((w) => w.heart === m[0]);
     // Two gables of the same hall are one building.
     if (!whole || out.some((b) => b.name === whole.name)) continue;
     const of: Building = { id: whole.name, name: whole.name, kind: m[0], front: partOf(m).yaw, parts: [] };
     out.push(of);
-    hearts.push({ x: m[1], z: m[2], parts: whole.parts, of });
+    hearts.push({ x: m[1], z: m[2], parts: whole.parts, spread: whole.spread ?? SPREAD, of });
   }
   for (const m of marks) {
     let least = SPREAD;
     let home: Building | null = null;
     for (const h of hearts) {
       const d = Math.hypot(h.x - m[1], h.z - m[2]);
-      if (d >= least || !h.parts.test(m[0])) continue;
+      if (d >= least || d >= h.spread || !h.parts.test(m[0])) continue;
       least = d;
       home = h.of;
     }
