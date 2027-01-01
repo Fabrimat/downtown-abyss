@@ -26,9 +26,9 @@ describe('small food', () => {
 
   test.each(PLACES)('there is enough of it at %s, and no pot or post on a road, a lane or a track', { timeout: 600_000 }, (_, x, z) => {
     const items = around(x, z, 30);
-    expect(items.filter((it) => it.arch.cat !== 'people' && canSwallow(it.arch.need * it.sx, 0.85)).length).toBeGreaterThan(45);
-    // What this rule puts down: the sizes are its own.
-    const own = items.filter((it) => (it.arch.key === 'planter' && it.sx === 0.85) || (it.arch.key === 'flowers' && it.sx === 1));
+    expect(items.filter((it) => it.arch.cat !== 'people' && canSwallow(it.arch.need * it.sx, 0.85)).length).toBeGreaterThan(30);
+    // What this rule puts down, told apart by size and colour.
+    const own = items.filter((it) => it.arch.key === 'planter' && it.sx === 1 && (it.tint === 0x3f7a4a || it.tint === 0x4b8a55));
     const wrong = own.filter((it) => net.lines.some((l) => (!l.foot || l.profile === 'promenade' || l.kind === 'rail') && away(l.pts, it.x, it.z) < l.half));
     expect(wrong.map((it) => `${it.arch.key} at ${it.x.toFixed(1)}, ${it.z.toFixed(1)}`)).toEqual([]);
   });

@@ -1,6 +1,6 @@
 /**
  * A newborn hole lives on small things. Where a pavement or a square of a real city has few of them, some of what stands
- * in such a street is put there, in small groups: flower pots, posts, tubs of flowers and bicycles.
+ * in such a street is put there: planters, two together.
  *
  * They come after everything else of a chunk, so that nothing else moves or changes its number.
  */
@@ -13,7 +13,7 @@ import type { Item } from './fill';
 import { ROADS, type Block, type Line } from './net';
 import { along, away, inside, locate } from './shape';
 import { WALK } from './streets';
-import { POST, byBench, byWall, type Small } from './tidy';
+import type { Small } from './tidy';
 
 /** Metres between the places that are looked at. */
 const CELL = 7;
@@ -29,15 +29,13 @@ const CHURCH = /front$|church|chapel|catalani/;
 /** Nothing is put down on the green, on the water or among the cranes. */
 const URBAN: ReadonlySet<Area> = new Set<Area>(['oldtown', 'downtown', 'suburbs', 'village', 'food', 'mall']);
 
-/** A planter of a good size: the pots by the doors alone feed too little. */
-const PLANTER: Small = ['planter', 0.85, 0x3f7a4a];
-const POTS: readonly Small[] = [PLANTER, byWall(true), byWall(true)];
-const POSTS: readonly Small[] = [POST, POST, POST];
-const BLOOMING: readonly Small[] = [['flowers', 1, 0xf2b8c6], PLANTER, ['flowers', 1, 0xf4d35e]];
-const BIKES: readonly Small[] = [['bike', 1, 0x3a9aa8], ['bike', 1, 0xd9574a], byBench(false)];
-/** On a square, and on a pavement, which is narrow. */
-const ON_SQUARES = [POTS, BLOOMING, POSTS, BIKES] as const;
-const ON_PAVEMENTS = [POTS, POSTS, BIKES] as const;
+/**
+ * Two planters of the usual size. Planters are cheap to draw: tubs of flowers, posts and bicycles have two to three
+ * times as many triangles, and all that is loaded is drawn.
+ */
+const GROUP: readonly Small[] = [['planter', 1, 0x3f7a4a], ['planter', 1, 0x4b8a55]];
+/** Of the places that would take a group, so many get one. */
+const SHARE = 0.45;
 
 export interface Ground {
   seed: number;
@@ -108,22 +106,20 @@ export function crumbs(ground: Ground, cx: number, cz: number): Item[] {
       if (x < x0 || x >= x0 + CH || z < z0 || z >= z0 + CH) continue;
       let close = 0;
       for (const it of already) if (hypot(it.x - x, it.z - z) < NEAR) close++;
-      if (close >= ENOUGH) continue;
+      if (close >= ENOUGH || luck(2) >= SHARE) continue;
       const here = walked(ground, x, z, 0.3);
       if (!here) continue;
-      const kinds = here.square ? ON_SQUARES : ON_PAVEMENTS;
-      const group = kinds[Math.floor(luck(2) * kinds.length)]!;
       const yaw = here.square ? (luck(3) < 0.5 ? 0 : 1.5708) : here.yaw;
-      group.forEach(([key, scale, tint], k) => {
+      GROUP.forEach(([key, scale, tint], k) => {
         const arch = ARCH[key];
-        const step = (k - 1) * (key === 'bike' ? 1 : 1.3);
-        // Bicycles stand side by side, the rest in a row along the street.
+        const step = (k - 0.5) * 2.2;
+        // In a row along the street.
         const px = x + sin(yaw) * step;
         const pz = z + cos(yaw) * step;
         const r = (Math.min(arch.w, arch.d) * scale) / 2;
         if (px < x0 || px >= x0 + CH || pz < z0 || pz >= z0 + CH) return;
         if (!walked(ground, px, pz, r) || !ground.free(px, pz) || taken([items, beside, out], px, pz, r)) return;
-        const it: Item = { arch, x: px, z: pz, yaw: key === 'bike' ? yaw + 1.5708 : yaw, sx: scale, sy: scale, sz: scale, tint };
+        const it: Item = { arch, x: px, z: pz, yaw, sx: scale, sy: scale, sz: scale, tint };
         out.push(it);
         already.push(it);
       });
