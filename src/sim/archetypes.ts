@@ -796,6 +796,11 @@ const rows = {
   leonirear: ['buildings', 13.1, 13.7, 8.5, { need: 6, solid: true, worth: 1.4 }],
   leonimid: ['buildings', 17.6, 13.7, 8.2, { need: 6, solid: true, worth: 1.4 }],
   leoniglass: ['buildings', 17.6, 14.2, 8.2, { need: 6, solid: true, worth: 1.4 }],
+  carminefront: ['buildings', 29.0, 20.7, 16.6, { need: 11, solid: true, worth: 2 }],
+  carminecross: ['buildings', 28.4, 34.0, 17.6, { need: 12, solid: true, worth: 2.6 }],
+  carmineback: ['buildings', 29.0, 16.0, 20.6, { need: 10, solid: true, worth: 1.6 }],
+  carminetower: ['buildings', 7.0, 26.0, 7.0, { need: 5, solid: true, worth: 1.8 }],
+  carmineconvent: ['buildings', 22.4, 11.7, 28.4, { need: 10, solid: true, worth: 1.4 }],
 } satisfies Record<string, Row>;
 
 export type ArchKey = keyof typeof rows;

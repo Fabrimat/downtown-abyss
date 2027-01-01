@@ -30,28 +30,28 @@ const ROUGH = 0xb3a892;
 const CAP = 0xefe9da;
 
 /** A point of a plan, and a wall from its left end to its right end as seen from outside. */
-type Spot = readonly [x: number, z: number];
-type Wall = readonly [Spot, Spot];
+export type Spot = readonly [x: number, z: number];
+export type Wall = readonly [Spot, Spot];
 
-const long = ([[ax, az], [bx, bz]]: Wall): number => Math.hypot(bx - ax, bz - az);
+export const long = ([[ax, az], [bx, bz]]: Wall): number => Math.hypot(bx - ax, bz - az);
 /** A point of a wall, `u` metres from its left end and `out` metres in front of it. */
-function at(w: Wall, u: number, out: number): Spot {
+export function at(w: Wall, u: number, out: number): Spot {
   const [[ax, az], [bx, bz]] = w;
   const [ux, uz] = [(bx - ax) / long(w), (bz - az) / long(w)];
   return [ax + ux * u - uz * out, az + uz * u + ux * out];
 }
 /** A box on a wall: its middle `u` metres from the left end, `wide` along the wall and `deep` out of it. */
-function on(g: Geo, w: Wall, u: number, y: number, wide: number, high: number, deep: number, hex: number): void {
+export function on(g: Geo, w: Wall, u: number, y: number, wide: number, high: number, deep: number, hex: number): void {
   const [x, z] = at(w, u, deep / 2 - 0.04);
   const across = Math.abs(w[1][0] - w[0][0]) >= Math.abs(w[1][1] - w[0][1]);
   g.box(x, y, z, across ? wide : deep, high, across ? deep : wide, hex);
 }
 /** Arches flat on a wall around the point `u`. */
-function arches(g: Geo, w: Wall, u: number, y: number, wide: number, high: number, hex: number, out: number, top = 0.4): void {
+export function arches(g: Geo, w: Wall, u: number, y: number, wide: number, high: number, hex: number, out: number, top = 0.4): void {
   arcade(g, at(w, u - wide / 2, out), at(w, u + wide / 2, out), y, 1, high, hex, 1, top);
 }
 /** A flat figure with many corners on a wall, its corners as (along, up) from the point `u`, `y`. */
-function flat(g: Geo, w: Wall, u: number, y: number, out: number, pts: readonly (readonly [number, number])[], hex: number): void {
+export function flat(g: Geo, w: Wall, u: number, y: number, out: number, pts: readonly (readonly [number, number])[], hex: number): void {
   const p = pts.map(([du, dv]) => {
     const [x, z] = at(w, u + du, out);
     return [x, y + dv, z];
@@ -59,7 +59,7 @@ function flat(g: Geo, w: Wall, u: number, y: number, out: number, pts: readonly 
   for (let k = 1; k + 1 < p.length; k++) g.tri3(p[0]!, p[k]!, p[k + 1]!, hex, 0);
 }
 /** A round or oval disc on a wall. */
-function disc(g: Geo, w: Wall, u: number, y: number, rx: number, ry: number, out: number, hex: number, from = 0, to = 2): void {
+export function disc(g: Geo, w: Wall, u: number, y: number, rx: number, ry: number, out: number, hex: number, from = 0, to = 2): void {
   const n = Math.round((to - from) * 7);
   const p = Array.from({ length: n + 1 }, (_, k): [number, number] => {
     const a = (from + ((to - from) * k) / n) * Math.PI;
