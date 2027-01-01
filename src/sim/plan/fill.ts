@@ -924,6 +924,7 @@ const STYLED: readonly (readonly [ArchKey, number])[] = [
   ['fortwall', 0xd8c49c], ['fortwall', 0xd8c49c], ['fortwall', 0xd8c49c],
   ['travertine', 0xf0e6d2], ['travertine', 0xf0e6d2], ['travertine', 0xf0e6d2],
   ['condominio', 0xf0ece0], ['condominio', 0xe6dcc0], ['condominio', 0xd9d4c0],
+  ['galleryhouse', 0xf0e2c4], ['galleryhouse', 0xf0e2c4], ['galleryhouse', 0xe9dab8],
 ];
 
 /** Colours of what the map puts on a square. */

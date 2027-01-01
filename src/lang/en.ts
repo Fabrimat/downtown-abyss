@@ -1974,6 +1974,7 @@ export const en = {
     castle: 'Castle of the Counts',
     meathall: 'Great meat hall',
     mazzini: 'Villa Mazzini',
+    gallery: 'Vittorio Emanuele gallery',
   },
 
   /** One of a kind, for the largest meal of a run. Stands alone. */
@@ -2619,6 +2620,11 @@ export const en = {
     teatrofront: 'Vittorio Emanuele theatre',
     travertine: 'Station building',
     galleriafront: 'Vittorio Emanuele gallery',
+    gallerywest: 'Gallery arcade',
+    galleryeast: 'Gallery arcade',
+    gallerydome: 'Glass dome of the gallery',
+    galleryarm: 'Glass roof of the gallery',
+    galleryhouse: 'Gallery block',
     masotto: 'Monument to the Masotto battery',
     stepgable: 'Stepped gable house',
     bellgable: 'Bell gable house',
