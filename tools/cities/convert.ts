@@ -889,6 +889,8 @@ const round2 = (v: number): number => Math.round(v * 100) / 100;
 const TREES: Record<string, number> = { magnolia: 6.2, ficus: 8.7, clipfig: 5, datepalm: 9.4, fanpalm: 2.7, jacaranda: 6.4, bigtree: 8.6 };
 /** How wide the crown is of those that can be given a width of their own. */
 const CROWNS: Record<string, number> = { bigtree: 4.8 };
+/** The leaves of those whose model is white without a colour. */
+const LEAVES: Record<string, string> = { bigtree: '5f9e4a' };
 const yards = recipe.yards ?? [];
 const raised = recipe.raised ?? [];
 const rims = yards.map(({ rim }) => rim.map(([x, z]): XZ => [x, z]));
@@ -1910,7 +1912,7 @@ const map = {
     const sized = (v: number, most: number): number => Math.round(Math.min(most, Math.max(0.7, v)) * 100) / 100;
     const size = sized(high / TREES[kind]!, wide === undefined ? 1.4 : 1.6);
     // A broad old tree is a good deal wider than it is high.
-    return [kind, round(x), round(z), (k * 137) % 360, wide === undefined ? size : sized(wide / CROWNS[kind]!, 2.6), size, parseInt(leaves ?? 'ffffff', 16)];
+    return [kind, round(x), round(z), (k * 137) % 360, wide === undefined ? size : sized(wide / CROWNS[kind]!, 2.6), size, parseInt(leaves ?? LEAVES[kind] ?? 'ffffff', 16)];
   }), ...landmarks.flatMap(({ what, xz: [x, z], turn, tint = 'ffffff', parts = [] }) => {
     const [c, s] = [Math.cos((turn * Math.PI) / 180), Math.sin((turn * Math.PI) / 180)];
     const whole = what ? [[what, 0, 0, 0] as (typeof parts)[number]] : [];
