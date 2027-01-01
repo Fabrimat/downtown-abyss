@@ -28,6 +28,7 @@ import { MESSINASCHOOL } from './models/messinaschool';
 import { MESSINASQUARE } from './models/messinasquare';
 import { MESSINASTATION } from './models/messinastation';
 import { MESSINAUNITA } from './models/messinaunita';
+import { MESSINACARMINE } from './models/messinacarmine';
 import { ODDITIES } from './models/oddities';
 import { BOXED, MOVES, SLICE } from './models/parts';
 import { PORT } from './models/port';
@@ -544,6 +545,7 @@ const MODELS: Record<ArchKey, (g: Geo) => void> = {
   ...MESSINASQUARE,
   ...MESSINASTATION,
   ...MESSINAUNITA,
+  ...MESSINACARMINE,
   ...GENT,
   ...PORT,
   ...SHORE,
