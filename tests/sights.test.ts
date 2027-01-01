@@ -254,6 +254,13 @@ describe('landmarks of real cities', () => {
     expect(Math.cos(church.front)).toBeGreaterThan(0.4);
   });
 
+  test('the Santissimo Salvatore is one church of four pieces that looks east', () => {
+    const church = buildings(messina.landmarks).find((b) => b.name === 'salvatore')!;
+    expect(church.parts.map((p) => p.key).sort()).toEqual(['salvatoreback', 'salvatoredome', 'salvatorefront', 'salvatorenave']);
+    expect(Math.sin(church.front)).toBeGreaterThan(0.8);
+    expect(Math.cos(church.front)).toBeGreaterThan(0.2);
+  });
+
   test('every part of a church in Gent belongs to its own one', () => {
     const all = buildings(gent.landmarks);
     expect(all.filter((b) => b.name).map((b) => b.name).sort()).toEqual(['baafs', 'belfort', 'castle', 'meathall', 'michiels', 'niklaas']);
