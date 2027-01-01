@@ -141,7 +141,8 @@ describe('a round', () => {
     expect(game.traffic.saddles.riders.find((p) => p.carrier === obj)).toBe(who);
     expect(game.world.strays).not.toContain(obj);
     const { x, z } = obj;
-    for (let k = 0; k < 90; k++) game.update(DT, 0, 0);
+    // A lorry may stand right beside it at the lights, and nobody waits longer than 14 seconds for a gap.
+    for (let k = 0; k < 17 * 30 && Math.hypot(obj.x - x, obj.z - z) <= 3; k++) game.update(DT, 0, 0);
     expect(Math.hypot(obj.x - x, obj.z - z)).toBeGreaterThan(3);
   });
 });

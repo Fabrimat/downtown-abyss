@@ -4,6 +4,7 @@
  */
 import { expect, test } from 'vitest';
 import { ARCH, type ArchKey } from '../src/sim/archetypes';
+import type { Cycle } from '../src/sim/cycles';
 import { Round, type Door } from '../src/sim/deliveries';
 import type { Game } from '../src/sim/game';
 import type { Walker } from '../src/sim/people';
@@ -195,4 +196,34 @@ test('a van whose driver has run away does not block the road, even with its lam
   expect(deliveries.rounds).not.toContain(r);
   expect(world.strays.includes(c.obj) || c.obj.state !== State.Still).toBe(true);
   expect(t, 'the one behind it waits for nobody').toBeLessThan(55);
+});
+
+test('whoever stops at the kerb lets the cyclist beside it ride on first', () => {
+  type Enter = (kind: object, line: Line, dir: number, s: number, off: number, top: number, from: number, env: object) => Cycle | null;
+  const wrong: string[] = [];
+  for (const key of ['delivery', 'postvan'] as const) {
+    for (const by of [-3, -2, -1, 0, 1]) {
+      const { game, line } = onStreet(3, 110);
+      const { cycles, traffic } = game;
+      // The hole is far away from the cyclist, or they would turn round.
+      const env = { x: 1e6, z: 1e6, r: 0.1, time: game.time, range: 1e7, tick: 1000, railClosed: () => false };
+      cycles.target = 0;
+      const enter = (cycles as unknown as { enter: Enter }).enter.bind(cycles);
+      const one = enter({ key: 'cycle', tints: [0xffffff] }, line, 1, 34 + by, line.half - 0.42, 4.6, 0, env)!;
+      const { born } = one;
+      // The way the game tells the traffic about everybody else.
+      traffic.guests.push(one);
+      const c = wheel(game, key, line, 1, 34);
+      Object.assign(c, { v: 5, stop: 34 + 18, berth: line.half - 0.03 - c.wide / 2 - laneAt(line, c.lane) });
+      live(game, 12, () => cycles.update(1 / 30, env), ['traffic']);
+      const what = `${key}, the cyclist ${by} m further on`;
+      if (!one.active || one.born !== born) wrong.push(`${what}: thrown off`);
+      else if (one.line === line && one.s < 34 + 18) wrong.push(`${what}: did not get past`);
+      if (Math.abs(c.s - c.stop) > 0.5) wrong.push(`${what}: stands ${(c.s - c.stop).toFixed(1)} m from its place`);
+      // Whoever has waited for them has a hand less of the way left to the side. The others hear of it, see `Deliveries.stand`.
+      if (Math.abs(c.pull - c.berth) > 0.25) wrong.push(`${what}: stands ${(c.berth - c.pull).toFixed(2)} m from the kerb`);
+      if (traffic.crashes > 0) wrong.push(`${what}: a crash`);
+    }
+  }
+  expect(wrong).toEqual([]);
 });

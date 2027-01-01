@@ -327,7 +327,11 @@ export class Deliveries {
     const { parked } = this.traffic;
     parked.length = 0;
     for (const { away, yard, ride, obj } of this.rounds) {
-      if (away && !yard) parked.push({ line: ride.line, dir: ride.dir, s: ride.s, len: obj.arch.d, edge: ride.line.half - GUTTER - obj.arch.w });
+      if (!away || yard) continue;
+      const { line, dir, s } = ride;
+      // Whoever let a cyclist go first may not have got quite as far as the kerb.
+      const off = Math.abs(locate(line, obj.x, obj.z)[1]);
+      parked.push({ line, dir, s, len: obj.arch.d, edge: Math.min(line.half - GUTTER, off + obj.arch.w / 2) - obj.arch.w });
     }
   }
 
