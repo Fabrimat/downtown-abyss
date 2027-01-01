@@ -10,6 +10,8 @@ export interface Median {
   streets: string[];
   /** Latitudes, north and south, of the stretches that have the strip. */
   stretches: [number, number][];
+  /** Latitudes of openings in it: no strip, but nothing stands between the two carriageways either. */
+  open?: [number, number][];
 }
 
 type Item = (string | number)[];
@@ -78,6 +80,8 @@ export function strip(m: Median, z: (lat: number) => number, edges: readonly Edg
     }
     return null;
   };
+  // Looking for room is enough to know on which side the other carriageway is.
+  for (const [north, south] of m.open ?? []) for (let at = z(north); at <= z(south); at += 0.5) room(at);
   let n = 0;
   for (const [north, south] of m.stretches) {
     let run: { z: number; x: number }[] = [];
