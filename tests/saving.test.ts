@@ -522,7 +522,7 @@ test.runIf(!PUBLIC)(`preview, world ${WORLD}: a run of world 75 ends and counts,
   save.taught = true;
   save.settings.city = 'Messina';
   save.settings.cities = ['Messina'];
-  save.settings.sound = !save.settings.sound;
+  save.settings.sound = 0.3;
   recordRun(save, { ...summary('over', 900), world: 75 });
   save.permits = { first: 2 };
   save.open = { ...summary('open', 400), world: 75 };
