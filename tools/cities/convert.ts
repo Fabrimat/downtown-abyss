@@ -49,14 +49,18 @@ interface Recipe {
    * corners clockwise in metres of the game. No corner points inwards. On the sides in `open`, counted from 0, one walks
    * in on the level. The ground at the foot of the others is as high as it was measured from the air. `stone` as above.
    */
-  /** Places on streets that lean too much, because the land beside them falls away: there the street gets walls. */
+  /**
+   * Places where two streets, or two bends of one, are so close to each other and so far apart in height that `bankRule`
+   * finds no room for a wall in the net: there the street itself is cut out and gets walls on both sides.
+   */
+  walls?: { why: string; at: [x: number, z: number] }[];
   /**
    * High walls between two streets that run side by side, one above the other, where the measured ground is a steep bank.
    * `below` and `above` are places on the streets, one for each piece of them that the wall runs along, in order. The wall
    * goes from the place next to `from` to the one next to `to`. A `stair` stands in a hollow of it at that place, and
-   * trees stand at its foot.
+   * trees stand at its foot. A `plain` one looks like those of `bankRule`.
    */
-  banks?: { why: string; below: XZ[]; above: XZ[]; from: XZ; to: XZ; stair?: XZ; trees?: boolean }[];
+  banks?: { why: string; below: XZ[]; above: XZ[]; from: XZ; to: XZ; stair?: XZ; trees?: boolean; plain?: boolean }[];
   /**
    * Plain walls wherever two streets run side by side, more than `drop` metres above one another with less than `apart`
    * metres between their carriageways, and the map or the height model shows a wall there. Nothing may cross between them.
@@ -1638,7 +1642,8 @@ function upright({ drop, steep, long }: NonNullable<Recipe['bankRule']>, net: Ne
             if (Math.abs(h - back) > Math.abs(worst)) worst = h - back;
           }
           let bar: string | null = null;
-          if (o < road + 0.5) bar = 'two streets too close to each other';
+          if (p.walled.some(([from, to]) => s > from - 2 && s < to + 2)) bar = 'a street that is cut out';
+          else if (o < road + 0.5) bar = 'two streets too close to each other';
           else if (others.some((w) => away(w.pts, ...at) < w.road + 0.6)) bar = 'a street, junction, stair or tram line';
           else if (split.between([x, z], place(o + 2.5))) bar = 'a wall is there';
           const leans = Math.abs(lean) > road * LEANING;
@@ -1826,6 +1831,12 @@ if (!recipe.sheets) {
       if (tops.some((p, n) => inside(p, x, z) && !(raised[n]!.open ?? []).some((c) => away([p[c]!, p[(c + 1) % p.length]!], x, z) < AROUND[1] / 2))) loose[k] = 1;
     }
   }
+  if (recipe.walls) {
+    // Once without walls, to see how far each of them has to go.
+    const trial = Float64Array.from(now);
+    lay(net, trial, fixed, beds, SLOPE, loose);
+    for (const { at: [x, z], why } of recipe.walls) wall(x, z, why, beds, ways, (px, pz) => levelIn(trial, px, pz));
+  }
   for (const b of recipe.banks ?? []) bank(b, beds, ways);
   for (const { left, right } of cuts) {
     for (let k = 1; k < left.length; k++) {
@@ -1863,7 +1874,80 @@ function level(x: number, z: number): number {
 }
 
 /** A stretch of a street with walls: places on its left and on its right side, and how high its middle is there. */
-interface Cut { left: XZ[]; right: XZ[]; high: number[]; }
+interface Cut { left: XZ[]; right: XZ[]; high: number[]; /** It has walls of its own, and no rail. */ bare?: boolean; /** At its ends it meets the ground exactly, or a low wall would end in a ledge. */ even?: boolean }
+
+/** Gives the street at a place walls, as far as it leans there. */
+function wall(x: number, z: number, why: string, beds: readonly Profile[], ways: readonly Way[], high: (x: number, z: number) => number): void {
+  const streets = beds.filter((p) => !p.way.strict && p.way.a >= 0);
+  const p = streets.reduce((a, b) => (away(b.way.pts, x, z) < away(a.way.pts, x, z) ? b : a));
+  const { way, length } = p;
+  const lean = (s: number): number => {
+    const [px, pz, dx, dz] = p.at(s);
+    return Math.abs(high(px - dz * way.road, pz + dx * way.road) - high(px + dz * way.road, pz - dx * way.road)) / way.road / 2;
+  };
+  // A wall ends where another street begins. One that comes in at a sharp angle runs beside it for a while, on the same ground.
+  const [first, last] = [way.a, way.b].map((n, end) => {
+    const others = ways.filter((w) => w !== way && (w.a === n || w.b === n));
+    if (others.length === 0) return 0;
+    let s = Math.max(...others.map((w) => w.half)) + 0.5;
+    for (; s < length; s++) {
+      const [px, pz] = p.at(end ? length - s : s);
+      if (others.every((w) => away(w.pts, px, pz) > way.road + w.road + 1)) break;
+    }
+    return s;
+  }) as [number, number];
+  let here = 0;
+  for (let s = 0; s <= length; s++) {
+    const [a, b] = [p.at(s), p.at(here)];
+    if (Math.hypot(a[0] - x, a[1] - z) < Math.hypot(b[0] - x, b[1] - z)) here = s;
+  }
+  let [from, to] = [here, here];
+  for (let s = here; s >= first && from - s < 9; s--) if (lean(s) > 0.05) from = s;
+  for (let s = here; s <= length - last && s - to < 9; s++) if (lean(s) > 0.05) to = s;
+  [from, to] = [Math.max(first, from - 7), Math.min(length - last, to + 7)];
+  if (to - from < 8) throw new Error(`no room for walls at ${x}, ${z}: ${why}, from ${from} to ${to} of ${length}`);
+  const cut: Cut = { left: [], right: [], high: [] };
+  const ahead: XZ[] = [];
+  const n = Math.max(2, Math.round((to - from) / 4));
+  for (let k = 0; k <= n; k++) {
+    const s = from + ((to - from) * k) / n;
+    const [px, pz] = p.at(s);
+    const [a, b] = [p.at(s - 2), p.at(s + 2)];
+    const d = Math.hypot(b[0] - a[0], b[1] - a[1]);
+    const [dx, dz] = [(b[0] - a[0]) / d, (b[1] - a[1]) / d];
+    // The other arm of a hairpin bend, which may be very close.
+    const arm: XZ[] = [];
+    for (let q = 0; q <= length; q += 2) if (Math.abs(q - s) > 25) arm.push([p.at(q)[0], p.at(q)[1]]);
+    // As wide as the street with its pavements, but not on the pavement of the next one, and only halfway to the other arm.
+    const side = (to: 1 | -1): XZ => {
+      const place = (w: number): XZ => [round2(px - dz * w * to), round2(pz + dx * w * to)];
+      let w = way.half;
+      while (w > way.road && (streets.some((q) => q !== p && away(q.way.pts, ...place(w)) < q.way.half) || arm.some((c) => dist(c, place(w)) < w + 0.5))) w -= 0.25;
+      return place(w);
+    };
+    cut.right.push(side(1));
+    cut.left.push(side(-1));
+    ahead.push([dx, dz]);
+    cut.high.push(p.height(s));
+  }
+  // Inside of a tight bend the edge would go back, or hardly forward, so there it stays where it is, as long as nothing folds over.
+  const joined = (edge: readonly XZ[], least: number): XZ[] => {
+    const out: XZ[] = [];
+    edge.forEach((next, k) => {
+      const last = out[k - 1];
+      out.push(last && (next[0] - last[0]) * ahead[k]![0] + (next[1] - last[1]) * ahead[k]![1] < least ? last : next);
+    });
+    return out;
+  };
+  const folds = (l: readonly XZ[], r: readonly XZ[]): boolean => l.some((_, k) => k > 0 && [[l[k - 1]!, l[k]!, r[k]!], [r[k]!, r[k - 1]!, l[k - 1]!]].some(([a, b, c]) => (b![0] - a![0]) * (c![1] - b![1]) - (b![1] - a![1]) * (c![0] - b![0]) < 0));
+  const least = [1.8, 1.4, 1, 0.5].find((v) => !folds(joined(cut.left, v), joined(cut.right, v)));
+  if (least === undefined) throw new Error(`walls that turn too much at ${x}, ${z}`);
+  Object.assign(cut, { left: joined(cut.left, least), right: joined(cut.right, least) });
+  p.walled.push([from, to]);
+  cuts.push(cut);
+  const most = Math.max(...cut.high.map((_, k) => lean(from + ((to - from) * k) / n)));
+  console.log(`walls at ${x}, ${z}: ${Math.round(to - from)} m of ${Math.round(length)}, leaned by up to ${Math.round(most * 100)} %`);
+}
 
 /** Pieces of streets, one after the other, as one line. */
 function chain(beds: readonly Profile[], places: readonly XZ[]): { length: number; road: number; half: number; at: (s: number) => [number, number, number, number]; near: (x: number, z: number) => number; high: (s: number) => number; of: readonly Way[]; walled: (from: number, to: number) => void } {
@@ -1911,7 +1995,7 @@ function chain(beds: readonly Profile[], places: readonly XZ[]): { length: numbe
 }
 
 /** Lays out a high wall: the street below is level up to it, and the street above from it on. */
-function bank({ why, below, above, from, to, stair, trees = false }: NonNullable<Recipe['banks']>[number], beds: readonly Profile[], ways: readonly Way[]): void {
+function bank({ why, below, above, from, to, stair, trees = false, plain = false }: NonNullable<Recipe['banks']>[number], beds: readonly Profile[], ways: readonly Way[]): void {
   const [lower, upper] = [chain(beds, below), chain(beds, above)];
   const [first, last] = [lower.near(...from), lower.near(...to)];
   if (last - first < 22) throw new Error(`no room for a high wall: ${why}`);
@@ -1923,9 +2007,9 @@ function bank({ why, below, above, from, to, stair, trees = false }: NonNullable
   };
   const n = Math.round((last - first - 2 * TAPER) / HOLLOW.every);
   const places = [first, ...Array.from({ length: n + 1 }, (_, k) => first + TAPER + ((last - first - 2 * TAPER) * k) / n), last];
-  const face: Face = { pts: [], trees, plain: false };
-  const low: Cut = { left: [], right: [], high: [] };
-  const high: Cut = { left: [], right: [], high: [] };
+  const face: Face = { pts: [], trees, plain };
+  const low: Cut = { left: [], right: [], high: [], bare: true, even: plain };
+  const high: Cut = { left: [], right: [], high: [], bare: true, even: plain };
   const reach: number[] = [];
   let left: boolean | null = null;
   for (const s of places) {
@@ -2049,7 +2133,7 @@ const PARTS = 6;
 let laid: number[][] = [];
 /** The streets with walls as the game wants them. At both ends they meet the ground beside them. */
 function strips(): number[][] {
-  const made = cuts.map(({ left, right, high }) => {
+  const made = cuts.map(({ left, right, high, even }) => {
     const n = left.length - 1;
     const out: number[][] = [];
     const add = (walls: number, a: number[], b: number[], c: number[]): void => {
@@ -2065,7 +2149,7 @@ function strips(): number[][] {
       const [wide, middle] = [dist(l, r), level(...place(0.5))];
       return Array.from({ length: PARTS + 1 }, (_, q) => {
         const [x, z] = place(q / PARTS);
-        const most = Math.abs(q / PARTS - 0.5) * wide * LEANS;
+        const most = even ? Infinity : Math.abs(q / PARTS - 0.5) * wide * LEANS;
         return [round2(x), round2(z), round2(Math.min(middle + most, Math.max(middle - most, level(x, z))))];
       });
     };
@@ -2095,6 +2179,33 @@ function strips(): number[][] {
     return out;
   });
   return made.flat();
+}
+
+/** Rails above the walls beside a street, but not in front of a house. */
+function parapets(): Railing[] {
+  const out: Railing[] = [];
+  for (const { left, right, high, bare } of cuts) {
+    if (bare) continue;
+    for (const [side, way] of [[left, -1], [right, 1]] as const) {
+      for (let k = 1; k < side.length; k++) {
+        const [[ax, az], [bx, bz]] = [side[k - 1]!, side[k]!];
+        const d = Math.hypot(bx - ax, bz - az);
+        if (d < 0.5) continue;
+        const [ux, uz] = [(bx - ax) / d, (bz - az) / d];
+        const n = Math.max(1, Math.round(d / RAIL.long));
+        for (let q = 0; q < n; q++) {
+          const f = (q + 0.5) / n;
+          const place = (o: number): XZ => [ax + ux * d * f - uz * o * way, az + uz * d * f + ux * o * way];
+          const deep = high[k - 1]! + (high[k]! - high[k - 1]!) * f - level(...place(0.3));
+          if (Math.abs(deep) < 0.6) continue;
+          const [x, z] = place(deep > 0 ? -RAIL.out : RAIL.out);
+          if (houses.some((h) => inside(h.outer, x, z) || away([...h.outer, h.outer[0]!], x, z) < 1.5)) continue;
+          out.push(['yardrail', round2(x), round2(z), Math.round((Math.atan2(-uz, ux) * 1800) / Math.PI) / 10, Math.round((d / n / RAIL.long) * 1000) / 1000, 1, 0xffffff]);
+        }
+      }
+    }
+  }
+  return out;
 }
 
 /** Says how level the streets have become. */
@@ -2272,7 +2383,7 @@ const map = {
     const [c, s] = [Math.cos((turn * Math.PI) / 180), Math.sin((turn * Math.PI) / 180)];
     const whole = what ? [[what, 0, 0, 0] as (typeof parts)[number]] : [];
     return [...whole, ...parts].map(([key, right, behind, more, wide = 1, high = 1]) => [key, round(x + c * right - s * behind), round(z - s * right - c * behind), (turn + more) % 360, wide, high, parseInt(tint, 16)]);
-  }), ...railings(), ...highWalls()],
+  }), ...railings(), ...parapets(), ...highWalls()],
   ...(berths.length > 0 ? { berths } : {}),
   ...(lanes.length > 0 ? { lanes } : {}),
   fence: fence.flatMap((p) => p.map((v) => round(v))),

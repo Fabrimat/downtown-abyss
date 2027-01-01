@@ -87,13 +87,16 @@ describe('the upright walls of Messina', () => {
 
   it('leave no step on a carriageway, neither along it nor across', () => {
     const steps: string[] = [];
+    // Those of streets that are cut out come first, see strips.test.ts. They end at the ground beside them, in a wall.
+    const ruled = new Set(land.strips.slice(map.strips!.length));
+    const cut = (x: number, z: number): boolean => ruled.has(land.strip(x, z)!);
     for (const { half, ax, az, bx, bz } of streets) {
       const long = Math.hypot(bx - ax, bz - az);
       const [ux, uz] = [(bx - ax) / (long || 1), (bz - az) / (long || 1)];
       for (const o of [-half * 0.9, 0, half * 0.9]) {
         for (let s = 0; s + 0.5 <= long; s += 0.5) {
           const [x, z] = [ax + ux * s - uz * o, az + uz * s + ux * o];
-          if (!land.strip(x, z) && !land.strip(x + ux * 0.5, z + uz * 0.5)) continue;
+          if (!cut(x, z) && !cut(x + ux * 0.5, z + uz * 0.5)) continue;
           if (Math.abs(land.ground(x + ux * 0.5, z + uz * 0.5) - land.ground(x, z)) > 0.6) steps.push(`${Math.round(x)}, ${Math.round(z)}`);
         }
       }
