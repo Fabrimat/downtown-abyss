@@ -61,6 +61,7 @@ In the recipe:
 
 - `shops` is the part of the city, between two corners in metres of the game, whose ground floors have the businesses of the map and no others. `without` lists those that cannot be there, by their number in the map, and why.
 - `landmarks` are models at a place: where, turned by how many degrees, and either `what` or the `parts` it is made of. `without` lists the buildings of the map they replace.
+- `razed` lists buildings of the map that stand no more, or that lie within a ruin with models of its own. Unlike `without` no other house changes its colour for them.
 - `berths` are places where ships land: an `id`, the middle of the edge where the ramp comes down, the direction out to sea as `turn`, and whether a `ferry` or a `ship` comes there. `lanes` are the ways between them `over` the water, `from` one berth `to` another, or to `null` for the open sea. The script stops when a berth is not at the edge of the water, or a lane crosses land.
 - `styles` are buildings with a model of their own, and how many floors they have.
 - A garden that is `paved` has trees on paving: the block is no lawn, whatever the map says.

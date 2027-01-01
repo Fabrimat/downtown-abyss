@@ -170,6 +170,8 @@ interface Recipe {
   zebras?: { at: [number, number]; turn: number; half: number }[];
   /** Buildings that the map does not have: their kind as in the map, and x and z of their corners in turn, in metres of the game. */
   houses?: { why: string; building: string; outlines: number[][] }[];
+  /** Buildings that stand no more, or within a ruin that has its own models. Unlike `without` no other house changes its colour for them. */
+  razed?: number[];
   /** Buildings of the map that landmarks stand for. */
   without: number[];
   /**
@@ -1700,7 +1702,7 @@ const blocks = sorted.map(({ ring, pts }) => {
   // A garden whose recipe has all that stands there: the outlines of the map in it give way to models of their own.
   const alone = recipe.gardens?.some((h) => h.alone && h.stands!.some(([, x, z]) => inside(pts, x, z))) ?? false;
   const houseIn = real && !alone ? houses.flatMap((h, k) => {
-    const out = h.outer.some((p) => inside(pts, ...p)) || inside(h.outer, ...at) ? painted(cut(h, ring, pts, k % COLOURS, near)) : [];
+    const out = !recipe.razed?.includes(h.id) && (h.outer.some((p) => inside(pts, ...p)) || inside(h.outer, ...at)) ? painted(cut(h, ring, pts, k % COLOURS, near)) : [];
     if (near && publicHouse(h.tags)) shut.push(...out.map((_, i) => count + i));
     count += out.length;
     return out;

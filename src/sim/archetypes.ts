@@ -830,6 +830,23 @@ const rows = {
   carmineconvent: ['buildings', 22.4, 11.7, 28.4, { need: 10, solid: true, worth: 1.4 }],
   // A length of the strip between two carriageways: a kerb of pale stone round a bed.
   medianbed: ['street', 3, 0.3, 1.6, { need: 0.9 }],
+  // Zona Falcata, Messina
+  drydock: ['buildings', 14, 7.5, 26, S],
+  slipway: ['buildings', 8, 4.29, 20.1, S],
+  shiphall: ['buildings', 16, 13.7, 24, S],
+  steelplates: ['buildings', 6, 1.44, 3, S],
+  hullsection: ['buildings', 11.4, 7, 4, S],
+  basewall: ['buildings', 8, 2.82, 0.68, S],
+  basegate: ['buildings', 8, 3.02, 0.8, S],
+  basewing: ['buildings', 22, 5.9, 9, S],
+  bastion: ['buildings', 14, 7.12, 5, S],
+  rampart: ['buildings', 10, 7.0, 6.4, { need: 5.6, solid: true }],
+  rampartgap: ['buildings', 10, 5.5, 7.8, { need: 5.6, solid: true }],
+  rampartcorner: ['buildings', 8.2, 7.6, 8.2, { need: 5, solid: true, worth: 1.3 }],
+  // The Real Cittadella: the powder store, the buildings without a roof, the wall with the window.
+  polveriera: ['buildings', 16.0, 12.0, 16.0, { need: 9, solid: true, worth: 1.8 }],
+  rovina: ['buildings', 16.0, 9.0, 12.0, { need: 7.5, solid: true }],
+  bifora: ['buildings', 10.0, 10.0, 2.0, { need: 5, solid: true, worth: 1.4 }],
 } satisfies Record<string, Row>;
 
 export type ArchKey = keyof typeof rows;

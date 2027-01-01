@@ -1222,3 +1222,10 @@
 #app:not(:has(.screen.on.title)) > .source {
   display: none;
 }
+
+.tour-name small {
+  display: block;
+  margin-top: 0.15rem;
+  font-size: 0.75em;
+  font-weight: normal;
+}

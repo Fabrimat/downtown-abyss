@@ -78,6 +78,9 @@ export const JOINTS: Readonly<Partial<Record<ArchKey, readonly Joint[]>>> = {
   // Cranes that work stay whole, those of the port and the one that turns. This one stands still. The end of its arm comes off with the load, then the rest of the top.
   towercrane: [{ y: [12, MAX], z: [4.9, MAX], cut: true }, over(17.1, CUT), over(9, CUT)],
   // Fences, roofs on posts and other frames
+  basewall: [right(0, CUT)],
+  basegate: [right(0, CUT)],
+  bastion: [right(1, CUT), { x: [-MAX, -3], cut: true }],
   fence: [right(0, CUT)],
   railing: [right(0, CUT)],
   zoofence: [right(0.12, CUT)],
