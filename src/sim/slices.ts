@@ -67,6 +67,8 @@ export const slicesOf = (arch: Archetype): readonly Slice[] | undefined => OF.ge
 
 /** What the pieces of one thing know of each other. */
 export class Whole {
+  /** Game time when the hole can bite each of the wreck's remaining sections. */
+  heldUntil?: Map<Archetype, number>;
   /** What all of it is worth in points. That is settled with the first bite. */
   points = NaN;
   private eaten = 0;
