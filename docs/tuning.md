@@ -461,7 +461,7 @@ Every second protest is a march instead (`src/sim/march.ts`): a warden in front,
 
 | | |
 |---|---|
-| People | 30 to 40 marchers and 2 wardens, with fewer than 24 who can come unseen there is none |
+| People | 28 to 30 marchers and 2 wardens, with fewer than 25 who can come unseen there is none |
 | Street | at least 3.4 m from the middle to the kerb, no lane, no tram rails, no railway crossing, no church or hospital within 30 m |
 | Way | 60 to 110 m straight on, in the lane of its direction: who comes the other way gets past |
 | Pace | 0.9 m/s, one who lags goes up to 2.4 m/s |
@@ -470,6 +470,7 @@ Every second protest is a march instead (`src/sim/march.ts`): a warden in front,
 | Where it begins | in the outer third of what the camera could see, and out of the picture: people walk to their places, and where they cannot come unseen they are there already |
 | Those against the hole | as at a sit-in, and they march on if it goes away within 9 s |
 | Drum | every 1.3 s, with the sound of a knock |
+| Drawing | marchers have the simple body of people seen from far, however near; what they hold is drawn as ever |
 
 It gathers when everybody, or 40 s, is there, and walks off at the end of its way.
 

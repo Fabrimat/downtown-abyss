@@ -9,9 +9,9 @@ import { along, join, lengthOf, reversed, type Pts } from './plan/shape';
 import type { World } from './world';
 
 /** So many march, without the two wardens. */
-export const MARCHERS = [30, 40] as const;
+export const MARCHERS = [28, 30] as const;
 /** With fewer it is no march. */
-export const FEWEST_MARCHING = 24;
+export const FEWEST_MARCHING = 25;
 /** Metres a second, and metres between two rows and between two in a row. */
 export const PACE = 0.9;
 export const ROW = 1.35;

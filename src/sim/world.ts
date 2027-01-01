@@ -79,6 +79,8 @@ export class Obj {
   serial = 0;
   /** It came with an event of the year: something for the museum, and worth nothing else. */
   keepsake = false;
+  /** One of a large crowd: drawn with the simple body, however near. */
+  plain = false;
   /** People only, see folk.ts: the number that decides how they look, their job, what goes along, what they hold and do. */
   look = 0;
   job = 0;
@@ -274,7 +276,7 @@ export class World {
     o.index = -1;
     o.chunk = null;
     o.riders = 0;
-    o.idle = o.awaited = o.keepsake = false;
+    o.idle = o.awaited = o.keepsake = o.plain = false;
     o.serial = ++this.spawned;
     o.look = o.job = o.aid = o.held = 0;
     o.act = Act.Free;
