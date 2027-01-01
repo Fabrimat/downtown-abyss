@@ -92,7 +92,8 @@ interface Recipe {
   /** Squares with a paving of their own, all in metres of the game: `stone` is light, `slabs` light and dark in turn. */
   paving?: { why: string; stone?: number[]; slabs?: number[]; grey?: number[]; /** Strips of the road hatched in white, from one end to the other: x and z of both. */ hatched?: [number, number, number, number][]; rubber?: number[]; bare?: boolean;
     /** Dark stone, the streets for people across it too. */
-    dark?: number[]; /** A thin pale line set into a paving. */ inlay?: number[]; /** A promenade by the sea, and the paler bands across it. */ pink?: number[]; stripe?: number[] }[];
+    dark?: number[]; /** A thin pale line set into a paving. */ inlay?: number[]; /** A promenade by the sea, and the paler bands across it. */ pink?: number[]; stripe?: number[];
+    /** Asphalt over the pavement, where a bay meets the road. */ tar?: number[] }[];
   /**
    * Houses as somebody has seen them: the pieces whose middle lies in one of the boxes. They have a colour of their own, see
    * src/cities/paints.ts, or that one of the usual plasters, and so many floors.
@@ -1609,7 +1610,7 @@ function floorsIn(pts: XZ[]): number[][] {
         return { what: floor('step'), p: box([x - 0.17, n!, x, s!]) };
       })),
     ]),
-    ...[...yards.map(({ slabs, stone }) => ({ slabs, stone })), ...raised.map(({ stone }) => ({ stone })), ...(recipe.paving ?? [])].flatMap((q: Partial<Record<'stone' | 'slabs' | 'rubber' | 'dark' | 'inlay', number[]>>) => ([['stone', q.stone], ['slabs', q.slabs], ['rubber', q.rubber], ['dark', q.dark], ['step', q.inlay]] as const).flatMap(([what, p]) => (p ? [{ what: floor(what), p: ringOf(p) }] : []))),
+    ...[...yards.map(({ slabs, stone }) => ({ slabs, stone })), ...raised.map(({ stone }) => ({ stone })), ...(recipe.paving ?? [])].flatMap((q: Partial<Record<'stone' | 'slabs' | 'rubber' | 'dark' | 'inlay' | 'tar', number[]>>) => ([['tar', q.tar], ['stone', q.stone], ['slabs', q.slabs], ['rubber', q.rubber], ['dark', q.dark], ['step', q.inlay]] as const).flatMap(([what, p]) => (p ? [{ what: floor(what), p: ringOf(p) }] : []))),
     ...(recipe.paving ?? []).flatMap(({ pink, stripe }) => [['pink', pink], ['stripe', stripe]] as const).flatMap(([what, p]) => (p ? [{ what: floor(what), p: ringOf(p) }] : [])),
     // Grey is the whole of every block whose middle lies in it, up to the streets, which are painted over it.
     ...(onGrey(middle(pts)) ? [{ what: floor('grey'), p: pts }] : []),
