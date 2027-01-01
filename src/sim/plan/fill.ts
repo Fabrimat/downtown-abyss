@@ -937,6 +937,8 @@ const GREY = 0xa3a39f;
 const RISER = 0xa9a294;
 /** The dark slabs between the light ones, and how large they are. */
 const DARK_SLAB = 0xa39c90;
+const EARTH = 0x86705a;
+const POND = 0x35605c;
 const SLAB_SIDE = 1.4;
 const KERBSTONE = 0xf0ece2;
 const KERB = 0.35;
@@ -1023,7 +1025,12 @@ function* real(l: Lot, { houses, shut, shops, named, trees, marks, cars, things,
       cover(p, 0, SURFACE.paving, PALE);
       slabs(p, (q) => cover(q, 1, SURFACE.plain, DARK_SLAB));
     } else if (FLOORS[what!] === 'flight') flight(l, p, cover);
-    else {
+    // Bare earth under old trees, and the water of a pond: each within its kerb of stone.
+    else if (FLOORS[what!] === 'earth' || FLOORS[what!] === 'pond') {
+      cover(p, 1, SURFACE.plain, KERBSTONE);
+      const inner = inset(p, KERB);
+      if (inner) cover(inner, 2, SURFACE.plain, FLOORS[what!] === 'earth' ? EARTH : POND);
+    } else {
       // Narrow ones have no kerb.
       const inner = area2(p) > lengthOf([...p, p[0]!, p[1]!]) * KERB * 4 ? inset(p, KERB) : null;
       if (inner) cover(p, 1, SURFACE.plain, KERBSTONE);

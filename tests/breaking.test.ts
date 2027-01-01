@@ -70,6 +70,10 @@ describe('the parts of a model', () => {
     }
   });
 
+  test('what stands in a garden comes apart like its kin in the street', () => {
+    for (const key of ['parkrail', 'parkgate', 'triplelamp', 'camerapole', 'noticeboard'] as const) expect(KINDS).toContain(key);
+  });
+
   test('nothing comes apart that the shader moves by the clock', () => {
     const moves = (key: ArchKey): boolean => {
       const fx = buildModel(key).geometry.getAttribute('aFx');
