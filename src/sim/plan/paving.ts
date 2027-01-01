@@ -110,6 +110,26 @@ export function makeOf(l: Line, areaOf: AreaOf): Make {
   return COUNTRY;
 }
 
+/** Metres from the node at which a street that ends among people has its kerb, at least. */
+const LAST = 0.6;
+/** So many metres before the line at which cars stop there is still asphalt: on it they turn round. */
+const ROUNDING = 5;
+
+/**
+ * The only road for cars at a junction with ways for people alone: this street really ends here. It ends in a straight
+ * line with a kerb, and all around it is paving. A promenade is left out, across which the asphalt reaches on purpose.
+ */
+export function ended({ arms, rail, outer }: Junction): Arm | null {
+  if (rail || arms.length < 2 || arms.some((a) => a.line.profile === 'promenade')) return null;
+  const cars = (outer ?? arms).filter((a) => !a.line.foot);
+  return cars.length === 1 && cars[0]!.line.kind !== 'lane' ? cars[0]! : null;
+}
+
+const endsAt = (l: Line, start: boolean): boolean => {
+  const a = !l.foot && ended(junction(start ? l.a : l.b));
+  return !!a && a.line === l && a.start === start;
+};
+
 /**
  * The surface of a junction: that of its most important road, which goes on over it. A main road counts before a street
  * and a wide one before a narrow one. Among equals it is what most of them have. A country road ends where the town begins.
@@ -119,8 +139,9 @@ export function topOf(j: Junction, areaOf: AreaOf): Make | null {
   // its own roads, or the dark stone or asphalt of a street nearby would lie as a triangle where short ways meet on a
   // light square. A node whose own roads are all without cars is such a place, also when cars cross close by.
   const arms = j.outer && j.arms.some((a) => !a.line.foot) ? j.outer : j.arms;
-  const drivers = arms.filter((a) => a.line.kind !== 'lane' && !a.line.foot);
-  const all = drivers.length > 0 ? drivers : arms.filter((a) => a.line.kind !== 'lane');
+  // Where a street ends, the ground belongs to the people.
+  const drivers = ended(j) ? [] : arms.filter((a) => a.line.kind !== 'lane' && !a.line.foot);
+  const all = drivers.length > 0 ? drivers : arms.filter((a) => a.line.kind !== 'lane' && (!ended(j) || a.line.foot));
   const town = all.filter((a) => makeOf(a.line, areaOf) !== COUNTRY);
   // A promenade that ends on a square ends in a straight line: the last junction is part of the square.
   const beyond = town.filter((a) => a.line.profile !== 'promenade');
@@ -152,7 +173,7 @@ const FRAYED = 2.6;
 
 function jointOf(l: Line, start: boolean, areaOf: AreaOf, make: Make): Joint | null {
   const node = start ? l.a : l.b;
-  if (turning(node)) return null;
+  if (turning(node) || endsAt(l, start)) return null;
   const j = junction(node);
   // Between the two sides of a level crossing there are boards.
   if (j.rail || j.arms.length < 2) return null;
@@ -283,7 +304,7 @@ export function bed(g: Painter, j: Junction): boolean {
   if (!joined(j)) return false;
   if (j.arms.length < 3) return true;
   cake(j, outline(j, WALK), (p) => g.piece(p, LAYER.walk, SURFACE.paving, PAVING));
-  if (j.arms.some((a) => !a.line.foot)) cake(j, outline(j, 0), (p) => g.piece(p, LAYER.road, SURFACE.asphalt, ASPHALT));
+  if (j.arms.some((a) => !a.line.foot) && !ended(j)) cake(j, outline(j, 0), (p) => g.piece(p, LAYER.road, SURFACE.asphalt, ASPHALT));
   return true;
 }
 
@@ -347,13 +368,14 @@ function straight(l: Line, s: number, o: number): [number, number] {
 export function pave(g: Painter, l: Line, areaOf: AreaOf, plain: (from: number, to: number) => void): boolean {
   const a = endOf(l, true);
   const b = endOf(l, false);
+  const dead = [endsAt(l, true), endsAt(l, false)] as const;
   // Under the ends there is something plain, and it reaches a little under the rest. Only as far as the borders with the neighbours, if they are known.
   const under = (start: boolean, { left, right, full }: End): void => {
     const at = (s: number): number => (start ? s : l.length - s);
     const w = start ? 1 : -1;
     const [x, z, dx, dz] = along(l.pts, at(full + 0.3));
     for (const [k, by, layer, surface, colour] of [[1, WALK, LAYER.walk, SURFACE.paving, PAVING], [0, 0, LAYER.road, SURFACE.asphalt, ASPHALT]] as const) {
-      if (l.foot && k === 0) continue;
+      if (k === 0 && (l.foot || dead[start ? 0 : 1])) continue;
       const o = (l.half + by) * w;
       g.piece([...straight(l, at(left[k] - 0.1), -o), ...straight(l, at(right[k] - 0.1), o), x - dz * o, z + dx * o, x + dz * o, z - dx * o], layer, surface, colour);
     }
@@ -417,8 +439,18 @@ export function pave(g: Painter, l: Line, areaOf: AreaOf, plain: (from: number, 
     const [, , dx, dz] = along(l.pts, full);
     g.piece([...straight(l, s0, o0), ...straight(l, s1, o1), ...cut(o1), ...cut(o0)], layer, surface, colour, { x, z, ux: dx, uz: dz, u: u + full, side, wide: w, look: kind });
   };
-  wedge(a.left[0], -l.half, a.right[0], l.half, from, LAYER.top, material(first), first.colour, first.foot ? -OUT : 0, 1, wide, first.look, road);
-  wedge(l.length - b.right[0], -l.half, l.length - b.left[0], l.half, to, LAYER.top, material(last), last.colour, last.foot ? -OUT : 0, 1, wide, last.look, road);
+  if (!dead[0]) wedge(a.left[0], -l.half, a.right[0], l.half, from, LAYER.top, material(first), first.colour, first.foot ? -OUT : 0, 1, wide, first.look, road);
+  if (!dead[1]) wedge(l.length - b.right[0], -l.half, l.length - b.left[0], l.half, to, LAYER.top, material(last), last.colour, last.foot ? -OUT : 0, 1, wide, last.look, road);
+  // A street that ends among people: asphalt up to a straight line, and a kerb along it. It lies over the paving of the junction.
+  dead.forEach((d, k) => {
+    if (!d) return;
+    const start = k === 0;
+    const end = Math.min(Math.max(LAST, clearance(l, start) - ROUNDING), start ? from : l.length - to);
+    const full = start ? from : l.length - to;
+    const [s0, s1] = start ? [end, full + 0.05] : [to - 0.05, l.length - end];
+    g.ribbon(slice(l.pts, s0, s1), -l.half, l.half, LAYER.patch, material(make), make.colour, { wide: l.half, look: make.look, u: road + s0 });
+    stamp(g, l, start ? end : l.length - end, 0, STONE, l.half, LAYER.mark, SURFACE.paving, STONES, LOOK.duct);
+  });
   for (const side of [1, -1] as const) {
     const [colour, own] = WALKS[at(areaOf, side > 0 ? l.right : l.left)] ?? CITY_WALK;
     const kind = look(LOOK.walk, own);
