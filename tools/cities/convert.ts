@@ -27,7 +27,7 @@ interface Recipe {
   /** Outlines in which the streets stay exactly as they are: dead ends, both carriageways, the blocks between them. */
   exact?: [number, number][][];
   /** Gardens that the map has only as an outline, see `instead`: their beds, and the trees with their kind and height. A `paved` one is no grass where the map says so. */
-  gardens?: { why: string; paved?: boolean; /** Its beds lie on pavements and show there, see `isle` in `FLOORS`. */ onPaving?: boolean; instead: number[]; beds: [number, number][][]; trees: [lat: number, lon: number, kind: string, high: number, wide?: number, leaves?: string][] }[];
+  gardens?: { why: string; paved?: boolean; /** Its beds lie on pavements and show there, see `isle` in `FLOORS`. */ onPaving?: boolean; /** Each of its trees has a round bed of its own, so many metres from the trunk. */ ring?: number; instead: number[]; beds: [number, number][][]; trees: [lat: number, lon: number, kind: string, high: number, wide?: number, leaves?: string][] }[];
   /**
    * Ground with levels of its own, all in metres of the game, because its ground has a height every 7 metres: each level
    * is a box with its height above the sea in the west and in the east, `stone` is light paving, and `stairs` lie on the
@@ -854,8 +854,10 @@ const lots = osm.elements.filter((q) => q.type === 'way' && q.tags?.amenity === 
 const greens = osm.elements.filter((q) => q.type === 'way' && !recipe.gardens?.some((h) => h.paved && h.instead.includes(q.id)) && (q.tags?.leisure === 'park' || q.tags?.leisure === 'garden' || q.tags?.landuse === 'grass')).map((q) => line(q.geometry)).filter((p) => p.length > 3);
 /** Lawns and flower beds, for the blocks that have just what the source has. */
 const lawns = [...osm.elements.filter((q) => q.type === 'way' && !recipe.gardens?.some((h) => h.instead.includes(q.id)) && (q.tags?.leisure === 'park' || q.tags?.leisure === 'garden' || q.tags?.landuse === 'grass' || q.tags?.natural === 'grassland')).map((q) => line(q.geometry).slice(0, -1)), ...(recipe.gardens ?? []).filter((h) => !h.onPaving).flatMap((h) => h.beds.map((b) => b.map((p) => local(...p))))].filter((p) => p.length > 2).map((p) => (area2(p) < 0 ? p.reverse() : p));
+/** An eight sided bed around a tree. */
+const round8 = ([x, z]: XZ, r: number): XZ[] => Array.from({ length: 8 }, (_, k): XZ => [x + r * Math.cos((k * Math.PI) / 4), z + r * Math.sin((k * Math.PI) / 4)]);
 /** Beds that show on the pavement they lie on. */
-const isles = (recipe.gardens ?? []).filter((h) => h.onPaving).flatMap((h) => h.beds.map((b) => b.map((p) => local(...p)))).map((p) => (area2(p) < 0 ? p.reverse() : p));
+const isles = (recipe.gardens ?? []).filter((h) => h.onPaving).flatMap((h) => [...h.beds.map((b) => b.map((p) => local(...p))), ...(h.ring ? h.trees.map(([lat, lon]) => round8(local(lat, lon), h.ring!)) : [])]).map((p) => (area2(p) < 0 ? p.reverse() : p));
 const trees: XZ[] = [];
 for (const q of osm.elements) {
   if (recipe.gardens?.some((h) => h.instead.includes(q.id))) continue;
