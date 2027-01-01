@@ -49,6 +49,7 @@ import { PLAIN, SHOPFRONTS, TRADES, chance, choose, tradeNumber, type Front } fr
 import { WALK, clearance, round, turning } from './streets';
 import { terraces, type Part, type Terrace } from './terraces';
 import { FLOORS, THINGS, type Given } from './real';
+import { PAINTED } from '../../cities/paints';
 import { POST, byBench, byDoor, byWall, type Small } from './tidy';
 import { gardens, home, square, type Heart } from './villages';
 
@@ -934,6 +935,8 @@ const CROWN = 8;
 const PALE = 0xe2dccd;
 /** Large slabs of grey stone. */
 const GREY = 0xa3a39f;
+/** The soft red floor of a playground. */
+const RUBBER = 0xb4584a;
 const RISER = 0xa9a294;
 /** White paint on the road. */
 const PAINT = 0xe9e6dc;
@@ -1026,6 +1029,7 @@ function* real(l: Lot, { houses, shut, shops, named, trees, marks, cars, things,
     else if (FLOORS[what!] === 'step') cover(p, 1, SURFACE.plain, RISER);
     else if (FLOORS[what!] === 'paint') cover(p, 3, SURFACE.plain, PAINT);
     else if (FLOORS[what!] === 'red') cover(p, 0, SURFACE.paving, RED);
+    else if (FLOORS[what!] === 'rubber') cover(p, 1, SURFACE.plain, RUBBER);
     else if (FLOORS[what!] === 'slabs') {
       cover(p, 0, SURFACE.paving, PALE);
       slabs(p, (q) => cover(q, 1, SURFACE.plain, DARK_SLAB));
@@ -1046,8 +1050,9 @@ function* real(l: Lot, { houses, shut, shops, named, trees, marks, cars, things,
   const parts: (Part & { k: number })[] = [];
   for (let k = 0; joined && k < houses.length; k += 7) {
     const [x, z, turn, w, d, floors, tint] = houses.slice(k, k + 7) as [number, number, number, number, number, number, number];
-    const modern = STYLED[tint - PLASTER.length]?.[0] === 'condominio';
-    if (tint < PLASTER.length || modern) parts.push({ k, x, z, yaw: (turn * Math.PI) / 180, w, d, high: floors * FLOOR + ATTIC, tint, modern });
+    const painted = PAINTED[tint - PLASTER.length - STYLED.length];
+    const modern = painted ? painted.modern === true : STYLED[tint - PLASTER.length]?.[0] === 'condominio';
+    if (painted || tint < PLASTER.length || modern) parts.push({ k, x, z, yaw: (turn * Math.PI) / 180, w, d, high: floors * FLOOR + ATTIC, tint, modern, ...(painted ? { paint: painted.colour, tiles: painted.tiles === true } : {}) });
   }
   const looks = new Map<number, Terrace>(
     (yield* terraces(parts, (x, z) => {

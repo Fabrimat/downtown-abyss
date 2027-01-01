@@ -228,6 +228,7 @@
  ],
  "trading": {"why": "Via Tommaso Cannizzaro is a street of shops and doors, not of shutters in a row", "streets": ["Via Tommaso Cannizzaro"]},
  "paving": [
+  {"why": "Piazza San Vincenzo is paved with small grey stones, and its playground has a red rubber floor", "bare": true, "grey": [70, -1040, 130, -1040, 130, -990, 70, -990], "rubber": [101, -1020.5, 113.5, -1020.5, 113.5, -1013.5, 101, -1013.5]},
   {"why": "Piazza Cairoli is paved with large slabs of grey stone, up to the houses and the streets around it", "grey": [46, 750, 124, 652, 205, 722, 130, 820]},
   {"why": "the ground of Villa Mazzini is wide fine paving with hardly any lawn", "stone": [133.7, -749.6, 152.7, -748.8, 226, -744.5, 230.3, -741.4, 231.4, -735.9, 230.8, -728.6, 229.7, -724.6, 204, -669, 165.4, -589.7, 162.7, -587.3, 159.4, -586.1, 155.9, -585.9, 146.3, -589, 138, -591.6, 134.9, -594.3, 132.6, -597.6, 131.1, -601.3, 130.4, -604.7, 130, -632.9, 128.2, -744.8]},
   {
@@ -400,8 +401,9 @@
     [[38.193296, 15.556515], [38.193296, 15.556563], [38.193251, 15.556563], [38.193251, 15.556515]]
    ],
    "trees": [[38.194215, 15.556589, "datepalm", 9.8], [38.193994, 15.55644, "datepalm", 9.8], [38.194057, 15.55644, "datepalm", 6.6], [38.194017, 15.556183, "datepalm", 7.4], [38.193774, 15.556669, "datepalm", 9.8], [38.193611, 15.556663, "datepalm", 10.9], [38.194278, 15.556434, "magnolia", 5.8], [38.19417, 15.556434, "magnolia", 5.4], [38.194283, 15.556566, "fanpalm", 3.8], [38.194251, 15.556686, "jacaranda", 8.3], [38.194134, 15.556686, "jacaranda", 7.1], [38.193999, 15.556303, "magnolia", 6.5], [38.193999, 15.556566, "magnolia", 5.5], [38.193999, 15.556669, "magnolia", 6.7], [38.194057, 15.5566, "magnolia", 5.5], [38.193823, 15.556212, "magnolia", 6.3], [38.193828, 15.556303, "magnolia", 5.5], [38.193729, 15.556194, "magnolia", 8.0], [38.19381, 15.556434, "magnolia", 8.0], [38.193751, 15.556434, "fanpalm", 3.4], [38.193823, 15.55656, "magnolia", 7.2], [38.193711, 15.55668, "jacaranda", 6.5], [38.193639, 15.556383, "magnolia", 8.6], [38.193602, 15.556234, "magnolia", 7.6], [38.193575, 15.556532, "magnolia", 8.5], [38.193508, 15.556652, "magnolia", 9.0], [38.193571, 15.556589, "fanpalm", 3.2], [38.193235, 15.556001, "evergreen", 12], [38.193226, 15.556092, "evergreen", 13], [38.193234, 15.556183, "evergreen", 12], [38.193212, 15.556252, "evergreen", 11.5], [38.193215, 15.556417, "evergreen", 12], [38.193228, 15.556509, "evergreen", 13], [38.193233, 15.556594, "evergreen", 12], [38.19325, 15.556669, "evergreen", 11], [38.193176, 15.556137, "evergreen", 11.5], [38.193162, 15.556228, "evergreen", 13], [38.193157, 15.55632, "evergreen", 12], [38.193161, 15.5564, "evergreen", 12.5], [38.193161, 15.556491, "evergreen", 11.5], [38.19317, 15.556582, "evergreen", 12], [38.19428, 15.556128, "evergreen", 13], [38.194284, 15.556226, "evergreen", 12], [38.194275, 15.556317, "evergreen", 11], [38.194199, 15.556128, "evergreen", 12.5], [38.19419, 15.556219, "evergreen", 11.5], [38.194118, 15.556127, "evergreen", 12], [38.194095, 15.556184, "evergreen", 10.5], [38.193356, 15.556245, "clipfig", 3.8], [38.19332, 15.556244, "clipfig", 3.8], [38.193284, 15.556244, "clipfig", 3.8], [38.193297, 15.55641, "clipfig", 3.8], [38.19326, 15.55641, "clipfig", 3.8], [38.193359, 15.556077, "magnolia", 4.2], [38.193317, 15.556602, "magnolia", 4.2]]
-  }
- ],
+  },
+  {"why": "Piazza San Vincenzo: a long paved oval inside a belt of dark clipped figs, open towards the south east, as the aerial photo of 2013 has it and somebody from Messina describes it today; where each trunk stands is our own", "paved": true, "instead": [1506672592, 675584739, 675584740, 675584741, 675584742], "beds": [], "trees": [[38.201492, 15.555772, "clipfig", 7], [38.201495, 15.55571, "clipfig", 6.6], [38.201499, 15.555649, "clipfig", 7], [38.201487, 15.55559, "clipfig", 7], [38.20146, 15.555541, "clipfig", 6.6], [38.201419, 15.555511, "clipfig", 7], [38.201372, 15.555509, "clipfig", 7], [38.201329, 15.555534, "clipfig", 6.6], [38.201298, 15.555579, "clipfig", 7], [38.201285, 15.555638, "clipfig", 7], [38.201282, 15.555699, "clipfig", 6.6], [38.20128, 15.555761, "clipfig", 7], [38.201278, 15.555822, "clipfig", 7], [38.201538, 15.555759, "clipfig", 7], [38.20154, 15.555697, "clipfig", 7], [38.201542, 15.555635, "clipfig", 6.6], [38.201531, 15.555576, "clipfig", 7], [38.201509, 15.555523, "clipfig", 7], [38.201474, 15.555479, "clipfig", 6.6], [38.201429, 15.555458, "clipfig", 7], [38.201382, 15.555452, "clipfig", 7], [38.201335, 15.555465, "clipfig", 6.6], [38.201294, 15.555498, "clipfig", 7], [38.201264, 15.555546, "clipfig", 7], [38.201247, 15.555602, "clipfig", 6.6], [38.201238, 15.555663, "clipfig", 7], [38.201235, 15.555724, "clipfig", 7], [38.201232, 15.555786, "clipfig", 6.6], [38.201229, 15.555847, "clipfig", 7], [38.201496, 15.55596, "clipfig", 6.2], [38.201405, 15.555965, "clipfig", 6.2], [38.201302, 15.555953, "clipfig", 6.2], [38.20123, 15.555947, "clipfig", 6.2]]}
+],
  "without": [
   683537897,
   2169997,
@@ -481,7 +483,45 @@
    ]
   }
  ],
- "landmarks": [
+ "painted": [
+  {"why": "the curved block of five floors on the west side of Piazza San Vincenzo is pale pink", "colour": "rose", "boxes": [[30, -1040, 70, -996]]},
+  {"why": "the curved block on its north side is cream, with red tiles", "colour": "cream", "boxes": [[68, -1063, 96, -1027]]},
+  {"why": "the small house east of it is dark red, with a terrace on top", "colour": "brick", "boxes": [[133, -1013.5, 148, -993]]},
+  {"why": "those next to it are cream", "colour": "ivory", "boxes": [[133, -1027, 148, -1013.5]]},
+  {"why": "the long house to the south east is light pink", "colour": "pink", "boxes": [[133, -993, 148, -970]]},
+  {"why": "the block on its south side is grey and flat", "colour": "grey", "boxes": [[99, -988, 118, -955]]},
+  {"why": "the block to the south west is cream", "colour": "sand", "boxes": [[28, -1006, 50, -979]]}
+],
+"landmarks": [
+  {"at": [38.201566, 15.555996], "turn": 258, "tint": "e8e6e0", "parts": [["car", 0, 0, 0]]},
+  {"at": [38.201575, 15.555941], "turn": 258, "tint": "4a6178", "parts": [["car", 0, 0, 0]]},
+  {"at": [38.201584, 15.555887], "turn": 258, "tint": "d9d4c4", "parts": [["car", 0, 0, 0]]},
+  {"at": [38.201594, 15.555832], "turn": 258, "tint": "a8453c", "parts": [["car", 0, 0, 0]]},
+  {"at": [38.201603, 15.555777], "turn": 258, "tint": "3b4252", "parts": [["car", 0, 0, 0]]},
+  {"at": [38.201612, 15.555588], "turn": 286, "tint": "8b939c", "parts": [["car", 0, 0, 0]]},
+  {"at": [38.2016, 15.555534], "turn": 286, "tint": "e8e6e0", "parts": [["car", 0, 0, 0]]},
+  {"at": [38.201572, 15.55547], "turn": 314, "tint": "4a6178", "parts": [["car", 0, 0, 0]]},
+  {"at": [38.201456, 15.555366], "turn": 341, "tint": "d9d4c4", "parts": [["car", 0, 0, 0]]},
+  {"at": [38.2014, 15.555353], "turn": 2, "tint": "a8453c", "parts": [["car", 0, 0, 0]]},
+  {"at": [38.201353, 15.555357], "turn": 7, "tint": "3b4252", "parts": [["car", 0, 0, 0]]},
+  {"at": [38.201298, 15.555384], "turn": 33, "tint": "8b939c", "parts": [["car", 0, 0, 0]]},
+  {"at": [38.201199, 15.555512], "turn": 76, "tint": "e8e6e0", "parts": [["car", 0, 0, 0]]},
+  {"at": [38.201189, 15.555567], "turn": 76, "tint": "4a6178", "parts": [["car", 0, 0, 0]]},
+  {"at": [38.20117, 15.555729], "turn": 86, "tint": "d9d4c4", "parts": [["car", 0, 0, 0]]},
+  {"at": [38.201167, 15.555785], "turn": 86, "tint": "a8453c", "parts": [["car", 0, 0, 0]]},
+  {"at": [38.201164, 15.555841], "turn": 86, "tint": "3b4252", "parts": [["car", 0, 0, 0]]},
+  {"at": [38.201161, 15.555897], "turn": 86, "tint": "8b939c", "parts": [["car", 0, 0, 0]]},
+  {"at": [38.201157, 15.555952], "turn": 86, "tint": "e8e6e0", "parts": [["car", 0, 0, 0]]},
+  {"at": [38.201395, 15.555297], "turn": 86, "tint": "e0b0a0", "parts": [["condominio", 0, 0, 0, 0.68, 1.0]]},
+  {"at": [38.201237, 15.555322], "turn": 122, "tint": "e0b0a0", "parts": [["condominio", 0, 0, 0, 0.68, 1.0]]},
+  {"at": [38.20145, 15.55564], "turn": 0, "parts": [["bench", 0, 0, 0]]},
+  {"at": [38.20145, 15.555715], "turn": 0, "parts": [["bench", 0, 0, 0]]},
+  {"at": [38.201376, 15.555577], "turn": 90, "parts": [["bench", 0, 0, 0]]},
+  {"at": [38.201324, 15.555651], "turn": 180, "parts": [["bench", 0, 0, 0]]},
+  {"at": [38.201323, 15.555742], "turn": 180, "parts": [["bench", 0, 0, 0]]},
+  {"at": [38.20132, 15.555822], "turn": 180, "parts": [["bench", 0, 0, 0]]},
+  {"at": [38.201422, 15.555783], "turn": 0, "parts": [["playtower", 0, 0, 0]]},
+  {"at": [38.201419, 15.555851], "turn": 90, "parts": [["swing", 0, 0, 0]]},
   {"at": [38.198243, 15.556604], "turn": 0, "room": [25, 25], "parts": [["banyan", 0, 0, 0, 1.0, 1.0]]},
   {"at": [38.198479, 15.55636], "turn": 25, "room": [22, 22], "parts": [["banyan", 0, 0, 0, 0.89, 0.74]]},
   {"at": [38.198072, 15.556728], "turn": 340, "room": [16, 16], "parts": [["greatfig", 0, 0, 0, 1.05, 1.0]]},

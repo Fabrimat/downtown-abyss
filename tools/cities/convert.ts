@@ -17,6 +17,7 @@ import { lay, profiles, type Profile, type Way } from './bed.ts';
 import { pack } from '../../src/cities/heights.ts';
 import { FLOORS } from '../../src/sim/plan/real.ts';
 import { BANK } from '../../src/sim/plan/bank.ts';
+import { PAINTED } from '../../src/cities/paints.ts';
 import { frame, type Thing } from './place.ts';
 import { KINDS, kindOf, tagOf } from './shops.ts';
 
@@ -80,7 +81,9 @@ interface Recipe {
   painted?: { why: string; box: [west: number, north: number, east: number, south: number]; floors: number; tint: number }[];
   raised?: { why: string; floor: number; rim: [x: number, z: number][]; open?: number[]; stone?: number[] }[];
   /** Squares with a paving of their own, all in metres of the game: `stone` is light, `slabs` light and dark in turn. */
-  paving?: { why: string; stone?: number[]; slabs?: number[]; grey?: number[]; /** Strips of the road hatched in white, from one end to the other: x and z of both. */ hatched?: [number, number, number, number][] }[];
+  paving?: { why: string; stone?: number[]; slabs?: number[]; grey?: number[]; /** Strips of the road hatched in white, from one end to the other: x and z of both. */ hatched?: [number, number, number, number][]; rubber?: number[]; bare?: boolean }[];
+  /** Houses with a colour of their own, see src/cities/paints.ts: the pieces whose middle lies in one of the boxes. */
+  painted?: { why: string; colour: string; boxes: [number, number, number, number][] }[];
   /**
    * Between two corners in metres of the game, the ground floors have the businesses of the map and no others. `without`
    * are those that cannot be there, by their numbers in the map, and why.
@@ -796,6 +799,8 @@ const foot = new Set(waysOf.flatMap((ways, k) => (ways.length > 0 && ways.every(
 const dark = new Set([...foot].filter((k) => waysOf[k]!.length > 0 && waysOf[k]!.every((q) => recipe.lava?.ways.includes(q.id) || joined.get(q.id)?.lava)));
 /** Is this inside a square of grey stone? */
 const onGrey = (at: XZ): boolean => (recipe.paving ?? []).some(({ grey }) => grey && inside(Array.from({ length: grey.length / 2 }, (_, k): XZ => [grey[k * 2]!, grey[k * 2 + 1]!]), ...at));
+/** On a square that is `bare` nothing is strewn about: there are only the things set by hand, and people. */
+const isBare = (at: XZ): boolean => (recipe.paving ?? []).some(({ bare, grey }) => bare && grey && inside(Array.from({ length: grey.length / 2 }, (_, k): XZ => [grey[k * 2]!, grey[k * 2 + 1]!]), ...at));
 /** The ways across such a square are grey as well. A way of our own, like that of a tram, keeps its light strip. */
 const greyed = new Set([...foot].filter((k) => {
   const at = middle(g.edges[k]!.pts);
@@ -1403,7 +1408,7 @@ function floorsIn(pts: XZ[]): number[][] {
         return { what: 2, p: box([x - 0.17, n!, x, s!]) };
       })),
     ]),
-    ...[...yards, ...raised.map((r) => ({ slabs: undefined, stone: r.stone })), ...(recipe.paving ?? [])].flatMap(({ slabs, stone }) => [[1, stone], [3, slabs]] as const).flatMap(([what, p]) => (p ? [{ what, p: Array.from({ length: p.length / 2 }, (_, k): XZ => [p[k * 2]!, p[k * 2 + 1]!]) }] : [])),
+    ...[...yards.map((y) => ({ slabs: y.slabs, stone: y.stone, rubber: undefined })), ...raised.map((r) => ({ slabs: undefined, rubber: undefined, stone: r.stone })), ...(recipe.paving ?? []).map((q) => ({ slabs: q.slabs, stone: q.stone, rubber: q.rubber }))].flatMap(({ slabs, stone, rubber }) => [[1, stone], [3, slabs], [floor('rubber'), rubber]] as const).flatMap(([what, p]) => (p ? [{ what, p: Array.from({ length: p.length / 2 }, (_, k): XZ => [p[k * 2]!, p[k * 2 + 1]!]) }] : [])),
     // Grey is the whole of every block whose middle lies in it, up to the streets, which are painted over it.
     ...(onGrey(middle(pts)) ? [{ what: floor('grey'), p: pts }] : []),
     ...lawns.map((p) => ({ what: 0, p })),
@@ -1478,6 +1483,18 @@ if (recipe.shops) {
   writeFileSync(recipeFile.replace(/\.json$/, '_shops.json'), `{"notice":${JSON.stringify(`Contains information from OpenStreetMap (${osm.osm3s.timestamp_osm_base.slice(0, 10)}), © OpenStreetMap contributors, ODbL 1.0, openstreetmap.org/copyright`)},"shops":[\n${shops.map((q) => JSON.stringify([q.id, q.tag, q.kind, ...q.at, q.why])).join(',\n')}\n]}\n`);
 }
 
+/** The same pieces, those that have a colour of their own with its number. */
+function painted(pieces: Piece[]): Piece[] {
+  for (const p of pieces) {
+    const own = recipe.painted?.find((q) => q.boxes.some(([w, n, e, s]) => p[0] >= w && p[0] <= e && p[1] >= n && p[1] <= s));
+    if (!own) continue;
+    const k = PAINTED.findIndex((q) => q.name === own.colour);
+    if (k < 0) throw new Error(`no house is painted ${own.colour}`);
+    p[6] = COLOURS + STYLES.length * 3 + k;
+  }
+  return pieces;
+}
+
 const chosen = new Set<Ring>();
 const blocks = sorted.map(({ ring, pts }) => {
   const water = rivers.has(ring) || ring.some(({ e }) => e.kind === 'open');
@@ -1495,7 +1512,7 @@ const blocks = sorted.map(({ ring, pts }) => {
   // A garden whose recipe has all that stands there: the outlines of the map in it give way to models of their own.
   const alone = recipe.gardens?.some((h) => h.alone && h.stands!.some(([, x, z]) => inside(pts, x, z))) ?? false;
   const houseIn = real && !alone ? houses.flatMap((h, k) => {
-    const out = h.outer.some((p) => inside(pts, ...p)) || inside(h.outer, ...at) ? cut(h, ring, pts, k % COLOURS, near) : [];
+    const out = h.outer.some((p) => inside(pts, ...p)) || inside(h.outer, ...at) ? painted(cut(h, ring, pts, k % COLOURS, near)) : [];
     if (near && publicHouse(h.tags)) shut.push(...out.map((_, i) => count + i));
     count += out.length;
     return out;
@@ -1513,6 +1530,7 @@ const blocks = sorted.map(({ ring, pts }) => {
     ...(strict && !ring.some(({ e }) => e.kind === 'shore') ? { cars: Math.min(4, lots.filter((p) => inside(pts, ...p)).length), things: thingsIn(ring, pts) } : ring.some(({ e }) => railway.get(e)?.station) ? { cars: 0 } : {}),
     ...(floors.length > 0 ? { floors } : {}),
     ...(alone ? { cars: 0, things: [] } : {}),
+    ...(!strict && real && isBare(at) ? { cars: 0, things: [] } : {}),
     ...(houseIn.length > 0 ? { houses: houseIn.flat() } : {}),
     ...(shut.length > 0 ? { shut } : {}),
     ...(houseIn.length > 0 && inCentre(at) ? shopsIn(pts) : {}),
