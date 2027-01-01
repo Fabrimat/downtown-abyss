@@ -408,12 +408,14 @@ export class Pool {
    */
   inSight(frustum: Frustum): boolean {
     const at = this.mesh.instanceMatrix.array;
-    return this.objs.some((o) => {
+    for (let i = 0; i < this.objs.length; i++) {
+      const o = this.objs[i]!;
       const k = o.slot * 16;
       AROUND.center.set(at[k + 12]!, at[k + 13]!, at[k + 14]!);
       AROUND.radius = o.reach + this.arch.h * o.sy * SHADOWS + MARGIN;
-      return frustum.intersectsSphere(AROUND);
-    });
+      if (frustum.intersectsSphere(AROUND)) return true;
+    }
+    return false;
   }
 
   /** Marks changed ranges for upload. */
@@ -978,7 +980,6 @@ export class CityStage implements Stage {
     for (const g of this.grounds.values()) g.move();
   }
 
-  /** `climb` is 1 high on a mountain, where so much is in view that only tall things cast a real shadow. */
   /** Leaves out the kinds of which nothing is in the picture of `camera`. After `flush`, every picture anew. */
   cull(camera: Camera): void {
     camera.updateMatrixWorld();
@@ -986,6 +987,7 @@ export class CityStage implements Stage {
     for (const p of this.pools) if (p.mesh.visible && p.objs.length <= FEW) p.mesh.visible = p.inSight(seen);
   }
 
+  /** `climb` is 1 high on a mountain, where so much is in view that only tall things cast a real shadow. */
   flush(radius: number, shadows: boolean, climb = 0): void {
     for (const p of this.pools) {
       // In steps, because every step writes the whole pool again.
