@@ -668,6 +668,8 @@ const PLACES = {
   galleriafront: null,
   masotto: null,
   boulders: null,
+  quayrestaurant: null,
+  parapetwall: null,
   breakwater: null,
   tetrapods: null,
   stepgable: null,
