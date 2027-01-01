@@ -12,7 +12,7 @@ import { CH } from './terrain';
 import { State, type Obj, type World } from './world';
 
 /** Buildings of several parts have a name of their own, all others that of their kind. */
-export type SightName = 'duomo' | 'niklaas' | 'baafs' | 'michiels' | 'belfort' | 'castle' | 'meathall' | 'giuliano' | 'montalto' | 'francesco' | 'mazzini';
+export type SightName = 'duomo' | 'niklaas' | 'baafs' | 'michiels' | 'belfort' | 'castle' | 'meathall' | 'giuliano' | 'montalto' | 'francesco' | 'mazzini' | 'malta' | 'prefettura';
 
 /** A building as a whole. */
 export interface Sight extends Box {
@@ -30,6 +30,8 @@ const WHOLES: readonly { name: SightName; heart: ArchKey; parts: RegExp }[] = [
   { name: 'francesco', heart: 'francescoapse', parts: /^francesco/ },
   // The garden is known by the rockwork in its middle: a box around all of it would keep the camera far away from anyone who plays in it.
   { name: 'mazzini', heart: 'rockgrotto', parts: /^rockgrotto$/ },
+  { name: 'malta', heart: 'maltachurch', parts: /^malta/ },
+  { name: 'prefettura', heart: 'prefettfront', parts: /^prefett/ },
   { name: 'niklaas', heart: 'niklaasfront', parts: /^(niklaas|gothic)/ },
   { name: 'baafs', heart: 'baafstower', parts: /^(baafs|gothic)/ },
   { name: 'michiels', heart: 'gothicstump', parts: /^gothic/ },
@@ -40,7 +42,7 @@ const WHOLES: readonly { name: SightName; heart: ArchKey; parts: RegExp }[] = [
 /** Single ones, in real cities and in all others. */
 const SINGLE: ReadonlySet<ArchKey> = new Set<ArchKey>([
   'orion', 'catalani', 'zancafront', 'harbourtower', 'masonhouse', 'grainhouse', 'spijker', 'tollhouse', 'measurers', 'skippers', 'unfreeskippers', 'cityhallbay', 'posttower', 'fishgate',
-  'church', 'onionchurch', 'chapel', 'keep', 'belfry', 'towngate', 'windmill', 'cuckoohouse',
+  'church', 'onionchurch', 'chapel', 'keep', 'belfry', 'towngate', 'windmill', 'cuckoohouse', 'altarino',
   // Trees that are older than the houses around them.
   'banyan',
 ]);
