@@ -2,7 +2,8 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { PAINTED } from '../src/cities/paints';
 import { Game } from '../src/sim/game';
-import { FLOORS, RealPlan } from '../src/sim/plan/real';
+import { FLOORS } from '../src/sim/plan/floors';
+import { RealPlan } from '../src/sim/plan/real';
 import { terraces, type Part } from '../src/sim/plan/terraces';
 import { messina as map, parts } from './cities';
 
