@@ -53,7 +53,20 @@ interface Recipe {
   /** Squares with a paving of their own, all in metres of the game: `stone` is light, `slabs` light and dark in turn. */
   paving?: { why: string; stone?: number[]; slabs?: number[]; grey?: number[]; step?: number[]; pink?: number[]; stripe?: number[] }[];
   /** Stones at the foot of a shore: a line along the coast from south to north, with the sea on its right. */
-  banks?: { why: string; what: 'boulders' | 'tetrapods'; along: [number, number][] }[];
+  banks?: { why: string; what: 'boulders' | 'tetrapods'; tint?: string; along: [number, number][] }[];
+  /**
+   * What is laid out by hand, all in latitude and longitude. `walks` are paths `wide` metres broad, painted over the lawns;
+   * where two of them cross, one has `over`. `grounds` are patches of one kind.
+   */
+  walks?: { why: string; wide: number; over?: boolean; along: [number, number][] }[];
+  grounds?: { why: string; what: 'rubber' | 'rust' | 'isle'; at: [number, number][] }[];
+  /**
+   * Things in a row along a line, one every so many metres from `from` on, `aside` metres to the right of it and again for
+   * each further number. The kinds take turns. They face along the line, or the line if they stand beside it.
+   */
+  spaced?: { why: string; what: string[]; every: number; from?: number; aside?: number[]; turn?: number; size?: number; tint?: string; along: [number, number][] }[];
+  /** Places where the game strews nothing of its own: only what is put there, and people. */
+  bare?: { why: string; within: [number, number][] }[];
   /**
    * Between two corners in metres of the game, the ground floors have the businesses of the map and no others. `without`
    * are those that cannot be there, by their numbers in the map, and why.
@@ -888,6 +901,8 @@ const keep = (e: Edge): number => (e.kind === 'street' ? halfOf.get(e)! + WALK :
 type Piece = [number, number, number, number, number, number, number];
 
 const round2 = (v: number): number => Math.round(v * 100) / 100;
+/** What a mark of the recipe is painted with if it says nothing: white leaves would look like stones. */
+const OWN_COLOUR: Record<string, string> = { bush: '4f7f45', hedge: '4f7f45', flowers: 'f2b8c6' };
 /** Trees with a model of their own, and how high it is. */
 const TREES: Record<string, number> = { magnolia: 6.2, ficus: 8.7, clipfig: 5, datepalm: 9.4, fanpalm: 2.7, jacaranda: 6.4 };
 const yards = recipe.yards ?? [];
@@ -979,7 +994,7 @@ const landmarks = recipe.landmarks.map((l) => ({ ...l, xz: local(...l.at) }));
 /** The pieces of the banks, one behind the other. Their middle stays 2 m inside of the land, so that a block has them. */
 function shoreBanks(): (string | number)[][] {
   const out: (string | number)[][] = [];
-  for (const { what, along } of recipe.banks ?? []) {
+  for (const { what, tint = 'ffffff', along } of recipe.banks ?? []) {
     const pts = along.map((p) => local(...p));
     const shores = g.edges.filter((e) => e.kind === 'shore').map((e) => e.pts);
     let [next, moved] = [3.8, 0];
@@ -1005,7 +1020,7 @@ function shoreBanks(): (string | number)[][] {
         }
         if (far === 15) continue;
         moved = Math.max(moved, far);
-        out.push([what, round(x + uz * 2), round(z - ux * 2), Math.round((Math.atan2(-uz, ux) * 180) / Math.PI + 360) % 360, 1, 1, 0xffffff]);
+        out.push([what, round(x + uz * 2), round(z - ux * 2), Math.round((Math.atan2(-uz, ux) * 180) / Math.PI + 360) % 360, 1, 1, parseInt(tint, 16)]);
       }
       next -= d;
     }
@@ -1240,6 +1255,38 @@ function thingsIn(ring: Ring, pts: XZ[]): number[] {
 }
 
 const box = ([w, n, e, s]: readonly number[]): XZ[] => [[w!, n!], [e!, n!], [e!, s!], [w!, s!]];
+/** A smooth band around a line, in pieces that meet edge to edge. */
+function ribbon(line: XZ[], half: number): XZ[][] {
+  const p = smooth(line);
+  const sides = p.map(([x, z], k): [XZ, XZ] => {
+    const [a, b] = [p[Math.max(0, k - 1)]!, p[Math.min(p.length - 1, k + 1)]!];
+    const d = dist(a, b);
+    const [nx, nz] = [(-(b[1] - a[1]) / d) * half, ((b[0] - a[0]) / d) * half];
+    return [[x - nx, z - nz], [x + nx, z + nz]];
+  });
+  return sides.slice(1).map((q, k) => [sides[k]![0], q[0], q[1], sides[k]![1]]);
+}
+/** The things of the recipe that stand in rows, as marks. */
+function inRows(): (string | number)[][] {
+  return (recipe.spaced ?? []).flatMap(({ what, every, from = every / 2, aside = [0], turn = 0, size = 1, tint = 'ffffff', along }) => {
+    const p = smooth(along.map((q) => local(...q)));
+    const out: (string | number)[][] = [];
+    let [next, n] = [from, 0];
+    for (let k = 1; k < p.length; k++) {
+      const [a, b] = [p[k - 1]!, p[k]!];
+      const d = dist(a, b);
+      const [ux, uz] = [(b[0] - a[0]) / d, (b[1] - a[1]) / d];
+      for (; next < d; next += every, n++) {
+        for (const o of aside) {
+          const yaw = (Math.atan2(-uz, ux) * 180) / Math.PI + (o > 0 ? 180 : 0) + turn;
+          out.push([what[n % what.length]!, round(a[0] + ux * next - uz * o), round(a[1] + uz * next + ux * o), Math.round(yaw + 720) % 360, size, size, parseInt(tint, 16)]);
+        }
+      }
+      next -= d;
+    }
+    return out;
+  });
+}
 /** Streets of steps as they are in the map. How many steps they have is known once the heights are. */
 const rows: [row: number[], f: Flight][] = [];
 const halfway = (p: XZ[]): XZ => {
@@ -1263,6 +1310,8 @@ function floorsIn(pts: XZ[]): number[][] {
     ]),
     ...[...yards, ...raised.map((r) => ({ slabs: undefined, stone: r.stone })), ...(recipe.paving ?? [])].flatMap(({ slabs, stone }) => [[1, stone], [3, slabs]] as const).flatMap(([what, p]) => (p ? [{ what, p: Array.from({ length: p.length / 2 }, (_, k): XZ => [p[k * 2]!, p[k * 2 + 1]!]) }] : [])),
     ...(recipe.paving ?? []).flatMap(({ step, pink, stripe }) => [[2, step], [6, pink], [7, stripe]] as const).flatMap(([what, p]) => (p ? [{ what, p: Array.from({ length: p.length / 2 }, (_, k): XZ => [p[k * 2]!, p[k * 2 + 1]!]) }] : [])),
+    ...(recipe.walks ?? []).flatMap(({ wide, over, along }) => ribbon(along.map((q) => local(...q)), wide / 2).map((p) => ({ what: over ? 9 : 8, p }))),
+    ...(recipe.grounds ?? []).map(({ what, at }) => ({ what: { rubber: 10, rust: 11, isle: 12 }[what], p: at.map((q) => local(...q)) })),
     // Grey is the whole of every block whose middle lies in it, up to the streets, which are painted over it.
     ...(onGrey(middle(pts)) ? [{ what: 5, p: pts }] : []),
     ...lawns.map((p) => ({ what: 0, p })),
@@ -1357,12 +1406,14 @@ const blocks = sorted.map(({ ring, pts }) => {
   const strict = real && exactly(...at);
   const park = real && !strict && (hill || (houseIn.length === 0 && greens.some((q) => inside(q, ...at))));
   const floors = strict || recipe.sheets ? floorsIn(pts) : [];
+  const bare = (recipe.bare ?? []).map(({ within }) => within.map((q) => local(...q))).filter((p) => inside(pts, ...middle(p))).map((p) => p.flat().map(round2));
   return {
     area: water ? 'water' : outside ? 'meadow' : ring.some(({ e }) => e.kind === 'shore') ? 'downtown' : park ? 'park' : 'oldtown',
     ring: ring.map(({ e, ahead }) => (ahead ? 1 : -1) * (g.edges.indexOf(e) + 1)),
     // Where the streets are exact there is only what the source has. The quay keeps its own.
     ...(strict && !ring.some(({ e }) => e.kind === 'shore') ? { cars: Math.min(4, lots.filter((p) => inside(pts, ...p)).length), things: thingsIn(ring, pts) } : ring.some(({ e }) => railway.get(e)?.station) ? { cars: 0 } : {}),
     ...(floors.length > 0 ? { floors } : {}),
+    ...(bare.length > 0 ? { bare } : {}),
     ...(houseIn.length > 0 ? { houses: houseIn.flat() } : {}),
     ...(shut.length > 0 ? { shut } : {}),
     ...(houseIn.length > 0 && inCentre(at) ? shopsIn(pts) : {}),
@@ -1958,11 +2009,11 @@ const map = {
     if (!(kind in TREES)) throw new Error(`no tree is called ${kind}`);
     const size = Math.min(1.4, Math.max(0.7, high / TREES[kind]!));
     return [kind, round(x), round(z), (k * 137) % 360, Math.round(size * 100) / 100, Math.round(size * 100) / 100, 0xffffff];
-  }), ...landmarks.flatMap(({ what, xz: [x, z], turn, tint = 'ffffff', parts = [] }) => {
+  }), ...landmarks.flatMap(({ what, xz: [x, z], turn, tint, parts = [] }) => {
     const [c, s] = [Math.cos((turn * Math.PI) / 180), Math.sin((turn * Math.PI) / 180)];
     const whole = what ? [[what, 0, 0, 0] as (typeof parts)[number]] : [];
-    return [...whole, ...parts].map(([key, right, behind, more, wide = 1, high = 1]) => [key, round(x + c * right - s * behind), round(z - s * right - c * behind), (turn + more) % 360, wide, high, parseInt(tint, 16)]);
-  }), ...railings(), ...parapets(), ...shoreBanks()],
+    return [...whole, ...parts].map(([key, right, behind, more, wide = 1, high = 1]) => [key, round(x + c * right - s * behind), round(z - s * right - c * behind), (turn + more) % 360, wide, high, parseInt(tint ?? OWN_COLOUR[key] ?? 'ffffff', 16)]);
+  }), ...inRows(), ...railings(), ...parapets(), ...shoreBanks()],
   ...(berths.length > 0 ? { berths } : {}),
   ...(lanes.length > 0 ? { lanes } : {}),
   fence: fence.flatMap((p) => p.map((v) => round(v))),

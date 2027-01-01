@@ -5,10 +5,10 @@ const map = JSON.parse(readFileSync('src/cities/messina.json', 'utf8')) as { lan
 const all = (what: string): [string, number, number, ...number[]][] => map.landmarks.filter((m) => m[0] === what);
 
 test('the school at Piazza Vittoria is low wings with arched windows, and pines in its court', () => {
-  const parts = [...all('archwing'), ...all('stonepine')];
   expect(all('archwing')).toHaveLength(7);
-  expect(all('stonepine')).toHaveLength(7);
-  for (const [, x, z] of parts) expect(Math.hypot(x - 375, z + 1057)).toBeLessThan(40);
+  for (const [, x, z] of all('archwing')) expect(Math.hypot(x - 375, z + 1057)).toBeLessThan(40);
+  // Others stand along the tram beside the Fiera.
+  expect(all('stonepine').filter(([, x, z]) => Math.hypot(x - 375, z + 1057) < 40)).toHaveLength(7);
 });
 
 test('the oval place of the headland has its own fountain, and a low step around it', () => {
@@ -27,6 +27,20 @@ test('the headland has boulders, and tetrapods lie north of it', () => {
   for (const [, , z] of tetrapods) expect(z).toBeLessThan(-1115);
   // Every piece looks out to the sea, which lies in the east.
   for (const [, , , turn] of [...boulders, ...tetrapods]) expect(Math.sin((turn! * Math.PI) / 180)).toBeGreaterThan(0.4);
+});
+
+test('the Fiera park has its fountain, palms, discs, playground and fence', () => {
+  const inPark = (what: string): number => all(what).filter(([, x, z]) => x > 455 && x < 740 && z > -1440 && z < -1140).length;
+  expect(inPark('senatefountain')).toBe(1);
+  expect(inPark('datepalm')).toBe(9);
+  expect(inPark('whitedisc')).toBe(7);
+  expect(inPark('playtower')).toBe(1);
+  expect(inPark('stonepine')).toBeGreaterThan(8);
+  expect(inPark('railing')).toBeGreaterThan(70);
+  expect(inPark('pigeon')).toBeGreaterThan(20);
+  // Nothing of the old exhibition halls, and the places of the buildings to come are free.
+  expect(inPark('casa')).toBe(0);
+  expect(all('senatefountain').length).toBeGreaterThan(0);
 });
 
 test('the marina has its jetties, its long breakwater and its boats, and no boat lies across a jetty', () => {

@@ -138,6 +138,16 @@ export const MESSINASQUARE = {
     g.ball(0, 3.1, 0, 2.9, 1.7, 2.9, DEEP).ball(1.2, 3.6, 0.6, 1.8, 1.25, 1.8, 0x46753f).ball(-1.1, 3.7, -0.5, 1.8, 1.25, 1.8, 0x3a6338).ball(-0.2, 4.0, 0.9, 1.6, 1.0, 1.6, 0x46753f);
   },
   // A block of white stone to sit on.
+  // One of the flat white discs that stand about in the grass of the park on the seafront, on a short stem.
+  whitedisc(g: Geo) {
+    g.cyl(0, 0, 0, 0.22, 0.16, 0.42, 8, 0xd9d7d0).cyl(0, 0.38, 0, 0.52, 0.72, 0.1, 12, 0xf7f6f2).cyl(0, 0.48, 0, 0.72, 0.4, 0.09, 12, 0xffffff);
+  },
+  // A town pigeon: dark slate with a green neck, so that nobody takes it for a stone.
+  pigeon(g: Geo) {
+    g.ball(0, 0.17, 0, 0.12, 0.1, 0.19, 0x59616e).ball(0, 0.27, 0.13, 0.07, 0.08, 0.07, 0x3f8f6e).ball(0, 0.33, 0.16, 0.055, 0.05, 0.06, 0x59616e).box(0, 0.31, 0.23, 0.03, 0.025, 0.06, 0xe8a24a);
+    g.box(0, 0.15, -0.24, 0.13, 0.03, 0.16, 0x2f3540);
+    for (const x of [-0.05, 0.05]) g.box(x, 0, 0.02, 0.025, 0.1, 0.025, 0xd9574a);
+  },
   stonebench(g: Geo) {
     for (const x of [-0.8, 0.8]) g.box(x, 0, 0, 0.35, 0.3, 0.5, 0xcfccc4);
     g.box(0, 0.3, 0, 2.4, 0.2, 0.65, 0xeeece5);

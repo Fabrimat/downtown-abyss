@@ -643,6 +643,9 @@ const rows = {
   greatfig: ['nature', 18.0, 20.0, 18.0, { need: 5.6, solid: true, worth: 1.8 }],
   stonepine: ['nature', 9.4, 11.0, 9.4, { need: 2.6, solid: true, worth: 1.4 }],
   columnpine: ['nature', 5.8, 26.0, 5.8, { need: 4, solid: true, worth: 1.8 }],
+  // On the seafront of Messina, see models/messinasquare.ts.
+  whitedisc: ['street', 1.45, 0.57, 1.45],
+  pigeon: ['nature', 0.24, 0.38, 0.52],
   podocarp: ['nature', 10.4, 16.0, 10.4, { need: 3.8, solid: true, worth: 1.6 }],
   jacaranda: ['nature', 5.4, 6.4, 5.4, { need: 2 }],
   quaybay: ['buildings', 13.4, 20.0, 17.3, { solid: true, worth: 1.4 }],

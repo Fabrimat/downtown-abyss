@@ -643,6 +643,8 @@ const PLACES = {
   banyan: null,
   greatfig: null,
   columnpine: null,
+  whitedisc: null,
+  pigeon: null,
   stonepine: null,
   podocarp: null,
   jacaranda: null,

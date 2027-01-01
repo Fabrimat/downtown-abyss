@@ -227,6 +227,8 @@ export class Lot {
   private next = -1;
   /** Ground that is not the same as the rest of the block. */
   readonly pads: Pad[] = [];
+  /** Where nothing is put at a free spot, see `bare` in real.ts. */
+  bare: readonly Pts[] = [];
   readonly heaps: Heap[] = [];
   /** Ways in from the road. */
   readonly drives: Drive[] = [];
@@ -361,6 +363,7 @@ export class Lot {
   place(key: ArchKey, x: number, z: number, fx: number, fz: number, tint: number, sx = 1, sy = sx, sz = sx, gap = 0.25): boolean {
     const a = ARCH[key];
     const yaw = atan2(fx, fz);
+    if (this.bare.some((p) => inside(p, x, z))) return false;
     if (!this.fits(x, z, cos(yaw), -sin(yaw), (a.w * sx) / 2, (a.d * sz) / 2, gap)) return false;
     this.put(key, x, z, yaw, tint, sx, sy, sz);
     return true;
@@ -938,6 +941,11 @@ const DARK_SLAB = 0xa39c90;
 /** The paving of a promenade by the sea, and the paler bands across it. */
 const PINK = 0xd9a89c;
 const PINK_STRIPE = 0xecd0c4;
+/** The broad paths of a park, the dark and the red of the floor of a playground, and the green islands in it. */
+const PATH = 0xd3d1ca;
+const RUBBER = 0x55585e;
+const RUST = 0xa9553d;
+const GREEN_ISLE = 0x79a854;
 const SLAB_SIDE = 1.4;
 const KERBSTONE = 0xf0ece2;
 const KERB = 0.35;
@@ -963,7 +971,7 @@ const TREAD = 0xc4bbab;
 const CHEEK = 0x9b9488;
 
 /** A street of steps: its stones from one side to the other, the edge of every step, and a rail beside it. */
-function flight(l: Lot, [half, count, ...pts]: Pts, cover: (q: Pts, layer: 0 | 1 | 2, surface: Surface, colour: number) => void): void {
+function flight(l: Lot, [half, count, ...pts]: Pts, cover: (q: Pts, layer: Pad['layer'], surface: Surface, colour: number) => void): void {
   const long = lengthOf(pts);
   const strip = (s0: number, s1: number, from: number, to: number): number[] => {
     const [ax, az, ux, uz] = along(pts, s0);
@@ -1002,8 +1010,9 @@ function flight(l: Lot, [half, count, ...pts]: Pts, cover: (q: Pts, layer: 0 | 1
  * A block of a real city: what stands there is given, and only what people leave about is not. Some have hundreds of
  * houses, so it stops after every few things. Whoever has time goes on.
  */
-function* real(l: Lot, { houses, shut, shops, named, trees, marks, cars, things, floors = [], terraces: joined }: Given): Generator<undefined, void> {
+function* real(l: Lot, { houses, shut, shops, named, trees, marks, cars, things, floors = [], bare = [], terraces: joined }: Given): Generator<undefined, void> {
   const { rng, block } = l;
+  l.bare = bare as readonly Pts[];
   l.crowd = new Nearby(l.boxes);
   for (const [key, x, z, turn, wide, high, tint] of marks) {
     const yaw = (turn * Math.PI) / 180;
@@ -1013,7 +1022,7 @@ function* real(l: Lot, { houses, shut, shops, named, trees, marks, cars, things,
     if (need > 7 && !AFLOAT.has(key)) l.hold(x + sin(yaw) * (d / 2 + 5), z + cos(yaw) * (d / 2 + 5), cos(yaw), -sin(yaw), w * 0.45, 5);
   }
   for (const [what, ...p] of floors) {
-    const cover = (q: Pts, layer: 0 | 1 | 2, surface: Surface, colour: number): void => {
+    const cover = (q: Pts, layer: Pad['layer'], surface: Surface, colour: number): void => {
       const t = triangles(q);
       for (let k = 0; k < t.length; k += 3) l.pads.push({ layer, pts: [0, 1, 2].flatMap((n) => [q[t[k + n]! * 2]!, q[t[k + n]! * 2 + 1]!]), surface, colour });
     };
@@ -1022,6 +1031,11 @@ function* real(l: Lot, { houses, shut, shops, named, trees, marks, cars, things,
     else if (FLOORS[what!] === 'step') cover(p, 1, SURFACE.plain, RISER);
     else if (FLOORS[what!] === 'pink') cover(p, 0, SURFACE.paving, PINK);
     else if (FLOORS[what!] === 'stripe') cover(p, 1, SURFACE.plain, PINK_STRIPE);
+    else if (FLOORS[what!] === 'walk') cover(p, 3, SURFACE.paving, PATH);
+    else if (FLOORS[what!] === 'cross') cover(p, 4, SURFACE.paving, PATH);
+    else if (FLOORS[what!] === 'rubber') cover(p, 3, SURFACE.plain, RUBBER);
+    else if (FLOORS[what!] === 'rust') cover(p, 4, SURFACE.plain, RUST);
+    else if (FLOORS[what!] === 'isle') cover(p, 4, SURFACE.grass, GREEN_ISLE);
     else if (FLOORS[what!] === 'slabs') {
       cover(p, 0, SURFACE.paving, PALE);
       slabs(p, (q) => cover(q, 1, SURFACE.plain, DARK_SLAB));
@@ -1154,6 +1168,8 @@ function* real(l: Lot, { houses, shut, shops, named, trees, marks, cars, things,
   // Without these there is nothing between a crate and a house, and a hole starves.
   yield* strew('kiosk', Math.round(0.6 * n), [0x3f8f86, 0xd9574a]);
   yield* strew('icecart', Math.round((yard ? 0.2 : 0.8) * n), cloth);
+  // People walk everywhere.
+  l.bare = [];
   yield* strew('person', Math.round(3.4 * n), CLOTHES);
   yield;
 }

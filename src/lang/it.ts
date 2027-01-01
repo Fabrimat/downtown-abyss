@@ -2518,6 +2518,8 @@ export const it: Words = {
     banyan: 'Ficus secolare',
     greatfig: 'Grande fico',
     columnpine: 'Pino colonnare',
+    whitedisc: 'Disco bianco',
+    pigeon: 'Piccione',
     podocarp: 'Podocarpo',
     fanpalm: 'Palma nana',
     jacaranda: 'Jacaranda',

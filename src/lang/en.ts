@@ -2562,6 +2562,8 @@ export const en = {
     banyan: 'Old fig tree',
     greatfig: 'Great fig',
     columnpine: 'Column pine',
+    whitedisc: 'White disc seat',
+    pigeon: 'Pigeon',
     podocarp: 'Weeping podocarp',
     fanpalm: 'Fan palm',
     jacaranda: 'Jacaranda',

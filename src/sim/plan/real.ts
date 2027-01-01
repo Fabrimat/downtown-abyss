@@ -54,10 +54,12 @@ export interface Given {
   things?: readonly number[];
   /** What is painted on the ground: which of `FLOORS`, then x and z of the corners in turn. */
   floors?: readonly (readonly number[])[];
+  /** Places where nothing is strewn, x and z of the corners in turn. */
+  bare?: readonly (readonly number[])[];
 }
 
 /** What may be painted on the ground of a block, in the order of the converter: a lawn with its kerb, light stone, the edge of a step, light and dark slabs in turn, and a street of steps, which has half its width, the number of its steps and its middle line instead of corners. */
-export const FLOORS = ['lawn', 'stone', 'step', 'slabs', 'flight', 'grey', 'pink', 'stripe'] as const;
+export const FLOORS = ['lawn', 'stone', 'step', 'slabs', 'flight', 'grey', 'pink', 'stripe', 'walk', 'cross', 'rubber', 'rust', 'isle'] as const;
 /** What a map may put on a square, in the order of the converter. */
 export const THINGS = ['bench', 'bin', 'lamp', 'kiosk', 'postbox'] as const satisfies readonly ArchKey[];
 
@@ -335,7 +337,7 @@ export class RealPlan extends Plan {
       b.id = FIRST + this.count[0] + this.count[1] + (numbers?.blocks[k] ?? k);
       this.area.set(b.id, q.area);
       face.area.set(b.id, q.area);
-      b.given = { houses: q.houses ?? [], trees: q.trees ?? [], marks: marks.filter((m) => inside(b.pts, m[1], m[2])), terraces: this.map.terraces ?? false, ...(q.cars === undefined ? {} : { cars: q.cars }), ...(q.things ? { things: q.things } : {}), ...(q.floors ? { floors: q.floors } : {}), ...(q.shut ? { shut: q.shut } : {}), ...(q.shops ? { shops: q.shops } : {}), ...(q.named ? { named: q.named } : {}) };
+      b.given = { houses: q.houses ?? [], trees: q.trees ?? [], marks: marks.filter((m) => inside(b.pts, m[1], m[2])), terraces: this.map.terraces ?? false, ...(q.cars === undefined ? {} : { cars: q.cars }), ...(q.things ? { things: q.things } : {}), ...(q.floors ? { floors: q.floors } : {}), ...(q.bare ? { bare: q.bare } : {}),...(q.shut ? { shut: q.shut } : {}), ...(q.shops ? { shops: q.shops } : {}), ...(q.named ? { named: q.named } : {}) };
     }
     // Also those that a neighbour has made.
     const own = new Set(net.blocks.flatMap((b) => b.ring.map((s) => s.line)));
