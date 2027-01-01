@@ -801,6 +801,8 @@ const rows = {
   carmineback: ['buildings', 29.0, 16.0, 20.6, { need: 10, solid: true, worth: 1.6 }],
   carminetower: ['buildings', 7.0, 26.0, 7.0, { need: 5, solid: true, worth: 1.8 }],
   carmineconvent: ['buildings', 22.4, 11.7, 28.4, { need: 10, solid: true, worth: 1.4 }],
+  // A length of the strip between two carriageways: a kerb of pale stone round a bed.
+  medianbed: ['street', 3, 0.3, 1.6, { need: 0.9 }],
 } satisfies Record<string, Row>;
 
 export type ArchKey = keyof typeof rows;

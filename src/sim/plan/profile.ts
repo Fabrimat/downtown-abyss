@@ -99,5 +99,5 @@ export function mixed(line: Line): boolean {
 
 /** One of the main roads between large places. */
 export function broad(line: Line): boolean {
-  return line.profile !== undefined && line.profile !== 'road' && line.profile !== 'path' && line.profile !== 'route';
+  return line.broad === true || (line.profile !== undefined && line.profile !== 'road' && line.profile !== 'path' && line.profile !== 'route');
 }

@@ -314,6 +314,11 @@ export class RealPlan extends Plan {
       if (sheet.lava?.includes(k)) l.lava = true;
       if (sheet.trading?.includes(k)) l.trading = true;
       if (sheet.grey?.includes(k)) l.grey = true;
+      if (sheet.broad?.includes(k)) l.broad = true;
+      const twin = sheet.twin?.find(([q]) => q === k)?.[1];
+      if (twin) l.twin = twin;
+      const kerbs = sheet.kerbs?.find(([q]) => q === k)?.[1];
+      if (kerbs && laneFor(l, 'cycle')) l.kerbs = kerbs;
       // As for the rails. Only Messina asks for it yet.
       if (this.map.tarred && !l.foot && this.buses?.on(l).length) l.bused = true;
       l.free = true;

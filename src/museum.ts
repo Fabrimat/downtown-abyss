@@ -266,6 +266,7 @@ const PLACES = {
   solarshelter: null,
   buspole: null,
   rimbin: null,
+  medianbed: null,
   tramlight: null,
   stairs: ['rail', 'station'],
   station: ['rail', 'station'],

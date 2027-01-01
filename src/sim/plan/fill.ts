@@ -1547,8 +1547,8 @@ export function fillLine(l: Line, seed: number, areaOf: (b: Block | null) => Are
     }
     const head = at - side * (long * 2 + ARCH.busramp.w + 0.3);
     put('buspost', head, inner + 0.2, ...back(head));
-    // The kerbs keep the cars out of the path, never across a way into a yard.
-    for (const end of [-1, 1]) {
+    // The kerbs keep the cars out of the path, never across a way into a yard. Some lanes have them all along already.
+    for (const end of l.kerbs === side ? [] : [-1, 1]) {
       for (let k = 0; k < KERBS; k++) {
         const s = at + side * end * (RAISED + 1.7 + k * 2.2);
         if (s < a + 1 || s > b - 1 || drives.some((q) => q.side === side && Math.abs(q.s - s) < q.wide / 2 + 1)) continue;
@@ -1736,6 +1736,19 @@ export function fillLine(l: Line, seed: number, areaOf: (b: Block | null) => Are
       }
     }
   }
+  // Kerbs all along such a lane, open where cars turn into a yard and where the platform of a stop begins.
+  if (l.kerbs) {
+    const side = l.kerbs;
+    for (let s = a + 1.2; s < b - 1; s += 2.2) {
+      if (drives.some((q) => q.side === side && Math.abs(q.s - s) < q.wide / 2 + 1)) continue;
+      if (bays.some((q) => q.platform && q.side === side && Math.abs(q.s - s) < RAISED + 1)) continue;
+      const [x, z, dx, dz] = spot(s, 0);
+      const [kx, kz] = spot(s, side * (edge(l) - 0.14));
+      // Where the line bends the path is not where the middle of the road is.
+      if (hypot(kx - x, kz - z) > edge(l)) continue;
+      items.push({ arch: ARCH.lanekerb, x: kx, z: kz, yaw: atan2(dz * side, -dx * side), sx: 1, sy: 1, sz: 1, tint: 0xffffff });
+    }
+  }
   for (const side of [1, -1]) {
     const beside = side > 0 ? l.right : l.left;
     const area = areaOf(beside);
@@ -1823,7 +1836,30 @@ export function fillLine(l: Line, seed: number, areaOf: (b: Block | null) => Are
         continue;
       }
       const inside = l.profile === 'promenade';
-      const item = drop(shelter, h.s, inside ? side * SHELTERED : wall, ...face(h.s, true), h.tint);
+      let back = inside ? side * SHELTERED : wall;
+      // The deep shelter with its panels moves towards the road where a house stands closer than the pavement is wide.
+      if (shelter === 'solarshelter') {
+        const houses = beside?.given?.houses ?? [];
+        // The large buildings of its own stand in the way like any house.
+        const landmarks = (beside?.given?.marks ?? []).filter(([key]) => ARCH[key].solid);
+        const [, , dx, dz] = spot(h.s, 0);
+        const { w, d } = ARCH.solarshelter;
+        const inHouse = (o: number): boolean => {
+          const [x, z] = spot(h.s, o);
+          for (let k = 0; k < houses.length; k += 7) {
+            const yaw = (houses[k + 2]! * Math.PI) / 180;
+            const house = { x: houses[k]!, z: houses[k + 1]!, ux: cos(yaw), uz: -sin(yaw), hw: houses[k + 3]! / 2, hd: houses[k + 4]! / 2 };
+            if (touch(house, x, z, dx, dz, w / 2, d / 2 + 0.15)) return true;
+          }
+          return landmarks.some(([key, mx, mz, turn, wide]) => {
+            const yaw = (turn * Math.PI) / 180;
+            const a = ARCH[key];
+            return touch({ x: mx, z: mz, ux: cos(yaw), uz: -sin(yaw), hw: (a.w * wide) / 2, hd: (a.d * wide) / 2 }, x, z, dx, dz, w / 2, d / 2 + 0.05);
+          });
+        };
+        while (Math.abs(back) > l.half + 0.9 && inHouse(back)) back -= side * 0.1;
+      }
+      const item = drop(shelter, h.s, back, ...face(h.s, true), h.tint);
       out.stops.push(h.tram ? { item, side, s: h.s, tram: true } : { item, side, s: h.s });
       // Hands off the pavement in front of it, where people queue and get off.
       const [qx, qz, ux, uz] = spot(h.s, side * (inside ? PLANTED : l.half + 1.1));
@@ -1832,6 +1868,8 @@ export function fillLine(l: Line, seed: number, areaOf: (b: Block | null) => Are
       drop(h.solar ? 'rimbin' : 'bin', h.s - side * 3.2, inside ? side * SHELTERED : basket, 0, 1, 0x46597a);
       if (bays.some((q) => q.platform && q.side === side && q.s === h.s)) platform(side, h.s);
     }
+    // Towards the other carriageway there is no pavement, only the strip with its trees.
+    if (l.twin === side) continue;
     // A street for people alone that runs over a square is part of it: the lamps and benches there are those of the square.
     if (l.foot && !doorsteps.some((d) => d.side === side)) continue;
     const urban = area !== 'fields' && area !== 'forest' && area !== 'meadow';

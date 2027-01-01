@@ -52,6 +52,12 @@ export interface Line {
   trading?: boolean;
   /** A way across a square of grey stone. */
   grey?: boolean;
+  /** A main road, though it is drawn narrower than one. */
+  broad?: boolean;
+  /** Of two carriageways, the side on which the strip between them lies: 1 right, -1 left of the line. */
+  twin?: number;
+  /** The side on which low kerbs keep the cars out of the way for cycles, along the whole line. */
+  kerbs?: number;
   /** Buses of a real city pass here, and nothing that falls over easily stands in their way. */
   bused?: boolean;
   /** From the map of a real city: it meets others at any angle, any number of them, and may just end. */

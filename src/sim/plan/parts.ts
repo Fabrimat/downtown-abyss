@@ -25,6 +25,12 @@ export interface Sheet {
   trading?: number[];
   /** Ways across a square of grey stone. */
   grey?: number[];
+  /** Main roads that are drawn narrower than such a road usually is. */
+  broad?: number[];
+  /** Carriageways with a strip between them, and the side on which it lies: 1 right, -1 left of the line. */
+  twin?: [line: number, side: number][];
+  /** Lines with low kerbs along their lane for cycles, and on which side. */
+  kerbs?: [line: number, side: number][];
   /** Which ones of the whole city these are, if it has more. A line between two sheets is in both, with the same number. */
   numbers?: { nodes: number[]; lines: number[]; blocks: number[] };
   /** Lines with the rails of trams, by their place in `lines`: on a strip of their own, in the lane of the cars, or in a street for people on foot. */

@@ -2180,6 +2180,7 @@ export const it: Words = {
     busramp: 'Rampa della pedana',
     buspost: 'Delimitatore di testa',
     lanekerb: 'Cordolo della ciclabile',
+    medianbed: 'Spartitraffico',
     solarshelter: 'Pensilina solare',
     buspole: 'Palina alta della fermata',
     rimbin: 'Cestino della fermata',

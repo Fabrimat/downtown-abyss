@@ -2224,6 +2224,7 @@ export const en = {
     busramp: 'Platform ramp',
     buspost: 'Platform marker post',
     lanekerb: 'Cycle lane kerb',
+    medianbed: 'Central strip',
     solarshelter: 'Solar bus shelter',
     buspole: 'Bus stop pole',
     rimbin: 'Bus stop litter bin',

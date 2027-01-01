@@ -19,6 +19,7 @@ import { FLOORS } from '../../src/sim/plan/floors.ts';
 import { BANK } from '../../src/sim/plan/bank.ts';
 import { PAINTED } from '../../src/cities/paints.ts';
 import { frame, type Thing } from './place.ts';
+import { narrow, strip, type Median } from './median.ts';
 import { KINDS, kindOf, tagOf } from './shops.ts';
 
 interface Recipe {
@@ -153,7 +154,10 @@ interface Recipe {
   /** Height of the quay above the sea. The game has its quays at 0. */
   quay: number;
   /** Trees that the map does not have: a line, and one tree every so many metres. */
-  rows?: { every: number; along: [number, number][] }[];
+  rows?: { every: number; along: [number, number][]; apart?: number }[];
+  median?: Median;
+  /** Streets that a building of our own stands closer to than their width allows: the one through `at` is drawn this narrow. */
+  tight?: { why: string; at: [number, number]; half: number }[];
   /** Ways of the map that are only paving: a square is one block, and nobody drives across it. */
   paved: number[];
   /** Buildings that the map does not have: their kind as in the map, and x and z of their corners in turn, in metres of the game. */
@@ -913,6 +917,16 @@ for (const e of g.edges) {
 }
 
 for (const e of railway.keys()) halfOf.set(e, TRACKS);
+const twins = new Set(g.edges.filter((e, k) => e.kind === 'street' && waysOf[k]!.some((q) => recipe.median?.streets.includes(q.tags?.name ?? ''))));
+// A main road that is drawn narrower stays one, with its lights and crossings.
+const asWide = new Map(halfOf);
+narrow(g.edges, twins, halfOf);
+for (const { at, half } of recipe.tight ?? []) {
+  const [x, z] = local(...at);
+  const e = g.edges.filter((q) => q.kind === 'street').sort((a, b) => away(a.pts, x, z) - away(b.pts, x, z))[0]!;
+  halfOf.set(e, Math.min(halfOf.get(e)!, half));
+}
+const squeezed = new Set([...halfOf].flatMap(([e, half]) => (half < asWide.get(e)! && asWide.get(e)! >= 7 ? [e] : [])));
 /** Is this place too close to the railway? */
 const atRailway = (x: number, z: number): boolean => [...railway].some(([e, l]) => {
   if (away(e.pts, x, z) < l.free) return true;
@@ -944,11 +958,15 @@ for (const q of osm.elements) {
   }
 }
 
-for (const { every, along } of recipe.rows ?? []) {
+for (const { every, along, apart } of recipe.rows ?? []) {
   const p = along.map((q) => local(...q));
   for (let k = 1; k < p.length; k++) {
     const [a, b] = [p[k - 1]!, p[k]!];
-    for (let s = 0; s < dist(a, b); s += every) trees.push([a[0] + ((b[0] - a[0]) * s) / dist(a, b), a[1] + ((b[1] - a[1]) * s) / dist(a, b)]);
+    for (let s = 0; s < dist(a, b); s += every) {
+      const at: XZ = [a[0] + ((b[0] - a[0]) * s) / dist(a, b), a[1] + ((b[1] - a[1]) * s) / dist(a, b)];
+      // Where trees stand already, none is added.
+      if (apart === undefined || !trees.some((q) => dist(q, at) < apart)) trees.push(at);
+    }
   }
 }
 
@@ -1397,6 +1415,12 @@ for (let [x, z] of trees) {
   planted.push([x, z]);
 }
 console.log(`trees: ${trees.length} in the source and the recipe, ${planted.length} planted, ${felled} without a place`);
+const crossings = osm.elements.flatMap((q) => (q.type === 'node' && q.tags?.highway === 'crossing' ? [local(q.lat!, q.lon!)] : []));
+const standing: XZ[] = [...planted, ...(recipe.gardens ?? []).flatMap((h) => h.trees).map(([lat, lon]) => local(lat, lon))];
+const median = recipe.median ? strip(recipe.median, (lat) => local(lat, recipe.origin[1])[1], g.edges, twins, halfOf, crossings, standing) : null;
+/** The outer side of the carriageways that the map gives a lane for cycles: low kerbs keep the cars out of it. */
+const kerbsOf = new Map([...(median?.sides ?? [])].flatMap(([e, side]) => (waysOf[g.edges.indexOf(e)]!.some(lane) ? [[e, -side] as const] : [])));
+console.log(`median: ${median?.items.length ?? 0} things beside ${median?.sides.size ?? 0} carriageways, kerbs along ${kerbsOf.size} of them`);
 const views = (recipe.views ?? []).map((v) => ({ line: [local(...v.from), local(...v.to)], half: v.wide / 2 }));
 /** Metres between two benches along the edge of a square, how far they stand from the pavement, and how much room makes it a square. */
 const ROW = 13;
@@ -2278,6 +2302,12 @@ function tellBeds(beds: readonly Profile[]): void {
 
 if (outlines) writeFileSync(recipeFile.replace(/\.json$/, '_ways.json'), `{"notice":${JSON.stringify(`Contains information from OpenStreetMap (${osm.osm3s.timestamp_osm_base.slice(0, 10)}), © OpenStreetMap contributors, ODbL 1.0, openstreetmap.org/copyright`)},"lines":[\n${waysOf.map((w) => JSON.stringify(w.map((q) => q.id))).join(',\n')}\n]}\n`);
 
+/** For each of these lines that has one, its number and a side of it. */
+function sided(name: string, of: ReadonlyMap<Edge, number> | undefined, own: readonly number[]): object {
+  const found = own.flatMap((l, k) => (of?.has(g.edges[l]!) ? [[k, of.get(g.edges[l]!)]] : []));
+  return found.length > 0 ? { [name]: found } : {};
+}
+
 /** Some of the blocks, with their own lines and nodes and the numbers that these have in the city. */
 function part(which: number[]): object {
   const ownLines = [...new Set(which.flatMap((b) => blocks[b]!.ring.map((q) => Math.abs(q) - 1)))].sort((a, b) => a - b);
@@ -2312,6 +2342,9 @@ function part(which: number[]): object {
     nodes: ownNodes.flatMap((n) => [round(nodes[n]!.x), round(nodes[n]!.z)]),
     lines: ownLines.map((n) => lines[n]!).map((l) => [l.kind, nodeAt.get(l.a), nodeAt.get(l.b), l.half, ...l.pts.slice(2, -2)]),
     ...(own.length > 0 ? { foot: own } : {}),
+    ...(ownLines.some((l) => squeezed.has(g.edges[l]!)) ? { broad: ownLines.flatMap((l, k) => (squeezed.has(g.edges[l]!) ? [k] : [])) } : {}),
+    ...sided('twin', median?.sides, ownLines),
+    ...sided('kerbs', kerbsOf, ownLines),
     ...(lava.length > 0 ? { lava } : {}),
     ...(shopping.length > 0 ? { trading: shopping } : {}),
     ...(grey.length > 0 ? { grey } : {}),
@@ -2426,7 +2459,7 @@ const map = {
       const on = key === 'tree' || key in TREES ? offRoad(...at) : at;
       return on ? [[key, round(on[0]), round(on[1]), (turn + more) % 360, wide, high, parseInt(tint, 16)]] : [];
     });
-  }), ...enclosures(), ...plantings(), ...(recipe.gardens ?? []).flatMap((h) => h.stands ?? []).map(([key, x, z, turn, wide = 1, high = 1, tint = 'ffffff']): Railing => [key, x, z, turn, wide, high, parseInt(tint, 16)]), ...hedges(), ...railings(), ...parapets(), ...highWalls(), ...shoreBanks()],
+  }), ...enclosures(), ...plantings(), ...(recipe.gardens ?? []).flatMap((h) => h.stands ?? []).map(([key, x, z, turn, wide = 1, high = 1, tint = 'ffffff']): Railing => [key, x, z, turn, wide, high, parseInt(tint, 16)]), ...hedges(), ...railings(), ...parapets(), ...highWalls(), ...shoreBanks(), ...(median?.items ?? [])],
   ...(berths.length > 0 ? { berths } : {}),
   ...(lanes.length > 0 ? { lanes } : {}),
   fence: fence.flatMap((p) => p.map((v) => round(v))),
