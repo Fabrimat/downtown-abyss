@@ -7,7 +7,9 @@ import {
   Group,
   InstancedBufferAttribute,
   InstancedBufferGeometry,
+  Frustum,
   InstancedMesh,
+  Matrix4,
   Mesh,
   PlaneGeometry,
   Sphere,
@@ -182,6 +184,15 @@ const LOST: ReadonlySet<ArchKey> = new Set<ArchKey>(['phone', 'cup', 'paper', 't
 
 /** Is it a vehicle or an engine that is switched off, or stands there with nobody in it? Then its lamps are off. Who drives a scooter sits on it, not in it. */
 export const vacant = (o: Obj): boolean => (o.idle || (o.riders === 0 && o.state !== State.Driven)) && ((o.arch.cat === 'vehicles' && !AFLOAT.has(o.arch.key)) || ENGINES.has(o.arch.key));
+
+/** Kinds of which there are more than this are always drawn: to look at each of them would cost more than it saves. */
+const FEW = 16;
+/** Metres of shadow for a metre of height while the sun is low, and metres to spare around the picture. */
+const SHADOWS = 3;
+const MARGIN = 4;
+const AROUND = new Sphere();
+const seen = new Frustum();
+const looking = new Matrix4();
 
 /** All instances of one archetype, or of a part of one: one draw call. */
 export class Pool {
@@ -376,6 +387,20 @@ export class Pool {
     a[k + 2] = gz;
     a[k + 3] = drop;
     this.landDirty = true;
+  }
+
+  /**
+   * Is any of them in the picture, or near enough for its shadow to fall into it? Only asked of kinds of which
+   * there are few: each kind is a draw of its own, and what stands all round, out of sight, need not be one.
+   */
+  inSight(frustum: Frustum): boolean {
+    const at = this.mesh.instanceMatrix.array;
+    return this.objs.some((o) => {
+      const k = o.slot * 16;
+      AROUND.center.set(at[k + 12]!, at[k + 13]!, at[k + 14]!);
+      AROUND.radius = o.reach + this.arch.h * o.sy * SHADOWS + MARGIN;
+      return frustum.intersectsSphere(AROUND);
+    });
   }
 
   /** Marks changed ranges for upload. */
@@ -947,6 +972,13 @@ export class CityStage implements Stage {
   }
 
   /** `climb` is 1 high on a mountain, where so much is in view that only tall things cast a real shadow. */
+  /** Leaves out the kinds of which nothing is in the picture of `camera`. After `flush`, every picture anew. */
+  cull(camera: Camera): void {
+    camera.updateMatrixWorld();
+    seen.setFromProjectionMatrix(looking.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
+    for (const p of this.pools) if (p.mesh.visible && p.objs.length <= FEW) p.mesh.visible = p.inSight(seen);
+  }
+
   flush(radius: number, shadows: boolean, climb = 0): void {
     for (const p of this.pools) {
       // In steps, because every step writes the whole pool again.
