@@ -101,11 +101,12 @@ export const OLDTREES = {
         for (let i = 0; i < 3; i++) {
           // Turned a little, or two of the three would mirror each other and share a plane.
           // Turned, and each a little further out than the one before, or their sides would meet in one plane.
+          const high = waist + (i === 0 ? 0.5 : 0);
           const b = i * 2.094 + k + 1.01;
           const [c, s] = [Math.cos(b) * (1 + i * 0.05), Math.sin(b) * (1 + i * 0.05)];
           // Spread at the foot and under the limb, and close together in between.
-          g.limb(x + c * r * 1.6, 0, z + s * r * 1.6, x + c * r * 0.5, waist, z + s * r * 0.5, r, [STEM, PALE, SHADE][(k + i) % 3]!, r * 0.8);
-          g.limb(x + c * r * 0.5, waist, z + s * r * 0.5, x * 0.9 + c * r * 2.6, 6.8 + 1.4 * odd(k + i), z * 0.9 + s * r * 2.6, r * 0.8, [STEM, SHADE, PALE][(k + i) % 3]!, r * 0.55);
+          g.limb(x + c * r * 1.6, 0, z + s * r * 1.6, x + c * r * 0.5, high, z + s * r * 0.5, r, [STEM, PALE, SHADE][(k + i) % 3]!, r * 0.8);
+          g.limb(x + c * r * 0.5, high, z + s * r * 0.5, x * 0.9 + c * r * 2.6, 6.8 + 1.4 * odd(k + i), z * 0.9 + s * r * 2.6, r * 0.8, [STEM, SHADE, PALE][(k + i) % 3]!, r * 0.55);
         }
       }
       for (let k = 0; k < 46; k++) {

@@ -69,9 +69,9 @@ export const PARK = {
   },
   // A white board with the rules, on two posts.
   noticeboard(g: Geo) {
-    g.box(-0.7, 0, 0, 0.08, 2.1, 0.08, DARK).box(0.7, 0, 0, 0.08, 2.1, 0.08, DARK).box(0, 0.95, 0.02, 1.5, 1.1, 0.07, WHITE);
-    g.box(0, 1.8, 0.065, 1.2, 0.14, 0.02, 0x2f6db0);
-    for (let i = 0; i < 4; i++) g.box(-0.05 * (i % 2), 1.55 - i * 0.14, 0.065, 1.1 - 0.12 * (i % 3), 0.04, 0.02, 0x8b9096);
+    g.box(-0.7, 0, 0, 0.08, 2.1, 0.08, DARK).box(0.7, 0, 0, 0.08, 2.1, 0.08, DARK).box(0, 0.95, 0.026, 1.53, 1.1, 0.07, WHITE);
+    g.box(0, 1.8, 0.072, 1.2, 0.14, 0.02, 0x2f6db0);
+    for (let i = 0; i < 4; i++) g.box(-0.05 * (i % 2), 1.55 - i * 0.14, 0.072, 1.1 - 0.12 * (i % 3), 0.04, 0.02, 0x8b9096);
   },
   // A high white pole with a small camera.
   camerapole(g: Geo) {
@@ -111,7 +111,7 @@ export const PARK = {
       const a = k * 2.39996;
       const r = 3.1 * Math.sqrt((k + 0.5) / 26);
       const [x, z] = [Math.cos(a) * r, Math.sin(a) * r * 0.82 - 0.8];
-      g.ball(x, 2.05 + 0.3 * odd(k), z, 0.95, 0.55 + 0.2 * odd(k, 0.414), 0.9, ROCK[k % 3]!);
+      g.ball(x, 2.05 + 0.3 * odd(k) + (k % 3) * 0.024, z, 0.95, 0.55 + 0.2 * odd(k, 0.414), 0.9, ROCK[k % 3]!);
     }
     for (let k = 0; k < 22; k++) {
       const a = 0.15 + (k / 21) * (Math.PI - 0.3);
@@ -120,7 +120,7 @@ export const PARK = {
       g.cyl(x, 2.0 - h, z, 0.02, 0.22 + 0.1 * odd(k), h, 5, ROCK[k % 3]!, 0, 0, false);
     }
     // Green that has found a hold.
-    for (let k = 0; k < 6; k++) g.ball(Math.cos(k * 2.1) * 3, 2.35, Math.sin(k * 2.1) * 2.3 - 0.8, 0.5, 0.32, 0.5, [0x4d7f43, 0x5d8f4c][k % 2]!);
+    for (let k = 0; k < 3; k++) g.ball(Math.cos(k * 2.1) * 3, 2.35, Math.sin(k * 2.1) * 2.3 - 0.8, 0.5, 0.32, 0.5, [0x4d7f43, 0x5d8f4c][k % 2]!);
     bandstand(g, 2.5);
   },
   // A rock in the water with a tuft of papyrus.
@@ -135,7 +135,7 @@ export const PARK = {
   },
   turtle(g: Geo) {
     g.ball(0, 0.14, 0, 0.26, 0.15, 0.32, 0x4f6b3a).ball(0, 0.23, -0.02, 0.17, 0.09, 0.22, 0x6d8246).ball(0, 0.18, 0.37, 0.09, 0.08, 0.11, 0x8a9a54);
-    for (const [x, z] of [[-0.24, 0.18], [0.24, 0.18], [-0.22, -0.2], [0.22, -0.2]] as const) g.box(x, 0.05, z, 0.12, 0.06, 0.14, 0x8a9a54);
+    for (const [x, z] of [[-0.24, 0.18], [0.24, 0.18], [-0.22, -0.2], [0.22, -0.2]] as const) g.box(x, 0.005, z, 0.12, 0.06, 0.14, 0x8a9a54);
   },
   // An orange fish just at the surface.
   goldfish(g: Geo) {
