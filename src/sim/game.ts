@@ -12,7 +12,7 @@ import { CarFerries } from './carferries';
 import { Flotsam } from './flotsam';
 import { FULL_ATTENTION, craftScale, type Landing, type Lid, type SiegeEvent } from './airlift';
 import { Crews, type Patch } from './crews';
-import { CH } from './terrain';
+import { CH, ROADS } from './terrain';
 import { spotOf } from './plan/dam';
 import type { Area } from './plan/face';
 import type { Node } from './plan/net';
@@ -1660,7 +1660,9 @@ export class Game {
     this.counts[a.cat]++;
     if (a.cat === 'people') people = 1;
     else {
-      this.feed(feedOf(need, h.r, worth) * o.share);
+      // On the way out to a city's sea border a hole that grew on shore lives on fish alone.
+      const meal = a.key === 'shoal' && this.plan.real && this.world.land.offshore(o.x, o.z) > ROADS ? 1.25 : 1;
+      this.feed(feedOf(need, h.r, worth) * o.share * meal);
       this.counts.people += people;
       this.aboard += people;
     }

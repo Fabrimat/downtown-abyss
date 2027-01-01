@@ -80,11 +80,11 @@ describe('the sea of Messina', () => {
       let [dx, dz, best] = [out ? 1 : -1, 0, 0];
       for (const c of game.world.chunks.values()) {
         for (const o of c.objs) {
-          // Nothing beyond the border: it cannot be reached.
-          if (!o || o.state !== State.Still || !canSwallow(o.arch.need, r) || !game.plan.fence!.within(o.x, o.z, 1)) continue;
+          if (!o || o.state !== State.Still || !canSwallow(o.arch.need, r)) continue;
           const d = Math.hypot(o.x - x, o.z - z);
           const worth = Math.min(1.2, o.arch.need / r) ** 1.7 / (d + 4);
-          if (worth > best && d < 45 && (o.x - x) * (out ? 1 : -1) > -5) [dx, dz, best] = [(o.x - x) / (d || 1), (o.z - z) / (d || 1), worth];
+          // Walk the border only for a better bite that is close enough to reach.
+          if (worth > best && d < 45 && (o.x - x) * (out ? 1 : -1) > -5 && game.plan.fence!.within(o.x, o.z, 1)) [dx, dz, best] = [(o.x - x) / (d || 1), (o.z - z) / (d || 1), worth];
         }
       }
       game.update(1 / 30, dx, dz);
