@@ -217,6 +217,14 @@ function zancaCurve(g: Geo): void {
     const [p, q] = e > 0 ? [R - 0.3, R + 8] : [R + 8, R - 0.3];
     g.tri3(c(a, p, eave), c(a, q, eave), c(a, R + 5, ridge), OCHRE, 0);
   }
+  // Two rows of windows in both ends: where the parts meet they are hidden, at the two ends of the curve they show.
+  for (const e of [-1, 1]) {
+    const at = (r: number, y: number): P => c(e * (half + span(0.03)), r, y);
+    for (const r of [R + 1.6, R + 4.8, R + 9.4, R + 12.8]) {
+      const [r0, r1] = e > 0 ? [r, r + 1.4] : [r + 1.4, r];
+      for (const [y, h] of [[2.6, 3], [8.2, 3.2]] as const) g.quad(at(r0, y), at(r1, y), at(r1, y + h), at(r0, y + h), WINDOW, 0, LAMP);
+    }
+  }
   // Behind, the flat pale roof.
   sector(g, c, -half, half, R + 8, R + 16, -1, 13.4, OCHRE, 0, 4);
   sector(g, c, -half, half, R + 8, R + 16, 13.4, 13.65, ROOF, 0, 4);
