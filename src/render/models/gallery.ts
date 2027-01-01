@@ -66,27 +66,27 @@ export function archFace(g: Geo, c: Curve, a: number, r: number, y: number, w: n
 }
 
 /** The wall between two angles with a round opening in it, the band around the opening, and its inside of depth `deep`. */
-export function opening(g: Geo, c: Curve, a: number, side: number, r: number, w: number, y: number, spring: number, top: number, band: number, deep: number): void {
+export function opening(g: Geo, c: Curve, a: number, side: number, r: number, w: number, y: number, spring: number, top: number, band: number, deep: number, [wall, trim, shade] = [WALL, TRIM, SHADE]): void {
   const h = span(w / 2);
   const at = (p: number, out: number, rr: number): P => c(a + span((w / 2 + out) * Math.cos(p)), rr, spring + (w / 2 + out) * Math.sin(p));
   for (const e of [-1, 1]) {
     const [i, o] = [a + e * h, a + e * side];
-    flat(g, c, Math.min(i, o), Math.max(i, o), r, y, spring, WALL);
+    flat(g, c, Math.min(i, o), Math.max(i, o), r, y, spring, wall);
   }
   const n = 8;
   for (let k = 0; k < n; k++) {
     const [p, q] = [(k * Math.PI) / n, ((k + 1) * Math.PI) / n];
     const up = (t: number): P => c(a + side * Math.cos(t), r, top);
-    g.quad(at(p, 0, r), up(p), up(q), at(q, 0, r), WALL);
+    g.quad(at(p, 0, r), up(p), up(q), at(q, 0, r), wall);
     // The band stands a little in front of the wall.
-    g.quad(at(p, 0, r - 0.15), at(p, band, r - 0.15), at(q, band, r - 0.15), at(q, 0, r - 0.15), TRIM);
-    g.quad(at(p, band, r - 0.15), at(p, band, r), at(q, band, r), at(q, band, r - 0.15), SHADE);
+    g.quad(at(p, 0, r - 0.15), at(p, band, r - 0.15), at(q, band, r - 0.15), at(q, 0, r - 0.15), trim);
+    g.quad(at(p, band, r - 0.15), at(p, band, r), at(q, band, r), at(q, band, r - 0.15), shade);
     // The vault.
-    g.quad(at(q, 0, r + deep), at(p, 0, r + deep), at(p, 0, r - 0.15), at(q, 0, r - 0.15), k % 2 ? SHADE : WALL);
+    g.quad(at(q, 0, r + deep), at(p, 0, r + deep), at(p, 0, r - 0.15), at(q, 0, r - 0.15), k % 2 ? shade : wall);
   }
   // The sides of the opening, seen from inside.
-  g.quad(c(a - h, r, y), c(a - h, r + deep, y), c(a - h, r + deep, spring), c(a - h, r, spring), SHADE);
-  g.quad(c(a + h, r + deep, y), c(a + h, r, y), c(a + h, r, spring), c(a + h, r + deep, spring), SHADE);
+  g.quad(c(a - h, r, y), c(a - h, r + deep, y), c(a - h, r + deep, spring), c(a - h, r, spring), shade);
+  g.quad(c(a + h, r + deep, y), c(a + h, r, y), c(a + h, r, spring), c(a + h, r + deep, spring), shade);
 }
 
 /** A column with its foot and the two rolls of an Ionic capital. */

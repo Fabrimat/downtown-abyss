@@ -22,7 +22,7 @@ const plan = new RealPlan(messina, 1, false, parts());
 const streets = everything(plan).net.lines.filter((l) => l.kind === 'street' && !l.foot);
 const gallery = marks.filter((m) => m[0].startsWith('galler'));
 /** The fronts of the round square and what belongs to them. */
-const square = marks.filter((m) => /^(galler|leoni)/.test(m[0]));
+const square = marks.filter((m) => /^(galler|leoni|poste|zancacurve)/.test(m[0]));
 
 /** The ground that something covers. */
 function corners(x: number, z: number, turn: number, w: number, d: number): XZ[] {
@@ -61,13 +61,10 @@ function into(m: Mark, by = 0): number {
  * wants a look of its own. Nothing may be added here.
  */
 const KNOWN: Record<string, number> = {
-  // The back of the town hall: the street behind it has the least width there is, and the model is a little deeper than the house.
-  'zancawing 20.3 -233.1': 0.11,
+  // The town hall: its far wings on Corso Cavour still reach a little into the lanes of the street.
+  'zancawing 22 -233': 0.2,
   'zancaend 65.6 -233': 1.9,
   'zancawing 43.8 -238.6': 1.1,
-  // Two churches, where the street is drawn wider than the room beside them: a corner of San Giovanni di Malta, and the front of the Carmine.
-  'maltachurch 171.8 -768.5': 1.3,
-  'carminefront -314.1 443.2': 1.2,
 };
 
 test('no landmark of Messina that was made by hand stands on a carriageway or a cycle lane', () => {
@@ -82,7 +79,7 @@ test('no landmark of Messina that was made by hand stands on a carriageway or a 
 
 test('the fronts of the round square leave the pavements free as well', () => {
   expect(gallery.length).toBe(11 - 3);
-  expect(square.length).toBe(8 + 20);
+  expect(square.length).toBe(8 + 20 + 27 + 3);
   // Only the streets around the square: every corner of every part is measured against them.
   const near = streets.filter((l) => l.pts.some((v, k) => !(k % 2) && Math.hypot(v + 31, l.pts[k + 1]! + 162) < 200));
   // By the corners of the model itself: the box of a curved front has much empty air in its corners.

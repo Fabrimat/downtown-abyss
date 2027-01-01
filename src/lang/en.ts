@@ -1977,6 +1977,7 @@ export const en = {
     mazzini: 'Villa Mazzini',
     gallery: 'Vittorio Emanuele gallery',
     leoni: 'Palazzo dei Leoni',
+    poste: 'Former post office',
   },
 
   /** One of a kind, for the largest meal of a run. Stands alone. */
@@ -2661,6 +2662,15 @@ export const en = {
     leonirear: 'Wing of Palazzo dei Leoni',
     leonimid: 'Wing of Palazzo dei Leoni',
     leoniglass: 'Glass roof of Palazzo dei Leoni',
+    postefront: 'Former post office',
+    postebay: 'Former post office',
+    posteblock: 'Roof of the former post office',
+    postewing: 'Wing of the former post office',
+    postecourt: 'Court of the former post office',
+    zancacurve: 'Town hall',
+    leoninorth: 'Loggia of Palazzo dei Leoni',
+    leoniend: 'Palazzo dei Leoni on the Corso',
+    leonistub: 'Wing of Palazzo dei Leoni',
     masotto: 'Monument to the Masotto battery',
     stepgable: 'Stepped gable house',
     bellgable: 'Bell gable house',
