@@ -1914,8 +1914,11 @@ export class People {
       w.thin -= dt;
       if (w.vain > SQUEEZE && w.bend !== 0) w.thin = THIN;
       // Whoever has found out that there is no way does not try for long any more.
-      // Whoever is on an errand is told when it has been enough.
-      return !w.sent && w.vain > (w.tries < TRIES && !w.outing ? VAIN : SQUEEZE) && this.resign(w);
+      // Whoever is on an errand is told when it has been enough. A guest on the way to a party is on none: they go elsewhere.
+      if (w.sent && (o.arch !== ARCH.reveller || w.vain <= SQUEEZE)) return false;
+      if (w.vain <= (w.tries < TRIES && !w.outing ? VAIN : SQUEEZE)) return false;
+      w.sent = false;
+      return this.resign(w);
     }
     // Another aim, or closer to this one. A new aim does not count as long as they are still around here.
     w.goalX = x;
