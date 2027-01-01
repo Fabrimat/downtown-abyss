@@ -194,6 +194,19 @@ const AROUND = new Sphere();
 const seen = new Frustum();
 const looking = new Matrix4();
 
+/** Three clears the range on upload. A hidden mesh can miss several uploads in a row. */
+function dirty(attribute: InstancedBufferAttribute, first: number, count: number): void {
+  const start = first * attribute.itemSize;
+  const size = count * attribute.itemSize;
+  const pending = attribute.updateRanges[0];
+  if (pending) {
+    const end = Math.max(pending.start + pending.count, start + size);
+    pending.start = Math.min(pending.start, start);
+    pending.count = end - pending.start;
+  } else attribute.addUpdateRange(start, size);
+  attribute.needsUpdate = true;
+}
+
 /** All instances of one archetype, or of a part of one: one draw call. */
 export class Pool {
   mesh: InstancedMesh;
@@ -414,14 +427,8 @@ export class Pool {
       // Whatever was written may have been removed again since.
       const count = Math.min(this.hi, n - 1) - this.lo + 1;
       if (count > 0) {
-        a.clearUpdateRanges();
-        a.addUpdateRange(this.lo * 16, count * 16);
-        a.needsUpdate = true;
-        if (this.landDirty) {
-          this.under.clearUpdateRanges();
-          this.under.addUpdateRange(this.lo * 4, count * 4);
-          this.under.needsUpdate = true;
-        }
+        dirty(a, this.lo, count);
+        if (this.landDirty) dirty(this.under, this.lo, count);
       }
       this.landDirty = false;
       this.lo = Infinity;
