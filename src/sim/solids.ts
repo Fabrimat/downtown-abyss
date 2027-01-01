@@ -42,6 +42,7 @@ const FEET: Readonly<Partial<Record<ArchKey, readonly [number, number]>>> = {
   lamp: [0.17, 0.17],
   wirepole: [0.2, 0.2],
   signal: [0.22, 0.22],
+  tramlight: [0.2, 0.2],
   gate: [0.25, 0.25],
   railsignal: [0.25, 0.25],
   table: [0.88, 0.5],

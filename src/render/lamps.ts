@@ -6,8 +6,10 @@ import type { BufferGeometry } from 'three';
 import type { ArchKey } from '../sim/archetypes';
 import { Geo } from './geometry';
 
-/** Height of the upper lamp of a signal. */
-export const LAMPS = { signal: 3.9, railsignal: 4.6 } as const satisfies Partial<Record<ArchKey, number>>;
+/** Height of the upper lamp of a signal, and of the bar of the tram's light. */
+export const LAMPS = { signal: 3.9, railsignal: 4.6, tramlight: 2.95 } as const satisfies Partial<Record<ArchKey, number>>;
+/** The bar of the tram's light: its length and width as a part of a lamp, how far in front of the mast, and its colours. */
+export const BARS = { long: 1.3, thin: 0.35, out: 0.17, white: [1, 1, 1], off: [0.05, 0.05, 0.06] } as const;
 /** Width, depth, how far below the first the second one is, and how far in front of the mast. */
 export const LAMP = { size: 0.26, deep: 0.08, step: 0.65, out: 0.2 } as const;
 

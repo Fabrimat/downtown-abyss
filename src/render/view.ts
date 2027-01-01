@@ -64,7 +64,7 @@ import { carrier, CARRIER_ROTORS, craft, Geo } from './geometry';
 import { Curtain } from './curtain';
 import { applyLook, cityMaterial, DECAL, decalMaterial, depthStep, markMaterial, placePool, ringMaterial, shaftMaterial, shared, SIDES, type LookColours, wallUniforms } from './materials';
 import { SKY } from './daylight';
-import { BAR, LAMP, LAMPS, barGeometry, lampLight } from './lamps';
+import { BAR, BARS, LAMP, LAMPS, barGeometry, lampLight } from './lamps';
 import type { Lustre } from './lustre';
 import { EXTRAS, type Extras } from './extras';
 import { moor } from './mooring';
@@ -1356,11 +1356,36 @@ export class View {
         n++;
       }
     };
+    // A tram has one white bar: lying for stop, standing for go.
+    const bar = (o: Obj, go: boolean, power: boolean): void => {
+      if (n >= 360) return;
+      const sin = 2 * o.qw * o.qy;
+      const cos = 1 - 2 * o.qy * o.qy;
+      const wide = go ? BARS.thin : BARS.long;
+      const high = go ? BARS.long : BARS.thin;
+      const i = n * 16;
+      mat.fill(0, i, i + 16);
+      mat[i] = cos * wide;
+      mat[i + 2] = -sin * wide;
+      mat[i + 5] = high;
+      mat[i + 8] = sin;
+      mat[i + 10] = cos;
+      mat[i + 12] = o.x - origin.x + sin * BARS.out;
+      mat[i + 13] = this.ground(o.x, o.z) + LAMPS.tramlight;
+      mat[i + 14] = o.z - origin.z + cos * BARS.out;
+      mat[i + 15] = 1;
+      col.set(power ? BARS.white : BARS.off, n * 3);
+      n++;
+    };
     for (const c of this.stage.chunks) {
       if (showSignals) {
         for (const s of c.data.signals) {
           const j = g.world.cutter.junction(s.node);
-          lamps(c.objs[s.item], signalPhase(g.seed, j.clock, g.time) === (j.arms[s.arm]?.group ?? 0), LAMPS.signal, !g.world.dimmed(s.node.x, s.node.z));
+          const o = c.objs[s.item];
+          const go = signalPhase(g.seed, j.clock, g.time) === (j.arms[s.arm]?.group ?? 0);
+          const power = !g.world.dimmed(s.node.x, s.node.z);
+          if (o?.arch === ARCH.tramlight) bar(o, go, power);
+          else lamps(o, go, LAMPS.signal, power);
         }
         for (const s of c.data.semaphores) lamps(c.objs[s.item], g.trains.clear(s), LAMPS.railsignal);
       }

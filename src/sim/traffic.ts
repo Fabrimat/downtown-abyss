@@ -33,7 +33,11 @@ import { away, locate as closest } from './plan/shape';
 import { INSIDE, TURN as TURNING_CIRCLE, glide, inner, laneAt, ride, round, turning, type Arm, type Junction } from './plan/streets';
 import { boxAt } from './plan/waiting';
 import { Saddles, saddled, seatsOf } from './saddles';
-import { signalPhase } from './signals';
+import { CLEAR, signalPhase } from './signals';
+import { railed } from './plan/tracks';
+
+/** Metres from the middle of the two tracks of a way to their far edge. */
+const TRACKBED = 3.6;
 import { banked, chassis, settle, tilt, trail, Turnabout, veer, type Chassis, type Drift, type Pose } from './steering';
 import { BEYOND, LEGS, POSES, PULLED, Tow, spanOf, type Pair } from './towing';
 import type { Trams } from './trams';
@@ -3043,7 +3047,17 @@ export class Traffic {
         // The box for cyclists is part of that way, unless somebody was stuck in it behind something and stands at the line now.
         const through = clamp(c.line.length - this.clear(c.line, c.dir, true) - 1 - back - c.s - c.len / 2, 0, boxAt(c.line, c.dir < 0));
         const early = back / PACE + (Math.sqrt(c.v * c.v + 2 * PULLING * through) - c.v) / PULLING;
-        if (!rush && (signalPhase(this.world.seed, j.clock, env.time) !== group || (early > 0 && signalPhase(this.world.seed, j.clock, env.time + early) !== group))) {
+        // Where a street cuts the tracks beside the people on foot, the way over them is long: nobody starts who would
+        // still be on them when the tram gets its green.
+        // Whoever is past the line already is not held there again, or they would stand right on the tracks.
+        let over = 0;
+        if (c.line.length - c.s - c.len / 2 > j.arms[k]!.clear && j.arms.some((a) => a.line.free && a.line.foot && railed(a.line))) {
+          const way = c.line.length - c.s + TRACKBED + c.len / 2;
+          // A little to spare: they do not pull away at once.
+          over = (Math.sqrt(c.v * c.v + 2 * PULLING * way) - c.v) / PULLING - CLEAR / 4;
+        }
+        const late = Math.max(early, over);
+        if (!rush && (signalPhase(this.world.seed, j.clock, env.time) !== group || (late > 0 && signalPhase(this.world.seed, j.clock, env.time + late) !== group))) {
           // Whoever stands in the way of a siren cannot move aside on the spot. The first one goes ahead, with care.
           if (c.v > 0.5 || c.waited < CARE || !this.pressed(c)) return false;
           bold = true;
