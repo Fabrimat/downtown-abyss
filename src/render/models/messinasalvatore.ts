@@ -173,7 +173,7 @@ function dome(g: Geo): void {
     const a = turn + (k * Math.PI) / 4;
     const [nx, nz] = [Math.cos(a), Math.sin(a)];
     const [px, pz] = [nx * apothem, nz * apothem];
-    tall(g, [[px + nz * 1.2, pz - nx * 1.2], [px - nz * 1.2, pz + nx * 1.2]], 1.2, 17.9, 1.2, 2);
+    tall(g, [[px - nz * 1.2, pz + nx * 1.2], [px + nz * 1.2, pz - nx * 1.2]], 1.2, 17.9, 1.2, 2);
   }
   const [h, base] = [4.4, r - 0.15];
   for (let k = 0; k < 4; k++) {

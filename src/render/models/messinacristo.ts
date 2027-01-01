@@ -102,7 +102,8 @@ function church(g: Geo): void {
     const a = c + turn;
     for (const s of [-0.09, 0.09]) g.cyl(Math.cos(c + s) * (r + 0.1), 18.5, Math.sin(c + s) * (r + 0.1), 0.34, 0.3, 8.4, 5, TRIM, 0, 0, false);
     const [nx, nz] = [Math.cos(a), Math.sin(a)];
-    const face = (out: number): Wall => [[nx * out + nz * 2.5, nz * out - nx * 2.5], [nx * out - nz * 2.5, nz * out + nx * 2.5]];
+    // From left to right as seen from outside: the other way round it would look into the drum.
+    const face = (out: number): Wall => [[nx * out - nz * 2.5, nz * out + nx * 2.5], [nx * out + nz * 2.5, nz * out - nx * 2.5]];
     const w = face(apothem);
     arches(g, w, 2.5, 20, 3, 5.9, TRIM, 0.06, 0.12);
     arches(g, w, 2.5, 20.3, 2.2, 5.3, PANE, 0.1, 0.12);

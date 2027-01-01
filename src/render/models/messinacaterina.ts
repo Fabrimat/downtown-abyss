@@ -142,7 +142,7 @@ function dome(g: Geo): void {
     const apothem = r * Math.cos(Math.PI / 8) + 0.01;
     const [nx, nz] = [Math.cos(a), Math.sin(a)];
     const [px, pz] = [nx * apothem, nz * apothem];
-    const w: Wall = [[px - nz * -1.2, pz - nx * 1.2], [px + nz * -1.2, pz + nx * 1.2]];
+    const w: Wall = [[px - nz * 1.2, pz + nx * 1.2], [px + nz * 1.2, pz - nx * 1.2]];
     tall(g, w, 1.2, 19.9, 1.4, 2.6);
   }
   // The dome of tiles and the pale ribs on its eight corners.
