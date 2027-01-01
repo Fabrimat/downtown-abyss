@@ -21,6 +21,8 @@ const marks = messina.landmarks.filter((m) => byHand.has(m[0]) && m[0] !== 'car'
 const plan = new RealPlan(messina, 1, false, parts());
 const streets = everything(plan).net.lines.filter((l) => l.kind === 'street' && !l.foot);
 const gallery = marks.filter((m) => m[0].startsWith('galler'));
+/** The fronts of the round square and what belongs to them. */
+const square = marks.filter((m) => /^(galler|leoni)/.test(m[0]));
 
 /** The ground that something covers. */
 function corners(x: number, z: number, turn: number, w: number, d: number): XZ[] {
@@ -81,22 +83,25 @@ test('no landmark of Messina that was made by hand stands on a carriageway or a 
   expect(over).toEqual([]);
 });
 
-test('the gallery leaves the pavement free as well', () => {
+test('the fronts of the round square leave the pavements free as well', () => {
   expect(gallery.length).toBe(11 - 3);
+  expect(square.length).toBe(8 + 20);
+  // Only the streets around the square: every corner of every part is measured against them.
+  const near = streets.filter((l) => l.pts.some((v, k) => !(k % 2) && Math.hypot(v + 31, l.pts[k + 1]! + 162) < 200));
   // By the corners of the model itself: the box of a curved front has much empty air in its corners.
-  for (const [key, x, z, turn, wide] of gallery) {
+  for (const [key, x, z, turn, wide] of square) {
     const { geometry } = buildModel(key);
     const at = geometry.getAttribute('position');
     const [c, s] = [Math.cos((turn * Math.PI) / 180), Math.sin((turn * Math.PI) / 180)];
     let most = 0;
     for (let n = 0; n < at.count; n++) {
       const p: XZ = [x + (c * at.getX(n) + s * at.getZ(n)) * wide, z + (c * at.getZ(n) - s * at.getX(n)) * wide];
-      for (const l of streets) for (let k = 0; k + 3 < l.pts.length; k += 2) most = Math.max(most, l.half + WALK - toSegment(p, [l.pts[k]!, l.pts[k + 1]!], [l.pts[k + 2]!, l.pts[k + 3]!]));
+      for (const l of near) for (let k = 0; k + 3 < l.pts.length; k += 2) most = Math.max(most, l.half + WALK - toSegment(p, [l.pts[k]!, l.pts[k + 1]!], [l.pts[k + 2]!, l.pts[k + 3]!]));
     }
     expect(most, `${key} ${x} ${z}`).toBeLessThan(0.3);
     geometry.dispose();
   }
-});
+}, 240000);
 
 test('no house stands inside the gallery', () => {
   const inside = ([x, z]: XZ, q: XZ[]): boolean => q.every((c, k) => side([x, z], c, q[(k + 1) % 4]!) === side([x, z], q[(k + 1) % 4]!, q[(k + 2) % 4]!));

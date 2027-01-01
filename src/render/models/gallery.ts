@@ -29,16 +29,16 @@ const R = 31;
 export const RISER = 0.17;
 const TREAD = 0.32;
 
-type P = [number, number, number];
+export type P = [number, number, number];
 /** A place on the curve: `a` in radians from the middle, `r` metres from the middle of the square, `z0` the middle of the model. */
-type Curve = (a: number, r: number, y: number) => P;
-const curve = (z0: number): Curve => (a, r, y) => [r * Math.sin(a), y, R - r * Math.cos(a) - z0];
-const rad = (deg: number): number => (deg * Math.PI) / 180;
+export type Curve = (a: number, r: number, y: number) => P;
+export const curve = (z0: number): Curve => (a, r, y) => [r * Math.sin(a), y, R - r * Math.cos(a) - z0];
+export const rad = (deg: number): number => (deg * Math.PI) / 180;
 /** The angle that so many metres of the front take. */
-const span = (metres: number): number => metres / R;
+export const span = (metres: number): number => metres / R;
 
 /** A piece of a ring around the square: between two angles, two radii (`r0` in front) and two heights. */
-function sector(g: Geo, c: Curve, a0: number, a1: number, r0: number, r1: number, y0: number, y1: number, hex: number, glow = 0, parts = 1): void {
+export function sector(g: Geo, c: Curve, a0: number, a1: number, r0: number, r1: number, y0: number, y1: number, hex: number, glow = 0, parts = 1): void {
   for (let k = 0; k < parts; k++) {
     const [b0, b1] = [a0 + ((a1 - a0) * k) / parts, a0 + ((a1 - a0) * (k + 1)) / parts];
     g.quad(c(b0, r0, y0), c(b1, r0, y0), c(b1, r0, y1), c(b0, r0, y1), hex, 0, glow);
@@ -51,12 +51,12 @@ function sector(g: Geo, c: Curve, a0: number, a1: number, r0: number, r1: number
 }
 
 /** Something flat on the front: one face only. */
-function flat(g: Geo, c: Curve, a0: number, a1: number, r: number, y0: number, y1: number, hex: number, glow = 0): void {
+export function flat(g: Geo, c: Curve, a0: number, a1: number, r: number, y0: number, y1: number, hex: number, glow = 0): void {
   g.quad(c(a0, r, y0), c(a1, r, y0), c(a1, r, y1), c(a0, r, y1), hex, 0, glow);
 }
 
 /** A flat shape with a round top on the front. */
-function archFace(g: Geo, c: Curve, a: number, r: number, y: number, w: number, spring: number, hex: number, glow = 0): void {
+export function archFace(g: Geo, c: Curve, a: number, r: number, y: number, w: number, spring: number, hex: number, glow = 0): void {
   const h = span(w / 2);
   flat(g, c, a - h, a + h, r, y, spring, hex, glow);
   for (let k = 0; k < 6; k++) {
@@ -66,7 +66,7 @@ function archFace(g: Geo, c: Curve, a: number, r: number, y: number, w: number, 
 }
 
 /** The wall between two angles with a round opening in it, the band around the opening, and its inside of depth `deep`. */
-function opening(g: Geo, c: Curve, a: number, side: number, r: number, w: number, y: number, spring: number, top: number, band: number, deep: number): void {
+export function opening(g: Geo, c: Curve, a: number, side: number, r: number, w: number, y: number, spring: number, top: number, band: number, deep: number): void {
   const h = span(w / 2);
   const at = (p: number, out: number, rr: number): P => c(a + span((w / 2 + out) * Math.cos(p)), rr, spring + (w / 2 + out) * Math.sin(p));
   for (const e of [-1, 1]) {
@@ -90,14 +90,14 @@ function opening(g: Geo, c: Curve, a: number, side: number, r: number, w: number
 }
 
 /** A column with its foot and the two rolls of an Ionic capital. */
-function column(g: Geo, c: Curve, a: number, r: number, y: number, top: number, thick: number): void {
+export function column(g: Geo, c: Curve, a: number, r: number, y: number, top: number, thick: number): void {
   const [x, , z] = c(a, r, y);
   g.box(x, y, z, thick * 2.8, 0.45, thick * 2.8, TRIM).cyl(x, y + 0.45, z, thick, thick * 0.84, top - y - 0.9, 8, TRIM, 0, 0, false);
   g.box(x, top - 0.45, z, thick * 3.1, 0.2, thick * 2.4, SHADE).box(x, top - 0.25, z, thick * 2.8, 0.25, thick * 2.8, TRIM);
 }
 
 /** A stone railing: a rail on small posts, with a block at each end of every stretch. */
-function railing(g: Geo, c: Curve, a0: number, a1: number, r: number, y: number, posts: number, parts: number): void {
+export function railing(g: Geo, c: Curve, a0: number, a1: number, r: number, y: number, posts: number, parts: number): void {
   sector(g, c, a0, a1, r, r + 0.24, y + 0.78, y + 1.02, TRIM, 0, parts);
   for (let k = 0; k <= posts; k++) {
     const a = a0 + ((a1 - a0) * k) / posts;
@@ -106,7 +106,7 @@ function railing(g: Geo, c: Curve, a0: number, a1: number, r: number, y: number,
 }
 
 /** The flight in front of the floor at `floor`: `n` steps down, each further out than the one above. */
-function steps(g: Geo, c: Curve, a: number, edge: number, floor: number, n: number, parts: number): void {
+export function steps(g: Geo, c: Curve, a: number, edge: number, floor: number, n: number, parts: number): void {
   for (let k = 0; k < n; k++) {
     const [r0, r1, top] = [edge - TREAD * (k + 1), edge - TREAD * k, floor - RISER * (k + 1)];
     sector(g, c, -a, a, r0, r1, -1, top, STEP, 0, parts);
@@ -153,7 +153,7 @@ function writing(g: Geo, c: Curve, r: number, y: number, high: number, text: str
 }
 
 /** The middle of the floor of each part above its own ground, see the test: all three floors are level with each other. */
-export const FLOOR = { gallerywest: 0.28, galleriafront: 0.42, galleryeast: 1.16 } as const;
+export const FLOOR = { gallerywest: 0.28, galleriafront: 0.42, galleryeast: 0.83 } as const;
 /** The middle of each part behind the middle of the front, in metres. */
 export const MIDDLE = { galleriafront: 2.5, wing: 1.73 } as const;
 
