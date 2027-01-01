@@ -658,7 +658,7 @@ export class Game {
     this.occasions = new Occasions(chance, new Meteor(this.world, this.people, chance, { meteor: (e, x, z) => this.fallen(e, x, z), thrown: (o, vx, vy, vz) => void this.claim(o, vx, vz, null, 0, vy), crushed: (o) => this.crushed(o) }, calm), new GoldRun({ gold: (e, x, z, n) => this.golden(e, x, z, n), send: () => this.special('golden'), point: (o, time) => this.setBeacon(o.x, o.z, o, time) }, calm), new Storm(this.world, this.people, chance, { storm: (e, x, z) => this.thunder(e, x, z), thrown: (o, vx, vy, vz) => void this.claim(o, vx, vz, null, 0, vy), shorted: (o) => this.shorted(o) }, calm));
     this.ufo = new Ufo(this.world, this.people, hash(opts.seed, 92, opts.shuffle ?? 0), { ufo: (e, x, z) => this.visited(e, x, z), dropped: (o) => this.dropped(o) }, calm);
     if (this.feast === 'visits') this.ufo.again = (from?.time ?? 0) + FIRST;
-    this.protests = new Protests(this.world, this.people, hash(opts.seed, 94, opts.shuffle ?? 0), { protest: (e, x, z) => this.hooks.protest(e, x, z) });
+    this.protests = new Protests(this.world, this.people, hash(opts.seed, 101, opts.shuffle ?? 0),{ protest: (e, x, z) => this.hooks.protest(e, x, z) });
     this.animals = new Animals(this.world);
     this.people.rover = this.field.rover;
     this.people.rushing = (x, z) => this.traffic.rushing(x, z) || this.trams.rushing(x, z);
