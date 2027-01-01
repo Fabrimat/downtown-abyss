@@ -88,7 +88,23 @@ export const PORT = {
   soft: 1,
   /** Nothing lower than this above the land is cut. */
   above: 0.6,
+  /**
+   * Crowns of trees open around the hole whether they cover it or not, so that it, the ground round it and the next
+   * bites are seen: clear in so many radii and at least so many metres, faded out at so many radii and at least so
+   * many metres further.
+   */
+  leaves: 1.6,
+  leavesLeast: 2.5,
+  leavesEnd: 2,
+  leavesSoft: 0.8,
 } as const;
+
+/** Radius of the opening in the crowns where it is clear and where it ends, for a hole of radius `r`. */
+export function leaves(r: number, out: Port = [0, 0]): Port {
+  out[0] = Math.max(PORT.leavesLeast, r * PORT.leaves);
+  out[1] = Math.max(out[0] + PORT.leavesSoft, r * PORT.leavesEnd);
+  return out;
+}
 /** Radius of the porthole at the hole where it is clear and where it ends. */
 export type Port = [clear: number, fade: number];
 

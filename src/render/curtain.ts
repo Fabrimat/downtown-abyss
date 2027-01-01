@@ -10,6 +10,7 @@
  * each model. That is exact to about a metre and costs next to nothing.
  */
 import { clamp, damp, lerp, smoothstep } from '../core/math';
+import { PORT } from '../sim/lens';
 import type { Terrain } from '../sim/terrain';
 import type { Obj } from '../sim/world';
 import type { Veil } from './veil';
@@ -244,12 +245,14 @@ export class Curtain {
       return Math.hypot(eye.x + dx * k - px, eye.z + dz * k - pz);
     };
     for (const c of crowds) {
-      const { behind } = c.veil;
+      const { behind, porthole, crown } = c.veil;
       if (behind === 0) continue;
+      // The crown of a slim tree opens by itself, and its trunk hides nothing. Only what looms at the camera goes.
+      const slim = crown === true && porthole < PORT.narrow;
       for (const o of c.objs) {
         const near = Math.hypot(o.x - eye.x, o.z - eye.z) < o.reach + far * LOOM.out;
         // What is too small to hide the hole can still reach up to the camera.
-        const hides = behind * Math.max(o.sx, o.sz) > r && off(o.x, o.z) <= room + o.reach;
+        const hides = !slim && behind * Math.max(o.sx, o.sz) > r &&off(o.x, o.z) <= room + o.reach;
         if (!near && !hides) continue;
         // What tips over is on its way down and stays whole.
         if (Math.abs(o.qx) + Math.abs(o.qz) > 0.05) continue;
