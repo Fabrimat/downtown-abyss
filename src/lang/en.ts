@@ -2587,6 +2587,7 @@ export const en = {
     posteblock: 'Roof of the former post office',
     postewing: 'Wing of the former post office',
     postecourt: 'Court of the former post office',
+    zancacurve: 'Town hall',
     leoninorth: 'Loggia of Palazzo dei Leoni',
     leoniend: 'Palazzo dei Leoni on the Corso',
     leonistub: 'Wing of Palazzo dei Leoni',

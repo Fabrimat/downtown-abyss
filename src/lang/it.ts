@@ -2543,6 +2543,7 @@ export const it: Words = {
     posteblock: 'Tetto del Palazzo delle Poste',
     postewing: 'Ala del Palazzo delle Poste',
     postecourt: 'Cortile del Palazzo delle Poste',
+    zancacurve: 'Municipio',
     leoninorth: 'Loggia di Palazzo dei Leoni',
     leoniend: 'Palazzo dei Leoni sul Corso',
     leonistub: 'Ala di Palazzo dei Leoni',

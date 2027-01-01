@@ -360,6 +360,7 @@ export const OF: Readonly<Partial<Record<ArchKey, Matter>>> = {
   posteblock: 'stone',
   postewing: 'stone',
   postecourt: 'stone',
+  zancacurve: 'stone',
   leoninorth: 'stone',
   leoniend: 'stone',
   leonistub: 'stone',

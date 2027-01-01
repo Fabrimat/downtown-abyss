@@ -8,7 +8,7 @@ import type { ArchKey } from '../../sim/archetypes';
 import type { Geo } from '../geometry';
 import { archFace, column, curve, flat, opening, rad, railing, sector, span, steps, type Curve, type P } from './gallery';
 
-export type AntonelloKey = Extract<ArchKey, 'leonifront' | 'leonibay' | 'leoninorth' | 'leoniend' | 'leonistub' | 'leoniside' | 'leonirear' | 'leonimid' | 'leoniglass' | 'postefront' | 'postebay' | 'posteblock' | 'postewing' | 'postecourt'>;
+export type AntonelloKey = Extract<ArchKey, 'leonifront' | 'leonibay' | 'leoninorth' | 'leoniend' | 'leonistub' | 'leoniside' | 'leonirear' | 'leonimid' | 'leoniglass' | 'postefront' | 'postebay' | 'posteblock' | 'postewing' | 'postecourt' | 'zancacurve'>;
 
 /** The radius of the gallery's helpers. */
 const R = 31;
@@ -142,7 +142,7 @@ const BLUE = 0xd3dce4;
 const CELL = 0x2f4468;
 const COURT = 0xa4553f;
 /** Half the angle of one of its three parts. */
-export const POSTE = { half: rad(10), middle: 3.05, floor: 0.9, steps: 5 } as const;
+export const POSTE = { half: rad(9.5), middle: 3.05, floor: 0.9, steps: 5 } as const;
 
 function posteFront(g: Geo, entrance: boolean): void {
   const c = curve(-POSTE.middle);
@@ -166,8 +166,8 @@ function posteFront(g: Geo, entrance: boolean): void {
       archFace(g, c, span(u), R - 0.12, f, 3.6, f + 4.6, LIGHT);
       archFace(g, c, span(u), R - 0.18, f, 2.8, f + 4.6, WINDOW, LAMP);
     }
-    for (const u of [-3.7, -1.25, 1.25, 3.7]) flat(g, c, span(u - 0.7), span(u + 0.7), R - 0.15, f + 8.2, f + 11.6, WINDOW, LAMP);
-    for (const u of [-5.1, 0, 5.1]) sector(g, c, span(u - 0.25), span(u + 0.25), R - 0.3, R, f, top - 0.8, LIGHT);
+    for (const u of [-3.55, -1.2, 1.2, 3.55]) flat(g, c, span(u - 0.7), span(u + 0.7), R - 0.15, f + 8.2, f + 11.6, WINDOW, LAMP);
+    for (const u of [-4.85, 0, 4.85]) sector(g, c, span(u - 0.25), span(u + 0.25), R - 0.3, R, f, top - 0.8, LIGHT);
   }
   sector(g, c, -half, half, R - 0.5, R + 0.8, top - 0.8, top, LIGHT, 0, 4);
   sector(g, c, -half, half, R - 0.2, R + 0.4, top, top + 1.2, POST, 0, 4);
@@ -182,7 +182,48 @@ function posteWalls(g: Geo, w: number, d: number, bays: number): void {
   windows(g, w, -d / 2, -1, bays);
 }
 
+/** The back of the town hall, east: warm ochre walls, a brown ribbed roof in front and flat pale roofs behind. */
+const OCHRE = 0xd9b070;
+const BROWN = 0x8a5a3e;
+const RIDGE = 0x6e4530;
+/** Half the angle of one of its three parts. */
+export const ZANCA = { half: rad(7.8), middle: 7.75 } as const;
+
+function zancaCurve(g: Geo): void {
+  const c = curve(-ZANCA.middle);
+  const half = ZANCA.half;
+  sector(g, c, -half, half, R - 0.4, R, -1, 1.9, BASE, 0, 4);
+  sector(g, c, -half, half, R, R + 8, -1, 13.6, OCHRE, 0, 4);
+  for (const u of [-2.6, 0, 2.6]) {
+    archFace(g, c, span(u), R - 0.18, 2.6, 1.7, 6, DARK);
+    archFace(g, c, span(u), R - 0.18, 8.2, 1.9, 11.2, LIGHT);
+    archFace(g, c, span(u), R - 0.24, 8.4, 1.4, 11.1, WINDOW, LAMP);
+  }
+  for (const u of [-3.9, -1.3, 1.3, 3.9]) sector(g, c, span(u - 0.25), span(u + 0.25), R - 0.3, R, 1.9, 12.8, LIGHT);
+  sector(g, c, -half, half, R - 0.5, R + 0.3, 12.8, 13.8, LIGHT, 0, 4);
+  // The ribbed roof rises from the cornice to a ridge.
+  const [eave, ridge] = [13.8, 16.4];
+  for (let k = 0; k < 4; k++) {
+    const [a, b] = [-half + (half * k) / 2, -half + (half * (k + 1)) / 2];
+    g.quad(c(a, R - 0.3, eave), c(b, R - 0.3, eave), c(b, R + 5, ridge), c(a, R + 5, ridge), BROWN);
+    g.quad(c(a, R + 5, ridge), c(b, R + 5, ridge), c(b, R + 8, eave), c(a, R + 8, eave), BROWN);
+  }
+  for (let k = 0; k <= 4; k++) {
+    const a = -half + span(0.2) + ((half - span(0.2)) * k) / 2;
+    g.limb(...c(a, R - 0.3, eave + 0.1), ...c(a, R + 5, ridge + 0.05), 0.13, RIDGE, 0.13);
+  }
+  for (const e of [-1, 1]) {
+    const a = e * half;
+    const [p, q] = e > 0 ? [R - 0.3, R + 8] : [R + 8, R - 0.3];
+    g.tri3(c(a, p, eave), c(a, q, eave), c(a, R + 5, ridge), OCHRE, 0);
+  }
+  // Behind, the flat pale roof.
+  sector(g, c, -half, half, R + 8, R + 16, -1, 13.4, OCHRE, 0, 4);
+  sector(g, c, -half, half, R + 8, R + 16, 13.4, 13.65, ROOF, 0, 4);
+}
+
 export const ANTONELLO: Record<AntonelloKey, (g: Geo) => void> = {
+  zancacurve: zancaCurve,
   postefront: (g) => posteFront(g, true),
   postebay: (g) => posteFront(g, false),
   // A stretch of the block with panels for the sun in rows on its roof.

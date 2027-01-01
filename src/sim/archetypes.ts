@@ -675,6 +675,7 @@ const rows = {
   posteblock: ['buildings', 14.2, 15.5, 15.1, { need: 6, solid: true, worth: 1.4 }],
   postewing: ['buildings', 11.2, 14.4, 9.1, { need: 6, solid: true, worth: 1.4 }],
   postecourt: ['buildings', 12.5, 5.0, 11.0, { need: 6, solid: true, worth: 1.4 }],
+  zancacurve: ['buildings', 13.0, 16.6, 17.2, { need: 7, solid: true, worth: 1.6 }],
   leoninorth: ['buildings', 10.4, 15.6, 11.6, { need: 6, solid: true, worth: 1.4 }],
   leoniend: ['buildings', 8.7, 14.8, 12.0, { need: 6, solid: true, worth: 1.4 }],
   leonistub: ['buildings', 4.9, 13.7, 8.2, { need: 5, solid: true, worth: 1.2 }],

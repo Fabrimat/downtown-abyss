@@ -672,6 +672,7 @@ const PLACES = {
   posteblock: null,
   postewing: null,
   postecourt: null,
+  zancacurve: null,
   leoninorth: null,
   leoniend: null,
   leonistub: null,
