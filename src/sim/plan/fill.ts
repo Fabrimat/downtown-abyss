@@ -1046,6 +1046,7 @@ function* real(l: Lot, { houses, shut, shops, named, trees, marks, cars, things,
       slabs(p, (q) => cover(q, 1, SURFACE.plain, DARK_SLAB));
     } else if (FLOORS[what!] === 'flight') flight(l, p, cover);
     else if (FLOORS[what!] === 'tar') cover(p, 6, SURFACE.asphalt, ASPHALT);
+    else if (FLOORS[what!] === 'lava') cover(p, 1, SURFACE.plain, DUSKSTONE);
     else if (FLOORS[what!] === 'nose') cover(p, 6, SURFACE.paving, RED);
     // Bare earth under old trees, and the water of a pond: each within its kerb of stone.
     else if (FLOORS[what!] === 'earth' || FLOORS[what!] === 'pond') {

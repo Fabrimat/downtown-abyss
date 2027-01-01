@@ -5,4 +5,4 @@
  * `tar` is asphalt that lies over the pavement and any street for people, and `paint` lies on it.
  * `nose` is red paving that lies over the street as `tar` does, at the end of a strip between two carriageways.
  */
-export const FLOORS = ['lawn', 'stone', 'step', 'slabs', 'flight', 'grey', 'earth', 'pond', 'paint', 'red', 'rubber', 'isle', 'dark', 'pink', 'stripe', 'tar', 'nose'] as const;
+export const FLOORS = ['lawn', 'stone', 'step', 'slabs', 'flight', 'grey', 'earth', 'pond', 'paint', 'red', 'rubber', 'isle', 'dark', 'pink', 'stripe', 'tar', 'nose', 'lava'] as const;
