@@ -207,10 +207,6 @@
    "trees": true
   }
  ],
- "painted": [
-  {"why": "the long low pink house across Via Monsignor D'Arrigo from the high wall", "box": [88, -899, 108, -858], "floors": 3, "tint": 0},
-  {"why": "the pale institute of three floors above the double stair", "box": [42, -946, 80, -927], "floors": 3, "tint": 4}
- ],
  "raised": [
   {
    "why": "the terrace of the sanctuary of Montalto with its retaining walls, above the street that passes south of it; the walls are in the map, the heights were measured from the air",
@@ -232,6 +228,10 @@
   {"why": "Piazza Immacolata di Marmo, which has its own trees, benches and lamps", "rim": [6,-12,19,-17,22,-13,40,-14,76,-27,104,-36,70,-50,43,-63]},
   {"why": "the northern lawn of the west gardens, which has its own trees and lamps", "rim": [-73,-46,-25,-18,-36,0,-79,-26]},
   {"why": "the southern lawn of the west gardens", "rim": [-105,-6,-86,-9,-44,19,-55,34,-106,6]}
+ ],
+ "stones": [
+  {"why": "pale rough boulders all around the headland of the Passeggiata a mare", "what": "boulders", "along": [[38.200626, 15.55976], [38.200746, 15.55986], [38.201772, 15.560526], [38.201853, 15.56063], [38.202095, 15.560792], [38.20212, 15.560854], [38.202213, 15.560873], [38.202224, 15.560835]]},
+  {"why": "concrete tetrapods north of the old platform of the Fiera", "what": "tetrapods", "along": [[38.20243, 15.560916], [38.202491, 15.560996], [38.20282, 15.561178], [38.20337, 15.561566], [38.203935, 15.56196], [38.204044, 15.562063], [38.204144, 15.562196], [38.204331, 15.562384], [38.204485, 15.562568], [38.204632, 15.562717], [38.205068, 15.563008]]}
  ],
  "paving": [
   {"why": "Piazza San Vincenzo is paved with small grey stones, and its playground has a red rubber floor", "bare": true, "grey": [70, -1040, 130, -1040, 130, -990, 70, -990], "rubber": [101, -1020.5, 113.5, -1020.5, 113.5, -1013.5, 101, -1013.5]},
@@ -258,7 +258,18 @@
    "why": "Piazza della Repubblica as it is being laid out since 2026, for people alone: light stone from Modica and dark stone of lava, without the car park around the fountain and without the bend of the tram; the pattern is a guess",
    "stone": [518.0, 675.6, 542.0, 693.9, 564.6, 703.7, 509.1, 786.2, 462.0, 751.5, 501.3, 698.5],
    "slabs": [553.6, 716.6, 511.6, 779.1, 505.0, 774.6, 547.0, 712.2]
-  }
+  },
+  {"why": "the Passeggiata a mare is paved in pink", "pink": [372, -956, 450, -1086, 528, -1071, 500, -1022, 462, -954, 430, -949, 388, -944]},
+  {"why": "a paler band across the pink paving", "stripe": [377.6, -964.3, 379.1, -966.4, 408.4, -946.4, 404.5, -946.0]},
+  {"why": "a paler band across the pink paving", "stripe": [384.9, -975.0, 386.4, -977.1, 428.0, -948.8, 424.1, -948.3]},
+  {"why": "a paler band across the pink paving", "stripe": [392.3, -985.7, 393.7, -987.9, 446.9, -951.6, 443.2, -951.1]},
+  {"why": "a paler band across the pink paving", "stripe": [399.6, -996.5, 401.1, -998.6, 462.6, -956.6, 461.4, -954.4]},
+  {"why": "a paler band across the pink paving", "stripe": [406.9, -1007.2, 408.4, -1009.4, 469.1, -968.0, 467.8, -965.7]},
+  {"why": "a paler band across the pink paving", "stripe": [414.2, -1018.0, 415.7, -1020.1, 475.6, -979.3, 474.3, -977.0]},
+  {"why": "a paler band across the pink paving", "stripe": [421.5, -1028.7, 423.0, -1030.8, 482.1, -990.6, 480.8, -988.3]},
+  {"why": "a paler band across the pink paving", "stripe": [428.9, -1039.4, 430.3, -1041.6, 488.5, -1001.9, 487.2, -999.6]},
+  {"why": "a paler band across the pink paving", "stripe": [436.2, -1050.2, 437.6, -1052.3, 495.0, -1013.2, 493.7, -1011.0]},
+  {"why": "a paler band across the pink paving", "stripe": [443.5, -1060.9, 445.0, -1063.0, 501.4, -1024.6, 500.2, -1022.3]}
  ],
  "joined": [
   {
@@ -507,6 +518,8 @@
   }
  ],
  "painted": [
+  {"why": "the long low pink house across Via Monsignor D'Arrigo from the high wall", "boxes": [[88, -899, 108, -858]], "floors": 3, "tint": 0},
+  {"why": "the pale institute of three floors above the double stair", "boxes": [[42, -946, 80, -927]], "floors": 3, "tint": 4},
   {"why": "the curved block of five floors on the west side of Piazza San Vincenzo is pale pink", "colour": "rose", "boxes": [[30, -1040, 70, -996]]},
   {"why": "the curved block on its north side is cream, with red tiles", "colour": "cream", "boxes": [[68, -1063, 96, -1027]]},
   {"why": "the small house east of it is dark red, with a terrace on top", "colour": "brick", "boxes": [[133, -1013.5, 148, -993]]},
@@ -1347,7 +1360,8 @@
     13,
     11
    ]
-  }
+  },
+  {"at": [38.201994, 15.560235], "turn": 0, "parts": [["greatfig", -28, -44, 0, 1.25, 1.25], ["greatfig", -12, -49, 137, 1.2, 1.2], ["greatfig", -23, -62, 274, 1.3, 1.3], ["greatfig", -10, -63, 51, 1.05, 1.05], ["greatfig", -42, -35, 188, 1.15, 1.15], ["greatfig", -45, -92, 325, 1.6, 1.6], ["greatfig", -88, -106, 102, 1.05, 1.05], ["greatfig", -61, -118, 239, 1.25, 1.25], ["greatfig", 4, -21, 16, 0.7, 0.7], ["greatfig", -11, -24, 153, 0.7, 0.7], ["datepalm", -116.1, -122.5, 290, 0.7, 0.7], ["bush", -106.1, -123.8, 67, 1.0, 1.0], ["bush", -111.0, -115.0, 204, 1.2, 1.2], ["bush", -101.0, -116.4, 341, 1.0, 1.0], ["bush", -105.9, -107.6, 118, 1.2, 1.2], ["bush", -96.0, -108.9, 255, 1.0, 1.0], ["datepalm", -100.9, -100.2, 32, 0.7, 0.7], ["bush", -95.8, -92.7, 169, 1.2, 1.2], ["bush", -85.8, -94.1, 306, 1.0, 1.0], ["bush", -90.7, -85.3, 83, 1.2, 1.2], ["bush", -80.8, -86.6, 220, 1.0, 1.0], ["datepalm", -85.7, -77.9, 357, 0.7, 0.7], ["bush", -75.7, -79.2, 134, 1.0, 1.0], ["bush", -80.6, -70.4, 271, 1.2, 1.2], ["bush", -70.6, -71.8, 48, 1.0, 1.0], ["bush", -75.5, -63.0, 185, 1.2, 1.2], ["bush", -65.6, -64.3, 322, 1.0, 1.0], ["datepalm", -70.5, -55.6, 99, 0.7, 0.7], ["bush", -60.5, -56.9, 236, 1.0, 1.0], ["bush", -65.4, -48.1, 13, 1.2, 1.2], ["bush", -55.4, -49.5, 150, 1.0, 1.0], ["bush", -60.3, -40.7, 287, 1.2, 1.2], ["bush", -50.4, -42.0, 64, 1.0, 1.0], ["datepalm", -55.3, -33.3, 201, 0.7, 0.7], ["bush", -50.2, -25.8, 338, 1.2, 1.2]]}
  ],
  "sheets": true,
  "tarred": true,

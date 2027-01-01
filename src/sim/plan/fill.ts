@@ -948,6 +948,9 @@ const RED = 0x9c6256;
 const DARK_SLAB = 0xa39c90;
 const EARTH = 0x86705a;
 const POND = 0x35605c;
+/** The paving of a promenade by the sea, and the paler bands across it. */
+const PINK = 0xd9a89c;
+const PINK_STRIPE = 0xecd0c4;
 const SLAB_SIDE = 1.4;
 const KERBSTONE = 0xf0ece2;
 const KERB = 0.35;
@@ -1034,6 +1037,8 @@ function* real(l: Lot, { houses, shut, shops, named, trees, marks, cars, things,
     else if (FLOORS[what!] === 'paint') cover(p, 3, SURFACE.plain, PAINT);
     else if (FLOORS[what!] === 'red') cover(p, 0, SURFACE.paving, RED);
     else if (FLOORS[what!] === 'rubber') cover(p, 1, SURFACE.plain, RUBBER);
+    else if (FLOORS[what!] === 'pink') cover(p, 0, SURFACE.paving, PINK);
+    else if (FLOORS[what!] === 'stripe') cover(p, 1, SURFACE.plain, PINK_STRIPE);
     else if (FLOORS[what!] === 'slabs') {
       cover(p, 0, SURFACE.paving, PALE);
       slabs(p, (q) => cover(q, 1, SURFACE.plain, DARK_SLAB));

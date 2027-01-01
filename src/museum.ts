@@ -721,6 +721,8 @@ const PLACES = {
   galleryarm: null,
   galleryhouse: null,
   masotto: null,
+  boulders: null,
+  tetrapods: null,
   stepgable: null,
   bellgable: null,
   longhouse: null,

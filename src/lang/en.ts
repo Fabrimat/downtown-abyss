@@ -2163,6 +2163,8 @@ export const en = {
     fishbox: 'Fish boxes',
     cradle: 'Boat on a cradle',
     pontoon: 'Pontoon',
+    boulders: 'Boulders',
+    tetrapods: 'Tetrapods',
     yacht: 'Yacht',
     boatlift: 'Boat lift',
     parasol: 'Parasol',

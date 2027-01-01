@@ -77,15 +77,20 @@ interface Recipe {
    * trees stand at its foot.
    */
   banks?: { why: string; below: XZ[]; above: XZ[]; from: XZ; to: XZ; stair?: XZ; trees?: boolean }[];
-  /** Houses whose pieces have their middle in the box have so many floors and that plaster, as somebody has seen them. */
-  painted?: { why: string; box: [west: number, north: number, east: number, south: number]; floors: number; tint: number }[];
   raised?: { why: string; floor: number; rim: [x: number, z: number][]; open?: number[]; stone?: number[] }[];
   /** Squares with a paving of their own, all in metres of the game: `stone` is light, `slabs` light and dark in turn. */
-  paving?: { why: string; stone?: number[]; slabs?: number[]; grey?: number[]; /** Strips of the road hatched in white, from one end to the other: x and z of both. */ hatched?: [number, number, number, number][]; rubber?: number[]; bare?: boolean }[];
-  /** Houses with a colour of their own, see src/cities/paints.ts: the pieces whose middle lies in one of the boxes. */
-  painted?: { why: string; colour: string; boxes: [number, number, number, number][]; /** Dark stone, the streets for people across it too. */ dark?: number[]; /** A thin pale line set into a paving. */ inlay?: number[] }[];
+  paving?: { why: string; stone?: number[]; slabs?: number[]; grey?: number[]; /** Strips of the road hatched in white, from one end to the other: x and z of both. */ hatched?: [number, number, number, number][]; rubber?: number[]; bare?: boolean;
+    /** Dark stone, the streets for people across it too. */
+    dark?: number[]; /** A thin pale line set into a paving. */ inlay?: number[]; /** A promenade by the sea, and the paler bands across it. */ pink?: number[]; stripe?: number[] }[];
+  /**
+   * Houses as somebody has seen them: the pieces whose middle lies in one of the boxes. They have a colour of their own, see
+   * src/cities/paints.ts, or that one of the usual plasters, and so many floors.
+   */
+  painted?: { why: string; boxes: [west: number, north: number, east: number, south: number][]; colour?: string; tint?: number; floors?: number }[];
   /** Outlines on which nothing stands and nothing grows: no benches, lamps or trees, of the map or of our own. */
   bare?: { why: string; rim: number[] }[];
+  /** Stones at the foot of a shore: a line along the coast from south to north, with the sea on its right. */
+  stones?: { why: string; what: 'boulders' | 'tetrapods'; along: [number, number][] }[];
   /**
    * Between two corners in metres of the game, the ground floors have the businesses of the map and no others. `without`
    * are those that cannot be there, by their numbers in the map, and why.
@@ -1137,6 +1142,43 @@ for (const q of osm.elements) {
 const onSteps = (x: number, z: number): boolean => flights.some(({ box: [w, n, e, s], pts, half }) => x > w && x < e && z > n && z < s && away(pts, x, z) < half + 0.4);
 console.log(`${flights.length} streets of steps, ${Math.round(flights.reduce((n, f) => n + lengthOf(f.pts), 0))} m`);
 const landmarks = recipe.landmarks.map((l) => ({ ...l, xz: local(...l.at) }));
+/** The stones at the foot of the shore, one piece behind the other. Their middle stays 2 m inside of the land, so that a block has them. */
+function shoreBanks(): (string | number)[][] {
+  const out: (string | number)[][] = [];
+  for (const { what, along } of recipe.stones ?? []) {
+    const pts = along.map((p) => local(...p));
+    const shores = g.edges.filter((e) => e.kind === 'shore').map((e) => e.pts);
+    let [next, moved] = [3.8, 0];
+    for (let k = 1; k < pts.length; k++) {
+      const [a, b] = [pts[k - 1]!, pts[k]!];
+      const d = dist(a, b);
+      const [dx, dz] = [(b[0] - a[0]) / d, (b[1] - a[1]) / d];
+      for (; next < d; next += 7.6) {
+        // The line of the recipe says which stretch and which side is the sea. The stones lie on the shore that the game draws.
+        const [px, pz] = [a[0] + dx * next, a[1] + dz * next];
+        let [x, z, ux, uz, far] = [px, pz, dx, dz, 15];
+        for (const line of shores) {
+          for (let j = 1; j < line.length; j++) {
+            const [[ax, az], [bx, bz]] = [line[j - 1]!, line[j]!];
+            const long = dist(line[j - 1]!, line[j]!);
+            const t = Math.min(1, Math.max(0, ((px - ax) * (bx - ax) + (pz - az) * (bz - az)) / (long * long || 1)));
+            const [qx, qz] = [ax + (bx - ax) * t, az + (bz - az) * t];
+            const by = Math.hypot(px - qx, pz - qz);
+            if (by >= far || long === 0) continue;
+            const way = (bx - ax) * dx + (bz - az) * dz < 0 ? -1 : 1;
+            [x, z, ux, uz, far] = [qx, qz, (way * (bx - ax)) / long, (way * (bz - az)) / long, by];
+          }
+        }
+        if (far === 15) continue;
+        moved = Math.max(moved, far);
+        out.push([what, round(x + uz * 2), round(z - ux * 2), Math.round((Math.atan2(-uz, ux) * 180) / Math.PI + 360) % 360, 1, 1, 0xffffff]);
+      }
+      next -= d;
+    }
+    console.log(`${what}: laid on the shore of the game, at most ${moved.toFixed(1)} m from the line of the recipe`);
+  }
+  return out;
+}
 /** Does a landmark need this place? */
 const taken = (x: number, z: number): boolean => rims.some((p) => inside(p, x, z) || away([...p, p[0]!], x, z) < 0.6) || tops.some((p) => away([...p, p[0]!], x, z) < 0.6) || onSteps(x, z) || landmarks.some(({ xz, turn, room }) => {
   if (!room) return false;
@@ -1235,7 +1277,7 @@ function cut(h: House, ring: Ring, pts: XZ[], tint: number, played: boolean): Pi
         const most = counted(whole);
         const high = !known ? floors : Number.isNaN(here) || Math.abs(counted(here) - most) < 2 ? most : counted(here);
         const own = slim ? COLOURS + (h.id % 5 < 3 ? 4 : 5) * 3 + (h.id % 3) : tint;
-        const paint = recipe.painted?.find(({ box: [w, n, e, s] }) => x >= w && x <= e && z >= n && z <= s);
+        const paint = paintOf(x, z);
         out.push([round(x), round(z), Math.round(((Math.atan2(fx!, fz!) * 180) / Math.PI + 360) % 360), round(turn % 2 ? pd : pw), round(turn % 2 ? pw : pd), paint?.floors ?? high, paint?.tint ?? own]);
       }
     }
@@ -1422,6 +1464,7 @@ function floorsIn(pts: XZ[]): number[][] {
       })),
     ]),
     ...[...yards.map(({ slabs, stone }) => ({ slabs, stone })), ...raised.map(({ stone }) => ({ stone })), ...(recipe.paving ?? [])].flatMap((q: Partial<Record<'stone' | 'slabs' | 'rubber' | 'dark' | 'inlay', number[]>>) => ([['stone', q.stone], ['slabs', q.slabs], ['rubber', q.rubber], ['dark', q.dark], ['step', q.inlay]] as const).flatMap(([what, p]) => (p ? [{ what: floor(what), p: ringOf(p) }] : []))),
+    ...(recipe.paving ?? []).flatMap(({ pink, stripe }) => [['pink', pink], ['stripe', stripe]] as const).flatMap(([what, p]) => (p ? [{ what: floor(what), p: ringOf(p) }] : [])),
     // Grey is the whole of every block whose middle lies in it, up to the streets, which are painted over it.
     ...(onGrey(middle(pts)) ? [{ what: floor('grey'), p: pts }] : []),
     ...lawns.map((p) => ({ what: 0, p })),
@@ -1497,11 +1540,16 @@ if (recipe.shops) {
   writeFileSync(recipeFile.replace(/\.json$/, '_shops.json'), `{"notice":${JSON.stringify(`Contains information from OpenStreetMap (${osm.osm3s.timestamp_osm_base.slice(0, 10)}), © OpenStreetMap contributors, ODbL 1.0, openstreetmap.org/copyright`)},"shops":[\n${shops.map((q) => JSON.stringify([q.id, q.tag, q.kind, ...q.at, q.why])).join(',\n')}\n]}\n`);
 }
 
+/** What the recipe says of the house at this place. */
+function paintOf(x: number, z: number): NonNullable<Recipe['painted']>[number] | undefined {
+  return recipe.painted?.find((q) => q.boxes.some(([w, n, e, s]) => x >= w && x <= e && z >= n && z <= s));
+}
+
 /** The same pieces, those that have a colour of their own with its number. */
 function painted(pieces: Piece[]): Piece[] {
   for (const p of pieces) {
-    const own = recipe.painted?.find((q) => q.boxes.some(([w, n, e, s]) => p[0] >= w && p[0] <= e && p[1] >= n && p[1] <= s));
-    if (!own) continue;
+    const own = paintOf(p[0], p[1]);
+    if (!own?.colour) continue;
     const k = PAINTED.findIndex((q) => q.name === own.colour);
     if (k < 0) throw new Error(`no house is painted ${own.colour}`);
     p[6] = COLOURS + STYLES.length * 3 + k;
@@ -2329,7 +2377,7 @@ const map = {
     const [c, s] = [Math.cos((turn * Math.PI) / 180), Math.sin((turn * Math.PI) / 180)];
     const whole = what ? [[what, 0, 0, 0] as (typeof parts)[number]] : [];
     return [...whole, ...parts].map(([key, right, behind, more, wide = 1, high = 1]) => [key, round(x + c * right - s * behind), round(z - s * right - c * behind), (turn + more) % 360, wide, high, parseInt(tint, 16)]);
-  }), ...enclosures(), ...plantings(), ...(recipe.gardens ?? []).flatMap((h) => h.stands ?? []).map(([key, x, z, turn, wide = 1, high = 1, tint = 'ffffff']): Railing => [key, x, z, turn, wide, high, parseInt(tint, 16)]), ...hedges(), ...railings(), ...parapets(), ...highWalls()],
+  }), ...enclosures(), ...plantings(), ...(recipe.gardens ?? []).flatMap((h) => h.stands ?? []).map(([key, x, z, turn, wide = 1, high = 1, tint = 'ffffff']): Railing => [key, x, z, turn, wide, high, parseInt(tint, 16)]), ...hedges(), ...railings(), ...parapets(), ...highWalls(), ...shoreBanks()],
   ...(berths.length > 0 ? { berths } : {}),
   ...(lanes.length > 0 ? { lanes } : {}),
   fence: fence.flatMap((p) => p.map((v) => round(v))),
