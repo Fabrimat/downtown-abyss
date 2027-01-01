@@ -39,7 +39,7 @@ import { OVER_SHIPS, REACH_OUT, STRIP, wharf, type Port } from './port';
 import { ROADS, type Block, type Line } from './net';
 import { laneFor } from './profile';
 import { along, area2, away, centroid, inside, inset, lengthOf, locate, reversed, triangles, type Pts } from './shape';
-import { LAWN, SURFACE, paved, type Surface } from './ground';
+import { ASPHALT, LAWN, SURFACE, paved, type Surface } from './ground';
 import { reach } from './routes';
 import { POLE, type Poles } from './tramway';
 import { PLANTED, SHELTERED, kerbed, planted, verge } from './tracks';
@@ -1044,6 +1044,7 @@ function* real(l: Lot, { houses, shut, shops, named, trees, marks, cars, things,
       cover(p, 0, SURFACE.paving, PALE);
       slabs(p, (q) => cover(q, 1, SURFACE.plain, DARK_SLAB));
     } else if (FLOORS[what!] === 'flight') flight(l, p, cover);
+    else if (FLOORS[what!] === 'tar') cover(p, 6, SURFACE.asphalt, ASPHALT);
     // Bare earth under old trees, and the water of a pond: each within its kerb of stone.
     else if (FLOORS[what!] === 'earth' || FLOORS[what!] === 'pond') {
       cover(p, 1, SURFACE.plain, KERBSTONE);

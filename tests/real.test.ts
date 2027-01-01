@@ -240,7 +240,9 @@ describe('what stands in Messina', () => {
 
   it('has parked cars, all of them in a space that one reaches from the road', () => {
     const cars = items.filter((it) => it.arch.cat === 'vehicles' && !AFLOAT.has(it.arch.key));
-    const lost = cars.filter((it) => !yards.some((y) => y.stands.some((q) => q.taken && Math.hypot(q.x - it.x, q.z - it.z) < 0.5)));
+    // The map itself may stand a car in a bay painted at the kerb, which needs no yard.
+    const kerbside = (it: Item): boolean => map.landmarks.some(([what, x, z]) => what === it.arch.key && Math.hypot(x - it.x, z - it.z) < 0.5);
+    const lost = cars.filter((it) => !kerbside(it) && !yards.some((y) => y.stands.some((q) => q.taken && Math.hypot(q.x - it.x, q.z - it.z) < 0.5)));
     expect(cars.length).toBeGreaterThan(10);
     expect(lost.map((it) => `${it.arch.key} at ${it.x.toFixed(0)},${it.z.toFixed(0)}`)).toEqual([]);
     for (const y of yards) expect(y.drives.length).toBeGreaterThan(0);

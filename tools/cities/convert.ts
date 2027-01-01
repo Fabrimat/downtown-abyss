@@ -35,7 +35,7 @@ interface Recipe {
    * With `hedge` a low clipped hedge runs round every bed, that many metres inside its edge, open near the `gaps`.
    */
   gardens?: {
-    why: string; paved?: boolean; /** Its beds lie on pavements and show there, see `isle` in `FLOORS`. */ onPaving?: boolean; instead: number[]; beds: [number, number][][]; hedge?: number; gaps?: [number, number][]; trees: [lat: number, lon: number, kind: string, high: number, wide?: number, leaves?: string][];
+    why: string; paved?: boolean; /** Its beds lie on pavements and show there, see `isle` in `FLOORS`. */ onPaving?: boolean; /** Each of its trees has a round bed of its own, so many metres from the trunk. */ ring?: number; instead: number[]; beds: [number, number][][]; hedge?: number; gaps?: [number, number][]; trees: [lat: number, lon: number, kind: string, high: number, wide?: number, leaves?: string][];
     /** Outlines in metres of the game: beds of bare earth, and ponds. */
     earth?: number[][]; water?: number[][];
     /** Railings on a low wall along this way of the map, with a gate at each of these places, `wide` metres of it left open. */
@@ -160,6 +160,14 @@ interface Recipe {
   tight?: { why: string; at: [number, number]; half: number }[];
   /** Ways of the map that are only paving: a square is one block, and nobody drives across it. */
   paved: number[];
+  /**
+   * Parking bays painted at an angle, with cars in two of three: `along` is their edge at the road in metres of the
+   * game, they reach `deep` metres away from `from`. Where no street is tarred beside them, `lane` is so many metres
+   * of asphalt towards `from`.
+   */
+  angled?: { why: string; from: [number, number]; deep: number; lane?: number; /** No cars: beside a street for people alone. */ empty?: boolean; along: [number, number][] }[];
+  /** Zebra stripes on a street: their middle, the way the street runs in degrees, and half of its width. */
+  zebras?: { at: [number, number]; turn: number; half: number }[];
   /** Buildings that the map does not have: their kind as in the map, and x and z of their corners in turn, in metres of the game. */
   houses?: { why: string; building: string; outlines: number[][] }[];
   /** Buildings of the map that landmarks stand for. */
@@ -944,8 +952,10 @@ const lots = osm.elements.filter((q) => q.type === 'way' && q.tags?.amenity === 
 const greens = osm.elements.filter((q) => q.type === 'way' && !recipe.gardens?.some((h) => h.paved && h.instead.includes(q.id)) && (q.tags?.leisure === 'park' || q.tags?.leisure === 'garden' || q.tags?.landuse === 'grass')).map((q) => line(q.geometry)).filter((p) => p.length > 3);
 /** Lawns and flower beds, for the blocks that have just what the source has. */
 const lawns = [...osm.elements.filter((q) => q.type === 'way' && !recipe.gardens?.some((h) => h.instead.includes(q.id)) && (q.tags?.leisure === 'park' || q.tags?.leisure === 'garden' || q.tags?.landuse === 'grass' || q.tags?.natural === 'grassland')).map((q) => line(q.geometry).slice(0, -1)), ...(recipe.gardens ?? []).filter((h) => !h.onPaving).flatMap((h) => h.beds.map((b) => b.map((p) => local(...p))))].filter((p) => p.length > 2).map((p) => (area2(p) < 0 ? p.reverse() : p));
+/** An eight sided bed around a tree. */
+const round8 = ([x, z]: XZ, r: number): XZ[] => Array.from({ length: 8 }, (_, k): XZ => [x + r * Math.cos((k * Math.PI) / 4), z + r * Math.sin((k * Math.PI) / 4)]);
 /** Beds that show on the pavement they lie on. */
-const isles = (recipe.gardens ?? []).filter((h) => h.onPaving).flatMap((h) => h.beds.map((b) => b.map((p) => local(...p)))).map((p) => (area2(p) < 0 ? p.reverse() : p));
+const isles = (recipe.gardens ?? []).filter((h) => h.onPaving).flatMap((h) => [...h.beds.map((b) => b.map((p) => local(...p))), ...(h.ring ? h.trees.map(([lat, lon]) => round8(local(lat, lon), h.ring!)) : [])]).map((p) => (area2(p) < 0 ? p.reverse() : p));
 const trees: XZ[] = [];
 for (const q of osm.elements) {
   if (recipe.gardens?.some((h) => h.instead.includes(q.id))) continue;
@@ -981,6 +991,8 @@ const round2 = (v: number): number => Math.round(v * 100) / 100;
 const TREES: Record<string, number> = { magnolia: 6.2, ficus: 8.7, clipfig: 5, datepalm: 9.4, fanpalm: 2.7, jacaranda: 6.4, evergreen: 12.2, bigtree: 8.6, umbrellapine: 13.8, yucca: 5.2, youngtree: 3.8 };
 /** How wide the crown is of those that can be given a width of their own. */
 const CROWNS: Record<string, number> = { bigtree: 4.8 };
+/** The leaves of those whose model is white without a colour. */
+const LEAVES: Record<string, string> = { bigtree: '5f9e4a' };
 const yards = recipe.yards ?? [];
 const raised = recipe.raised ?? [];
 const rims = yards.map(({ rim }) => rim.map(([x, z]): XZ => [x, z]));
@@ -1488,6 +1500,50 @@ const halfway = (p: XZ[]): XZ => {
   }
   return p[0]!;
 };
+/** What is painted for the bays and stripes of the recipe, with its name in `FLOORS`, and the cars in the bays. */
+const marked: { what: 'tar' | 'paint'; p: XZ[] }[] = [];
+const bayed: [string, number, number, number, number, number, number][] = [];
+/** How the bays lie to the road, and metres between their lines along it. */
+const SLANT = (55 * Math.PI) / 180;
+const PITCH = 2.8;
+const BAYED = ['e9e6de', '2f3c4f', 'c8443c', '3a7ca5', 'f0b23a', '6fae9a', '8c8f99'];
+(recipe.angled ?? []).forEach(({ from, deep, lane = 0.15, empty, along }, q) => {
+  const long = lengthOf(along);
+  /** The place `s` metres along and `o` metres in from the road, and the way along there. */
+  const at = (s: number, o: number): [XZ, XZ] => {
+    let [k, rest] = [1, s];
+    while (k < along.length - 1 && rest > dist(along[k - 1]!, along[k]!)) rest -= dist(along[k - 1]!, along[k++]!);
+    const [a, b] = [along[k - 1]!, along[k]!];
+    const [dx, dz] = [(b[0] - a[0]) / dist(a, b), (b[1] - a[1]) / dist(a, b)];
+    const side = -dz * (a[0] - from[0]) + dx * (a[1] - from[1]) > 0 ? 1 : -1;
+    return [[a[0] + dx * rest - dz * side * o, a[1] + dz * rest + dx * side * o], [dx, dz]];
+  };
+  for (let s = 0; s < long - 0.1; s += 2) {
+    const to = Math.min(long, s + 2);
+    marked.push({ what: 'tar', p: [at(s, -lane)[0], at(to, -lane)[0], at(to, deep)[0], at(s, deep)[0]] });
+  }
+  const lean = deep / Math.tan(SLANT);
+  const n = Math.floor((long - lean) / PITCH);
+  const start = (long - lean - n * PITCH) / 2;
+  for (let k = 0; k <= n; k++) {
+    const [a] = at(start + k * PITCH, 0);
+    const [b] = at(start + k * PITCH + lean, deep);
+    const [u, v] = [((b[1] - a[1]) * 0.07) / dist(a, b), ((a[0] - b[0]) * 0.07) / dist(a, b)];
+    marked.push({ what: 'paint', p: [[a[0] - u, a[1] - v], [b[0] - u, b[1] - v], [b[0] + u, b[1] + v], [a[0] + u, a[1] + v]] });
+    // One of three is empty, not the same ones in every row.
+    if (empty || k === n || (k + q) % 3 === 2) continue;
+    const s = start + (k + 0.5) * PITCH + lean / 2;
+    const [[x, z]] = at(s, deep / 2);
+    const [head] = at(s + lean / 2, deep);
+    const tint = BAYED[(k * 3 + q * 2) % BAYED.length]!;
+    bayed.push(['car', Math.round(x * 100) / 100, Math.round(z * 100) / 100, Math.round((Math.atan2(head[0] - x, head[1] - z) * 180) / Math.PI), 1, 1, parseInt(tint, 16)]);
+  }
+});
+for (const { at: [x, z], turn, half } of recipe.zebras ?? []) {
+  const [dx, dz] = [Math.sin((turn * Math.PI) / 180), Math.cos((turn * Math.PI) / 180)];
+  const at = (u: number, o: number): XZ => [x + dx * u - dz * o, z + dz * u + dx * o];
+  for (let o = -half + 0.35; o < half - 0.6; o += 1.15) marked.push({ what: 'paint', p: [at(-1.5, o), at(1.5, o), at(1.5, o + 0.6), at(-1.5, o + 0.6)] });
+}
 /** The leaning stripes of a hatched strip, 1.6 m wide. */
 function stripes([x0, z0, x1, z1]: [number, number, number, number]): XZ[][] {
   const long = dist([x0, z0], [x1, z1]);
@@ -1544,6 +1600,7 @@ function floorsIn(pts: XZ[]): number[][] {
     })),
     ...(recipe.paving ?? []).flatMap(({ hatched = [] }) => hatched.flatMap(stripes).map((p) => ({ what: floor('paint'), p }))),
     ...isles.map((p) => ({ what: floor('isle'), p })),
+    ...marked.map(({ what, p }) => ({ what: floor(what), p: area2(p) < 0 ? [...p].reverse() : p })),
   ];
   const up = flights.filter(({ pts: p }) => inside(pts, ...halfway(p))).map((f) => {
     const row = [4, f.half, 0, ...f.pts.flat().map(round2)];
@@ -2450,7 +2507,7 @@ const map = {
     const sized = (v: number, most: number): number => Math.round(Math.min(most, Math.max(0.7, v)) * 100) / 100;
     const size = sized(high / TREES[kind]!, wide === undefined ? 1.4 : 1.6);
     // A broad old tree is a good deal wider than it is high.
-    return [kind, round(x), round(z), (k * 137) % 360, wide === undefined ? size : sized(wide / CROWNS[kind]!, 2.6), size, parseInt(leaves ?? 'ffffff', 16)];
+    return [kind, round(x), round(z), (k * 137) % 360, wide === undefined ? size : sized(wide / CROWNS[kind]!, 2.6), size, parseInt(leaves ?? LEAVES[kind] ?? 'ffffff', 16)];
   }), ...landmarks.flatMap(({ what, xz: [x, z], turn, tint = 'ffffff', parts = [] }) => {
     const [c, s] = [Math.cos((turn * Math.PI) / 180), Math.sin((turn * Math.PI) / 180)];
     const whole = what ? [[what, 0, 0, 0] as (typeof parts)[number]] : [];
@@ -2459,7 +2516,7 @@ const map = {
       const on = key === 'tree' || key in TREES ? offRoad(...at) : at;
       return on ? [[key, round(on[0]), round(on[1]), (turn + more) % 360, wide, high, parseInt(tint, 16)]] : [];
     });
-  }), ...enclosures(), ...plantings(), ...(recipe.gardens ?? []).flatMap((h) => h.stands ?? []).map(([key, x, z, turn, wide = 1, high = 1, tint = 'ffffff']): Railing => [key, x, z, turn, wide, high, parseInt(tint, 16)]), ...hedges(), ...railings(), ...parapets(), ...highWalls(), ...shoreBanks(), ...(median?.items ?? [])],
+  }), ...enclosures(), ...plantings(), ...(recipe.gardens ?? []).flatMap((h) => h.stands ?? []).map(([key, x, z, turn, wide = 1, high = 1, tint = 'ffffff']): Railing => [key, x, z, turn, wide, high, parseInt(tint, 16)]), ...hedges(), ...bayed, ...railings(), ...parapets(), ...highWalls(), ...shoreBanks(), ...(median?.items ?? [])],
   ...(berths.length > 0 ? { berths } : {}),
   ...(lanes.length > 0 ? { lanes } : {}),
   fence: fence.flatMap((p) => p.map((v) => round(v))),
