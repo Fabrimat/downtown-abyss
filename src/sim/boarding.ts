@@ -217,6 +217,9 @@ export class Boarding {
           const u = (o.x - b.x) * b.dx + (o.z - b.z) * b.dz;
           const w = (o.z - b.z) * b.dx - (o.x - b.x) * b.dz;
           if (u > GATE - 2 || u < YARD || Math.abs(w) > 24) continue;
+          // On a quay with a separate exit, passers-by on that side neither board nor
+          // count as a queue. The way ashore still has to be clear.
+          if (b.queueSide && o.arch.cat === 'people' && w * b.queueSide < 0) continue;
           found.push([o, u, w]);
         }
       }

@@ -37,7 +37,7 @@ const OFFING = 1000000;
 
 export const landing = ({ id, x, z, turn }: Mooring): Berth => {
   const a = (turn * Math.PI) / 180;
-  return { id, x, z, dx: sin(a), dz: cos(a), landing: true };
+  return { id, x, z, dx: sin(a), dz: cos(a), landing: true, queueSide: 1 };
 };
 
 /** The ways of the ferries. One that leads out to sea ends at a berth that is not there: the ship stays as long, and comes back. */

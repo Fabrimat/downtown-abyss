@@ -10,6 +10,7 @@ import type { Route } from '../src/sim/plan/ferries';
 import { RealPlan } from '../src/sim/plan/real';
 import { along, away, inside, lengthOf } from '../src/sim/plan/shape';
 import { CH } from '../src/sim/terrain';
+import { State } from '../src/sim/world';
 import { messina as map, parts, sheets } from './cities';
 import { massFor } from './places';
 
@@ -239,6 +240,29 @@ describe('a ferry', () => {
       }
       expect(game.time - t, `the landing at ${t}`).toBeLessThan(30);
     }
+  });
+
+  it('a passer-by beside the exit does not join the queue or keep passengers aboard', () => {
+    const route = routes[0]!;
+    const b = route.from;
+    const game = open(route, 5);
+    // Within walking distance of the ramp, well outside the lane used to disembark.
+    const x = b.x - b.dx * 40 + b.dz * 19;
+    const z = b.z - b.dz * 40 - b.dx * 19;
+    const chunk = game.world.chunkAt(x, z)!;
+    const walker = game.world.spawn(ARCH.person, x, z, 0, 1, 1, 1, 0, State.Still);
+    walker.chunk = chunk;
+    walker.index = chunk.data.items.push({ arch: ARCH.person, x, z, yaw: 0, sx: 1, sy: 1, sz: 1, tint: 0 }) - 1;
+    chunk.objs[walker.index] = walker;
+    const came = new Set<Mover>();
+    run(game, 14, () => {
+      for (const m of game.ferries.boarding.movers) {
+        expect(m.obj === walker).toBe(false);
+        if (m.exit) came.add(m);
+      }
+    });
+    expect([...came].some((m) => m.walks)).toBe(true);
+    expect([...came].some((m) => !m.walks)).toBe(true);
   });
 
   it.each([1, 3, 8, 10, 12])('they come ashore too when others stand about far behind the quay, seed %i', { timeout: 60_000 }, (seed) => {

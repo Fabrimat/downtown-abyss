@@ -35,6 +35,8 @@ export interface Berth {
   dz: number;
   /** A pier that is only there for the ferry, not in a big harbour. */
   landing: boolean;
+  /** Side reserved for people going aboard when the quay has a separate exit. */
+  queueSide?: 1 | -1;
   /** Out at sea, where a real city ends: no pier, and nobody gets on or off. The ship comes from beyond. */
   sea?: boolean;
 }
