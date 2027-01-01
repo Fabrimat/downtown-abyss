@@ -7,7 +7,7 @@ import type { ArchKey } from '../../sim/archetypes';
 import type { Geo } from '../geometry';
 import { LAMP, LIGHT, WOOD } from './parts';
 
-type Key = Extract<ArchKey, 'busdeck' | 'busramp' | 'buspost' | 'lanekerb' | 'solarshelter' | 'buspole' | 'rimbin'>;
+type Key = Extract<ArchKey, 'busdeck' | 'busramp' | 'buspost' | 'lanekerb' | 'solarshelter' | 'buspole' | 'rimbin' | 'medianbed'>;
 
 const RUBBER = 0x2d3038;
 const ORANGE = 0xe8762c;
@@ -21,6 +21,9 @@ const SKY = 0x8ecbe8;
 const INK = 0x2b3040;
 const BROWN = 0x7a5138;
 const RIM = 0x4c9a5b;
+const STONE = 0xd9d4c6;
+const SOIL = 0x8a7357;
+const GROWTH = 0x6f9a52;
 
 /** The letters as strokes on a net of 4 by 6. */
 const LETTERS: Record<string, readonly (readonly [number, number, number, number])[]> = {
@@ -92,6 +95,13 @@ export const BUS_STOPS: Record<Key, (g: Geo) => void> = {
       g.box(0, 2.78, s * 0.05, 0.6, 0.34, 0.02, PALE).box(0, 2.92, s * 0.072, 0.5, 0.14, 0.02, INK);
       for (const x of [-0.18, 0.18]) g.roll(x, 2.76, s * 0.075, 0.07, 0.03, 8, INK);
     }
+  },
+  // Long in x: a kerb of pale stone all round, and inside it low green over dark soil.
+  medianbed: (g) => {
+    for (const z of [-0.7, 0.7]) g.box(0, 0, z, 3, 0.26, 0.2, STONE);
+    for (const x of [-1.43, 1.43]) g.box(x, 0, 0, 0.14, 0.26, 1.2, STONE);
+    g.box(0, 0, 0, 2.72, 0.2, 1.2, SOIL);
+    for (const [x, z, r] of [[-0.8, 0.15, 0.34], [0.3, -0.2, 0.4], [1.0, 0.18, 0.28]] as const) g.box(x, 0.2, z, r * 1.6, 0.08, r, GROWTH);
   },
   rimbin: (g) => void g.cyl(0, 0, 0, 0.26, 0.31, 0.88, 8, BROWN).cyl(0, 0.88, 0, 0.35, 0.33, 0.14, 8, RIM),
 };

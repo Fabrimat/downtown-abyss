@@ -730,6 +730,8 @@ const rows = {
   solarshelter: ['street', 4.2, 2.6, 1.5],
   buspole: ['street', 0.9, 3.3, 0.3, { need: 0.6 }],
   rimbin: ['street', 0.7, 1.1, 0.7],
+  // A length of the strip between two carriageways: a kerb of pale stone round a bed.
+  medianbed: ['street', 3, 0.3, 1.6, { need: 0.9 }],
 } satisfies Record<string, Row>;
 
 export type ArchKey = keyof typeof rows;

@@ -48,7 +48,7 @@ const MOVES: Readonly<Partial<Record<ArchKey, number>>> = {
 };
 export const movable = (it: Item): boolean => it.arch.key in MOVES;
 /** Soft or flat: nobody minds what grows into them. */
-const SOFT: ReadonlySet<ArchKey> = new Set<ArchKey>(['bloom', 'flowers', 'wheat', 'corn', 'cabbage', 'sunflower', 'vine', 'pumpkin', 'bush', 'lilies', 'shoal', 'campfire', 'tramdeck', 'straittramdeck', 'busdeck', 'busramp']);
+const SOFT: ReadonlySet<ArchKey> = new Set<ArchKey>(['bloom', 'flowers', 'wheat', 'corn', 'cabbage', 'sunflower', 'vine', 'pumpkin', 'bush', 'lilies', 'shoal', 'campfire', 'tramdeck', 'straittramdeck', 'busdeck', 'busramp', 'medianbed']);
 const STONES: ReadonlySet<ArchKey> = new Set<ArchKey>(['crag', 'rock']);
 /** So old and large that no young tree comes up below them: those make way, as they do for a wall. */
 const OLD: ReadonlySet<ArchKey> = new Set<ArchKey>(['banyan', 'greatfig']);

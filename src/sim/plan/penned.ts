@@ -12,7 +12,7 @@ import { SEATS } from './folk';
 /** Half the width of somebody who walks, and a little more: nobody runs exactly down the middle of a gap. */
 const BODY = 0.31;
 /** People walk below these, through them or over them. */
-const OPEN: ReadonlySet<ArchKey> = new Set<ArchKey>(['garland', 'fuelroof', 'bloom', 'flowers', 'wheat', 'corn', 'cabbage', 'sunflower', 'vine', 'pumpkin', 'bush', 'leafpile', 'busstop', 'tramshelter', 'straittramshelter', 'tramdeck', 'straittramdeck', 'busdeck', 'busramp', 'lanekerb', 'solarshelter', 'platform', 'portal', 'jetty', 'pontoon', 'mole', 'linkspan']);
+const OPEN: ReadonlySet<ArchKey> = new Set<ArchKey>(['garland', 'fuelroof', 'bloom', 'flowers', 'wheat', 'corn', 'cabbage', 'sunflower', 'vine', 'pumpkin', 'bush', 'leafpile', 'busstop', 'tramshelter', 'straittramshelter', 'tramdeck', 'straittramdeck', 'busdeck', 'busramp', 'lanekerb', 'medianbed', 'solarshelter', 'platform', 'portal', 'jetty', 'pontoon', 'mole', 'linkspan']);
 /** Less is in the way down here than the whole thing is wide: half width and half length. */
 const FEET: Readonly<Partial<Record<ArchKey, readonly [number, number]>>> = { table: [0.88, 0.5], tree: [0.2, 0.2], bigtree: [0.5, 0.45], lamp: [0.17, 0.17], signal: [0.22, 0.22] };
 const WAYS = 16;
