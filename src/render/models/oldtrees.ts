@@ -49,6 +49,21 @@ export function clump(g: Geo, x: number, y: number, z: number, r: number, high: 
   }
 }
 
+/** As a clump, with half as many faces: one ring, up and down, between the foot and the top. For crowns of very many. */
+function tuft(g: Geo, x: number, y: number, z: number, r: number, high: number, k: number, hex: number = FIG[k % FIG.length]!): void {
+  const ring = Array.from({ length: 6 }, (_, i) => {
+    const a = (i / 6) * Math.PI * 2 + k * GOLD;
+    const out = r * (0.76 + 0.4 * odd(k * 7 + i * 3, 0.7549));
+    return [x + Math.cos(a) * out, y + high * ((i % 2 ? 0.16 : -0.22) + 0.34 * (odd(k * 5 + i, 0.5698) - 0.5)), z + Math.sin(a) * out];
+  });
+  const [foot, top] = [[x, y - high * 0.7, z], [x, y + high * (0.86 + 0.2 * odd(k)), z]];
+  const dark = shaded(hex, 0.72);
+  for (let i = 0; i < 6; i++) {
+    const j = (i + 1) % 6;
+    g.tri3(foot, ring[i]!, ring[j]!, dark, 0).tri3(ring[j]!, ring[i]!, top, hex, 0);
+  }
+}
+
 export const OLDTREES = {
   // Many stems grown into one another, a curtain of roots that came down from the limbs, and a low flat crown as wide
   // as a square. 28 metres across, 21 high.
@@ -146,7 +161,9 @@ export const OLDTREES = {
       g.limb(c * 1.35, 0, s * 1.35, c * 0.95, 3.2, s * 0.95, 0.42, k % 2 ? PALE : SHADE, 0.3);
       buttress(g, a + 0.3, 1.2, 1.9, 3.2 + 1.2 * odd(k), 0.34);
       const far = 4.2 + 1.8 * odd(k, 0.414);
-      g.limb(c * 0.7, 2.8, s * 0.7, c * 2.6, 6.4, s * 2.6, 0.6, STEM, 0.45).limb(c * 2.6, 6.4, s * 2.6, c * far, 10.4 + 2 * odd(k), s * far, 0.45, STEM, 0.2);
+      g.limb(c * 0.7, 2.8, s * 0.7, c * 2.6, 6.4, s * 2.6, 0.6, STEM, 0.45);
+      // Further out only those in front can be seen between the leaves.
+      if (s > 0) g.limb(c * 2.6, 6.4, s * 2.6, c * far, 10.4 + 2 * odd(k), s * far, 0.45, STEM, 0.2);
     }
     let k = 0;
     for (const [far, n, y, r, high] of [[6.8, 13, 7.6, 2.3, 1.6], [6, 11, 10, 2.5, 1.7], [4.6, 8, 12.8, 2.8, 1.9], [2.9, 6, 15.2, 2.9, 1.9], [1.4, 3, 17, 2.8, 1.8]] as const) {
@@ -156,11 +173,11 @@ export const OLDTREES = {
         const out = far + (odd(k) - 0.5) - front * 1.8;
         // At the sides and behind, the branches hang down towards the ground.
         const low = far > 6.5 && front < 0.15 && i % 2 === 0 ? 3.4 : 0;
-        clump(g, Math.cos(a) * out, y - low + front * 3 + 1.2 * (odd(k, 0.414) - 0.5), Math.sin(a) * out, r - front * 0.5, high, k);
+        tuft(g, Math.cos(a) * out, y - low + front * 3 + 1.2 * (odd(k, 0.414) - 0.5), Math.sin(a) * out, r - front * 0.5, high, k);
       }
     }
-    clump(g, 0.2, 18, -0.2, 3, 1.8, k++, LIT);
-    clump(g, 0, 11.6, 0, 4.8, 2.6, k, FIG[0]);
+    tuft(g, 0.2, 18, -0.2, 3, 1.8, k++, LIT);
+    tuft(g, 0, 11.6, 0, 4.8, 2.6, k, FIG[0]);
   },
 
   // A column pine: a straight trunk, bare at the foot, and short level branches in whorls all the way up, with light

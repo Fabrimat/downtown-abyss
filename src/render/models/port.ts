@@ -3,7 +3,7 @@ import type { ArchKey } from '../../sim/archetypes';
 import type { Geo } from '../geometry';
 import { ALWAYS, CREAM, DARK, GLASS, LAMP, LIGHT, MOVES, PANES, PLANK, RED, SLATE, STEEL, STONE, T, TEAL, TYRE, WHITE, WINDOWS, WOOD, YELLOW, plate, type P } from './parts';
 
-type Key = Extract<ArchKey, 'gantry' | 'stacker' | 'mole' | 'lighthouse' | 'beacon' | 'ferryhall' | 'linkspan' | 'harbourmaster' | 'bollard' | 'pontoon' | 'yacht' | 'boatlift' | 'boulders' | 'tetrapods'>;
+type Key = Extract<ArchKey, 'gantry' | 'stacker' | 'mole' | 'lighthouse' | 'beacon' | 'ferryhall' | 'linkspan' | 'harbourmaster' | 'bollard' | 'pontoon' | 'breakwater' | 'yacht' | 'boatlift' | 'boulders' | 'tetrapods' | 'quayrestaurant' | 'parapetwall'>;
 
 export const PORT: Record<Key, (g: Geo) => void> = {
   // The water is at +z. The legs stand on the pier, the arm reaches over the ships.
@@ -122,12 +122,12 @@ export const PORT: Record<Key, (g: Geo) => void> = {
   bollard: (g) => void g.cyl(0, 0, 0, 0.3, 0.3, 0.14, 8, WHITE, T).cyl(0, 0.08,0, 0.19, 0.16, 0.38, 6, WHITE, T, 0, false).cyl(0, 0.46, 0, 0.16, 0.29, 0.14, 8, WHITE, T, 0, false).cyl(0, 0.6, 0, 0.29, 0.14, 0.1, 8, WHITE, T).cyl(0, 0.14, 0, 0.24, 0.24, 0.12, 6, 0xd8c08a),
   // The sea is at +z. From the edge of the land, a metre in front of the middle, down to the water and into it.
   boulders: (g) => {
-    const stones = [[-3, 0.05, 2, 1.25], [-0.6, 0.1, 1.8, 1.05], [2.1, 0, 2.1, 1.35], [-2, -0.55, 3.7, 1.15], [0.6, -0.5, 3.5, 1.4], [3.3, -0.6, 3.6, 1.1], [-3.4, -1, 5, 0.9], [-0.9, -1.05, 5.2, 1], [1.9, -1.1, 5.1, 0.95]] as const;
-    stones.forEach(([x, y, z, r], k) => void g.ball(x, y, z, r * 1.15, r * 0.8, r, [0xd8d2c4, 0xc4bfb3, 0xe6e0d2][k % 3]!, T));
+    const stones = [[-3, 0.05, 2, 1.25], [-0.6, 0.1, 1.8, 1.05], [2.1, 0, 2.1, 1.35], [-2, -0.55, 3.7, 1.15], [0.6, -0.5, 3.5, 1.4], [3.3, -0.6, 3.6, 1.1], [-3.4, -0.35, 4.8, 0.9], [-0.9, -0.75, 5.2, 1], [1.9, -0.2, 4.6, 0.95]] as const;
+    stones.forEach(([x, y, z, r], k) => void g.ball(x, y, z, r * 1.15, r * 0.8, r, [0xd8d2c4, 0xc4bfb3, 0xe6e0d2][k % 3]!, T, 0, k < 6));
   },
   // Four legs of concrete each, thrown one against the other.
   tetrapods: (g) => {
-    const lie = [[-2.7, 0.5, 2.6, 0.2], [0.2, 0.6, 2.4, 1.4], [3, 0.5, 2.7, 2.5], [-1.4, -0.25, 4.3, 0.9], [1.7, -0.3, 4.2, 1.9], [-3.4, -0.6, 4.6, 2.9]] as const;
+    const lie = [[-2.7, 0.5, 2.6, 0.2], [0.2, 0.6, 2.4, 1.4], [3, 0.5, 2.7, 2.5], [-1.4, 0.35, 4.3, 0.9], [1.7, 0.1, 4.2, 1.9], [-3.4, -0.1, 4.6, 2.9]] as const;
     lie.forEach(([x, y, z, turn], k) => {
       const hex = k % 2 ? 0xb9bab6 : 0xa9aba8;
       for (let n = 0; n < 3; n++) {
@@ -144,6 +144,17 @@ export const PORT: Record<Key, (g: Geo) => void> = {
     for (const [x, z] of [[-0.95, -5.4], [0.95, 0], [-0.95, 5.4]] as const) g.cyl(x, 0, z, 0.15, 0.15, 0.8, 6, STEEL).cyl(x, 0.8, z, 0.19, 0.06, 0.12, 6, CREAM);
     for (const z of [-3, 3]) g.box(0.8, 0.54, z, 0.26, 0.26, 0.26, CREAM).box(0.8, 0.8, z, 0.2, 0.12, 0.2, LIGHT, 0, ALWAYS);
   },
+  // Floating concrete, pale and plain: a long breakwater, and scaled down the arms of a jetty.
+  breakwater: (g) => void g.box(0, 0, 0, 3.8, 0.45, 19.6, SLATE).box(0, 0.45, 0, 4, 0.2, 20, 0xd6d2c8),
+  // One storey under a dark roof, and a white awning towards the water, at +z.
+  quayrestaurant: (g) => {
+    g.box(0, 0, -1, 12.6, 2.9, 4.6, 0xe4ded0, T).box(0, 0.5, 1.32, 11.4, 1.8, 0.06, GLASS).box(0, 2.9, -0.9, 13, 1.5, 5.2, 0x7d5a55, 0, 0, 0.97, 0.18);
+    g.box(0, 2.45, 2.3, 12.4, 0.14, 2, WHITE, T);
+    for (const x of [-6, -2, 2, 6]) g.box(x, 0, 3.2, 0.1, 2.45, 0.1, CREAM);
+    for (const x of [-4, 0, 4]) g.box(x, 0.72, 2.5, 1.1, 0.08, 1.1, CREAM);
+  },
+  // Of stone, with its coping. No gap to the next one.
+  parapetwall: (g) => void g.box(0, 0, 0, 6, 0.75, 0.35, 0xc9c1b0).box(0, 0.75, 0, 6, 0.18, 0.5, 0xe2dccd),
   yacht: (g) => {
     g.hull(-0.45, 3.2, 1.5, -5.3, 0.9, 5.5, WHITE, T, PLANK).box(0, 1.05, 0.7, 1.9, 0.6, 4.4, CREAM, 0, 0, 0.82, 0.9).box(0, 1.25, 0.7, 1.95, 0.2, 3.4, GLASS, 0, 0, 0.94);
     // The cockpit with two benches and a wheel.

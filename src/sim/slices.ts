@@ -36,6 +36,7 @@ const PIECES: Readonly<Partial<Record<ArchKey, number | readonly number[]>>> = {
   prisonwall: [-2.2, 0.45, 2.2],
   jetty: [-2, 2],
   pontoon: [-2, 2],
+  breakwater: [-3.4, 3.4],
 };
 
 /** Smaller than this share of the hole, a thing goes down whole: nobody would see its pieces. */

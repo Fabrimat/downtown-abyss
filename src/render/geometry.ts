@@ -325,10 +325,11 @@ export class Geo {
     return this;
   }
 
-  /** Lumpy ball made from an icosahedron. */
-  ball(x: number, y: number, z: number, rx: number, ry: number, rz: number, hex: number, tint = 0, glow = 0): this {
+  /** Lumpy ball made from an icosahedron. One that lies `sunk` to its middle has no faces below, where nobody looks. */
+  ball(x: number, y: number, z: number, rx: number, ry: number, rz: number, hex: number, tint = 0, glow = 0, sunk = false): this {
     const p = (k: number): number[] => [x + CORNERS[k]![0]! * rx, y + CORNERS[k]![1]! * ry, z + CORNERS[k]![2]! * rz];
     for (let k = 0; k < FACES.length; k += 3) {
+      if (sunk && [0, 1, 2].every((n) => CORNERS[FACES[k + n]!]![1]! <= 0)) continue;
       const a = p(FACES[k]!);
       const b = p(FACES[k + 1]!);
       const c = p(FACES[k + 2]!);
