@@ -613,10 +613,34 @@ function hung(g: Geo, s: Side): void {
   if (uz === 0 && long > 20) g.roll((s.a[0] + s.b[0]) / 2, 2.1, s.a[1] + 0.3, 0.18, long - 5, 8, STEEL, 0, true);
 }
 
-/** What stands in the yard: a tree, two bins and what somebody sat on. Out of reach. */
-function yard(g: Geo, ring: readonly Side[]): void {
+/** What grows between the paving: a patch of grass with a few flowers. */
+function grass(g: Geo, x: number, z: number, w: number, d: number): void {
+  g.box(x, 0, z, w, 0.04, d, LEAF);
+  for (const [i, k] of [[-0.3, 0.2], [0.25, -0.25], [0.35, 0.3]] as const) g.ball(x + i * w, 0.12, z + k * d, 0.1, 0.1, 0.1, k > 0 ? YELLOW : CREAM);
+}
+
+/** What stands in a court: out of reach, and clearly out of doors. */
+function court(g: Geo, ring: readonly Side[]): void {
   const [xs, zs] = [ring.map(({ a }) => a[0]), ring.map(({ a }) => a[1])];
   const [x, z] = [(Math.min(...xs) + Math.max(...xs)) / 2, (Math.min(...zs) + Math.max(...zs)) / 2];
+  if (isYard(ring)) yard(g, x, z);
+  else garden(g, x, z);
+}
+
+/** A bench before a little round pond, and two bushes. */
+function garden(g: Geo, x: number, z: number): void {
+  grass(g, x - 2.6, z - 0.4, 3.6, 3.6);
+  grass(g, x + 3.3, z + 0.6, 2.4, 2.8);
+  g.cyl(x - 2.6, 0, z - 0.4, 1.35, 1.35, 0.4, 14, 0xe6dcc6).cyl(x - 2.6, 0.4, z - 0.4, 1.05, 1.05, 0.03, 14, WATER);
+  g.ball(x - 2.95, 0.47, z - 0.15, 0.3, 0.05, 0.3, GREEN).ball(x - 2.2, 0.47, z - 0.75, 0.2, 0.05, 0.2, LEAF);
+  g.box(x + 1.1, 0.35, z - 1.4, 2.2, 0.14, 0.7, WOOD).box(x + 1.1, 0.5, z - 1.75, 2.2, 0.6, 0.12, WOOD);
+  for (const s of [-1, 1]) g.box(x + 1.1 + s * 0.9, 0, z - 1.4, 0.16, 0.35, 0.6, DARK);
+  for (const [i, k] of [[3.6, 0.2], [2.9, 1.3]] as const) g.ball(x + i, 0.55, z + k, 0.75, 0.6, 0.75, GREEN).ball(x + i - 0.25, 0.9, z + k + 0.15, 0.45, 0.4, 0.45, LEAF);
+}
+
+/** A tree, two bins and what somebody sat on. */
+function yard(g: Geo, x: number, z: number): void {
+  grass(g, x - 0.2, z + 0.2, 4.6, 4.4);
   g.cyl(x, 0, z, 1.3, 1.3, 0.3, 10, 0x8a7a66).cyl(x, 0.3, z, 0.22, 0.16, 1.5, 6, WOOD);
   g.ball(x, 2.5, z, 1.7, 1.2, 1.6, GREEN).ball(x - 0.9, 2.2, z + 0.8, 1, 0.8, 1, LEAF).ball(x + 0.8, 3, z - 0.4, 1, 0.8, 1, LEAF);
   for (const k of [0, 1]) g.box(x + 2 + k * 1.1, 0, z - 3, 0.9, 1.1, 0.9, k ? BLUE : GREEN).box(x + 2 + k * 1.1, 1.1, z - 3, 1, 0.12, 1, DARK);
@@ -644,7 +668,7 @@ export function walls(floor: Floor): BufferGeometry {
       } else wall(g, s, before, after, look);
       if (rise(s) === FAR) hung(g, s);
     });
-    if (r > 0 && isYard(ring)) yard(g, ring);
+    if (r > 0) court(g, ring);
   }
   // The way out has a frame in the colours of the house.
   if (door) for (const s of [-1, 1]) g.box(door.x + s * (door.half + 0.25), 0, deep, 0.5, 1.4, THICK + 0.1, YELLOW).box(door.x + s * (door.half + 0.25), 1.4, deep, 0.3, 0.3, 0.3, ORANGE, 0, GLOW.always);

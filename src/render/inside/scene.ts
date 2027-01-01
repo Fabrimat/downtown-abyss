@@ -28,7 +28,7 @@ import type { Room, Visitor } from '../../sim/inside/room';
 import { ahead, place, sight, target } from './camera';
 import { disc, Hole } from './hole';
 import { Litter } from './litter';
-import { HOUSE, LOOKS, topOf } from './looks';
+import { GROUND, HOUSE, LOOKS, topOf } from './looks';
 import { glass, lamp, model, shutter, walls } from './models';
 import { cone, drawSprayer } from './sprayer';
 
@@ -116,7 +116,8 @@ export class InsideView {
   private pane: MeshLambertMaterial | null = null;
 
   constructor(private readonly renderer: WebGLRenderer) {
-    this.scene.background = new Color(0x000000);
+    // Where the floor ends the ground goes on, in the very same colour.
+    this.scene.background = new Color(GROUND);
     const sky = new HemisphereLight(0xfff4e0, 0x6e6680, 2);
     const sun = new DirectionalLight(0xffffff, 1.5);
     sun.position.set(14, 30, 18);
