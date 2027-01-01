@@ -10,7 +10,7 @@ import { PORT } from '../sim/lens';
 import { LAYERS, SNOWED, THAW } from '../sim/plan/ground';
 import { NODE, WATER, type Pool } from '../sim/terrain';
 import { MOST } from './curtain';
-import { CROWN } from './geometry';
+import { CROWN, STEM } from './geometry';
 import { TIER } from './drape';
 import { GAPS, GAP_CITY, GAP_GROUND, GAP_WATER, gapUniforms } from './openings';
 import { NOTCH, TERRACE } from '../sim/plan/terraces';
@@ -285,7 +285,10 @@ float cutShare(){
       share = vOpen * (1. - smoothstep(w.x, w.y, d)) * smoothstep(0., ${P.soft}, clearance) * mix(${P.screen}, 1., wide);
     }
     vec2 room = mix(vec2(${P.clear}, ${P.whole}), vec2(${P.past}, ${P.beyond}), vUpright > .5 ? vOpen * step(${P.narrow}, vSee.z) : 0.);
-    share = max(share, max(vGone, 1. - smoothstep(room.x, room.y, length(rel) / uSight.w)));
+    float gone = vGone;
+    // The trunk of a tree that looms stays, or only slivers of its foot would lie there: it goes where it hides the hole.
+    if (vCrown > .1 && vCrown < .5) gone *= 1. - smoothstep(uPort.x, uPort.y, length(rel - uSight.xyz * t) * uSight.w / max(t, 1.));
+    share = max(share, max(gone, 1. - smoothstep(room.x, room.y, length(rel) / uSight.w)));
     // Crowns open around the hole, whether they cover it or not: as large in the picture at any height.
     if (vCrown > .5 && vUpright > .5) {
       float clear = max(${P.leavesLeast}, r * ${P.leaves});
@@ -362,8 +365,8 @@ flat varying float vUpright;
     vHigh = vWPos.y - uLift;
   #endif
   vSee = aSee.xyz * .1 * max(scl.x, scl.z);
-  // ${CROWN} marks the crown of a tree, see geometry.ts.
-  vCrown = step(${CROWN - 0.5}, aSee.w) * step(aSee.w, 150.);
+  // ${CROWN} marks the crown of a tree and ${STEM} its trunk, see geometry.ts: 1 and a quarter.
+  vCrown = step(${CROWN - 0.5}, aSee.w) * step(aSee.w, 150.) + .25 * step(${STEM - 0.5}, aSee.w) * step(aSee.w, ${STEM + 0.5});
   vec3 lp = transformed * scl;
   // Horizontal metres along the wall, height in metres, and whether this is a wall at all.
   vFacade = vec3(abs(normal.x) > .5 ? lp.z : lp.x, lp.y, abs(normal.y) < .3 ? 1. : 0.);
