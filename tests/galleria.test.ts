@@ -61,14 +61,11 @@ function into(m: Mark, by = 0): number {
  * wants a look of its own. Nothing may be added here.
  */
 const KNOWN: Record<string, number> = {
-  // The town hall: Corso Cavour is drawn wider than the room beside its west wall, because the converter does not
-  // count the walls of buildings that models stand for when it chooses the width of a street.
-  'zancawing 1.6 -193.6': 3.2,
-  'zancawing 10.6 -212.5': 3.3,
-  'zancawing 20.3 -233.1': 3.5,
-  'zancaend 65.6 -233': 2.5,
-  'zancawing 43.8 -238.6': 1.7,
-  // Two churches, for the same reason: the corner of San Giovanni di Malta, and of Santa Maria Alemanna.
+  // The back of the town hall: the street behind it has the least width there is, and the model is a little deeper than the house.
+  'zancawing 20.3 -233.1': 0.11,
+  'zancaend 65.6 -233': 1.9,
+  'zancawing 43.8 -238.6': 1.1,
+  // Two churches, where the street is drawn wider than the room beside them: the corner of San Giovanni di Malta, and of Santa Maria Alemanna.
   'maltachurch 171.8 -768.5': 1.3,
   'alemanna 208.8 436.6': 1,
 };
