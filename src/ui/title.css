@@ -779,6 +779,11 @@
   .title:has(.whereabouts) .logo {
     margin-top: 0;
   }
+
+  /* With news as well the sixth file would end below that credit, so it stands beside the fifth. */
+  .title:has(.whereabouts):has(.news) .files:has(.account) .dossier:nth-child(5) {
+    grid-column: auto;
+  }
 }
 
 /* Wider than high: the papers go to the edges and the hole has the middle. */

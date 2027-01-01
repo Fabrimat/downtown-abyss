@@ -2285,8 +2285,12 @@ export class Traffic {
     return sum;
   }
 
-  /** Is it well inside another car? */
+  /** Is it well inside another car, or somebody on a bicycle beside it? */
   private wedged(c: Car): boolean {
+    for (let k = this.littered; k < this.filled; k++) {
+      const { obj, box } = this.things[k]!;
+      if (obj.state === State.Driven && saddled(obj.arch.key) && depth(c.box, box) > DENT * 2) return true;
+    }
     for (const o of this.cars) if (o !== c && o.active && (depth(c.box, o.box) > DENT * 3 || (o.tow && depth(c.box, o.tow.box) > DENT * 3))) return true;
     return false;
   }

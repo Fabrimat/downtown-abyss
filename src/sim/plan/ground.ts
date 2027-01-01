@@ -660,7 +660,8 @@ export function paintLine(g: Painter, l: Line, areaOf: (b: Block) => Area, bays:
         heap(to);
         if (b && !b.deck) g.slush(slice(l.pts, b.s - long, b.s + long), edge(l), side);
       }
-      for (const d of drives) paintDrive(g, d);
+      // Two yards may share one way in. Its blocks are painted once.
+      for (const [k, d] of drives.entries()) paintDrive(g, d, drives.slice(0, k).some((o) => o.side === d.side && Math.abs(o.s - d.s) < 0.05));
       return;
     }
     default:
@@ -668,7 +669,7 @@ export function paintLine(g: Painter, l: Line, areaOf: (b: Block) => Area, bays:
 }
 
 /** Asphalt from the kerb across the pavement into a yard, and white blocks on both sides of where people walk. */
-function paintDrive(g: Painter, d: Drive): void {
+function paintDrive(g: Painter, d: Drive, again = false): void {
   const w = d.wide / 2;
   const [ax, az, bx, bz] = d.to as [number, number, number, number];
   const walk = walkOf(d.line);
@@ -679,6 +680,7 @@ function paintDrive(g: Painter, d: Drive): void {
   if (walk === 0) return part(spot(d, -w, FLARE), spot(d, w, FLARE), [bx, bz], [ax, az]);
   part(spot(d, -w, FLARE), spot(d, w, FLARE), spot(d, w, walk), spot(d, -w, walk));
   part(spot(d, -w, walk), spot(d, w, walk), [bx, bz], [ax, az]);
+  if (again) return;
   // The cycle path goes on across it, between two rows of blocks.
   const cycles = atEnd(d) ? null : laneFor(d.line, 'cycle');
   if (cycles) {
@@ -967,6 +969,22 @@ const BAY = 6.2;
 /** Metres from the middle of a tram that stands at its stop to the stripes that lead to its doors. */
 const DOORS = 6.5;
 
+/** Do people cross this arm of a junction on stripes? */
+const striped = (j: Junction, r: Arm): boolean => j.signal || r.line.kind === 'link';
+
+/**
+ * Whether a mark between two points across `l` would lie on the stripes of another street of this junction, which leaves it at a
+ * sharp angle. Of two with stripes the one with the lower number keeps them whole.
+ */
+function underStripes(j: Junction, l: Line, stripes: boolean): (x0: number, z0: number, x1: number, z1: number) => boolean {
+  const others = (j.outer ?? j.arms)
+    .filter((r) => r.line !== l && !r.inner && striped(j, r) && !r.line.foot && (!stripes || r.line.id < l.id))
+    .map((r) => ({ half: r.half, at: along(r.line.pts, r.start ? r.clear - 1.3 : r.line.length - r.clear + 1.3) }));
+  const on = (x: number, z: number): boolean =>
+    others.some(({ half, at: [zx, zz, dx, dz] }) => Math.abs((x - zx) * dx + (z - zz) * dz) < 1.1 && Math.abs((z - zz) * dx - (x - zx) * dz) < half);
+  return (x0, z0, x1, z1) => others.length > 0 && [0, 0.25, 0.5, 0.75, 1].some((t) => on(x0 + (x1 - x0) * t, z0 + (z1 - z0) * t));
+}
+
 function marks(g: Painter, l: Line, bays: readonly Bay[], stops: readonly { side: number; s: number }[]): void {
   const a = clearance(l, true);
   const b = clearance(l, false);
@@ -988,7 +1006,11 @@ function marks(g: Painter, l: Line, bays: readonly Bay[], stops: readonly { side
     const [x, z, dx, dz] = at(c - 1.3);
     if (j.signal || l.kind === 'link') {
       ramps(g, l, start, c - 1.3);
-      for (let o = -l.half + 0.35; o < l.half - 0.6; o += 1.15) bar(g, x, z, dx, dz, -1, 1, o, o + 0.6);
+      const under = underStripes(j, l, true);
+      for (let o = -l.half + 0.35; o < l.half - 0.6; o += 1.15) {
+        if ([o, o + 0.6].some((v) => under(x - dx - dz * v, z - dz + dx * v, x + dx - dz * v, z + dz + dx * v))) continue;
+        bar(g, x, z, dx, dz, -1, 1, o, o + 0.6);
+      }
     }
     const [sx, sz, sdx, sdz] = at(c + 0.6);
     // Traffic keeps right. Towards the node that is the left hand side of the way out.
@@ -1015,7 +1037,15 @@ function marks(g: Painter, l: Line, bays: readonly Bay[], stops: readonly { side
       }
     } else if (!j.arms.some((q) => q.gives) || j.arms.filter((q) => rankOf(q.line) === rankOf(l)).length < 2) {
       // Whoever goes on with the right of way needs no line to stop at.
-      bar(g, sx, sz, sdx, sdz, 0, 0.4, right > 0 ? 0.2 : -l.half + 0.1, right > 0 ? l.half - 0.1 : -0.2);
+      const [o0, o1] = right > 0 ? [0.2, l.half - 0.1] : [-l.half + 0.1, -0.2];
+      const under = underStripes(j, l, false);
+      const on = (v0: number, v1: number): boolean => [0, 0.4].some((u) => under(sx + sdx * u - sdz * v0, sz + sdz * u + sdx * v0, sx + sdx * u - sdz * v1, sz + sdz * u + sdx * v1));
+      if (!on(o0, o1)) bar(g, sx, sz, sdx, sdz, 0, 0.4, o0, o1);
+      // In short pieces, as far as no other street has its stripes there.
+      else for (let k = 0; k < 8; k++) {
+        const [v0, v1] = [o0 + ((o1 - o0) * k) / 8, o0 + ((o1 - o0) * (k + 1)) / 8];
+        if (!on(v0, v1)) bar(g, sx, sz, sdx, sdz, 0, 0.4, v0, v1);
+      }
     }
   }
   /** Metres that the marks along the road end earlier on one side, because there is a box for cyclists. */
@@ -1333,9 +1363,8 @@ function paintBay(g: Painter, l: Line, b: Bay, near: (s: number) => number, far:
 function paths(g: Painter, j: Junction): void {
   // Between the barriers of a railway lie boards.
   if (j.rail) return;
-  const striped = (r: Arm): boolean => j.signal || r.line.kind === 'link';
   /** Does a bar in this place lie on the stripes of any street, also of one that comes in at a slant? */
-  const zebras = j.through || j.arms.length < 3 ? [] : j.arms.filter(striped).map((r) => ({ half: r.half, at: along(r.line.pts, r.start ? r.clear - 1.3 : r.line.length - r.clear + 1.3) }));
+  const zebras = j.through || j.arms.length < 3 ? [] : j.arms.filter((r) => striped(j, r)).map((r) => ({ half: r.half, at: along(r.line.pts, r.start ? r.clear - 1.3 : r.line.length - r.clear + 1.3) }));
   const covered = (x: number, z: number): boolean =>
     zebras.some(({ half, at: [zx, zz, dx, dz] }) => Math.abs((x - zx) * dx + (z - zz) * dz) < 1.4 && Math.abs((z - zz) * dx - (x - zx) * dz) < half + 0.2);
   j.arms.forEach((a, k) => {
@@ -1349,7 +1378,7 @@ function paths(g: Painter, j: Junction): void {
         const place = (r: Arm, c: Strip, f: number): [number, number] => {
           const o = (r.start ? 1 : -1) * f * c.at;
           // They begin behind the stripes for people, or behind the line where the cars stop. Two pieces of paint may never lie over each other.
-          const s = j.through || j.arms.length < 3 ? r.clear + 2 : Math.max(0, r.clear - (striped(r) ? 2.7 : 0));
+          const s = j.through || j.arms.length < 3 ? r.clear + 2 : Math.max(0, r.clear - (striped(j, r) ? 2.7 : 0));
           const [x, z, dx, dz] = along(r.line.pts, r.start ? s : r.line.length - s);
           return [x - dz * o, z + dx * o];
         };
