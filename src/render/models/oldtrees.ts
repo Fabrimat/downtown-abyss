@@ -61,7 +61,7 @@ export const OLDTREES = {
       const r = 0.95 - 0.45 * odd(k, 0.414);
       g.limb(x * 1.15, 0, z * 1.15, x * 0.8, 3.4, z * 0.8, r * 1.15, k % 3 ? STEM : PALE, r).limb(x * 0.8, 3.3, z * 0.8, x * 2, 7.6 + 2 * odd(k, 0.732), z * 2, r, STEM, r * 0.6);
     }
-    g.cyl(0, 0, 0, 2.1, 1.3, 3.4, 8, SHADE, 0, 0, false).cyl(0, 3.4, 0, 1.3, 1.7, 3, 8, STEM);
+    g.cyl(0, 0, 0, 2.1, 1.3, 3.4, 8, SHADE).cyl(0, 3.4, 0, 1.3, 1.7, 3, 8, STEM);
     for (let k = 0; k < 11; k++) buttress(g, k * 0.571 + 0.2, 1.5 + odd(k), 2.4, 6 + 2.2 * odd(k, 0.414), 0.5);
     // Great limbs that run almost level.
     for (let k = 0; k < 9; k++) {
@@ -71,59 +71,65 @@ export const OLDTREES = {
       const y = 5 + 1.6 * odd(k, 0.414);
       g.limb(c * 1.2, y - 0.8, s * 1.2, c * mid, y + 1.3, s * mid, 0.62, STEM, 0.45).limb(c * mid, y + 1.3, s * mid, c * end, y + 2.4, s * end, 0.45, PALE, 0.2);
     }
-    // The curtain: roots that came down from the limbs. Where they are old several have grown into one.
-    for (let k = 0; k < 17; k++) {
-      // More of them on the side that is looked at.
-      const a = k < 11 ? k * GOLD : 0.4 + (k - 11) * 0.45;
-      const far = 3.4 + 3.2 * odd(k, 0.5698);
-      const [x, z] = [Math.cos(a) * far, Math.sin(a) * far];
-      const waist = 2.2 + 2.4 * odd(k, 0.414);
-      const r = 0.19 + 0.24 * odd(k);
-      for (let i = 0; i < 3; i++) {
-        // Turned a little, or two of the three would mirror each other and share a plane.
-        // Turned, and each a little further out than the one before, or their sides would meet in one plane.
-        const b = i * 2.094 + k + 1.01;
-        const [c, s] = [Math.cos(b) * (1 + i * 0.05), Math.sin(b) * (1 + i * 0.05)];
-        // Spread at the foot and under the limb, and close together in between.
-        g.limb(x + c * r * 1.6, 0, z + s * r * 1.6, x + c * r * 0.5, waist, z + s * r * 0.5, r, [STEM, PALE, SHADE][(k + i) % 3]!, r * 0.8);
-        g.limb(x + c * r * 0.5, waist, z + s * r * 0.5, x * 0.9 + c * r * 2.6, 6.8 + 1.4 * odd(k + i), z * 0.9 + s * r * 2.6, r * 0.8, [STEM, SHADE, PALE][(k + i) % 3]!, r * 0.55);
+    // All that is thin goes with the crown that it hangs from, or it would stand there with nothing on it.
+    g.airy(() => {
+      // The curtain: roots that came down from the limbs. Where they are old several have grown into one.
+      for (let k = 0; k < 17; k++) {
+        // More of them on the side that is looked at.
+        const a = k < 11 ? k * GOLD : 0.4 + (k - 11) * 0.45;
+        const far = 3.4 + 3.2 * odd(k, 0.5698);
+        const [x, z] = [Math.cos(a) * far, Math.sin(a) * far];
+        const waist = 2.2 + 2.4 * odd(k, 0.414);
+        const r = 0.19 + 0.24 * odd(k);
+        for (let i = 0; i < 3; i++) {
+          // Turned a little, or two of the three would mirror each other and share a plane.
+          // Turned, and each a little further out than the one before, or their sides would meet in one plane.
+          const b = i * 2.094 + k + 1.01;
+          const [c, s] = [Math.cos(b) * (1 + i * 0.05), Math.sin(b) * (1 + i * 0.05)];
+          // Spread at the foot and under the limb, and close together in between.
+          g.limb(x + c * r * 1.6, 0, z + s * r * 1.6, x + c * r * 0.5, waist, z + s * r * 0.5, r, [STEM, PALE, SHADE][(k + i) % 3]!, r * 0.8);
+          g.limb(x + c * r * 0.5, waist, z + s * r * 0.5, x * 0.9 + c * r * 2.6, 6.8 + 1.4 * odd(k + i), z * 0.9 + s * r * 2.6, r * 0.8, [STEM, SHADE, PALE][(k + i) % 3]!, r * 0.55);
+        }
       }
-    }
-    for (let k = 0; k < 46; k++) {
-      const a = k < 24 ? k * GOLD : 0.3 + odd(k, 0.7549) * 2.55;
-      const far = 2.4 + 5 * Math.sqrt(odd(k, 0.5698));
-      const [x, z] = [Math.cos(a) * far, Math.sin(a) * far];
-      const hangs = k % 4 === 3;
-      const thick = 0.07 + 0.11 * odd(k);
-      const [lean, side] = [1.8 * (odd(k, 0.3247) - 0.5), 1.8 * (odd(k, 0.8191) - 0.5)];
-      g.limb(x + lean, hangs ? 1.9 + 2.6 * odd(k) : 0, z + side, x, 6 + 2.4 * odd(k, 0.414), z, thick, [STEM, PALE, SHADE][k % 3]!, hangs ? thick * 1.3 : thick * 0.7);
-    }
-    // Roots that reach out to the front, past the edge of the crown: a tree is known by them from above.
-    for (let k = 0; k < 9; k++) {
-      const a = 0.42 + k * 0.29;
-      const far = 7.2 + 2.2 * odd(k, 0.414);
-      const [c, s] = [Math.cos(a), Math.sin(a)];
-      const top = 5.4 + 1.6 * odd(k);
-      g.limb(c * (far + 0.4), 0, s * (far + 0.4), c * far, top, s * far, 0.34 + 0.2 * odd(k, 0.732), k % 2 ? PALE : STEM, 0.2).limb(c * far, top, s * far, c * 4.6, top + 1.6, s * 4.6, 0.28, STEM, 0.4);
-      buttress(g, a + 0.14, 1, far - 2, far + 2.4, 0.3);
-    }
-    // The crown, a ring of clumps after another. Towards the front it begins higher, so that the roots are seen.
-    let k = 0;
-    for (const [far, n, y, r, high] of [[11.4, 21, 7, 2.7, 1.5], [9.4, 16, 9.6, 3, 1.7], [7.2, 12, 12, 3.3, 1.9], [4.8, 9, 14.4, 3.4, 2], [2.4, 5, 16.6, 3.4, 2]] as const) {
-      for (let i = 0; i < n; i++, k++) {
-        const a = (i / n) * Math.PI * 2 + far;
-        const front = far > 4 ? Math.max(0, Math.sin(a)) ** 2 : 0;
-        // Towards the front the crown ends sooner, the more the farther out, so that the roots stand out below it.
-        const out = far + 1.3 * (odd(k) - 0.5) - front * (far > 7 ? 3.4 : 1);
-        // At the sides and behind it hangs down low.
-        const low = far > 11 && front < 0.15 ? (i % 2 === 0 ? 3.1 : 1.2) : 0;
-        clump(g, Math.cos(a) * out, y - low + front * (far > 9 ? 4.2 : 2.2) + 1.3 * (odd(k, 0.414) - 0.5), Math.sin(a) * out, r - front * 0.9, high, k);
+      for (let k = 0; k < 46; k++) {
+        const a = k < 24 ? k * GOLD : 0.3 + odd(k, 0.7549) * 2.55;
+        const far = 2.4 + 5 * Math.sqrt(odd(k, 0.5698));
+        const [x, z] = [Math.cos(a) * far, Math.sin(a) * far];
+        const hangs = k % 4 === 3;
+        const thick = 0.07 + 0.11 * odd(k);
+        const [lean, side] = [1.8 * (odd(k, 0.3247) - 0.5), 1.8 * (odd(k, 0.8191) - 0.5)];
+        g.limb(x + lean, hangs ? 1.9 + 2.6 * odd(k) : 0, z + side, x, 6 + 2.4 * odd(k, 0.414), z, thick, [STEM, PALE, SHADE][k % 3]!, hangs ? thick * 1.3 : thick * 0.7);
       }
-    }
-    clump(g, 0, 18.8, 0, 4.2, 2, k++, LIT);
-    clump(g, 3.2, 17.8, -2.4, 2.8, 1.6, k++, LIT);
-    clump(g, -3.6, 17, 2, 3, 1.5, k++, FIG[3]);
-    clump(g, 0.4, 11.8, 0, 6.5, 2.6, k, FIG[0]);
+      // Roots that reach out to the front, past the edge of the crown: a tree is known by them from above.
+      for (let k = 0; k < 9; k++) {
+        const a = 0.42 + k * 0.29;
+        const far = 7.2 + 2.2 * odd(k, 0.414);
+        const [c, s] = [Math.cos(a), Math.sin(a)];
+        const top = 5.4 + 1.6 * odd(k);
+        g.limb(c * (far + 0.4), 0, s * (far + 0.4), c * far, top, s * far, 0.34 + 0.2 * odd(k, 0.732), k % 2 ? PALE : STEM, 0.2).limb(c * far, top, s * far, c * 4.6, top + 1.6, s * 4.6, 0.28, STEM, 0.4);
+        buttress(g, a + 0.14, 1, far - 2, far + 2.4, 0.3);
+      }
+    });
+    // Where it hangs lowest it reaches below the height at which a crown begins.
+    g.airy(() => {
+      // The crown, a ring of clumps after another. Towards the front it begins higher, so that the roots are seen.
+      let k = 0;
+      for (const [far, n, y, r, high] of [[11.4, 21, 7, 2.7, 1.5], [9.4, 16, 9.6, 3, 1.7], [7.2, 12, 12, 3.3, 1.9], [4.8, 9, 14.4, 3.4, 2], [2.4, 5, 16.6, 3.4, 2]] as const) {
+        for (let i = 0; i < n; i++, k++) {
+          const a = (i / n) * Math.PI * 2 + far;
+          const front = far > 4 ? Math.max(0, Math.sin(a)) ** 2 : 0;
+          // Towards the front the crown ends sooner, the more the farther out, so that the roots stand out below it.
+          const out = far + 1.3 * (odd(k) - 0.5) - front * (far > 7 ? 3.4 : 1);
+          // At the sides and behind it hangs down low.
+          const low = far > 11 && front < 0.15 ? (i % 2 === 0 ? 3.1 : 1.2) : 0;
+          clump(g, Math.cos(a) * out, y - low + front * (far > 9 ? 4.2 : 2.2) + 1.3 * (odd(k, 0.414) - 0.5), Math.sin(a) * out, r - front * 0.9, high, k);
+        }
+      }
+      clump(g, 0, 18.8, 0, 4.2, 2, k++, LIT);
+      clump(g, 3.2, 17.8, -2.4, 2.8, 1.6, k++, LIT);
+      clump(g, -3.6, 17, 2, 3, 1.5, k++, FIG[3]);
+      clump(g, 0.4, 11.8, 0, 6.5, 2.6, k, FIG[0]);
+    });
   },
 
   // One huge trunk, fluted like a bundle, that divides low into seven limbs, and a broad dense crown. 18 across, 20 high.

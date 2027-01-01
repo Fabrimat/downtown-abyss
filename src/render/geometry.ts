@@ -461,6 +461,17 @@ export class Geo {
   /** What comes after are leaves. */
   private leaves = Infinity;
 
+  /** Runs of corners that open with the crown of a tree, however low they reach. */
+  readonly aloft: [from: number, to: number][] = [];
+
+  /** What `draw` builds are thin limbs and roots that hang from the crown, and would stand in the air without it. */
+  airy(draw: () => void): this {
+    const from = this.pos.length / 3;
+    draw();
+    this.aloft.push([from, this.pos.length / 3]);
+    return this;
+  }
+
   coldSoFar(): this {
     this.cold = this.pos.length / 3;
     return this;
@@ -1345,6 +1356,8 @@ export const CROWNS: Partial<Record<ArchKey, number>> = {
 };
 /** What the last number of `aSee` says of a vertex of a crown. It is a tree, which takes all the snow there is, as with 100. */
 export const CROWN = 101;
+/** The same of the trunk of a tree: what looms at the camera goes, but the trunk only where it hides the hole. */
+export const STEM = 99;
 
 export function buildModel(key: ArchKey): { geometry: BufferGeometry; triangles: number; veil: Veil } {
   const g = new Geo();
@@ -1369,8 +1382,9 @@ export function buildModel(key: ArchKey): { geometry: BufferGeometry; triangles:
   if (base !== undefined) {
     veil.crown = true;
     for (let i = 0; i < position.count; i += 3) {
-      if (Math.min(position.getY(i), position.getY(i + 1), position.getY(i + 2)) < base - 1e-5) continue;
-      for (let k = i; k < i + 3; k++) see[k * 4 + 3] = CROWN;
+      const low = Math.min(position.getY(i), position.getY(i + 1), position.getY(i + 2)) < base - 1e-5;
+      const mark = !low || g.aloft.some(([from, to]) => i >= from && i < to) ? CROWN : STEM;
+      for (let k = i; k < i + 3; k++) see[k * 4 + 3] = mark;
     }
   }
   geometry.setAttribute('aSee', new BufferAttribute(see, 4, false));
