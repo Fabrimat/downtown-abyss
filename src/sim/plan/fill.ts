@@ -1869,10 +1869,12 @@ export function fillLine(l: Line, seed: number, areaOf: (b: Block | null) => Are
           // Somebody sits on the first of them and on the last.
           const benches = (h.open ? [-5.2, -2.6, 2.6] : [-6.2, -3.9, 4.2]).map((u) => items[stands('bench', u)]!);
           guests.push(sitter(benches[0]!, 0, CLOTHES[1]), sitter(benches[2]!, 1, CLOTHES[5]));
+          if (!h.open) guests.push(sitter(items[item]!, 0, CLOTHES[3]));
           stands('straittramsign', half - 2.2);
           stands('straittramboard', half - 3.8);
           stands('bin', 5.4, 0x46597a);
-          for (const u of [-half + 1, half - 1]) stands('lamp', u);
+          // A row of slim white lamps along the platform.
+          for (const u of [-half + 0.7, -2.9, 3, half - 0.7]) stands('straittramlamp', u);
           // Behind a platform in a street where one drives, a railing between the ramps.
           if (!l.foot) for (let u = -half + ARCH.railing.w; u <= half - ARCH.railing.w; u += ARCH.railing.w) put('railing', u, to + 0.12, false, 1, 0x4b4e52);
         } else {
@@ -1882,6 +1884,7 @@ export function fillLine(l: Line, seed: number, areaOf: (b: Block | null) => Are
           drop('straittramsign', h.s + side * 5.4, kerb, ...face(h.s, true));
           drop('straittramboard', h.s + side * 4, kerb, ...face(h.s, true));
           drop('bin', h.s - side * 3.2, basket, 0, 1, 0x46597a);
+          for (const u of [-6, 7.5]) drop('straittramlamp', h.s + side * u, kerb, ...face(h.s, true));
         }
         for (let s = h.s - half - RAMP; s <= h.s + half + RAMP; s += 2) {
           const [x, z, ux, uz] = spot(s, side * (from + (narrow ? NARROW : DECK) / 2));

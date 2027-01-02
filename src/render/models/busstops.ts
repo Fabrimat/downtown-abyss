@@ -36,7 +36,7 @@ const LETTERS: Record<string, readonly (readonly [number, number, number, number
 };
 
 /** A word with its middle at `x`, so many metres high, flat at `z`. */
-export function write(g: Geo, text: string, x: number, y: number, z: number, high: number): void {
+function write(g: Geo, text: string, x: number, y: number, z: number, high: number): void {
   const unit = high / 6;
   let at = x - ((text.length * 5.6 - 1.6) * unit) / 2;
   for (const c of text) {

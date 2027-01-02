@@ -37,7 +37,9 @@ test.each(['bus', 'tramshelter', 'tramdeck'] as const)('Messina %s fits the same
   const key = `strait${original}` as const;
   const { w, h, d, need, cat, upright } = ARCH[original];
   // The platform of Messina is higher than that of the endless city: it has to be seen on the paving.
-  expect(ARCH[key]).toMatchObject({ w, h: original === 'tramdeck' ? 0.28 : h, d, need, cat, upright });
+  // And its shelter is another one: an open frame, higher and a little narrower, so a smaller hole takes it.
+  const size = original === 'tramshelter' ? { w: 5.11, h: 3.73, d: 1.19, need: expect.closeTo(2.05, 1) } : { w, h: original === 'tramdeck' ? 0.28 : h, d, need };
+  expect(ARCH[key]).toMatchObject({ ...size, cat, upright });
   expect(en.thing[key]).toMatch(/\S/);
   expect(it.thing[key]).toMatch(/\S/);
   const { geometry, triangles } = buildModel(key);
@@ -45,10 +47,10 @@ test.each(['bus', 'tramshelter', 'tramdeck'] as const)('Messina %s fits the same
   const { min, max } = geometry.boundingBox!;
   expect(min.y).toBeCloseTo(0, 3);
   expect(Math.abs(max.y - ARCH[key].h)).toBeLessThan(0.1);
-  expect(Math.abs(max.x - min.x - w)).toBeLessThan(0.1);
-  expect(Math.abs(max.z - min.z - d)).toBeLessThan(0.1);
+  expect(Math.abs(max.x - min.x - ARCH[key].w)).toBeLessThan(0.1);
+  expect(Math.abs(max.z - min.z - ARCH[key].d)).toBeLessThan(0.1);
   if (original === 'tramdeck') expect(max.x - min.x).toBeCloseTo(w, 5);
-  expect(triangles).toBeLessThan(original === 'bus' ? 480 : 200);
+  expect(triangles).toBeLessThan(original === 'bus' ? 480 : original === 'tramshelter' ? 1500 : 200);
   if (original !== 'tramshelter') expect(JOINTS[key]).toBeUndefined();
   const fx = geometry.getAttribute('aFx');
   const lamps = Array.from({ length: fx.count }, (_, n) => fx.getX(n)).filter((v) => v >= FIRST_LIGHT);

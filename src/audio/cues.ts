@@ -191,6 +191,7 @@ export const OF: Readonly<Partial<Record<ArchKey, Matter>>> = {
   straittramsign: 'metal',
   straittramboard: 'metal',
   straittramshelter: 'glass',
+  straittramlamp: 'glass',
   solarshelter: 'glass',
   busdeck: 'soft',
   busramp: 'soft',

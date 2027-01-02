@@ -4,20 +4,20 @@
  */
 import type { ArchKey } from '../../sim/archetypes';
 import type { Geo } from '../geometry';
-import { write } from './busstops';
 import { lineBoard } from './lineboard';
-import { ALWAYS, CREAM, DARK, LAMP, LIGHT, STEEL, TYRE, WOOD, YELLOW } from './parts';
+import { MESSINA_SHELTER } from './messinashelter';
+import { CREAM, LAMP, LIGHT, STEEL, TYRE, WHITE, YELLOW } from './parts';
 import { arm } from './trams';
 
-type Key = Extract<ArchKey, 'straitbus' | 'straittramcab' | 'straittrammid' | 'straittramlink' | 'straittramdeck' | 'straittramshelter' | 'straittramramp' | 'straittramsign' | 'straittramboard'>;
+type Key = Extract<ArchKey, 'straitbus' | 'straittramcab' | 'straittrammid' | 'straittramlink' | 'straittramdeck' | 'straittramshelter' | 'straittramramp' | 'straittramsign' | 'straittramboard' | 'straittramlamp'>;
 
-const AMBER = 0xffb347;
 /** Red bodies below dark glass, as they drive in Messina today. */
 const BODY = 0xdc382f;
 const NIGHT = 0x29313d;
 const COAL = 0x383d48;
 const FOLD = 0x20242c;
 const BUMPER = 0x8b919b;
+const [STONE_GREY, BLUE] = [0xa7a9ad, 0x2559a8];
 /** The stone of a platform, cooler than the paving around it, its kerb, its ramp and what is below. */
 const [SLATE, KERB, SLOPE, PLINTH] = [0xe9f2fc, 0xffffff, 0xbccddd, 0x4e5561];
 
@@ -144,26 +144,21 @@ export const MESSINA_TRANSIT: Record<Key, (g: Geo) => void> = {
     g.quad([x, 0, z], [x, 0, -z], [x, lo, -z], [x, lo, z], PLINTH);
     g.quad([-x, 0, -z], [-x, 0, z], [-x, hi, z], [-x, hi, -z], PLINTH);
   },
-  // A tall dark post with the word on a pale plate, and a red cap that shows from above.
+  // The totem: a grey pillar with a notch, a poster on it, and at its top a small blue sign for the name of the stop.
   straittramsign: (g) => {
-    g.cyl(0, 0, 0, 0.07, 0.06, 2.75, 6, COAL, 0, 0, false).box(0, 2.72, 0, 1.0, 0.46, 0.06, CREAM);
-    g.box(0, 3.18, 0, 1.1, 0.12, 0.55, BODY).box(0, 3.29, 0, 0.82, 0.035, 0.3, CREAM);
-    write(g, 'FERMATA', 0, 2.85, 0.032, 0.18);
+    g.box(-0.2, 0, 0, 0.56, 2.2, 0.3, STONE_GREY).box(-0.33, 2.2, 0, 0.3, 0.35, 0.3, STONE_GREY).box(-0.2, 2.55, 0, 0.56, 0.45, 0.3, STONE_GREY);
+    g.box(0.29, 2.62, 0, 0.42, 0.3, 0.08, BLUE);
+    for (const [y, w] of [[2.8, 0.3], [2.7, 0.2]] as const) g.box(0.29, y, 0, w, 0.045, 0.12, WHITE);
+    for (const s of [-1, 1]) {
+      g.box(-0.2, 0.75, s * 0.155, 0.42, 1.2, 0.03, CREAM);
+      g.box(-0.2, 0.86, s * 0.17, 0.34, 0.4, 0.02, 0x3b93b8).box(-0.2, 1.45, s * 0.17, 0.2, 0.2, 0.02, YELLOW);
+    }
   },
-  // The board with the lines: a dark frame on two legs, and on it a pale sheet with the lines as strokes.
+  // A bright red ticket machine on a dark foot, with a small screen, keys and a slot.
   straittramboard: (g) => {
-    for (const x of [-0.42, 0.42]) g.box(x, 0, 0, 0.07, 0.75, 0.07, COAL);
-    g.box(0, 0.75, 0, 1.0, 1.1, 0.08, COAL).box(0, 0.83, 0, 0.86, 0.94, 0.12, LIGHT, 0, LAMP);
-    for (const [y, hex] of [[1.55, BODY], [1.3, 0x3b6fb6], [1.05, 0x4c9a5b]]) g.box(0, y!, 0, 0.66, 0.06, 0.18, hex!);
+    g.box(0, 0, 0, 0.62, 0.12, 0.38, COAL).box(0, 0.12, 0, 0.72, 1.5, 0.4, BODY).box(0, 1.62, 0, 0.72, 0.14, 0.46, COAL);
+    g.box(-0.08, 1.12, 0.205, 0.38, 0.3, 0.02, NIGHT, 0, LAMP).box(0.23, 1.12, 0.205, 0.1, 0.3, 0.02, LIGHT);
+    g.box(0, 0.86, 0.205, 0.5, 0.08, 0.03, COAL).box(0, 0.35, 0.205, 0.36, 0.18, 0.02, FOLD);
   },
-  // As the shelter of the game, flatter and in the dark grey of the tram.
-  straittramshelter: (g) => {
-    for (const x of [-1.95, 1.95]) g.box(x, 0, -0.36, 0.14, 2.56, 0.14, COAL).limb(x, 2.1, -0.36, x, 2.58, 0.36, 0.05, COAL, 0.05);
-    g.box(0, 2.56, 0, 5.3, 0.14, 1.04, COAL).box(0, 2.7, 0, 5.4, 0.12, 1.1, CREAM).box(0, 2.82, 0, 4.7, 0.08, 0.6, 0xc9c4ba);
-    g.box(0, 0.35, -0.45, 4.9, 1.75, 0.05, 0xa9cfd6).box(0, 2.1, -0.45, 5.0, 0.08, 0.09, COAL).box(0, 0.28, -0.45, 5.0, 0.08, 0.09, COAL);
-    g.box(-0.9, 0.42, -0.2, 2.2, 0.08, 0.38, WOOD);
-    for (const x of [-1.8, 0]) g.box(x, 0, -0.2, 0.08, 0.42, 0.3, DARK);
-    g.box(1.3, 2.14, 0.2, 1.2, 0.34, 0.12, DARK).box(1.3, 2.19, 0.2, 1.06, 0.24, 0.16, AMBER, 0, ALWAYS);
-    g.box(0, 2.52, 0.1, 3.6, 0.04, 0.12, LIGHT, 0, LAMP);
-  },
+  ...MESSINA_SHELTER,
 };

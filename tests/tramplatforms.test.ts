@@ -38,7 +38,7 @@ describe('the platforms of the tram of Messina', () => {
     const items = [-1, 0, 1].flatMap((i) => [-1, 0, 1].flatMap((j) => cutter.cut(Math.floor(x / CH) + i, Math.floor(z / CH) + j).items));
     const slabs = items.filter((it) => it.arch === ARCH.straittramdeck && Math.hypot(it.x - x, it.z - z) < 20);
     expect(slabs).toHaveLength(12);
-    const own = new Set([ARCH.straittramdeck, ARCH.straittramramp, ARCH.straittramsign, ARCH.straittramboard, ARCH.bench, ARCH.bin, ARCH.lamp, ARCH.person]);
+    const own = new Set([ARCH.straittramdeck, ARCH.straittramramp, ARCH.straittramsign, ARCH.straittramboard, ARCH.straittramshelter, ARCH.straittramlamp, ARCH.bench, ARCH.bin, ARCH.lamp, ARCH.person]);
     const [, , dx, dz] = along(cairoli.pts, s);
     const on = items.filter((it) => {
       const u = (it.x - x) * dx + (it.z - z) * dz;
@@ -50,7 +50,7 @@ describe('the platforms of the tram of Messina', () => {
 
   test('have no tree, hedge, planter or other thing of the street on them, at any stop', () => {
     const cutter = new Cutter(plan, new Land(plan));
-    const own = new Set([ARCH.straittramdeck, ARCH.straittramramp, ARCH.straittramsign, ARCH.straittramboard, ARCH.straittramshelter, ARCH.bench, ARCH.bin, ARCH.lamp, ARCH.railing, ARCH.trammast, ARCH.wirepole, ARCH.tramwire, ARCH.person]);
+    const own = new Set([ARCH.straittramdeck, ARCH.straittramramp, ARCH.straittramsign, ARCH.straittramboard, ARCH.straittramshelter, ARCH.straittramlamp, ARCH.bench, ARCH.bin, ARCH.lamp, ARCH.railing, ARCH.trammast, ARCH.wirepole, ARCH.tramwire, ARCH.person]);
     const bad: string[] = [];
     for (const l of lines) {
       for (const h of l.halts!) {

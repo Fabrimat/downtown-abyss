@@ -100,19 +100,18 @@ describe('the tram of Messina', () => {
     expect(names[0]).toContain('Cairoli');
   });
 
-  test('has no roof over its stop in Piazza Cairoli, but over the others', () => {
+  test('has its shelter at every stop, Piazza Cairoli among them', () => {
     const cutter = new Cutter(plan, new Land(plan));
-    let roofs = 0;
+    const bare: string[] = [];
     for (const l of lines) {
       for (const h of l.halts!) {
         const [x, z] = along(l.pts, h.s);
         const near = [-1, 0, 1].flatMap((i) => [-1, 0, 1].flatMap((j) => cutter.cut(Math.floor(x / CH) + i, Math.floor(z / CH) + j).items));
         const roofed = near.some((it) => it.arch === ARCH.straittramshelter && hypot(it.x - x, it.z - z) < 14);
-        if (h.name === 'Cairoli') expect(roofed).toBe(false);
-        else if (roofed) roofs++;
+        if (!roofed) bare.push(`${h.name} ${h.side}`);
       }
     }
-    expect(roofs).toBeGreaterThan(8);
+    expect(bare).toEqual([]);
   });
 
   test('waits for no light where only people on foot cross', () => {

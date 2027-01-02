@@ -13,6 +13,11 @@ import { Nearby } from './nearby';
 
 /** Seats of a bench, a table, a log: to the left of its middle, in front of it, and which way they look. */
 const PLACES: Readonly<Partial<Record<ArchKey, readonly (readonly [number, number, number])[]>>> = {
+  // Under the roof of a stop in Messina.
+  straittramshelter: [
+    [-0.15, -0.14, 0],
+    [-1.1, -0.14, 0],
+  ],
   bench: [
     [0.45, 0.1, 0],
     [-0.45, 0.1, 0],
@@ -181,10 +186,10 @@ export function* settleIn(items: Item[], area: Area, seed: number, free: (x: num
   }
 }
 
-/** Somebody who sits on the first place of a bench, or on its other one. */
+/** Somebody who sits on the first place of a bench or of a shelter, or on its other one. */
 export function sitter(on: Item, place: 0 | 1, tint: number): Item {
   const p: Item = { arch: ARCH.person, x: 0, z: 0, yaw: 0, sx: 1, sy: 1, sz: 1, tint, folk: { act: Act.Sit, day: true } };
-  move(p, on, ...PLACES.bench![place]!);
+  move(p, on, ...PLACES[on.arch.key]![place]!);
   return p;
 }
 

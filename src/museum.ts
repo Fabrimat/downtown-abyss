@@ -258,6 +258,7 @@ const PLACES = {
   straittrammid: null,
   straittramlink: null,
   straittramshelter: null,
+  straittramlamp: null,
   straittramdeck: null,
   straittramramp: null,
   straittramsign: null,
