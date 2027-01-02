@@ -7,7 +7,7 @@ import { TAU, clamp, lerp } from '../core/math';
 import { distance, holeSize, list, measuredIn, t, thingSize, type Plain } from '../lang';
 import type { Act } from '../keys';
 import { BARS } from '../measures';
-import { MARGIN, Survey, appetite, arrival, cover, heading, type Grade, type Name, type Sheet } from '../sim/atlas';
+import { MARGIN, Survey, appetite, arrival, cover, heading, type Grade, type Halt, type Name, type Sheet } from '../sim/atlas';
 import type { Game } from '../sim/game';
 import { AREAS, type Area } from '../sim/plan/face';
 import type { Route } from '../sim/plan/ferries';
@@ -154,13 +154,18 @@ export function dyed(tint: Record<Area, string>): Record<Area, string> {
 /** A bus line on the paler streets of the dark theme. */
 export const inked = (colour: string, t: number): string => mix(colour, '#1b1330', t);
 
+/** The line of the trams, in the light and in the dark theme. */
+const TRAMS = ['#0b6470', '#0a5560'] as const;
+/** Metres from the middle of the mark of a tram stop to its edge. */
+const HALT = 7;
+
 const GRADE_PIPS: Record<Grade, number> = { easy: 3, fair: 2, hard: 1 };
 
 /** Screen pixels per chunk. The far end keeps the map useful and cheap: a phone shows about 3 km. */
 const NEAR = 84;
 const FAR = 7;
 const HOME = 17;
-/** From this scale on restaurants show their names. */
+/** From this scale on restaurants and tram stops show their names. */
 const SIGNS = 48;
 /** Tiles are this many CSS pixels wide at their own scale. */
 const TILE = 256;
@@ -194,6 +199,7 @@ interface Plate {
   routes: Path2D;
   contours: Path2D;
   bus: { colour: string; way: Path2D; stops: Path2D } | null;
+  trams: Path2D;
 }
 
 function trace(path: Path2D, p: Pts): void {
@@ -202,7 +208,7 @@ function trace(path: Path2D, p: Pts): void {
 }
 
 function plateOf(s: Sheet): Plate {
-  const plate: Plate = { areas: new Map(), fields: new Path2D(), rivers: new Map(), roads: new Map(), rails: new Path2D(), routes: new Path2D(), contours: new Path2D(), bus: null };
+  const plate: Plate = { areas: new Map(), fields: new Path2D(), rivers: new Map(), roads: new Map(), rails: new Path2D(), routes: new Path2D(), contours: new Path2D(), bus: null, trams: new Path2D() };
   const on = <K>(m: Map<K, Path2D>, key: K): Path2D => {
     let p = m.get(key);
     if (!p) m.set(key, (p = new Path2D()));
@@ -230,6 +236,7 @@ function plateOf(s: Sheet): Plate {
     }
     plate.bus = { colour: `#${s.bus.tint.toString(16).padStart(6, '0')}`, way, stops };
   }
+  for (const w of s.tram?.ways ?? []) trace(plate.trams, w);
   return plate;
 }
 
@@ -254,6 +261,9 @@ export class CityMap {
   private readonly live = el('div', 'sr-only');
   private readonly title = el('h2');
   private readonly legend = el('div', 'map-legend');
+  /** The line about the trams. It is only shown once some have been found, in the city of this survey. */
+  private trams = el('li');
+  private trammed: Survey | null = null;
   private readonly legendButton: HTMLButtonElement;
   /** How many offices are on its list. */
   private listed = 0;
@@ -804,6 +814,9 @@ export class CityMap {
     row(drawn('routes'), t('map.routes'));
     row(drawn('rails'), t('map.rails'));
     row(drawn('buses'), t('map.buses'));
+    this.trams = el('li', '', drawn('trams'), t('map.trams'));
+    this.trams.hidden = !this.survey || this.trammed !== this.survey;
+    rows.append(this.trams);
     row(el('span', 'map-swatch station', sign(MAP_PATH.station)), t('map.station'));
     row(el('span', 'map-swatch ferry', sign(MAP_PATH.ferry)), t('map.ferry'));
     row(el('span', 'map-swatch ferry shut', sign(MAP_PATH.ferry)), t('map.ferry_shut'));
@@ -929,7 +942,10 @@ export class CityMap {
     this.labels(g);
     this.stations();
     this.berths(g, ferries);
-    if (this.scale >= SIGNS) this.signs();
+    if (this.scale >= SIGNS) {
+      this.halts();
+      this.signs();
+    }
     this.crews(g, true);
     for (const p of this.plaques) this.plaque(p, hole.r);
     this.you(g, me.x, me.y);
@@ -1011,6 +1027,10 @@ export class CityMap {
             // Far out there is nothing to survey.
             const sheets = this.rim && beyond - m * 0.71 > this.rim.soft ? [] : this.survey!.sheets(tx * m - MARGIN, tz * m - MARGIN, (tx + 1) * m + MARGIN, (tz + 1) * m + MARGIN);
             if (sheets) {
+              if (sheets.some((s) => s.tram)) {
+                this.trammed = this.survey;
+                this.trams.hidden = false;
+              }
               painted++;
               t = { canvas: this.paint(level, tx, tz, sheets), used: 0 };
               if (beyond + m * 0.71 > 0) this.surround(t.canvas, tx * m, tz * m, m, beyond);
@@ -1139,6 +1159,7 @@ export class CityMap {
     for (const p of plates) ctx.stroke(p.routes);
     ctx.setLineDash([]);
     ctx.lineCap = 'round';
+    this.tramway(ctx, plates, thin);
     // Bus lines only where the streets are wide enough to tell them apart.
     if (level > 0) {
       for (const p of plates) {
@@ -1153,6 +1174,7 @@ export class CityMap {
         ctx.stroke(p.bus.stops);
       }
     }
+    if (level > 0) this.platforms(ctx, sheets, thin);
     // Across the line: sleepers. Along it: the track.
     ctx.strokeStyle = this.inks.ink;
     ctx.lineCap = 'butt';
@@ -1327,6 +1349,76 @@ export class CityMap {
         ctx.strokeText(name, p.x, p.y);
         ctx.fillStyle = this.inks.ink;
         ctx.fillText(name, p.x, p.y);
+      }
+    }
+  }
+
+  /** Trams run on two lines with light between them, their stops are square. Nothing else on the map looks like that, whatever its colour. */
+  private tramway(ctx: CanvasRenderingContext2D, plates: readonly Plate[], thin: number): void {
+    const dark = TRAMS[this.inks === DARK ? 1 : 0];
+    // Every street is a line of its own: round ends leave no notch where two of them meet at a corner.
+    ctx.lineCap = 'round';
+    for (const [colour, wide, least] of [[dark, 9, 5], [this.inks.stop, 4.6, 2]] as const) {
+      ctx.strokeStyle = colour;
+      ctx.lineWidth = Math.max(wide, thin * least);
+      for (const p of plates) ctx.stroke(p.trams);
+    }
+  }
+
+  private platforms(ctx: CanvasRenderingContext2D, sheets: readonly Sheet[], thin: number): void {
+    const r = Math.max(HALT, thin * 3.2);
+    ctx.fillStyle = this.inks.stop;
+    ctx.strokeStyle = TRAMS[this.inks === DARK ? 1 : 0];
+    ctx.lineWidth = Math.max(3, thin * 1.7);
+    for (const s of sheets) {
+      for (const q of s.tram?.stops ?? []) {
+        ctx.fillRect(q.x - r, q.z - r, r * 2, r * 2);
+        ctx.strokeRect(q.x - r, q.z - r, r * 2, r * 2);
+      }
+    }
+  }
+
+  /** Names of tram stops, below their marks, where nothing else needs the room. */
+  private halts(): void {
+    const { ctx } = this;
+    const px = this.letter * 0.82;
+    ctx.font = `700 ${px}px ${this.family}`;
+    ctx.textBaseline = 'middle';
+    ctx.textAlign = 'center';
+    ctx.lineJoin = 'round';
+    const half = (HALT / CH) * this.scale;
+    // Neither over another mark, nor over a station, nor into the hole, which may be a large one.
+    const { hole } = this.game!;
+    const me = this.locate(hole.x, hole.z);
+    const wide = (hole.r / CH) * this.scale + 6;
+    this.block(me.x, me.y, wide, wide);
+    const r = clamp(this.scale * 0.5, 7, 12);
+    for (const s of this.survey!.drawn(...this.view(60))) {
+      for (const [x, z] of s.stations) {
+        const p = this.locate(x, z);
+        this.block(p.x, p.y, r, r);
+      }
+      for (const q of s.tram?.stops ?? []) {
+        const p = this.locate(q.x, q.z);
+        this.block(p.x, p.y, half, half);
+      }
+    }
+    const done: Halt[] = [];
+    for (const s of this.survey!.drawn(...this.view(60))) {
+      for (const q of s.tram?.stops ?? []) {
+        // The platforms of a stop may be in two streets, and a street may be on two sheets.
+        if (!q.name || done.some((o) => o.name === q.name && Math.hypot(o.x - q.x, o.z - q.z) < 150)) continue;
+        const p = this.locate(q.x, q.z);
+        const y = p.y + half + px * 0.9;
+        const hw = ctx.measureText(q.name).width / 2 + 3;
+        if (this.taken(p.x, y, hw, px * 0.7)) continue;
+        this.block(p.x, y, hw, px * 0.7);
+        done.push(q);
+        ctx.strokeStyle = this.inks.chalk;
+        ctx.lineWidth = 3.5;
+        ctx.strokeText(q.name, p.x, y);
+        ctx.fillStyle = this.inks.ink;
+        ctx.fillText(q.name, p.x, y);
       }
     }
   }

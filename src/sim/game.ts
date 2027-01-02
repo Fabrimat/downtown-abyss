@@ -24,7 +24,7 @@ import { cradle, type Cradle } from './cradle';
 import { Larder } from './larder';
 import type { Lens } from './lens';
 import type { Gap } from './gaps';
-import { RUN_FORMAT, packPairs, packTaken, unpackPairs, unpackTaken, type Frozen } from './frozen';
+import { RUN_FORMAT, packDressed, packPairs, packTaken, unpackDressed, unpackPairs, unpackTaken, type Frozen } from './frozen';
 import { RULES, type ModeId, type Rules } from './modes';
 import { MUTATIONS, TREATS, baseTraits,offer, traitsOf, type Mutation, type MutationId, type Traits } from './mutations';
 import { GULP, Organs, treat } from './organs';
@@ -86,6 +86,7 @@ import { UNSEEN, Witnesses, loud, watchers } from './watch';
 import { Trams } from './trams';
 import { Founder, LARGE } from './founder';
 import { FIRST, Ufo, type UfoEvent } from './ufo';
+import { Protests, type ProtestEvent } from './protests';
 import { COARSE, Whole, slicesOf } from './slices';
 import { WIRE } from './wires';
 import { DAWN_OFFSET, State, World, type Obj, type Stage } from './world';
@@ -95,6 +96,8 @@ const CARGO = [0xa9c6dc, 0xefe3c0, 0xb6d9c2, 0xc8685c, 0xa9c6dc, 0xefe3c0] as co
 
 /** Seconds that something slides on a wet floor before it lies still again. */
 const SLIDING = 1.6;
+/** Metres that are left of something under a lid: less than the thinnest lid is thick. */
+const PRESSED = 0.2;
 /** Seconds that one may look at the ruins of the headquarters before the question comes. */
 const RUINS = 4;
 
@@ -183,6 +186,8 @@ export interface GameHooks {
   storm(e: StormEvent, x: number, z: number, points: number): void;
   /** Visitors from far away. */
   ufo(e: UfoEvent, x: number, z: number): void;
+  /** A protest near by, and how it takes the hole. */
+  protest(e: ProtestEvent, x: number, z: number): void;
   /** Something has happened in the stadium. `n` is what it was worth. */
   match(e: MatchEvent, x: number, z: number, n: number): void;
   /** Something has happened at the zoo. `beast` is who lived in an enclosure that is open now. */
@@ -262,6 +267,7 @@ export const NO_HOOKS: GameHooks = {
   gold: noop,
   storm: noop,
   ufo: noop,
+  protest: noop,
   match: noop,
   zoo: noop,
   odd: noop,
@@ -431,6 +437,7 @@ export class Game {
   readonly occasions: Occasions;
   /** Somebody from far away who may drop in. */
   readonly ufo: Ufo;
+  readonly protests: Protests;
   /** The match in the stadium nearby. */
   readonly match: Match;
   /** Whoever has got out of the zoo. */
@@ -665,6 +672,20 @@ export class Game {
     this.occasions = new Occasions(chance, new Meteor(this.world, this.people, chance, { meteor: (e, x, z) => this.fallen(e, x, z), thrown: (o, vx, vy, vz) => void this.claim(o, vx, vz, null, 0, vy), crushed: (o) => this.crushed(o) }, calm), new GoldRun({ gold: (e, x, z, n) => this.golden(e, x, z, n), send: () => this.special('golden'), point: (o, time) => this.setBeacon(o.x, o.z, o, time) }, calm), new Storm(this.world, this.people, chance, { storm: (e, x, z) => this.thunder(e, x, z), thrown: (o, vx, vy, vz) => void this.claim(o, vx, vz, null, 0, vy), shorted: (o) => this.shorted(o) }, calm));
     this.ufo = new Ufo(this.world, this.people, hash(opts.seed, 92, opts.shuffle ?? 0), { ufo: (e, x, z) => this.visited(e, x, z), dropped: (o) => this.dropped(o) }, calm);
     if (this.feast === 'visits') this.ufo.again = (from?.time ?? 0) + FIRST;
+    this.protests = new Protests(this.world, this.people, this.traffic, hash(opts.seed, 101, opts.shuffle ?? 0), {
+      // What it is doing now. Not `department.closed`: that is for good, and marches go on without a Department.
+      department: () => this.field.ring.phase !== 'none' || this.tender.plug.phase !== 'idle' ||
+        this.crews.lid.phase !== 'idle' || this.inspection.warning || this.inspection.closed || this.department.stand > 0,
+      protest: (e, x, z) => {
+        // The arrow shows the way to whoever has been told.
+        if (e === 'sign') this.setBeacon(x, z, null, 40);
+        this.hooks.protest(e, x, z);
+      },
+    });
+    const { closed } = this.traffic;
+    // Nobody turns into a street with a march in it.
+    this.traffic.closed = (l) => closed(l) || this.protests.holds(l);
+    this.traffic.barred = (node, from, to) => this.protests.bars(node, from, to);
     this.animals = new Animals(this.world);
     this.people.rover = this.field.rover;
     this.people.rushing = (x, z) => this.traffic.rushing(x, z) || this.trams.rushing(x, z);
@@ -744,8 +765,10 @@ export class Game {
       spare: organs.spare,
       trail: packPairs(this.trail),
       taken: packTaken(this.world.missing()),
+      dressed: packDressed(this.world.worn()),
       ferries: this.ferries.timetable.save(),
       ufo: this.ufo.due,
+      protest: this.protests.save(),
       matches: packPairs(this.match.ended),
       stones: this.oddities.save(),
     };
@@ -801,10 +824,12 @@ export class Game {
     this.lastDay = this.day;
     for (const [cx, cz] of unpackPairs(f.trail)) this.trail.mark(cx, cz);
     this.world.miss(unpackTaken(f.taken));
+    if (f.dressed) this.world.wear(unpackDressed(f.dressed));
     if (f.ferries) this.ferries.timetable.load(f.ferries);
     // Whoever was here when the run was put away has left since.
     if (f.ufo !== undefined) this.ufo.due = f.ufo;
     else if (this.ufo.due < f.time) this.ufo.due = -1;
+    if (f.protest) this.protests.load(f.protest);
     this.match.ended.push(...unpackPairs(f.matches ?? ''));
     if (f.stones) this.oddities.load(f.stones);
     this.dealer.state = f.dice[0];
@@ -1214,6 +1239,7 @@ export class Game {
     this.occasions.update(dt, this.hole, pause || falling || busy || shut || this.underway || this.ufo.engaged || this.hunger <= 0 || this.field.ring.phase !== 'none' || this.tender.plug.phase !== 'idle' || this.choice !== null);
     // Nor do the visitors come in the middle of any of that.
     this.ufo.update(dt, this.hole, this.time, pause || falling || busy || shut || this.underway || this.occasions.now !== null || this.hunger <= 0 || this.field.ring.phase !== 'none' || this.tender.plug.phase !== 'idle');
+    this.protests.update(dt, this.hole, this.range, pause || falling || busy || shut || this.underway || this.ufo.engaged || this.occasions.now !== null || this.hunger <= 0 || this.choice !== null);
     if (!this.fasting) this.capture();
     if (this.people.screams > 0) this.hooks.scream(this.people.screams);
     if (this.animals.scared > 0) this.hooks.startled(this.animals.scaredKey, this.animals.scaredX, this.animals.scaredZ);
@@ -1942,7 +1968,7 @@ export class Game {
   }
 
   private party(): boolean {
-    // On a crossing just out of sight, so that nobody sees the guests arrive out of thin air.
+    // On a crossing just out of sight. The guests walk there, so that whoever comes by sees them arrive.
     let x = 0;
     let z = 0;
     let found = false;
@@ -1955,7 +1981,8 @@ export class Game {
       found = this.world.chunkAt(x, z) !== undefined && Math.hypot(x - this.hole.x, z - this.hole.z) < this.range * 1.05 + 6 && this.world.hidden(x, z, 8, 4);
     }
     if (!found) return false;
-    this.people.party(x, z, 26);
+    // Nobody sets out from so far away that they are taken off the streets again.
+    this.people.party(x, z, 26, (px, pz) => Math.hypot(px - this.hole.x, pz - this.hole.z) < this.range * 1.15 + 6);
     this.setBeacon(x, z, null, 26);
     this.hooks.cityEvent('party');
     return true;
@@ -1993,8 +2020,30 @@ export class Game {
       if (this.rules.hunger) this.hunger = Math.max(4, this.hunger - (l.big ? 26 : 18));
       this.chain.reset();
       this.organs.chainBroken();
-    } else if (how === 'miss') this.organs.wasted(l.x, l.z);
+    } else if (how === 'miss') {
+      this.organs.wasted(l.x, l.z);
+      if (!l.big) this.press(l);
+    }
     this.hooks.lidLanded(l, how);
+  }
+
+  /**
+   * What a lid comes down on, and would stick out of it, is pressed flat. It stays where it is, in dust, as nothing
+   * may vanish in the picture. Walls and people are left as they are.
+   */
+  private press(l: Lid): void {
+    const under: Obj[] = [];
+    const look = (o: Obj | null): void => {
+      if (!o || o.state !== State.Still || o.arch.solid || o.need > l.r || o.arch === ARCH.lid || o.arch.key === 'stake') return;
+      if (o.arch.cat !== 'people' && o.arch.cat !== 'animals' && Math.hypot(o.x - l.x, o.z - l.z) < l.r) under.push(o);
+    };
+    for (const c of this.world.chunks.values()) c.objs.forEach(look);
+    this.world.strays.forEach(look);
+    for (const o of under) {
+      o.sy = Math.min(o.sy, PRESSED / o.arch.h);
+      this.hooks.wrecked(o.x, o.z, o.reach);
+      this.world.stage.moved(o);
+    }
   }
 
   /** The survey crawler reports. */

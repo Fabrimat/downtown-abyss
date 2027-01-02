@@ -10,9 +10,10 @@
  * On open water the level ground is the surface of the water, and it carries nobody: see `wade`.
  */
 import { clamp, damp, smoothstep } from '../core/math';
-import { AFLOAT, FOOTED } from './archetypes';
+import { AFLOAT, ARCH, FOOTED } from './archetypes';
 import { DRY, SUNK, air, draught, rights } from './buoyancy';
 import type { Gap, Gaps } from './gaps';
+import { stepLid } from './lid';
 import { saddled } from './saddles';
 import { NEAR, Wall, measure } from './solids';
 import { Obj, State, type World } from './world';
@@ -65,6 +66,11 @@ export class Body {
   fizz = 0;
   /** Metres that it is inside a wall. */
   deep = 0;
+  /** Of a lid, see lid.ts: the way it was turned, how far it leans, and toward where. */
+  yaw = 0;
+  tip = 0;
+  ux = 1;
+  uz = 0;
 }
 
 export const MAX_BODIES = 110;
@@ -151,7 +157,8 @@ export class Bodies {
     b.caught = -1;
     b.eaten = false;
     b.home = home;
-    b.tow = b.deep = 0;
+    b.tow = b.deep = b.tip = 0;
+    b.yaw = 2 * Math.atan2(o.qy, o.qw);
     if (o.top) this.topple(o.top, o, vx, vz, home);
     b.soaked = -1;
     b.fizz = 0;
@@ -420,6 +427,8 @@ export class Bodies {
         }
       }
     }
+
+    if (o.arch === ARCH.lid && !wet) return stepLid(b, dt, hole);
 
     // The footprint that collides narrows as the centre of mass crosses the rim, so
     // something that counts as edible can never get stuck across the opening.

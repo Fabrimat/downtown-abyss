@@ -8,6 +8,7 @@ import { kinOf } from '../museum';
 import type { ArchKey } from '../sim/archetypes';
 import type { Game } from '../sim/game';
 import { MUTATIONS, type Mutation } from '../sim/mutations';
+import { byline } from './byline';
 import { el, icon, type Child } from './dom';
 import { CATEGORY_ICON, ICON } from './icons';
 import { lettering } from './lettering';
@@ -117,6 +118,7 @@ export function reportSlip(i: OverInfo, stamps: HTMLElement | null, again: Run, 
     stamps,
     ...i.unlocked.map((l) => el('p', 'unlock', swatch(l), el('span', '', t('over.look', { look: t(`look.${l.id}`) })))),
     install,
+    byline(),
     el('div', 'go', signature(t('over.again'), again), button(t('page.museum'), museum, { sign: ICON.museum }), button(t('over.quit'), quit)),
   );
 }

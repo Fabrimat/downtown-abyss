@@ -6,6 +6,7 @@
 import { Ears } from '../audio/ears';
 import type { Game } from '../sim/game';
 import { el, icon } from './dom';
+import { sounding, type Papers } from './edge';
 import { CATEGORY_ICON, ICON, MAP_PATH, svg } from './icons';
 
 export const KINDS = ['siren', 'helicopter', 'mixer', 'crawler', 'tender', 'train', 'fire'] as const;
@@ -58,11 +59,8 @@ export function heard(g: Game): Heard[] {
   return KINDS.flatMap((k) => best.get(k) ?? []);
 }
 
-/** Where a sign stands: on a ring around the middle that the papers at the edges leave free. */
-export function seat(dx: number, dz: number, w: number, h: number): { x: number; y: number; turn: number } {
-  const turn = Math.atan2(dz, dx);
-  return { x: w / 2 + Math.cos(turn) * Math.min(w / 2 - 34, 300), y: h / 2 + Math.sin(turn) * Math.min(h * 0.24, 220), turn };
-}
+/** What a sign takes, in pixels. */
+const SIZE = { w: 44, h: 44 };
 
 /** The signs themselves. They are for the eye: a screen reader hears the sounds. */
 export class Signs {
@@ -72,7 +70,7 @@ export class Signs {
   private readonly ring = el('div', 'hole-ring');
   private readonly spot = { x: 0, y: 0 };
 
-  constructor() {
+  constructor(private readonly papers: Papers) {
     this.el.setAttribute('aria-hidden', 'true');
     this.el.append(this.ring);
     for (const kind of KINDS) {
@@ -84,7 +82,7 @@ export class Signs {
   }
 
   /** In every frame: `on` for what is heard, `stark` for what is seen. */
-  update(g: Game, on: boolean, stark: boolean, w: number, h: number, project: (x: number, z: number, out: { x: number; y: number }) => boolean): void {
+  update(g: Game, time: number, on: boolean, stark: boolean, w: number, h: number, project: (x: number, z: number, out: { x: number; y: number }) => boolean): void {
     this.around(g, stark, project);
     const now = new Map(on || stark ? heard(g).map((s) => [s.kind, s]) : []);
     for (const [kind, sign] of this.all) {
@@ -99,7 +97,7 @@ export class Signs {
         sign.style.transform = `translate(${p.x.toFixed(1)}px, ${(p.y - 52).toFixed(1)}px)`;
         continue;
       }
-      const at = seat(s.x - g.hole.x, s.z - g.hole.z, w, h);
+      const at = sounding(s.x - g.hole.x, s.z - g.hole.z, SIZE, w, h, this.papers.at(time));
       sign.style.transform = `translate(${at.x.toFixed(1)}px, ${at.y.toFixed(1)}px)`;
       sign.style.setProperty('--turn', `${at.turn.toFixed(2)}rad`);
       // Closer is larger, and has a second ring.

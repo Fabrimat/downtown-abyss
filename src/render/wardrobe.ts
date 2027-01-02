@@ -95,6 +95,25 @@ export const HABITS: Readonly<Record<Exclude<Held, 'none'>, Habit>> = {
   noodles: { item: 'noodles', hold: 'bite' },
   popcorn: { item: 'popcorn', hold: 'bite' },
   drink: { item: 'drink', hold: 'bite' },
+  noholes: { item: 'noholes', hold: 'balloon' },
+  holelove: { item: 'holelove', hold: 'balloon' },
+  nocork: { item: 'nocork', hold: 'balloon' },
+  sadcone: { item: 'sadcone', hold: 'balloon' },
+  coffeeclock: { item: 'coffeeclock', hold: 'balloon' },
+  benchbird: { item: 'benchbird', hold: 'balloon' },
+  lampmiss: { item: 'lampmiss', hold: 'balloon' },
+  moredonuts: { item: 'moredonuts', hold: 'balloon' },
+  megaphone: { item: 'megaphone', hold: 'call' },
+  drum: { item: 'drum', hold: 'parcel' },
+  flag: { item: 'flag', hold: 'balloon' },
+  banner_noholes: { item: 'banner_noholes', hold: 'parcel' },
+  banner_holelove: { item: 'banner_holelove', hold: 'parcel' },
+  banner_nocork: { item: 'banner_nocork', hold: 'parcel' },
+  banner_sadcone: { item: 'banner_sadcone', hold: 'parcel' },
+  banner_coffeeclock: { item: 'banner_coffeeclock', hold: 'parcel' },
+  banner_benchbird: { item: 'banner_benchbird', hold: 'parcel' },
+  banner_lampmiss: { item: 'banner_lampmiss', hold: 'parcel' },
+  banner_moredonuts: { item: 'banner_moredonuts', hold: 'parcel' },
 };
 
 const SKIN = ['skin0', 'skin1', 'skin2', 'skin3', 'skin4', 'skin5', 'skin6', 'skin7', 'skin8'] as const;
@@ -379,6 +398,13 @@ export function dress(seed: number, role: Role = ROLES[hash(seed, 11) % ROLES.le
       look.gait = 'jog';
       break;
     }
+    case 'warden':
+      // A yellow vest with two bright stripes, to be seen from far at both ends of a march.
+      top('sun');
+      legs('navy');
+      set({ shoe: 'ink' });
+      look.load = 'stripes';
+      break;
     case 'zookeeper':
       // Green above, sand below, and for most a broad hat against the sun.
       top('forest', 'sun');
@@ -539,7 +565,7 @@ export const climateOf = (cold: number, heat: number): Climate => (cold > 0.75 ?
 const HELMETS: ReadonlySet<Role> = new Set<Role>(['builder', 'police', 'cook', 'biker', 'racer', 'skater', 'skaterguest', 'goalie', 'batter', 'batterguest']);
 
 /** Clothes that go with a job and are not left at home because of the weather. */
-const UNIFORM: ReadonlySet<Role> = new Set<Role>(['office', 'builder', 'farmer', 'fisher', 'nurse', 'police', 'cleaner', 'courier', 'waiter', 'cook', 'prisoner', 'biker', 'racer', 'home', 'guest', 'keeper', 'referee', 'skater', 'skaterguest', 'goalie', 'fielder', 'fielderguest', 'batter', 'batterguest', 'zookeeper']);
+const UNIFORM: ReadonlySet<Role> = new Set<Role>(['office', 'builder', 'farmer', 'fisher', 'nurse', 'police', 'cleaner', 'courier', 'waiter', 'cook', 'prisoner', 'biker', 'racer', 'home', 'guest', 'keeper', 'referee', 'skater', 'skaterguest', 'goalie', 'fielder', 'fielderguest', 'batter', 'batterguest', 'zookeeper', 'warden']);
 /** Heads that need no wool on top. */
 const WARM: ReadonlySet<Wear['hair'] | null> = new Set<Wear['hair'] | null>(['helmet', 'chef', 'peaked', 'hood', 'beanie']);
 

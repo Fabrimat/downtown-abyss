@@ -235,6 +235,8 @@ export class Person extends Figure {
   readonly gear: Figure | null = null;
   /** What went along is lost. */
   bare = false;
+  /** Drawn with the simple body however near, see world.ts. */
+  plain = false;
   /** In the water: a dog keeps its head above it, however deep the owner is. */
   afloat = false;
 
@@ -785,7 +787,7 @@ export class Crowd {
     this.ox = ox;
     this.oz = oz;
     for (const p of this.people) {
-      this.draw(p, camera, this.near, this.far);
+      this.draw(p, camera, p.plain ? this.far : this.near, this.far);
       if (!p.gear || p.bare) continue;
       p.settle();
       this.draw(p.gear, camera, this.gearNear, this.gearFar);

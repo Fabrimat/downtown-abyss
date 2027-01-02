@@ -348,11 +348,11 @@ test('the mode is chosen before a run and remembered, has no trace of hunger wit
   await expect(page.getByRole('meter', { name: t('hud.fullness') })).toBeHidden();
   // A person right under the hole: seen, counted and announced.
   await page.evaluate(() => {
-    const { game } = (window as never as { abyss: { game: Hook['game'] & { score: number; people: { party(x: number, z: number, n: number): void; list: { active: boolean; mode: string; obj: { x: number; z: number } }[] } } } }).abyss;
+    const { game } = (window as never as { abyss: { game: Hook['game'] & { score: number; people: { list: { active: boolean; mode: string; obj: { x: number; z: number } }[] } } } }).abyss;
     game.hunger = 3;
-    game.people.party(game.hole.x, game.hole.z, 1);
-    // Guests spread out over a few metres: put this one right in the middle.
-    for (const w of game.people.list) if (w.active && w.mode === 'idle') Object.assign(w.obj, { x: game.hole.x, z: game.hole.z });
+    // Somebody who is out for a walk, put right in the middle.
+    const walker = game.people.list.find((w) => w.active && w.mode === 'walk')!;
+    Object.assign(walker.obj, { x: game.hole.x, z: game.hole.z });
   });
   await expect(page.locator('.folk.go')).toHaveText(like('hud.people'), { timeout: 30_000 });
   await expect(page.getByRole('img', { name: like('hud.swallowed', { n: '[1-9]' }) })).toBeVisible();
@@ -476,6 +476,8 @@ test('tapping a key while the cards come up does not pick one', async ({ page })
       if (!row) return;
       o.disconnect();
       document.body.dataset['inert'] = String(row.closest('[inert]') !== null);
+      // Space presses what has the focus, also in a part of the page that was switched off a moment ago.
+      document.body.dataset['held'] = String(row.contains(document.activeElement));
       window.dispatchEvent(new KeyboardEvent('keydown', { code: 'Digit1', bubbles: true }));
     }).observe(document.body, { childList: true, subtree: true });
     (window as never as { abyss: Hook }).abyss.game.mass = 60;
@@ -485,6 +487,7 @@ test('tapping a key while the cards come up does not pick one', async ({ page })
   await expect(page.locator('.table')).toHaveJSProperty('inert', false);
   await expect(page.locator('.copy').first()).toBeFocused();
   expect(await page.evaluate(() => document.body.dataset['inert'])).toBe('true');
+  expect(await page.evaluate(() => document.body.dataset['held'])).toBe('false');
   await expect(page.locator('.copy')).toHaveCount(3);
   await page.keyboard.press('Space');
   await expect(page.locator('.copy')).toHaveCount(0);

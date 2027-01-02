@@ -8,6 +8,7 @@ import './ui/folder.css';
 import './ui/pages.css';
 import './ui/museum.css';
 import './ui/title.css';
+import './ui/byline.css';
 import './ui/slips.css';
 import './ui/map.css';
 import { Ears } from './audio/ears';
@@ -831,6 +832,18 @@ async function boot(): Promise<void> {
       sound.play(e === 'land' ? 'air' : e === 'eaten' ? 'crunch' : 'steam', at);
       ui.notice(title, note, 'yellow');
     },
+    protest(e, x, z) {
+      if (mode !== 'play') return;
+      if (e === 'cheer') return sound.play('cheer', from(x, z));
+      // The game has no drum: its dull knock keeps the step of a march.
+      if (e === 'drum') return sound.play('bonk', from(x, z));
+      // The card only once: after that the signs speak for themselves.
+      if (e !== 'sign' || game.protests.notified) return;
+      game.protests.notified = true;
+      const [title, note] = news('protest_sign');
+      sound.play('notice');
+      ui.notice(title, note, 'yellow');
+    },
     match(e, x, z, n) {
       if (e === 'panic') view.shake(0.6);
       if (mode !== 'play') return;
@@ -993,7 +1006,7 @@ async function boot(): Promise<void> {
     const shuffle = debug ? 0 : (Math.random() * 0x7fffffff) | 0;
     const g = new Game({ ...opts, hooks, season, christmas: christmas(), feast: feastOn(...day()), cards: save.settings.cards, shuffle, density: level().density });
     g.crowd = level().crowd;
-    g.birds.still = g.animals.still = g.ufo.still = view.reducedMotion;
+    g.birds.still = g.animals.still = g.ufo.still = g.protests.still = view.reducedMotion;
     g.lens.wish = distance();
     return g;
   };
@@ -1761,7 +1774,7 @@ async function boot(): Promise<void> {
     input.reach = s.reach;
     view.shakeOn = s.shake;
     view.charmsOn = s.charms;
-    view.reducedMotion = game.birds.still = game.animals.still = game.ufo.still = ui.reduced;
+    view.reducedMotion = game.birds.still = game.animals.still = game.ufo.still = game.protests.still = ui.reduced;
     if (mode !== 'title') view.marksOn = s.marks;
     else if (shown !== planned()) {
       // Only when another one has been chosen: the title may have moved on by itself.

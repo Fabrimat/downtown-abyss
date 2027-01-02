@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'vitest';
 import type { Game } from '../src/sim/game';
-import { heard, seat } from '../src/ui/heard';
+import { seat } from '../src/ui/edge';
+import { heard } from '../src/ui/heard';
 
 type Part = Record<string, unknown>;
 /** Only what the signs read. */
@@ -48,8 +49,10 @@ describe('signs for sounds', () => {
         expect(Math.sign(Math.round(y - h / 2))).toBe(Math.sign(dz));
         expect(x).toBeGreaterThanOrEqual(30);
         expect(x).toBeLessThanOrEqual(w - 30);
-        expect(y).toBeGreaterThan(h * 0.2);
-        expect(y).toBeLessThan(h * 0.8);
+        // On a phone the papers lie above and below.
+        const room = Math.min(w, h) < 600 ? h * 0.2 : 30;
+        expect(y).toBeGreaterThan(room);
+        expect(y).toBeLessThan(h - room);
       }
     }
   });

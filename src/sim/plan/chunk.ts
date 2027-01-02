@@ -152,6 +152,8 @@ const NO_DRIVES: readonly Drive[] = [];
 const NO_YARDS: readonly Yard[] = [];
 /** So close to ground below the street nothing of a pavement stands, in metres. */
 const BRINK = 1;
+/** Metres of grass between the end of a hedge and the bed of a track or the edge of a street. */
+const HEDGE_GAP = 0.5;
 /** Can there be a yard in this block? */
 const laid = (b: Block, area: Area): boolean => b.use !== undefined || LAID.has(area) || parks(area);
 
@@ -393,7 +395,9 @@ export class Cutter {
         for (let k = 0; k < gates.length; k += 4) if (away(gates.slice(k, k + 4), x, z) < GATE_WIDE * 0.6 + 0.5) return true;
         return false;
       };
-      const all = fillLine(l, this.plan.seed, this.plan.areaOf, trams.length > 0 ? trams : this.halts(l), l.kind === 'shore' ? (x, z) => this.ports.at(x, z) !== null : gates.length > 0 ? way : undefined, paved(l) ? this.doorsteps(l) : undefined, this.drives(l), this.bays(l), this.poles(l), ROADS[l.kind] ? guide(l, this.plan.seed, this.plan.sights(l)) : null);
+      /** A hedge between two fields also keeps off what crosses it, and out of the water. */
+      const barred = (x: number, z: number): boolean => way(x, z) || this.land.ground(x, z) < -0.35 || this.lines(x, z).some((q) => away(q.pts, x, z) < q.half + HEDGE_GAP);
+      const all = fillLine(l, this.plan.seed, this.plan.areaOf, trams.length > 0 ? trams : this.halts(l), l.kind === 'shore' ? (x, z) => this.ports.at(x, z) !== null : l.kind === 'edge' ? barred : gates.length > 0 ? way : undefined, paved(l) ? this.doorsteps(l) : undefined, this.drives(l), this.bays(l), this.poles(l), ROADS[l.kind] ? guide(l, this.plan.seed, this.plan.sights(l)) : null);
       // At a dam the shore is the wall itself: no boats and nobody with a rod there.
       // Nor is a boat made fast where one of the large ships of a real city lies.
       if (l.kind === 'shore') return { ...all, items: all.items.filter((it) => !this.land.dam(it.x, it.z) && (!AFLOAT.has(it.arch.key) || (this.plan.fence?.clear(it.x, it.z) ?? true))) };
@@ -937,6 +941,7 @@ export class Cutter {
     /** Only what stands in this chunk or right beside it. A hill of a real city has houses for many chunks. */
     const [mx, mz, reach] = [(out.cx + 0.5) * CH, (out.cz + 0.5) * CH, CH / 2 + THICK];
     const walls = new Map(blocks.map(({ block, area }) => [block, this.fill(block, area).boxes.filter((q) => Math.abs(q.x - mx) < reach + q.hw + q.hd && Math.abs(q.z - mz) < reach + q.hw + q.hd)]));
+    const drive = this.waysIn(near);
     for (let a = 0; a < CELLS; a++) {
       for (let b = 0; b < CELLS; b++) {
         const i = out.cx * CELLS + a;
@@ -951,7 +956,7 @@ export class Cutter {
         const [key, scale, tint] = kind;
         const arch = ARCH[key];
         const r = (Math.min(arch.w, arch.d) * scale) / 2;
-        if (land.ground(x, z) < -0.35) continue;
+        if (land.ground(x, z) < -0.35 || drive(x, z)) continue;
         if (climbs.some((c) => away(c.path, x, z) < 3.4 + r || c.items.some((q) => hypot(q.x - x, q.z - z) < r + q.arch.w * 0.6 + 0.6))) continue;
         if (decks.some((p) => away(p, x, z) < 3.4 + r)) continue;
         if (near.some((l) => away(l.pts, x, z) < room(l) + r * 0.6)) continue;

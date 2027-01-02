@@ -317,6 +317,7 @@ Pictures of people: `npx playwright test --project=shots people.spec.ts folk.spe
 | Points for all five wagons | `golden` in `game.ts` | more for each level of the hole |
 | Thunderstorm: how often it comes instead of the meteor | `THUNDER` in `sim/occasions.ts` | every other time, never in the cold season |
 | Thunderstorm: how long | `GATHER`, `PATIENT`, `RAGE`, `CLEAR` in `sim/storm.ts` | 14 s until the first bolt, 6 s more in a relaxed run, then 50 s of lightning |
+| Thunderstorm: its rain | `pourOf`, `PLAIN`, `FEW` in `render/shower.ts` | from 5 s after the first sign until 5 s after the lightning, in every light; fewer drops with reduced motion or with showers switched off |
 | Thunderstorm: how often lightning strikes, and how long the mark is there before | `EVERY`, `MARKED` in `sim/storm.ts` | every 4 to 6.5 s; 2 s, in a relaxed run 3.4 s |
 | Thunderstorm: what it looks for | `TALL`, `WIRED`, `HEAVY`, `ELECTRIC` in `sim/storm.ts` | things of 3 m and more in the picture, four times as often what carries current, or else the open ground there |
 | Thunderstorm: for a hole below the mark | `thunder` in `game.ts` | full, and points for each level |
@@ -440,6 +441,41 @@ Pictures of people: `npx playwright test --project=shots people.spec.ts folk.spe
 | What the beam lifts, and what the crew measures | `LIFTS`, `MEASURED` in `sim/ufo.ts` | animals and street furniture that stand alone |
 
 They come at most once in a run, no permit asks for them, and the museum does not count them. `tests/ufo.test.ts` counts over many runs how often they come and goes through a whole visit. In the developer tools there is the event "Visitors from far away". `?debug&ufo` in the address sends them right after the start.
+
+## Protests (`src/sim/protests.ts`)
+
+Now and then people hold a sit-in before an office of the Department or on a street corner, with placards that show a drawn sign, a tent and a folding table. They walk there from out of sight and walk away again. The causes: no more holes, for the hole (its fans), no more corks, the roadworks, longer coffee breaks, benches for pigeons, the lost lamp posts, more doughnuts.
+
+| | |
+|---|---|
+| First one | 180 s + 240 to 540 s of play |
+| Between two | 600 to 900 s of play |
+| Near an office (200 m) or in the middle of a town | the clock runs 1.4 times as fast |
+| People | up to 14, with fewer than 7 who can come unseen there is none |
+| Stays | 120 to 180 s |
+| Notices the hole | within 16 m of its rim |
+| Those against it | point, step back 3 m, run after 6 s or when it is at their heels |
+| Its fans | follow it for 30 s, at 4.5 to 6.5 m from the rim |
+
+Every second protest is a march instead (`src/sim/march.ts`): a warden in front, a banner with the drawing of the cause between two poles, rows of three with placards, a few flags, a drum and a megaphone, and a warden at the end.
+
+| | |
+|---|---|
+| People | 28 to 30 marchers and 2 wardens, at least 25 must come unseen, including both wardens and the banner carrier |
+| Street | at least 3.4 m from the middle to the kerb, no lane, no tram rails, no railway crossing, no church or hospital within 30 m |
+| Way | 60 to 110 m straight on, in the lane of its direction: who comes the other way gets past |
+| Pace | 0.9 m/s, one who lags goes up to 2.4 m/s |
+| Rows | 1.35 m apart, about 0.95 m between two |
+| Cars | drivers wait behind the march, avoid turning into its streets and wait at occupied junctions. The front waits up to 20 s for a car |
+| Where it begins | in the outer third of what the camera could see, and out of the picture: people walk to their places, and where they cannot come unseen they are there already |
+| Those against the hole | as at a sit-in, and they march on if it goes away within 9 s |
+| Drum | every 1.3 s while the drummer is marching |
+| Departure | the original deadline holds through pauses and returns. The march gives way to Department operations and ends after 8 s without a walker within 10 m of the point 2.2 m ahead of the front |
+| Drawing | marchers, and what they hold, have the simple shapes of people seen from far, however near |
+
+It gathers when everybody, or 40 s, is there, and walks off at the end of its way.
+
+In the developer tools there are the events "A protest near by" and "A march near by". `tests/protests.test.ts` goes through a sit-in, `tests/march.test.ts` through marches in many cities.
 
 ## The events of the year
 

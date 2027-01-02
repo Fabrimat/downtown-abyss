@@ -12,7 +12,9 @@ import type { Land } from './plan/land';
 import type { LineKind } from './plan/net';
 import { Plan } from './plan/plan';
 import type { Sport } from './plan/stadium';
-import { along, area2, centroid, inside, offset, type Pts } from './plan/shape';
+import { along, area2, centroid, inside, offset, slice, type Pts } from './plan/shape';
+import { HALF } from './plan/profile';
+import { railed, terminus } from './plan/tracks';
 import { CH } from './terrain';
 
 /** Metres between contour lines, and between the places where the height is measured. */
@@ -22,6 +24,8 @@ const GRID = 30;
 const SLICE = 2;
 /** An area smaller than this has no name on the map, unless it is a rare place. */
 const NAMED = 9000;
+/** The two platforms of a tram stop are at most this many metres apart along the street. */
+const OPPOSITE = 30;
 /** Metres around a tile that are painted with it, so that wide lines are not cut off. */
 export const MARGIN = 12;
 
@@ -46,6 +50,15 @@ export interface Sheet {
   signs: { x: number; z: number; kitchen: Kitchen; name: number }[];
   /** The bus line of the face, one way after the other, and where its stops are: x and z in turn. */
   bus: { tint: number; ways: Pts[]; stops: number[] } | null;
+  /** The tracks of the trams, each in the middle of its street, and their stops. Null where there are none. */
+  tram: { ways: Pts[]; stops: Halt[] } | null;
+}
+
+/** A tram stop, for both directions if they are opposite each other. Only those of a real city have a name. */
+export interface Halt {
+  x: number;
+  z: number;
+  name: string;
 }
 
 /** The tiles that cover a view, and how far the survey has to go so that every one of them can be painted. */
@@ -168,7 +181,7 @@ export class Survey {
   }
 
   private *draw(f: Face): Generator<undefined, Sheet> {
-    const out: Sheet = { bounds: f.bounds, areas: [], lines: [], contours: [], names: [], stations: [], signs: [], bus: null };
+    const out: Sheet = { bounds: f.bounds, areas: [], lines: [], contours: [], names: [], stations: [], signs: [], bus: null, tram: null };
     const sum = new Map<Area, { size: number; x: number; z: number }>();
     let high: [number, number, number, number] | null = null;
     for (const b of f.net.blocks) {
@@ -237,11 +250,27 @@ export class Survey {
       for (const [k, { line, dir }] of route.legs.entries()) {
         if (!line) continue;
         // Traffic keeps right, and so do the lines on the map: both directions can be seen.
-        const way = offset(line.pts, dir * line.half * 0.5);
+        // Beside a tram they keep to the edge, or its line would cover them. A narrow street of an old town
+        // is not as wide as that line: there they stay as far out as beside any other tram.
+        const way = offset(line.pts, dir * (railed(line) ? Math.max(line.half, HALF.tram) : line.half * 0.5));
         out.bus.ways.push(way);
         if (!route.calls.has(k)) continue;
         const stop = this.cutter.halts(line).find((q) => q.side === dir);
         if (stop) out.bus.stops.push(...along(way, Math.min(stop.s, line.length - 1)).slice(0, 2));
+      }
+    }
+    for (const l of this.plan.lines(f)) {
+      if (!railed(l)) continue;
+      yield;
+      out.tram ??= { ways: [], stops: [] };
+      const stops = this.cutter.tramStops(l);
+      out.tram.ways.push(slice(l.pts, terminus(l, true)?.buffers ?? 0, l.length - (terminus(l, false)?.buffers ?? 0)));
+      for (const [k, q] of stops.entries()) {
+        // One mark for both platforms.
+        const other = stops.findIndex((o) => o.side !== q.side && Math.abs(o.s - q.s) < OPPOSITE);
+        if (other >= 0 && other < k) continue;
+        const [x, z] = along(l.pts, other < 0 ? q.s : (q.s + stops[other]!.s) / 2);
+        out.tram.stops.push({ x, z, name: q.name ?? '' });
       }
     }
     yield;

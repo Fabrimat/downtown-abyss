@@ -62,7 +62,7 @@ export type Threat = keyof typeof THREATS;
 /** Days worth trying, for what goes by the real date. */
 export const DAYS = { '': 'Today', '04-15': 'Visits from space', '07-15': 'Month of launches', '10-31': 'Long Night', '12-24': 'Christmas', '06-15': 'Nothing special' } as const;
 
-export const EVENTS = { rush: 'Rush hour', party: 'Street party', gravy: 'Gravy train', dam: 'Dam gives way', wheel: 'Big wheel comes loose', launch: 'Countdown', mall: 'Shopping centre gives way', meteor: 'Something falls from the sky', gold: 'The golden train', storm: 'Thunderstorm', office: 'The Department loses a building', ufo: 'Visitors from far away', match: 'Stands in panic', zoo: 'A gap in a fence of the zoo', wool: 'Ball of wool rolls away', domino: 'Dominoes fall' } as const;
+export const EVENTS = { rush: 'Rush hour', party: 'Street party', gravy: 'Gravy train', dam: 'Dam gives way', wheel: 'Big wheel comes loose', launch: 'Countdown', mall: 'Shopping centre gives way', meteor: 'Something falls from the sky', gold: 'The golden train', storm: 'Thunderstorm', office: 'The Department loses a building', ufo: 'Visitors from far away', match: 'Stands in panic', zoo: 'A gap in a fence of the zoo', wool: 'Ball of wool rolls away', domino: 'Dominoes fall', protest: 'A protest near by', march: 'A march near by' } as const;
 export type Event = keyof typeof EVENTS;
 
 export class Actions {
@@ -176,6 +176,8 @@ export class Actions {
     }
     if (e === 'meteor' || e === 'gold' || e === 'storm') return g.occasions.start(e, g.hole);
     if (e === 'ufo') return g.ufo.begin(g.hole);
+    if (e === 'protest') return g.protests.start(g.hole, g.range, true, 'sitin');
+    if (e === 'march') return g.protests.start(g.hole, g.range, true, 'march');
     if (e === 'match') return g.match.alarm();
     if (e === 'zoo') return g.zoo.release(g.hole);
     if (e === 'wool') return g.oddities.wool.push(g.hole);

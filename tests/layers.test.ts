@@ -1,10 +1,11 @@
 /**
  * Surfaces of the ground that cover the same place have to lie on different layers. Two of them
- * on the same one would fight for every pixel, and the picture flickers there.
+ * on the same one would fight for every pixel, and the picture flickers there. The same goes for two pieces of
+ * paint of one colour when one of them is more worn than the other.
  */
 import { describe, expect, test } from 'vitest';
 import { Cutter, type Tile } from '../src/sim/plan/chunk';
-import { SURFACE } from '../src/sim/plan/ground';
+import { LAYER, SURFACE } from '../src/sim/plan/ground';
 import { Land } from '../src/sim/plan/land';
 import { Plan } from '../src/sim/plan/plan';
 import { RealPlan } from '../src/sim/plan/real';
@@ -22,6 +23,8 @@ const R = 8;
 interface Piece {
   layer: number;
   look: string;
+  /** How much of the paint is worn off. Where it is, is told by the place alone. */
+  wear: string;
   pts: number[];
   x0: number;
   z0: number;
@@ -34,11 +37,13 @@ const NAMES = Object.fromEntries(Object.entries(SURFACE).map(([k, v]) => [v, k])
 function pieces(t: Tile): Piece[] {
   const out: Piece[] = [];
   const p = t.polys;
+  const worn = new Map<number, string>();
+  for (let k = 0; k < t.frames.length; k += 9) worn.set(t.frames[k]!, `${t.frames[k + 8]} ${t.frames[k + 7]!.toFixed(2)}`);
   for (let q = 0; q < p.length; q += 5 + p[q]! * 2) {
     const pts = p.slice(q + 5, q + 5 + p[q]! * 2);
     const xs = pts.filter((_, k) => k % 2 === 0);
     const zs = pts.filter((_, k) => k % 2 === 1);
-    out.push({ layer: p[q + 1]!, look: `${NAMES[p[q + 2]!]} ${p[q + 3]!.toString(16)}`, pts, x0: Math.min(...xs), z0: Math.min(...zs), x1: Math.max(...xs), z1: Math.max(...zs) });
+    out.push({ layer: p[q + 1]!, look: `${NAMES[p[q + 2]!]} ${p[q + 3]!.toString(16)}`, wear: p[q + 1] === LAYER.mark ? (worn.get(q) ?? 'none') : '', pts, x0: Math.min(...xs), z0: Math.min(...zs), x1: Math.max(...xs), z1: Math.max(...zs) });
   }
   return out;
 }
@@ -84,10 +89,12 @@ function fights(plan: Plan, chunks: Iterable<readonly [number, number]>): [looke
       const p = all[a]!;
       for (let b = a + 1; b < all.length && all[b]!.layer - p.layer < 0.99; b++) {
         const q = all[b]!;
-        if (p.look === q.look) continue;
+        const same = p.look === q.look && p.wear === q.wear;
+              if (same && p.layer !== LAYER.mark) continue;
         const s = shared(p, q);
-        if (s < 0.02) continue;
-        const key = `layers ${p.layer} and ${q.layer}: ${[p.look, q.look].sort().join(' with ')}`;
+        // Nobody sees where two equal pieces of paint touch, but a mark is not painted over another one.
+              if (s < (same ? 0.1 : 0.02)) continue;
+        const key = `layers ${p.layer} and ${q.layer}: ${[p.look, q.look].sort().join(' with ')}${p.look !== q.look ? '' : same ? ', painted twice' : ', worn differently'}`;
         const old = found.get(key) ?? { n: 0, most: 0, at: '' };
         old.n++;
         if (s > old.most) {

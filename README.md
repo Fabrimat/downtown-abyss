@@ -1,5 +1,7 @@
 # Downtown Abyss
 
+A game by [Fabrizio La Rosa](https://larosa.work).
+
 You are a very young hole under a very large city. Eat, grow, and stay hungry for as long as you can, because an abyss that stops eating gets filled in.
 
 A 3D browser game made for phones. It runs in any modern browser with WebGL 2, works offline after the first visit, and has no accounts, adverts or tracking.

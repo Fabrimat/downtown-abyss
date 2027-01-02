@@ -140,6 +140,16 @@ export class Shape {
     return this;
   }
 
+  /** A flat shape that looks to the front at `z = deep / 2`, and the same one to the back. */
+  slab(on: number, corners: readonly (readonly [number, number])[], deep: number, paint: number): this {
+    const at = (k: number, z: number): void => this.corner([corners[k]![0], corners[k]![1], z], [on, 0, 0], paint);
+    for (let k = 1; k < corners.length - 1; k++) {
+      for (const n of [0, k, k + 1]) at(n, deep / 2);
+      for (const n of [0, k + 1, k]) at(n, -deep / 2);
+    }
+    return this;
+  }
+
   /** Thin upright rod without ends. */
   rod(on: Hold, x: number, y: number, z: number, r: number, h: number, paint: number): this {
     return this.tube(on, [[y, r, r, x, z], [y + h, r, r, x, z]], 3, paint);
@@ -459,10 +469,127 @@ const LOAD = {
 
 /** A piece that is drawn larger than it is written, see `Shape.sized`. */
 const sized = (k: number, y: number, z: number, piece: Piece): Piece => (shape) => void shape.sized(k, y, z, () => piece(shape));
+// Placards: a large board on a stick with a drawn sign that reads from the game camera. No words. The marks are flat, on
+// both faces, so that a sign costs no more corners than the other things in a hand.
+
+/** Middle of the board above the hand. */
+const BOARD = 1.08;
+
+type Dot = readonly [x: number, y: number];
+
+/** A flat shape on both faces of the board, with its corners listed anticlockwise. `over`: on top of another mark. */
+const mark = (s: Shape, corners: readonly Dot[], paint: number, over = 0): void => void s.slab(HAND, corners.map(([x, y]) => [x, BOARD + y] as const), 0.036 + over * 0.006, paint);
+
+/** A round mark, `r` wide. */
+const roundel = (s: Shape, x: number, y: number, r: number, paint: number, over = 0): void => {
+  const n = s.far ? 6 : 8;
+  mark(s, Array.from({ length: n }, (_, k) => [x + Math.cos((k / n) * TAU) * r, y + Math.sin((k / n) * TAU) * r] as const), paint, over);
+};
+
+/** A straight mark, turned by `a`. `top`: how wide its upper end is, for one that narrows or widens. */
+const bar = (s: Shape, x: number, y: number, w: number, h: number, paint: number, a = 0, over = 0, top = w): void => {
+  const [c, q] = [Math.cos(a), Math.sin(a)];
+  mark(s, ([[-w / 2, -h / 2], [w / 2, -h / 2], [top / 2, h / 2], [-top / 2, h / 2]] as const).map(([u, v]) => [x + u * c - v * q, y + u * q + v * c] as const), paint, over);
+};
+
+const cross = (s: Shape): void => [0.75, -0.75].forEach((a) => bar(s, 0, 0, 0.76, 0.08, fixed('red'), a, 2));
+
+const placard = (draw: (s: Shape) => void): Piece => (s) => {
+  s.rod(HAND, 0, -0.15, 0, 0.024, BOARD - 0.15, fixed('wood'));
+  s.box(HAND, 0, BOARD - 0.34, 0, 0.82, 0.68, 0.03, fixed('paper'));
+  draw(s);
+};
+
+/** The drawings, each around the middle of the board. A placard and the banner of the same cause show the same one. */
+const DRAWN = {
+  noholes: (s: Shape) => {
+    roundel(s, 0, 0, 0.23, fixed('ink'));
+    cross(s);
+  },
+  holelove: (s: Shape) => {
+    for (const x of [-0.12, 0.12]) roundel(s, x, 0.075, 0.18, fixed('red'));
+    bar(s, 0, -0.05, 0.31, 0.31, fixed('red'), Math.PI / 4);
+    roundel(s, 0, 0.02, 0.13, fixed('ink'), 1);
+  },
+  nocork: (s: Shape) => {
+    bar(s, 0, 0, 0.28, 0.48, fixed('camel'), 0, 0, 0.4);
+    cross(s);
+  },
+  sadcone: (s: Shape) => {
+    bar(s, 0, 0.02, 0.48, 0.54, fixed('orange'), 0, 0, 0.1);
+    bar(s, 0, -0.27, 0.64, 0.09, fixed('orange'), 0, 1);
+    for (const x of [-0.06, 0.06]) bar(s, x, 0.01, 0.055, 0.075, fixed('ink'), 0, 1);
+    for (const k of [-1, 1]) bar(s, k * 0.045, -0.14, 0.12, 0.045, fixed('ink'), -k * 0.45, 1);
+  },
+  coffeeclock: (s: Shape) => {
+    bar(s, -0.16, -0.08, 0.22, 0.32, fixed('earth'), 0, 0, 0.3);
+    bar(s, -0.33, -0.07, 0.08, 0.14, fixed('earth'));
+    roundel(s, 0.18, 0.09, 0.2, fixed('navy'));
+    roundel(s, 0.18, 0.09, 0.15, fixed('white'), 1);
+    bar(s, 0.18, 0.14, 0.05, 0.13, fixed('ink'), 0, 2);
+    bar(s, 0.23, 0.09, 0.12, 0.05, fixed('ink'), 0, 2);
+  },
+  benchbird: (s: Shape) => {
+    bar(s, 0, -0.13, 0.7, 0.1, fixed('forest'));
+    for (const x of [-0.25, 0.25]) bar(s, x, -0.25, 0.08, 0.16, fixed('ink'));
+    roundel(s, 0, 0.03, 0.16, fixed('slate'));
+    roundel(s, 0.12, 0.2, 0.1, fixed('slate'), 1);
+    // From far away the beak is a plain point: a corner less on each face.
+    if (s.far) mark(s, [[0.195, 0.16], [0.305, 0.19], [0.195, 0.22]], fixed('orange'));
+    else bar(s, 0.25, 0.19, 0.11, 0.06, fixed('orange'));
+    bar(s, -0.19, 0.04, 0.2, 0.1, fixed('slate'), -0.4);
+  },
+  lampmiss: (s: Shape) => {
+    bar(s, -0.15, -0.04, 0.08, 0.52, fixed('ink'));
+    roundel(s, -0.15, 0.21, 0.12, fixed('sun'), 1);
+    roundel(s, 0.16, -0.07, 0.11, fixed('denim'));
+    bar(s, 0.16, 0.045, 0.19, 0.15, fixed('denim'), 0, 0, 0.01);
+  },
+  moredonuts: (s: Shape) => {
+    roundel(s, -0.12, -0.02, 0.23, fixed('rose'));
+    roundel(s, -0.12, -0.02, 0.085, fixed('paper'), 1);
+    bar(s, 0.25, -0.07, 0.1, 0.36, fixed('forest'));
+    bar(s, 0.25, 0.17, 0.25, 0.2, fixed('forest'), 0, 0, 0.01);
+  },
+};
+
+/** Held up high and a good part larger than a board in the hand would be, to be read on a telephone from the usual camera. */
+const SIGNS = Object.fromEntries(Object.entries(DRAWN).map(([k, draw]) => [k, sized(1.35, -0.3, 0, placard(draw))])) as Record<keyof typeof DRAWN, Piece>;
+
+/** A broad cloth between two poles, with the drawing of the cause on both sides and a red stripe at either end. */
+const BANNERS = Object.fromEntries(
+  Object.entries(DRAWN).map(([k, draw]) => [
+    `banner_${k}`,
+    ((s) => {
+      // From far away the poles have three sides and the cloth no edges, which nobody sees even from close by.
+      for (const x of [-1.05, 1.05]) {
+        if (s.far) s.rod(HAND, x, -0.35, 0, 0.035, BOARD + 0.75, fixed('wood'));
+        else s.box(HAND, x, -0.35, 0, 0.06, BOARD + 0.75, 0.06, fixed('wood'));
+      }
+      if (s.far) mark(s, [[-1.05, -0.4], [1.05, -0.4], [1.05, 0.4], [-1.05, 0.4]], fixed('paper'), -1);
+      else s.box(HAND, 0, BOARD - 0.4, 0, 2.1, 0.8, 0.03, fixed('paper'));
+      for (const x of [-0.82, 0.82]) bar(s, x, 0, 0.18, 0.8, fixed('red'));
+      s.sized(1.15, 0, -0.16, () => draw(s));
+    }) satisfies Piece,
+  ]),
+) as Record<`banner_${keyof typeof DRAWN}`, Piece>;
+
+/** What makes the noise and what flutters in a march. */
+const MARCH = {
+  megaphone: (s) => void s.placed(euler(Math.PI / 2), 0, 0, 0.04, () => s.tube(HAND, [[0, 0.035, 0.035], [0.12, 0.05, 0.05], [0.4, 0.17, 0.17]], s.far ? 4 : 7, fixed('white'), { top: fixed('red') })).box(HAND, 0, -0.12, 0.08, 0.05, 0.14, 0.05, fixed('ink')),
+  drum: (s) => void s.tube(HAND, [[-0.24, 0.27, 0.27, 0, 0.12], [-0.18, 0.28, 0.28, 0, 0.12], [0.12, 0.28, 0.28, 0, 0.12], [0.18, 0.27, 0.27, 0, 0.12]], s.far ? 6 : 8, (span) => fixed(span === 1 ? 'red' : 'white'), { top: fixed('cream'), bottom: fixed('cream') }),
+  flag: (s) => {
+    s.rod(HAND, 0, -0.2, 0, 0.024, 2.0, fixed('wood'));
+    for (const [y, paint] of [[1.5, DYE.item], [1.22, fixed('white')]] as const) s.box(HAND, 0.4, y, 0, 0.76, 0.28, 0.025, paint);
+  },
+} satisfies Record<string, Piece>;
 
 // Things in the hands. The grip is at the origin; bags, sticks and brooms hang down from it.
 
 const ITEM = {
+  ...SIGNS,
+  ...BANNERS,
+  ...MARCH,
   phone: (s) => void s.box(HAND, 0, -0.05, 0, 0.1, 0.19, 0.018, fixed('ink')).fine(() => s.box(HAND, 0, -0.035, -0.012, 0.086, 0.16, 0.008, SCREEN)),
   bag: (s) => void s.box(HAND, 0, -0.5, 0, 0.17, 0.34, 0.3, DYE.item, 1.1).fine(() => [-0.05, 0.05].map((x) => s.box(HAND, x, -0.17, 0, 0.014, 0.18, 0.13, fixed('cream'), 0.3))),
   groceries: (s) => {

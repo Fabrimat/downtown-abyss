@@ -37,6 +37,9 @@ export interface Frame {
   look: number;
 }
 
+/** White paint is worn by the place where it lies and by the same amount everywhere. So nothing is seen where the marks of two roads meet or cross. */
+export const PAINT: Frame = { x: 0, z: 0, ux: 1, uz: 0, u: 0, side: 1, wide: 0.4, look: LOOK.mark };
+
 export const look = (kind: number, own = 0): number => kind + LOOKS * own;
 
 /** How a street is made in a part of the city. */
@@ -46,18 +49,16 @@ interface Make {
   /** Metres between two repaired places, on average, and between two covers. 0 for none. */
   patches: number;
   covers: number;
-  /** How much of the paint is gone, 0 to 1. */
-  worn: number;
   /** It is a pavement from wall to wall, for people alone. */
   foot?: boolean;
 }
 
 // They differ, but not by much: all of them are the streets of one city.
-const CITY: Make = { look: LOOK.city, colour: 0x5e6067, patches: 55, covers: 34, worn: 0.25 };
-const SETTS: Make = { look: LOOK.setts, colour: 0x777069, patches: 0, covers: 30, worn: 0.6 };
-const SUBURB: Make = { look: LOOK.suburb, colour: 0x636569, patches: 19, covers: 38, worn: 0.45 };
-const SLABS: Make = { look: LOOK.slabs, colour: 0x6a6a69, patches: 26, covers: 44, worn: 0.6 };
-const COUNTRY: Make = { look: LOOK.country, colour: 0x656561, patches: 22, covers: 0, worn: 0.5 };
+const CITY: Make = { look: LOOK.city, colour: 0x5e6067, patches: 55, covers: 34 };
+const SETTS: Make = { look: LOOK.setts, colour: 0x777069, patches: 0, covers: 30 };
+const SUBURB: Make = { look: LOOK.suburb, colour: 0x636569, patches: 19, covers: 38 };
+const SLABS: Make = { look: LOOK.slabs, colour: 0x6a6a69, patches: 26, covers: 44 };
+const COUNTRY: Make = { look: LOOK.country, colour: 0x656561, patches: 22, covers: 0 };
 
 /** Colour of the pavement, and its pattern. */
 const WALKS: Partial<Record<Area, readonly [number, number]>> = {
@@ -75,15 +76,15 @@ const CITY_WALK = [0xcfcbc3, 0] as const;
 const ALONE = new Map<number, Make>();
 function alone([colour, own]: readonly [number, number]): Make {
   let m = ALONE.get(own);
-  if (!m) ALONE.set(own, (m = { look: look(LOOK.walk, own), colour, patches: 0, covers: 0, worn: 0, foot: true }));
+  if (!m) ALONE.set(own, (m = { look: look(LOOK.walk, own), colour, patches: 0, covers: 0, foot: true }));
   return m;
 }
 /** And of dark stone. The pavements beside it stay light. */
-const LAVA: Make = { look: look(LOOK.walk, 1), colour: 0x77757a, patches: 0, covers: 0, worn: 0, foot: true };
+const LAVA: Make = { look: look(LOOK.walk, 1), colour: 0x77757a, patches: 0, covers: 0, foot: true };
 /** And of the grey stone of a square. */
-const GREY: Make = { look: look(LOOK.walk, 1), colour: 0xa3a39f, patches: 0, covers: 0, worn: 0, foot: true };
+const GREY: Make = { look: look(LOOK.walk, 1), colour: 0xa3a39f, patches: 0, covers: 0, foot: true };
 /** Large blue grey slabs, on a viale that belongs to people. Junctions with cars keep their asphalt. */
-const PROMENADE: Make = { look: look(LOOK.walk, 5), colour: 0x9aa7b4, patches: 0, covers: 0, worn: 0, foot: true };
+const PROMENADE: Make = { look: look(LOOK.walk, 5), colour: 0x9aa7b4, patches: 0, covers: 0, foot: true };
 /** The pattern of a pavement begins with its kerb. Where there is none it begins so many metres further out. */
 const OUT = 80;
 const material = (m: Make): typeof SURFACE.asphalt | typeof SURFACE.paving => (m.foot ? SURFACE.paving : SURFACE.asphalt);
@@ -663,7 +664,7 @@ function onLane(g: Painter, l: Line, s: number, o: number, dir: number, colour: 
   return (p) => {
     const q: Pts = [];
     for (let k = 0; k < p.length; k += 2) q.push(x + dx * p[k]! - dz * p[k + 1]!, z + dz * p[k]! + dx * p[k + 1]!);
-    g.piece(q, LAYER.mark, SURFACE.plain, colour, g.worn);
+    g.piece(q, LAYER.mark, SURFACE.plain, colour);
   };
 }
 

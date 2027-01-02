@@ -16,6 +16,7 @@ import { dayAt } from '../sim/game';
 import { MUTATIONS } from '../sim/mutations';
 import { radiusForMass } from '../sim/rules';
 import { SEASONS, nextSeason } from '../sim/seasons';
+import { byline } from './byline';
 import { el, icon, type Child } from './dom';
 import { homeHint, newsSlip } from './home';
 import { ICON, SEASON_ICON } from './icons';
@@ -69,7 +70,8 @@ export const MODE_ICON: Record<ModeId, string> = { hungry: ICON.eat, sated: ICON
 function logo(): HTMLElement {
   const sink = lettering('Abyss', { gap: 2.5, weight: 1.6, label: '', drop: (i) => [0.1, 0.8, 0.35, 1.2, 1.75][i] ?? 0 });
   sink.setAttribute('aria-hidden', 'true');
-  return el('h1', 'logo', lettering('Downtown', { gap: 2.15, label: 'Downtown Abyss' }), el('span', 'sink', sink));
+  const name = el('h1', '', lettering('Downtown', { gap: 2.15, label: 'Downtown Abyss' }), el('span', 'sink', sink));
+  return el('div', 'logo', name, byline());
 }
 
 /** One line for each mode, to be ticked: what it is called, what it is, and the best run in it. */
@@ -344,11 +346,14 @@ function seat(h: Host, name: HTMLElement, sheet: HTMLElement, drawers: HTMLEleme
     const w = innerWidth;
     const high = innerHeight;
     const paper = sheet.getBoundingClientRect();
+    // The stamp can hang below the name. Beside the middle it is not in the way of the hole.
+    const stamp = name.querySelector('.byline')!.getBoundingClientRect();
+    const under = Math.max(name.getBoundingClientRect().bottom, stamp.left < w * 0.6 ? stamp.bottom : 0);
     if (w > high) {
       const other = drawers.getBoundingClientRect();
       const end = other.left > paper.right ? other.left : w;
       h.seat({ x: (paper.right + end) / 2 / w, y: 0.5 });
-    } else h.seat({ x: 0.5, y: (name.getBoundingClientRect().bottom + Math.min(paper.top, high)) / 2 / high });
+    } else h.seat({ x: 0.5, y: (under + Math.min(paper.top, high)) / 2 / high });
   };
   watch?.disconnect();
   watch = new ResizeObserver(measure);

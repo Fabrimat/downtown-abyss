@@ -55,6 +55,7 @@ import { TERRACES } from './models/terraces';
 import { ZOO } from './models/zoo';
 import { TRAMS } from './models/trams';
 import { VILLAGES } from './models/villages';
+import { snowOn } from './snowed';
 import { RIDES, visible, type Foot, type Solid } from './underside';
 import { measureVeil, type Veil } from './veil';
 
@@ -864,6 +865,8 @@ const MODELS: Record<ArchKey, (g: Geo) => void> = {
   tool: stand('tool'),
   shopping: stand('shopping'),
   parcel: stand('parcel'),
+  placard: stand('placard'),
+  drum: stand('drum'),
   suitcase: stand('suitcase'),
   pizzaslice: stand('pizzaslice'),
   pizzabox: stand('pizzabox'),
@@ -1400,13 +1403,16 @@ export function buildModel(key: ArchKey): { geometry: BufferGeometry; triangles:
   // Something wide that lies flat, like a ramp, hides nothing behind it.
   veil.over = Math.min(veil.over, need);
   if (veil.porthole === Infinity && ARCH[key].h > 2) veil.behind = Math.max(veil.behind, need);
-  // The same for every vertex. In steps of 0.1 m, which leaves 25.5 for "always".
+  // The first three are the same for every vertex. In steps of 0.1 m, which leaves 25.5 for "always".
   const see = new Uint8Array(position.count * 4);
   const steps = [veil.behind, veil.over, veil.porthole].map((r) => Math.min(255, Math.round(r * 10)));
   // Last, how much snow settles on it, in percent. People shake it off, and so does the Department.
   // Roofs are warm, so a little of their colour comes through. What is above 100 grows and is cut.
-  steps.push(cat === 'people' || cat === 'civic' ? 0 : cat === 'buildings' ? 80 : CROPS.has(key) ? 200 : 100);
-  for (let i = 0; i < see.length; i += 4) see.set(steps, i);
+  const snow = snowOn(key, geometry, cat === 'people' || cat === 'civic' ? 0 : cat === 'buildings' ? 80 : CROPS.has(key) ? 200 : 100);
+  for (let i = 0; i < position.count; i++) {
+    see.set(steps, i * 4);
+    see[i * 4 + 3] = snow[i]!;
+  }
   const base = CROWNS[key];
   if (base !== undefined) {
     veil.crown = true;

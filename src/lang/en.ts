@@ -6,6 +6,7 @@
  */
 export const en = {
   title: {
+    by: 'A game by {who}',
     pitch: 'You are a very young hole under a very large city. Eat it, one street at a time.',
     news: '*New places.* Trams, cycle paths, restaurants, camp sites, public buildings and villages. Hiding helps. What nobody sees you eat counts only half, and the file fills more slowly. A city name you used before now builds a different city. Your records are kept.',
     news_close: 'Close',
@@ -518,6 +519,8 @@ export const en = {
 
     ufo_sign: 'Visitors from far away',
     ufo_sign_note: 'They did not say what it is about',
+    protest_sign: 'A protest near you',
+    protest_sign_note: 'They have strong views. Some are about you',
     ufo_land: 'They have landed',
     ufo_land_note: 'They are measuring the city for an office of their own',
     ufo_leave: 'They have seen enough',
@@ -1049,7 +1052,7 @@ export const en = {
     mirror: 'Town in the water',
     mirror_note: 'Houses and boats in water and puddles. Only with Ultra',
     rain: 'Showers',
-    rain_note: 'It rains now and then, but never when it is cold',
+    rain_note: 'Now and then, but never when it is cold. Thunderstorms always bring rain',
     meter: 'Frame times',
     meter_note: 'Shows in the corner how fast this device draws',
     meter_times: '{ms} ms, slowest {worst} ms, {n} per second',
@@ -1197,6 +1200,7 @@ export const en = {
     routes: 'Cycle route',
     rails: 'Railway',
     buses: 'Bus line, with its stops',
+    trams: 'Tram line, with its stops',
     station: 'Station',
     rumour: 'Something unusual',
     rumour_note: 'The survey says nothing about it. Somebody should have a look',
@@ -2038,6 +2042,8 @@ export const en = {
     tool: 'Tool',
     shopping: 'Shopping bag',
     parcel: 'Parcel',
+    placard: 'Placard',
+    drum: 'March drum',
     suitcase: 'Suitcase',
     pizzaslice: 'Slice of pizza',
     pizzabox: 'Pizza box',
@@ -3109,6 +3115,8 @@ export const en = {
     tool: 'Borrowed from a neighbour in spring.',
     shopping: 'Milk, bread, and something that was on offer.',
     parcel: 'Delivered. A signature was not possible.',
+    placard: 'It made its point. You swallowed it.',
+    drum: 'It kept a whole protest march in step. The march has views about this.',
     suitcase: 'Its wheels were working. It is the only one of its kind.',
     pizzaslice: 'One of eight. The other seven are being looked for.',
     pizzabox: 'Still warm. The address is no longer.',
