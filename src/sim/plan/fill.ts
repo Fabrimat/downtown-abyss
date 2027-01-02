@@ -1987,8 +1987,18 @@ const TRAMPOST = 4.4;
 export function fillNode(j: ReturnType<typeof junction>): Post[] {
   const out: Post[] = [];
   const { node, arms } = j;
+  // The avenue where people walk beside the tram: they cross its streets on the zebra in front of the stop lines.
+  const avenue = j.signal && arms.some((a) => a.line.free && a.line.profile === 'promenade' && railed(a.line));
   arms.forEach((a, k) => {
     if (a.inner) return;
+    if (avenue && !a.line.foot) {
+      // A head for people at both ends of that zebra, each looking across the street.
+      const s = a.clear - 2.2;
+      for (const side of [1, -1]) {
+        const o = side * (a.half + 0.6);
+        out.push({ arm: k, item: { arch: ARCH.walklight, x: node.x + a.dx * s - a.dz * o, z: node.z + a.dz * s + a.dx * o, yaw: atan2(a.dz * side, -a.dx * side), sx: 1, sy: 1, sz: 1, tint: 0xffffff } });
+      }
+    }
     // On the pavement to the left of the way out, which is the right hand side for who arrives.
     let o = -(a.half + 0.6);
     // Where a street of a real city cuts a way that only the tram and people on foot use, the tram has a light of its own beside its track.

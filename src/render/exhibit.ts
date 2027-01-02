@@ -32,7 +32,7 @@ import { NOON } from './daylight';
 import { TURN, above, aslant, facing } from './facing';
 import { Crowd, Person, type Figure } from './figures';
 import { buildModel } from './geometry';
-import { BAR, BARS, LAMP, LAMPS, barGeometry, lampLight } from './lamps';
+import { BAR, BARS, LAMP, LAMPS, WALKER, barGeometry, lampLight } from './lamps';
 import { cityMaterial, shared } from './materials';
 import { colourOf, sitter } from './sitters';
 
@@ -348,6 +348,13 @@ export class Exhibits {
       const bar = new Mesh(new BoxGeometry(LAMP.size * BARS.long, LAMP.size * BARS.thin, LAMP.deep), new MeshBasicMaterial({ color: new Color(...BARS.white), fog: false }));
       bar.position.set(0, LAMPS[key], BARS.out);
       return [bar];
+    }
+    if (key === 'walklight') {
+      return WALKER.red.map(([side, up, w, h]) => {
+        const part = new Mesh(new BoxGeometry(w, h, WALKER.deep), new MeshBasicMaterial({ color: new Color(...lampLight(false, true)), fog: false }));
+        part.position.set(side, LAMPS[key] + up, 0);
+        return part;
+      });
     }
     if (key !== 'signal' && key !== 'railsignal') return [];
     return [false, true].map((lower) => {

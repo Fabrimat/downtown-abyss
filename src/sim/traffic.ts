@@ -34,10 +34,7 @@ import { INSIDE, TURN as TURNING_CIRCLE, glide, inner, laneAt, ride, round, turn
 import { boxAt } from './plan/waiting';
 import { Saddles, saddled, seatsOf } from './saddles';
 import { CLEAR, signalPhase } from './signals';
-import { railed } from './plan/tracks';
-
-/** Metres from the middle of the two tracks of a way to their far edge. */
-const TRACKBED = 3.6;
+import { TRACKBED, railed } from './plan/tracks';
 import { banked, chassis, settle, tilt, trail, Turnabout, veer, type Chassis, type Drift, type Pose } from './steering';
 import { BEYOND, LEGS, POSES, PULLED, Tow, spanOf, type Pair } from './towing';
 import type { Trams } from './trams';

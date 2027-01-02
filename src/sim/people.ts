@@ -17,6 +17,7 @@ import type { Drive } from './plan/drives';
 import { ROADS, type Line, type Node } from './plan/net';
 import { away, locate } from './plan/shape';
 import type { Door, Need } from './plan/stands';
+import { TRACKBED, railed } from './plan/tracks';
 import { WALK, corner, ride, walkAt, type Junction } from './plan/streets';
 import { walkLeft } from './signals';
 import { Swimming } from './swimming';
@@ -2656,8 +2657,11 @@ export class People {
       w.looking += dt;
       return w.looking < 7 && this.rushing(w.obj.x, w.obj.z);
     }
-    // Only start with enough time left to reach the other side.
-    return !!a && walkLeft(this.world.seed, j.clock, env.time) < (a.half * 2 + 1.2) / CROSS;
+    if (!a) return false;
+    // Only start with enough time left to reach the other side. Across the tracks in the middle of the avenue of a real
+    // city only they are dangerous: it is enough to be past them, or nobody could ever start, so wide is the avenue.
+    const way = a.line.free && a.line.foot && railed(a.line) ? walkAt(a.line) + TRACKBED + 0.4 : a.half * 2 + 1.2;
+    return walkLeft(this.world.seed, j.clock, env.time) < way / CROSS;
   }
 
   /**

@@ -30,6 +30,9 @@ const SPAN = 30;
 /** Metres between two stops, and from the middle of a place to the first one. */
 const SPACING = 260;
 const FIRST = 170;
+/** Metres from the middle of the two tracks of a way to their far edge. */
+export const TRACKBED = 3.6;
+
 /** A road needs this much length for a stop, and this much of it between the junctions. */
 const ROADSIDE = 48;
 const ROOM = TRAM + 7;

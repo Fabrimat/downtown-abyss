@@ -8,7 +8,7 @@ import { ARM, WIRE } from '../../sim/wires';
 import type { Geo } from '../geometry';
 import { ALWAYS, CREAM, DARK, GLASS, LAMP, LIGHT, RED, SLATE, STEEL, STONE, T, TEAL, TYRE, WHITE, WOOD, YELLOW } from './parts';
 
-type Key = Extract<ArchKey, 'oldtram' | 'tramcab' | 'tramcar' | 'worktram' | 'trammast' | 'wirepole' |'tramwire' | 'wirehang' | 'wireflat' | 'tramsign' | 'tramshelter' | 'tramdeck' | 'tramlight'>;
+type Key = Extract<ArchKey, 'oldtram' | 'tramcab' | 'tramcar' | 'worktram' | 'trammast' | 'wirepole' |'tramwire' | 'wirehang' | 'wireflat' | 'tramsign' | 'tramshelter' | 'tramdeck' | 'tramlight' | 'walklight'>;
 
 const AMBER = 0xffb347;
 const BRASS = 0xe0b45c;
@@ -149,5 +149,9 @@ export const TRAMS: Record<Key, (g: Geo) => void> = {
   // Its bars are drawn on top, as the lamps of the other lights are.
   tramlight: (g) => {
     g.cyl(0, 0, 0, 0.08, 0.07, 2.5, 5, DARK, 0, 0, false).box(0, 2.45, 0, 0.4, 0.98, 0.3, 0x2c3140).box(0, 3.43, 0.06, 0.46, 0.06, 0.44, 0x2c3140);
+  },
+  // For people: a short post with two dark fields. The figures in them are lamps, drawn by the view.
+  walklight: (g) => {
+    g.cyl(0, 0, 0, 0.06, 0.05, 2.05, 5, DARK, 0, 0, false).box(0, 2.0, 0, 0.48, 0.92, 0.22, 0x2c3140);
   },
 };
