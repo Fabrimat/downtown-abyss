@@ -8,7 +8,7 @@ import { Rng, hash } from '../../core/rng';
 import { Ground, type Place } from './ground';
 import type { Interior } from './layout';
 import { REACH } from './numbers';
-import { postsOf, type Post } from './posts';
+import { LINE, postsOf, type Post } from './posts';
 
 export const PEOPLE = {
   /** Weight for the growth of a hole. It counts neither for the office of the boss nor for an empty building. */
@@ -21,7 +21,7 @@ export const PEOPLE = {
   start: [0.15, 0.6],
   quiet: [5, 10],
   /** Metres a second: with a load, back to work, and away. */
-  walk: 1.25,
+  walk: LINE.speed,
   back: 1.7,
   run: [4.4, 5.8],
   /** How many of those who run tell others about it, and from how near. */
@@ -99,8 +99,8 @@ export class Body {
     if (!post.way) return;
     this.way = post.way;
     this.next = 1;
-    // Not all of them set out at once.
-    this.pause = u.next() * 4;
+    // Not all of them set out at once, but those in line do.
+    this.pause = post.leg ? 0 : u.next() * 4;
     if (post.job === 'push') this.cart = { x: post.x, z: post.z, yaw: post.yaw, held: true, gone: false };
   }
 }
@@ -112,6 +112,7 @@ export class People {
   private readonly ground: Ground;
   private readonly rng: Rng;
   private steps = 0;
+  private clock = 0;
   private searches = 0;
   /** Before the next scream may be heard. */
   private hush = 0;
@@ -188,6 +189,7 @@ export class People {
   /** `swallowed` for everybody who falls into a hole, `alarm` when some begin to scream. */
   update(dt: number, holes: readonly Threat[], swallowed: (i: number, by: number) => void, alarm: () => void): void {
     this.steps++;
+    this.clock += dt;
     this.searches = PEOPLE.searches;
     this.hush = Math.max(0, this.hush - dt);
     const { list } = this;
@@ -401,7 +403,13 @@ export class People {
       b.cart.x = b.x;
       b.cart.z = b.z;
     }
-    if (post.way) {
+    if (post.leg) {
+      // In line: wait for the next time the whole line sets out from here.
+      b.way = post.way!;
+      b.next = 1;
+      b.home = false;
+      b.pause = 2 * post.leg - (this.clock % (2 * post.leg));
+    } else if (post.way) {
       const { ground } = this;
       const found = ground.find(ground.cell(b.x, b.z), ground.cell(post.way[0]!.x, post.way[0]!.z));
       b.way = found ? ground.straight(found) : [b];
@@ -453,7 +461,7 @@ export class People {
     b.home = !b.home;
     b.way = b.home ? [...post.way].reverse() : post.way;
     b.next = 1;
-    b.pause = 1 + this.rng.next() * 2.5;
+    b.pause = post.leg ? post.leg - (this.clock % post.leg) : 1 + this.rng.next() * 2.5;
   }
 
   /** Along the way, corner by corner. True at its end. */

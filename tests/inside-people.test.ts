@@ -5,7 +5,7 @@ import { FOUNDRY, areaAt } from '../src/sim/inside/layout';
 import { INSIDE } from '../src/sim/inside/numbers';
 import { Mood, PEOPLE, type Body } from '../src/sim/inside/people';
 import { OUTLINES, within, type AreaId } from '../src/sim/inside/plan';
-import { Posts, postsOf } from '../src/sim/inside/posts';
+import { LINE, Posts, postsOf } from '../src/sim/inside/posts';
 import { Room, type RoomEvent, type Visitor } from '../src/sim/inside/room';
 
 const TUNING = { force: 1, warning: 1 } as Parameters<Room['update']>[2];
@@ -32,8 +32,8 @@ describe('the people of the foundry', () => {
     const per = new Map<string, number>();
     for (const p of list) per.set(p.area, (per.get(p.area) ?? 0) + 1);
     console.log(`${list.length} people: ${[...per].map(([a, n]) => `${a} ${n}`).join(', ')}`);
-    expect(list.length).toBeGreaterThanOrEqual(120);
-    expect(list.length).toBeLessThanOrEqual(240);
+    expect(list.length).toBeGreaterThanOrEqual(320);
+    expect(list.length).toBeLessThanOrEqual(385);
     for (const id of Object.keys(OUTLINES)) expect(per.get(id) ?? 0, id).toBeGreaterThanOrEqual(3);
   });
 
@@ -108,6 +108,12 @@ describe('ten minutes', () => {
     expect([...bad].slice(0, 5)).toEqual([]);
     expect(people.left).toBe(people.list.length);
     people.list.forEach((b, i) => b.post.way && expect(walked[i], `${b.post.area} ${b.post.job}`).toBeGreaterThan(60));
+    // Those who walk in line are still in line.
+    for (const b of people.list) {
+      if (!b.post.leg || b.post.k === 0) continue;
+      const front = people.list[b.post.lead]!;
+      expect(Math.hypot(b.x - front.x, b.z - front.z), `${b.post.area} ${b.post.job}`).toBeLessThan(b.post.k * LINE[b.post.job as 'tour' | 'haul'] + 0.5);
+    }
   });
 
   for (const eats of [false, true]) {

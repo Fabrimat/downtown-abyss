@@ -19,18 +19,23 @@ export type Job =
   | 'sleep'
   // Standing at something.
   | 'press' | 'stoke' | 'hammer' | 'test' | 'paint' | 'serve' | 'coffee' | 'look' | 'boss'
-  // One behind the other before something, and a few around nothing in particular.
-  | 'queue' | 'chat'
+  // One behind the other before something, and a few around nothing in particular or around a birthday.
+  | 'queue' | 'chat' | 'party'
   // Anywhere.
   | 'guard' | 'list' | 'call' | 'dance' | 'idle'
   // On the way, there and back.
-  | 'carry' | 'push' | 'mop';
+  | 'carry' | 'push' | 'mop'
+  // Together and in line: visitors behind their guide, and a team with something long on the shoulder.
+  | 'tour' | 'haul';
 
 const SEATED: ReadonlySet<Job> = new Set<Job>(['type', 'eat', 'meet', 'read', 'rest']);
 const ROAMING: ReadonlySet<Job> = new Set<Job>(['carry', 'push', 'mop']);
 const LOOSE: ReadonlySet<Job> = new Set<Job>(['chat', 'guard', 'list', 'call', 'dance', 'idle']);
 
-/** `at`: the kinds of things they do it at, for a seat what stands before it. `near`: those closest to this place. */
+/**
+ * `at`: the kinds of things they do it at, for a seat what stands before it, and none at all for any chair. `near`: those closest to this place, for
+ * those in line where their way begins, and `to` where it ends. `size`: how many stand together in a group.
+ */
 export interface Crew {
   area: AreaId | 'way';
   kit: Kit;
@@ -38,6 +43,8 @@ export interface Crew {
   n: number;
   at?: readonly ThingKind[];
   near?: readonly [number, number];
+  to?: readonly [number, number];
+  size?: number;
 }
 
 /** One person's place. */
@@ -54,10 +61,18 @@ export interface Post extends Place {
   way: readonly Place[] | null;
   /** Which of a group, or of a queue. */
   k: number;
+  /** Of those who walk in line: the seconds from one setting out to the next. Otherwise 0. */
+  leg: number;
+  /** And the first of the line, by their number. */
+  lead: number;
 }
 
 /** Nobody stands closer to another one than this. */
 const APART = 0.95;
+/** At a table one sits closer. */
+const ELBOW = 0.6;
+/** Metres between two who walk in line, and how they walk and wait. */
+export const LINE = { tour: 1.15, haul: 1.35, speed: 1.25, pause: 2.5 } as const;
 /** How far a place to go to may be, and how far it should be. */
 const NEAR = 7;
 const FAR = 26;
@@ -136,29 +151,30 @@ export class Posts {
     return this.list.some((q) => Math.abs(q.x - p.x) < apart && Math.abs(q.z - p.z) < apart && Math.hypot(q.x - p.x, q.z - p.z) < apart);
   }
 
-  private add(crew: Crew, s: Spot, k = 0, way: readonly Place[] | null = null): void {
-    this.list.push({ area: crew.area, kit: crew.kit, job: crew.job, x: s.x, z: s.z, yaw: s.yaw, on: s.on, exit: s.exit, way, k });
+  private add(crew: Crew, s: Spot, k = 0, way: readonly Place[] | null = null, leg = 0, lead = 0): void {
+    this.list.push({ area: crew.area, kit: crew.kit, job: crew.job, x: s.x, z: s.z, yaw: s.yaw, on: s.on, exit: s.exit, way, k, leg, lead });
   }
 
   private man(crew: Crew): void {
     const { job } = crew;
     if (job === 'queue') return this.queue(crew);
-    if (job === 'chat') return this.chat(crew);
+    if (job === 'chat' || job === 'party') return this.chat(crew);
+    if (job === 'tour' || job === 'haul') return this.line(crew, LINE[job]);
     if (ROAMING.has(job)) return this.roam(crew);
     const spots = SEATED.has(job) ? this.seats(crew) : job === 'sleep' ? this.beds(crew) : LOOSE.has(job) ? this.floor(crew) : this.stands(crew);
     for (let i = 0; i < crew.n; i++) {
-      const s = this.choose(crew, spots);
+      const s = this.choose(crew, spots, SEATED.has(job) ? ELBOW : APART);
       if (!s) return;
       this.add(crew, s, i);
     }
   }
 
   /** The one farthest from everybody who is there already, or the one closest to where it was asked for. */
-  private choose<T extends Place>({ near }: Crew, spots: T[]): T | null {
+  private choose<T extends Place>({ near }: Crew, spots: T[], apart = APART): T | null {
     let best = -1;
     let most = -Infinity;
     spots.forEach((s, i) => {
-      if (this.taken(s)) return;
+      if (this.taken(s, apart)) return;
       let room = 12;
       for (const q of this.list) room = Math.min(room, Math.hypot(q.x - s.x, q.z - s.z));
       const worth = near ? -Math.hypot(s.x - near[0], s.z - near[1]) : room + this.rng.next() * 2;
@@ -192,7 +208,7 @@ export class Posts {
       const exit = this.cellAt(area, t.x, t.z, 2.2);
       if (exit < 0) continue;
       let yaw = (t.turn * Math.PI) / 2 + (t.yaw ?? 0);
-      if (at) {
+      if (at?.length) {
         let least = 1.3;
         let before: Thing | null = null;
         for (const q of this.things) {
@@ -264,15 +280,17 @@ export class Posts {
     for (let n = 0; n < crew.n; ) {
       const s = this.choose(crew, spots);
       if (!s) return;
-      const some = crew.n - n < 4 ? crew.n - n : 2 + this.rng.int(2);
+      const some = crew.size ? Math.min(crew.size, crew.n - n) : crew.n - n < 4 ? crew.n - n : 2 + this.rng.int(2);
+      // The more they are, the wider they stand.
+      const ring = Math.max(0.85, some * 0.2);
       const turn = this.rng.next() * 6;
       const group: Place[] = [];
       for (let k = 0; k < some; k++) {
         const a = turn + (k * 2 * Math.PI) / some;
-        const p = { x: s.x + Math.sin(a) * 0.85, z: s.z + Math.cos(a) * 0.85 };
+        const p = { x: s.x + Math.sin(a) * ring, z: s.z + Math.cos(a) * ring };
         const c = this.cellAt(crew.area, p.x, p.z, 0.8);
         if (c < 0) continue;
-        const on = this.ground.free(p.x, p.z) ? p : this.ground.middle(c);
+        const on = this.ground.free(p.x, p.z) && this.areaOf(p.x, p.z) === crew.area ? p : this.ground.middle(c);
         if (!this.taken(on) && group.every((q) => Math.hypot(q.x - on.x, q.z - on.z) > APART)) group.push(on);
       }
       if (group.length < some) continue;
@@ -313,6 +331,28 @@ export class Posts {
         last = p;
         gone = 0;
       }
+    }
+  }
+
+  /**
+   * One behind the other, there and back. Everybody has a piece of the same way, each one `gap` behind the one before,
+   * and all of the pieces are as long: so they stay in line without looking at each other.
+   */
+  private line(crew: Crew, gap: number): void {
+    const { ground } = this;
+    const [a, b] = [crew.near, crew.to].map((p) => (p ? this.cellAt(crew.area, p[0], p[1], 3) : -1));
+    const found = a! < 0 || b! < 0 ? null : ground.find(a!, b!);
+    if (!found) return;
+    const way = ground.straight(found);
+    const all = long(way);
+    const walked = all - (crew.n - 1) * gap;
+    if (walked < 4) return;
+    const leg = walked / LINE.speed + LINE.pause;
+    const lead = this.list.length;
+    for (let k = 0; k < crew.n; k++) {
+      const own = piece(way, (crew.n - 1 - k) * gap, all - k * gap);
+      const [p, q] = [own[0]!, own[1]!];
+      this.add(crew, { ...p, yaw: Math.atan2(q.x - p.x, q.z - p.z), on: -1, exit: p }, k, own, leg, lead);
     }
   }
 
@@ -360,6 +400,24 @@ export class Posts {
     }
     if (best >= 0) havens.push({ ...ground.middle(best), field: ground.field(best) });
   }
+}
+
+/** The part of a way from `from` to `to` metres along it. */
+function piece(way: readonly Place[], from: number, to: number): Place[] {
+  const out: Place[] = [];
+  let gone = 0;
+  for (let i = 1; i < way.length; i++) {
+    const [a, b] = [way[i - 1]!, way[i]!];
+    const d = Math.hypot(b.x - a.x, b.z - a.z);
+    const at = (s: number): Place => ({ x: a.x + ((b.x - a.x) * (s - gone)) / d, z: a.z + ((b.z - a.z) * (s - gone)) / d });
+    if (!out.length && from <= gone + d) out.push(at(from));
+    if (out.length) {
+      if (to <= gone + d) return [...out, at(to)];
+      out.push(b);
+    }
+    gone += d;
+  }
+  return out;
 }
 
 const known = new WeakMap<Interior, Posts>();

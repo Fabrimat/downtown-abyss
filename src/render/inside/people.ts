@@ -2,12 +2,12 @@
  * The people inside a building: those of the city, dressed for their work. The simulation says who is where and in
  * what mood, and from that and from how fast they move this picks their movements.
  */
-import { DynamicDrawUsage, InstancedBufferAttribute, InstancedMesh, MeshLambertMaterial, Object3D, type Camera, type Scene } from 'three';
+import { BoxGeometry, Color, DynamicDrawUsage, Float32BufferAttribute, InstancedBufferAttribute, InstancedMesh, MeshLambertMaterial, Object3D, type BufferGeometry, type Camera, type Scene } from 'three';
 import { clamp, damp, turnTo } from '../../core/math';
 import { hash, hash01 } from '../../core/rng';
 import type { AreaId, Interior, Rect } from '../../sim/inside/layout';
 import { Mood, type Body, type People } from '../../sim/inside/people';
-import type { Job, Kit, Post } from '../../sim/inside/posts';
+import { LINE, type Job, type Kit, type Post } from '../../sim/inside/posts';
 import type { Room, Visitor } from '../../sim/inside/room';
 import type { Role } from '../../sim/folk';
 import { Crowd, figureVertex, type Person } from '../figures';
@@ -31,11 +31,13 @@ const BED: Readonly<Record<string, number>> = { sofa: 0.62 };
 /** Metres from the one who pushes to the middle of the trolley. */
 const AHEAD = 1.75;
 
-/** The colour of the overalls in every area, to be told apart from its floor. Elsewhere they come from all over. */
+/** Overalls are orange or blue, whatever stands out more from the floor of the area. */
 const CLOTH: Readonly<Partial<Record<AreaId | 'way', Colour>>> = {
-  loading: 'orange', store: 'forest', packing: 'red', production: 'sun', workshop: 'olive', changing: 'denim', control: 'sea',
+  loading: 'orange', store: 'denim', packing: 'denim', production: 'orange', workshop: 'orange', painting: 'denim', changing: 'orange',
 };
-const ANY: readonly Colour[] = ['orange', 'forest', 'red', 'sun', 'denim', 'sea'];
+const ANY: readonly Colour[] = ['orange', 'denim'];
+/** Full colours for those who have no work clothes: no floor in there is as strong. */
+const BRIGHT: readonly Colour[] = ['red', 'denim', 'forest', 'wine', 'sea', 'orange', 'violet', 'navy'];
 const ROLE: Readonly<Record<Kit, Role>> = { worker: 'builder', smith: 'builder', painter: 'builder', lab: 'nurse', clerk: 'office', guard: 'police', boss: 'office', cook: 'cook', cleaner: 'cleaner', visitor: 'tourist' };
 
 /** What somebody has on. The same number gives the same person, whatever they work. */
@@ -46,32 +48,42 @@ export function outfit(post: Post, seed: number): Look {
     for (const [k, c] of Object.entries(dyes)) look.dyes[DYE[k as keyof typeof DYE]] = c;
   };
   const all = (c: Colour): void => set({ top: c, front: c, thigh: c, shin: c });
+  const bright = BRIGHT[hash(seed, 32) % BRIGHT.length]!;
   switch (kit) {
     case 'worker': {
-      const c = CLOTH[area] ?? ANY[hash(seed, 32) % ANY.length]!;
-      all(c);
-      set({ hat: c === 'sun' ? 'white' : c === 'red' || c === 'orange' ? 'white' : 'sun', shoe: 'ink' });
+      all(CLOTH[area] ?? ANY[hash(seed, 32) % ANY.length]!);
+      set({ hat: 'sun', shoe: 'ink' });
       // At the table and in the changing room one takes it off.
       if (area === 'canteen' || area === 'changing') cap(look, null);
       break;
     }
     case 'smith':
-      all('slate');
+      all('denim');
       look.load = null;
       look.skirt = 'apron';
-      set({ skirt: 'tan', hat: 'red', sleeve: 'slate', shoe: 'ink' });
+      set({ skirt: 'red', hat: 'sun', sleeve: 'denim', shoe: 'ink' });
       break;
     case 'painter':
-      all('white');
+      all('forest');
       look.load = null;
       look.skirt = 'apron';
-      set({ skirt: (['rose', 'sky', 'mint', 'orange'] as const)[hash(seed, 33) % 4]!, sleeve: 'white', cuff: 'white', hat: 'rose' });
+      set({ skirt: (['rose', 'sky', 'orange', 'violet'] as const)[hash(seed, 33) % 4]!, sleeve: 'forest', cuff: 'forest', hat: 'rose' });
       cap(look, 'cap');
       break;
     case 'lab':
+      // No white on the white floor of the laboratory.
       look.skirt = 'coat';
       look.load = null;
-      set({ top: 'white', sleeve: 'white', cuff: 'white', skirt: 'white', front: 'mint', thigh: 'scrubs', shin: 'scrubs', shoe: 'white' });
+      set({ top: 'denim', sleeve: 'denim', cuff: 'denim', skirt: 'denim', front: 'sun', thigh: 'navy', shin: 'navy', shoe: 'ink' });
+      break;
+    case 'cook':
+      look.skirt = 'apron';
+      set({ skirt: 'red', shoe: 'ink' });
+      break;
+    case 'clerk':
+    case 'visitor':
+      set({ top: bright, sleeve: bright, cuff: bright, thigh: 'ink', shin: 'ink' });
+      if (look.skirt) set({ skirt: bright });
       break;
     case 'boss':
       look.girth = 1.32;
@@ -109,6 +121,9 @@ const ACTS: Readonly<Record<Job, readonly Act[]>> = {
   boss: [['stand', 'akimbo'], ['stand', 'call', 'phone']],
   queue: [['stand', 'folded'], ['stand', 'text', 'phone'], ['stand', 'akimbo'], ['stand', 'call', 'phone'], ['stand', 'none']],
   chat: [['stand', 'talk'], ['stand', 'sip', 'coffee'], ['stand', 'chat']],
+  party: [['stand', 'wave'], ['dance', 'none'], ['stand', 'sip', 'coffee'], ['stand', 'talk'], ['stand', 'film', 'phone']],
+  tour: [['stand', 'point'], ['stand', 'film', 'phone'], ['stand', 'folded'], ['stand', 'point'], ['stand', 'none']],
+  haul: [['stand', 'shoulder']],
   guard: [['stand', 'akimbo'], ['stand', 'folded']],
   list: [['stand', 'read', 'newspaper']],
   call: [['stand', 'call', 'phone']],
@@ -143,11 +158,13 @@ export function manner(b: Body, k: number, nerve: number, calm: boolean): Act {
   // The chair is gone, and that is how one looks at where it was.
   if (b.post.on >= 0 && !b.settled) return ['stand', 'shock'];
   const act = list[k % list.length]!;
-  if (job === 'dance' && calm) return ['stand', 'chat'];
+  if (act[0] === 'dance' && calm) return ['stand', 'chat'];
   if (!b.post.way) return act;
   // Back for the next one with empty hands.
   if (job === 'carry') return [b.moving ? 'walk' : 'stand', b.home ? 'none' : 'parcel', b.home ? null : 'parcel'];
   if (job === 'push') return [b.moving ? 'walk' : 'stand', b.cart?.held && !b.cart.gone ? 'push' : 'none'];
+  if (job === 'haul') return [b.moving ? 'walk' : 'stand', 'shoulder'];
+  if (job === 'tour') return b.moving ? ['walk', 'none'] : act;
   return b.moving ? ['walk', 'shoulder', 'broom'] : act;
 }
 
@@ -159,13 +176,39 @@ interface Puppet {
   item: Item;
   x: number;
   z: number;
+  /** How far to the side they step, to let somebody by. */
+  side: number;
 }
 
+/** Metres: from how near one makes way, and how far to the side. */
+const CROSS = 1.5;
+const ASIDE = 0.45;
+
 const at = new Object3D();
+
+/** A long roll of cork, one metre of it: it is stretched to its length. */
+function beam(): BufferGeometry {
+  const g = new BoxGeometry(1, 0.34, 0.34, 5, 1, 1).toNonIndexed();
+  const at = g.getAttribute('position');
+  const colours = new Float32Array(at.count * 3);
+  const c = new Color();
+  for (let i = 0; i < at.count; i++) {
+    // Bands, by the middle of each triangle.
+    const first = i - (i % 3);
+    const x = (at.getX(first) + at.getX(first + 1) + at.getX(first + 2)) / 3;
+    c.set(Math.abs(Math.floor((x + 0.5) * 5) % 2) ? 0x8a5a2c : 0xd9a25c).toArray(colours, i * 3);
+  }
+  g.setAttribute('color', new Float32BufferAttribute(colours, 3));
+  g.setAttribute('aArea', new InstancedBufferAttribute(new Float32Array(8).fill(Object.keys(LOOKS).length), 1));
+  return g;
+}
 
 export class Staff {
   readonly crowd: Crowd;
   readonly carts: InstancedMesh;
+  readonly beams: InstancedMesh;
+  /** Who is drawn in this frame. */
+  private readonly seen: Puppet[] = [];
   private staff: People | null = null;
   private puppets: Puppet[] = [];
   private clock = 0;
@@ -186,6 +229,8 @@ export class Staff {
       return m;
     });
     this.crowd.shadows = false;
+    // So many of them: only the nearest are drawn with all their corners.
+    this.crowd.detail = 33;
     const geometry = model('trolley');
     const most = interior.crews?.reduce((n, c) => n + (c.job === 'push' ? c.n : 0), 0) ?? 0;
     // The colours of the house come last in the table of the scene.
@@ -195,14 +240,22 @@ export class Staff {
     this.carts.instanceMatrix.setUsage(DynamicDrawUsage);
     this.carts.frustumCulled = false;
     this.carts.count = 0;
+    const lines = interior.crews?.filter((c) => c.job === 'haul').length ?? 0;
+    this.beams = new InstancedMesh(beam(), things, Math.max(1, lines));
+    this.beams.name = 'beams';
+    this.beams.instanceMatrix.setUsage(DynamicDrawUsage);
+    this.beams.frustumCulled = false;
+    this.beams.count = 0;
   }
 
   join(scene: Scene): void {
-    scene.add(this.crowd.group, this.carts);
+    scene.add(this.crowd.group, this.carts, this.beams);
   }
 
   leave(scene: Scene): void {
-    scene.remove(this.crowd.group, this.carts);
+    scene.remove(this.crowd.group, this.carts, this.beams);
+    this.beams.geometry.dispose();
+    this.beams.dispose();
     this.crowd.dispose();
     this.carts.geometry.dispose();
     this.carts.dispose();
@@ -214,7 +267,7 @@ export class Staff {
     this.crowd.people.length = 0;
     this.puppets = people.list.map((body) => {
       const person = this.crowd.add(outfit(body.post, body.seed));
-      return { body, person, k: body.post.k, nerve: hash01(body.seed, 34), item: null, x: body.x, z: body.z };
+      return { body, person, k: body.post.k, nerve: hash01(body.seed, 34), item: null, x: body.x, z: body.z, side: 0 };
     });
   }
 
@@ -226,6 +279,10 @@ export class Staff {
     if (this.staff !== room.people) this.meet(room.people);
     this.clock += dt;
     let carts = 0;
+    this.seen.length = 0;
+    for (const p of this.puppets) {
+      if (p.body.mood !== Mood.Gone && this.near(p.body.x, p.body.z, seen)) this.seen.push(p);
+    }
     for (const p of this.puppets) {
       const { body: b, person } = p;
       const { cart } = b;
@@ -241,14 +298,73 @@ export class Staff {
       }
       const there = (b.mood !== Mood.Gone || b.t < FALL) && this.near(b.x, b.z, seen);
       person.fade = there ? 1 : 0;
-      if (there) this.act(p, me, dt, calm, shade);
+      if (there) {
+        this.act(p, me, dt, calm, shade);
+        this.aside(p, room.people, dt);
+      }
       p.x = b.x;
       p.z = b.z;
     }
     this.carts.count = carts;
     this.carts.visible = carts > 0;
     this.carts.instanceMatrix.needsUpdate = true;
+    this.haul();
     this.crowd.flush(camera, pixels);
+  }
+
+  /**
+   * Whoever walks keeps to the right of whoever comes too near, so that they do not go through each other. Only in
+   * the picture: where they are, and their ways, stay as they were.
+   */
+  private aside(p: Puppet, people: People, dt: number): void {
+    const { body: b, person } = p;
+    if (b.mood === Mood.Gone || b.mood === Mood.Pulled) return;
+    let want = 0;
+    const [fx, fz] = [Math.sin(b.yaw), Math.cos(b.yaw)];
+    if (b.moving && !b.post.leg) {
+      for (const o of this.seen) {
+        if (o === p) continue;
+        const dx = o.body.x - b.x;
+        const dz = o.body.z - b.z;
+        const d = Math.hypot(dx, dz);
+        if (d < CROSS && dx * fx + dz * fz > -0.4) want = Math.max(want, ASIDE * Math.min(1, (CROSS - d) * 2));
+      }
+    }
+    p.side += (want - p.side) * damp(8, dt);
+    const x = person.x - fz * p.side;
+    const z = person.z + fx * p.side;
+    if (!people.stands(x, z)) return;
+    person.x = x;
+    person.z = z;
+  }
+
+  /** What a team has on the shoulder, as long as they are all there and in line. */
+  private haul(): void {
+    let n = 0;
+    for (let i = 0; i < this.puppets.length; ) {
+      const { body } = this.puppets[i]!;
+      if (body.post.job !== 'haul') {
+        i++;
+        continue;
+      }
+      let end = i + 1;
+      while (this.puppets[end]?.body.post.job === 'haul' && this.puppets[end]!.body.post.lead === body.post.lead) end++;
+      const team = this.puppets.slice(i, end);
+      i = end;
+      const front = team[0]!.body;
+      const back = team[team.length - 1]!.body;
+      const d = Math.hypot(front.x - back.x, front.z - back.z);
+      const usual = (team.length - 1) * LINE.haul;
+      if (d < usual * 0.6 || d > usual * 1.2 || team.some((p) => p.body.mood !== Mood.Work || !p.person.fade)) continue;
+      at.position.set((front.x + back.x) / 2, 1.5 * GROWN, (front.z + back.z) / 2);
+      at.rotation.set(0, Math.atan2(front.x - back.x, front.z - back.z) + Math.PI / 2, 0);
+      at.scale.set(d + 1.2, 1, 1);
+      at.updateMatrix();
+      this.beams.setMatrixAt(n++, at.matrix);
+    }
+    this.beams.count = n;
+    this.beams.visible = n > 0;
+    this.beams.instanceMatrix.needsUpdate = true;
   }
 
   private near(x: number, z: number, { x0, z0, x1, z1 }: Rect): boolean {
