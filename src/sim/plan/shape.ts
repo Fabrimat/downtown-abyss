@@ -255,24 +255,36 @@ export function inset(p: Pts, by: number): Pts | null {
 
 /** Cuts a simple polygon (positive order) into triangles. Returns point numbers. */
 export function triangles(p: Pts): number[] {
-  const out = ears(p, false);
-  // An outline that touches itself, as around a dead end, has corners that lie on each other.
+  let out = ears(p, false);
+  let left = missed(p, out);
+  // An outline that touches itself, as around a dead end, has corners that lie on each other. Around several of them it can
+  // matter with which corner one begins.
+  for (let from = 0; left > 1 && from < p.length / 2; from++) {
+    const other = ears(p, true, from);
+    const rest = missed(p, other);
+    if (rest < left) [out, left] = [other, rest];
+  }
+  return out;
+}
+
+/** Twice the area by which some triangles miss that of an outline: they may leave a part out, or lie over each other. */
+function missed(p: Pts, out: readonly number[]): number {
   let left = area2(p);
   for (let k = 0; k < out.length; k += 3) {
     const [a, b, c] = [out[k]! * 2, out[k + 1]! * 2, out[k + 2]! * 2];
     left -= (p[b]! - p[a]!) * (p[c + 1]! - p[a + 1]!) - (p[c]! - p[a]!) * (p[b + 1]! - p[a + 1]!);
   }
-  return left > 1 ? ears(p, true) : out;
+  return Math.abs(left);
 }
 
-function ears(p: Pts, touching: boolean): number[] {
+function ears(p: Pts, touching: boolean, from = 0): number[] {
   const left: number[] = [];
   for (let k = 0; k < p.length / 2; k++) left.push(k);
   const out: number[] = [];
   const turn = (a: number, b: number, c: number): number =>
     (p[b * 2]! - p[a * 2]!) * (p[c * 2 + 1]! - p[a * 2 + 1]!) - (p[c * 2]! - p[a * 2]!) * (p[b * 2 + 1]! - p[a * 2 + 1]!);
   let idle = 0;
-  let k = 0;
+  let k = from;
   while (left.length > 3) {
     const n = left.length;
     const a = left[(k + n - 1) % n]!;

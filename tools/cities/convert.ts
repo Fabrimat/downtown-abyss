@@ -21,6 +21,7 @@ import { BANK } from '../../src/sim/plan/bank.ts';
 import { PAINTED } from '../../src/cities/paints.ts';
 import { frame, type Thing } from './place.ts';
 import { narrow, strip, type Median } from './median.ts';
+import { behind as inFront, fronts } from './fronts.ts';
 import { KINDS, kindOf, tagOf } from './shops.ts';
 
 interface Recipe {
@@ -31,6 +32,12 @@ interface Recipe {
   around: [number, number][];
   /** Outlines in which the streets stay exactly as they are: dead ends, both carriageways, the blocks between them. */
   exact?: [number, number][][];
+  /**
+   * In all of the part that is played in, the streets stay as they are in the map, the houses follow them where they bend,
+   * and a hill is green only where something grows. Unlike in `exact` the game still adds things of its own there. In the
+   * boxes of `except`, in metres of the game from west and north to east and south, the streets are made simpler as elsewhere.
+   */
+  faithful?: { except: { why: string; box: [west: number, north: number, east: number, south: number] }[] };
   /**
    * Gardens that the map has only as an outline, see `instead`: their beds, and the trees with their kind and height. A `paved` one is no grass where the map says so.
    * With `hedge` a low clipped hedge runs round every bed, that many metres inside its edge, open near the `gaps`.
@@ -447,11 +454,13 @@ const corners = houses.filter(({ outer }) => Math.abs(area2(outer)) > 240).flatM
 const outlines = recipe.exact?.map((o) => o.map((p) => local(...p)));
 /** Do the streets stay as they are at this place? */
 const exactly = (x: number, z: number): boolean => outlines?.some((o) => inside(o, x, z)) ?? false;
+/** The same, and wherever the whole city is `faithful`. */
+const asMapped = (x: number, z: number): boolean => exactly(x, z) || (recipe.faithful !== undefined && inside(around, x, z) && !recipe.faithful.except.some(({ box: [w, n, e, s] }) => x > w && x < e && z > n && z < s));
 const g = new Graph((p) => {
   const [xs, zs] = [p.map((q) => q[0]), p.map((q) => q[1])];
   const [w, n, e, s] = [Math.min(...xs), Math.min(...zs), Math.max(...xs), Math.max(...zs)];
   return corners.some(([x, z]) => x >= w && x <= e && z >= n && z <= s && inside(p, x, z));
-}, !coast, exactly, outlines !== undefined);
+}, !coast, exactly, outlines !== undefined, asMapped);
 /** Where the frame meets the coast, or its corners in the east. */
 const top: Knot = { x: coast ? shore[0]![0] : x1, z: z0, fixed: 3 };
 const low: Knot = { x: coast ? shore[shore.length - 1]![0] : x1, z: z1, fixed: 3 };
@@ -486,9 +495,9 @@ for (const p of banks) {
 // The streets.
 const RANK: Record<string, number> = { trunk: 6, primary: 5, secondary: 4, tertiary: 3, unclassified: 2, residential: 2, living_street: 1, pedestrian: 1 };
 /** Does more than half of a way lie where the streets stay as they are? */
-const within = (q: Thing): boolean => {
+const within = (q: Thing, at = exactly): boolean => {
   const p = line(q.geometry);
-  return p.reduce((n, [x, z]) => n + (exactly(x, z) ? 1 : 0), 0) > p.length / 2;
+  return p.reduce((n, [x, z]) => n + (at(x, z) ? 1 : 0), 0) > p.length / 2;
 };
 /** Ways that have become part of a street of `joined`. */
 const folded: { why: string; ways: number[] }[] = [];
@@ -583,7 +592,7 @@ const joined = new Map((recipe.joined ?? []).map((j, k) => {
   console.log(`${twins[0]!.tags!.name}: ${j.ways.length} ways are one street of ${Math.round(total)} m with ${knotsOf.length} junctions, at ${knotsOf.map((q) => Math.round(q.s)).join()}`);
   return [id, j] as const;
 }));
-const streets = osm.elements.filter((q) => q.type === 'way' && q.nodes && q.tags?.highway && (within(q) ? (RANK[q.tags.highway] !== undefined || recipe.also?.includes(q.id)) && reason(q) === null : RANK[q.tags.highway] !== undefined && q.tags.area !== 'yes' && q.tags.tunnel === undefined && !recipe.paved.includes(q.id) && ![...(recipe.absent ?? []), ...folded].some((r) => r.ways.includes(q.id))));
+const streets = osm.elements.filter((q) => q.type === 'way' && q.nodes && q.tags?.highway && (within(q, asMapped) ? (RANK[q.tags.highway] !== undefined || recipe.also?.includes(q.id)) && reason(q) === null : RANK[q.tags.highway] !== undefined && q.tags.area !== 'yes' && q.tags.tunnel === undefined && !recipe.paved.includes(q.id) && ![...(recipe.absent ?? []), ...folded].some((r) => r.ways.includes(q.id))));
 const uses = new Map<number, number>();
 for (const s of streets) s.nodes!.forEach((n, k) => uses.set(n, (uses.get(n) ?? 0) + (k === 0 || k === s.nodes!.length - 1 ? 2 : 1)));
 const knots = new Map<number, Knot>();
@@ -627,13 +636,17 @@ for (const e of g.edges) {
 g.tidy();
 
 const missing: string[] = [];
+/** The same outside of the outlines, where a street that finds no room is left out. */
+const elsewhere: string[] = [];
 /** What the source has in the exact area: number, name, kind, why it is not in the game, and where it is. */
 const listed: [id: number, name: string, kind: string, why: string | null, pts: number[]][] = [];
 for (const q of osm.elements) {
-  if (q.type !== 'way' || !q.tags?.highway || !within(q)) continue;
+  if (q.type !== 'way' || !q.tags?.highway || !within(q, asMapped)) continue;
+  const strict = within(q);
+  if (!strict && !streets.includes(q)) continue;
   const why = reason(q);
   const p = line(q.geometry);
-  listed.push([q.id, q.tags.name ?? '', q.tags.highway, why, p.flatMap((c) => c.map(Math.round))]);
+  if (strict) listed.push([q.id, q.tags.name ?? '', q.tags.highway, why, p.flatMap((c) => c.map(Math.round))]);
   if (why !== null) continue;
   // Junctions that were joined may move a street a little.
   let [far, all] = [0, 0];
@@ -645,8 +658,9 @@ for (const q of osm.elements) {
       if (!g.edges.some((e) => e.kind === 'street' && away(e.pts, x, z) < 8)) far++;
     }
   }
-  if (far > all * 0.25) missing.push(`${q.id} ${q.tags.highway} ${q.tags.name ?? ''} at ${p[0]!.map(Math.round).join()}: ${Math.round((far / all) * lengthOf(p))} of ${Math.round(lengthOf(p))} m`);
+  if (far > all * 0.25) (strict ? missing : elsewhere).push(`${q.id} ${q.tags.highway} ${q.tags.name ?? ''} at ${p[0]!.map(Math.round).join()}: ${Math.round((far / all) * lengthOf(p))} of ${Math.round(lengthOf(p))} m`);
 }
+for (const l of elsewhere) console.log(`street of the source that is not in the game: ${l}`);
 if (missing.length > 0) {
   for (const l of g.log) console.log(l);
   throw new Error(`streets of the source are missing without a reason:\n${missing.join('\n')}`);
@@ -1287,6 +1301,31 @@ const taken = (x: number, z: number): boolean => rims.some((p) => inside(p, x, z
 /** Houses with a height that was measured, and those without. */
 const tally = { measured: 0, guessed: 0 };
 
+/** The largest rectangles in what is free, in squares of a metre, until only crumbs are left. */
+function rectangles(from: readonly (readonly boolean[])[]): { a: number; i: number; j: number; w: number; d: number }[] {
+  const free = from.map((row) => row.slice());
+  const [d, w] = [free.length, free[0]?.length ?? 0];
+  const out: { a: number; i: number; j: number; w: number; d: number }[] = [];
+  for (;;) {
+    let best = { a: 0, i: 0, j: 0, w: 0, d: 0 };
+    const high = new Array<number>(w).fill(0);
+    for (let j = 0; j < d; j++) {
+      for (let i = 0; i < w; i++) high[i] = free[j]![i] ? high[i]! + 1 : 0;
+      for (let i = 0; i < w; i++) {
+        let least = high[i]!;
+        for (let k = i; k < w && least >= 4; k++) {
+          least = Math.min(least, high[k]!);
+          const wide = k - i + 1;
+          if (wide >= 4 && least >= 4 && wide * least > best.a) best = { a: wide * least, i, j: j - least + 1, w: wide, d: least };
+        }
+      }
+    }
+    if (best.a < 24) return out;
+    out.push(best);
+    for (let j = 0; j < best.d; j++) for (let i = 0; i < best.w; i++) free[best.j + j]![best.i + i] = false;
+  }
+}
+
 /** Cuts what a building covers in a block into rectangles. */
 function cut(h: House, ring: Ring, pts: XZ[], tint: number, played: boolean): Piece[] {
   // Along its longest walls.
@@ -1327,27 +1366,40 @@ function cut(h: House, ring: Ring, pts: XZ[], tint: number, played: boolean): Pi
   let looks = -1;
   let front = { by: Infinity, k: -1 };
   const piece = recipe.gables && !played ? COARSE : PIECE;
-  for (;;) {
-    // The largest rectangle that is still free.
-    let best = { a: 0, i: 0, j: 0, w: 0, d: 0 };
-    const high = new Array<number>(w).fill(0);
-    for (let j = 0; j < d; j++) {
-      for (let i = 0; i < w; i++) high[i] = free[j]![i] ? high[i]! + 1 : 0;
-      for (let i = 0; i < w; i++) {
-        let least = high[i]!;
-        for (let k = i; k < w && least >= 4; k++) {
-          least = Math.min(least, high[k]!);
-          const wide = k - i + 1;
-          if (wide >= 4 && least >= 4 && wide * least > best.a) best = { a: wide * least, i, j: j - least + 1, w: wide, d: least };
+  /** How high a piece is by itself, seen from so many places on it. */
+  const highAt = (places: XZ[]): number => {
+    const here = known ? roofOf(places) : NaN;
+    const most = counted(whole);
+    return !known ? floors : Number.isNaN(here) || Math.abs(counted(here) - most) < 2 ? most : counted(here);
+  };
+  // Walls at a slant to the others, where that leaves no more of the house out than one direction for all of it does. Not in
+  // `exact`, where the houses were fitted to what was made by hand.
+  const ahead = recipe.faithful && played && !long && !exactly(...middle(pts))
+    ? fronts(h.outer, [c, s], (x, z) => free[Math.floor(z * c - x * s - v0)]?.[Math.floor(x * c + z * s - u0)] ?? false, (x, z) => ring.reduce((n, { e }) => (e.kind === 'street' ? Math.min(n, away(e.pts, x, z) - keep(e)) : n), Infinity))
+    : [];
+  let boxes = rectangles(free);
+  if (ahead.length > 0) {
+    const rest = free.map((row, j) => row.map((is, i) => is && !ahead.some((f) => inFront(f, ...world(i + 0.5, j + 0.5), 0.3))));
+    const others = rectangles(rest);
+    const sum = (q: { a: number }[]): number => q.reduce((n, { a }) => n + a, 0);
+    if (sum(others) + ahead.reduce((n, f) => n + f.wide * f.deep, 0) >= sum(boxes) * 0.97) {
+      boxes = others;
+      for (const { x, z, out: [ox, oz], wide, deep } of ahead) {
+        const n = Math.max(1, Math.round(wide / piece));
+        for (let i = 0; i < n; i++) {
+          const at = ((i + 0.5) / n - 0.5) * wide;
+          const [px, pz] = [x - oz * at, z + ox * at];
+          const paint = paintOf(px, pz);
+          const places = Array.from({ length: 25 }, (_, k): XZ => {
+            const [o, t] = [(((k % 5) - 2) * 0.2 * wide) / n, (Math.floor(k / 5) - 2) * 0.2 * deep];
+            return [px - oz * o + ox * t, pz + ox * o + oz * t];
+          });
+          out.push([round(px), round(pz), Math.round(((Math.atan2(ox, oz) * 180) / Math.PI + 360) % 360) % 360, round(wide / n), round(deep), paint?.floors ?? highAt(places), paint?.tint ?? tint]);
         }
       }
     }
-    if (best.a < 24) {
-      // Only the one at the street shows what it has.
-      if (looks >= 0 && front.k >= 0) out[front.k]![6] = COLOURS + (2 + (h.id % 5 < 3 ? 0 : 1)) * 3 + (h.id % 3);
-      return out;
-    }
-    for (let j = 0; j < best.d; j++) for (let i = 0; i < best.w; i++) free[best.j + j]![best.i + i] = false;
+  }
+  for (const best of boxes) {
     const [nu, nv] = [Math.max(1, Math.round(best.w / piece)), Math.max(1, Math.round(best.d / piece))];
     for (let j = 0; j < nv; j++) {
       for (let i = 0; i < nu; i++) {
@@ -1370,15 +1422,16 @@ function cut(h: House, ring: Ring, pts: XZ[], tint: number, played: boolean): Pi
         if (slim && looks < 0) looks = turn;
         if (slim && near < front.by - 0.5) front = { by: near, k: out.length };
         // Each piece by itself: a low wing is low. One floor more or less than most of the house is only the edge of a roof.
-        const here = known ? roofOf(Array.from({ length: 25 }, (_, k): XZ => world(best.i + (i + 0.1 + (k % 5) * 0.2) * pw, best.j + (j + 0.1 + Math.floor(k / 5) * 0.2) * pd))) : NaN;
-        const most = counted(whole);
-        const high = !known ? floors : Number.isNaN(here) || Math.abs(counted(here) - most) < 2 ? most : counted(here);
+        const high = highAt(Array.from({ length: 25 }, (_, k): XZ => world(best.i + (i + 0.1 + (k % 5) * 0.2) * pw, best.j + (j + 0.1 + Math.floor(k / 5) * 0.2) * pd)));
         const own = slim ? COLOURS + (h.id % 5 < 3 ? 4 : 5) * 3 + (h.id % 3) : tint;
         const paint = paintOf(x, z);
         out.push([round(x), round(z), Math.round(((Math.atan2(fx!, fz!) * 180) / Math.PI + 360) % 360), round(turn % 2 ? pd : pw), round(turn % 2 ? pw : pd), paint?.floors ?? high, paint?.tint ?? own]);
       }
     }
   }
+  // Only the one at the street shows what it has.
+  if (looks >= 0 && front.k >= 0) out[front.k]![6] = COLOURS + (2 + (h.id % 5 < 3 ? 0 : 1)) * 3 + (h.id % 3);
+  return out;
 }
 
 const nodes: Knot[] = [];
@@ -1705,6 +1758,32 @@ function painted(pieces: Piece[]): Piece[] {
   return pieces;
 }
 
+/** What grows wild in the map. */
+const wild = recipe.faithful ? osm.elements.filter((q) => q.type === 'way' && (/^(wood|scrub|grassland|heath)$/.test(q.tags?.natural ?? '') || /^(forest|meadow|orchard|grass|cemetery|farmland|vineyard)$/.test(q.tags?.landuse ?? '') || /^(park|garden)$/.test(q.tags?.leisure ?? ''))).map((q) => line(q.geometry)).filter((p) => p.length > 3) : [];
+/** Is there a tree? It is higher than a car and, unlike the roof of a house that the map does not have, as rough as leaves are. */
+const leafy = (x: number, z: number): boolean => roof(x, z) > 2.5 && [roof(x + 2, z), roof(x, z + 2)].some((v) => Math.abs(v - roof(x, z)) > 0.7);
+/** Which share of the open ground of a block is green: the map says so, or trees were measured there. NaN where nobody measured. */
+function grown(pts: XZ[]): number {
+  const [xs, zs] = [pts.map((p) => p[0]), pts.map((p) => p[1])];
+  const [w, n, e, s] = [Math.min(...xs), Math.min(...zs), Math.max(...xs), Math.max(...zs)];
+  const near = wild.filter((p) => p.some(([x, z]) => x > w - 300 && x < e + 300 && z > n - 300 && z < s + 300));
+  const border = [...pts, pts[0]!];
+  let [green, all, known] = [0, 0, 0];
+  for (let x = w + 3; x < e; x += 6) {
+    for (let z = n + 3; z < s; z += 6) {
+      if (!inside(pts, x, z) || away(border, x, z) < 7 || housed(x, z)) continue;
+      all++;
+      const told = near.some((p) => inside(p, x, z));
+      if (told || !Number.isNaN(roof(x, z))) known++;
+      if (told || leafy(x, z)) green++;
+    }
+  }
+  return all === 0 ? 0 : known < all / 2 ? NaN : green / all;
+}
+/** From this share on a hill is green. On open hillsides of so many square metres less is enough: what is between the trees there is grass. */
+const GREEN = 0.35;
+const WIDEHILL = { from: 20_000, share: 0.15 };
+
 const chosen = new Set<Ring>();
 const blocks = sorted.map(({ ring, pts }) => {
   const water = rivers.has(ring) || ring.some(({ e }) => e.kind === 'open');
@@ -1729,8 +1808,13 @@ const blocks = sorted.map(({ ring, pts }) => {
   }) : [];
   // A hill with few houses is green, not one large paved square.
   const built = houseIn.reduce((sum, p) => sum + p[3] * p[4], 0);
-  const hill = recipe.sheets && built < Math.abs(area2(pts) / 2) * 0.28 && height(...at) > recipe.quay + HILL;
+  let hill = recipe.sheets && built < Math.abs(area2(pts) / 2) * 0.28 && height(...at) > recipe.quay + HILL;
   const strict = real && exactly(...at);
+  if (hill && near && !strict && recipe.faithful) {
+    const share = grown(pts);
+    console.log(`hill at ${at.map(Math.round).join()}: ${Math.round(share * 100)} % green, ${Math.round(Math.abs(area2(pts)) / 2)} square metres`);
+    if (share < (Math.abs(area2(pts)) / 2 > WIDEHILL.from ? WIDEHILL.share : GREEN)) hill = false;
+  }
   const park = real && !strict && (hill || (houseIn.length === 0 && greens.some((q) => inside(q, ...at))));
   const floors = strict || recipe.sheets ? floorsIn(pts) : [];
   return {
@@ -2544,7 +2628,7 @@ function strips(): number[][] {
       const area = (b[0]! - a[0]!) * (c[1]! - b[1]!) - (b[1]! - a[1]!) * (c[0]! - b[0]!);
       // All corners are rounded, so one without any area may seem to have a little.
       if (area < -0.3) throw new Error(`walls that turn too much at ${a[0]}, ${a[1]}`);
-      if (area > 0.1) out.push([walls, ...a, ...b, ...c]);
+      if (area > 0.15) out.push([walls, ...a, ...b, ...c]);
     };
     /** The corners at one end, from left to right. */
     const end = (k: number): number[][] => {
@@ -2787,14 +2871,18 @@ const map = {
   ...(recipe.terraces ? { terraces: true } : {}),
   bounds: [F.w, F.n, F.e, F.s].map((v) => round(v)),
   ...(recipe.sheets ? part(always) : { nodes: nodes.flatMap((n) => [round(n.x), round(n.z)]), lines: lines.map((l) => [l.kind, l.a, l.b, l.half, ...l.pts.slice(2, -2)]), ...(foot.size > 0 ? { foot: [...foot] } : {}), blocks }),
-  landmarks: [...monuments, ...(recipe.gardens ?? []).flatMap((h) => h.trees).map(([lat, lon, kind, high, wide, leaves], k) => {
-    const [x, z] = local(lat, lon);
+  landmarks: [...monuments, ...(recipe.gardens ?? []).flatMap((h) => h.trees).flatMap(([lat, lon, kind, high, wide, leaves], k) => {
+    const at = local(lat, lon);
+    // The streets of the whole city came after the gardens.
+    const on = recipe.faithful && !exactly(...at) ? offRoad(...at) : at;
+    if (!on) return [];
+    const [x, z] = on;
     if (!(kind in TREES)) throw new Error(`no tree is called ${kind}`);
     if (wide !== undefined && !(kind in CROWNS)) throw new Error(`the width of a ${kind} goes with its height`);
     const sized = (v: number, most: number): number => Math.round(Math.min(most, Math.max(0.7, v)) * 100) / 100;
     const size = sized(high / TREES[kind]!, wide === undefined ? 1.4 : 1.6);
     // A broad old tree is a good deal wider than it is high.
-    return [kind, round(x), round(z), (k * 137) % 360, wide === undefined ? size : sized(wide / CROWNS[kind]!, 2.6), size, parseInt(leaves ?? LEAVES[kind] ?? 'ffffff', 16)];
+    return [[kind, round(x), round(z), (k * 137) % 360, wide === undefined ? size : sized(wide / CROWNS[kind]!, 2.6), size, parseInt(leaves ?? LEAVES[kind] ?? 'ffffff', 16)]];
   }), ...landmarks.flatMap(({ what, xz: [x, z], turn, tint = 'ffffff', parts = [] }) => {
     const [c, s] = [Math.cos((turn * Math.PI) / 180), Math.sin((turn * Math.PI) / 180)];
     const whole = what ? [[what, 0, 0, 0] as (typeof parts)[number]] : [];

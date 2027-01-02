@@ -7,7 +7,7 @@ import { Game } from '../src/sim/game';
 import { Cutter } from '../src/sim/plan/chunk';
 import { LAYERS } from '../src/sim/plan/ground';
 import { RealPlan } from '../src/sim/plan/real';
-import { along } from '../src/sim/plan/shape';
+import { along, away } from '../src/sim/plan/shape';
 import { CH, inYard, type Yard } from '../src/sim/terrain';
 import { pack, unpack } from '../src/cities/heights';
 import { everything, messina as map, parts } from './cities';
@@ -89,6 +89,8 @@ describe('a yard below the streets', () => {
             const [mx, mz] = [(a[0]! + b[0]! + c[0]!) / 3 + cx * CH, (a[2]! + b[2]! + c[2]!) / 3 + cz * CH];
             const high = (a[1]! + b[1]! + c[1]!) / 3;
             if (Math.abs(flat) < 1e-4 && Math.max(a[1]!, b[1]!, c[1]!) - Math.min(a[1]!, b[1]!, c[1]!) > 0.1) {
+              // Another wall close by, which is none of its edge, has its own test.
+              if (away([...y.pts, y.pts[0]!, y.pts[1]!], mx, mz) > 1) continue;
               // A little further along the direction in which it looks is the yard.
               const n = [(b[1]! - a[1]!) * (c[2]! - a[2]!) - (b[2]! - a[2]!) * (c[1]! - a[1]!), (b[0]! - a[0]!) * (c[1]! - a[1]!) - (b[1]! - a[1]!) * (c[0]! - a[0]!)] as const;
               const d = Math.hypot(...n);

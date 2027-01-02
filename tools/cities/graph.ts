@@ -128,6 +128,10 @@ const NARROW = 5;
 /** The same beside a street that was drawn by hand. */
 const TIGHT = 7;
 const STUB = 16;
+/** Where all streets stay but two carriageways become one: a strip without houses lies between two streets if it is wider than this. The beds of a small round square are 13. */
+const LANES = 12;
+/** Two streets between the same junctions are two carriageways, and not one street that the map has twice, if they lie so far apart. */
+const TWO = 5;
 /** In a city with such places, everywhere: how sharp a corner, and how many roads at one junction. */
 const POINTED = 0.985;
 const ARMS = 6;
@@ -144,17 +148,20 @@ export class Graph {
   private readonly exact: (x: number, z: number) => boolean;
   /** May junctions have many roads and sharp corners everywhere? */
   private readonly free: boolean;
+  /** Do all streets stay at this place, but two carriageways become one? */
+  private readonly faithful: (x: number, z: number) => boolean;
 
-  constructor(built: (p: readonly XZ[]) => boolean, rivers = false, exact: (x: number, z: number) => boolean = () => false, free = false) {
+  constructor(built: (p: readonly XZ[]) => boolean, rivers = false, exact: (x: number, z: number) => boolean = () => false, free = false, faithful = exact) {
     this.built = built;
     this.rivers = rivers;
     this.exact = exact;
     this.free = free;
+    this.faithful = faithful;
   }
 
   /** The same for a whole line: both of its ends. */
-  private kept(e: Edge): boolean {
-    return this.exact(e.a.x, e.a.z) && this.exact(e.b.x, e.b.z);
+  private kept(e: Edge, at = this.faithful): boolean {
+    return at(e.a.x, e.a.z) && at(e.b.x, e.b.z);
   }
 
   add(a: Knot, b: Knot, pts: XZ[], kind: Kind, rank: number): Edge {
@@ -339,7 +346,7 @@ export class Graph {
   private prune(): boolean {
     const at = this.at();
     const dead = this.edges.find((e) => e.kind === 'street' && [e.a, e.b].some((n) => at.get(n)!.length === 1) && !(this.kept(e) && lengthOf(e.pts) > STUB));
-    if (dead) this.drop(dead);
+    if (dead) this.drop(dead, lengthOf(dead.pts) > 60 ? 'dead end' : undefined);
     return !!dead;
   }
 
@@ -371,7 +378,8 @@ export class Graph {
       const wide = area2(p) / around;
       if (this.rivers && ring.some(({ e }) => e.kind === 'shore')) continue;
       if (streets.length === 0 || wide > STRIP || (wide > THIN && this.built(p))) continue;
-      if (wide > NARROW && ring.every(({ e }) => this.kept(e))) continue;
+      if (wide > NARROW && ring.every(({ e }) => this.kept(e, this.exact))) continue;
+      if (wide > LANES && ring.every(({ e }) => this.kept(e))) continue;
       if (ring.some(({ e }) => e.own)) continue;
       if (ring.length > 2) {
         const short = streets.filter((e) => e.a !== e.b && (e.a.fixed < 2 || e.b.fixed < 2)).sort((a, b) => lengthOf(a.pts) - lengthOf(b.pts))[0];
@@ -436,7 +444,12 @@ export class Graph {
           if (ax * bx + az * bz < (this.free ? POINTED : SHARP)) continue;
           const some = [e, f].filter((q) => q.kind === 'street');
           if (some.length === 0 || (this.rivers && (e.kind === 'shore' || f.kind === 'shore'))) continue;
-          this.drop(worst(some), 'sharp corner');
+          const less = worst(some);
+          const more = less === e ? f : e;
+          // The other carriageway stands for both.
+          const mid = less.pts.length > 2 ? less.pts[less.pts.length >> 1]! : ([(less.a.x + less.b.x) / 2, (less.a.z + less.b.z) / 2] as XZ);
+          if (some.length === 2 && [more.a, more.b].every((q) => q === less.a || q === less.b) && away(more.pts, ...mid) > TWO) more.double = true;
+          this.drop(less, 'sharp corner');
           return true;
         }
       }

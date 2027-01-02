@@ -47,6 +47,11 @@
   [[38.185897, 15.560181], [38.185896, 15.560478], [38.185544, 15.560475], [38.185546, 15.560178]],
   [[38.199015, 15.557537], [38.199015, 15.557766], [38.1995, 15.557789], [38.199446, 15.557583]]
  ],
+ "faithful": {"except": [
+  {"why": "the surroundings of the central station were laid out by hand, with its bus stops, and the border of the city runs along them", "box": [335, 560, 760, 1060]},
+  {"why": "the beds round the fountain of Neptune lie by hand between the streets as they are here", "box": [195, -900, 345, -540]},
+  {"why": "the border of the city stays on the street where it was", "box": [-1110, 690, -985, 790]}
+ ]},
  "trams": [246159420],
  "own": [
   {"why": "the tracks of the tram across Piazza Cairoli", "along": [[38.186366, 15.556625], [38.186314, 15.556554], [38.18625, 15.556463], [38.18616, 15.556383], [38.186056, 15.556321], [38.1860315, 15.5564046]]}
@@ -339,7 +344,7 @@
   "to": [700, 1100],
   "without": [
    {"why": "its place is on a square or in a street, in no block of the city", "nodes": [3767156932, 3767156933, 3820468789, 3820468792, 3820468837, 3820468838, 3820468839, 3820468843, 4102266792, 8725858736, 9778605917, 10209743228, 10209743230, 14159194111]},
-   {"why": "no house there faces a street close enough for a shop front", "nodes": [28233107, 2489197297, 2489197299, 2524330241, 2701450230, 2701450250, 3121912312, 3128249364, 3193787724, 3608435352, 3835545828, 3999088250, 4783723031, 7798236594, 7798236598, 9778606017, 9983927974, 10209743231, 11921736084, 12345844310, 13569670675, 13607409341, 14079430815, 14243084162, 14248734986, 14248734989]},
+   {"why": "no house there faces a street close enough for a shop front", "nodes": [3835545797, 3835545832, 3921601842, 13607372590, 28233107, 2489197297, 2489197299, 2524330241, 2701450230, 2701450250, 3121912312, 3128249364, 3193787724, 3608435352, 3835545828, 3999088250, 4783723031, 7798236594, 7798236598, 9778606017, 9983927974, 10209743231, 11921736084, 12345844310, 13569670675, 13607409341, 14079430815, 14243084162, 14248734986, 14248734989]},
    {"why": "its neighbours have taken all the windows close to it", "nodes": [2489197258, 2489197298, 2489197306, 2524329934, 2524330272, 2525086014, 2532098286, 2532098290, 2532098291, 2546583740, 2546940403, 2701450228, 3152241485, 3236935332, 3608435336, 3608435351, 3770177682, 3995036112, 3995036129, 7008407975, 11921694105, 11921738520, 11921741998, 11921762580, 13607461449, 13607461450]}
   ],
   "names": [
@@ -557,7 +562,8 @@
   },
   {"what": "galleryhouse", "floors": 4, "ways": [2170249]}
  ],
-  "tight": [{ "why": "the wings of the town hall reach 1.7 m onto the street west of it at its full width, with the bus stop inside them", "at": [38.194039, 15.554376], "half": 5.5 }],
+  "tight": [{ "why": "the wings of the town hall reach 1.7 m onto the street west of it at its full width, with the bus stop inside them", "at": [38.194039, 15.554376], "half": 5.5 },
+  { "why": "Viale Principe Umberto round Cristo Re has one lane each way, and the tower of Matagrifone stands right above it", "at": [38.19637, 15.55211], "half": 5 }],
   "median": {
     "why": "Via Garibaldi has a strip with a row of trees between its two carriageways, where the aerial photo of 2013 shows it",
     "streets": ["Via Giuseppe Garibaldi", "Via Garibaldi"],
@@ -1297,7 +1303,7 @@
    "what": "matagrifone",
    "at": [
     38.196125,
-    15.551986
+    15.55196
    ],
    "turn": 45,
    "room": [
