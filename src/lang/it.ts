@@ -1941,6 +1941,8 @@ export const it: Words = {
     poste: 'Palazzo delle Poste',
     cittadella: 'Real Cittadella',
     cittadella_line: 'Costruita dal 1680 per tenere d\'occhio Messina. Ora nessuno tiene d\'occhio lei.',
+    rigoletto: 'Rigoletto',
+    rigoletto_line: 'Costruita nel 1955 per trasportare auto. È parcheggiata qui dal 1980.',
   },
 
   thing: {
@@ -2596,6 +2598,9 @@ export const it: Words = {
     polveriera: 'Polveriera',
     rovina: 'Edificio senza tetto',
     bifora: 'Bifora',
+    rigoletto: 'Prua di un relitto',
+    rigopoppa: 'Relitto',
+    roundcar: 'Vecchia auto tonda',
     lettera: 'Madonna della Lettera',
     fortwall: 'Muro del forte',
     cristore: 'Sacrario di Cristo Re',

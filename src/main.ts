@@ -1404,7 +1404,7 @@ async function boot(): Promise<void> {
     mode = 'tour';
     input.enable(false);
     sound.run(false);
-    ui.touring(sightName(sights.now), sights.now.name === 'cittadella' ? t('sight.cittadella_line') : undefined);
+    ui.touring(sightName(sights.now), sights.now.name === 'cittadella' ? t('sight.cittadella_line') : sights.now.name === 'rigoletto' ? t('sight.rigoletto_line') : undefined);
     view.tour = new Tour(sights.now, game.hole, ui.reduced);
   };
 

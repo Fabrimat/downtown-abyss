@@ -12,14 +12,17 @@ test.each(keys)('%s stands on the quay and fits its footprint', (key) => {
   const { geometry, triangles } = buildModel(key);
   geometry.computeBoundingBox();
   const { min, max } = geometry.boundingBox!;
-  expect(min.y).toBeCloseTo(0, 4);
+  // The wreck lies in the water: it goes on below the surface, which is at 0.
+  if (key.startsWith('rigo')) expect(min.y).toBeLessThan(0);
+  else expect(min.y).toBeCloseTo(0, 4);
   expect(max.y).toBeCloseTo(h, 0);
   expect(Math.max(-min.x, max.x)).toBeLessThanOrEqual(w / 2 + 0.001);
   expect(Math.max(-min.z, max.z)).toBeLessThanOrEqual(d / 2 + 0.001);
   expect(max.x - min.x).toBeGreaterThan(w * 0.94);
   expect(max.z - min.z).toBeGreaterThan(d * 0.94);
   expect(need).toBeGreaterThan(0);
-  expect(triangles).toBeLessThan(w * d > 150 ? 1100 : 700);
+  // The bow of the wreck is the one thing here that is looked at from close by.
+  expect(triangles).toBeLessThan(key === 'rigoletto' ? 1500 : w * d > 150 ? 1100 : 700);
   expect(en.thing[key]).toMatch(/\S/);
   expect(it.thing[key]).toMatch(/\S/);
   geometry.dispose();

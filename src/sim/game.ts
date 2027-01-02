@@ -90,6 +90,9 @@ import { COARSE, Whole, slicesOf } from './slices';
 import { WIRE } from './wires';
 import { DAWN_OFFSET, State, World, type Obj, type Stage } from './world';
 
+/** The faded paint of the old cars of the wreck: pale blue, cream, mint, red. */
+const CARGO = [0xa9c6dc, 0xefe3c0, 0xb6d9c2, 0xc8685c, 0xa9c6dc, 0xefe3c0] as const;
+
 /** Seconds that something slides on a wet floor before it lies still again. */
 const SLIDING = 1.6;
 /** Seconds that one may look at the ruins of the headquarters before the question comes. */
@@ -387,6 +390,8 @@ export class Game {
   readonly flotsam: Flotsam;
   /** Large ships that the hole has bitten. */
   readonly founder: Founder;
+  /** The old cars of a wreck that are still to come up: seconds until then, and where. */
+  private readonly cargo: { t: number; x: number; z: number; yaw: number }[] = [];
   readonly traffic: Traffic;
   readonly cycles: Cycles;
   readonly trains: Trains;
@@ -1218,6 +1223,7 @@ export class Game {
     this.bodies.gulp = this.gulpTime > 0 ? 1 : 0;
     this.bodies.step(dt, this.hole, this.reach, this.organs.gaps);
     this.founder.update(dt);
+    this.surface(dt);
     this.flotsam.update(dt, this.crews.air.tethered);
     this.world.ease(dt);
     this.world.wires.update(dt);
@@ -1398,7 +1404,7 @@ export class Game {
     }
     for (let k = strays.length - 1; k >= 0; k--) {
       const o = strays[k];
-      if (!o) continue;
+      if (!o || (!gulping && (o.whole?.heldUntil?.get(o.arch) ?? 0) > this.time)) continue;
       if (o === this.crews.air.tethered && !gulping && Math.hypot(o.x - h.x, o.z - h.z) > h.r * 0.75) continue;
       if (o.stands && this.world.wires.draw(o, h.x, h.z, rim)) continue;
       if (canSwallow(o.need, h.r, bite) && this.under(o, rim)) this.take(o, 0, 0);
@@ -1538,6 +1544,8 @@ export class Game {
   /** Lets something go that the opening has caught. Returns false when there is no room. */
   private fell(o: Obj, vx = 0, vz = 0): boolean {
     const b = this.bodies.add(o, vx, vz);
+    // Keep a bitten section with the moving hole, even when only its edge was over the rim.
+    if (b && o.whole?.heldUntil) b.tow = 0.6;
     // The solver pulls as far as an ordinary gulp goes. Whatever a wider one has caught needs a hand.
     if (b && this.gulpTime > 0 && this.organs.breadth > 1) b.tow = Math.max(b.tow, GULP);
     return b !== null;
@@ -1547,7 +1555,10 @@ export class Game {
     if (this.split(o)) return true;
     // A large ship never goes down in one piece for want of room: it waits a moment.
     if (LARGE.has(o.arch.key) && !o.whole && this.bodies.count >= MAX_BODIES - 1) return false;
-    if (this.fell(o, vx, vz)) return true;
+    if (this.fell(o, vx, vz)) {
+      if (o.arch === ARCH.rigopoppa) this.unload(o.x, o.z, 2 * Math.atan2(o.qy, o.qw));
+      return true;
+    }
     // Solver is full: small fry over the opening goes down without ceremony, the rest waits its turn.
     if (o.need > this.hole.r * 0.35 || Math.hypot(o.x - this.hole.x, o.z - this.hole.z) > this.hole.r * 0.9) return false;
     this.swallow(o);
@@ -1572,7 +1583,8 @@ export class Game {
   /** Something long falls apart where the opening is below it. The rest stays, and is taken when the hole gets there. */
   private split(o: Obj): boolean {
     const ship = LARGE.has(o.arch.key);
-    if (o.whole || (o.state !== State.Still && !(ship && o.state === State.Driven)) || o.need < this.hole.r * COARSE || this.bodies.count >= MAX_BODIES - 1) return false;
+    const wreck = this.gulpTime <= 0 && (o.arch === ARCH.rigopoppa || o.arch === ARCH.rigoletto);
+    if (o.whole || (o.state !== State.Still && !(ship && o.state === State.Driven)) || (!wreck && o.need < this.hole.r * COARSE) || this.bodies.count >= MAX_BODIES - 1) return false;
     const { world, rim, hole } = this;
     if (o.arch === ARCH.tramwire) {
       const over = world.wires.tear(o, hole.x, hole.z, rim);
@@ -1592,12 +1604,23 @@ export class Game {
       return { ...FLATLY, qy: o.qy, qw: o.qw, arch, x, z, sx: o.sx, sz: o.sz, reach: Math.hypot(arch.w * o.sx, arch.d * o.sz) / 2 };
     });
     const falls = places.map((p) => this.under(p, rim));
-    if (!falls.includes(true) || !falls.includes(false)) return false;
+    if (!falls.includes(true) || (!wreck && !falls.includes(false))) return false;
+    const whole = new Whole();
+    if (wreck) {
+      // Start at the end nearest the hole and leave time for the cars to surface between bites.
+      const reverse = (hole.x - o.x) * sin + (hole.z - o.z) * cos > 0;
+      whole.heldUntil = new Map();
+      const first = reverse ? falls.lastIndexOf(true) : falls.indexOf(true);
+      for (let k = 0; k < places.length; k++) {
+        if (k === first) continue;
+        falls[k] = false;
+        whole.heldUntil.set(places[k]!.arch, this.time + Math.abs(k - first) * 1.8);
+      }
+    }
     const { sx, sy, sz, tint, need, y, x: midX, z: midZ } = o;
     const adrift = o.state === State.Driven;
     if (ship) this.people.overboard(o, hole);
     const yaw = 2 * Math.atan2(o.qy, o.qw);
-    const whole = new Whole();
     world.destroy(o);
     const pieces = places.map(({ arch, x, z }) => {
       const q = world.spawn(arch, x, z, yaw, sx, sy, sz, tint, State.Still);
@@ -1610,7 +1633,41 @@ export class Game {
       if (falls[k]) this.fell(q);
     });
     if (ship) this.founder.begin(whole, pieces, midX, midZ, yaw, adrift);
+    if (slices[0]!.of === ARCH.rigopoppa) this.unload(midX, midZ, yaw);
     return true;
+  }
+
+  /** The hole has got at the holds of the wreck: one old car after the other pops out of the water. */
+  private unload(x: number, z: number, yaw: number): void {
+    // The cars already visible in the holds lose their support too.
+    for (const chunk of this.world.chunks.values()) {
+      for (const o of chunk.objs) {
+        if (o?.arch !== ARCH.roundcar || o.state !== State.Still) continue;
+        if (Math.hypot(o.x - x, o.z - z) < ARCH.rigopoppa.d / 2 && this.world.land.ground(o.x, o.z) < -2) this.sink(o);
+      }
+    }
+    CARGO.forEach((_, k) => {
+      const by = -15 + k * 6;
+      const out = k % 2 ? 2.5 : -2.5;
+      this.cargo.push({ t: 0.25 + k * 0.35, x: x + Math.sin(yaw) * by + Math.cos(yaw) * out, z: z + Math.cos(yaw) * by - Math.sin(yaw) * out, yaw: yaw + k * 1.9 });
+    });
+  }
+
+  private surface(dt: number): void {
+    for (let k = this.cargo.length - 1; k >= 0; k--) {
+      const c = this.cargo[k]!;
+      if ((c.t -= dt) > 0) continue;
+      this.cargo.splice(k, 1);
+      const o = this.world.spawn(ARCH.roundcar, c.x, c.z, c.yaw, 1, 1, 1, CARGO[k % CARGO.length]!, State.Still);
+      o.y = 0.5;
+      const b = this.bodies.add(o, Math.sin(c.yaw) * 2, Math.cos(c.yaw) * 2);
+      if (!b) {
+        this.world.destroy(o);
+        continue;
+      }
+      b.vy = 9;
+      this.hooks.splash(c.x, c.z, 2);
+    }
   }
 
   /** Another piece of something that has been counted already: only what it is worth. */

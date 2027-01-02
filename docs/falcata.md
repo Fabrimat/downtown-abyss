@@ -55,3 +55,15 @@ The walls follow the outlines of OpenStreetMap (ways 160678518 to 160678535), a 
 
 The landmark is "Real Cittadella": the camera tour goes round the powder store and the buildings near it, not round the walls, which are too long for that.
 
+
+## The Rigoletto
+
+A car carrier built in 1955, lying off the beach of the fortress since 1980. The game shows it **with its bow standing out of the water**, as in the years before it fell; today the bow lies under water. Bow tip 1200, 573, turn 223, 78 m long. The bow is 18 m off the beach of the game, the rest of the hull runs away from it.
+
+| Model | Size | What |
+| --- | --- | --- |
+| rigoletto | 10 × 35 × 10 | the bow: forecastle, leaning, and the torn sides behind it, at 1211.6, 585.4 |
+| rigopoppa | 13 × 44 × 6 | the rest of the hull at the surface: broken sides, ribs, open holds, bridge and funnel, at 1238.2, 613.9 |
+| roundcar | 1.7 × 3.8 × 1.5 | the small round old car: three in the holds, three on the shore beside the bow |
+
+The bow and the hull are two things of their own: to leave the bow out, take its line out of the recipe. Both break and founder like the large ships (`slices.ts`, `founder.ts`). The first bite into the hull makes six more of the old cars pop out of the water (`unload` in `game.ts`). The landmark is "Rigoletto" and belongs to the hull.

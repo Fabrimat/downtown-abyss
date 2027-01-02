@@ -848,6 +848,11 @@ const rows = {
   rovina: ['buildings', 16.0, 9.0, 12.0, { need: 7.5, solid: true }],
   bifora: ['buildings', 10.0, 10.0, 2.0, { need: 5, solid: true, worth: 1.4 }],
   plainwall: ['street', 4.0, 5.0, 0.5, { need: 2.0, solid: true }],
+  // The wreck off the beach of the Cittadella: its bow, and the rest of the hull. Both lie in the water.
+  rigoletto: ['vehicles', 10.0, 10.4, 34.8, { need: 5.5, worth: 2.2 }],
+  rigopoppa: ['vehicles', 13.0, 5.6, 44.0, { need: 5, worth: 1.8 }],
+  // What it was built to carry.
+  roundcar: ['vehicles', 1.7, 1.5, 3.8],
 } satisfies Record<string, Row>;
 
 export type ArchKey = keyof typeof rows;
@@ -857,7 +862,7 @@ const UPRIGHT = new Set<ArchKey>(['maltagate', 'altarino', 'roughwall', 'groundl
 const ROUND = new Set<ArchKey>(['can', 'barrel', 'rock', 'log', 'pumpkin', 'bale', 'beachball', 'pizza', 'doughnut', 'gasbottle', 'cheesewheel', 'football', 'basketball']);
 
 /** Everything that belongs on the water. Birds fly up, the rest makes way for nobody. */
-export const AFLOAT: ReadonlySet<ArchKey> = new Set<ArchKey>(['boat', 'barge', 'buoy', 'post', 'jetty', 'gull', 'swan', 'lilies', 'shoal', 'dolphin', 'whale', 'rowboat', 'pedalo', 'sailboat', 'tug', 'trawler', 'ferry', 'freighter', 'tender', 'mole', 'pontoon', 'breakwater', 'yacht', 'stilthouse', 'containership', 'carferry']);
+export const AFLOAT: ReadonlySet<ArchKey> = new Set<ArchKey>(['boat', 'barge', 'buoy', 'post', 'jetty', 'gull', 'swan', 'lilies', 'shoal', 'dolphin', 'whale', 'rowboat', 'pedalo', 'sailboat', 'tug', 'trawler', 'ferry', 'freighter', 'tender', 'mole', 'pontoon', 'breakwater', 'yacht', 'stilthouse', 'containership', 'carferry', 'rigoletto', 'rigopoppa']);
 /** Belongs on the water as well, but stands on the bottom: on posts, or on a heap of rocks. */
 export const FOOTED: ReadonlySet<ArchKey> = new Set<ArchKey>(['jetty', 'post', 'mole', 'stilthouse']);
 export const BIRDS: ReadonlySet<ArchKey> = new Set<ArchKey>(['gull', 'swan']);

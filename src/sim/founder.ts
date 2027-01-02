@@ -19,7 +19,7 @@ import type { Slice, Whole } from './slices';
 import { State, type Obj, type World } from './world';
 
 /** Kinds that founder. Every other ship is small enough to go down whole. */
-export const LARGE: ReadonlySet<ArchKey> = new Set<ArchKey>(['containership', 'carferry']);
+export const LARGE: ReadonlySet<ArchKey> = new Set<ArchKey>(['containership', 'carferry', 'rigoletto', 'rigopoppa']);
 
 /** Metres from the water line down to the keel. */
 const KEEL = 1.4;
