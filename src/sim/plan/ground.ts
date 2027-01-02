@@ -865,9 +865,10 @@ function marks(g: Painter, l: Line, bays: readonly Bay[]): void {
         .filter((r) => (j.signal || r.line.kind === 'link') && !r.line.foot)
         .map((r) => ({ half: r.half, at: along(r.line.pts, r.start ? r.clear - 1.3 : r.line.length - r.clear + 1.3) }));
       for (let o = -l.half + 0.35; o < l.half - 0.6; o += 1.15) {
-        const q = boxed(x, z, dx, dz, -1, 1, o, o + 0.6);
+        // Also through their middles two stripes may cross, so the whole of this one is tried.
+        const spots = [-1, -0.5, 0, 0.5, 1].flatMap((s) => [o, o + 0.3, o + 0.6].map((w) => boxed(x, z, dx, dz, s, s, w, w)));
         const painted = earlier.some(({ half, at: [zx, zz, ux, uz] }) =>
-          [0, 2, 4, 6].some((k) => Math.abs((q[k]! - zx) * ux + (q[k + 1]! - zz) * uz) < 1.2 && Math.abs((q[k + 1]! - zz) * ux - (q[k]! - zx) * uz) < half),
+          spots.some((q) => Math.abs((q[0]! - zx) * ux + (q[1]! - zz) * uz) < 1.2 && Math.abs((q[1]! - zz) * ux - (q[0]! - zx) * uz) < half),
         );
         if (!painted) bar(g, x, z, dx, dz, -1, 1, o, o + 0.6);
       }
