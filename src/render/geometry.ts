@@ -27,6 +27,7 @@ import { FALCATA } from './models/falcata';
 import { MESSINA } from './models/messina';
 import { MESSINACHURCHES } from './models/messinachurches';
 import { OLDGARDEN } from './models/oldgarden';
+import { MESSINAFIERA } from './models/messinafiera';
 import { MESSINASCHOOL } from './models/messinaschool';
 import { BANKS } from './models/banks';
 import { MESSINASQUARE } from './models/messinasquare';
@@ -579,6 +580,7 @@ const MODELS: Record<ArchKey, (g: Geo) => void> = {
   ...MESSINACHURCHES,
   ...OLDGARDEN,
   ...FALCATA,
+  ...MESSINAFIERA,
   ...TERRACES,
   ...BUS_STOPS,
   ...MESSINA_TRANSIT,

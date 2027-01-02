@@ -55,6 +55,8 @@ export interface Given {
   things?: readonly number[];
   /** What is painted on the ground: which of `FLOORS`, then x and z of the corners in turn. */
   floors?: readonly (readonly number[])[];
+  /** Places where nothing is strewn, x and z of the corners in turn. */
+  bare?: readonly (readonly number[])[];
 }
 
 /** What a map may put on a square, in the order of the converter. */
@@ -130,6 +132,8 @@ const DROP = 1300;
 /** The barriers stand so far outside of the line. */
 const BEHIND = 0.7;
 const RED = 0xd9483b;
+/** What of a map stands out over the water without being a ship. */
+const OUT_OVER_WATER = new Set<ArchKey>(['fieradeck', 'fierahouse']);
 /** Of the shelters at its bus stops. */
 const TEAL = 0x2f8f9d;
 /** Metres in one step out of a place that has become too narrow. */
@@ -250,7 +254,8 @@ export class RealPlan extends Plan {
     this.home.net.lines.push(...[...this.streets.values()].sort((a, b) => a.id - b.id));
     this.home.net.nodes.push(...[...this.nodes.values()].sort((a, b) => a.id - b.id));
     this.places = [...this.fixed];
-    this.fence = new Fence(map.fence, map.wet, map.landmarks.filter((m) => AFLOAT.has(m[0])));
+    // No boat lies where a ship of the map is, nor under what stands out over the water.
+    this.fence = new Fence(map.fence, map.wet, map.landmarks.filter((m) => AFLOAT.has(m[0]) || OUT_OVER_WATER.has(m[0])));
   }
 
   /** The bus lines of the map, by the streets that they use. */
@@ -341,7 +346,7 @@ export class RealPlan extends Plan {
       b.id = FIRST + this.count[0] + this.count[1] + (numbers?.blocks[k] ?? k);
       this.area.set(b.id, q.area);
       face.area.set(b.id, q.area);
-      b.given = { houses: q.houses ?? [], trees: q.trees ?? [], marks: marks.filter((m) => inside(b.pts, m[1], m[2])), terraces: this.map.terraces ?? false, ...(q.cars === undefined ? {} : { cars: q.cars }), ...(q.things ? { things: q.things } : {}), ...(q.floors ? { floors: q.floors } : {}), ...(q.shut ? { shut: q.shut } : {}), ...(q.shops ? { shops: q.shops } : {}), ...(q.named ? { named: q.named } : {}) };
+      b.given = { houses: q.houses ?? [], trees: q.trees ?? [], marks: marks.filter((m) => inside(b.pts, m[1], m[2])), terraces: this.map.terraces ?? false, ...(q.cars === undefined ? {} : { cars: q.cars }), ...(q.things ? { things: q.things } : {}), ...(q.floors ? { floors: q.floors } : {}), ...(q.bare ? { bare: q.bare } : {}),...(q.shut ? { shut: q.shut } : {}), ...(q.shops ? { shops: q.shops } : {}), ...(q.named ? { named: q.named } : {}) };
     }
     // Also those that a neighbour has made.
     const own = new Set(net.blocks.flatMap((b) => b.ring.map((s) => s.line)));

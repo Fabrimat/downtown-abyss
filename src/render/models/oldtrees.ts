@@ -49,22 +49,36 @@ export function clump(g: Geo, x: number, y: number, z: number, r: number, high: 
   }
 }
 
-/** As a clump, with half as many faces: one ring, up and down, between the foot and the top. For crowns of very many. */
-function tuft(g: Geo, x: number, y: number, z: number, r: number, high: number, k: number, hex: number = FIG[k % FIG.length]!): void {
-  const ring = Array.from({ length: 6 }, (_, i) => {
-    const a = (i / 6) * Math.PI * 2 + k * GOLD;
-    const out = r * (0.76 + 0.4 * odd(k * 7 + i * 3, 0.7549));
+/**
+ * As a clump, with fewer faces: one ring of `n` corners, up and down, between the foot and the top. For crowns of very
+ * many. With eight corners it is round enough to close up with its neighbours.
+ */
+function tuft(g: Geo, x: number, y: number, z: number, r: number, high: number, k: number, hex: number = FIG[k % FIG.length]!, n = 6): void {
+  const ring = Array.from({ length: n }, (_, i) => {
+    const a = (i / n) * Math.PI * 2 + k * GOLD;
+    const out = r * (0.82 + 0.36 * odd(k * 7 + i * 3, 0.7549));
     return [x + Math.cos(a) * out, y + high * ((i % 2 ? 0.16 : -0.22) + 0.34 * (odd(k * 5 + i, 0.5698) - 0.5)), z + Math.sin(a) * out];
   });
   const [foot, top] = [[x, y - high * 0.7, z], [x, y + high * (0.86 + 0.2 * odd(k)), z]];
   const dark = shaded(hex, 0.72);
-  for (let i = 0; i < 6; i++) {
-    const j = (i + 1) % 6;
+  for (let i = 0; i < n; i++) {
+    const j = (i + 1) % n;
     g.tri3(foot, ring[i]!, ring[j]!, dark, 0).tri3(ring[j]!, ring[i]!, top, hex, 0);
   }
 }
 
 export const OLDTREES = {
+  // The umbrella pine: a bare leaning trunk that forks high up, under a flat and dark dome. 9 across, 11 high.
+  stonepine(g: Geo) {
+    g.cyl(0, 0, 0, 0.36, 0.28, 3.2, 6, 0x6d5140, 0, 0, false).limb(0, 3.1, 0, 0.35, 7, 0.1, 0.28, 0x7a5a44, 0.2);
+    for (const [x, z] of [[-2.4, -0.6], [2.6, 0.8], [0.2, -2.4], [0, 2.3]] as const) g.limb(0.3, 6.4, 0.1, x, 8.9, z, 0.19, 0x8a6248, 0.1);
+    const hex = [0x2d5a36, 0x3b6b3e, 0x336140] as const;
+    for (let k = 0; k < 6; k++) {
+      const a = (k / 6) * Math.PI * 2;
+      tuft(g, Math.cos(a) * 2.9, 9.1 + 0.4 * odd(k), Math.sin(a) * 2.9, 1.9, 0.9, k, hex[k % 3]!);
+    }
+    tuft(g, 0, 10, 0, 2.9, 1, 7, 0x46794a);
+  },
   // Many stems grown into one another, a curtain of roots that came down from the limbs, and a low flat crown as wide
   // as a square. 28 metres across, 21 high.
   banyan(g: Geo) {
@@ -174,11 +188,11 @@ export const OLDTREES = {
         const out = far + (odd(k) - 0.5) - front * 1.8;
         // At the sides and behind, the branches hang down towards the ground.
         const low = far > 6.5 && front < 0.15 && i % 2 === 0 ? 3.4 : 0;
-        tuft(g, Math.cos(a) * out, y - low + front * 3 + 1.2 * (odd(k, 0.414) - 0.5), Math.sin(a) * out, r - front * 0.5, high, k);
+        tuft(g, Math.cos(a) * out, y - low + front * 3 + 1.2 * (odd(k, 0.414) - 0.5), Math.sin(a) * out, r - front * 0.5 * 1.12, high, k, undefined, 8);
       }
     }
-    tuft(g, 0.2, 18, -0.2, 3, 1.8, k++, LIT);
-    tuft(g, 0, 11.6, 0, 4.8, 2.6, k, FIG[0]);
+    tuft(g, 0.2, 18, -0.2, 3.3, 1.8, k++, LIT, 8);
+    tuft(g, 0, 11.6, 0, 5.2, 2.6, k, FIG[0], 8);
   },
 
   // A column pine: a straight trunk, bare at the foot, and short level branches in whorls all the way up, with light

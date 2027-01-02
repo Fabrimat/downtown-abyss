@@ -4,4 +4,4 @@
  * half its width, the number of its steps and its middle line instead of corners. `isle` is a lawn that lies on a pavement.
  * `tar` is asphalt that lies over the pavement and any street for people, and `paint` lies on it.
  */
-export const FLOORS = ['lawn', 'stone', 'step', 'slabs', 'flight', 'grey', 'earth', 'pond', 'paint', 'red', 'rubber', 'isle', 'dark', 'pink', 'stripe', 'tar'] as const;
+export const FLOORS = ['lawn', 'stone', 'step', 'slabs', 'flight', 'grey', 'earth', 'pond', 'paint', 'red', 'rubber', 'isle', 'dark', 'pink', 'stripe', 'tar', 'walk', 'cross', 'rust', 'mat'] as const;

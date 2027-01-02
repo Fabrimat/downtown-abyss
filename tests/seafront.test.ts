@@ -4,8 +4,18 @@ import { expect, test } from 'vitest';
 const map = JSON.parse(readFileSync('src/cities/messina.json', 'utf8')) as { landmarks: [string, number, number, ...number[]][] };
 const all = (what: string): [string, number, number, ...number[]][] => map.landmarks.filter((m) => m[0] === what);
 
-test('the fountain on the headland stays where the map has it', () => {
-  expect(all('fountain').filter(([, x, z]) => Math.hypot(x - 455, z + 1008) < 15)).toHaveLength(1);
+test('the school at Piazza Vittoria is low wings with arched windows, and pines in its court', () => {
+  expect(all('archwing')).toHaveLength(7);
+  for (const [, x, z] of all('archwing')) expect(Math.hypot(x - 375, z + 1057)).toBeLessThan(40);
+  // Others stand along the tram beside the Fiera.
+  expect(all('stonepine').filter(([, x, z]) => Math.hypot(x - 375, z + 1057) < 40)).toHaveLength(7);
+});
+
+test('the oval place of the headland has its own fountain, and a low step around it', () => {
+  const near = (what: string, far: number): number => all(what).filter(([, x, z]) => Math.hypot(x - 451, z + 1011) < far).length;
+  expect(near('seafountain', 2)).toBe(1);
+  expect(near('fountain', 30)).toBe(0);
+  expect(near('parapetwall', 25)).toBeGreaterThan(9);
 });
 
 test('the headland has boulders, and tetrapods lie north of it', () => {
@@ -17,6 +27,32 @@ test('the headland has boulders, and tetrapods lie north of it', () => {
   for (const [, , z] of tetrapods) expect(z).toBeLessThan(-1115);
   // Every piece looks out to the sea, which lies in the east.
   for (const [, , , turn] of [...boulders, ...tetrapods]) expect(Math.sin((turn! * Math.PI) / 180)).toBeGreaterThan(0.4);
+});
+
+test('the Fiera park has its fountain, palms, discs, playground and fence', () => {
+  const inPark = (what: string): number => all(what).filter(([, x, z]) => x > 455 && x < 740 && z > -1440 && z < -1140).length;
+  expect(inPark('senatefountain')).toBe(1);
+  expect(inPark('datepalm')).toBe(9);
+  expect(inPark('whitedisc')).toBe(7);
+  expect(inPark('playtower')).toBe(1);
+  expect(inPark('stonepine')).toBeGreaterThan(8);
+  expect(inPark('railing')).toBeGreaterThan(70);
+  expect(inPark('pigeon')).toBeGreaterThan(20);
+  // Nothing of the old exhibition halls.
+  expect(inPark('casa')).toBe(0);
+  expect(all('senatefountain').length).toBeGreaterThan(0);
+});
+
+test('the south end of the Fiera has its tower, walkway, building on the water, platform and pavilion', () => {
+  for (const [what, n] of [['fieratower', 1], ['fierahall', 2], ['fieracanopy', 1], ['fierawalk', 4], ['fierahouse', 3], ['fieradeck', 1], ['fierapavilion', 1]] as const) expect(all(what), what).toHaveLength(n);
+  const [[, tx, tz]] = all('fieratower') as [[string, number, number]];
+  const [[, dx, dz]] = all('fieradeck') as [[string, number, number]];
+  // No dark rocks and no tetrapods run through the platform, and the tower has food around it for a small hole.
+  for (const [, x, z] of [...all('boulders'), ...all('tetrapods')]) expect(Math.hypot(x - dx, z - dz)).toBeGreaterThan(18);
+  expect(['bench', 'bin', 'bike', 'pigeon', 'cup', 'apple'].flatMap(all).filter(([, x, z]) => Math.hypot(x - tx, z - tz) < 35).length).toBeGreaterThan(20);
+  // Nothing of a row stands inside the pavilion.
+  const [[, px, pz]] = all('fierapavilion') as [[string, number, number]];
+  for (const m of map.landmarks) if (m[0] !== 'fierapavilion') expect(Math.hypot(m[1] - px, m[2] - pz), m[0]).toBeGreaterThan(3.5);
 });
 
 test('the marina has its jetties, its long breakwater and its boats, and no boat lies across a jetty', () => {

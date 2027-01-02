@@ -14,7 +14,7 @@ type Key = Extract<
   | 'duomofront' | 'duomonave' | 'duomoaisle' | 'duomotransept' | 'duomoapse' | 'duomoarch' | 'duomowing' | 'duomogate' | 'duomotower' | 'immacolata' | 'orion' | 'pierstatue' | 'senatefountain'
   | 'catalani' | 'palazzo' | 'palazzata' | 'zanca' | 'zancafront' | 'zancawing' | 'zancaglass' | 'zancaend' | 'zancaside' | 'harbourtower' | 'quaybay' | 'quaydoor'
   | 'lettera' | 'fortwall' | 'montaltofront' | 'montaltobody' | 'nettuno'
-  | 'sanraineri' | 'teatrofront' | 'travertine' | 'galleriafront' | 'gallerywest' | 'galleryeast' | 'gallerydome' | 'galleryarm' | 'galleryhouse' | 'leonifront' | 'leonibay' | 'leoniside' | 'leonirear' | 'leonimid' | 'leoniglass' | 'leoninorth' | 'leoniend' | 'leonistub' | 'postefront' | 'postebay' | 'posteblock' | 'postewing' | 'postecourt' | 'zancacurve' | 'masotto'
+  | 'sanraineri' | 'teatrofront' | 'travertine' | 'galleriafront' | 'gallerywest' | 'galleryeast' | 'gallerydome' | 'galleryarm' | 'galleryhouse' | 'leonifront' | 'leonibay' | 'leoniside' | 'leonirear' | 'leonimid' | 'leoniglass' | 'leoninorth' | 'leoniend' | 'leonistub' | 'postefront' | 'postebay' | 'posteblock' | 'postewing' | 'postecourt' | 'zancacurve' | 'masotto' | 'seafountain' | 'archwing'
 >;
 
 const WHITE = 0xffffff;
@@ -43,6 +43,12 @@ const CREAM = 0xecd8b8;
 const CLAY = 0xb98d6c;
 const LEAD = 0x5b6470;
 const BRONZE = 0x4c6b5c;
+const PATINA_DARK = 0x35493f;
+/** The warm pink brown granite of a pedestal, and the dark iron of old guns. */
+const GRANITE = 0xb58c7c;
+const IRON = 0x42444a;
+const COBBLE = 0xa59c8e;
+const WORN_CONCRETE = 0xbdb6a8;
 const GOLD = 0xe8ab35;
 const NIGHT = 0x2c3f66;
 const GLASS = 0x46596a;
@@ -145,6 +151,42 @@ function tip(g: Geo, [cx, cz]: readonly [number, number], a: number, y: number, 
 /** Somebody who stands, `h` metres high. */
 export function figure(g: Geo, x: number, y: number, z: number, h: number, hex: number): void {
   g.box(x, y, z, h * 0.26, h * 0.8, h * 0.2, hex, 0, 0, 0.75).ball(x, y + h * 0.9, z, h * 0.1, h * 0.11, h * 0.1, hex);
+}
+
+/** A large wheel with spokes that stands along z: the rim in eight pieces. */
+function wheel(g: Geo, x: number, y: number, z: number, r: number, hex: number): void {
+  const at = (k: number): [number, number] => [y + Math.sin((k * Math.PI) / 4) * r, z + Math.cos((k * Math.PI) / 4) * r];
+  for (let k = 0; k < 8; k++) g.limb(x, ...at(k), x, ...at(k + 1), 0.11, hex, 0.11);
+  for (let k = 0; k < 4; k++) g.limb(x, ...at(k), x, ...at(k + 4), 0.07, hex, 0.07);
+}
+
+/**
+ * A pointed shell of stone, like half of the husk of an almond: its points at both ends of z, and in each cross section
+ * a curve down to a keel. Tilted by `rise` metres from end to end, and hollow from above if `hollow` is a colour.
+ */
+function shell(g: Geo, y: number, z: number, long: number, wide: number, deep: number, rise: number, hex: number, speck: number, hollow: number): void {
+  const N = 6;
+  const at = (k: number): { z: number; y: number; w: number; d: number } => {
+    const t = k / N;
+    const full = Math.sin(Math.PI * t) ** 0.7;
+    return { z: z - long / 2 + long * t, y: y + rise * t, w: (wide / 2) * full, d: deep * full };
+  };
+  for (let k = 0; k < N; k++) {
+    const [a, b] = [at(k), at(k + 1)];
+    const other = k % 2 ? speck : hex;
+    for (const s of [-1, 1]) {
+      // The rim, the round of the side and the keel.
+      const ring = (p: typeof a): number[][] => [[s * p.w, p.y, p.z], [s * p.w * 0.75, p.y - p.d * 0.65, p.z], [0, p.y - p.d, p.z]];
+      const lip = (p: typeof a): number[] => [s * p.w * 0.72, p.y + 0.02, p.z];
+      const bed = (p: typeof a): number[] => [0, p.y - p.d * 0.5, p.z];
+      const [p, q] = [ring(a), ring(b)];
+      const quad = (c: number[], d: number[], e: number[], f: number[], colour: number): void => void (s > 0 ? g.quad(c, d, e, f, colour) : g.quad(f, e, d, c, colour));
+      quad(p[0]!, p[1]!, q[1]!, q[0]!, other);
+      quad(p[1]!, p[2]!, q[2]!, q[1]!, k % 2 ? hex : speck);
+      quad(q[0]!, lip(b), lip(a), p[0]!, speck);
+      quad(lip(b), bed(b), bed(a), lip(a), hollow);
+    }
+  }
 }
 
 /** Two floors of the town hall with foot, bands, cornice and parapet. The cornice turns round the corners by `round` metres. */
@@ -1028,13 +1070,81 @@ export const MESSINA: Record<Key, (g: Geo) => void> = {
   },
   ...GALLERY,
   ...ANTONELLO,
-  // The gunners of the battery of Masotto, who stayed with their cannon at Adua.
+  // A piece of a long low building of two floors: cream, a window with a round top after the other, dark red shutters and
+  // pale heads over the upper ones, under a flat roof. Both long sides have their windows, and no gap to the next piece.
+  archwing: (g) => {
+    // The bands end a little short of the wall, so that no two faces lie in one plane.
+    g.box(0, 0, 0, 12, 8.4, 10.6, 0xecdcb4, T).box(0, 0, 0, 11.94, 0.7, 10.8, PLINTH).box(0, 4.3, 0, 11.94, 0.25, 10.9, MARBLE);
+    g.box(0, 8.4, 0, 12, 0.4, 11.2, MARBLE).box(0, 8.8, 0, 11.9, 0.06, 10, 0xc9bda8);
+    for (const s of [-1, 1]) {
+      const z = s * 5.34;
+      for (const x of [-4.5, -1.5, 1.5, 4.5]) {
+        for (const [y, high] of [[1.2, 1.9], [5, 2]] as const) {
+          // Flat panes on the wall: the opening, its round head in three faces and a shutter to each side.
+          const at = (dx: number, dy: number, out = 0): number[] => [x + s * dx, y + dy, z + s * out];
+          g.quad(at(-0.55, 0), at(0.55, 0), at(0.55, high), at(-0.55, high), GLASS, 0, LAMP);
+          g.quad(at(-0.55, high), at(0.55, high), at(0.35, high + 0.45), at(-0.35, high + 0.45), y > 4 ? MARBLE : GLASS);
+          for (const side of [-1, 1]) g.quad(at(side * 0.58, 0, 0.02), at(side * 0.95, 0, 0.02), at(side * 0.95, high, 0.02), at(side * 0.58, high, 0.02), 0x7e3b34);
+          if (y > 4) g.box(x, y - 0.22, s * 5.4, 1.5, 0.14, 0.22, MARBLE);
+        }
+      }
+    }
+  },
+  // The gunners of the battery of Masotto, who stayed with their cannon at Adua: three of them on a high block of
+  // warm granite, two old field guns beside it and two barrels crossed at its foot.
   masotto: (g) => {
-    g.box(0, 0, 0, 11.6, 0.5, 9.4, VEIN).box(0, 0.5, 0, 9.4, 0.5, 7.4, SMOKE).box(0, 1, 0, 6.4, 1.9, 4.4, STONE, 0, 0, 0.9);
-    for (const s of [-1, 1]) g.roll(s * 0.8, 3.8, -0.3, 0.9, 0.2, 12, BRONZE, 0, true);
-    g.limb(0, 3.9, -1, 0, 4.4, 2.2, 0.32, BRONZE, 0.24).limb(0, 3.8, -0.5, 0, 3, -2, 0.18, BRONZE, 0.14);
-    figure(g, -1.7, 2.9, 0.5, 2.6, BRONZE);
-    figure(g, 1.8, 2.9, -0.5, 2.4, BRONZE);
-    g.box(-0.6, 2.9, -1.5, 0.7, 1.4, 0.7, BRONZE).ball(-0.6, 4.6, -1.4, 0.26, 0.3, 0.26, BRONZE).box(1.7, 2.9, 1, 1.5, 0.45, 0.6, BRONZE);
+    // The broad stepped foot, the narrower die with its plate, the frieze with five discs and the cornice.
+    g.box(0, 0, 0, 5, 0.6, 4, GRANITE).box(0, 0.6, 0, 4.3, 0.5, 3.3, GRANITE).box(0, 1.1, 0, 2.9, 1.6, 2.2, GRANITE);
+    g.box(0, 1.3, 1.11, 1.9, 1.15, 0.08, PATINA_DARK);
+    for (const s of [-1, 1]) g.box(s * 1.46, 1.3, 0, 0.08, 1.15, 1.5, PATINA_DARK);
+    g.box(0, 2.7, 0, 3.2, 0.55, 2.5, GRANITE);
+    for (let k = -2; k <= 2; k++) g.roll(k * 0.56, 2.97, 1.27, 0.19, 0.08, 8, BRONZE);
+    g.box(0, 3.25, 0, 3.6, 0.35, 2.9, GRANITE);
+    // The rock that the group is on.
+    g.box(0, 3.6, 0, 3, 0.5, 2.2, PATINA_DARK, 0, 0, 0.75);
+    // One stands upright in his helmet, his rifle held low to his right.
+    figure(g, -0.25, 4.1, 0.1, 2.5, BRONZE);
+    g.ball(-0.25, 6.52, 0.1, 0.3, 0.2, 0.3, BRONZE).box(-0.25, 6.4, 0.1, 0.72, 0.07, 0.72, BRONZE);
+    g.limb(-0.55, 5.5, 0.2, -1.25, 4.75, 0.5, 0.13, BRONZE, 0.1).limb(-0.6, 5.1, 0.4, -2.1, 4.15, 0.75, 0.11, PATINA_DARK, 0.08);
+    // The second sits bent behind him, the third lies at his feet across the rock.
+    g.box(0.75, 4.1, -0.5, 0.65, 0.5, 0.75, BRONZE).box(0.7, 4.55, -0.55, 0.55, 0.9, 0.45, BRONZE, 0, 0, 0.8).ball(0.55, 5.62, -0.4, 0.24, 0.25, 0.24, BRONZE);
+    g.limb(-1.1, 4.3, 0.85, 0.5, 4.42, 0.9, 0.28, BRONZE, 0.25).limb(0.5, 4.42, 0.9, 1.5, 4.22, 0.75, 0.2, BRONZE, 0.13).ball(-1.3, 4.5, 0.85, 0.26, 0.24, 0.24, BRONZE);
+    // The barrel of a gun points out to the right behind them.
+    g.limb(0, 4.6, -0.75, 2.5, 5, -0.85, 0.3, PATINA_DARK, 0.2);
+    // Two barrels crossed on a low pale stone.
+    g.box(0, 0, 3.2, 2.3, 0.4, 1.7, VEIN);
+    g.limb(-1.2, 0.62, 2.45, 1.2, 0.62, 3.95, 0.24, BRONZE, 0.17).limb(1.2, 0.86, 2.45, -1.2, 0.86, 3.95, 0.24, BRONZE, 0.17);
+    // The field guns, each on its own small plate: two wheels with spokes, the barrel to the front, the trail behind.
+    for (const s of [-1, 1]) {
+      const x = s * 4.2;
+      g.box(x, 0, 0.2, 2.2, 0.16, 3, VEIN);
+      for (const side of [-1, 1]) wheel(g, x + side * 0.78, 1.18, 0.4, 1.02, IRON);
+      g.roll(x, 1.18, 0.4, 0.09, 1.7, 6, IRON, 0, true);
+      g.limb(x, 1.35, -0.2, x, 1.6, 2.4, 0.28, IRON, 0.17).limb(x, 1.15, 0.3, x, 0.2, -1.9, 0.2, IRON, 0.14);
+    }
+  },
+  // A fountain of our day on the seafront: a pale shell tilted on a waisted stone foot, a larger brown one lying open like
+  // a boat, their points nearly touching, on a floor of cobbles with a low curved wall and its bench step.
+  seafountain: (g) => {
+    g.cyl(0, 0, 0, 5.6, 5.5, 0.14, 14, COBBLE);
+    // The wall of worn concrete, to the west.
+    const at = (k: number, r: number): [number, number] => [-Math.cos((k - 3.5) * 0.3) * r, Math.sin((k - 3.5) * 0.3) * r];
+    for (let k = 0; k < 7; k++) {
+      for (const [r, high, deep, hex] of [[5.9, 0.95, 0.4, WORN_CONCRETE], [5.35, 0.42, 0.55, VEIN]] as const) {
+        const [[ax, az], [bx, bz]] = [at(k, r), at(k + 1, r)];
+        const len = Math.hypot(bx - ax, bz - az) / 2;
+        const [mx, mz, ux, uz] = [(ax + bx) / 2, (az + bz) / 2, (bx - ax) / (2 * len), (bz - az) / (2 * len)];
+        const c = (l: number, o: number, y: number): number[] => [mx + ux * l + uz * o, y, mz + uz * l - ux * o];
+        const o = deep / 2;
+        g.quad(c(-len, o, high), c(len, o, high), c(len, -o, high), c(-len, -o, high), hex);
+        g.quad(c(-len, -o, 0), c(-len, -o, high), c(len, -o, high), c(len, -o, 0), hex);
+        g.quad(c(len, o, 0), c(len, o, high), c(-len, o, high), c(-len, o, 0), hex);
+      }
+    }
+    // The lower shell, brown and pebbled, its hollow side up.
+    shell(g, 1.5, 1.5, 8.6, 3.4, 1.4, 0.35, 0x8d6f55, 0xa2866a, 0x5e4a3a);
+    // The rough foot, narrow in the middle, and the pale shell on it.
+    g.cyl(0, 0.1, -3.4, 1.15, 0.6, 1.2, 8, 0x8f8578, 0, 0, false).cyl(0, 1.3, -3.4, 0.6, 1, 1.1, 8, 0x9a9083);
+    shell(g, 4.6, -3.1, 5.6, 2.8, 2.1, -2.1, 0xcdcbc4, 0xb9b8b2, 0xa9a8a2);
   },
 };
