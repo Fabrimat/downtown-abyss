@@ -43,7 +43,7 @@ import { ASPHALT, LAWN, SURFACE, paved, type Surface } from './ground';
 import { reach } from './routes';
 import { POLE, type Poles } from './tramway';
 import { DECK, NARROW, ON, RAMP, SLAB_LONG, platformOf } from './platforms';
-import { PLANTED, SHELTERED, kerbed, planted, verge } from './tracks';
+import { PLANTED, SHELTERED, kerbed, planted, railed, verge } from './tracks';
 import { SLOPE, docks } from './land';
 import type { junction } from './streets';
 import { PLAIN, SHOPFRONTS, TRADES, chance, choose, tradeNumber, type Front } from '../trades';
@@ -2066,15 +2066,32 @@ export interface Post {
   arm: number;
 }
 
+/** Metres from the middle of the two tracks to the post of the tram's own light, clear of the trams. */
+const TRAMPOST = 4.4;
+
 /** Lights or barriers at a junction. */
 export function fillNode(j: ReturnType<typeof junction>): Post[] {
   const out: Post[] = [];
   const { node, arms } = j;
+  // The avenue where people walk beside the tram: they cross its streets on the zebra in front of the stop lines.
+  const avenue = j.signal && arms.some((a) => a.line.free && a.line.profile === 'promenade' && railed(a.line));
   arms.forEach((a, k) => {
     if (a.inner) return;
+    if (avenue && !a.line.foot) {
+      // A head for people at both ends of that zebra, each looking across the street.
+      const s = a.clear - 2.2;
+      for (const side of [1, -1]) {
+        const o = side * (a.half + 0.6);
+        out.push({ arm: k, item: { arch: ARCH.walklight, x: node.x + a.dx * s - a.dz * o, z: node.z + a.dz * s + a.dx * o, yaw: atan2(a.dz * side, -a.dx * side), sx: 1, sy: 1, sz: 1, tint: 0xffffff } });
+      }
+    }
     // On the pavement to the left of the way out, which is the right hand side for who arrives.
     let o = -(a.half + 0.6);
-    if (j.signal) {
+    // Where a street of a real city cuts a way that only the tram and people on foot use, the tram has a light of its own beside its track.
+    if (j.signal && a.line.free && a.line.foot && railed(a.line)) {
+      const s = a.clear - 0.8;
+      out.push({ arm: k, item: { arch: ARCH.tramlight, x: node.x + a.dx * s + a.dz * TRAMPOST, z: node.z + a.dz * s - a.dx * TRAMPOST, yaw: atan2(a.dx, a.dz), sx: 1, sy: 1, sz: 1, tint: 0xffffff } });
+    } else if (j.signal) {
       const s = a.clear - 1.2;
       // Two streets of a real city may still lie side by side where one waits. Then the lamp is on the other side.
       const beside = arms[(k + arms.length - 1) % arms.length]!;

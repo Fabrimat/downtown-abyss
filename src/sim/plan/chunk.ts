@@ -94,6 +94,8 @@ export interface Tile {
   /** World coordinates. */
   items: Item[];
   signals: SignalSpot[];
+  /** Heads for people. Apart from the others: traffic does not look at them. */
+  walks: SignalSpot[];
   gates: SignalSpot[];
   stops: StopSpot[];
   /**
@@ -615,7 +617,7 @@ export class Cutter {
     if (plan.fence) paintFence(g, plan.fence.land);
     paintWalls(g, near, land.decks(cx, cz), plan.areaOf);
 
-    const out: Tile = { cx, cz, area: 'fields', polys: g.polys, frames: g.frames, walls: g.walls, drifts: g.drifts, items: [], signals: [], gates: [], stops: [], platforms: [], semaphores: [], points: [], floats: [], beach: false };
+    const out: Tile = { cx, cz, area: 'fields', polys: g.polys, frames: g.frames, walls: g.walls, drifts: g.drifts, items: [], signals: [], walks: [], gates: [], stops: [], platforms: [], semaphores: [], points: [], floats: [], beach: false };
     const here = (it: { x: number; z: number }): boolean => Math.floor(it.x / CH) === cx && Math.floor(it.z / CH) === cz;
     const { items } = out;
     // What stands just over the edge is in the way as well.
@@ -676,7 +678,7 @@ export class Cutter {
       if (!j.signal && !j.rail) continue;
       for (const p of fillNode(j)) {
         if (!here(p.item)) continue;
-        (j.signal ? out.signals : out.gates).push({ item: items.length, node: n, arm: p.arm });
+        (p.item.arch === ARCH.walklight ? out.walks : j.signal ? out.signals : out.gates).push({ item: items.length, node: n, arm: p.arm });
         items.push(p.item);
       }
     }

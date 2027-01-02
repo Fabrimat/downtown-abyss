@@ -808,10 +808,13 @@ function promenade(g: Painter, l: Line): void {
   }
 }
 
-/** Zebra stripes where people who walk along a promenade cross a side street, on both sides of the rails. */
-function zebras(g: Painter, { node, arms }: Junction): void {
+/**
+ * Zebra stripes where people who walk along a promenade cross a side street, on both sides of the rails. Not in a real
+ * city where lights stand and the rails lie: there people cross in front of the stop lines, which have their own.
+ */
+function zebras(g: Painter, { node, arms, signal }: Junction): void {
   const way = arms.find((a) => a.line.profile === 'promenade');
-  if (!way) return;
+  if (!way || (signal && way.line.free && railed(way.line))) return;
   const { dx: ux, dz: uz } = way;
   for (const a of arms) {
     if (a.line.foot || a.line.kind === 'lane') continue;

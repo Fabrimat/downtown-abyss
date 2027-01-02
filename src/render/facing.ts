@@ -29,7 +29,7 @@ export const SHOWN: Record<Side, readonly PieceKey[]> = {
     stall kiosk cornershop parcel placard drum supermarket mall fuelroof fuelshop pump priceboard pylon flowerkiosk marketstall xmasstall
     bike car sedan taxi mini estate suv sports cabrio classic pickup electric police motorhome
     straddle harvester
-    gate buffers platform points railsignal trammast wirepole tramsign tramshelter tramdeck station terminus
+    gate buffers platform points railsignal trammast wirepole tramsign tramlight walklight tramshelter tramdeck station terminus
     container containers buoy post mole lighthouse beacon ferryhall harbourmaster bollard fishhall icehouse smokehouse fishhut netrack nets pots fishbox boatlift crane boxbay ferryflap
     parasol towel deckchair beachhut lifeguard beachbar sandcastle volleynet surfboards beachball driftwood
     campfire backpack washline bigtent awning campbar coolbox gasbottle grill pitchsign powerpost reception washhouse

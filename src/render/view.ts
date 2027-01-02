@@ -44,7 +44,7 @@ import { CH, NODE, WATER } from '../sim/terrain';
 import type { MutationId } from '../sim/mutations';
 import type { Tile } from '../sim/plan/chunk';
 import { DEPARTMENT } from '../sim/department';
-import { signalPhase } from '../sim/signals';
+import { PHASE, signalPhase } from '../sim/signals';
 import { GAP, RUN } from '../sim/dam';
 import { spotOf } from '../sim/plan/dam';
 import { ROCKET, TANKS } from '../sim/plan/launch';
@@ -66,7 +66,7 @@ import { carrier, CARRIER_ROTORS, craft, Geo } from './geometry';
 import { Curtain } from './curtain';
 import { applyLook, cityMaterial, DECAL, decalMaterial, depthStep, markMaterial, placePool, ringMaterial, shaftMaterial, shared, SIDES, type LookColours, wallUniforms } from './materials';
 import { SKY } from './daylight';
-import { BAR, LAMP, LAMPS, barGeometry, lampLight } from './lamps';
+import { BAR, BARS, LAMP, LAMPS, WALKER, barGeometry, lampLight } from './lamps';
 import type { Lustre } from './lustre';
 import { EXTRAS, type Extras } from './extras';
 import { moor } from './mooring';
@@ -129,6 +129,8 @@ const SHOWS: Partial<Record<MutationId, readonly [colour: number, bits: 0 | 1 | 
 };
 
 const MAX_PUFFS = 220;
+/** Lamps of signals in the loaded part of the city. A crossing with heads for people has some twenty. */
+const LAMPS_MOST = 600;
 /** How many small lights are in the air of the Long Night, from none to as many as there can be. */
 const LIGHTS = 0.9;
 /** What has a ring around it to be found, and its colour. */
@@ -335,9 +337,9 @@ export class View {
     for (let i = 0; i < MAX_PUFFS; i++) this.puffs.push({ life: 0, max: 1, x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, size: 0, grow: 0, gravity: 0, spin: 0 });
     this.scene.add(this.puffMesh);
 
-    this.signalMesh = new InstancedMesh(new BoxGeometry(LAMP.size, LAMP.size, LAMP.deep), new MeshBasicMaterial(), 360);
+    this.signalMesh = new InstancedMesh(new BoxGeometry(LAMP.size, LAMP.size, LAMP.deep), new MeshBasicMaterial(), LAMPS_MOST);
     this.signalMesh.instanceMatrix.setUsage(DynamicDrawUsage);
-    this.signalMesh.instanceColor = new InstancedBufferAttribute(new Float32Array(360 * 3), 3);
+    this.signalMesh.instanceColor = new InstancedBufferAttribute(new Float32Array(LAMPS_MOST * 3), 3);
     this.signalMesh.instanceColor.setUsage(DynamicDrawUsage);
     this.signalMesh.frustumCulled = false;
     this.scene.add(this.signalMesh);
@@ -1352,8 +1354,9 @@ export class View {
     const col = sm.instanceColor!.array as Float32Array;
     const am = this.armMesh.instanceMatrix.array as Float32Array;
     const showSignals = g.hole.r < 13;
+    const room = this.signalMesh.instanceColor!.count;
     const lamps = (o: Obj | null | undefined, go: boolean, high: number, power = true): void => {
-      if (!o || n + 2 >= 360) return;
+      if (!o || n + 2 >= room) return;
       const sin = 2 * o.qw * o.qy;
       const cos = 1 - 2 * o.qy * o.qy;
       const y = this.ground(o.x, o.z);
@@ -1373,11 +1376,70 @@ export class View {
         n++;
       }
     };
+    // A tram has one white bar: lying for stop, standing for go.
+    const bar = (o: Obj, go: boolean, power: boolean): void => {
+      if (n >= room) return;
+      const sin = 2 * o.qw * o.qy;
+      const cos = 1 - 2 * o.qy * o.qy;
+      const wide = go ? BARS.thin : BARS.long;
+      const high = go ? BARS.long : BARS.thin;
+      const i = n * 16;
+      mat.fill(0, i, i + 16);
+      mat[i] = cos * wide;
+      mat[i + 2] = -sin * wide;
+      mat[i + 5] = high;
+      mat[i + 8] = sin;
+      mat[i + 10] = cos;
+      mat[i + 12] = o.x - origin.x + sin * BARS.out;
+      mat[i + 13] = this.ground(o.x, o.z) + LAMPS.tramlight;
+      mat[i + 14] = o.z - origin.z + cos * BARS.out;
+      mat[i + 15] = 1;
+      col.set(power ? BARS.white : BARS.off, n * 3);
+      n++;
+    };
+    // For people: a red figure that stands above a green one that walks. Only the lit one is there.
+    const walker = (o: Obj, go: boolean): void => {
+      const sin = 2 * o.qw * o.qy;
+      const cos = 1 - 2 * o.qy * o.qy;
+      const parts = go ? WALKER.green : WALKER.red;
+      if (n + parts.length > room) return;
+      const high = this.ground(o.x, o.z) + LAMPS.walklight - (go ? WALKER.step : 0);
+      const deep = WALKER.deep / LAMP.deep;
+      for (const [side, up, w, h, lean] of parts) {
+        const [c, s] = [Math.cos(lean), Math.sin(lean)];
+        const [wide, tall] = [w / LAMP.size, h / LAMP.size];
+        const i = n * 16;
+        mat.fill(0, i, i + 16);
+        mat[i] = c * cos * wide;
+        mat[i + 1] = s * wide;
+        mat[i + 2] = -c * sin * wide;
+        mat[i + 4] = -s * cos * tall;
+        mat[i + 5] = c * tall;
+        mat[i + 6] = s * sin * tall;
+        mat[i + 8] = sin * deep;
+        mat[i + 10] = cos * deep;
+        mat[i + 12] = o.x - origin.x + cos * side;
+        mat[i + 13] = high + up;
+        mat[i + 14] = o.z - origin.z - sin * side;
+        mat[i + 15] = 1;
+        col.set(lampLight(go, true), n * 3);
+        n++;
+      }
+    };
     for (const c of this.stage.chunks) {
       if (showSignals) {
         for (const s of c.data.signals) {
           const j = g.world.cutter.junction(s.node);
-          lamps(c.objs[s.item], signalPhase(g.seed, j.clock, g.time) === (j.arms[s.arm]?.group ?? 0), LAMPS.signal, !g.world.dimmed(s.node.x, s.node.z));
+          const o = c.objs[s.item];
+          const go = signalPhase(g.seed, j.clock, g.time) === (j.arms[s.arm]?.group ?? 0);
+          const power = !g.world.dimmed(s.node.x, s.node.z);
+          if (o?.arch === ARCH.tramlight) bar(o, go, power);
+          else lamps(o, go, LAMPS.signal, power);
+        }
+        for (const s of c.data.walks) {
+          const o = c.objs[s.item];
+          if (!o || g.world.dimmed(s.node.x, s.node.z)) continue;
+          walker(o, signalPhase(g.seed, g.world.cutter.junction(s.node).clock, g.time) === PHASE.walk);
         }
         for (const s of c.data.semaphores) lamps(c.objs[s.item], g.trains.clear(s), LAMPS.railsignal);
       }
