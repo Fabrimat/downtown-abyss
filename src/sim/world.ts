@@ -210,7 +210,7 @@ export class World {
   readonly plan: Plan;
   readonly cutter: Cutter;
   /** The time of the year. The game keeps it up to date. */
-  readonly weather = newWeather();
+  readonly weather;
   readonly chunks = new Map<number, Chunk>();
   /** Everything that stands still and is in the way of people. */
   readonly solids = new Solids();
@@ -265,6 +265,7 @@ export class World {
     plan = new Plan(seed),
   ) {
     this.plan = plan;
+    this.weather = newWeather(undefined, plan.snowLine);
     this.land = this.plan.land();
     this.cutter = new Cutter(this.plan, this.land);
     this.lens = new Lens(this.land);

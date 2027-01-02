@@ -66,13 +66,17 @@ function drive(near: [number, number], seconds: number, see: (game: Game, all: r
 
 test('regional trains end at the station and go back, the others go on', { timeout: 60_000 }, () => {
   const turned = new Set<string>();
-  const served = new Set<string>();
+  const served = new Set<Train['make']>();
   let [left, alone] = [0, 0];
   drive([60, 60], 240, (game, all) => {
     const l = station(game.plan as ReturnType<typeof railtown>);
     for (const t of all) {
       const on = t.path.find((q) => t.at >= q.from && t.at < q.from + q.line.length);
-      if (t.dwell > 0 && on?.line.layout) served.add(`${t.make.engine} ${on.dir}`);
+      // Through services can also arrive from the quay. Only locals must come from the south.
+      if (t.dwell > 0 && on?.line.layout) {
+        if (t.make === MAKES.local) expect(on.dir).toBe(1);
+        served.add(t.make);
+      }
       if (!on?.line.layout || !on.lane || Math.sign(on.lane.off) === on.dir) continue;
       turned.add(t.make.engine);
       // It leaves over the switches of those who come in, so it has to have both for itself, and its signal waits for both.
@@ -93,12 +97,13 @@ test('regional trains end at the station and go back, the others go on', { timeo
         }
       }
     }
-    return left > 30 && served.has('loco 1') && served.has('railcar 1');
+    return left > 30 && served.has(MAKES.distance) && served.has(MAKES.local);
   });
   expect(left).toBeGreaterThan(30);
   expect(alone).toBeGreaterThan(0);
   expect([...turned]).toEqual([MAKES.local.engine]);
-  expect([...served]).toEqual(expect.arrayContaining(['railcar 1', 'loco 1']));
+  expect(served.has(MAKES.local)).toBe(true);
+  expect(served.has(MAKES.distance)).toBe(true);
 });
 
 test.each([[60, 60], [60, 330], [60, -380]] as [number, number][])('no train vanishes in sight, jumps or touches another one around %i, %i', { timeout: 60_000 }, (x, z) => {

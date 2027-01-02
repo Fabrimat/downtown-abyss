@@ -120,8 +120,9 @@ test('lamps are on where somebody is at the wheel, and off in whatever is parked
 test('nothing that is parked has its lamps on in any of several cities, also when it is drawn anew', { timeout: 120_000 }, () => {
   const wrong = new Set<string>();
   let parked = 0;
+  // Keep the models between runs, just as when starting another game.
+  const stage = new CityStage();
   for (let seed = 1; seed <= 6; seed++) {
-    const stage = new CityStage();
     const game = new Game({ seed, stage, mass: 900, mode: 'sated' });
     game.prepare();
     for (const [x, z] of [[0, 0], [280, 280]] as const) {
@@ -140,6 +141,7 @@ test('nothing that is parked has its lamps on in any of several cities, also whe
         }
       }
     }
+    stage.clear();
   }
   expect(parked).toBeGreaterThan(80);
   expect([...wrong]).toEqual([]);

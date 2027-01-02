@@ -86,6 +86,8 @@ export interface CityMap extends Sheet {
   /** Whose work it is, and under which licence. */
   notice: string;
   name: string;
+  /** Snow above this elevation even when the streets are clear. */
+  snowLine?: number;
   /** Its water is that of rivers between quays, not the sea. */
   calm?: boolean;
   /** Houses without a style of their own stand wall to wall, see terraces.ts. */
@@ -221,6 +223,7 @@ interface Place {
 
 export class RealPlan extends Plan {
   override readonly real = true;
+  override readonly snowLine: number;
   /** What is always there. Of a small city that is all of it. */
   private readonly home: Face;
   private readonly fixed: Place[];
@@ -241,6 +244,7 @@ export class RealPlan extends Plan {
   constructor(readonly map: CityMap, seed: number, christmas = false, readonly parts = new Parts(map.sheets)) {
     super(seed, christmas, new Alone(seed, map.bounds, map.calm ?? false));
     this.canals = map.calm ?? false;
+    this.snowLine = map.snowLine ?? 1e6;
     this.tram = map.tram ?? '';
     this.count = map.sheets?.count ?? [map.nodes.length / 2, map.lines.length, map.blocks.length];
     this.buses = map.timetable ? this.services(map.timetable) : null;

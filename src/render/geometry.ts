@@ -81,6 +81,8 @@ const SHRUB = 5;
 const PETAL = 6;
 const VINE = 7;
 const FRUIT = 8;
+/** Like vines these never blossom, but keep the autumn colours of trees. */
+const CANOPY = 9;
 /** Models that grow in spring and are cut in autumn, all of them at once. */
 const CROPS: ReadonlySet<ArchKey> = new Set<ArchKey>(['wheat', 'corn', 'sunflower']);
 
@@ -897,7 +899,7 @@ const MODELS: Record<ArchKey, (g: Geo) => void> = {
   poplar: (g) => {
     boughs(g, 1.4, 7.3, 0.14, [[0.6, 3.3, 0.2], [-0.6, 3.7, 0.1], [0.1, 4.2, -0.6], [0.1, 3.6, 0.65], [0.5, 5.7, 0.1], [-0.4, 6, 0.2], [0.1, 6.4, -0.4]]);
     g.cyl(0, 0, 0, 0.18, 0.14, 1.4, 5, 0x8a6244, 0, 0, false).leavesFromHere();
-    g.ball(0, 3.2, 0, 0.95, 2.2, 0.95, 0xe8e8e8, LEAF).ball(0.05, 5.6, 0, 0.72, 2.3, 0.72, WHITE, LEAF);
+    g.ball(0, 3.2, 0, 0.95, 2.2, 0.95, 0xe8e8e8, CANOPY).ball(0.05, 5.6, 0, 0.72, 2.3, 0.72, WHITE, CANOPY);
   },
   bloom: (g) => {
     g.cyl(0, 0, 0, 0.42, 0, 0.3, 4, 0x6da14f, 0, 0, false);
@@ -906,8 +908,8 @@ const MODELS: Record<ArchKey, (g: Geo) => void> = {
   bigtree: (g) => {
     boughs(g, 3.1, 7.9, 0.33, [[1.75, 4.9, 0.7], [-1.8, 5, 0.6], [0.6, 5.1, -1.8], [-0.5, 5, 1.8], [2, 6.7, 1], [0.9, 7.1, 1.1], [-2, 6.9, -0.9], [-0.9, 7.2, -1.3], [-1, 7.1, 0.3], [0.7, 8, 0.1]]);
     g.cyl(0, 0, 0, 0.5, 0.34, 3.2, 6, 0x7d583f, 0, 0, false).leavesFromHere();
-    g.ball(0, 4.6, 0, 2.4, 1.9, 2.4, 0xe9e9e9, LEAF).ball(1.0, 6.2, 0.5, 1.7, 1.5, 1.7, WHITE, LEAF);
-    g.ball(-1.0, 6.4, -0.5, 1.8, 1.6, 1.8, 0xf6f6f6, LEAF).ball(0, 7.4, 0.2, 1.3, 1.2, 1.3, WHITE, LEAF);
+    g.ball(0, 4.6, 0, 2.4, 1.9, 2.4, 0xe9e9e9, CANOPY).ball(1.0, 6.2, 0.5, 1.7, 1.5, 1.7, WHITE, CANOPY);
+    g.ball(-1.0, 6.4, -0.5, 1.8, 1.6, 1.8, 0xf6f6f6, CANOPY).ball(0, 7.4, 0.2, 1.3, 1.2, 1.3, WHITE, CANOPY);
   },
   rock: (g) => void g.ball(0, 0.4, 0, 0.9, 0.7, 0.75, WHITE, T).ball(0.55, 0.25, 0.3, 0.45, 0.4, 0.4, 0xdddddd, T),
   hedge: (g) => void g.box(0, 0, 0, 4, 1.15, 0.8, WHITE, SHRUB, 0, 0.96),
@@ -920,8 +922,8 @@ const MODELS: Record<ArchKey, (g: Geo) => void> = {
   planetree: (g) => {
     boughs(g, 5.2, 12.2, 0.36, [[2.8, 8.4, 1.1], [-2.9, 8.6, 0.9], [0.9, 8.8, -2.8], [-0.8, 8.5, 2.9], [2.4, 10.8, -1.4], [-2.2, 11, -0.6], [0.2, 12.4, 0.3]]);
     g.cyl(0, 0, 0, 0.4, 0.26, 6, 6, 0x8d7c62, 0, 0, false).leavesFromHere();
-    g.ball(2.2, 8.8, 0.8, 2.8, 2, 2.8, 0xe9e9e9, LEAF).ball(-2.2, 9.1, -0.6, 2.8, 2.1, 2.8, WHITE, LEAF);
-    g.ball(0.3, 10.9, -0.2, 3, 2.3, 3, 0xf6f6f6, LEAF);
+    g.ball(2.2, 8.8, 0.8, 2.8, 2, 2.8, 0xe9e9e9, CANOPY).ball(-2.2, 9.1, -0.6, 2.8, 2.1, 2.8, WHITE, CANOPY);
+    g.ball(0.3, 10.9, -0.2, 3, 2.3, 3, 0xf6f6f6, CANOPY);
   },
   // A small tree clipped round.
   balltree: (g) => void g.cyl(0, 0, 0, 0.14, 0.1, 2.4, 6, 0x7d6350, 0, 0, false).ball(0, 3.15, 0, 1.3, 1.2, 1.3, WHITE, LEAF),
