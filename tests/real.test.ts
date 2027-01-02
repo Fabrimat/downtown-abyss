@@ -11,6 +11,7 @@ import type { Item } from '../src/sim/plan/fill';
 import { Land } from '../src/sim/plan/land';
 import { Painter, paintFence } from '../src/sim/plan/ground';
 import { ROADS, type Block, type Line } from '../src/sim/plan/net';
+import { ended } from '../src/sim/plan/paving';
 import { laneFor } from '../src/sim/plan/profile';
 import { along, away, inside, triangles } from '../src/sim/plan/shape';
 import { clearance, inner, junction } from '../src/sim/plan/streets';
@@ -144,7 +145,7 @@ describe('the map of Messina', () => {
     const [first] = map.sheets!.count;
     const alone = new Set(whole.net.lines.filter((l) => l.foot).map((l) => ways.lines[l.id - FIRST - first]!).flat());
     const byHand = corrections.flatMap((c) => c.foot ?? []);
-    expect(byHand.length).toBeGreaterThan(4);
+    expect(byHand.length).toBeGreaterThan(2);
     for (const id of byHand) if (ways.lines.some((w) => w.includes(id))) expect(alone.has(id), `way ${id}`).toBe(true);
     const cars = new Set(whole.net.lines.filter((l) => l.kind === 'street' && !l.foot).map((l) => l.id));
     const wrong = streets.ways.filter(([id, , kind, why]) => why === null && (kind === 'pedestrian' || byHand.includes(id)) && ways.lines.some((w, k) => w[0] === id && w.length === 1 && cars.has(FIRST + first + k)));
@@ -409,6 +410,41 @@ describe('traffic in Messina', () => {
     }
     expect(driving).toBeGreaterThan(500);
     expect([...seen]).toEqual([]);
+  });
+});
+
+describe('streets that end among people', () => {
+  const plan = city();
+  const ends = [...new Set(everything(plan).net.lines.filter((l) => ROADS[l.kind]).flatMap((l) => [l.a, l.b]))].flatMap((n) => {
+    const a = ended(junction(n));
+    return a ? [{ x: n.x, z: n.z, a }] : [];
+  });
+
+  it('are none at Piazza Duomo, whose street runs along the houses', () => {
+    expect(ends.length).toBeGreaterThan(0);
+    expect(ends.filter((e) => Math.hypot(e.x, e.z) < 130).map((e) => `${e.x.toFixed()},${e.z.toFixed()}`)).toEqual([]);
+  });
+
+  it('lets the traffic of the square run for three minutes, off the paving', { timeout: 240_000 }, () => {
+    const game = new Game({ seed: SEED, plan: city(), near: [-44, 49] });
+    const since = new Map<object, number>();
+    const seen = new Set<string>();
+    let [longest, there] = [0, 0];
+    for (let k = 0; k < 180 * 30; k++) {
+      game.update(1 / 30, 0, 0);
+      for (const c of game.traffic.cars) {
+        if (!c.active || c.duty || c.hunter || c.v >= 0.05) since.delete(c);
+        else if (!since.has(c)) since.set(c, game.time);
+        else if (Math.hypot(c.obj.x + 44, c.obj.z - 49) < 100) longest = Math.max(longest, game.time - since.get(c)!);
+        if (!c.active || c.duty || c.hunter) continue;
+        if (c.line.foot) seen.add(`${c.obj.arch.key} at ${c.obj.x.toFixed()},${c.obj.z.toFixed()}`);
+        if (Math.hypot(c.obj.x + 7, c.obj.z - 72) < 25) there++;
+      }
+    }
+    expect([...seen]).toEqual([]);
+    expect(longest).toBeLessThan(60);
+    // Cars do use the street on the south side of the square.
+    expect(there).toBeGreaterThan(0);
   });
 });
 

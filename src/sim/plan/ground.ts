@@ -13,7 +13,7 @@ import { EDGE } from './goods';
 import { SLOPE, docks, type Deck } from './land';
 import { ROADS, wheeled, type Block, type Line, type Node } from './net';
 import { along, away, dist, lengthOf, offset, reversed, slice, triangles, type Pts } from './shape';
-import { BOARDS, LOOK, PAINT, bed, detail, duct, knot, look, loose, pave, ramps, ruts, signs, stamp, thresholds, type Frame } from './paving';
+import { BOARDS, LOOK, PAINT, bed, detail, duct, ended, knot, look, loose, pave, ramps, ruts, signs, stamp, thresholds, topOf, type Frame } from './paving';
 import { TRACK as RAILBED, laneFor, mixed, type Lane as Strip } from './profile';
 import { first, reach } from './routes';
 import { aside, courses, type Course, type Gate } from './yards';
@@ -320,10 +320,10 @@ export class Painter {
     return x > this.x0 - by && x < this.x0 + this.size + by && z > this.z0 - by && z < this.z0 + this.size + by;
   }
 
-  disc(x: number, z: number, r: number, layer: number, surface: Surface, colour: number): void {
+  disc(x: number, z: number, r: number, layer: number, surface: Surface, colour: number, frame?: Frame): void {
     const p: Pts = [];
     for (const [c, s] of ROUND) p.push(x + c * r, z + s * r);
-    this.piece(p, layer, surface, colour);
+    this.piece(p, layer, surface, colour, frame);
   }
 }
 
@@ -853,7 +853,7 @@ function marks(g: Painter, l: Line, bays: readonly Bay[]): void {
     [l.b, false, b],
   ] as const) {
     const j = junction(node);
-    if (j.through || j.arms.length < 3 || j.rail) continue;
+    if (j.through || j.arms.length < 3 || j.rail || ended(j)) continue;
     const at = (d: number): [number, number, number, number] => along(l.pts, start ? d : l.length - d);
     const [x, z, dx, dz] = at(c - 1.3);
     if (j.signal || l.kind === 'link') {
@@ -1339,7 +1339,7 @@ export function paintPits(g: Painter, roads: readonly Line[], items: readonly It
 const PIT = 0.62;
 
 /** The outer side of a bend, where two roads that begin at the node leave a gap between their ends. */
-function elbow(g: Painter, { node, arms }: Junction, by: number, layer: number, surface: Surface, colour: number): void {
+function elbow(g: Painter, { node, arms }: Junction, by: number, layer: number, surface: Surface, colour: number, frame?: Frame): void {
   arms.forEach((a, k) => {
     const b = arms[(k + 1) % arms.length]!;
     const den = a.dx * b.dz - a.dz * b.dx;
@@ -1351,7 +1351,7 @@ function elbow(g: Painter, { node, arms }: Junction, by: number, layer: number, 
     const u = ((bx - ax) * a.dz - (bz - az) * a.dx) / den;
     // Up to the corner in which their edges meet, if it is not too far behind the node.
     const tip = t <= 0 && u <= 0 && t > -p && u > -q ? [node.x + ax + a.dx * t, node.z + az + a.dz * t] : [];
-    g.piece([node.x, node.z, node.x + ax, node.z + az, ...tip, node.x + bx, node.z + bz], layer, surface, colour);
+    g.piece([node.x, node.z, node.x + ax, node.z + az, ...tip, node.x + bx, node.z + bz], layer, surface, colour, frame);
   });
 }
 
@@ -1368,17 +1368,23 @@ export function paintNode(g: Painter, n: Node, areaOf: (b: Block) => Area): void
   }
   if (turning(n)) half = Math.max(half, round(n));
   /** Do only people meet here? */
-  const alone = roads.every((l) => l.foot);
+  let alone = roads.every((l) => l.foot);
   if (town) {
     const j = junction(n);
+    // A street that ends here has its own straight end: nothing of it lies under the junction.
+    alone ||= ended(j) !== null;
     if (!bed(g, j)) {
+      // Among people it is the stone of their ways: a lighter one would show as a pale corner on a square.
+      const stone = alone ? topOf(j, areaOf) : null;
+      const frame = stone ? { x: n.x, z: n.z - 80, ux: 1, uz: 0, u: 0, side: 1 as const, wide: 0, look: stone.look } : undefined;
+      const colour = stone?.colour ?? PAVING;
       // Where roads lie over each other a disc only fills the gap behind a bend, and must not reach over a narrow one.
       if (loose(j)) {
         half = Math.min(...j.arms.map((a) => a.half));
-        elbow(g, j, WALK, LAYER.walk, SURFACE.paving, PAVING);
+        elbow(g, j, WALK, LAYER.walk, SURFACE.paving, colour, frame);
         if (!alone) elbow(g, j, 0, LAYER.road, SURFACE.asphalt, ASPHALT);
       }
-      g.disc(n.x, n.z, half + WALK, LAYER.walk, SURFACE.paving, PAVING);
+      g.disc(n.x, n.z, half + WALK, LAYER.walk, SURFACE.paving, colour, frame);
       if (!alone) g.disc(n.x, n.z, half, LAYER.road, SURFACE.asphalt, ASPHALT);
     }
     for (const a of j.arms) if (a.line.kind === 'lane') mouth(g, n, a, half);

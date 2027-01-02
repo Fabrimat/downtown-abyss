@@ -125,9 +125,9 @@
  ],
  "corrections": [
   {
-   "why": "Piazza Duomo is for people alone, also around the fountain of Orion, as somebody from Messina says",
-   "date": "2026-12-30",
-   "foot": [48540359, 438779454, 696098905, 696098525, 696098975]
+   "why": "the open paving of Piazza Duomo and around the fountain of Orion is for people alone; the street Piazza Duomo along the houses, from Corso Cavour to Via Università, is driven as somebody from Messina says",
+   "date": "2027-01-01",
+   "foot": [696098905, 696098525, 696098975]
   }
  ],
  "views": [
@@ -473,7 +473,9 @@
   {"at": [-28.8, -165.6], "turn": 155, "half": 8.6},
   {"at": [-33.6, -155.4], "turn": 155, "half": 8.6},
   {"at": [-21.1, -156.7], "turn": 69, "half": 3.4},
-  {"at": [-41.3, -164.3], "turn": 69, "half": 3.4}
+  {"at": [-41.3, -164.3], "turn": 69, "half": 3.4},
+  {"at": [-26.4, 59.6], "turn": 59, "half": 3.6},
+  {"at": [2.8, 77.1], "turn": 59, "half": 3.6}
  ],
  "gardens": [
   {"why": "Piazza Zaera: the grove by the roundabout, from the aerial photo of 2019; kinds by their look", "onPaving": true, "ring": 1.2, "instead": [], "beds": [], "trees": [[38.180845, 15.548005, "ficus", 8.5], [38.180862, 15.548120, "bigtree", 9], [38.180889, 15.548211, "ficus", 9], [38.180906, 15.548303, "bigtree", 8], [38.180771, 15.548089, "bigtree", 9], [38.180772, 15.548176, "ficus", 9], [38.180789, 15.548290, "ficus", 8.5], [38.180691, 15.548141, "bigtree", 8], [38.180726, 15.548244, "ficus", 8], [38.180843, 15.548325, "bigtree", 8.5], [38.180996, 15.548337, "bigtree", 7], [38.180960, 15.548429, "ficus", 7.5], [38.180997, 15.548258, "magnolia", 6]]},
@@ -1101,32 +1103,9 @@
      56.6,
      180
     ],
-    [
-     "duomoaisle",
-     21.8,
-     33.4,
-     0,
-     0.85,
-     0.42
-    ],
+    ["duomotreasury", 21, 44.275, 0],
     ["duomowing", -21.8, 33.4, 180],
-    [
-     "duomoaisle",
-     21.8,
-     45.0,
-     0,
-     0.85,
-     0.42
-    ],
     ["duomogate", -21.8, 45.0, 180],
-    [
-     "duomoaisle",
-     21.8,
-     56.6,
-     0,
-     0.85,
-     0.42
-    ],
     ["duomowing", -21.8, 56.6, 180],
     [
      "duomotransept",
