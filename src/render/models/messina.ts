@@ -180,7 +180,7 @@ function shell(g: Geo, y: number, z: number, long: number, wide: number, deep: n
       const lip = (p: typeof a): number[] => [s * p.w * 0.72, p.y + 0.02, p.z];
       const bed = (p: typeof a): number[] => [0, p.y - p.d * 0.5, p.z];
       const [p, q] = [ring(a), ring(b)];
-      const quad = (c: number[], d: number[], e: number[], f: number[], colour: number): void => void (s > 0 ? g.quad(c, d, e, f, colour) : g.quad(f, e, d, c, colour));
+      const quad = (c: number[], d: number[], e: number[], f: number[], colour: number): void => void (s < 0 ? g.quad(c, d, e, f, colour) : g.quad(f, e, d, c, colour));
       quad(p[0]!, p[1]!, q[1]!, q[0]!, other);
       quad(p[1]!, p[2]!, q[2]!, q[1]!, k % 2 ? hex : speck);
       quad(q[0]!, lip(b), lip(a), p[0]!, speck);
@@ -1109,7 +1109,8 @@ export const MESSINA: Record<Key, (g: Geo) => void> = {
           const at = (dx: number, dy: number, out = 0): number[] => [x + s * dx, y + dy, z + s * out];
           g.quad(at(-0.55, 0), at(0.55, 0), at(0.55, high), at(-0.55, high), GLASS, 0, LAMP);
           g.quad(at(-0.55, high), at(0.55, high), at(0.35, high + 0.45), at(-0.35, high + 0.45), y > 4 ? MARBLE : GLASS);
-          for (const side of [-1, 1]) g.quad(at(side * 0.58, 0, 0.02), at(side * 0.95, 0, 0.02), at(side * 0.95, high, 0.02), at(side * 0.58, high, 0.02), 0x7e3b34);
+          // From the smaller dx to the larger, so that both shutters face the same way as the pane.
+          for (const [a, b] of [[-0.95, -0.58], [0.58, 0.95]] as const) g.quad(at(a, 0, 0.02), at(b, 0, 0.02), at(b, high, 0.02), at(a, high, 0.02), 0x7e3b34);
           if (y > 4) g.box(x, y - 0.22, s * 5.4, 1.5, 0.14, 0.22, MARBLE);
         }
       }
@@ -1159,11 +1160,16 @@ export const MESSINA: Record<Key, (g: Geo) => void> = {
         const [[ax, az], [bx, bz]] = [at(k, r), at(k + 1, r)];
         const len = Math.hypot(bx - ax, bz - az) / 2;
         const [mx, mz, ux, uz] = [(ax + bx) / 2, (az + bz) / 2, (bx - ax) / (2 * len), (bz - az) / (2 * len)];
-        const c = (l: number, o: number, y: number): number[] => [mx + ux * l + uz * o, y, mz + uz * l - ux * o];
+        const c = (l: number, o: number, y: number): number[] => [mx + ux * l - uz * o, y, mz + uz * l + ux * o];
         const o = deep / 2;
         g.quad(c(-len, o, high), c(len, o, high), c(len, -o, high), c(-len, -o, high), hex);
         g.quad(c(-len, -o, 0), c(-len, -o, high), c(len, -o, high), c(len, -o, 0), hex);
         g.quad(c(len, o, 0), c(len, o, high), c(-len, o, high), c(-len, o, 0), hex);
+        // Each stone has its ends: the wall is looked into at its two ends and at its bends.
+        g.quad(c(-len, o, 0), c(-len, o, high), c(-len, -o, high), c(-len, -o, 0), hex);
+        g.quad(c(len, -o, 0), c(len, -o, high), c(len, o, high), c(len, o, 0), hex);
+        // And an underside, which is seen while it goes over the edge.
+        g.quad(c(-len, -o, 0), c(len, -o, 0), c(len, o, 0), c(-len, o, 0), hex);
       }
     }
     // The lower shell, brown and pebbled, its hollow side up.

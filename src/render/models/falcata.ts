@@ -298,7 +298,7 @@ export const FALCATA = {
     const fore = 3.8;
     // A place on the ship, turned over to its side around the keel line.
     const at = (x: number, y: number, z: number): number[] => [x * Math.cos(lean) - y * Math.sin(lean) + 0.55, x * Math.sin(lean) + y * Math.cos(lean), z + fore];
-    const line = (a: number[], b: number[], r: number, hex: number): void => void g.limb(a[0]!, a[1]!, a[2]!, b[0]!, b[1]!, b[2]!, r, hex, r);
+    const line = (a: number[], b: number[], r: number, hex: number): void => void g.limb(a[0]!, a[1]!, a[2]!, b[0]!, b[1]!, b[2]!, r, hex, r, 0, 'foot');
     // Along the ship: where, half the width at the water and at the top, and how high the side is.
     const ribs = [[-1, 3.5, 4.1, 7.6], [4, 3.4, 4.1, 7.9], [8.5, 2.6, 3.5, 8.3], [11.8, 1.2, 2.1, 8.7], [13.2, 0.05, 0.2, 9]] as const;
     for (const s of [-1, 1]) {
@@ -333,7 +333,13 @@ export const FALCATA = {
       const [z1, , t1, h1] = ribs[k + 1]!;
       g.quad(at(-t0, h0 - 0.15, z0), at(-t1, h1 - 0.15, z1), at(t1, h1 - 0.15, z1), at(t0, h0 - 0.15, z0), 0x8f5b41);
     }
-    g.quad(at(-3.5, -1, -1), at(3.5, -1, -1), at(4.1, 7.5, -1), at(-4.1, 7.5, -1), SOOT);
+    g.quad(at(-4.1, 7.6, -1), at(4.1, 7.6, -1), at(3.5, -1, -1), at(-3.5, -1, -1), SOOT);
+    // The bottom: the bow is seen from below while it goes into the hole.
+    for (let k = 0; k + 1 < ribs.length; k++) {
+      const [z0, w0] = ribs[k]!;
+      const [z1, w1] = ribs[k + 1]!;
+      g.quad(at(-w0, -1, z0), at(w0, -1, z0), at(w1, -1, z1), at(-w1, -1, z1), SOOT);
+    }
     // Winches, bollards, the stump of a mast, and the thick red rope that hangs from the bow.
     for (const [x, z, w, h, d, hex] of [[-1.4, 2.5, 1.6, 1, 1.2, SCALE], [1.5, 3, 1.4, 0.8, 1.4, SOOT], [0, 7, 2.2, 0.7, 1, SCALE], [-2.6, 5.5, 0.4, 0.8, 0.4, SOOT], [2.6, 6, 0.4, 0.8, 0.4, SOOT], [-1.2, 10, 0.4, 0.8, 0.4, SOOT], [1.2, 10, 0.4, 0.8, 0.4, SOOT]] as const) {
       const p = at(x, 7.8 + (z > 6 ? 0.5 : 0), z);
@@ -365,7 +371,7 @@ export const FALCATA = {
         const w = k < 1 ? 5.2 : k > 8 ? 4.6 : 6;
         const y = s > 0 ? top : rim[(k + 3) % rim.length]!;
         g.box(s * w, -1.6, z, 0.5, 1.75 + y, 4, k % 3 === 0 ? SCALE : k % 3 === 1 ? RUST : 0x7a4330);
-        if (y > 0.4) g.box(s * (w - 0.3), y - 0.1, z + 0.6, 0.9, 0.25, 2.2, 0xc4703a);
+        if (y > 0.4) g.box(s * (w - 0.3), y - 0.08, z + 0.6, 0.9, 0.25, 2.2, 0xc4703a);
       }
     });
     // Decks that are still there, and pale weed on them.
