@@ -6,6 +6,8 @@
 export const SLOW = {
   /** An office of the Department comes down. */
   office: { rate: 0.38, hold: 0.32, back: 0 },
+  /** The desk of the boss is eaten. */
+  desk: { rate: 0.3, hold: 0.3, back: 0.15 },
   /** A great building comes down, weakened from inside. Monuments later. */
   collapse: { rate: 0.33, hold: 0.6, back: 0.4 },
 } as const;

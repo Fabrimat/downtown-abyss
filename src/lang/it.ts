@@ -1178,7 +1178,7 @@ export const it: Words = {
     wreck: 'Distruggi il 60% della sala',
     open: "L'ufficio del capo è aperto",
     swallow: 'Inghiotti la scrivania del capo',
-    weak: 'Indebolita. Esci e mettiti sotto',
+    weak: 'Palazzo indebolito: esci e fallo crollare',
     all: 'Non resta niente',
   },
   map: {

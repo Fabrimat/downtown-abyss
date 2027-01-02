@@ -88,6 +88,18 @@ export class Insides {
     return this.weakened.has(at);
   }
 
+  /** Where a weakened building still stands, if one does near the start of the city that is planned. */
+  weakSite(): { x: number; z: number } | null {
+    if (!this.on) return null;
+    const { game } = this;
+    for (const q of game.world.offices.values()) {
+      if (q.branch !== 'foundry' || !this.weak(q.id)) continue;
+      const [x, z] = siteOf(q, ...PARTS.branch);
+      if (game.department.standing(KEYS.foundry, x, z)) return { x, z };
+    }
+    return null;
+  }
+
   /** Looks what is under the hole, once a step, and lets the ring run. */
   watch(dt: number): void {
     if (!this.on) {

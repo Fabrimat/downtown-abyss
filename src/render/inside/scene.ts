@@ -30,6 +30,7 @@ import { disc, Hole } from './hole';
 import { Litter } from './litter';
 import { GROUND, HOUSE, LOOKS, topOf } from './looks';
 import { glass, lamp, model, shutter, walls } from './models';
+import { Prize } from './prize';
 import { cone, drawSprayer } from './sprayer';
 
 /** Seconds a thing takes to drop out of sight, and the walls of the office to go down. */
@@ -97,6 +98,7 @@ export class InsideView {
   private hole: Hole | null = null;
   private blobs: InstancedMesh | null = null;
   private litter: Litter | null = null;
+  private prize: Prize | null = null;
   private tint: Float32Array | null = null;
   private walling: Mesh[] = [];
   /** Red over the door of the boss while it is shut, green once it is open. */
@@ -163,6 +165,10 @@ export class InsideView {
         this.litter = new Litter(floor.things.length);
         this.scene.add(this.litter.mesh);
       },
+      () => {
+        this.prize = new Prize(floor);
+        this.scene.add(this.prize.group);
+      },
       () => void this.compile(),
     ];
   }
@@ -198,6 +204,7 @@ export class InsideView {
     sight(look, aspect, me.r, this.seen);
     this.arrange(room, floor, me, dt, calm);
     this.office(room, dt, calm);
+    this.prize!.update(room, dt, calm);
     this.hole!.update(dt, me, calm, this.gape);
     drawSprayer(room.sprayer, calm);
     this.renderer.render(this.scene, this.camera);
@@ -262,6 +269,9 @@ export class InsideView {
     this.kinds = [];
     this.walling = [];
     this.lamps = [];
+    this.prize?.dispose();
+    if (this.prize) this.scene.remove(this.prize.group);
+    this.prize = null;
     this.pane?.dispose();
     this.pane = null;
     this.ready = false;
@@ -364,6 +374,7 @@ void main(){
     this.shut = room.open ? 0 : 1;
     this.gape = 0;
     this.lead.x = this.lead.z = 0;
+    this.prize?.meet(room);
   }
 
   /** Only what is in sight is drawn: the instances of each kind are written afresh, one after the other. */

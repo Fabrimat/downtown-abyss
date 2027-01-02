@@ -383,7 +383,17 @@ async function boot(): Promise<void> {
         sound.play('lid-hit');
         buzz([60, 30, 90]);
         ui.inside.hit();
-      } else if (e === 'open' || e === 'weak') sound.play('win');
+      } else if (e === 'open') {
+        sound.play('unlock');
+        buzz([40, 40, 80]);
+        ui.inside.moment('opened');
+      } else if (e === 'weak') {
+        // The desk: a breath to watch it go.
+        if (!view.reducedMotion) slow.start('desk');
+        sound.play('desk-eaten');
+        buzz([80, 40, 80, 40, 160]);
+        ui.inside.moment('eaten');
+      }
       else if (e === 'fall') sound.play('rumble');
     },
     levelUp() {

@@ -127,6 +127,9 @@ export const CUES = {
   'train-horn': cue('street', -8, 5, 3, { vary: 0.3 }),
   'tram-bell': cue('street', -17, 2, 12, { vary: 0.2 }),
   steam: cue('street', -13, 2, 3),
+  // The office of the boss: its lock bursts, and later its desk is eaten.
+  unlock: cue('tune', -2, 9, 1, { ...tuned, duck: 7 }),
+  'desk-eaten': cue('tune', 0, 9, 1, { ...tuned, duck: 10 }),
   // Paper and buttons.
   click: cue('desk', -15, 6, 0.04, { vary: 0.4 }),
   back: cue('desk', -15, 6, 0.04, { vary: 0.4 }),

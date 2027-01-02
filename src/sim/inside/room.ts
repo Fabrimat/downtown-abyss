@@ -214,12 +214,15 @@ export class Room {
     const who = visitors.find((v) => !v.out);
     if (!who) return;
     this.swept = 0;
+    const weak = this.weak;
     this.things.forEach((t, i) => {
       if (this.gone[i]) return;
       const w = this.take(i, t);
       who.eaten += w;
       this.swept += t.kind === 'boss' ? INSIDE.boss : w * INSIDE.points;
     });
+    // The desk may have been among what was left.
+    if (this.weak && !weak) on('weak', -1, who);
     on('all', -1, who);
   }
 

@@ -313,6 +313,44 @@ def stamp():
     return [mix((cut(433598, a, 0.07, 0.9, 200, 5000), 0, -9), (cut(386226, 0, 0.4, r, 70, 3500, 0.25), 0.075, 0), (cut(427393, 0.17, 0.25, r * 1.1, 100, 4000), 0.075, -3)) for a, r in ((0.0, 1.0), (0.13, 0.93))]
 
 
+# The office of the boss. Made from nothing but sine waves and noise, and the same every time.
+
+
+def bell(note, long, gain=0.0):
+    t = np.arange(int(long * SR)) / SR
+    f = 440 * 2 ** ((note - 69) / 12)
+    x = sum(a * np.sin(2 * np.pi * f * k * t) * np.exp(-t * d) for k, a, d in ((1, 1, 4.5), (2.76, 0.45, 8), (5.4, 0.18, 14), (0.5, 0.25, 5)))
+    return lib.fade(x, 0.003, 0.08) * lib.amp(-14 + gain)
+
+
+def hiss(long, lo, hi, decay, seed, gain=0.0):
+    x = np.random.default_rng(seed).standard_normal(int(long * SR))
+    x = lib.band(x, lo, hi) * np.exp(-np.arange(len(x)) / SR * decay)
+    return lib.fade(x, 0.001, 0.01) * lib.amp(-20 + gain)
+
+
+def boom(start, end, long, gain=0.0):
+    t = np.arange(int(long * SR)) / SR
+    f = end + (start - end) * np.exp(-t * 12)
+    return lib.fade(np.sin(2 * np.pi * np.cumsum(f) / SR) * np.exp(-t * 6), 0.002, 0.08) * lib.amp(-8 + gain)
+
+
+@cue('unlock', 'synthesized')
+def unlock():
+    """Two clicks of a lock, the clunk of its bolt, and four bells going up."""
+    lock = [(hiss(0.06, 1500, 7000, 80, 1), 0.0, -2), (hiss(0.08, 900, 5000, 60, 2), 0.11, 0), (boom(260, 110, 0.3), 0.12, -3)]
+    return [mix(*lock, *((bell(n, 1.1 if i == 3 else 0.5), 0.3 + i * 0.11, -4 + i) for i, n in enumerate((72, 76, 79, 84))))]
+
+
+@cue('desk-eaten', 'synthesized')
+def desk_eaten():
+    """A deep gulp of a blow, paper in the air, three stamps, and a high chord that stays."""
+    paper = [(hiss(0.09, 1200, 8000, 35, 10 + i), 0.08 + i * 0.047 + (i * 7 % 5) * 0.011, -4 - i * 0.4) for i in range(22)]
+    stamps = [(mix((boom(190, 60, 0.25), 0, 0), (hiss(0.07, 200, 2500, 50, 40 + i), 0, -2)), at, -3) for i, at in enumerate((0.32, 0.5, 0.68))]
+    chord = [(bell(n, 1.3), 0.85 + i * 0.03, -1) for i, n in enumerate((65, 69, 72, 77, 81))]
+    return [mix((boom(150, 45, 0.7), 0, -5), *paper, *stamps, *chord)]
+
+
 @cue('cards')
 def cards():
     return [bend(cut(412550, 1.42, 0.62, 0.95, 300, 8000, 0.08, 0.03), 5000, -7)]

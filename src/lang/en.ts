@@ -1217,7 +1217,7 @@ export const en = {
     wreck: 'Wreck 60% of the hall',
     open: "The boss's office is open",
     swallow: "Swallow the boss's desk",
-    weak: 'Weakened. Leave, then stand under it',
+    weak: 'Building weakened: get out and bring it down',
     all: 'Everything gone',
   },
   map: {

@@ -8,6 +8,8 @@ import { INSIDE } from '../sim/inside/numbers';
 import type { Room, Visitor } from '../sim/inside/room';
 import { el } from './dom';
 import { goalOf, nearestArea, open } from './inside-guide';
+import { place } from './inside-pointer';
+import { EATEN, OPENED, Signs } from './inside-signs';
 
 /** Screen position of a place, on the ground or above it. */
 type Project = (x: number, y: number, z: number, out: { x: number; y: number }) => boolean;
@@ -23,19 +25,23 @@ const LOOK = 0.2;
 const NEAR = 8;
 /** Milliseconds between two stickers of points: in there the share is what counts. */
 const RARELY = 5000;
+/** Metres above the goal that its marker keeps clear of, and above a weakened building for its badge. */
+const HEAD = 2.5;
+const ROOF = 9;
 
 export class InsideHud {
   private readonly ring = el('div', 'inside-ring');
   private readonly share = el('b', 'inside-share');
   private readonly fill = el('i');
   private readonly task = el('div', 'inside-task');
-  private readonly bar = el('div', 'inside-bar', this.share, el('div', 'inside-track', this.fill, el('s')), this.task);
+  private readonly signs = new Signs();
+  private readonly bar = el('div', 'inside-bar', this.share, el('div', 'inside-track', this.fill, this.signs.missing, el('s'), this.signs.badge), this.task, this.signs.score);
   private readonly gained = el('div', 'inside-gain');
   private readonly way = el('div', 'inside-way');
   private readonly arrow = el('div', 'arrow inside-arrow', el('i'));
   private readonly fade = el('div', 'inside-fade');
   private readonly said = el('div', 'inside-said');
-  readonly el = el('div', 'inside', this.ring, this.bar, this.gained, this.way, this.arrow, this.fade, this.said);
+  readonly el = el('div', 'inside', this.ring, this.bar, this.gained, this.way, this.arrow, this.fade, this.said, ...this.signs.parts);
   private readonly spot = { x: 0, y: 0 };
   private readonly aim = { x: 0, y: 0 };
   private stage = 0;
@@ -44,8 +50,12 @@ export class InsideHud {
   /** Seconds of the room: when there was last something to do in sight, and when that was last looked for. */
   private seen = 0;
   private looked = 0;
-  private eaten = 0;
   private to: { x: number; z: number } | null = null;
+  /** Seconds of the room until which the news is told, and the marker waits. */
+  private until = 0;
+  /** What was last taken, and what has just happened to the office: both are told at the next picture. */
+  private taken = 0;
+  private news: 'opened' | 'eaten' | null = null;
 
   constructor() {
     this.said.setAttribute('role', 'status');
@@ -58,7 +68,9 @@ export class InsideHud {
 
   /** Black at once, and out of it again: going in or coming out. */
   cut(): void {
-    this.stage = this.seen = this.looked = this.eaten = this.next = 0;
+    this.stage = this.seen = this.looked = this.next = this.until = this.taken = 0;
+    this.news = null;
+    this.signs.clear();
     this.to = null;
     this.written = this.said.textContent = '';
     this.gained.classList.remove('go', 'all');
@@ -71,10 +83,18 @@ export class InsideHud {
 
   /** What has just been taken in there. */
   gain(points: number): void {
+    this.taken = points;
     const now = performance.now();
     if (points <= 0 || now < this.next) return;
     this.next = now + RARELY;
     this.stick(`+${points}`, false);
+  }
+
+  /** The office of the boss has just opened, or its desk has just gone. Never called for a kept run. */
+  moment(what: 'opened' | 'eaten'): void {
+    this.news = what;
+    // The points of the desk have their own way to the counter.
+    if (what === 'eaten') this.gained.classList.remove('go');
   }
 
   /** The hall has been emptied. */
@@ -111,14 +131,20 @@ export class InsideHud {
     }
 
     this.bar.hidden = !room;
+    this.outside(game, city);
     this.way.hidden = !(room && me && room.time >= INSIDE.fade && room.time < INSIDE.fade + SHOWN && hall(me.x, 0, me.z - AHEAD, spot));
     if (!room || !me) {
       this.arrow.classList.remove('on');
       this.gained.classList.remove('go');
+      this.signs.point(null, false);
+      this.signs.hush();
       return;
     }
     // The arrows keep under the bar, however high the letters make it.
-    const under = this.bar.offsetTop + this.bar.offsetHeight + 34;
+    const bar = this.bar.offsetTop + this.bar.offsetHeight;
+    const under = bar + 34;
+    // With a goal there is a marker that stays, and the way up the hall is not needed.
+    if (room.open) this.way.hidden = true;
     if (!this.way.hidden) spot.y = Math.max(spot.y, under);
     if (!this.way.hidden) this.way.style.transform = `translate(${spot.x}px, ${spot.y}px)`;
     if (hall(me.x, 0, me.z, spot)) this.gained.style.translate = `${spot.x}px ${spot.y}px`;
@@ -138,7 +164,53 @@ export class InsideHud {
     }
     if (stage > this.stage) this.said.textContent = stage === 3 ? `${t('inside.all')}. ${task}` : `${share}. ${stage === 2 ? task : t('inside.open')}`;
     this.stage = stage;
+    this.signs.show(room.share, room.open, room.weak);
+    this.tell(game, room, me, hall);
     this.guide(room, me, hall, under);
+    this.lead(room, me, hall, bar);
+  }
+
+  /** The moment that is due, and the end of its news. */
+  private tell(game: Game, room: Room, me: Visitor, hall: Project): void {
+    if (this.news) {
+      this.until = room.time + (this.news === 'opened' ? OPENED : EATEN);
+      if (this.news === 'opened') this.signs.opened();
+      else {
+        const from = hall(me.x, 0, me.z, this.aim) ? this.aim : { x: 0, y: 0 };
+        this.signs.eaten(this.taken, game.score, from, this.share);
+      }
+      this.news = null;
+    } else if (room.time >= this.until) this.signs.hush();
+  }
+
+  /** The marker to the desk, and once it is eaten to the door. */
+  private lead(room: Room, me: Visitor, hall: Project, bar: number): void {
+    const goal = goalOf(room);
+    const root = this.el.parentElement;
+    const { aim, spot } = this;
+    // While the lock bursts the news has the picture to itself. The way out is told at once.
+    if (!goal || !root || (!room.weak && room.time < this.until) || !hall(me.x, 0, me.z, spot)) {
+      this.signs.point(null, room.weak);
+      return;
+    }
+    const hole = { x: spot.x, y: spot.y };
+    const wide = hall(me.x + me.r, 0, me.z, spot) ? Math.abs(spot.x - hole.x) : 0;
+    const head = { x: 0, y: 0 };
+    const seen = hall(goal.x, 0, goal.z, aim);
+    hall(goal.x, HEAD, goal.z, head);
+    const frame = { w: root.clientWidth, h: root.clientHeight, top: bar, news: this.signs.newsTop() };
+    this.signs.point(place(frame, aim, head, seen, Math.atan2(goal.z - me.z, goal.x - me.x), hole, wide), room.weak);
+  }
+
+  /** In the city a weakened building wears a badge, so that it is told from all the others. */
+  private outside(game: Game, city: Project): void {
+    const at = game.insides.room ? null : game.insides.weakSite();
+    const root = this.el.parentElement;
+    const { spot } = this;
+    const shown = !!at && !!root && city(at.x, 0, at.z, spot) && spot.x > 0 && spot.x < root.clientWidth && spot.y > 0 && spot.y < root.clientHeight;
+    // Over the roof, and never out of the picture while the building is in it.
+    if (shown && city(at.x, ROOF, at.z, spot)) spot.y = Math.max(spot.y, 50);
+    this.signs.weakened(shown ? spot : null);
   }
 
   /** The arrow at the edge: only after a while with nothing to do in sight, and never more than one. */
@@ -150,16 +222,11 @@ export class InsideHud {
     const shows = (x: number, z: number): boolean => hall(x, 0, z, aim) && aim.x > 0 && aim.x < w && aim.y > 0 && aim.y < h;
     if (room.time - this.looked >= LOOK || room.time < this.looked) {
       this.looked = room.time;
-      const goal = goalOf(room);
-      // With a goal it is the goal that has to be in sight, or the eating has to go on.
-      const busy = goal
-        ? room.share > this.eaten || shows(goal.x, goal.z)
-        : room.interior.floors[me.floor]!.things.some((th, i) => open(room, i, th) && (Math.hypot(th.x - me.x, th.z - me.z) < NEAR || shows(th.x, th.z)));
-      this.eaten = room.share;
+      const busy = room.interior.floors[me.floor]!.things.some((th, i) => open(room, i, th) && (Math.hypot(th.x - me.x, th.z - me.z) < NEAR || shows(th.x, th.z)));
       if (busy) this.seen = room.time;
-      this.to = room.time - this.seen >= LOST ? (goal ?? nearestArea(room, me)) : null;
+      this.to = !goalOf(room) && room.time - this.seen >= LOST ? nearestArea(room, me) : null;
     }
-    const { to } = this;
+    const to = goalOf(room) ? null : this.to;
     this.arrow.classList.toggle('on', !!to && !!this.way.hidden);
     if (!to || !hall(me.x, 0, me.z, spot)) return;
     // North is up in there, so the way on the ground is the way on the screen.
