@@ -639,7 +639,7 @@ export class People {
   alight(h: Halt, door: number, carrier: Obj): boolean {
     const x = h.doorX[door]!;
     const z = h.doorZ[door]!;
-    if (h.kind === 'tram') return this.descend(carrier, x, z, h.line, h.side);
+    if (h.kind === 'tram') return this.descend(carrier, x, z, h.line, h.side, h);
     const w = this.emerge(carrier, x, z, this.steep(h));
     if (!w) return false;
     const [, s] = this.closest(h.line, h.x, h.z);
@@ -654,9 +654,11 @@ export class People {
   }
 
   /** The same in the middle of a road: straight to the pavement on this side of it, or over the crossing of an island, and then on. */
-  descend(carrier: Obj, x: number, z: number, line: Line, side: number): boolean {
+  descend(carrier: Obj, x: number, z: number, line: Line, side: number, stop: Halt | null = null): boolean {
     const w = this.emerge(carrier, x, z);
     if (!w) return false;
+    // Onto the platform where there is one, and down from it, not through its slab.
+    if (stop?.flat) w.perch = stop;
     const [, s] = this.closest(line, x, z);
     const island = this.world.cutter.bays(line).find((b) => b.side === side && b.island && Math.abs(s - b.s) < reachOf(b)) ?? null;
     this.off(w, line, side, this.rng.chance(0.5) ? 1 : -1, s, island);

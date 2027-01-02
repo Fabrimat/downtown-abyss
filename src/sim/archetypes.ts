@@ -86,8 +86,6 @@ const rows = {
   tool: ['street', 0.18, 0.1, 0.6],
   shopping: ['street', 0.42, 0.24, 0.44],
   parcel: ['street', 0.38, 0.3, 0.34],
-  placard: ['street', 0.85, 0.12, 2.1],
-  drum: ['street', 0.56, 0.56, 0.42],
   suitcase: ['street', 0.42, 0.26, 0.7],
   // Food that fell out of a hand, a little larger than in reality so that it can be told apart.
   pizzaslice: ['street', 0.3, 0.05, 0.3],
@@ -286,18 +284,13 @@ const rows = {
   tramshelter: ['rail', 5.4, 2.9, 1.1],
   tramdeck: ['rail', 3.9, 0.15, 2.05],
   tramlight: ['rail', 0.5, 3.5, 0.5, { need: 0.6 }],
-  walklight: ['rail', 0.5, 2.95, 0.5, { need: 0.55 }],
   // Messina
   straitbus: ['vehicles', 2.6, 3.1, 9.6],
   straittramcab: ['rail', 2.7, 3.3, 5.4, { worth: 1.3 }],
   straittrammid: ['rail', 2.7, 5.2, 5.4, { worth: 1.2 }],
   straittramlink: ['rail', 2.7, 3.3, 2.4, { worth: 1.2 }],
   straittramshelter: ['rail', 5.11, 3.73, 1.19],
-  straittramlamp: ['rail', 0.26, 3.0, 0.26],
   straittramdeck: ['rail', 3.9, 0.28, 2.05],
-  straittramramp: ['rail', 1.2, 0.28, 2.05],
-  straittramsign: ['rail', 1.0, 3.0, 0.38],
-  straittramboard: ['rail', 0.72, 1.76, 0.46],
   stairs: ['rail', 3.8, 3.6, 2.1, { need: 1.6 }],
   station: ['buildings', 30.0, 11.0, 9.0, { solid: true, need: 7 }],
   terminus: ['buildings', 46.0, 17.0, 13.0, { solid: true, need: 10.5 }],
@@ -642,10 +635,7 @@ const rows = {
   // Very old and very tall ones, see models/oldtrees.ts.
   banyan: ['nature', 28.0, 21.0, 28.0, { need: 9, solid: true, worth: 2.2 }],
   greatfig: ['nature', 18.0, 20.0, 18.0, { need: 5.6, solid: true, worth: 1.8 }],
-  stonepine: ['nature', 9.4, 11.0, 9.4, { need: 2.6, solid: true, worth: 1.4 }],
   columnpine: ['nature', 5.8, 26.0, 5.8, { need: 4, solid: true, worth: 1.8 }],
-  // On the seafront of Messina, see models/messinasquare.ts.
-  whitedisc: ['street', 1.45, 0.57, 1.45],
   podocarp: ['nature', 10.4, 16.0, 10.4, { need: 3.8, solid: true, worth: 1.6 }],
   jacaranda: ['nature', 5.4, 6.4, 5.4, { need: 2 }],
   quaybay: ['buildings', 13.4, 20.0, 17.3, { solid: true, worth: 1.4 }],
@@ -681,16 +671,6 @@ const rows = {
   travertine: ['buildings', 12.0, 9.0, 10.0, S],
   galleriafront: ['buildings', 14.2, 22.7, 12.3, { need: 8, solid: true, worth: 2 }],
   masotto: ['street', 11.6, 6.7, 9.4, { need: 4.2, solid: true, worth: 2 }],
-  seafountain: ['street', 12.0, 4.8, 12.0, { need: 3.6, solid: true, worth: 1.6 }],
-  archwing: ['buildings', 12.0, 8.9, 11.0, S],
-  // The south end of the Fiera park. Tower and pavilion come apart floor by floor, see render/joints.ts.
-  fieratower: ['buildings', 12.0, 20.4, 11.0, { solid: true, worth: 2.4 }],
-  fierahall: ['buildings', 9.0, 5.2, 11.0, S],
-  fieracanopy: ['buildings', 11.8, 3.2, 4.8, S],
-  fierawalk: ['buildings', 8.5, 3.5, 5.6, S],
-  fierahouse: ['buildings', 10.0, 5.6, 13.6, S],
-  fieradeck: ['buildings', 28.0, 1.4, 28.0, { solid: true, worth: 1.6 }],
-  fierapavilion: ['buildings', 14.8, 12.1, 7.3, { solid: true, worth: 1.6 }],
   // Gent, see docs/cities.md. The churches, the castle and the halls come in parts.
   stepgable: ['buildings', 8.0, 13.4, 9.0, S],
   bellgable: ['buildings', 8.2, 13.4, 9.0, S],
@@ -794,7 +774,6 @@ const rows = {
   rimbin: ['street', 0.7, 1.1, 0.7],
   duomowing: ['buildings', 8.6, 9.6, 11.6, { need: 4.4, solid: true, worth: 1.4 }],
   duomogate: ['buildings', 8.8, 9.6, 11.6, { need: 4.4, solid: true, worth: 1.4 }],
-  duomotreasury: ['buildings', 7.6, 9.0, 36.8, { need: 6, solid: true, worth: 2 }],
   immacolata: ['street', 9.2, 12.4, 9.2, { need: 3.6, solid: true, worth: 2 }],
   // In the gardens of the south, see models/planting.ts.
   umbrellapine: ['nature', 12.0, 13.8, 12.0, { need: 2.8 }],
@@ -874,6 +853,27 @@ const rows = {
   rigopoppa: ['vehicles', 13.0, 5.6, 44.0, { need: 5, worth: 1.8 }],
   // What it was built to carry.
   roundcar: ['vehicles', 1.7, 1.5, 3.8],
+  stonepine: ['nature', 9.4, 11.0, 9.4, { need: 2.6, solid: true, worth: 1.4 }],
+  // On the seafront of Messina, see models/messinasquare.ts.
+  whitedisc: ['street', 1.45, 0.57, 1.45],
+  seafountain: ['street', 12.0, 4.8, 12.0, { need: 3.6, solid: true, worth: 1.6 }],
+  archwing: ['buildings', 12.0, 8.9, 11.0, S],
+  // The south end of the Fiera park. Tower and pavilion come apart floor by floor, see render/joints.ts.
+  fieratower: ['buildings', 12.0, 20.4, 11.0, { solid: true, worth: 2.4 }],
+  fierahall: ['buildings', 9.0, 5.2, 11.0, S],
+  fieracanopy: ['buildings', 11.8, 3.2, 4.8, S],
+  fierawalk: ['buildings', 8.5, 3.5, 5.6, S],
+  fierahouse: ['buildings', 10.0, 5.6, 13.6, S],
+  fieradeck: ['buildings', 28.0, 1.4, 28.0, { solid: true, worth: 1.6 }],
+  fierapavilion: ['buildings', 14.8, 12.1, 7.3, { solid: true, worth: 1.6 }],
+  placard: ['street', 0.85, 0.12, 2.1],
+  drum: ['street', 0.56, 0.56, 0.42],
+  straittramlamp: ['rail', 0.26, 3.0, 0.26],
+  straittramramp: ['rail', 1.2, 0.28, 2.05],
+  straittramsign: ['rail', 1.0, 3.0, 0.38],
+  straittramboard: ['rail', 0.72, 1.76, 0.46],
+  walklight: ['rail', 0.5, 2.95, 0.5, { need: 0.55 }],
+  duomotreasury: ['buildings', 7.6, 9.0, 36.8, { need: 6, solid: true, worth: 2 }],
 } satisfies Record<string, Row>;
 
 export type ArchKey = keyof typeof rows;
