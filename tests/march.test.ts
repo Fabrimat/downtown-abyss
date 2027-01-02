@@ -1,6 +1,7 @@
 /** Marches: that they come from out of sight, walk their way, that cars never drive through them nor stand for ever. */
 import messina from '../src/cities/messina.json';
 import { RealPlan, type CityMap } from '../src/sim/plan/real';
+import { everything, parts } from './cities';
 import { NULL_STAGE, World } from '../src/sim/world';
 import type { Line } from '../src/sim/plan/net';
 import type { Junction } from '../src/sim/plan/streets';
@@ -344,13 +345,18 @@ test('march regressions require a banner even with enough people', () => {
 });
 
 test('a Messina junction with a tram arm cannot start a march', () => {
-  const plan = new RealPlan(messina as unknown as CityMap, 1);
+  const plan = new RealPlan(messina as unknown as CityMap, 1, false, parts());
   const world = new World(1, NULL_STAGE, plan);
   // Real street geometry, with a tram profile added to the crossing street.
-  const street = plan.around(200, -20, 280, 80).flatMap((f) => plan.lines(f)).find(l => l.a.x === 236.7 && l.a.z === 30.3 && l.b.x === 243.6)!;
-  const arm = street.a.lines.find(l => l !== street)!;
   vi.spyOn(world, 'chunkAt').mockReturnValue({} as NonNullable<ReturnType<World['chunkAt']>>);
   vi.spyOn(world, 'open').mockReturnValue(false);
+  // The street nearest to the north side of the Duomo that a march can take up to a junction with another arm.
+  const off = (l: { a: { x: number; z: number } }): number => Math.hypot(l.a.x - 236.7, l.a.z - 30.3);
+  const street = everything(plan)
+    .net.lines.filter((l) => l.kind === 'street' && !l.foot)
+    .sort((l, q) => off(l) - off(q))
+    .find((l) => route(world, l, l.a, () => true) !== null)!;
+  const arm = street.a.lines.find((l) => l !== street)!;
   expect(route(world, street, street.a, () => true)).not.toBeNull();
   arm.profile = 'tram';
   expect(route(world, street, street.a, () => true)).toBeNull();

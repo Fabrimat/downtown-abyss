@@ -30,7 +30,7 @@ function corners(x: number, z: number, turn: number, w: number, d: number): XZ[]
   return ([[-1, -1], [1, -1], [1, 1], [-1, 1]] as const).map(([i, j]) => [x + (c * i * w) / 2 + (s * j * d) / 2, z - (s * i * w) / 2 + (c * j * d) / 2]);
 }
 /** Of a tree it is the trunk: its crown may reach over a street. */
-const CROWNED: ReadonlySet<ArchKey> = new Set<ArchKey>(['tree', 'pine', 'bigtree', 'greatfig', 'ficus', 'clipfig', 'datepalm', 'fanpalm', 'banyan', 'magnolia', 'jacaranda', 'evergreen', 'umbrellapine', 'youngtree']);
+const CROWNED: ReadonlySet<ArchKey> = new Set<ArchKey>(['stonepine', 'balltree', 'tree', 'pine', 'bigtree', 'greatfig', 'ficus', 'clipfig', 'datepalm', 'fanpalm', 'banyan', 'magnolia', 'jacaranda', 'evergreen', 'umbrellapine', 'youngtree']);
 const footprint = ([key, x, z, turn, wide]: Mark): XZ[] => (CROWNED.has(key) ? corners(x, z, turn, 0.8 * wide, 0.8 * wide) : corners(x, z, turn, ARCH[key].w * wide, ARCH[key].d * wide));
 
 function toSegment([px, pz]: XZ, [ax, az]: XZ, [bx, bz]: XZ): number {

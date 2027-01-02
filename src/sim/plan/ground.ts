@@ -858,7 +858,19 @@ function marks(g: Painter, l: Line, bays: readonly Bay[]): void {
     const [x, z, dx, dz] = at(c - 1.3);
     if (j.signal || l.kind === 'link') {
       ramps(g, l, start, c - 1.3);
-      for (let o = -l.half + 0.35; o < l.half - 0.6; o += 1.15) bar(g, x, z, dx, dz, -1, 1, o, o + 0.6);
+      // Where two streets leave at a sharp angle their zebras cross: the later one leaves out what the earlier one has painted.
+      const mine = j.arms.findIndex((r) => r.line === l && r.start === start);
+      const earlier = j.arms
+        .slice(0, Math.max(0, mine))
+        .filter((r) => (j.signal || r.line.kind === 'link') && !r.line.foot)
+        .map((r) => ({ half: r.half, at: along(r.line.pts, r.start ? r.clear - 1.3 : r.line.length - r.clear + 1.3) }));
+      for (let o = -l.half + 0.35; o < l.half - 0.6; o += 1.15) {
+        const q = boxed(x, z, dx, dz, -1, 1, o, o + 0.6);
+        const painted = earlier.some(({ half, at: [zx, zz, ux, uz] }) =>
+          [0, 2, 4, 6].some((k) => Math.abs((q[k]! - zx) * ux + (q[k + 1]! - zz) * uz) < 1.2 && Math.abs((q[k + 1]! - zz) * ux - (q[k]! - zx) * uz) < half),
+        );
+        if (!painted) bar(g, x, z, dx, dz, -1, 1, o, o + 0.6);
+      }
     }
     const [sx, sz, sdx, sdz] = at(c + 0.6);
     // Traffic keeps right. Towards the node that is the left hand side of the way out.

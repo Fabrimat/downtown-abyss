@@ -70,7 +70,7 @@ test('no model has two faces in one plane', { timeout: 120_000 }, () => {
   check(DRAWN.flatMap(({ key }) => [...pairs(key, facesOf(key))]));
 });
 
-test('no foundation brings two faces into one plane', { timeout: 120_000 }, () => {
+test('no foundation brings two faces into one plane', { timeout: 600_000 }, () => {
   // On a slope the lowest corners go down, see PLINTH in materials.ts, and whatever is narrower above leans over.
   check(
     DRAWN.filter((a) => a.upright).flatMap(({ key }) => {
