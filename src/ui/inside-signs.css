@@ -157,6 +157,13 @@
   overflow-wrap: anywhere;
 }
 
+/* Upright it stays above the button in the corner. */
+@media (orientation: portrait) {
+  .goal-news {
+    bottom: calc(max(0.65rem, env(safe-area-inset-bottom)) + 8.5rem);
+  }
+}
+
 .goal-news .goal-sign {
   flex: none;
   width: 2.2rem;

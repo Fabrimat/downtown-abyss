@@ -15,6 +15,8 @@ export interface Frame {
   h: number;
   top: number;
   news?: number;
+  /** A button that is in there too. */
+  button?: { x0: number; y0: number; x1: number; y1: number };
 }
 
 /** `a`: where its tip points, radians on the screen. `over`: it floats at the goal, and not at the edge. */
@@ -39,7 +41,9 @@ export function place(frame: Frame, goal: At, head: At, seen: boolean, way: numb
   const low = frame.news ?? frame.h;
   const bottom = Math.max(top, Math.min(frame.h - 60, low - MARK - 8));
   const clear = wide + MARK;
-  const free = (x: number, y: number): boolean => x >= left && x <= right && y >= top && y <= bottom && Math.hypot(x - hole.x, y - hole.y) >= clear;
+  const { button } = frame;
+  const covers = (x: number, y: number): boolean => !!button && x + MARK > button.x0 && x - MARK < button.x1 && y + MARK > button.y0 && y - MARK < button.y1;
+  const free = (x: number, y: number): boolean => !covers(x, y) && x >= left && x <= right && y >= top && y <= bottom && Math.hypot(x - hole.x, y - hole.y) >= clear;
   const over = seen && goal.x > left && goal.x < right && goal.y > frame.top && goal.y < Math.min(frame.h, low) - MARK;
   if (over) {
     if (Math.hypot(goal.x - hole.x, goal.y - hole.y) < wide * 1.5) return null;
@@ -60,7 +64,10 @@ export function place(frame: Frame, goal: At, head: At, seen: boolean, way: numb
   const along = sin > 0 ? bottom - from.y : from.y - top;
   const k = Math.max(0, Math.min(Math.abs(cos) > 1e-6 ? across / Math.abs(cos) : Infinity, Math.abs(sin) > 1e-6 ? along / Math.abs(sin) : Infinity));
   // The edge, and if the hole sits there: round the hole, as near to the right direction as there is room.
-  const tries: [number, number][] = [[from.x + cos * k, from.y + sin * k]];
+  const edge: [number, number] = [from.x + cos * k, from.y + sin * k];
+  // Along the edge it steps up over the button.
+  if (covers(...edge)) edge[1] = button!.y0 - MARK;
+  const tries = [edge];
   for (let turn = 0; turn <= 12; turn++) {
     const round = way + (turn % 2 ? -1 : 1) * Math.ceil(turn / 2) * (Math.PI / 6);
     tries.push([clamp(hole.x + Math.cos(round) * (clear + 1), left, right), clamp(hole.y + Math.sin(round) * (clear + 1), top, bottom)]);

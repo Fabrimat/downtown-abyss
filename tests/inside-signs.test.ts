@@ -116,7 +116,9 @@ describe.each([
             const g = project(goal.x, 0, goal.z);
             const head = project(goal.x, 2.5, goal.z).at;
             for (const low of news) {
-              const mark = place({ w, h, top, news: low }, g.at, head, g.seen, Math.atan2(goal.z - z, goal.x - x), hole, wide);
+              // The button in the corner, as large as it is on a phone.
+              const button = { x0: w - 105, y0: h - 105, x1: w - 10, y1: h - 10 };
+              const mark = place({ w, h, top, news: low, button }, g.at, head, g.seen, Math.atan2(goal.z - z, goal.x - x), hole, wide);
               const near = g.seen && Math.hypot(g.at.x - hole.x, g.at.y - hole.y) < wide * 2 + MARK * 4;
               tried++;
               if (!mark) {
@@ -124,13 +126,15 @@ describe.each([
                 continue;
               }
               shown[mark.over ? 'over' : 'edge']++;
+              const covers = mark.x + MARK > button.x0 && mark.y + MARK > button.y0;
+              expect(covers, `on the button at ${x} ${z}`).toBe(false);
               expect(mark.y - MARK, `${x} ${z}`).toBeGreaterThanOrEqual(top);
               expect(mark.y + MARK).toBeLessThanOrEqual(low ?? h);
               expect(mark.x - MARK).toBeGreaterThanOrEqual(0);
               expect(mark.x + MARK).toBeLessThanOrEqual(w);
               expect(Math.hypot(mark.x - hole.x, mark.y - hole.y), `on the hole at ${x} ${z}`).toBeGreaterThanOrEqual(wide + MARK - 1e-6);
               // Where the goal is well in the picture the marker is at it, and no arrow at the edge.
-              if (g.seen && !near && g.at.x > 60 && g.at.x < w - 60 && g.at.y > top && g.at.y < (low ?? h) - 60) expect(mark.over, `at ${x} ${z}`).toBe(true);
+              if (g.seen && !near && g.at.x > 60 && g.at.x < w - 160 && g.at.y > top && g.at.y < (low ?? h) - 60) expect(mark.over, `at ${x} ${z}`).toBe(true);
             }
           }
         }

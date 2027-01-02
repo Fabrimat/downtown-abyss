@@ -198,7 +198,9 @@ export class InsideHud {
     const head = { x: 0, y: 0 };
     const seen = hall(goal.x, 0, goal.z, aim);
     hall(goal.x, HEAD, goal.z, head);
-    const frame = { w: root.clientWidth, h: root.clientHeight, top: bar, news: this.signs.newsTop() };
+    const b = root.querySelector('.gulp')?.getBoundingClientRect();
+    const button = b?.width ? { x0: b.left, y0: b.top, x1: b.right, y1: b.bottom } : undefined;
+    const frame = { w: root.clientWidth, h: root.clientHeight, top: bar, news: this.signs.newsTop(), button };
     this.signs.point(place(frame, aim, head, seen, Math.atan2(goal.z - me.z, goal.x - me.x), hole, wide), room.weak);
   }
 
