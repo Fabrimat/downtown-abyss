@@ -2,10 +2,10 @@
   "stops": [
     {
       "stop": "Repubblica",
-      "why": "The tracks no longer go around Piazza della Repubblica. They run straight between Via Primo Settembre and Via La Farina, and the stop is in Via La Farina now. The map still has the old one. Where exactly it stands in that street is not known.",
+      "why": "The tracks no longer go around Piazza della Repubblica. They run straight between Via Primo Settembre and Via La Farina, and the stop is in Via La Farina now. The map still has the old one. The city puts it in the first stretch of that street, shortly after the crossing with Via Primo Settembre; the metres are a guess.",
       "date": "2026-12-30",
       "name": "Via La Farina",
-      "at": [38.184902, 15.559089]
+      "at": [38.185352, 15.559503]
     },
     {
       "stop": "Canottieri / Boccetta",

@@ -93,7 +93,7 @@ interface Recipe {
   paving?: { why: string; stone?: number[]; slabs?: number[]; grey?: number[]; /** Strips of the road hatched in white, from one end to the other: x and z of both. */ hatched?: [number, number, number, number][]; rubber?: number[]; bare?: boolean;
     /** Dark stone, the streets for people across it too. */
     dark?: number[]; /** A thin pale line set into a paving. */ inlay?: number[]; /** A promenade by the sea, and the paler bands across it. */ step?: number[]; pink?: number[]; stripe?: number[];
-    /** Asphalt over the pavement, where a bay meets the road. */ tar?: number[]; /** Red paving over the street, as at the end of a strip of trees, and paint of any shape. */ nose?: number[]; paint?: number[] }[];
+    /** Asphalt over the pavement, where a bay meets the road. */ tar?: number[]; /** Red paving over the street, as at the end of a strip of trees, and paint of any shape. */ nose?: number[]; paint?: number[]; /** Dark inlays of lava stone set into a paving, each a figure of its own. */ lava?: number[][] }[];
   /**
    * Houses as somebody has seen them: the pieces whose middle lies in one of the boxes. They have a colour of their own, see
    * src/cities/paints.ts, or that one of the usual plasters, and so many floors.
@@ -1665,6 +1665,7 @@ function floorsIn(pts: XZ[]): number[][] {
     ...(recipe.paving ?? []).flatMap(({ step, pink, stripe }) => [[2, step], ['pink', pink], ['stripe', stripe]] as const).flatMap(([what, p]) => (p ? [{ what: floor(what), p: ringOf(p) }] : [])),
     ...(recipe.walks ?? []).flatMap(({ wide, over, along }) => ribbon(along.map((q) => local(...q)), wide / 2).map((p) => ({ what: over ? 9 : 8, p }))),
     ...(recipe.grounds ?? []).map(({ what, at }) => ({ what: floor(what === 'rubber' ? 'mat' : what), p: at.map((q) => local(...q)) })),
+    ...(recipe.paving ?? []).flatMap(({ lava = [] }) => lava.map((p) => ({ what: floor('lava'), p: ringOf(p) }))),
     // Grey is the whole of every block whose middle lies in it, up to the streets, which are painted over it.
     ...(onGrey(middle(pts)) ? [{ what: floor('grey'), p: pts }] : []),
     ...lawns.map((p) => ({ what: floor('lawn'), p })),
