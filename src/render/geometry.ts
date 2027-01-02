@@ -122,6 +122,8 @@ const CORNERS: readonly (readonly number[])[] = [
   [-LONG, 0, SHORT],
 ];
 const FACES = [0, 11, 5, 0, 5, 1, 0, 1, 7, 0, 7, 10, 0, 10, 11, 1, 5, 9, 5, 11, 4, 11, 10, 2, 10, 7, 6, 7, 1, 8, 3, 9, 4, 3, 4, 2, 3, 2, 6, 3, 6, 8, 3, 8, 9, 4, 9, 5, 2, 4, 11, 6, 2, 10, 8, 6, 7, 9, 8, 1];
+/** The corners on the rim of a ball that is cut off below, as they follow each other seen from above. */
+const FLOOR = [9, 4, 11, 10, 6, 8];
 
 export class Geo {
   /** Dark below, whatever its colour. For vehicles. */
@@ -262,8 +264,12 @@ export class Geo {
     return this.stands(Array.from({ length: n }, (_, k) => [x + Math.cos((k / n) * TAU) * r0, y, z + Math.sin((k / n) * TAU) * r0]), hex, tint);
   }
 
-  /** Bare branch with three sides from one point to another. One of them faces up and catches the snow. */
-  limb(x0: number, y0: number, z0: number, x1: number, y1: number, z1: number, r: number, hex: number, r1 = 0, tint = 0): this {
+  /**
+   * Bare branch with three sides from one point to another. One of them faces up and catches the snow.
+   * `shut` closes it where it can be looked into: 'foot' with a face at its start, 'tip' by drawing the three
+   * corners of its other end together into an edge, which takes one face less than the open end.
+   */
+  limb(x0: number, y0: number, z0: number, x1: number, y1: number, z1: number, r: number, hex: number, r1 = 0, tint = 0, shut?: 'foot' | 'tip'): this {
     const dx = x1 - x0;
     const dy = y1 - y0;
     const dz = z1 - z0;
@@ -276,8 +282,12 @@ export class Geo {
       const v = Math.sin(a) * q;
       return [x0 + dx * t - (dz / flat) * u - ((dx * dy) / (flat * len)) * v, y0 + dy * t + (flat / len) * v, z0 + dz * t + (dx / flat) * u - ((dz * dy) / (flat * len)) * v];
     };
+    if (shut === 'foot') this.tri(at(0, 0, r), at(1, 0, r), at(2, 0, r), hex, tint, 0, 0.6);
     for (let k = 0; k < 3; k++) {
-      if (r1 > 0) this.face(at(k + 1, 0, r), at(k, 0, r), at(k, 1, r1), at(k + 1, 1, r1), hex, tint, 0);
+      // The third corner of an end that is drawn together lies on the second one.
+      const corner = (n: number): number[] => at(shut === 'tip' && n === 2 ? 1 : n, 1, r1);
+      if (shut === 'tip' && k === 1) this.tri(at(2, 0, r), at(1, 0, r), corner(1), hex, tint, 0);
+      else if (r1 > 0) this.face(at(k + 1, 0, r), at(k, 0, r), corner(k % 3), corner((k + 1) % 3), hex, tint, 0);
       else this.tri(at(k + 1, 0, r), at(k, 0, r), [x1, y1, z1], hex, tint, 0);
     }
     return this;
@@ -326,8 +336,11 @@ export class Geo {
     return this;
   }
 
-  /** Lumpy ball made from an icosahedron. One that lies `sunk` to its middle has no faces below, where nobody looks. */
-  ball(x: number, y: number, z: number, rx: number, ry: number, rz: number, hex: number, tint = 0, glow = 0, sunk = false): this {
+  /**
+   * Lumpy ball made from an icosahedron. One that lies `sunk` to its middle has no faces below, where nobody looks.
+   * One that is 'shut' as well gets a flat floor in their place, for things that tip over.
+   */
+  ball(x: number, y: number, z: number, rx: number, ry: number, rz: number, hex: number, tint = 0, glow = 0, sunk: boolean | 'shut' = false): this {
     const p = (k: number): number[] => [x + CORNERS[k]![0]! * rx, y + CORNERS[k]![1]! * ry, z + CORNERS[k]![2]! * rz];
     for (let k = 0; k < FACES.length; k += 3) {
       if (sunk && [0, 1, 2].every((n) => CORNERS[FACES[k + n]!]![1]! <= 0)) continue;
@@ -338,6 +351,8 @@ export class Geo {
       const mid = (a[1]! + b[1]! + c[1]!) / 3;
       this.tri(a, b, c, hex, tint, glow, 0.8 + 0.2 * ((mid - y) / ry));
     }
+    // The six corners where the faces that are left end, in turn around the ball.
+    if (sunk === 'shut') for (let k = 1; k < 5; k++) this.tri(p(FLOOR[0]!), p(FLOOR[k]!), p(FLOOR[k + 1]!), hex, tint, 0, 0.6);
     return this;
   }
 

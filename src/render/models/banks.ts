@@ -22,11 +22,11 @@ export const BANKS = {
     // The plastered foot, the brick, the band of dark blocks, the parapet and its coping.
     g.box(0, -0.2, 0, long, 0.75, deep + 0.08, PLASTER);
     g.box(0, 0.55, 0, long, 2.95, deep, BRICK);
-    for (const [x, y, w, h, hex] of [[-0.7, 0.9, 1.1, 0.5, WORN], [0.9, 1.7, 0.9, 0.65, PALE_BRICK], [-0.2, 2.5, 1.3, 0.45, WORN], [1.2, 0.8, 0.6, 0.35, PALE_BRICK]] as const) g.box(x, y, deep / 2, w, h, 0.03, hex);
+    for (const [x, y, w, h, hex] of [[-0.7, 0.9, 1.1, 0.5, WORN], [0.9, 1.7, 0.9, 0.65, PALE_BRICK], [-0.2, 2.5, 1.3, 0.45, WORN], [1.2, 0.8, 0.6, 0.35, PALE_BRICK]] as const) g.box(x, y, deep / 2, w, h, 0.05, hex);
     g.box(0, 3.5, 0, long, 0.35, deep + 0.1, DARK);
     g.box(0, 3.85, 0, long, high - 3.97, deep - 0.08, PLASTER);
     g.box(0, high - 0.12, 0, long, 0.12, deep + 0.08, COPING);
-    g.box(-long / 2 + 0.3, -0.2, 0.05, 0.6, 3.75, deep + 0.14, LAVA);
+    g.box(-long / 2 + 0.27, -0.2, 0.05, 0.6, 3.75, deep + 0.14, LAVA);
     g.box(-long / 2 + 0.3, 3.85, 0.02, 0.5, high - 3.97, deep + 0.02, LAVA);
     g.box(1.1, 2.9, deep / 2 + 0.02, 0.28, 0.2, 0.12, MOSS).box(-0.9, 0.55, deep / 2 + 0.05, 0.4, 0.22, 0.14, MOSS);
   },
@@ -55,7 +55,7 @@ export const BANKS = {
         const x = side * (top - ((k + 0.5) * flight) / steps);
         const h = Math.max(0.2, rise * up((k + 1) / steps));
         g.box(x, -0.2, 0, flight / steps + 0.01, h + 0.08, run, BRICK);
-        g.box(x, h - 0.12, 0, flight / steps + 0.01, 0.12, run + 0.08, k % 2 ? DARK : LAVA);
+        g.box(x, h - 0.12, 0, flight / steps, 0.12, run + 0.08, k % 2 ? DARK : LAVA);
       }
       for (let k = 0; k <= 8; k++) {
         const f = k / 8;
@@ -67,7 +67,7 @@ export const BANKS = {
         g.limb(px, py + 0.82, front - 0.08, x, y + 0.82, front - 0.08, 0.04, RUST, 0.04);
       }
       // A broad first step on the pavement.
-      g.box(side * (top + 0.25), -0.2, 0.2, 0.5, 0.36, run + 0.3, LAVA);
+      g.box(side * (top + 0.26), -0.2, 0.2, 0.5, 0.36, run + 0.3, LAVA);
     }
     g.box(0, -0.2, 0, middle * 2, rise + 0.08, run, BRICK);
     g.box(0, rise - 0.12, 0, middle * 2, 0.12, run + 0.08, DARK);

@@ -323,9 +323,10 @@ function alemannaApse(g: Geo, z: number, r: number, h: number, rise: number): vo
   for (let k = 0; k < n; k++) {
     g.quad(at(k, r, 0), at(k + 1, r, 0), at(k + 1, r, h * 0.36), at(k, r, h * 0.36), ASHLARS);
     g.quad(at(k, r, h * 0.36), at(k + 1, r, h * 0.36), at(k + 1, r, h), at(k, r, h), k % 3 ? FIELDSTONE : 0xa39680);
-    g.quad(at(k, r + 0.25, h - 0.18), at(k + 1, r + 0.25, h - 0.18), at(k + 1, r + 0.25, h), at(k, r + 0.25, h), 0xd2c3a3);
+    g.quad(at(k, r, h - 0.18), at(k + 1, r, h - 0.18), at(k + 1, r + 0.25, h), at(k, r + 0.25, h), 0xd2c3a3);
     g.tri3(at(k, r + 0.25, h), at(k + 1, r + 0.25, h), [cx, h + rise, z], APSETILES[k % 2]!, 0);
   }
+  for (let k = 1; k < n; k++) g.tri3(at(0, r, 0), at(k + 1, r, 0), at(k, r, 0), ASHLARS, 0);
 }
 
 function alemanna(g: Geo): void {
@@ -335,12 +336,17 @@ function alemanna(g: Geo): void {
   const [over, rise] = [half + 0.35, 2.7];
   g.roof(mid, eaves, 0, long + 0.3, rise, over * 2, OLDTILE, 0, FIELDSTONE);
   // Old tiles of many shades, and the pale line along the edges.
-  const slope = (x: number, t: number, s: number): number[] => [x, eaves + rise * t + 0.04, s * over * (1 - t)];
+  const slope = (x: number, t: number, s: number, lift: number): number[] => [x, eaves + rise * t + 0.04 + lift * 0.022, s * over * (1 - t)];
+  const laid: { s: number; x: number; w: number; t: number; lift: number }[] = [];
   for (let k = 0; k < 96; k++) {
     const [s, x, t] = [k % 2 ? 1 : -1, x0 + 0.3 + ((k * 7.31) % (long - 1.4)), ((k * 0.6180339) % 1) * 0.88];
     const w = 0.45 + (k % 3) * 0.2;
     const [a, b] = s > 0 ? [x, x + w] : [x + w, x];
-    g.quad(slope(a, t, s), slope(b, t, s), slope(b, t + 0.09, s), slope(a, t + 0.09, s), [0xbd7a58, 0x8f4d3b, 0xc4906c, 0x9a5540][(k >> 1) % 4]!);
+    const under = laid.filter((o) => o.s === s && x < o.x + o.w && o.x < x + w && Math.abs(o.t - t) < 0.09);
+    let lift = 0;
+    while (under.some((o) => o.lift === lift)) lift++;
+    laid.push({ s, x, w, t, lift });
+    g.quad(slope(a, t, s, lift), slope(b, t, s, lift), slope(b, t + 0.09, s, lift), slope(a, t + 0.09, s, lift), [0xbd7a58, 0x8f4d3b, 0xc4906c, 0x9a5540][(k >> 1) % 4]!);
   }
   const edge = 0xdccfb4;
   g.limb(x0 - 0.15, eaves + rise + 0.05, 0, x1 + 0.15, eaves + rise + 0.05, 0.001, 0.14, edge, 0.14);
@@ -376,7 +382,7 @@ function alemanna(g: Geo): void {
   for (const z of [-3.95, -1.97, 0, 1.97, 3.95]) g.box(glass - 0.04, 0, z, 0.06, eaves + (rise - 0.6) * (1 - Math.abs(z) / 5.9), 0.1, 0xc9d0d2);
   for (const y of [3.1, 6.2, eaves]) g.box(glass - 0.04, y, 0, 0.08, 0.14, 11.8, 0xc9d0d2);
   for (const s of [-1, 1]) {
-    for (let k = 0; k < 8; k++) g.box(x0 - 0.02, k * 1.17, s * (6.55 - (k % 2) * 0.25), 0.4, 1.15, 1.5 + (k % 2) * 0.5, k % 3 ? ASHLARS : 0xb09a78);
+    for (let k = 0; k < 8; k++) g.box(x0 + 0.01, k * 1.17, s * (6.59 - (k % 2) * 0.25), 0.4, 1.15, 1.5 + (k % 2) * 0.5, k % 3 ? ASHLARS : 0xb09a78);
   }
   alemannaApse(g, 0, 3.65, 7.6, 1.6);
   for (const s of [-1, 1]) alemannaApse(g, s * 5.3, 1.9, 6.4, 1.1);

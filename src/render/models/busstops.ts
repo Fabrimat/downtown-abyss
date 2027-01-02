@@ -59,10 +59,12 @@ export const BUS_STOPS: Record<Key, (g: Geo) => void> = {
   },
   // Black, going down towards +x, with orange squares.
   busramp: (g) => {
-    g.quad([-0.5, 0.15, 0.925], [0.5, 0.03, 0.925], [0.5, 0.03, -0.925], [-0.5, 0.15, -0.925], RUBBER);
-    g.quad([-0.5, 0, 0.925], [0.5, 0, 0.925], [0.5, 0.03, 0.925], [-0.5, 0.15, 0.925], RUBBER);
-    g.quad([0.5, 0, -0.925], [-0.5, 0, -0.925], [-0.5, 0.15, -0.925], [0.5, 0.03, -0.925], RUBBER);
-    for (const z of [-0.6, 0, 0.6]) g.quad([-0.2, 0.139, z + 0.17], [0.14, 0.098, z + 0.17], [0.14, 0.098, z - 0.17], [-0.2, 0.139, z - 0.17], ORANGE);
+    // A wedge, closed all round: one can look at it from below when it tips into the hole.
+    g.quad([-0.5, 0.15, 0.925], [0.5, 0, 0.925], [0.5, 0, -0.925], [-0.5, 0.15, -0.925], RUBBER);
+    g.tri3([-0.5, 0, 0.925], [0.5, 0, 0.925], [-0.5, 0.15, 0.925], RUBBER, 0).tri3([0.5, 0, -0.925], [-0.5, 0, -0.925], [-0.5, 0.15, -0.925], RUBBER, 0);
+    g.quad([-0.5, 0, -0.925], [0.5, 0, -0.925], [0.5, 0, 0.925], [-0.5, 0, 0.925], RUBBER);
+    g.quad([-0.5, 0, -0.925], [-0.5, 0, 0.925], [-0.5, 0.15, 0.925], [-0.5, 0.15, -0.925], RUBBER);
+    for (const z of [-0.6, 0, 0.6]) g.quad([-0.2, 0.13, z + 0.17], [0.14, 0.079, z + 0.17], [0.14, 0.079, z - 0.17], [-0.2, 0.13, z - 0.17], ORANGE);
   },
   // A short orange drum with a round blue sign, and an arrow that points down to the left.
   buspost: (g) => {

@@ -108,7 +108,9 @@ export function railing(g: Geo, c: Curve, a0: number, a1: number, r: number, y: 
 /** The flight in front of the floor at `floor`: `n` steps down, each further out than the one above. */
 export function steps(g: Geo, c: Curve, a: number, edge: number, floor: number, n: number, parts: number): void {
   for (let k = 0; k < n; k++) {
-    const [r0, r1, top] = [edge - TREAD * (k + 1), edge - TREAD * k, floor - RISER * (k + 1)];
+    const [r0, r1, level] = [edge - TREAD * (k + 1), edge - TREAD * k, floor - RISER * (k + 1)];
+    // No tread at the height of the soft patches on the ground.
+    const top = level > 0.068 && level < 0.126 ? (level < 0.09 ? 0.065 : 0.13) : level;
     sector(g, c, -a, a, r0, r1, -1, top, STEP, 0, parts);
     flat(g, c, -a, a, r0 - 0.005, top - RISER, top - 0.03, RISE);
   }
@@ -176,7 +178,7 @@ function centre(g: Geo): void {
   sector(g, c, -inner, inner, R - 0.5, R + 6, -1, f, STEP, 0, 4);
   const back = z(-5.98);
   g.box(0, f, back, 7.4, 10.4, 0.04, SHADE);
-  g.box(0, f, back + 0.04, 3.6, 5, 0.04, WARM, 0, LAMP).roll(0, f + 5, back + 0.04, 1.8, 0.04, 16, WARM);
+  g.box(0, f, back + 0.04, 3.6, 5, 0.04, WARM, 0, LAMP).roll(0, f + 5, back + 0.02, 1.8, 0.04, 16, WARM);
   g.box(0, f, back + 0.09, 0.14, 6.8, 0.04, DARK).box(0, f + 5, back + 0.09, 3.6, 0.14, 0.04, DARK);
   for (const e of [-1, 1]) {
     for (const d of [2.4, 4.6]) g.cyl(e * 2.75, f, z(-d), 0.3, 0.26, 6.6, 8, TRIM, 0, 0, false).box(e * 2.75, f + 6.6, z(-d), 0.8, 0.5, 0.8, TRIM);
@@ -223,16 +225,16 @@ function centre(g: Geo): void {
     sector(g, c, span(from), span(to), R - 0.1, R + 0.55, f + 20.4, f + 20.4 + high, WALL);
     sector(g, c, span(from), span(to), R - 0.25, R + 0.65, f + 20.4 + high, f + 20.65 + high, SHADE);
   }
-  writing(g, c, R - 0.13, f + 19.9, 0.55, 'GALLERIA');
-  writing(g, c, R - 0.13, f + 19.1, 0.55, 'VITTORIO');
-  writing(g, c, R - 0.13, f + 18.3, 0.55, 'EMANUELE III');
+  writing(g, c, R - 0.16, f + 19.9, 0.55, 'GALLERIA');
+  writing(g, c, R - 0.16, f + 19.1, 0.55, 'VITTORIO');
+  writing(g, c, R - 0.16, f + 18.3, 0.55, 'EMANUELE III');
   // The two piers, round in front, with the giant pilasters.
   for (const e of [-1, 1]) {
     const a = e * span(5);
     const [x, , at] = c(a, R + 0.35, 0);
     g.cyl(x, -1, at, 1.6, 1.6, f + 2.2, 12, SHADE).cyl(x, f + 1.2, at, 1.45, 1.4, 15.8, 12, WALL, 0, 0, false);
     sector(g, c, a - span(0.85), a + span(0.85), R - 1.22, R - 0.75, f + 1.2, f + 15.9, WALL);
-    for (const u of [-0.5, -0.17, 0.17, 0.5]) flat(g, c, a + span(u - 0.07), a + span(u + 0.07), R - 1.23, f + 2.4, f + 15, SHADE);
+    for (const u of [-0.5, -0.17, 0.17, 0.5]) flat(g, c, a + span(u - 0.07), a + span(u + 0.07), R - 1.25, f + 2.4, f + 15, SHADE);
     sector(g, c, a - span(1), a + span(1), R - 1.32, R - 0.75, f + 15.9, f + 16.5, TRIM);
     g.cyl(x, f + 16.5, at, 1.6, 1.95, 1.05, 12, TRIM).cyl(x, f + 17.55, at, 2.05, 1.8, 0.3, 12, TILE).cyl(x, f + 17.85, at, 1.35, 1.35, 1.9, 12, WALL).cyl(x, f + 19.75, at, 1.55, 1.55, 0.3, 12, TRIM);
   }
@@ -264,23 +266,23 @@ function wing(g: Geo, f: number, n: number, outer: -1 | 1): void {
   for (let k = 0; k < 3; k++) {
     const a = -half + bay * (k + 0.5);
     opening(g, c, a, bay / 2, R, 2.55, f + 3.7, f + 4.1, f + 6.2, 0.28, 0.5);
-    archFace(g, c, a, R + 2.57, f, 1.9, f + 3.4, DARK);
-    flat(g, c, a - span(0.55), a + span(0.55), R + 2.55, f + 0.1, f + 2.6, PANE, LAMP);
+    archFace(g, c, a, R + 2.52, f, 1.9, f + 3.4, DARK);
+    flat(g, c, a - span(0.55), a + span(0.55), R + 2.48, f + 0.1, f + 2.6, PANE, LAMP);
     // The first floor: a tall arched window under its carved hood, a small iron balcony, a window above.
-    archFace(g, c, a, R - 0.05, f + 7.3, 1.75, f + 9.3, TRIM);
-    archFace(g, c, a, R - 0.1, f + 7.3, 1.2, f + 9.3, PANE, LAMP);
+    archFace(g, c, a, R - 0.09, f + 7.3, 1.75, f + 9.3, TRIM);
+    archFace(g, c, a, R - 0.12, f + 7.3, 1.2, f + 9.3, PANE, LAMP);
     sector(g, c, a - span(0.3), a + span(0.3), R - 0.3, R, f + 10.05, f + 10.55, SHADE);
     sector(g, c, a - span(0.95), a + span(0.95), R - 0.55, R, f + 10.6, f + 10.85, TRIM);
     flat(g, c, a - span(0.9), a + span(0.9), R - 0.52, f + 11.35, f + 11.45, DARK);
-    flat(g, c, a - span(0.7), a + span(0.7), R - 0.05, f + 10.85, f + 12.95, TRIM);
-    flat(g, c, a - span(0.48), a + span(0.48), R - 0.1, f + 10.85, f + 12.7, DARK);
+    flat(g, c, a - span(0.7), a + span(0.7), R - 0.09, f + 10.85, f + 12.95, TRIM);
+    flat(g, c, a - span(0.48), a + span(0.48), R - 0.12, f + 10.85, f + 12.7, DARK);
   }
   for (let k = 0; k <= 3; k++) {
     // At the ends half a pillar, so that nothing reaches into the centre.
     const a = -half + bay * k + (k === 0 ? span(0.3) : k === 3 ? -span(0.3) : 0);
     column(g, c, a, R - 0.2, f, f + 4.2, 0.27);
     sector(g, c, a - span(0.3), a + span(0.3), R - 0.17, R, f + 7.2, f + 12.95, TRIM);
-    for (const u of [-0.1, 0.1]) flat(g, c, a + span(u - 0.035), a + span(u + 0.035), R - 0.18, f + 7.6, f + 12.5, SHADE);
+    for (const u of [-0.1, 0.1]) flat(g, c, a + span(u - 0.035), a + span(u + 0.035), R - 0.2, f + 7.6, f + 12.5, SHADE);
   }
   // The balcony all along the first floor.
   sector(g, c, -half, half, R - 0.7, R, f + 6.2, f + 6.65, TRIM, 0, 3);
@@ -330,7 +332,7 @@ export const GALLERY: Record<Key, (g: Geo) => void> = {
         for (const x of [-4, 0, 4]) g.box(x, y, e * 4.98, 1.4, y < 5 ? 3.2 : 2.6, 0.1, PANE, 0, LAMP);
         g.box(e * 5.98, y, 0, 0.08, 2.6, 1.6, PANE, 0, LAMP);
       }
-      g.box(0, 4.7, e * 5, 12, 0.35, 0.2, TRIM);
+      g.box(0, 4.7, e * 5, 12.08, 0.35, 0.2, TRIM);
     }
   },
   galleriafront: centre,

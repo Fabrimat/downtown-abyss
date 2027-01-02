@@ -45,7 +45,7 @@ function leoniFront(g: Geo, c: Curve, f: number, eagle: boolean, end: -1 | 0 | 1
   flat(g, c, 0, half, back - 0.02, f, f + 6.2, DEEP);
   for (const u of [-2.9, 0, 2.9]) {
     archFace(g, c, span(u), back - 0.05, f, 1.5, f + 3.6, DARK);
-    flat(g, c, span(u - 0.5), span(u + 0.5), back - 0.07, f + 3, f + 3.6, WINDOW, LAMP);
+    flat(g, c, span(u - 0.5), span(u + 0.5), back - 0.09, f + 3, f + 3.6, WINDOW, LAMP);
   }
   for (const e of [-1, 1]) {
     // Half a square pillar at each end, which makes a whole one with the neighbour, and a pair of columns beside it.
@@ -123,11 +123,11 @@ function corsoFront(g: Geo, bays = 3): void {
   const z = d / 2;
   windows(g, w, -z, -1, bays);
   g.box(0, -1, z + 0.1, w, 6.6, 0.2, BASE).box(0, 5.6, z + 0.25, w, 0.5, 0.5, LIGHT);
-  g.box(0, 12.8, z + 0.3, w, 0.7, 0.6, LIGHT).box(0, 13.5, z, w, 1.1, 0.3, STONE);
+  g.box(0, 12.8, z + 0.3, w, 0.7, 0.6, LIGHT).box(0, 13.5, z, w + 0.06, 1.1, 0.3, STONE);
   for (let k = 0; k < bays; k++) {
     const x = -w / 2 + (w / bays) * (k + 0.5);
     g.box(x, 0, z + 0.22, 2, 3.4, 0.06, DARK).roll(x, 3.4, z + 0.22, 1, 0.06, 10, DARK);
-    g.box(x, 6.3, z + 0.03, 1.9, 3.6, 0.06, WINDOW, 0, LAMP).roll(x, 9.9, z + 0.03, 0.95, 0.06, 10, WINDOW);
+    g.box(x, 6.3, z + 0.03, 1.9, 3.6, 0.06, WINDOW, 0, LAMP).roll(x, 9.9, z + 0.01, 0.95, 0.06, 10, WINDOW);
     g.box(x, 11.2, z + 0.03, 1.5, 1.3, 0.06, WINDOW, 0, LAMP).box(x, 6.1, z + 0.3, 2.6, 0.9, 0.2, LIGHT);
   }
   for (let k = 0; k <= bays; k++) {
@@ -158,6 +158,9 @@ function posteFront(g: Geo, entrance: boolean): void {
     archFace(g, c, 0, R + 1.15, f, 6.4, f + 6.4, DEEP);
     for (const u of [-2, 0, 2]) flat(g, c, span(u - 0.7), span(u + 0.7), R + 1.1, f, f + 4.2, DARK);
     sector(g, c, -half, half, R, R + 1.2, f + 10.4, top, POST, 0, 4);
+    // The two ends of the porch below it.
+    g.quad(c(-half, R + 1.2, f), c(-half, R, f), c(-half, R, f + 10.4), c(-half, R + 1.2, f + 10.4), POST);
+    g.quad(c(half, R, f), c(half, R + 1.2, f), c(half, R + 1.2, f + 10.4), c(half, R, f + 10.4), POST);
     for (const u of [-3.4, 0, 3.4]) flat(g, c, span(u - 0.9), span(u + 0.9), R - 0.15, f + 10.8, f + 12.2, WINDOW, LAMP);
   } else {
     // Two tall arches below and a row of upright windows above, between flat pillars.
@@ -169,7 +172,7 @@ function posteFront(g: Geo, entrance: boolean): void {
     for (const u of [-3.55, -1.2, 1.2, 3.55]) flat(g, c, span(u - 0.7), span(u + 0.7), R - 0.15, f + 8.2, f + 11.6, WINDOW, LAMP);
     for (const u of [-4.85, 0, 4.85]) sector(g, c, span(u - 0.25), span(u + 0.25), R - 0.3, R, f, top - 0.8, LIGHT);
   }
-  sector(g, c, -half, half, R - 0.5, R + 0.8, top - 0.8, top, LIGHT, 0, 4);
+  sector(g, c, -half - span(0.03), half + span(0.03), R - 0.5, R + 0.8, top - 0.8, top, LIGHT, 0, 4);
   sector(g, c, -half, half, R - 0.2, R + 0.4, top, top + 1.2, POST, 0, 4);
   if (entrance) sector(g, c, -span(2.6), span(2.6), R - 0.3, R + 0.5, top + 1.2, top + 2.6, LIGHT, 0, 2);
   sector(g, c, -half, half, R + 0.4, R + 8, top, top + 0.2, BLUE, 0, 2);
@@ -200,7 +203,7 @@ function zancaCurve(g: Geo): void {
     archFace(g, c, span(u), R - 0.24, 8.4, 1.4, 11.1, WINDOW, LAMP);
   }
   for (const u of [-3.9, -1.3, 1.3, 3.9]) sector(g, c, span(u - 0.25), span(u + 0.25), R - 0.3, R, 1.9, 12.8, LIGHT);
-  sector(g, c, -half, half, R - 0.5, R + 0.3, 12.8, 13.8, LIGHT, 0, 4);
+  sector(g, c, -half - span(0.03), half + span(0.03), R - 0.5, R + 0.3, 12.8, 13.8, LIGHT, 0, 4);
   // The ribbed roof rises from the cornice to a ridge.
   const [eave, ridge] = [13.8, 16.4];
   for (let k = 0; k < 4; k++) {
@@ -256,7 +259,7 @@ export const ANTONELLO: Record<AntonelloKey, (g: Geo) => void> = {
     block(g, 13.1, 8);
     windows(g, 13.1, 4, 1, 4);
     windows(g, 13.1, -4, -1, 4);
-    g.box(0, 12.9, 0, 13.1, 0.4, 8.4, LIGHT);
+    g.box(0, 12.9, 0, 13.16, 0.4, 8.4, LIGHT);
     // The ends, of which the one at the north corner looks up Via Sant'Agostino.
     for (const e of [-1, 1]) {
       const x = e * 6.57;

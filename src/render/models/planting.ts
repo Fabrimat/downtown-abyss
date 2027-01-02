@@ -30,7 +30,7 @@ export const PLANTING = {
   // Two or three thin trunks that lean apart, each with a head of stiff pointed leaves.
   yucca(g: Geo) {
     for (const [x, z, h] of [[0.9, 0.1, 4.2], [-0.5, 0.4, 3.1], [-0.1, -0.6, 2.2]] as const) {
-      g.limb(x * 0.2, 0, z * 0.2, x, h, z, 0.16, BARK, 0.12);
+      g.limb(x * 0.2, 0, z * 0.2, x, h, z, 0.16, BARK, 0.12, 0, 'foot');
       for (let k = 0; k < 10; k++) {
         const a = k * 2.39996;
         const [out, up] = [[0.9, 0.15], [0.65, 0.7], [0.3, 1]][k % 3]!;
