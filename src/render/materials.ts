@@ -10,9 +10,12 @@ import { PORT } from '../sim/lens';
 import { LAYERS, SNOWED, THAW } from '../sim/plan/ground';
 import { NODE, WATER, type Pool } from '../sim/terrain';
 import { MOST } from './curtain';
+import { CROWN, STEM } from './geometry';
 import { TIER } from './drape';
 import { GAPS, GAP_CITY, GAP_GROUND, GAP_WATER, gapUniforms } from './openings';
-import { MOVES } from './models/parts';
+import { NOTCH, TERRACE } from '../sim/plan/terraces';
+import { MOVES, SLICE } from './models/parts';
+import { FIRST_LIGHT } from './models/lineboard';
 import { FLOOD, RIDE_HEAD, rideUniforms } from './rides';
 import { FALL, LEAF_HEAD, NOISE, SHAPE_BODY, SHAPE_HEAD, SNOW_AT, TINT, climate, glsl } from './season';
 import { STREET, STREET_HEAD, STREET_VERTEX, STREET_VERTEX_HEAD, street } from './street';
@@ -22,6 +25,8 @@ const P = Object.fromEntries(Object.entries(PORT).map(([k, v]) => [k, v.toFixed(
 
 /** Nodes along each side of the height texture. A power of two. */
 export const RELIEF = 128;
+/** Corners around the shaft. */
+export const SIDES = 48;
 
 export const shared = {
   /** x, z, radius, depth of the hole in scene space. */
@@ -30,6 +35,9 @@ export const shared = {
   uLift: { value: 0 },
   /** Heights of the nodes around the camera, see relief.ts, and the node at the origin of the scene. */
   uRelief: { value: null as Texture | null },
+  uSill: { value: new Vector4(0, 0, 0, 0) },
+  /** How much higher than `uLift` the ground is around the edge of the hole, where a wall is close: one for each corner of the shaft. */
+  uBank: { value: new Float32Array(SIDES) },
   uNodes: { value: new Vector2() },
   /**
    * The dam nearby, see `Pool` in terrain.ts: where it stands in scene space and the direction upstream, half of
@@ -65,6 +73,8 @@ export const shared = {
   uStep: { value: 4e-6 },
   /** Fade buildings that stand between the camera and the hole. */
   uCutaway: { value: 1 },
+  /** How much the ground opens that lies higher than the hole and covers it, 0 to 1: above a wall on the side of the camera. */
+  uBrow: { value: 0 },
   ...gapUniforms,
   ...climate,
   ...rideUniforms,
@@ -109,6 +119,8 @@ float rimRadius(vec2 d){
 const LAND = /* glsl */ `
 uniform highp sampler2D uRelief;
 uniform vec2 uNodes;
+// Around the hole at the edge of a yard: where, how high and how far. Between the nodes there is a wall, and no slope.
+uniform vec4 uSill;
 float node(ivec2 n){ return texelFetch(uRelief, n & ${RELIEF - 1}, 0).r; }
 float land(vec2 p){
   vec2 q = p / ${NODE.toFixed(1)};
@@ -117,7 +129,8 @@ float land(vec2 p){
   float a = node(n), d = node(n + 1);
   bool east = f.x > f.y;
   float c = node(n + (east ? ivec2(1, 0) : ivec2(0, 1)));
-  return a + (east ? (c - a) * f.x + (d - c) * f.y : (d - c) * f.x + (c - a) * f.y);
+  float y = a + (east ? (c - a) * f.x + (d - c) * f.y : (d - c) * f.x + (c - a) * f.y);
+  return distance(p, uSill.xy) < uSill.w ? uSill.z : y;
 }
 `;
 
@@ -254,6 +267,12 @@ export function patch(m: Material, key: string, vertexHead: string, vertexBody: 
   m.customProgramCacheKey = () => key;
 }
 
+const SIEVE = /* glsl */ `
+// Ordered dots in blocks of eight by eight pixels: 1/128 to 127/128, all of them the same number of times.
+float sieve2(vec2 p){ return fract(dot(mod(floor(p), 2.), vec2(.5, .75))); }
+float sieve(vec2 p){ return sieve2(p * .25) * .0625 + sieve2(p * .5) * .25 + sieve2(p) + .0078125; }
+`;
+
 /**
  * What is left out of a thing so that the hole can be seen. `cutShare` says how much of a place is
  * gone, 0 to 1 with soft edges: by the porthole in whatever covers the hole, see curtain.ts and PORT
@@ -261,10 +280,7 @@ export function patch(m: Material, key: string, vertexHead: string, vertexBody: 
  * big to fall. Things that are falling in stay whole. `sieve` turns the share into dots.
  */
 const CUT = /* glsl */ `
-// Ordered dots in blocks of eight by eight pixels: 1/128 to 127/128, all of them the same number of times.
-float sieve2(vec2 p){ return fract(dot(mod(floor(p), 2.), vec2(.5, .75))); }
-float sieve(vec2 p){ return sieve2(p * .25) * .0625 + sieve2(p * .5) * .25 + sieve2(p) + .0078125; }
-float cutShare(){
+${SIEVE}float cutShare(){
   float r = uHole.z, share = 0.;
   if (uCutaway > .5 && vHigh > ${P.above}) {
     vec3 rel = vWPos - uEye;
@@ -278,7 +294,16 @@ float cutShare(){
       share = vOpen * (1. - smoothstep(w.x, w.y, d)) * smoothstep(0., ${P.soft}, clearance) * mix(${P.screen}, 1., wide);
     }
     vec2 room = mix(vec2(${P.clear}, ${P.whole}), vec2(${P.past}, ${P.beyond}), vUpright > .5 ? vOpen * step(${P.narrow}, vSee.z) : 0.);
-    share = max(share, max(vGone, 1. - smoothstep(room.x, room.y, length(rel) / uSight.w)));
+    float gone = vGone;
+    // The trunk of a tree that looms stays, or only slivers of its foot would lie there: it goes where it hides the hole.
+    if (vCrown > .1 && vCrown < .5) gone *= 1. - smoothstep(uPort.x, uPort.y, length(rel - uSight.xyz * t) * uSight.w / max(t, 1.));
+    share = max(share, max(gone, 1. - smoothstep(room.x, room.y, length(rel) / uSight.w)));
+    // Crowns open around the hole, whether they cover it or not: as large in the picture at any height.
+    if (vCrown > .5 && vUpright > .5) {
+      float clear = max(${P.leavesLeast}, r * ${P.leaves});
+      float end = max(clear + ${P.leavesSoft}, r * ${P.leavesEnd});
+      share = max(share, 1. - smoothstep(clear, end, length(rel - uSight.xyz * t) * uSight.w / max(t, 1.)));
+    }
   }
   // What an open house stands on is too low to be cut with the rest, and would lie around the hole like a lid.
   if (uCutaway > .5 && vUpright > .5 && vSee.z >= ${P.narrow} && vHigh > .02 && vHigh <= ${P.above})
@@ -315,6 +340,7 @@ flat varying float vSnow;
 flat varying vec3 vSee;
 flat varying float vOpen;
 flat varying float vGone;
+flat varying float vCrown;
 varying vec3 vWPos;
 varying float vHigh;
 varying vec3 vFacade;
@@ -348,10 +374,30 @@ flat varying float vUpright;
     vHigh = vWPos.y - uLift;
   #endif
   vSee = aSee.xyz * .1 * max(scl.x, scl.z);
+  // ${CROWN} marks the crown of a tree and ${STEM} its trunk, see geometry.ts: 1 and a quarter.
+  vCrown = step(${CROWN - 0.5}, aSee.w) * step(aSee.w, 150.) + .25 * step(${STEM - 0.5}, aSee.w) * step(aSee.w, ${STEM + 0.5});
   vec3 lp = transformed * scl;
   // Horizontal metres along the wall, height in metres, and whether this is a wall at all.
   vFacade = vec3(abs(normal.x) > .5 ? lp.z : lp.x, lp.y, abs(normal.y) < .3 ? 1. : 0.);
   vGlow = mod(aFx.y + .5, 8.) - .5;
+  #ifdef USE_INSTANCING
+    if (vGlow > 5.5) {
+      // Counted in windows and floors instead of metres, so that no window is cut off at a corner. Above 1 is a number that all walls of a house share, above 2 it is a plain block.
+      float along = vFacade.x, wide = (abs(normal.x) > .5 ? scl.z : scl.x) * ${TERRACE.size.toFixed(1)};
+      if (int(aFx.z + .5) == ${SLICE.cut}) {
+        // Its other end is at the corner that is cut off.
+        wide -= ${NOTCH.toFixed(1)};
+        along += ${(NOTCH / 2).toFixed(1)};
+      }
+      bool slant = min(abs(normal.x), abs(normal.z)) > .3;
+      float bays = slant ? 1. : baysOf(wide);
+      vFacade.x = slant ? .5 * sign(position.x - ${((TERRACE.size - NOTCH) / 2).toFixed(1)}) : along / wide * bays + (mod(bays, 2.) < .5 ? .5 : 0.);
+      vFacade.y = vGlow < 6.5 ? (vFacade.y - ${TERRACE.street.toFixed(1)}) / storeysOf(scl.y * ${TERRACE.high.toFixed(1)}, int(aFx.z + .5)).y : vFacade.y / ${TERRACE.street.toFixed(1)};
+      #ifdef USE_INSTANCING_COLOR
+        vFacade.z = (int(aFx.z + .5) == ${SLICE.modern} ? 2. : 1.) + (floor(31. * fract(dot(vec2(mod(instanceColor.r, 2.), instanceColor.g), vec2(57.3, 91.7)))) + .5) / 32.;
+      #endif
+    }
+  #endif
   #ifdef USE_INSTANCING
     // The outside of a folded wing is the upper side of an open one.
     if (int(aFx.z + .5) == ${MOVES.wing}) vNormal = normalize(mix(vNormal, sign(normal.x * position.x) * (viewMatrix * vec4(0., 1., 0., 0.)).xyz, wingsNow().x));
@@ -382,7 +428,13 @@ vSeed = 0.;
     float s = fract(dot(tint, vec3(17.3, 9.1, 23.7)));
     vec3 skin = mix(vec3(.13, .055, .03), vec3(.78, .48, .33), s);
     float own = ownNumber();
-    if (part == 2) base = skin;
+    if (part >= ${FIRST_LIGHT}) {
+      int cell = part - ${FIRST_LIGHT};
+      int mask = int(tint[cell / 15] * 32768.);
+      if ((mask & (1 << (14 - cell % 15))) == 0) {
+        base = vec3(.007, .022, .034);
+      }
+    } else if (part == 2) base = skin;
     else base *= seasonTint(part, tint, own);
     tint = vec3(1.);
   }
@@ -418,6 +470,7 @@ uniform float uLift;
 flat varying vec3 vSee;
 flat varying float vOpen;
 flat varying float vGone;
+flat varying float vCrown;
 varying vec3 vWPos;
 varying float vHigh; // metres above the land right there
 varying vec3 vFacade;
@@ -451,12 +504,24 @@ if (leafGone()) discard;
   } else if (g == 4) {
     glowOut = diffuseColor.rgb * .9;
   } else if (g > 0 && vFacade.z > .5 && vFacade.y > -.01) {
-    vec2 cell = g == 2 ? vec2(1.5, 3.) : g == 5 ? vec2(2.6, 3.6) : vec2(2.1, 3.);
-    vec2 p = vec2(vFacade.x, vFacade.y - (g == 5 ? 0. : .35)) / cell;
+    vec2 cell = g > 5 ? vec2(1.) : g == 2 ? vec2(1.5, 3.) : g == 5 ? vec2(2.6, 3.6) : vec2(2.1, 3.);
+    vec2 p = vec2(vFacade.x, vFacade.y - (g >= 5 ? 0. : .35)) / cell;
     vec2 id = floor(p + vec2(.5, 0.));
+    if (g == 7) id.y = 0.;
     vec2 f = vec2(fract(p.x + .5) - .5, fract(p.y) - .5);
     vec2 aa = fwidth(p) * .8 + .0001;
     vec2 half_ = g == 2 ? vec2(.45, .38) : g == 5 ? vec2(.42, .34) : vec2(.24, .27);
+    // Houses wall to wall, see models/terraces.ts: tall windows above, and openings that begin on the ground.
+    // In steps, or its last digits would differ from one pixel to the next.
+    float own = floor(fract(vFacade.z) * 32.) / 32.;
+    bool plain = vFacade.z > 2.;
+    if (g == 6) {
+      f.y += plain ? -.02 : .06;
+      half_ = plain ? vec2(.27, .23) : vec2(.18, .32);
+    } else if (g == 7) {
+      f.y = p.y;
+      half_ = plain ? vec2(.4, .68) : vec2(.34, own > .5 ? .8 - 1.6 * f.x * f.x : .72);
+    }
     vec2 e = smoothstep(half_ + aa, half_ - aa, abs(f));
     // Frame around punched windows.
     float win = e.x * e.y;
@@ -470,6 +535,41 @@ if (leafGone()) discard;
     float sill = g == 1 ? smoothstep(aa.y, 0., abs(f.y + .31) - .025) * smoothstep(aa.x, 0., abs(f.x) - .29) : 0.;
     vec3 near = mix(diffuseColor.rgb, pane, win);
     near = mix(near, min(diffuseColor.rgb * 1.25 + .05, vec3(1.)), sill * (1. - win));
+    if (g > 5) {
+      vec2 q = abs(f);
+      vec3 stone = mix(diffuseColor.rgb, vec3(.93, .9, .83), .75);
+      if (g == 6 && !plain) {
+        // A frame of stone with a ledge on top, and on some houses shutters that stand open.
+        vec2 ring = smoothstep(half_ + vec2(.045, .04) + aa, half_ + vec2(.045, .04) - aa, q);
+        float top_ = smoothstep(.03 + aa.y, .03 - aa.y, abs(f.y - half_.y - .06)) * smoothstep(half_.x + .1 + aa.x, half_.x + .1 - aa.x, q.x);
+        near = mix(near, stone, max(ring.x * ring.y, top_) * (1. - win));
+        vec3 wood = own < .5 ? vec3(.02, .16, .1) : own < .8 ? vec3(.015, .1, .075) : vec3(.2, .11, .06);
+        float slats = .82 + .18 * step(.5, fract(p.y * 34.)) * (1. - smoothstep(.008, .02, aa.y));
+        float leaf = smoothstep(.055 + aa.x, .055 - aa.x, abs(q.x - half_.x - .07)) * e.y * step(own, .95);
+        near = mix(near, wood * slats, leaf);
+        // Some are closed.
+        float shut = step(.74, r) * win;
+        near = mix(near, wood * slats, shut);
+        win *= 1. - shut;
+      } else if (g == 6) {
+        // A shutter that rolls down, more or less.
+        float down = win * step(half_.y - 2. * half_.y * step(.35, r) * r * .8, f.y);
+        near = mix(near, vec3(.72, .69, .61), down);
+        win *= 1. - down;
+      } else {
+        // Gates of wood, metal that rolls down, or a window with things in it.
+        float kind = hash12(id + own * 37.);
+        vec3 leaf = kind < .2 ? vec3(.24, .15, .09) * (.8 + .2 * step(.03, abs(f.x))) : vec3(.16, .17, .18) * (.86 + .14 * step(.5, fract(p.y * 16.)));
+        float shut = step(kind, .6) * win;
+        // Courses of stone, darker right above the pavement.
+        near *= 1. - (plain ? 0. : .1 * smoothstep(.02 + aa.y, .02 - aa.y, abs(fract(p.y * 8.) - .5) / 8.) * (1. - win));
+        near = mix(near, near * vec3(.72, .71, .7), step(p.y, .17) * (1. - win));
+        near = mix(near, stone, (1. - win) * (plain ? 0. : smoothstep(half_.x + .05 + aa.x, half_.x + .05 - aa.x, q.x) * smoothstep(half_.y + .05 + aa.y, half_.y + .05 - aa.y, f.y)));
+        near = mix(near, leaf, shut);
+        win *= 1. - shut;
+        cover = .22;
+      }
+    }
     diffuseColor.rgb = mix(far, near, keepDetail);
     float lit = step(g == 5 ? .15 : .52, hash12(id * 1.7 + floor(vSeed * 57.) + 3.1));
     vec3 lamp = mix(vec3(1., .62, .25), vec3(1., .84, .5), r);
@@ -763,6 +863,11 @@ varying float vTake; // how thick the slush is here, see drape.ts
 varying vec3 vNor;
 flat varying float vKind;
 uniform vec3 uSun;
+uniform float uBrow;
+uniform float uLift;
+uniform vec3 uEye;
+uniform vec4 uSight;
+${SIEVE}
 ${STREET_HEAD}
 `,
     /* glsl */ `
@@ -774,6 +879,11 @@ vec3 glowOut = vec3(0.);
   if (dist < uHole.z * 1.4 + .5) {
     rr = rimRadius(dh);
     if (dist < rr) discard;
+  }
+  if (uBrow > .01 && vWPos.y > uLift + 1.) {
+    vec3 rel = vWPos - uEye;
+    float t = dot(rel, uSight.xyz), core = (uHole.z * ${PORT.core.toFixed(2)} + ${PORT.rim.toFixed(2)}) * t / uSight.w;
+    if (t > 0. && t < uSight.w && uBrow * (1. - smoothstep(core, core * 1.5, length(rel - uSight.xyz * t))) > sieve(gl_FragCoord.xy)) discard;
   }
   // Where Christmas is, there is snow in every season.
   float snowed = step(${SNOWED}. - .5, vKind);
@@ -925,6 +1035,9 @@ export const DECAL = { shadow: 0, lamp: 1, car: 2, cement: 3, target: 4, pulse: 
 /** Third colour of the shadow of a thing: whether it lies on a quay or a bridge, and whether it ends where the quay does. */
 export const DECK = { none: 0, edge: 1, whole: 2 } as const;
 
+/** Added to the height of a level shadow, which then takes the place of `DECK`: near the edge of a yard the shaders do not know the land. */
+export const FLAT = 1000;
+
 /** Metres between a floodlight and the middle of its light. */
 export const ASIDE = 6;
 
@@ -967,7 +1080,8 @@ void main(){
   float y = surface(vW);
   vShelf = 0.;
   // Under a quay or a bridge is only the bed of the water. The third colour of these kinds says whether there is one, see DECK.
-  if (aTint.z > .5 && (vKind < 2.5 || vKind == 7. || vKind == 12.)) {
+  if (aTint.z > ${(FLAT / 2).toFixed(1)}) y = aTint.z - ${FLAT.toFixed(1)};
+  else if (aTint.z > .5 && (vKind < 2.5 || vKind == 7. || vKind == 12.)) {
     float bed = land(vW);
     y = max(bed, 0.);
     // How deep the bed is tells where the quay ends.
@@ -1176,9 +1290,13 @@ varying vec3 vL;
 varying vec3 vW;
 uniform float uLift;
 uniform vec4 uHole;
+#ifndef GAP
+uniform float uBank[${SIDES}];
+#endif
 ${SURFACE}
 void main(){
   vL = position;
+  float bank = 0.;
   #ifdef GAP
     vAxis = aAxis;
     float lift = aLift;
@@ -1187,9 +1305,11 @@ void main(){
   #else
     float lift = uLift;
     vec4 w = modelMatrix * vec4(position, 1.);
+    // Across a wall it goes up to the higher ground, or one would look out between the two.
+    bank = uBank[int(mod(atan(position.z, position.x) * ${(SIDES / (Math.PI * 2)).toFixed(6)} + ${SIDES}.5, ${SIDES}.))];
   #endif
   // The lip lies on the land, just below its surface. The bottom is level.
-  w.y += (surface(w.xz) - lift - .02) * (1. + position.y);
+  w.y += (surface(w.xz) - lift - .02 + bank) * (1. + position.y);
   vW = w.xyz;
   gl_Position = projectionMatrix * viewMatrix * w;
 }`,

@@ -36,6 +36,8 @@ const board = (y: number): readonly Joint[] => [over(y, CUT), right(0)];
 const wide = (y: number, ...feet: readonly Joint[]): readonly Joint[] => [over(y, { x: [0, MAX], cut: true }), over(y, CUT), ...feet];
 
 export const JOINTS: Readonly<Partial<Record<ArchKey, readonly Joint[]>>> = {
+  // The top of the column goes first, then the middle: the foot stays whole.
+  columnpine: [over(17.5, CUT), over(9.5, CUT)],
   // Along the street: what is at the top comes off, and the post breaks
   lamp: [over(4.6), over(2.6, CUT)],
   signal: [over(2.85), over(1.45, CUT)],
@@ -43,6 +45,9 @@ export const JOINTS: Readonly<Partial<Record<ArchKey, readonly Joint[]>>> = {
   cyclesign: [over(1.6, CUT)],
   stopsign: [over(2.1), over(1, CUT)],
   busstop: [over(2.35), { x: [-1.84, 1.84], y: [0.25, 2.2], z: [-MAX, -0.45] }, { x: [-1.4, 1.4], y: [0.3, 0.6] }, { x: [1.6, 1.8] }, right(0)],
+  // The pole as that of any stop, and the shelter in its totem, its roof and what carries that.
+  buspole: [over(2.45), over(1.1, CUT)],
+  solarshelter: [over(2.38), right(1.15), { z: [-MAX, -0.45] }, { y: [0.3, 0.6] }],
   // Both posts, and the wire of lights between them tears beside the bulb in the middle.
   garland: [right(3.8), { x: [-MAX, -3.8] }, right(-0.2)],
   // Along the rails. The tram mast loses its arms one by one.
@@ -52,6 +57,9 @@ export const JOINTS: Readonly<Partial<Record<ArchKey, readonly Joint[]>>> = {
   tramlight: [over(2.4), over(1.2, CUT)],
   railsignal: [over(3.45, CUT), over(1.7, CUT)],
   stairs: [over(2.75, CUT), right(0, CUT)],
+  // The pergola first, then the roof and the posts: their feet and the bench stay for last.
+  straittramshelter: [over(2.96, CUT), { x: [-1.55, MAX], y: [1.84, 2.96], cut: true }, over(1.84, CUT)],
+  straittramlamp: [over(1.5, CUT)],
   tramshelter: wide(2.09, right(0, CUT)),
   // Boards
   billboard: wide(2.99, right(0)),
@@ -72,14 +80,26 @@ export const JOINTS: Readonly<Partial<Record<ArchKey, readonly Joint[]>>> = {
   // Cranes that work stay whole, those of the port and the one that turns. This one stands still. The end of its arm comes off with the load, then the rest of the top.
   towercrane: [{ y: [12, MAX], z: [4.9, MAX], cut: true }, over(17.1, CUT), over(9, CUT)],
   // Fences, roofs on posts and other frames
+  basewall: [right(0, CUT)],
+  basegate: [right(0, CUT)],
+  bastion: [right(1, CUT), { x: [-MAX, -3], cut: true }],
   fence: [right(0, CUT)],
   railing: [right(0, CUT)],
   zoofence: [right(0.12, CUT)],
+  // The railings of a garden and the two leaves of its gate, and the lamps, the camera and the board that stand in it.
+  parkrail: [right(0, CUT)],
+  parkgate: [right(0)],
+  triplelamp: [over(2.85), over(1.45, CUT)],
+  camerapole: [over(5.4), over(2.7, CUT)],
+  noticeboard: board(1.5),
   // One field after the other
   scaffold: [right(1.7, CUT), { x: [-MAX, -1.7], cut: true }, over(3.77, CUT)],
   fuelroof: wide(4.29, right(0)),
   // A tower on each side, and the beam. In two parts the other tower keeps the beam, so nothing hangs in the air.
   fairgate: [right(3.9, CUT), { x: [-MAX, -3.9], cut: true }],
+  // One floor after the other, the top one first
+  fieratower: [over(15.6, CUT), over(13.3, CUT), over(11, CUT), over(8.7, CUT), over(6.4, CUT), over(5.25, CUT)],
+  fierapavilion: [over(6.7, CUT), over(3.5, CUT)],
   // Trees that are tall and thin
   poplar: [over(1.35, CUT)],
   pine: [over(4.65, FLOOR), over(3.2, FLOOR)],

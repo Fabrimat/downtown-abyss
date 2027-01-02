@@ -7,7 +7,8 @@ import { Color, Vector3, Vector4 } from 'three';
 import { mod, smoothstep } from '../core/math';
 import { WINGS } from '../core/wings';
 import { MAX_SPOTS, SNOW_FADE, type Weather } from '../sim/seasons';
-import { BOXED, MOVES } from './models/parts';
+import { OPEN, SIDE, TERRACE } from '../sim/plan/terraces';
+import { BOXED, MOVES, SLICE } from './models/parts';
 
 export const climate = {
   /** Cover at street level, height of the snow line, metres it fades over. */
@@ -160,7 +161,7 @@ vec3 madeSize(){
   vec3 s = vec3(1.);
   #ifdef USE_INSTANCING
     s = vec3(length(instanceMatrix[0].xyz), length(instanceMatrix[1].xyz), length(instanceMatrix[2].xyz));
-    if (aFx.z > ${(MOVES.bird - 0.5).toFixed(1)}) s = s.zzz;
+    if (aFx.z > ${(MOVES.bird - 0.5).toFixed(1)} && aFx.z < ${(SLICE.plain - 0.5).toFixed(1)}) s = s.zzz;
   #endif
   return s;
 }
@@ -175,6 +176,44 @@ float ownNumber(){
     n = fract(n);
   #endif
   return n;
+}
+// A house whose size is up to the map: how many windows there are along a wall of so many metres.
+float baysOf(float wide){ return max(1., floor(wide / 3.1 + .5)); }
+// Its floors above the street: how many, and how high each of them is. See TERRACE.
+vec2 storeysOf(float high, int move){
+  float left = high - ${(TERRACE.street + TERRACE.attic).toFixed(1)}, least = move == ${SLICE.modern} || move == ${SLICE.level} ? ${TERRACE.later.toFixed(1)} : ${TERRACE.floor.toFixed(1)};
+  float n = max(0., floor(left / least + .5));
+  return vec2(n, max(left, .01) / max(n, 1.));
+}
+// Where a corner of it goes. Nothing is stretched, and what belongs to a side is only there if that one is open.
+vec3 sliceAt(vec3 at, int move){
+  #ifdef USE_INSTANCING
+    vec3 s = madeSize(), full = vec3(${TERRACE.size.toFixed(1)}, ${TERRACE.high.toFixed(1)}, ${TERRACE.size.toFixed(1)}) * s;
+    int has = ${OPEN.left | OPEN.right | OPEN.back}, need = int(aFx.w + .5);
+    #ifdef USE_INSTANCING_COLOR
+      has = int(floor(instanceColor.r * .5 + .01));
+    #endif
+    vec2 up = storeysOf(full.y, move);
+    int floors = 1 + int(up.x + .5), least = need / 32;
+    int sides = need & ${SIDE.left | SIDE.right | SIDE.back | SIDE.tiles};
+    bool gone = (sides & has) != sides || ((need & ${SIDE.flat}) != 0 && (has & ${OPEN.tiles}) != 0) || floors < least || (move == ${SLICE.some} && ownNumber() > .35);
+    vec2 q = position.xz, half_ = full.xz * .5;
+    vec2 m = mix(q, sign(q) * (half_ + abs(q) - ${(TERRACE.size / 2).toFixed(1)}), step(${(TERRACE.size / 4).toFixed(2)}, abs(q)));
+    float y = move == ${SLICE.left} || move == ${SLICE.right} || move == ${SLICE.storey} || move == ${SLICE.level} ? ${TERRACE.street.toFixed(1)} + up.y * float(least - 2) + position.y
+      : position.y < ${(TERRACE.high / 2).toFixed(1)} ? position.y : full.y + position.y - ${TERRACE.high.toFixed(1)};
+    if (move == ${SLICE.left} || move == ${SLICE.right}) {
+      // At the second window from the middle, or beside it if there is one right there.
+      float n = baysOf(full.x), step_ = full.x / n;
+      m.x += (move == ${SLICE.left} ? -1. : 1.) * step_ * (n < 1.5 ? 0. : mod(n, 2.) < .5 ? .5 : 1.);
+    } else if (move == ${SLICE.ridge}) {
+      if ((has & ${OPEN.back}) == 0) m.y = -half_.y;
+    }
+    // The foundation of a house on a slope stays as deep as it is.
+    at.xz = m / s.xz;
+    at.y += y / s.y - position.y;
+    if (gone) at = vec3(0.);
+  #endif
+  return at;
 }
 // How far the wings of a bird are open, and how high they are in their beat, -1 to 1: see core/wings.ts.
 vec2 wingsNow(){
@@ -204,7 +243,8 @@ export const SHAPE_BODY = /* glsl */ `
     int part = int(aFx.x + .5);
     if (aSee.w > 150.) transformed.y *= uCrop.x * (1. + .3 * (ownNumber() - .5) * (1. - uCrop.x));
     int move = int(aFx.z + .5);
-    if (move >= ${MOVES.bird}) {
+    if (move >= ${SLICE.plain}) transformed = sliceAt(transformed, move);
+    else if (move >= ${MOVES.bird}) {
       vec2 wing = wingsNow();
       if (move == ${MOVES.wing}) {
         // Folded it lies along the body. Open, its length goes to the side, and what was its lower edge to the front.
@@ -236,7 +276,7 @@ export const SHAPE_BODY = /* glsl */ `
         if (move == ${MOVES.load}) transformed.y -= .7 * reach * (smoothstep(0., .1, ship) - smoothstep(.15, .25, ship)) + reach * 8.8 * (smoothstep(.39, .49, at) - smoothstep(.58, .68, at));
       }
     }
-    if (part == 3 || part == 7 || part == 8) {
+    if (part == 3 || part == 7 || part == 8 || part == 9) {
       float left = part == 8 ? uCrop.w : uLeaf.x;
       // Not all of them drop their leaves on the same day. Where it is always winter there are none.
       left = clamp(left + left * (1. - left) * (ownNumber() - .5) * 2.4, 0., 1.);
@@ -276,14 +316,15 @@ vec3 seasonTint(int part, vec3 tint, float own){
   else if (part >= ${BOXED}) leaf = boxColour(floor(fract(own * 7.7 + float(part - ${BOXED}) * .375) * 8.));
   // Out of season flowers and lily pads are dry and brown, but still there to be eaten.
   else if (part == 6) leaf = mix(vec3(.33, .23, .13) * (.8 + .4 * facet), tint, uMood.x);
-  else if (part == 3 || part == 5 || part == 7) {
+  else if (part == 3 || part == 5 || part == 7 || part == 9) {
+  bool tree = part == 3 || part == 9;
   float a = fract(own * 7.7);
   float b = fract(own * 5.3);
   // A few trees are planned in warm colours. Outside autumn they are green like the others.
   leaf = mix(tint, vec3(.19, .4, .075) * (.8 + .4 * a), smoothstep(0., .1, tint.r - tint.g));
-  leaf = mix(leaf, vec3(.36, .62, .13) * (.85 + .3 * facet), uLeaf.y * (part == 3 ? .62 : .4));
+  leaf = mix(leaf, vec3(.36, .62, .13) * (.85 + .3 * facet), uLeaf.y * (tree ? .62 : .4));
   if (part == 3 && a < .62) leaf = mix(leaf, petalColour(fract(a * 6.) * .7 + facet * .3), uLeaf.z * step(.1, facet));
-  if (part == 3) {
+  if (tree) {
     vec3 gold = fallColour(b * 1.06 + (facet - .5) * .24);
     // Some take their time.
     leaf = mix(leaf, b > .95 ? vec3(.42, .45, .08) : gold, uLeaf.w);

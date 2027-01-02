@@ -12,6 +12,8 @@ const FLOATS: Partial<Record<ArchKey, number>> = {
   barrel: 0.45,
   fishbox: 0.45,
   parcel: 0.5,
+  placard: 0.2,
+  drum: 0.3,
   suitcase: 0.6,
   shopping: 0.6,
   backpack: 0.7,
@@ -50,6 +52,7 @@ const FLOATS: Partial<Record<ArchKey, number>> = {
   bloom: 0.6,
   jetty: 0.35,
   pontoon: 0.35,
+  breakwater: 0.35,
   post: 0.7,
 };
 /** Stands on the bed, although it belongs to the water. */

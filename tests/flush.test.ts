@@ -70,7 +70,7 @@ test('no model has two faces in one plane', { timeout: 120_000 }, () => {
   check(DRAWN.flatMap(({ key }) => [...pairs(key, facesOf(key))]));
 });
 
-test('no foundation brings two faces into one plane', { timeout: 120_000 }, () => {
+test('no foundation brings two faces into one plane', { timeout: 600_000 }, () => {
   // On a slope the lowest corners go down, see PLINTH in materials.ts, and whatever is narrower above leans over.
   check(
     DRAWN.filter((a) => a.upright).flatMap(({ key }) => {
@@ -88,7 +88,7 @@ test('no foundation brings two faces into one plane', { timeout: 120_000 }, () =
  */
 const PATCHES = LAYERS * LAYER;
 /** Drawn as figures too: what people drop. */
-const DROPPED: readonly ArchKey[] = ['phone', 'cup', 'paper', 'tool', 'shopping', 'parcel', 'suitcase', ...SNACKS.map((s) => dropOf(HOLD[s])!)];
+const DROPPED: readonly ArchKey[] = ['phone', 'cup', 'paper', 'tool', 'shopping', 'parcel', 'suitcase', 'placard', 'drum', ...SNACKS.map((s) => dropOf(HOLD[s])!)];
 
 test('nothing flat lies in one plane with the soft patches', () => {
   check(

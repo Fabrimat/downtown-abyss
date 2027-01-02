@@ -261,6 +261,8 @@ export const PAINT: Partial<Record<ArchKey, number>> = {
   gravy: 0x8a4a2c,
   flatcar: 0x7a3d34,
   buffers: 0xd9483b,
+  trammast: 0x3f6b62,
+  wirepole: 0x3f6b62,
   tramsign: 0x3f6b62,
   tramshelter: 0x3f6b62,
   platform: TEAL,
@@ -383,6 +385,8 @@ const THINGS: Partial<Record<ArchKey, readonly [Wear['item'], Colour, Colour]>> 
   tool: ['hammer', 'red', 'red'],
   shopping: ['groceries', 'mint', 'coral'],
   parcel: ['parcel', 'camel', 'camel'],
+  placard: ['noholes', 'white', 'white'],
+  drum: ['drum', 'red', 'white'],
   suitcase: ['suitcase', 'sea', 'mustard'],
   // Food has colours of its own.
   pizzaslice: ['pizza', 'white', 'white'],

@@ -40,10 +40,12 @@ export const FILED = 40;
  * are longer, and take other room, and all browsers build the same city.
  * 61: streets in old towns where the tram shares its lane with the cars and the bicycles, and
  * streets that belong to the bicycles.
+ * 62: in Messina no litter, lamps or small trees in the middle of the streets of the buses.
  * 64: the hedges and trees between fields stop before whatever crosses them, and before water.
  * Marks on the street no longer lie over each other, and the red of a cycle street goes on over a bent crossing.
+ * 65: both of the above in one city.
  */
-export const WORLD = 64;
+export const WORLD = 65;
 
 export const TEXT_SIZES = [1, 1.25, 1.5, 2] as const;
 export type TextSize = (typeof TEXT_SIZES)[number];

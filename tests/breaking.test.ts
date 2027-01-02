@@ -59,7 +59,7 @@ describe('the parts of a model', () => {
   test('only long and high things that stand still are listed, and nothing that drives or carries a load', () => {
     // What goes in as one lump goes down as one.
     for (const key of ['container', 'containers', 'boxbay', 'kiosk', 'stall', 'marketstall', 'sitehut', 'ticketbooth', 'statue', 'playtower', 'fairstall', 'xmasstall', 'cocoastand', 'cheesestand', 'pretzelcart', 'icekiosk', 'flowerkiosk', 'tree', 'bigtree', 'appletree'] as const) expect(KINDS).not.toContain(key);
-    const rails: ArchKey[] = ['trammast', 'wirepole', 'tramsign','tramlight', 'railsignal', 'stairs', 'tramshelter'];
+    const rails: ArchKey[] = ['trammast', 'wirepole', 'tramsign','tramlight', 'railsignal', 'stairs', 'tramshelter', 'straittramshelter', 'straittramlamp'];
     for (const key of KINDS) {
       const { cat, w, h, d } = ARCH[key];
       expect(cat, key).not.toBe('vehicles');
@@ -68,6 +68,10 @@ describe('the parts of a model', () => {
       expect(long, key).toBeGreaterThan(thin! * 1.5);
       expect((buildModel(key).geometry.userData as Parts).kits, key).toBe(false);
     }
+  });
+
+  test('what stands in a garden comes apart like its kin in the street', () => {
+    for (const key of ['parkrail', 'parkgate', 'triplelamp', 'camerapole', 'noticeboard'] as const) expect(KINDS).toContain(key);
   });
 
   test('nothing comes apart that the shader moves by the clock', () => {

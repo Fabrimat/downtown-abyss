@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { buildModel } from '../src/render/geometry';
 import { defaultSave, parseSave } from '../src/save';
 import { ARCH } from '../src/sim/archetypes';
 import { Game, NO_HOOKS } from '../src/sim/game';
@@ -11,6 +12,18 @@ import { ROOM, dress } from '../src/sim/seasonal';
 import { SEASON_LENGTH, SEASONS, SNOW_FADE, newWeather, nextSeason, seasonAt, snowAt, weatherAt, yearOf, type Weather } from '../src/sim/seasons';
 import { CH, WATER } from '../src/sim/terrain';
 import { tintOf } from '../src/ui/map';
+
+it('keeps spring blossom on street and apple trees and off the large crowns', () => {
+  for (const key of ['bigtree', 'planetree', 'poplar', 'tree', 'appletree', 'banyan', 'umbrellapine'] as const) {
+    const { geometry } = buildModel(key);
+    const fx = geometry.getAttribute('aFx');
+    const tints = new Set<number>();
+    for (let i = 0; i < fx.count; i++) tints.add(fx.getX(i));
+    geometry.dispose();
+    expect(tints.has(3), key).toBe(key === 'tree' || key === 'appletree');
+    expect(tints.has(9), key).toBe(key === 'bigtree' || key === 'planetree' || key === 'poplar');
+  }
+});
 
 const flat = (w: Weather): number[] => [w.leaf, w.fresh, w.blossom, w.fall, w.bloom, w.petals, w.litter, w.snow, w.ice, w.cold, w.heat, w.crop, w.young, w.stubble, w.fruit, ...w.air];
 

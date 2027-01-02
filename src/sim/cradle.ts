@@ -73,7 +73,7 @@ export function cradle(cutter: Cutter, x: number, z: number, ready: readonly Til
       const tile = ready.find((q) => q.cx === i && q.cz === j) ?? cutter.cut(i, j);
       cut.push(tile);
       const first = tile.items.length;
-      all = tile.items.map((it, index) => ({ it, tile, index }));
+      all = tile.items.flatMap((it, index) => (it.mark ? [] : [{ it, tile, index }]));
       // Snow may lie in winter or not, and each has things of its own.
       for (const season of SEASONS) for (const date of season === 'spring' ? (['spring', 'winter'] as const) : [season]) dress(tile, cutter, season, date).forEach((it, k) => all!.push({ it, tile, index: first + k }));
       tiles.set(key, all);

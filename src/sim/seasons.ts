@@ -47,6 +47,8 @@ export interface Weather {
   snow: number;
   /** Above this height of the land, in metres, there is snow. High in summer, low in winter. */
   snowLine: number;
+  /** Fixed elevation for a mapped city, independent of seasonal street cover. */
+  localSnowLine?: number;
   spots: SnowSpot[];
   /** Frozen lakes. How much of it reaches some water is up to `Land.still`. */
   ice: number;
@@ -109,8 +111,9 @@ export function along(c: Curve, year: number): number {
   return c[a + 1]! + (c[b + 1]! - c[a + 1]!) * smoothstep(t0, t1, year);
 }
 
-export function newWeather(year = yearOf('summer')): Weather {
+export function newWeather(year = yearOf('summer'), localSnowLine?: number): Weather {
   const w: Weather = { year: 0, leaf: 1, fresh: 0, blossom: 0, fall: 0, bloom: 1, petals: 0, litter: 0, snow: 0, snowLine: 1e6, spots: [], ice: 0, cold: 0, heat: 1, crop: 1, young: 0, stubble: 0, fruit: 1, air: [0, 0, 0, 0] };
+  if (localSnowLine !== undefined) w.localSnowLine = localSnowLine;
   return weatherAt(year, w);
 }
 
@@ -122,7 +125,7 @@ export function weatherAt(year: number, out: Weather): Weather {
   out.year = y;
   for (const k of KEYS) out[k] = along(CURVES[k], y);
   for (let k = 0; k < 4; k++) out.air[k] = along(AIR[k]!, y);
-  out.snowLine = along(SNOW_LINE, y);
+  out.snowLine = out.localSnowLine ?? along(SNOW_LINE, y);
   return out;
 }
 

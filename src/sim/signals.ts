@@ -5,7 +5,7 @@ import { hash } from '../core/rng';
 /** The arms of a junction have green in two groups, and then everybody on foot has it. */
 export const PHASE = { first: 0, second: 1, walk: 2, clear: 3 } as const;
 const GREEN = 8;
-const CLEAR = 1.6;
+export const CLEAR = 1.6;
 const WALK = 5;
 const CYCLE = 2 * (GREEN + CLEAR) + WALK + CLEAR;
 

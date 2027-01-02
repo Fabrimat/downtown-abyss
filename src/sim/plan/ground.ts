@@ -13,12 +13,12 @@ import { EDGE } from './goods';
 import { SLOPE, docks, type Deck } from './land';
 import { ROADS, wheeled, type Block, type Line, type Node } from './net';
 import { along, away, dist, lengthOf, offset, reversed, slice, triangles, type Pts } from './shape';
-import { BOARDS, LOOK, PAINT, bed, detail, duct, knot, look, pave, ramps, ruts, signs, stamp, thresholds, type Frame } from './paving';
-import { laneFor, mixed, type Lane as Strip } from './profile';
+import { BOARDS, LOOK, PAINT, bed, detail, duct, ended, knot, look, loose, pave, ramps, ruts, signs, stamp, thresholds, topOf, type Frame } from './paving';
+import { TRACK as RAILBED, laneFor, mixed, type Lane as Strip } from './profile';
 import { first, reach } from './routes';
 import { aside, courses, type Course, type Gate } from './yards';
-import { TURN, turning, WALK, clearance, junction, type Arm, type Junction } from './streets';
-import { GAUGE, bends, crossover, railed, terminus, trackAt, tracks, type TramStop } from './tracks';
+import { inner, round, turning, WALK, clearance, junction, type Arm, type Junction } from './streets';
+import { GAUGE, PLANTED, bends, crossover, kerbed, planted, railed, terminus, trackAt, tracks, type TramStop } from './tracks';
 
 /** Added to a surface, and to the corners of a drift: here lies snow in every season. */
 export const SNOWED = 16;
@@ -52,6 +52,11 @@ const KERB = 0.15;
 
 export const ASPHALT = 0x616367;
 const MARKING = 0xf3efe2;
+/** Paving of a promenade: under its rails and before its shops. Metres that such a field is long, and from the middle to a zebra across a side street. */
+const PALE = 0xc9c5b9;
+const WHITISH = 0xdedcd4;
+const FIELD = 9;
+const ZEBRAS = 7;
 const YELLOW = 0xf0c04a;
 const WARNING = 0xd9483b;
 /** Length of one piece of the line around a city. */
@@ -65,7 +70,9 @@ const GIRDER = 0x8d8a86;
 const BED = 0xb9ab7c;
 const TRACK = 0xb59f7c;
 const RAILS = 0xd8dbe0;
-const LAWN = 0x87a765;
+export const LAWN = 0x87a765;
+/** The setts between the tracks of a real city. */
+const STONES = 0x8e8981;
 /** Paths for cycles, and the lane of the buses. */
 export const CYCLING = 0xb0584a;
 const BUSES = 0x8a7a5e;
@@ -76,6 +83,9 @@ const LEVEL = 0xc98d78;
 const RAMP = 0x9a4c40;
 const CURB = 0xe6e1d4;
 const TACTILE = 0xe3c469;
+/** Beside a platform: the rubber under it, and the grey blue ribs in the pavement. */
+const BASE = 0x3a3e47;
+const GUIDE = 0x8494a6;
 
 const GROUND: Record<Area, readonly [Surface, readonly number[]]> = {
   water: [SURFACE.loose, [WATER]],
@@ -134,6 +144,8 @@ export class Painter {
    * value, 1 or -1 for the side to which the second one grows, half of the width, and the look.
    */
   readonly frames: number[] = [];
+  /** Metres that the green between two lanes has at least. Shorter ones are left out. */
+  green = 0;
   /** See Tile. */
   readonly walls: number[] = [];
   /**
@@ -308,10 +320,10 @@ export class Painter {
     return x > this.x0 - by && x < this.x0 + this.size + by && z > this.z0 - by && z < this.z0 + this.size + by;
   }
 
-  disc(x: number, z: number, r: number, layer: number, surface: Surface, colour: number): void {
+  disc(x: number, z: number, r: number, layer: number, surface: Surface, colour: number, frame?: Frame): void {
     const p: Pts = [];
     for (const [c, s] of ROUND) p.push(x + c * r, z + s * r);
-    this.piece(p, layer, surface, colour);
+    this.piece(p, layer, surface, colour, frame);
   }
 }
 
@@ -414,9 +426,9 @@ function beyond(p: Pts, a: number, b: number, limit: number): Pts {
 }
 
 /** Lanes, car parks, squares and lawns of what is laid out as a whole, and lanes in a harbour. Call right after the block. */
-export function paintPads(g: Painter, pads: readonly { pts: Pts; surface: Surface; colour: number; layer: 0 | 1 | 2 }[], heaps: readonly { pts: Pts; side: 1 | -1 }[] = [], deck = false): void {
+export function paintPads(g: Painter, pads: readonly { pts: Pts; surface: Surface; colour: number; layer: 0 | 1 | 2 | 3 | 4 | 5 | 6 | 3 | 4 }[], heaps: readonly { pts: Pts; side: 1 | -1 }[] = [], deck = false): void {
   g.deck = deck;
-  for (const p of pads) g.piece(p.pts, [LAYER.river, LAYER.yard, LAYER.verge][p.layer]!, p.surface, p.colour);
+  for (const p of pads) g.piece(p.pts, [LAYER.river, LAYER.yard, LAYER.verge, LAYER.mark, LAYER.drop, LAYER.pit, LAYER.strip, LAYER.walk, LAYER.slab][p.layer]!, p.surface, p.colour);
   // Only up to the line: a heap to both sides of it must not lie over itself.
   for (const h of heaps) g.slush(h.pts, -KERB, h.side, SNOWED);
 }
@@ -486,14 +498,18 @@ export function paintLine(g: Painter, l: Line, areaOf: (b: Block) => Area, bays:
       const plain = (from: number, to: number): void => {
         const p = slice(l.pts, from, to);
         g.ribbon(p, -l.half - WALK, l.half + WALK, LAYER.walk, SURFACE.paving, PAVING);
-        g.ribbon(p, -l.half, l.half, LAYER.road, SURFACE.asphalt, ASPHALT);
+        if (!l.foot) g.ribbon(p, -l.half, l.half, LAYER.road, SURFACE.asphalt, ASPHALT);
       };
       if (!pave(g, l, areaOf, plain)) plain(0, l.length);
+      if (l.profile === 'promenade') promenade(g, l);
+      // Nothing is painted where nobody drives.
+      if (l.foot) return;
       // At a stop on a street with cycle paths the kerb lies further in, and the path takes the place of the gutter.
       const swings = (s: number, side: number, room: number): boolean => bays.some((q) => q.side === side && Math.abs(q.s - s) < (q.island ? ISLE + SWING : RAISED) + room);
       detail(g, l, areaOf, (s, side) => swings(s, side, 1));
       // No arrow where a bus stops or the cycle path swings around the stop, and none on the stripes that lead to a tram.
-      signs(g, l, MARKING, (s, side) => swings(s, side, 3) || stops.some((q) => q.side === side && Math.abs(q.s - s) < BAY + 2) || trams.some((q) => q.side === side && Math.abs(q.s - s) < DOORS + 3.5));
+      // Nor in the middle of a junction.
+      if (!inner(l)) signs(g, l, MARKING, (s, side) => swings(s, side, 3) || stops.some((q) => q.side === side && Math.abs(q.s - s) < BAY + 2) || trams.some((q) => q.side === side && Math.abs(q.s - s) < DOORS + 3.5));
       marks(g, l, bays);
       for (const side of [1, -1]) {
         let from = kerb(l, true, side);
@@ -554,7 +570,7 @@ function paintDrive(g: Painter, d: Drive): void {
 /** Where the kerb on one side of a road begins: at the corner with the next road, or clear of the tracks. */
 function kerb(l: Line, start: boolean, side: number): number {
   const node = start ? l.a : l.b;
-  if (turning(node)) return Math.min(Math.sqrt(Math.max(0, TURN * TURN - l.half * l.half)), l.length * 0.42);
+  if (turning(node)) return Math.min(Math.sqrt(Math.max(0, round(node) * round(node) - l.half * l.half)), l.length * 0.42);
   const j = junction(node);
   if (j.rail) return clearance(l, start);
   if (j.through || j.arms.length < 2) return 0;
@@ -702,7 +718,7 @@ function paintYard(g: Painter, l: Line): void {
   // Paved on the side of the building, ballast everywhere else.
   const edge = goods ? EDGE : 13.4;
   const wide = goods ? l.half : 21.6;
-  g.ribbon(l.pts, house * edge, house * l.half, LAYER.yard, goods ? SURFACE.concrete : SURFACE.paving, goods ? STONE : PAVING);
+  g.ribbon(l.pts, house * edge, house * (y.wall ?? l.half), LAYER.yard, goods ? SURFACE.concrete : SURFACE.paving, goods ? STONE : PAVING);
   g.ribbon(l.pts, house * edge, -house * wide, LAYER.ballast, SURFACE.ballast, 0x8d8378, { wide, look: LOOK.ballast });
   if (end !== 0 && !goods) {
     // The hall stands across the end, on paving.
@@ -766,6 +782,54 @@ function paintYard(g: Painter, l: Line): void {
 /** Metres of rail in one piece where a track in a yard runs straight on. */
 const STEP = 5.2;
 
+/** Pale stone under the rails between the planters, and nearly white fields before the shops. */
+function promenade(g: Painter, l: Line): void {
+  const from = clearance(l, true);
+  const to = l.length - clearance(l, false);
+  if (to - from < 1) return;
+  const slabs = look(LOOK.walk, 5);
+  g.ribbon(slice(l.pts, from, to), -(PLANTED + 0.45), PLANTED + 0.45, LAYER.strip, SURFACE.paving, PALE, { wide: PLANTED + 0.45, look: slabs });
+  const { hatch } = planted(l);
+  if (hatch) {
+    // Slanted stripes where the planters would be, before the great crossing.
+    for (let s = hatch[0]; s + 1.6 < hatch[1]; s += 1.4) {
+      const [x, z, dx, dz] = along(l.pts, s);
+      const c = (u: number, o: number): [number, number] => [x + dx * u - dz * o, z + dz * u + dx * o];
+      for (const side of [1, -1]) {
+        g.piece([...c(0, side * (PLANTED - 0.55)), ...c(0.4, side * (PLANTED - 0.55)), ...c(1.6, side * (PLANTED + 0.55)), ...c(1.2, side * (PLANTED + 0.55))], LAYER.mark, SURFACE.plain, MARKING);
+      }
+    }
+  }
+  // The two sides do not keep step.
+  for (const side of [1, -1]) {
+    for (let s = from + (side > 0 ? 3 : 11); s + FIELD < to; s += FIELD * 2.2) {
+      g.ribbon(slice(l.pts, s, s + FIELD), side * (l.half - 3), side * (l.half - 0.05), LAYER.strip, SURFACE.paving, WHITISH, { wide: 1.5, look: slabs });
+    }
+  }
+}
+
+/**
+ * Zebra stripes where people who walk along a promenade cross a side street, on both sides of the rails. Not in a real
+ * city where lights stand and the rails lie: there people cross in front of the stop lines, which have their own.
+ */
+function zebras(g: Painter, { node, arms, signal }: Junction): void {
+  const way = arms.find((a) => a.line.profile === 'promenade');
+  if (!way || (signal && way.line.free && railed(way.line))) return;
+  const { dx: ux, dz: uz } = way;
+  for (const a of arms) {
+    if (a.line.foot || a.line.kind === 'lane') continue;
+    // To which side of the promenade it leaves, and by how much it slants.
+    const out = a.dz * ux - a.dx * uz;
+    if (Math.abs(out) < 0.5) continue;
+    const slant = (a.dx * ux + a.dz * uz) / out;
+    const o = Math.sign(out) * ZEBRAS;
+    const at = (t: number, v: number): [number, number] => [node.x + ux * (t + v * slant) - uz * v, node.z + uz * (t + v * slant) + ux * v];
+    for (let t = -a.half + 0.35; t < a.half - 0.6; t += 1.15) {
+      g.piece([...at(t, o - 1.6), ...at(t + 0.6, o - 1.6), ...at(t + 0.6, o + 1.6), ...at(t, o + 1.6)], LAYER.mark, SURFACE.plain, MARKING);
+    }
+  }
+}
+
 /** Where a bus stops. */
 type Place = { side: number; s: number };
 /** Half of the length of its place. */
@@ -782,19 +846,32 @@ function marks(g: Painter, l: Line, bays: readonly Bay[]): void {
     const [from, to] = [Math.min(a, l.length / 2), l.length - Math.min(b, l.length / 2)];
     if (to - from > 0.05) g.ribbon(slice(l.pts, from, to), -l.half + 0.02, l.half - 0.02, LAYER.strip, SURFACE.asphalt, CYCLING);
   }
-  if (open < 6) return;
+  if (open < 6 || inner(l)) return;
   // Zebra crossings and stop lines at real junctions.
   for (const [node, start, c] of [
     [l.a, true, a],
     [l.b, false, b],
   ] as const) {
     const j = junction(node);
-    if (j.through || j.arms.length < 3 || j.rail) continue;
+    if (j.through || j.arms.length < 3 || j.rail || ended(j)) continue;
     const at = (d: number): [number, number, number, number] => along(l.pts, start ? d : l.length - d);
     const [x, z, dx, dz] = at(c - 1.3);
     if (j.signal || l.kind === 'link') {
       ramps(g, l, start, c - 1.3);
-      for (let o = -l.half + 0.35; o < l.half - 0.6; o += 1.15) bar(g, x, z, dx, dz, -1, 1, o, o + 0.6);
+      // Where two streets leave at a sharp angle their zebras cross: the later one leaves out what the earlier one has painted.
+      const mine = j.arms.findIndex((r) => r.line === l && r.start === start);
+      const earlier = j.arms
+        .slice(0, Math.max(0, mine))
+        .filter((r) => (j.signal || r.line.kind === 'link') && !r.line.foot)
+        .map((r) => ({ half: r.half, at: along(r.line.pts, r.start ? r.clear - 1.3 : r.line.length - r.clear + 1.3) }));
+      for (let o = -l.half + 0.35; o < l.half - 0.6; o += 1.15) {
+        // Also through their middles two stripes may cross, so the whole of this one is tried.
+        const spots = [-1, -0.5, 0, 0.5, 1].flatMap((s) => [o, o + 0.3, o + 0.6].map((w) => boxed(x, z, dx, dz, s, s, w, w)));
+        const painted = earlier.some(({ half, at: [zx, zz, ux, uz] }) =>
+          spots.some((q) => Math.abs((q[0]! - zx) * ux + (q[1]! - zz) * uz) < 1.2 && Math.abs((q[1]! - zz) * ux - (q[0]! - zx) * uz) < half),
+        );
+        if (!painted) bar(g, x, z, dx, dz, -1, 1, o, o + 0.6);
+      }
     }
     const [sx, sz, sdx, sdz] = at(c + 0.6);
     // Traffic keeps right. Towards the node that is the left hand side of the way out.
@@ -805,7 +882,7 @@ function marks(g: Painter, l: Line, bays: readonly Bay[]): void {
       paintBox(g, l, bx, bz, -right * bdx, -right * bdz, deep / 2);
       // The path goes on into the box, past the end of the line of the cars. It follows the bends of the street, and the box is straight.
       const lane = laneFor(l, 'cycle');
-      if (lane) {
+      if (lane && right !== l.twin) {
         const [from, to] = start ? [c + deep, c + deep + 2] : [l.length - c - deep - 2, l.length - c - deep];
         const [o0, o1] = [right * (lane.at - lane.wide / 2), right * (l.half - 0.12)];
         g.ribbon(slice(l.pts, from, to), Math.min(o0, o1), Math.max(o0, o1), LAYER.strip, SURFACE.asphalt, CYCLING);
@@ -818,7 +895,8 @@ function marks(g: Painter, l: Line, bays: readonly Bay[]): void {
   const [atA, atB] = [boxAt(l, true), boxAt(l, false)].map((d) => (d > 0 ? d - 0.8 : 0)) as [number, number];
   const mid = slice(l.pts, a + 2, l.length - b - 2);
   // Where the rails lie in the lane of everybody there is no green between them.
-  const track = mixed(l) ? null : laneFor(l, 'tram');
+  const track = mixed(l) || l.profile === 'boulevard' ? null : laneFor(l, 'tram');
+  if (l.profile === 'boulevard') boulevard(g, l, mid);
   if (l.guests) {
     // The sign of a bicycle at both ends, for those who drive in.
     for (const [start, s] of [[true, a + 5], [false, l.length - b - 5]] as const) {
@@ -830,16 +908,22 @@ function marks(g: Painter, l: Line, bays: readonly Bay[]): void {
   }
   if (track) {
     const w = track.at + track.wide / 2;
-    g.ribbon(mid, -w, w, LAYER.strip, SURFACE.grass, LAWN);
-    for (const side of [-1, 1]) g.ribbon(mid, side * (w - 0.08), side * (w + 0.1), LAYER.mark, SURFACE.plain, MARKING);
-  } else if (l.lanes > 1) {
+    if (kerbed(l)) {
+      g.ribbon(mid, -w, w, LAYER.strip, SURFACE.asphalt, STONES, { wide: w, look: LOOK.setts });
+      for (const side of [-1, 1]) g.ribbon(mid, side * (w - 0.05), side * (w + 0.25), LAYER.mark, SURFACE.plain, CURB);
+    } else {
+      g.ribbon(mid, -w, w, LAYER.strip, SURFACE.grass, LAWN);
+      for (const side of [-1, 1]) g.ribbon(mid, side * (w - 0.08), side * (w + 0.1), LAYER.mark, SURFACE.plain, MARKING);
+    }
+  } else if (l.lanes > 1 && open - 4 >= g.green) {
     // The green in the middle begins behind a paved nose with a kerb around it.
     const nose = open > NOSE * 4 ? NOSE : 0;
     g.ribbon(slice(l.pts, a + 2 + nose, l.length - b - 2 - nose), -0.32, 0.32, LAYER.strip, SURFACE.grass, LAWN);
     if (nose > 0) for (const s of [a + 2 + nose / 2, l.length - b - 2 - nose / 2]) stamp(g, l, s, 0, nose / 2, 0.32, LAYER.strip, SURFACE.paving, PAVING, look(LOOK.lid, 1), nose / 2);
   }
   const cycles = laneFor(l, 'cycle');
-  if (cycles) for (const side of [-1, 1]) path(g, l, a + 2 + (side < 0 ? atA : 0), l.length - b - 2 - (side > 0 ? atB : 0), cycles, side, bays);
+  // Beside the strip between two carriageways there is none: only the one by the pavement.
+  if (cycles) for (const side of [-1, 1]) if (side !== l.twin) path(g, l, a + 2 + (side < 0 ? atA : 0), l.length - b - 2 - (side > 0 ? atB : 0), cycles, side, bays);
   const bus = laneFor(l, 'bus');
   /** Where the line of a bus lane takes the place of the dashes: side, and metres along the street. */
   const solid: [number, number, number][] = [];
@@ -866,6 +950,18 @@ function marks(g: Painter, l: Line, bays: readonly Bay[]): void {
   }
 }
 const LINE = 3.5;
+
+/** A bed of setts between low kerbs under each of the two tracks of a boulevard. */
+function boulevard(g: Painter, l: Line, mid: Pts): void {
+  // The lane reaches to the kerb, the bed is only as wide as the track.
+  const { at } = laneFor(l, 'tram')!;
+  const wide = RAILBED;
+  const [from, to] = [at - wide / 2, at + wide / 2];
+  for (const side of [-1, 1]) {
+    g.ribbon(mid, side * from, side * to, LAYER.strip, SURFACE.asphalt, STONES, { wide: wide / 2, look: LOOK.setts });
+    for (const o of [from, to]) g.ribbon(mid, side * (o - 0.12), side * (o + 0.12), LAYER.mark, SURFACE.plain, CURB);
+  }
+}
 /** Length of the paved end of the green between the lanes. */
 const NOSE = 3;
 
@@ -1017,6 +1113,16 @@ function paintBay(g: Painter, l: Line, b: Bay, near: (s: number) => number, far:
       g.piece([...c(0.25, o - 0.16), ...c(-0.25, o), ...c(0.25, o + 0.16)], LAYER.mark, SURFACE.plain, MARKING);
     }
   };
+  if (b.platform) {
+    // Under the tiles the rubber that they are laid on, which stays when they are gone.
+    const p = slice(l.pts, b.s - RAISED, b.s + RAISED);
+    band(g, p, b.s - RAISED, side, () => kerb, () => l.half, LAYER.mark, SURFACE.plain, BASE);
+    // Ribs along the pavement, and across it to where one gets on.
+    band(g, p, b.s - RAISED, side, () => l.half + 0.12, () => l.half + 0.42, LAYER.mark, SURFACE.paving, GUIDE);
+    across(2.8, 3.4, l.half + 0.42, l.half + WALK - 1.9, LAYER.mark, SURFACE.paving, GUIDE);
+    teeth(-RAISED - 1.1, kerb + 0.15, l.half - 0.2);
+    return;
+  }
   if (!b.island) {
     const p = slice(l.pts, b.s - RAISED, b.s + RAISED);
     band(g, p, b.s - RAISED, side, () => kerb + 0.05, () => l.half - 0.12, LAYER.mark, SURFACE.paving, LEVEL);
@@ -1095,12 +1201,13 @@ function paths(g: Painter, j: Junction): void {
     zebras.some(({ half, at: [zx, zz, dx, dz] }) => Math.abs((x - zx) * dx + (z - zz) * dz) < 1.4 && Math.abs((z - zz) * dx - (x - zx) * dz) < half + 0.2);
   j.arms.forEach((a, k) => {
     const from = laneFor(a.line, 'cycle');
-    if (!from) return;
+    if (!from || a.inner) return;
     for (const b of j.arms.slice(k + 1)) {
       const to = laneFor(b.line, 'cycle');
-      if (!to || a.dx * b.dx + a.dz * b.dz > -0.8) continue;
+      if (!to || b.inner || a.dx * b.dx + a.dz * b.dz > -0.8) continue;
       for (const side of [-1, 1]) {
         // Seen from the node the right hand side of one road is the left hand side of the other.
+        if ((a.start ? side : -side) === a.line.twin || (b.start ? -side : side) === b.line.twin) continue;
         const place = (r: Arm, c: Strip, f: number): [number, number] => {
           const o = (r.start ? 1 : -1) * f * c.at;
           // They begin behind the stripes for people, or behind the line where the cars stop. Two pieces of paint may never lie over each other.
@@ -1244,6 +1351,23 @@ export function paintPits(g: Painter, roads: readonly Line[], items: readonly It
 }
 const PIT = 0.62;
 
+/** The outer side of a bend, where two roads that begin at the node leave a gap between their ends. */
+function elbow(g: Painter, { node, arms }: Junction, by: number, layer: number, surface: Surface, colour: number, frame?: Frame): void {
+  arms.forEach((a, k) => {
+    const b = arms[(k + 1) % arms.length]!;
+    const den = a.dx * b.dz - a.dz * b.dx;
+    // Only one gap can be wider than half a circle.
+    if (arms.length < 2 || den > -0.01) return;
+    const [p, q] = [a.half + by, b.half + by];
+    const [ax, az, bx, bz] = [-a.dz * p, a.dx * p, b.dz * q, -b.dx * q];
+    const t = ((bx - ax) * b.dz - (bz - az) * b.dx) / den;
+    const u = ((bx - ax) * a.dz - (bz - az) * a.dx) / den;
+    // Up to the corner in which their edges meet, if it is not too far behind the node.
+    const tip = t <= 0 && u <= 0 && t > -p && u > -q ? [node.x + ax + a.dx * t, node.z + az + a.dz * t] : [];
+    g.piece([node.x, node.z, node.x + ax, node.z + az, ...tip, node.x + bx, node.z + bz], layer, surface, colour, frame);
+  });
+}
+
 /** Fills the wedge between the ends of the roads. */
 export function paintNode(g: Painter, n: Node, areaOf: (b: Block) => Area): void {
   g.deck = true;
@@ -1255,15 +1379,30 @@ export function paintNode(g: Painter, n: Node, areaOf: (b: Block) => Area): void
     if (l.half > half) half = l.half;
     if (paved(l)) town = true;
   }
-  if (turning(n)) half = Math.max(half, TURN);
+  if (turning(n)) half = Math.max(half, round(n));
+  /** Do only people meet here? */
+  let alone = roads.every((l) => l.foot);
   if (town) {
     const j = junction(n);
+    // A street that ends here has its own straight end: nothing of it lies under the junction.
+    alone ||= ended(j) !== null;
     if (!bed(g, j)) {
-      g.disc(n.x, n.z, half + WALK, LAYER.walk, SURFACE.paving, PAVING);
-      g.disc(n.x, n.z, half, LAYER.road, SURFACE.asphalt, ASPHALT);
+      // Among people it is the stone of their ways: a lighter one would show as a pale corner on a square.
+      const stone = alone ? topOf(j, areaOf) : null;
+      const frame = stone ? { x: n.x, z: n.z - 80, ux: 1, uz: 0, u: 0, side: 1 as const, wide: 0, look: stone.look } : undefined;
+      const colour = stone?.colour ?? PAVING;
+      // Where roads lie over each other a disc only fills the gap behind a bend, and must not reach over a narrow one.
+      if (loose(j)) {
+        half = Math.min(...j.arms.map((a) => a.half));
+        elbow(g, j, WALK, LAYER.walk, SURFACE.paving, colour, frame);
+        if (!alone) elbow(g, j, 0, LAYER.road, SURFACE.asphalt, ASPHALT);
+      }
+      g.disc(n.x, n.z, half + WALK, LAYER.walk, SURFACE.paving, colour, frame);
+      if (!alone) g.disc(n.x, n.z, half, LAYER.road, SURFACE.asphalt, ASPHALT);
     }
     for (const a of j.arms) if (a.line.kind === 'lane') mouth(g, n, a, half);
     knot(g, j, areaOf);
+    zebras(g, j);
     thresholds(g, j, areaOf);
     paintRoute(g, n, j);
     // A street of the bicycles goes on over the crossing with others, and at its ends as far as the road there.
@@ -1407,15 +1546,38 @@ function boards(g: Painter, x: number, z: number, dx: number, dz: number, lean: 
   g.piece([...c(lean * half, half), ...c(BOARDS, half), ...c(BOARDS, -half), ...c(-lean * half, -half)], LAYER.mark, SURFACE.plain, 0x7b6f66, { x, z, ux: dx, uz: dz, u: 0, side: 1, wide: half, look: LOOK.boards });
 }
 
+/** Where the middles of the dashes are along a border: x and z of each. A large city has thousands of them, and they stay where they are. */
+const dashes = new WeakMap<Pts, readonly number[]>();
+
+function dashesOf(p: Pts, length: number, n: number): readonly number[] {
+  const known = dashes.get(p);
+  if (known) return known;
+  const out: number[] = [];
+  let k = 0;
+  // Metres up to the corner where the piece begins.
+  let done = 0;
+  for (let c = 2; c < p.length && k < n; c += 2) {
+    const [ax, az, bx, bz] = [p[c - 2]!, p[c - 1]!, p[c]!, p[c + 1]!];
+    const d = hypot(bx - ax, bz - az);
+    for (; k < n && (((k + 0.5) * length) / n <= done + d || c === p.length - 2); k++) {
+      const u = d > 0 ? (((k + 0.5) * length) / n - done) / d : 0;
+      out.push(ax + (bx - ax) * u, az + (bz - az) * u);
+    }
+    done += d;
+  }
+  dashes.set(p, out);
+  return out;
+}
+
 /** The line where a city ends, in red and white, over whatever lies there. */
 export function paintFence(g: Painter, parts: readonly Pts[]): void {
   g.deck = false;
   for (const p of parts) {
     const length = lengthOf(p);
     const n = Math.max(1, Math.round(length / DASH));
+    const at = dashesOf(p, length, n);
     for (let k = 0; k < n; k++) {
-      const [x, z] = along(p, ((k + 0.5) * length) / n);
-      if (g.near(x, z, DASH)) g.ribbon(slice(p, (k * length) / n, ((k + 1) * length) / n), -0.3, 0.3, LAYER.rail, SURFACE.plain, k % 2 ? MARKING : WARNING);
+      if (g.near(at[k * 2]!, at[k * 2 + 1]!, DASH)) g.ribbon(slice(p, (k * length) / n, ((k + 1) * length) / n), -0.3, 0.3, LAYER.rail, SURFACE.plain, k % 2 ? MARKING : WARNING);
     }
   }
 }

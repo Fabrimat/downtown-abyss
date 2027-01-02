@@ -442,6 +442,41 @@ Pictures of people: `npx playwright test --project=shots people.spec.ts folk.spe
 
 They come at most once in a run, no permit asks for them, and the museum does not count them. `tests/ufo.test.ts` counts over many runs how often they come and goes through a whole visit. In the developer tools there is the event "Visitors from far away". `?debug&ufo` in the address sends them right after the start.
 
+## Protests (`src/sim/protests.ts`)
+
+Now and then people hold a sit-in before an office of the Department or on a street corner, with placards that show a drawn sign, a tent and a folding table. They walk there from out of sight and walk away again. The causes: no more holes, for the hole (its fans), no more corks, the roadworks, longer coffee breaks, benches for pigeons, the lost lamp posts, more doughnuts.
+
+| | |
+|---|---|
+| First one | 180 s + 240 to 540 s of play |
+| Between two | 600 to 900 s of play |
+| Near an office (200 m) or in the middle of a town | the clock runs 1.4 times as fast |
+| People | up to 14, with fewer than 7 who can come unseen there is none |
+| Stays | 120 to 180 s |
+| Notices the hole | within 16 m of its rim |
+| Those against it | point, step back 3 m, run after 6 s or when it is at their heels |
+| Its fans | follow it for 30 s, at 4.5 to 6.5 m from the rim |
+
+Every second protest is a march instead (`src/sim/march.ts`): a warden in front, a banner with the drawing of the cause between two poles, rows of three with placards, a few flags, a drum and a megaphone, and a warden at the end.
+
+| | |
+|---|---|
+| People | 28 to 30 marchers and 2 wardens, at least 25 must come unseen, including both wardens and the banner carrier |
+| Street | at least 3.4 m from the middle to the kerb, no lane, no tram rails, no railway crossing, no church or hospital within 30 m |
+| Way | 60 to 110 m straight on, in the lane of its direction: who comes the other way gets past |
+| Pace | 0.9 m/s, one who lags goes up to 2.4 m/s |
+| Rows | 1.35 m apart, about 0.95 m between two |
+| Cars | drivers wait behind the march, avoid turning into its streets and wait at occupied junctions. The front waits up to 20 s for a car |
+| Where it begins | in the outer third of what the camera could see, and out of the picture: people walk to their places, and where they cannot come unseen they are there already |
+| Those against the hole | as at a sit-in, and they march on if it goes away within 9 s |
+| Drum | every 1.3 s while the drummer is marching |
+| Departure | the original deadline holds through pauses and returns. The march gives way to Department operations and ends after 8 s without a walker within 10 m of the point 2.2 m ahead of the front |
+| Drawing | marchers, and what they hold, have the simple shapes of people seen from far, however near |
+
+It gathers when everybody, or 40 s, is there, and walks off at the end of its way.
+
+In the developer tools there are the events "A protest near by" and "A march near by". `tests/protests.test.ts` goes through a sit-in, `tests/march.test.ts` through marches in many cities.
+
 ## The events of the year
 
 Three events come by themselves, by the date of the device, in every city and for everybody. They are free, they are back every year, and nobody has to do anything for them. One slip tells about an event when a run begins in it for the first time in a year.
@@ -624,6 +659,16 @@ A new one needs its line in the table, what it does in `organs.ts`, an icon, a c
 A new kind of object needs a row in `archetypes.ts` and a shape with the same key in `render/geometry.ts`. Vehicles have theirs in `render/models/cars.ts` and `lorries.ts`, and a line in `sim/fleet.ts`. What only some of them carry (a roof box, a ladder, a load of logs) is a kit inside the same model, see `Geo.kit()`: the last three bits of the colour say which one is shown, so it costs no draw call. `e2e/fleet.spec.ts` draws all of them side by side.
 
 Things tip over the edge, so no shape may be open from below. Boxes, cylinders and roofs get their underside by themselves, but only where it can be seen (`underside.ts`), and it is dark on everything that drives. A face made with `tri3` is seen from one side and needs a partner; `sheet` has two. `REPORT=1 npx vitest run tests/closed.test.ts` names what is open, and `PROPS=bus RADII=3 npx playwright test --project=shots e2e/props.spec.ts -g below` shows it on its back.
+
+What makes a model look as if it belonged here:
+
+1. One clear outline that is known from above. The roof counts as much as the front.
+2. One warm, strong colour fills about two thirds. Pale edges, a grey foot, and one small part in a loud colour.
+3. Parts are thicker than real ones, nothing under about 10 cm. Frames, caps and steps stand clear of the wall, by 2 cm or more.
+4. A window is blue grey glass in a pale frame, with a bar and a sill, and it glows at night. A door has a frame, and a roof or a lamp.
+5. A few small things out of line tell that somebody is there: an open door, a bucket, a plant on the balcony. Round things have 8 to 20 sides, and people have knees and elbows.
+
+Put a new piece into the game beside three neighbours that are there already, in the same light, and compare.
 
 Look at the result from above before judging it. `OVERVIEW=1 npx vitest run tests/overview.test.ts` draws large maps of many seeds into `shots/`. `SEEDS=1,2,3 npx vitest run tests/plan.test.ts tests/land.test.ts tests/tile.test.ts` checks more worlds than usual.
 

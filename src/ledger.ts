@@ -125,7 +125,7 @@ export class Ledger {
     const kitchen = (KITCHENS as readonly ArchKey[]).indexOf(key);
     if (kitchen >= 0) this.save.feats.n.kitchens |= 1 << kitchen;
     if (key === 'ferry' && people > 0) this.best('ferry', 1);
-    if (key === 'bus' && people >= 12) this.best('bus', 1);
+    if ((key === 'bus' || key === 'straitbus') && people >= 12) this.best('bus', 1);
     if (key === 'stand' && people >= 30) this.best('sector', 1);
     if (key === 'buffers') this.best('buffers', 1);
     if (key === 'mixer') {

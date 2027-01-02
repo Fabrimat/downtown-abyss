@@ -295,6 +295,7 @@ export class Folk {
     const saddle = SADDLES[act];
     // Children swim as high up as everybody else, and what had wheels lies on the bed.
     person.bare = look.aid !== 'dog' && o.aid === AID.none;
+    person.plain = o.plain;
     person.afloat = o.y < -0.45;
     person.y = person.ground + Math.max(o.y, (Math.min(0, o.y + DEEP) - DEEP) * look.size) + (act === Act.Sit ? SEAT : saddle ? PERCH[saddle].seat : 0) * (1 - look.size);
 

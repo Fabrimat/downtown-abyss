@@ -26,6 +26,9 @@ const PIECES: Readonly<Partial<Record<ArchKey, number | readonly number[]>>> = {
   containership: [-35.9, -12, 12, 35.9],
   // Between the lifeboats, on both sides of the funnels.
   carferry: [-16, -7.4, 7.4, 16],
+  // Behind the forecastle of the wreck, and between its decks. What is left sinks like any large ship.
+  rigoletto: [4],
+  rigopoppa: [-8, 8],
   // Beside a picket, a post or a pilaster, and between the clothes and the planks. Every piece keeps something that it stands on.
   fence: [0.3],
   railing: 2,
@@ -36,6 +39,7 @@ const PIECES: Readonly<Partial<Record<ArchKey, number | readonly number[]>>> = {
   prisonwall: [-2.2, 0.45, 2.2],
   jetty: [-2, 2],
   pontoon: [-2, 2],
+  breakwater: [-3.4, 3.4],
 };
 
 /** Smaller than this share of the hole, a thing goes down whole: nobody would see its pieces. */
@@ -64,6 +68,8 @@ export const slicesOf = (arch: Archetype): readonly Slice[] | undefined => OF.ge
 
 /** What the pieces of one thing know of each other. */
 export class Whole {
+  /** Game time when the hole can bite each of the wreck's remaining sections. */
+  heldUntil?: Map<Archetype, number>;
   /** What all of it is worth in points. That is settled with the first bite. */
   points = NaN;
   private eaten = 0;

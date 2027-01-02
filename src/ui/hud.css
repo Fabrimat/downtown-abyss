@@ -1217,6 +1217,15 @@
   pointer-events: none;
 }
 
-.source[hidden] {
+.source[hidden],
+/* On the title only: nothing of it lies over a run, its map or its pause. */
+#app:not(:has(.screen.on.title)) > .source {
   display: none;
+}
+
+.tour-name small {
+  display: block;
+  margin-top: 0.15rem;
+  font-size: 0.75em;
+  font-weight: normal;
 }

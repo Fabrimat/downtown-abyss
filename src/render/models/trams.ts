@@ -8,7 +8,7 @@ import { ARM, WIRE } from '../../sim/wires';
 import type { Geo } from '../geometry';
 import { ALWAYS, CREAM, DARK, GLASS, LAMP, LIGHT, RED, SLATE, STEEL, STONE, T, TEAL, TYRE, WHITE, WOOD, YELLOW } from './parts';
 
-type Key = Extract<ArchKey, 'oldtram' | 'tramcab' | 'tramcar' | 'worktram' | 'trammast' | 'wirepole' |'tramwire' | 'wirehang' | 'wireflat' | 'tramsign' | 'tramshelter' | 'tramdeck' | 'tramlight'>;
+type Key = Extract<ArchKey, 'oldtram' | 'tramcab' | 'tramcar' | 'worktram' | 'trammast' | 'wirepole' |'tramwire' | 'wirehang' | 'wireflat' | 'tramsign' | 'tramshelter' | 'tramdeck' | 'tramlight' | 'walklight'>;
 
 const AMBER = 0xffb347;
 const BRASS = 0xe0b45c;
@@ -20,7 +20,7 @@ function truck(g: Geo, z: number, r = 0.34): void {
 }
 
 /** The arm on the roof that touches the wire, folded like a knee. `y` is the height of the roof. */
-function arm(g: Geo, y: number, z: number): void {
+export function arm(g: Geo, y: number, z: number): void {
   g.box(0, y, z, 1.1, 0.12, 1.3, DARK);
   for (const s of [-1, 1]) {
     g.limb(s * 0.4, y + 0.1, z - 0.5, s * 0.34, y + 0.85, z + 0.55, 0.035, STEEL, 0.035);
@@ -96,16 +96,16 @@ export const TRAMS: Record<Key, (g: Geo) => void> = {
   },
   // Stands between the tracks and holds both wires.
   trammast: (g) => {
-    g.cyl(0, 0, 0, 0.22, 0.2, 0.4, 7, STONE).cyl(0, 0.4, 0, 0.11, 0.08, 5.7, 6, 0x3f6b62, 0, 0, false).ball(0, 6.16, 0, 0.13, 0.13, 0.13, BRASS);
+    g.cyl(0, 0, 0, 0.22, 0.2, 0.4, 7, STONE).cyl(0, 0.4, 0, 0.11, 0.08, 5.7, 6, WHITE, T, 0, false).ball(0, 6.16, 0, 0.13, 0.13, 0.13, BRASS);
     for (const s of [-1, 1]) {
-      g.box(s * 1.05, WIRE + 0.34, 0, 2.0, 0.08, 0.08, 0x3f6b62).limb(0, WIRE - 0.35, 0, s * 1.3, WIRE + 0.34, 0, 0.03, 0x3f6b62, 0.03);
+      g.box(s * 1.05, WIRE + 0.34, 0, 2.0, 0.08, 0.08, WHITE, T).limb(0, WIRE - 0.35, 0, s * 1.3, WIRE + 0.34, 0, 0.03, WHITE, 0.03, T);
       g.box(s * 1.8, WIRE + 0.02, 0, 0.09, 0.32, 0.09, CREAM);
     }
   },
   // Stands on the pavement and holds one wire over the lane, at the end of a long arm.
   wirepole: (g) => {
-    g.cyl(0, 0, 0, 0.2, 0.18, 0.4, 7, STONE).cyl(0, 0.4, 0, 0.11, 0.08, 5.7, 6, 0x3f6b62, 0, 0, false).ball(0, 6.16, 0, 0.13, 0.13, 0.13, BRASS);
-    g.box(0, WIRE + 0.34, ARM / 2 + 0.1, 0.08, 0.08, ARM, 0x3f6b62).limb(0, WIRE + 0.8, 0, 0, WIRE + 0.4, 2.7, 0.025, 0x3f6b62, 0.025);
+    g.cyl(0, 0, 0, 0.2, 0.18, 0.4, 7, STONE).cyl(0, 0.4, 0, 0.11, 0.08, 5.7, 6, WHITE, T, 0, false).ball(0, 6.16, 0, 0.13, 0.13, 0.13, BRASS);
+    g.box(0, WIRE + 0.34, ARM / 2 + 0.1, 0.08, 0.08, ARM, WHITE, T).limb(0, WIRE + 0.8, 0, 0, WIRE + 0.4, 2.7, 0.025, WHITE, 0.025, T);
     g.box(0, WIRE + 0.02, ARM, 0.09, 0.32, 0.09, CREAM);
   },
   // Ten metres of it, made longer or shorter to reach from mast to mast.
@@ -149,5 +149,9 @@ export const TRAMS: Record<Key, (g: Geo) => void> = {
   // Its bars are drawn on top, as the lamps of the other lights are.
   tramlight: (g) => {
     g.cyl(0, 0, 0, 0.08, 0.07, 2.5, 5, DARK, 0, 0, false).box(0, 2.45, 0, 0.4, 0.98, 0.3, 0x2c3140).box(0, 3.43, 0.06, 0.46, 0.06, 0.44, 0x2c3140);
+  },
+  // For people: a short post with two dark fields. The figures in them are lamps, drawn by the view.
+  walklight: (g) => {
+    g.cyl(0, 0, 0, 0.06, 0.05, 2.05, 5, DARK, 0, 0, false).box(0, 2.0, 0, 0.48, 0.92, 0.22, 0x2c3140);
   },
 };

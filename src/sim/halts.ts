@@ -5,8 +5,10 @@
  * vehicle has to renew `openAt` in every step to keep its doors open. So whatever the hole
  * takes away in the middle of it, nobody is left waiting for somebody who is gone.
  */
+import { clamp } from '../core/math';
 import type { Bay } from './plan/bays';
 import type { Line } from './plan/net';
+import { DECK as DEPTH, ON, RAMP, WAIT_AT } from './plan/platforms';
 import type { Chunk, Obj } from './world';
 
 export const DECK = 0.8;
@@ -51,7 +53,19 @@ export class Halt {
     readonly way = 0,
     /** How it lies beside a cycle path, or null where there is none. */
     readonly bay: Bay | null = null,
+    /** Half the length of the platform on which one waits here, without its ramps. 0 where one waits on the ground. */
+    readonly flat = 0,
   ) {}
+
+  /** How high somebody stands at a place: on the platform of the stop, going up its ramp, or beside it on the ground. */
+  rise(x: number, z: number): number {
+    if (!this.flat || !this.standing) return 0;
+    const [dx, dz] = [x - this.x, z - this.z];
+    // Metres from the queue away from the track.
+    const back = (dz * this.ux - dx * this.uz) * this.side;
+    if (back < -WAIT_AT || back > DEPTH - WAIT_AT) return 0;
+    return ON * clamp((this.flat + RAMP - Math.abs(dx * this.ux + dz * this.uz)) / RAMP, 0, 1);
+  }
 
   /** The shelter or the platform is still there. */
   get standing(): boolean {

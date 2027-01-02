@@ -10,6 +10,8 @@ export interface Veil {
   over: number;
   /** Up to this radius a porthole leaves enough of the model standing; beyond it, it is screened. */
   porthole: number;
+  /** A tree: its crown opens by itself, see CROWNS in geometry.ts. */
+  crown?: boolean;
 }
 
 /** Metres of ground hidden per metre of height; the camera looks down at 56 to 60 degrees. */

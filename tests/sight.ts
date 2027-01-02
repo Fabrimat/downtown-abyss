@@ -7,6 +7,7 @@ import { Quaternion, Vector3 } from 'three';
 import { buildModel } from '../src/render/geometry';
 import { bulkOf, Curtain, type Bulk, type Crowd } from '../src/render/curtain';
 import type { Veil } from '../src/render/veil';
+import { CROWN } from '../src/render/geometry';
 import { ARCHETYPES } from '../src/sim/archetypes';
 import { Lens, PORT } from '../src/sim/lens';
 import { along } from '../src/sim/plan/shape';
@@ -25,6 +26,8 @@ export interface Spot {
   open: number;
   /** How far it is left out altogether. */
   gone: number;
+  /** Part of the crown of a tree. */
+  crown?: boolean;
 }
 
 export interface Scene {
@@ -49,6 +52,8 @@ interface Shape {
   radius: number;
   veil: Veil;
   bulk: Bulk;
+  /** For each triangle, whether it belongs to a crown. */
+  crown: boolean[];
 }
 
 const shapes = new Map<number, Shape>();
@@ -68,7 +73,9 @@ function shape(id: number): Shape {
   }
   geometry.computeBoundingBox();
   const { min, max } = geometry.boundingBox!;
-  s = { tris, nor, lo: min.clone(), hi: max.clone(), mid: min.clone().add(max).multiplyScalar(0.5), radius: min.distanceTo(max) / 2, veil, bulk: bulkOf(tris) };
+  const see = geometry.getAttribute('aSee');
+  const crown = Array.from({ length: tris.length / 9 }, (_, k) => see.getW(k * 3) === CROWN);
+  s = { tris, nor, crown, lo: min.clone(),hi: max.clone(), mid: min.clone().add(max).multiplyScalar(0.5), radius: min.distanceTo(max) / 2, veil, bulk: bulkOf(tris) };
   shapes.set(id, s);
   return s;
 }
@@ -91,7 +98,7 @@ const way = new Vector3();
 const q = new Vector3();
 
 /** Calls back for every surface that faces the start of the ray, or for every one, with the share of the way there. */
-function cast(t: Thing, a: Vector3, b: Vector3, both: boolean, hit: (k: number) => void): void {
+function cast(t: Thing, a: Vector3, b: Vector3, both: boolean, hit: (k: number, crown: boolean) => void): void {
   const dx = b.x - a.x;
   const dy = b.y - a.y;
   const dz = b.z - a.z;
@@ -136,7 +143,7 @@ function cast(t: Thing, a: Vector3, b: Vector3, both: boolean, hit: (k: number) 
       const wz = pz - tris[u + 2]!;
       inside = (ey * wz - ez * wy) * nx + (ez * wx - ex * wz) * ny + (ex * wy - ey * wx) * nz >= -1e-7;
     }
-    if (inside) hit(m);
+    if (inside) hit(m, t.s.crown[n / 3]!);
   }
 }
 
@@ -250,11 +257,11 @@ export function measure(world: World, walk: Walk, r: number, aspect: number, zoo
       let cut = 0;
       let first = Infinity;
       for (const t of things) {
-        cast(t, eye, to, false, (m) => {
+        cast(t, eye, to, false, (m, crown) => {
           if (m < near || m > 0.9999) return;
           q.copy(eye).lerp(to, m);
           if (house.has(t) && q.y - world.land.surface(q.x, q.z) < PORT.above) return;
-          const kept = 1 - rule({ x: q.x, y: q.y, z: q.z, high: q.y - world.land.surface(q.x, q.z), veil: t.veil, open: curtain.at(t.o), gone: curtain.gone(t.o) }, at);
+          const kept = 1 - rule({ x: q.x, y: q.y, z: q.z, high: q.y - world.land.surface(q.x, q.z), veil: t.veil, open: curtain.at(t.o), gone: curtain.gone(t.o), crown }, at);
           // The screen has the same pattern everywhere, so what is behind another screen does not make it denser.
           light = Math.min(light, 1 - kept);
           cut = Math.max(cut, 1 - kept);
@@ -268,10 +275,10 @@ export function measure(world: World, walk: Walk, r: number, aspect: number, zoo
     const veiled = (to: Vector3): boolean => {
       const hits: [m: number, cut: number][] = [];
       for (const t of things) {
-        cast(t, eye, to, false, (m) => {
+        cast(t, eye, to, false, (m, crown) => {
           if (m < 0.12 || m > 0.9999) return;
           q.copy(eye).lerp(to, m);
-          hits.push([m, rule({ x: q.x, y: q.y, z: q.z, high: q.y - world.land.surface(q.x, q.z), veil: t.veil, open: curtain.at(t.o), gone: curtain.gone(t.o) }, at)]);
+          hits.push([m, rule({ x: q.x, y: q.y, z: q.z, high: q.y - world.land.surface(q.x, q.z), veil: t.veil, open: curtain.at(t.o), gone: curtain.gone(t.o), crown }, at)]);
         });
       }
       hits.sort((a, b) => a[0] - b[0]);

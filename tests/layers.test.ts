@@ -8,7 +8,9 @@ import { Cutter, type Tile } from '../src/sim/plan/chunk';
 import { LAYER, SURFACE } from '../src/sim/plan/ground';
 import { Land } from '../src/sim/plan/land';
 import { Plan } from '../src/sim/plan/plan';
+import { RealPlan } from '../src/sim/plan/real';
 import { CH } from '../src/sim/terrain';
+import { everything, gent, messina, parts } from './cities';
 
 const SEEDS = (process.env.SEEDS ?? '1,2,3,4,5,6').split(',').map(Number);
 const PLACES = [
@@ -74,42 +76,67 @@ function shared(a: Piece, b: Piece): number {
   return Math.abs(area) / 2;
 }
 
+/** What fights in some chunks, one line for each kind, and how many pieces were looked at. */
+function fights(plan: Plan, chunks: Iterable<readonly [number, number]>): [looked: number, found: string[]] {
+  const cutter = new Cutter(plan, new Land(plan));
+  const found = new Map<string, { n: number; most: number; at: string }>();
+  let looked = 0;
+  for (const [i, j] of chunks) {
+    const all = pieces(cutter.cut(i, j));
+    looked += all.length;
+    all.sort((a, b) => a.layer - b.layer);
+    for (let a = 0; a < all.length; a++) {
+      const p = all[a]!;
+      for (let b = a + 1; b < all.length && all[b]!.layer - p.layer < 0.99; b++) {
+        const q = all[b]!;
+        const same = p.look === q.look && p.wear === q.wear;
+              if (same && p.layer !== LAYER.mark) continue;
+        const s = shared(p, q);
+        // Nobody sees where two equal pieces of paint touch, but a mark is not painted over another one.
+              if (s < (same ? 0.1 : 0.02)) continue;
+        const key = `layers ${p.layer} and ${q.layer}: ${[p.look, q.look].sort().join(' with ')}${p.look !== q.look ? '' : same ? ', painted twice' : ', worn differently'}`;
+        const old = found.get(key) ?? { n: 0, most: 0, at: '' };
+        old.n++;
+        if (s > old.most) {
+          old.most = s;
+          old.at = `${(i * CH + (p.x0 + p.x1) / 2).toFixed(0)},${(j * CH + (p.z0 + p.z1) / 2).toFixed(0)}`;
+        }
+        found.set(key, old);
+      }
+    }
+  }
+  return [looked, [...found].map(([k, v]) => `${k}: ${v.n} times, up to ${v.most.toFixed(1)} m2 at ${v.at}`)];
+}
+
+function* around(px: number, pz: number, r: number): Generator<readonly [number, number]> {
+  for (let i = px - r; i < px + r; i++) for (let j = pz - r; j < pz + r; j++) yield [i, j];
+}
+
 describe.each(SEEDS)('ground of world %i', (seed) => {
   test('never has two surfaces on one layer in the same place', () => {
     const plan = new Plan(seed);
-    const cutter = new Cutter(plan, new Land(plan));
-    const found = new Map<string, { n: number; most: number; at: string }>();
-    let looked = 0;
-    for (const [px, pz] of PLACES) {
-      plan.around((px - R) * CH, (pz - R) * CH, (px + R) * CH, (pz + R) * CH);
-      for (let i = px - R; i < px + R; i++) {
-        for (let j = pz - R; j < pz + R; j++) {
-          const all = pieces(cutter.cut(i, j));
-          looked += all.length;
-          all.sort((a, b) => a.layer - b.layer);
-          for (let a = 0; a < all.length; a++) {
-            const p = all[a]!;
-            for (let b = a + 1; b < all.length && all[b]!.layer - p.layer < 0.99; b++) {
-              const q = all[b]!;
-              const same = p.look === q.look && p.wear === q.wear;
-              if (same && p.layer !== LAYER.mark) continue;
-              const s = shared(p, q);
-              // Nobody sees where two equal pieces of paint touch, but a mark is not painted over another one.
-              if (s < (same ? 0.1 : 0.02)) continue;
-              const key = `layers ${p.layer} and ${q.layer}: ${[p.look, q.look].sort().join(' with ')}${p.look !== q.look ? '' : same ? ', painted twice' : ', worn differently'}`;
-              const old = found.get(key) ?? { n: 0, most: 0, at: '' };
-              old.n++;
-              if (s > old.most) {
-                old.most = s;
-                old.at = `${(i * CH + (p.x0 + p.x1) / 2).toFixed(0)},${(j * CH + (p.z0 + p.z1) / 2).toFixed(0)}`;
-              }
-              found.set(key, old);
-            }
-          }
-        }
-      }
-    }
+    for (const [px, pz] of PLACES) plan.around((px - R) * CH, (pz - R) * CH, (px + R) * CH, (pz + R) * CH);
+    const [looked, found] = fights(plan, PLACES.flatMap(([x, z]) => [...around(x, z, R)]));
     expect(looked).toBeGreaterThan(20000);
-    expect([...found].map(([k, v]) => `${k}: ${v.n} times, up to ${v.most.toFixed(1)} m2 at ${v.at}`)).toEqual([]);
+    expect(found).toEqual([]);
+  });
+});
+
+/** Every so many chunks of a real city. WHOLE=1 looks at all of them. */
+const EVERY = process.env['WHOLE'] ? 1 : 5;
+
+describe('ground of a real city', () => {
+  test.each([
+    ['Messina', () => new RealPlan(messina, 7, false, parts())],
+    ['Gent', () => new RealPlan(gent, 7)],
+  ] as const)('never has two surfaces on one layer in the same place in %s', { timeout: 280_000 }, (_, make) => {
+    const plan = make();
+    everything(plan);
+    const [x0, z0, x1, z1] = plan.map.bounds;
+    const chunks: [number, number][] = [];
+    for (let i = Math.floor(x0 / CH); i * CH < x1; i++) for (let j = Math.floor(z0 / CH); j * CH < z1; j++) if ((i * 2 + j) % EVERY === 0) chunks.push([i, j]);
+    const [looked, found] = fights(plan, chunks);
+    expect(looked).toBeGreaterThan(4000);
+    expect(found).toEqual([]);
   });
 });

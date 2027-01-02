@@ -14,6 +14,7 @@ import { AFLOAT, ARCH, FOOTED } from './archetypes';
 import { DRY, SUNK, air, draught, rights } from './buoyancy';
 import type { Gap, Gaps } from './gaps';
 import { stepLid } from './lid';
+import { ON } from './plan/platforms';
 import { saddled } from './saddles';
 import { NEAR, Wall, measure } from './solids';
 import { Obj, State, type World } from './world';
@@ -124,6 +125,21 @@ export class Bodies {
     return n;
   }
 
+  /** Whatever stands on a slab of a platform goes with it: nothing is left in the air. */
+  private unload(slab: Obj, vx: number, vz: number, home: Gap | null): void {
+    // It stands upright, turned about its own middle.
+    const [c, s] = [1 - 2 * slab.qy * slab.qy, 2 * slab.qw * slab.qy];
+    const on: Obj[] = [];
+    for (const chunk of this.world.chunks.values()) {
+      for (const o of chunk.objs) {
+        if (!o || o.state !== State.Still || o.y !== ON) continue;
+        const [dx, dz] = [o.x - slab.x, o.z - slab.z];
+        if (Math.abs(dx * c - dz * s) <= slab.arch.w / 2 + 0.05 && Math.abs(dx * s + dz * c) <= (slab.arch.d * slab.sz) / 2) on.push(o);
+      }
+    }
+    for (const o of on) this.add(o, vx, vz, home);
+  }
+
   /** Hands an object over to the solver, for the hole or for another opening. Returns null when all bodies are busy. */
   add(o: Obj, vx = 0, vz = 0, home: Gap | null = null): Body | null {
     let b: Body | null = null;
@@ -160,6 +176,7 @@ export class Bodies {
     b.tow = b.deep = b.tip = 0;
     b.yaw = 2 * Math.atan2(o.qy, o.qw);
     if (o.top) this.topple(o.top, o, vx, vz, home);
+    if (a.key === 'straittramdeck') this.unload(o, vx, vz, home);
     b.soaked = -1;
     b.fizz = 0;
     const { land } = this.world;

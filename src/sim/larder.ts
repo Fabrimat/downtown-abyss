@@ -5,7 +5,7 @@
 import { clamp } from '../core/math';
 import { feedOf, speedFor } from './rules';
 import { M } from './plan/macro';
-import { CH } from './terrain';
+import { CH, ROADS, WATER } from './terrain';
 import type { World } from './world';
 
 /** Fullness per second for somebody passing through a dense quarter, for a hole that can eat houses. */
@@ -50,7 +50,10 @@ export class Larder {
   update(dt: number, x: number, z: number, r: number, hunger: number): void {
     if ((this.wait -= dt) <= 0) {
       this.wait = 0.5;
-      this.now = clamp((this.smell(x, z, r) / (THICK * Math.min(1, (r / HOUSES) ** 2)) - THIN) / (1 - THIN), 0, 1);
+      // Out on the sea of a real city the shoals smell of nothing, or the way to the border and back would starve a small hole.
+      const { land, plan } = this.world;
+      const roads = plan.fence !== null && land.ground(x, z) < WATER && land.offshore(x, z) > ROADS;
+      this.now = roads ? 0 : clamp((this.smell(x, z, r) / (THICK * Math.min(1, (r / HOUSES) ** 2)) - THIN) / (1 - THIN), 0, 1);
     }
     this.plenty += (this.now - this.plenty) * Math.min(1, dt / (this.now < this.plenty ? CALM : ROUSE));
     // Once shown it stays until the hole has eaten or arrived.

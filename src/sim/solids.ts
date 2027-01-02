@@ -21,10 +21,30 @@ const FEET: Readonly<Partial<Record<ArchKey, readonly [number, number]>>> = {
   poplar: [0.68, 0.72],
   pine: [1.1, 1.1],
   bigtree: [0.5, 0.45],
+  magnolia: [0.4, 0.4],
+  ficus: [0.7, 0.7],
+  evergreen: [0.6, 0.6],
+  clipfig: [0.4, 0.4],
+  datepalm: [0.5, 0.5],
+  balltree: [0.2, 0.2],
+  planetree: [0.12, 0.45],
+  darktree: [0.16, 0.45],
+  // All of the curtain of roots.
+  banyan: [6.4, 6.4],
+  greatfig: [1.7, 1.7],
+  columnpine: [0.6, 0.6],
+  camerapole: [0.15, 0.15],
+  triplelamp: [0.2, 0.2],
+  stonepine: [0.6, 0.6],
+  podocarp: [0.7, 0.7],
+  jacaranda: [0.3, 0.3],
+  globelamp: [0.2, 0.2],
   appletree: [1.05, 1.05],
   lamp: [0.17, 0.17],
   wirepole: [0.2, 0.2],
   signal: [0.22, 0.22],
+  tramlight: [0.2, 0.2],
+  walklight: [0.15, 0.15],
   gate: [0.25, 0.25],
   railsignal: [0.25, 0.25],
   table: [0.88, 0.5],
@@ -49,7 +69,7 @@ export const FRONT: Readonly<Partial<Record<ArchKey, number>>> = {
   cabin: 0.2,
 };
 /** People walk through these, below them, over them or up onto them. */
-const OPEN: ReadonlySet<ArchKey> = new Set<ArchKey>(['garland', 'stadiumgate', 'finisharch', 'hallcorner', 'zoogate', 'fuelroof', 'bloom', 'flowers', 'wheat', 'corn', 'cabbage', 'sunflower', 'vine', 'pumpkin', 'bush', 'leafpile', 'busstop', 'platform', 'portal', 'jetty', 'pontoon', 'mole', 'linkspan', 'mallgate', 'woolroof', 'tramshelter', 'tramdeck']);
+const OPEN: ReadonlySet<ArchKey> = new Set<ArchKey>(['garland', 'tramwire', 'stadiumgate', 'finisharch', 'hallcorner', 'zoogate', 'fuelroof', 'bloom', 'flowers', 'wheat', 'corn', 'cabbage', 'sunflower', 'vine', 'pumpkin', 'bush', 'leafpile', 'busstop', 'platform', 'portal', 'jetty', 'pontoon', 'breakwater', 'mole', 'linkspan', 'mallgate', 'woolroof', 'tramshelter', 'straittramshelter', 'tramdeck', 'straittramdeck', 'busdeck', 'busramp', 'lanekerb', 'medianbed', 'solarshelter', 'centraleroof', 'marittimagate']);
 
 /** So low and small that people step over it and cars drive over it. */
 export const trifle = (a: Archetype): boolean => a.h < 0.45 && a.w * a.d < 0.4;

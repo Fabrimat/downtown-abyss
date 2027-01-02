@@ -55,6 +55,7 @@ function eat(game: Game, seconds: number): void {
   const { hole } = game;
   for (let t = 0; t < seconds; t += DT) {
     hole.vx = hole.vz = 0;
+    game.time += DT;
     (game as unknown as { capture(): void }).capture();
     game.bodies.step(DT, hole, 1);
   }
@@ -234,7 +235,7 @@ describe.each(KINDS)('%s', (key) => {
     expect(game.mass - mass).toBeCloseTo(one.mass - before, 3);
   });
 
-  test('goes down whole when all of it is over the hole, and when it is small beside it', () => {
+  test('only the wreck breaks apart even when the hole covers it or dwarfs it', () => {
     const { d, w, need } = ARCH[key];
     const most = radiusForMass(1e12);
     if (Math.max(w, d) / 2 > most) {
@@ -248,9 +249,9 @@ describe.each(KINDS)('%s', (key) => {
     for (const r of [Math.max(Math.hypot(w, d) * 0.7, need * 1.1), (need / 0.25) * 1.05]) {
       const { game, bites } = table(key, r);
       put(game, key, 0.4, 0);
-      eat(game, 4);
+      eat(game, 6);
       expect(bites.whole).toEqual([key]);
-      expect(bites.pieces).toEqual([]);
+      expect(bites.pieces).toHaveLength(key === 'rigopoppa' || key === 'rigoletto' ? slices.length - 1 : 0);
     }
   });
 });

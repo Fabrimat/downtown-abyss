@@ -40,11 +40,11 @@ import { Lookout } from '../sim/lookout';
 import { GATES } from '../sim/quiet';
 import { porthole, type Port } from '../sim/lens';
 import type { Tour } from './tour';
-import { CH, WATER } from '../sim/terrain';
+import { CH, NODE, WATER } from '../sim/terrain';
 import type { MutationId } from '../sim/mutations';
 import type { Tile } from '../sim/plan/chunk';
 import { DEPARTMENT } from '../sim/department';
-import { signalPhase } from '../sim/signals';
+import { PHASE, signalPhase } from '../sim/signals';
 import { GAP, RUN } from '../sim/dam';
 import { spotOf } from '../sim/plan/dam';
 import { ROCKET, TANKS } from '../sim/plan/launch';
@@ -64,9 +64,9 @@ import { Eyes, type Mood } from './eyes';
 import { Flyby } from './flyby';
 import { carrier, CARRIER_ROTORS, craft, Geo } from './geometry';
 import { Curtain } from './curtain';
-import { applyLook, cityMaterial, DECAL, decalMaterial, depthStep, markMaterial, placePool, ringMaterial, shaftMaterial, shared, type LookColours, wallUniforms } from './materials';
+import { applyLook, cityMaterial, DECAL, decalMaterial, depthStep, markMaterial, placePool, ringMaterial, shaftMaterial, shared, SIDES, type LookColours, wallUniforms } from './materials';
 import { SKY } from './daylight';
-import { BAR, LAMP, LAMPS, barGeometry, lampLight } from './lamps';
+import { BAR, BARS, LAMP, LAMPS, WALKER, barGeometry, lampLight } from './lamps';
 import type { Lustre } from './lustre';
 import { EXTRAS, type Extras } from './extras';
 import { moor } from './mooring';
@@ -88,6 +88,8 @@ const PATTERN = CH * 64;
 const UP = new Vector3(0, 1, 0);
 /** Shaft depth in radii. */
 const DEPTH = 2.3;
+/** Its edge in radii. */
+const LIP = 1.065;
 
 /**
  * What is seen when a mutation goes off: the colour of a ring on the ground, what flies up
@@ -127,6 +129,8 @@ const SHOWS: Partial<Record<MutationId, readonly [colour: number, bits: 0 | 1 | 
 };
 
 const MAX_PUFFS = 220;
+/** Lamps of signals in the loaded part of the city. A crossing with heads for people has some twenty. */
+const LAMPS_MOST = 600;
 /** How many small lights are in the air of the Long Night, from none to as many as there can be. */
 const LIGHTS = 0.9;
 /** What has a ring around it to be found, and its colour. */
@@ -307,7 +311,7 @@ export class View {
 
     // The shaft: an open cylinder closed at the bottom, seen from the inside. Its lip lies
     // outside the widest wobble of the opening (1.048), so the edge never shows a gap.
-    const wall = new CylinderGeometry(1.065, 0.9, 1, 48, 10, true).translate(0, -0.5, 0);
+    const wall = new CylinderGeometry(LIP, 0.9, 1, SIDES, 10, true).translate(0, -0.5, 0);
     const mat = shaftMaterial();
     this.shaft = new Mesh(wall, mat);
     const bottom = new Mesh(new CircleGeometry(0.92, 32).rotateX(Math.PI / 2).translate(0, -1, 0), mat);
@@ -333,9 +337,9 @@ export class View {
     for (let i = 0; i < MAX_PUFFS; i++) this.puffs.push({ life: 0, max: 1, x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, size: 0, grow: 0, gravity: 0, spin: 0 });
     this.scene.add(this.puffMesh);
 
-    this.signalMesh = new InstancedMesh(new BoxGeometry(LAMP.size, LAMP.size, LAMP.deep), new MeshBasicMaterial(), 360);
+    this.signalMesh = new InstancedMesh(new BoxGeometry(LAMP.size, LAMP.size, LAMP.deep), new MeshBasicMaterial(), LAMPS_MOST);
     this.signalMesh.instanceMatrix.setUsage(DynamicDrawUsage);
-    this.signalMesh.instanceColor = new InstancedBufferAttribute(new Float32Array(360 * 3), 3);
+    this.signalMesh.instanceColor = new InstancedBufferAttribute(new Float32Array(LAMPS_MOST * 3), 3);
     this.signalMesh.instanceColor.setUsage(DynamicDrawUsage);
     this.signalMesh.frustumCulled = false;
     this.scene.add(this.signalMesh);
@@ -1136,6 +1140,8 @@ export class View {
   private span = 60;
   private dist = 20;
   private lived = 0;
+  /** How far the hole is below the streets, in a yard. */
+  private deep = 0;
   /** Which city, the second of the run, the part of the day that is over, and a thunderstorm: its clouds, its wet streets and how far it is. The colours of the rich light follow from it, and the rain in both lights. */
   readonly moment = { seed: 0, time: 0, phase: 0, storm: 0, damp: 0, gloom: 0 };
 
@@ -1150,13 +1156,29 @@ export class View {
     const hx = h.x - origin.x;
     const hz = h.z - origin.z;
     shared.uHole.value.set(hx, hz, h.r, h.r * DEPTH);
-    shared.uLift.value = this.ground(h.x, h.z);
+    // Over the edge of a yard or a terrace it goes down or up quickly, but not at once.
+    const { land } = this.stage;
+    const deep = land.yards.length > 0 || land.strips.length > 0 ? land.streets(h.x, h.z) - land.ground(h.x, h.z) : 0;
+    this.deep += (deep - this.deep) * damp(12, dt);
+    shared.uLift.value = this.ground(h.x, h.z) + deep - this.deep;
+    const edge = land.walled(h.x, h.z, h.r * 2 + NODE * 1.5);
+    shared.uSill.value.set(hx, hz, shared.uLift.value, edge ? h.r * 2 : 0);
+    shared.uBank.value.forEach((_, k, all) => {
+      const a = (k / SIDES) * TAU;
+      all[k] = edge ? Math.max(0, land.ground(h.x + Math.cos(a) * h.r * LIP, h.z + Math.sin(a) * h.r * LIP) - shared.uLift.value) : 0;
+    });
     placePool(this.stage.land.pool, origin.x, origin.z);
     const eye = shared.uEye.value;
     this.v.set(hx - eye.x, shared.uLift.value - eye.y, hz - eye.z);
     const far = this.v.length();
     this.v.divideScalar(far);
     shared.uSight.value.set(this.v.x, this.v.y, this.v.z, far);
+    // So does the ground, where a wall holds it on the side of the camera.
+    let covered = 0;
+    if (!this.tour && land.strips.length > 0) {
+      for (let s = 1; s < 30 && covered === 0; s++) if (land.ground(h.x - this.v.x * s, h.z - this.v.z * s) > shared.uLift.value - this.v.y * s) covered = 1;
+    }
+    shared.uBrow.value += (covered - shared.uBrow.value) * damp(8, dt);
     // Whatever covers the hole opens up.
     this.v.set(eye.x + origin.x, eye.y, eye.z + origin.z);
     if (this.tour) this.curtain.clear();
@@ -1198,6 +1220,8 @@ export class View {
     this.diggers.update(game, lived);
     this.stage.people(lived, h, this.camera, this.renderer.domElement.height / (2 * Math.tan((this.camera.fov * Math.PI) / 360)));
     this.rehearsal.step(this.scene, this.draw);
+    // After the rehearsal, which wants to see everything once.
+    this.stage.cull(this.camera);
     this.renderer.info.reset();
     this.expose(dt);
   }
@@ -1330,8 +1354,9 @@ export class View {
     const col = sm.instanceColor!.array as Float32Array;
     const am = this.armMesh.instanceMatrix.array as Float32Array;
     const showSignals = g.hole.r < 13;
+    const room = this.signalMesh.instanceColor!.count;
     const lamps = (o: Obj | null | undefined, go: boolean, high: number, power = true): void => {
-      if (!o || n + 2 >= 360) return;
+      if (!o || n + 2 >= room) return;
       const sin = 2 * o.qw * o.qy;
       const cos = 1 - 2 * o.qy * o.qy;
       const y = this.ground(o.x, o.z);
@@ -1351,9 +1376,71 @@ export class View {
         n++;
       }
     };
+    // A tram has one white bar: lying for stop, standing for go.
+    const bar = (o: Obj, go: boolean, power: boolean): void => {
+      if (n >= room) return;
+      const sin = 2 * o.qw * o.qy;
+      const cos = 1 - 2 * o.qy * o.qy;
+      const wide = go ? BARS.thin : BARS.long;
+      const high = go ? BARS.long : BARS.thin;
+      const i = n * 16;
+      mat.fill(0, i, i + 16);
+      mat[i] = cos * wide;
+      mat[i + 2] = -sin * wide;
+      mat[i + 5] = high;
+      mat[i + 8] = sin;
+      mat[i + 10] = cos;
+      mat[i + 12] = o.x - origin.x + sin * BARS.out;
+      mat[i + 13] = this.ground(o.x, o.z) + LAMPS.tramlight;
+      mat[i + 14] = o.z - origin.z + cos * BARS.out;
+      mat[i + 15] = 1;
+      col.set(power ? BARS.white : BARS.off, n * 3);
+      n++;
+    };
+    // For people: a red figure that stands above a green one that walks. Only the lit one is there.
+    const walker = (o: Obj, go: boolean): void => {
+      const sin = 2 * o.qw * o.qy;
+      const cos = 1 - 2 * o.qy * o.qy;
+      const parts = go ? WALKER.green : WALKER.red;
+      if (n + parts.length > room) return;
+      const high = this.ground(o.x, o.z) + LAMPS.walklight - (go ? WALKER.step : 0);
+      const deep = WALKER.deep / LAMP.deep;
+      for (const [side, up, w, h, lean] of parts) {
+        const [c, s] = [Math.cos(lean), Math.sin(lean)];
+        const [wide, tall] = [w / LAMP.size, h / LAMP.size];
+        const i = n * 16;
+        mat.fill(0, i, i + 16);
+        mat[i] = c * cos * wide;
+        mat[i + 1] = s * wide;
+        mat[i + 2] = -c * sin * wide;
+        mat[i + 4] = -s * cos * tall;
+        mat[i + 5] = c * tall;
+        mat[i + 6] = s * sin * tall;
+        mat[i + 8] = sin * deep;
+        mat[i + 10] = cos * deep;
+        mat[i + 12] = o.x - origin.x + cos * side;
+        mat[i + 13] = high + up;
+        mat[i + 14] = o.z - origin.z - sin * side;
+        mat[i + 15] = 1;
+        col.set(lampLight(go, true), n * 3);
+        n++;
+      }
+    };
     for (const c of this.stage.chunks) {
       if (showSignals) {
-        for (const s of c.data.signals) lamps(c.objs[s.item], signalPhase(g.seed, s.node.id, g.time) === (g.world.cutter.junction(s.node).arms[s.arm]?.group ?? 0), LAMPS.signal, !g.world.dimmed(s.node.x, s.node.z));
+        for (const s of c.data.signals) {
+          const j = g.world.cutter.junction(s.node);
+          const o = c.objs[s.item];
+          const go = signalPhase(g.seed, j.clock, g.time) === (j.arms[s.arm]?.group ?? 0);
+          const power = !g.world.dimmed(s.node.x, s.node.z);
+          if (o?.arch === ARCH.tramlight) bar(o, go, power);
+          else lamps(o, go, LAMPS.signal, power);
+        }
+        for (const s of c.data.walks) {
+          const o = c.objs[s.item];
+          if (!o || g.world.dimmed(s.node.x, s.node.z)) continue;
+          walker(o, signalPhase(g.seed, g.world.cutter.junction(s.node).clock, g.time) === PHASE.walk);
+        }
         for (const s of c.data.semaphores) lamps(c.objs[s.item], g.trains.clear(s), LAMPS.railsignal);
       }
       for (const s of c.data.gates) {

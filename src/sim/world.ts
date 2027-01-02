@@ -8,8 +8,9 @@ import { WAIT, front } from './plan/bays';
 import { furnishFeast } from './feasts';
 import { sellerNear, serve, type Seller } from './food';
 import { SEATS } from './plan/folk';
-import { MEMORY, type Taken } from './frozen';
+import { DRESSED, MEMORY, type Dressed, type Taken } from './frozen';
 import { Halt } from './halts';
+import { SLAB_LONG, WAIT_AT, platformOf } from './plan/platforms';
 import { Lens } from './lens';
 import { Cutter, type Item, type Tile } from './plan/chunk';
 import { crowdAt } from './plan/crowds';
@@ -28,7 +29,7 @@ import { WALK } from './plan/streets';
 import { dress } from './seasonal';
 import { Solids } from './solids';
 import type { Whole } from './slices';
-import { FROZEN, iceAt, newWeather, seasonAt, snowAt } from './seasons';
+import { FROZEN, SEASONS, iceAt, newWeather, seasonAt, snowAt } from './seasons';
 import { CH, WATER } from './terrain';
 import type { Front } from './trades';
 import { Wires } from './wires';
@@ -71,6 +72,8 @@ export class Obj {
   reach = 0;
   /** People inside a vehicle. They go down with it. */
   riders = 0;
+  /** Up to three characters on the front of a public transport vehicle. */
+  line = '';
   /** Parked with its engine and its lamps off, also when somebody sits in it. */
   idle = false;
   /** Stands there only for a moment: somebody comes back for it, so nobody may push it out of the way. */
@@ -79,6 +82,8 @@ export class Obj {
   serial = 0;
   /** It came with an event of the year: something for the museum, and worth nothing else. */
   keepsake = false;
+  /** One of a large crowd: drawn with the simple body, however near. */
+  plain = false;
   /** People only, see folk.ts: the number that decides how they look, their job, what goes along, what they hold and do. */
   look = 0;
   job = 0;
@@ -134,6 +139,8 @@ export interface Chunk {
   halts: Halt[];
   /** Animals and machines on the fields: their numbers among `objs`. */
   herd: number[];
+  /** What marks the border of a real city. It is drawn, and nothing else knows of it. */
+  marks: Obj[];
 }
 
 /** What the simulation tells whoever draws it. */
@@ -173,6 +180,10 @@ export const QUEUE = 5;
 /** Runs start in the morning: time of day at the first step, see `dayPhase` of the game. */
 export const DAWN_OFFSET = 0.12;
 
+/** How large the buoys of the border are, how far outside of the line they are drawn, and metres between their floats. */
+const BUOYED = 1.25;
+const OUTSIDE = 1.2;
+const FLOATS = 2;
 /** Things without a home chunk that may lie around. More only while all of them are in view. */
 const LITTER = 80;
 /** Metres per second by which something slides out of a wall. */
@@ -187,6 +198,12 @@ const STRIDE = 10;
  */
 export const AHEAD = 1700;
 
+/** Pieces of a block to be filled for each chunk that may be loaded, and what part of the way to the edge has to be there at once. */
+const PIECES = 6;
+const CLOSE = 0.5;
+/** So many metres beyond the radius the blocks of a real city are filled, as long as there is time. */
+const YONDER = 72;
+
 export class World {
   /** What the player can see. Nothing comes or goes in there. */
   readonly lens: Lens;
@@ -194,7 +211,7 @@ export class World {
   readonly plan: Plan;
   readonly cutter: Cutter;
   /** The time of the year. The game keeps it up to date. */
-  readonly weather = newWeather();
+  readonly weather;
   readonly chunks = new Map<number, Chunk>();
   /** Everything that stands still and is in the way of people. */
   readonly solids = new Solids();
@@ -209,6 +226,8 @@ export class World {
   private readonly kept = new Map<number, Tile>();
   readonly wires = new Wires(this, (cx, cz) => this.taken.get(chunkKey(cx, cz)));
   private readonly queue: number[] = [];
+  /** Chunks of a real city a little farther away: in pairs like those of the queue, the closest last. */
+  private readonly yonder: number[] = [];
   /** Where the traffic light for each arm of a junction stands. */
   private readonly lamps = new Map<number, { chunk: Chunk; item: number }>();
   private lastX = NaN;
@@ -232,6 +251,8 @@ export class World {
   night = 0;
   /** Time of day, see `dayPhase` of the game. The game keeps it up to date. */
   hour = DAWN_OFFSET;
+  /** As what each chunk has been dressed, see `extras`: the season of the ground and of the calendar. */
+  readonly dressed = new Map<number, number>();
   /** The event of the year that the run began in. Set before the first chunk is loaded. */
   feast: Feast | null = null;
   /** Objects ever allocated, to verify pooling. */
@@ -245,6 +266,7 @@ export class World {
     plan = new Plan(seed),
   ) {
     this.plan = plan;
+    this.weather = newWeather(undefined, plan.snowLine);
     this.land = this.plan.land();
     this.cutter = new Cutter(this.plan, this.land);
     this.lens = new Lens(this.land);
@@ -272,7 +294,8 @@ export class World {
     o.index = -1;
     o.chunk = null;
     o.riders = 0;
-    o.idle = o.awaited = o.keepsake = false;
+    o.line = '';
+    o.idle = o.awaited = o.keepsake = o.plain = false;
     o.serial = ++this.spawned;
     o.look = o.job = o.aid = o.held = 0;
     o.act = Act.Free;
@@ -289,6 +312,16 @@ export class World {
   /** Everything that was taken from the city, the chunks visited longest ago first. */
   *missing(): Generator<Taken> {
     for (const [key, bits] of this.taken) yield [Math.floor(key / SPAN) - OFFSET, (key % SPAN) - OFFSET, bits];
+  }
+
+  /** As what the chunks have been dressed, those seen longest ago first. */
+  *worn(): Generator<Dressed> {
+    for (const [key, as] of this.dressed) yield [Math.floor(key / SPAN) - OFFSET, (key % SPAN) - OFFSET, as];
+  }
+
+  /** Dresses them the same way again. Only before the first chunk is loaded. */
+  wear(list: Iterable<Dressed>): void {
+    for (const [cx, cz, as] of list) this.dressed.set(chunkKey(cx, cz), as);
   }
 
   /** Chunks that somebody has cut already and that are going to be loaded. */
@@ -335,7 +368,7 @@ export class World {
 
   /** Does the traffic light for this arm still stand, with power on it? Out of sight they all stand. */
   lit(node: Node, arm: number): boolean {
-    if (this.dimmed(node.x, node.z)) return false;
+    if (this.dimmed(node.x, node.z) || this.cutter.junction(node).arms[arm]?.inner) return false;
     const l = this.lamps.get(node.id * 8 + arm);
     return !l || l.chunk.objs[l.item] !== null;
   }
@@ -563,7 +596,15 @@ export class World {
   /** Works on the plan and on the blocks further out for some milliseconds, so that streaming never has to wait. */
   prepare(x: number, z: number, budget: number, now: () => number): void {
     const end = now() + budget;
-    if (this.plan.prepare(x, z, AHEAD, budget, now) && this.plan.postings.work(end - now(), now)) while (now() < end && this.queue.length > 0 && this.cutter.warm(this.queue));
+    const { plan } = this;
+    const { ahead } = plan;
+    const box = [x - ahead, z - ahead, x + ahead, z + ahead] as const;
+    // Where a part of the map is still on its way, the blocks of the others need not wait for it.
+    if ((plan.prepare(x, z, ahead, budget, now) && plan.postings.work(end - now(), now)) || (plan.arrived(...box) && !plan.here(...box))) {
+      while (now() < end && this.queue.length > 0 && this.cutter.warm(this.queue));
+      const { yonder } = this;
+      while (now() < end && yonder.length > 0) if (!this.cutter.advance(yonder[yonder.length - 2]!, yonder[yonder.length - 1]!)) yonder.length -= 2;
+    }
   }
 
   private glanced = 0;
@@ -592,7 +633,7 @@ export class World {
    * chunks per call, closest first. The place can be another one than that of the hole.
    */
   stream(x: number, z: number, radius: number, budget: number, hole = { x, z }): void {
-    if (!(Math.hypot(x - this.lastX, z - this.lastZ) < STRIDE && Math.abs(radius - this.lastRadius) < 4)) {
+    if (this.cutter.renew() || !(Math.hypot(x - this.lastX, z - this.lastZ) < STRIDE && Math.abs(radius - this.lastRadius) < 4)) {
       this.lastX = x;
       this.lastZ = z;
       this.home.x = hole.x;
@@ -600,10 +641,19 @@ export class World {
       this.lastRadius = radius;
       this.plan_(x, z, radius);
     }
+    let pieces = budget * PIECES;
     while (budget > 0 && this.queue.length > 0) {
       const kz = this.queue.pop()!;
       const kx = this.queue.pop()!;
       if (this.chunks.has(chunkKey(kx, kz))) continue;
+      // Blocks of a real city may have hundreds of houses. Those a little farther away are filled over several frames.
+      if (this.plan.fence && pieces < Infinity && World.distance(kx, kz, x, z) > radius * CLOSE) {
+        while (pieces > 0 && this.cutter.advance(kx, kz)) pieces--;
+        if (pieces <= 0) {
+          this.queue.push(kx, kz);
+          return;
+        }
+      }
       this.load(kx, kz);
       budget--;
     }
@@ -624,7 +674,8 @@ export class World {
       if (World.distance(c.cx, c.cz, x, z) > radius + CH * 1.3 && !this.inView(c.cx, c.cz, 40)) this.unload(c);
     }
     // Towers can be seen from further away than the ground below them, and valleys from further away than plains.
-    const n = Math.ceil(Math.max(radius, this.lens.open ? this.lens.range : 0) / CH) + 2;
+    const { fence } = this.plan;
+    const n = Math.ceil(Math.max(fence ? radius + YONDER : radius, this.lens.open ? this.lens.range : 0) / CH) + 2;
     const cx = Math.floor(x / CH);
     const cz = Math.floor(z / CH);
     // Back at a place whose streets never went away, while another of its kind was closer.
@@ -636,17 +687,23 @@ export class World {
     this.zoo = this.land.zoosAt(hx, hz)[0] ?? this.zoo;
     for (const q of this.land.oddsAt(hx, hz)) this.odds[q.kind] = q;
     const wanted: [number, number, number][] = [];
+    const later: [number, number, number][] = [];
     const want = radius + CH * 0.8;
     for (let i = cx - n; i <= cx + n; i++) {
       for (let j = cz - n; j <= cz + n; j++) {
         if (this.chunks.has(chunkKey(i, j))) continue;
         const d = World.distance(i, j, x, z);
-        if (d < want || this.inView(i, j, 24)) wanted.push([d, i, j]);
+        const soon = d < want || this.inView(i, j, 24);
+        if (!soon && !(fence && d < want + YONDER)) continue;
+        if (this.plan.here(i * CH, j * CH, (i + 1) * CH, (j + 1) * CH)) (soon ? wanted : later).push([d, i, j]);
       }
     }
     wanted.sort((a, b) => b[0] - a[0]);
     this.queue.length = 0;
     for (const w of wanted) this.queue.push(w[1], w[2]);
+    later.sort((a, b) => b[0] - a[0]);
+    this.yonder.length = 0;
+    for (const w of later) this.yonder.push(w[1], w[2]);
   }
 
   /** Told about every chunk as soon as its things are there, and before anybody sees them. */
@@ -667,7 +724,7 @@ export class World {
     const key = chunkKey(cx, cz);
     const data = this.kept.get(key) ?? this.cutter.cut(cx, cz);
     this.kept.delete(key);
-    const chunk: Chunk = { key, cx, cz, data, objs: [], halts: [], herd: [] };
+    const chunk: Chunk = { key, cx, cz, data, objs: [], halts: [], herd: [], marks: [] };
     this.chunks.set(key, chunk);
     this.stage.chunkAdded(chunk);
     const bits = this.taken.get(key);
@@ -685,9 +742,11 @@ export class World {
       if (!chunk.objs[s.item]) continue;
       // Between the kerb and the shelter. Traffic keeps right, so that side of the line runs with it.
       const b = this.cutter.bays(s.line).find((q) => q.side === s.side) ?? null;
-      const o = s.side * (b?.island ? front(s.line, b) + WAIT : s.line.half + WALK * 0.36);
+      // On the platform of a real city, where it is wide enough to stand on.
+      const raised = s.tram ? platformOf(s.line, s.s) : null;
+      const o = s.side * (b?.island ? front(s.line, b) + WAIT : raised && !raised.narrow ? raised.from + WAIT_AT : s.line.half + WALK * 0.36);
       const [x, z, dx, dz] = along(s.line.pts, s.s);
-      chunk.halts.push(new Halt(chunk, s.tram ? 'tram' : 'bus', s.item, s.side, x - dz * o, z + dx * o, dx, dz, 6, s.side > 0 ? s.s : s.line.length - s.s, s.line, 0, b));
+      chunk.halts.push(new Halt(chunk, s.tram ? 'tram' : 'bus', s.item, s.side, x - dz * o, z + dx * o, dx, dz, 6, s.side > 0 ? s.s : s.line.length - s.s, s.line, 0, b, raised && !raised.narrow && !b?.island ? (raised.slabs * SLAB_LONG) / 2 : 0));
     }
     for (const s of data.platforms) {
       if (!chunk.objs[s.item]) continue;
@@ -724,9 +783,17 @@ export class World {
 
   /** Puts things into a chunk, except those that were taken from it. Their numbers go on from those before. */
   private furnish(chunk: Chunk, items: readonly Item[], bits: Uint8Array | undefined): void {
+    // Snowmen need snow. Once it has melted, winter is over for them.
+    const melted = !this.snowy(chunk.data);
     for (const it of items) {
       const i = chunk.objs.length;
-      if (bits && bits[i >> 3]! & (1 << (i & 7))) {
+      // It keeps its number, so that runs of before still find everything else, also those that took it.
+      if (it.mark) {
+        this.mark(chunk, it);
+        chunk.objs.push(null);
+        continue;
+      }
+      if ((melted && it.arch === ARCH.snowman) || (bits && bits[i >> 3]! & (1 << (i & 7)))) {
         chunk.objs.push(null);
         continue;
       }
@@ -742,6 +809,24 @@ export class World {
       // Somebody is at the wheel, so the lamps are on.
       o.riders = 1;
       this.stage.moved(o);
+    }
+  }
+
+  /**
+   * A barrier of the border, or a buoy with the floats that link it to the next ones. The buoys are drawn a little
+   * outside of the line, or the rim of a hole that slides along it would run through them.
+   */
+  private mark(chunk: Chunk, it: Item): void {
+    const add = (x: number, z: number, sx: number, sy: number, tint: number): void => void chunk.marks.push(this.spawn(it.arch, x, z, it.yaw, sx, sy, sx, tint, State.Still));
+    if (it.arch !== ARCH.buoy) return add(it.x, it.z, it.sx, it.sy, it.tint);
+    const [sin, cos] = [Math.sin(it.yaw), Math.cos(it.yaw)];
+    const [x, z] = [it.x - sin * OUTSIDE, it.z - cos * OUTSIDE];
+    add(x, z, BUOYED, BUOYED, it.tint);
+    // Halfway to the next buoy each way, red and white in turn like the barriers.
+    for (let k = -3; k <= 4; k++) {
+      if (k === 0) continue;
+      const [fx, fz] = [x + cos * k * FLOATS, z - sin * k * FLOATS];
+      if (this.land.ground(fx, fz) < -0.2 && !this.land.deck(fx, fz)) add(fx, fz, 0.5, 0.3, k % 2 ? 0xffffff : it.tint);
     }
   }
 
@@ -803,15 +888,29 @@ export class World {
     return iceAt(this.weather, x, z) >= FROZEN && this.land.surface(x, z) === this.land.tide(x, z) && this.land.still(x, z) === 1;
   }
 
-  /** What the season adds to a chunk. */
+  /**
+   * What the season adds to a chunk: the season in which it was first seen, so that no stalls are put up on ground that
+   * has been there without them. What melts is left out later on, see `furnish`.
+   */
   private extras(data: Tile): Item[] {
-    const x = (data.cx + 0.5) * CH;
-    const z = (data.cz + 0.5) * CH;
-    // Snowmen need snow. Once it has melted, winter is over for them.
+    const key = chunkKey(data.cx, data.cz);
     const season = seasonAt(this.weather.year);
-    const out = dress(data, this.cutter, snowAt(this.weather, x, this.land.ground(x, z), z) > 0.5 ? 'winter' : season === 'winter' ? 'spring' : season, season);
+    const as = this.dressed.get(key) ?? SEASONS.indexOf(this.snowy(data) ? 'winter' : season === 'winter' ? 'spring' : season) * 4 + SEASONS.indexOf(season);
+    const out = dress(data, this.cutter, SEASONS[as >> 2]!, SEASONS[as & 3]!);
+    // Only where there is something to remember. The chunks seen longest ago are forgotten first.
+    if (out.length > 0) {
+      this.dressed.delete(key);
+      this.dressed.set(key, as);
+      if (this.dressed.size > DRESSED) this.dressed.delete(this.dressed.keys().next().value!);
+    }
     // Last of all, so that everything else has the same number as in a year without events.
     return this.feast ? [...out, ...furnishFeast(data, this.cutter, this.feast, out)] : out;
+  }
+
+  private snowy(data: Tile): boolean {
+    const x = (data.cx + 0.5) * CH;
+    const z = (data.cz + 0.5) * CH;
+    return snowAt(this.weather, x, this.land.ground(x, z), z) > 0.5;
   }
 
   /** Leaves out what an event would put within `r` metres. Only before the first chunk is loaded: a run begins in the open. */
@@ -831,6 +930,7 @@ export class World {
 
   /** Swaps the things of the season in all loaded chunks at once. Only while nobody is playing: it happens in view. */
   redress(): void {
+    this.dressed.clear();
     for (const c of this.chunks.values()) {
       const first = c.data.items.length;
       for (const o of c.objs.splice(first)) {
@@ -854,6 +954,11 @@ export class World {
       this.solids.remove(o);
       o.chunk = null;
       o.index = -1;
+      o.state = State.Gone;
+      this.stage.removed(o);
+      this.pool.push(o);
+    }
+    for (const o of c.marks) {
       o.state = State.Gone;
       this.stage.removed(o);
       this.pool.push(o);

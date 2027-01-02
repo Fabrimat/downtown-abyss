@@ -20,9 +20,29 @@ import { MALL } from './models/mall';
 import { OFFICES } from './models/offices';
 import { FEAST_THINGS } from './models/feasts';
 import { VISITORS } from './models/visitors';
+import { BUS_STOPS } from './models/busstops';
+import { MESSINA_TRANSIT } from './models/messinatransit';
+import { CENTRALE } from './models/centrale';
+import { FALCATA } from './models/falcata';
 import { MESSINA } from './models/messina';
+import { MESSINACHURCHES } from './models/messinachurches';
+import { OLDGARDEN } from './models/oldgarden';
+import { MESSINAFIERA } from './models/messinafiera';
+import { MESSINASCHOOL } from './models/messinaschool';
+import { BANKS } from './models/banks';
+import { MESSINASQUARE } from './models/messinasquare';
+import { MESSINASTATION } from './models/messinastation';
+import { MESSINAUNITA } from './models/messinaunita';
+import { MESSINACARMINE } from './models/messinacarmine';
+import { MESSINACRISTO } from './models/messinacristo';
+import { MESSINASALVATORE } from './models/messinasalvatore';
+import { MESSINACATERINA } from './models/messinacaterina';
+import { MESSINAANTONIO } from './models/messinaantonio';
 import { ODDITIES } from './models/oddities';
-import { BOXED, MOVES } from './models/parts';
+import { OLDTREES } from './models/oldtrees';
+import { PARK } from './models/park';
+import { BOXED, MOVES, SLICE } from './models/parts';
+import { PLANTING } from './models/planting';
 import { PORT } from './models/port';
 import { RAIL } from './models/rail';
 import { RETAIL } from './models/retail';
@@ -31,6 +51,7 @@ import { SHORE } from './models/shore';
 import { FALLEN } from './models/sky';
 import { STADIUM } from './models/stadium';
 import { TERMINAL } from './models/terminal';
+import { TERRACES } from './models/terraces';
 import { ZOO } from './models/zoo';
 import { TRAMS } from './models/trams';
 import { VILLAGES } from './models/villages';
@@ -39,7 +60,7 @@ import { RIDES, visible, type Foot, type Solid } from './underside';
 import { measureVeil, type Veil } from './veil';
 
 /** Glow kinds understood by the city shader. */
-export const GLOW = { none: 0, windows: 1, glass: 2, lamp: 3, always: 4, shop: 5 } as const;
+export const GLOW = { none: 0, windows: 1, glass: 2, lamp: 3, always: 4, shop: 5, storeys: 6, gates: 7 } as const;
 /**
  * The same number also says which kit a part belongs to, in steps of this. `SHAPE_BODY` in season.ts reads it.
  * There are seven kits. From `RIDES` on they are the parts of rides, which `RIDE_HEAD` in rides.ts reads.
@@ -60,6 +81,8 @@ const SHRUB = 5;
 const PETAL = 6;
 const VINE = 7;
 const FRUIT = 8;
+/** Like vines these never blossom, but keep the autumn colours of trees. */
+const CANOPY = 9;
 /** Models that grow in spring and are cut in autumn, all of them at once. */
 const CROPS: ReadonlySet<ArchKey> = new Set<ArchKey>(['wheat', 'corn', 'sunflower']);
 
@@ -79,6 +102,8 @@ export interface Parts {
   cold: number;
   leaves: number;
   kits: boolean;
+  /** Its size is up to the map, see `SLICE` in models/parts.ts: the last four bits of its colour say which sides are open. */
+  sliced?: boolean;
 }
 
 /** The dirt under everything that drives. */
@@ -101,6 +126,8 @@ const CORNERS: readonly (readonly number[])[] = [
   [-LONG, 0, SHORT],
 ];
 const FACES = [0, 11, 5, 0, 5, 1, 0, 1, 7, 0, 7, 10, 0, 10, 11, 1, 5, 9, 5, 11, 4, 11, 10, 2, 10, 7, 6, 7, 1, 8, 3, 9, 4, 3, 4, 2, 3, 2, 6, 3, 6, 8, 3, 8, 9, 4, 9, 5, 2, 4, 11, 6, 2, 10, 8, 6, 7, 9, 8, 1];
+/** The corners on the rim of a ball that is cut off below, as they follow each other seen from above. */
+const FLOOR = [9, 4, 11, 10, 6, 8];
 
 export class Geo {
   /** Dark below, whatever its colour. For vehicles. */
@@ -241,8 +268,12 @@ export class Geo {
     return this.stands(Array.from({ length: n }, (_, k) => [x + Math.cos((k / n) * TAU) * r0, y, z + Math.sin((k / n) * TAU) * r0]), hex, tint);
   }
 
-  /** Bare branch with three sides from one point to another. One of them faces up and catches the snow. */
-  limb(x0: number, y0: number, z0: number, x1: number, y1: number, z1: number, r: number, hex: number, r1 = 0, tint = 0): this {
+  /**
+   * Bare branch with three sides from one point to another. One of them faces up and catches the snow.
+   * `shut` closes it where it can be looked into: 'foot' with a face at its start, 'tip' by drawing the three
+   * corners of its other end together into an edge, which takes one face less than the open end.
+   */
+  limb(x0: number, y0: number, z0: number, x1: number, y1: number, z1: number, r: number, hex: number, r1 = 0, tint = 0, shut?: 'foot' | 'tip'): this {
     const dx = x1 - x0;
     const dy = y1 - y0;
     const dz = z1 - z0;
@@ -255,8 +286,12 @@ export class Geo {
       const v = Math.sin(a) * q;
       return [x0 + dx * t - (dz / flat) * u - ((dx * dy) / (flat * len)) * v, y0 + dy * t + (flat / len) * v, z0 + dz * t + (dx / flat) * u - ((dz * dy) / (flat * len)) * v];
     };
+    if (shut === 'foot') this.tri(at(0, 0, r), at(1, 0, r), at(2, 0, r), hex, tint, 0, 0.6);
     for (let k = 0; k < 3; k++) {
-      if (r1 > 0) this.face(at(k + 1, 0, r), at(k, 0, r), at(k, 1, r1), at(k + 1, 1, r1), hex, tint, 0);
+      // The third corner of an end that is drawn together lies on the second one.
+      const corner = (n: number): number[] => at(shut === 'tip' && n === 2 ? 1 : n, 1, r1);
+      if (shut === 'tip' && k === 1) this.tri(at(2, 0, r), at(1, 0, r), corner(1), hex, tint, 0);
+      else if (r1 > 0) this.face(at(k + 1, 0, r), at(k, 0, r), corner(k % 3), corner((k + 1) % 3), hex, tint, 0);
       else this.tri(at(k + 1, 0, r), at(k, 0, r), [x1, y1, z1], hex, tint, 0);
     }
     return this;
@@ -305,10 +340,14 @@ export class Geo {
     return this;
   }
 
-  /** Lumpy ball made from an icosahedron. */
-  ball(x: number, y: number, z: number, rx: number, ry: number, rz: number, hex: number, tint = 0, glow = 0): this {
+  /**
+   * Lumpy ball made from an icosahedron. One that lies `sunk` to its middle has no faces below, where nobody looks.
+   * One that is 'shut' as well gets a flat floor in their place, for things that tip over.
+   */
+  ball(x: number, y: number, z: number, rx: number, ry: number, rz: number, hex: number, tint = 0, glow = 0, sunk: boolean | 'shut' = false): this {
     const p = (k: number): number[] => [x + CORNERS[k]![0]! * rx, y + CORNERS[k]![1]! * ry, z + CORNERS[k]![2]! * rz];
     for (let k = 0; k < FACES.length; k += 3) {
+      if (sunk && [0, 1, 2].every((n) => CORNERS[FACES[k + n]!]![1]! <= 0)) continue;
       const a = p(FACES[k]!);
       const b = p(FACES[k + 1]!);
       const c = p(FACES[k + 2]!);
@@ -316,6 +355,8 @@ export class Geo {
       const mid = (a[1]! + b[1]! + c[1]!) / 3;
       this.tri(a, b, c, hex, tint, glow, 0.8 + 0.2 * ((mid - y) / ry));
     }
+    // The six corners where the faces that are left end, in turn around the ball.
+    if (sunk === 'shut') for (let k = 1; k < 5; k++) this.tri(p(FLOOR[0]!), p(FLOOR[k]!), p(FLOOR[k + 1]!), hex, tint, 0, 0.6);
     return this;
   }
 
@@ -366,14 +407,14 @@ export class Geo {
   }
 
   /** Four corners that are seen from one side, for hulls. Whoever uses it has to close the shape. */
-  quad(a: readonly number[], b: readonly number[], c: readonly number[], d: readonly number[], hex: number, tint = 0): this {
-    this.face(a, b, c, d, hex, tint, 0);
+  quad(a: readonly number[], b: readonly number[], c: readonly number[], d: readonly number[], hex: number, tint = 0, glow = 0): this {
+    this.face(a, b, c, d, hex, tint, glow);
     return this;
   }
 
   /** A single triangle that is seen from one side. */
-  tri3(a: readonly number[], b: readonly number[], c: readonly number[], hex: number, glow: number): this {
-    this.tri(a, b, c, hex, 0, glow);
+  tri3(a: readonly number[], b: readonly number[], c: readonly number[], hex: number, glow: number, tint = 0): this {
+    this.tri(a, b, c, hex, tint, glow);
     return this;
   }
 
@@ -445,6 +486,17 @@ export class Geo {
   /** What comes after are leaves. */
   private leaves = Infinity;
 
+  /** Runs of corners that open with the crown of a tree, however low they reach. */
+  readonly aloft: [from: number, to: number][] = [];
+
+  /** What `draw` builds are thin limbs and roots that hang from the crown, and would stand in the air without it. */
+  airy(draw: () => void): this {
+    const from = this.pos.length / 3;
+    draw();
+    this.aloft.push([from, this.pos.length / 3]);
+    return this;
+  }
+
   coldSoFar(): this {
     this.cold = this.pos.length / 3;
     return this;
@@ -458,7 +510,7 @@ export class Geo {
   build(): BufferGeometry {
     this.close();
     const g = new BufferGeometry();
-    g.userData = { cold: this.cold, leaves: Math.min(this.leaves, this.pos.length / 3), kits: this.kits } satisfies Parts;
+    g.userData = { cold: this.cold, leaves: Math.min(this.leaves, this.pos.length / 3), kits: this.kits, sliced: this.fx[2]! >= SLICE.plain } satisfies Parts;
     g.setAttribute('position', new BufferAttribute(new Float32Array(this.pos), 3));
     const n = new Int8Array(this.nor.length);
     for (let i = 0; i < n.length; i++) n[i] = Math.round(this.nor[i]! * 127);
@@ -526,7 +578,28 @@ function parapet(g: Geo, y: number, w: number, d: number, hex: number, tint: num
 }
 
 const MODELS: Record<ArchKey, (g: Geo) => void> = {
+  ...CENTRALE,
   ...MESSINA,
+  ...MESSINACHURCHES,
+  ...OLDGARDEN,
+  ...FALCATA,
+  ...MESSINAFIERA,
+  ...TERRACES,
+  ...BUS_STOPS,
+  ...MESSINA_TRANSIT,
+  ...MESSINASCHOOL,
+  ...MESSINASQUARE,
+  ...OLDTREES,
+  ...PARK,
+  ...BANKS,
+  ...PLANTING,
+  ...MESSINASTATION,
+  ...MESSINAUNITA,
+  ...MESSINACARMINE,
+  ...MESSINACRISTO,
+  ...MESSINASALVATORE,
+  ...MESSINACATERINA,
+  ...MESSINAANTONIO,
   ...GENT,
   ...PORT,
   ...SHORE,
@@ -794,6 +867,8 @@ const MODELS: Record<ArchKey, (g: Geo) => void> = {
   tool: stand('tool'),
   shopping: stand('shopping'),
   parcel: stand('parcel'),
+  placard: stand('placard'),
+  drum: stand('drum'),
   suitcase: stand('suitcase'),
   pizzaslice: stand('pizzaslice'),
   pizzabox: stand('pizzabox'),
@@ -824,7 +899,7 @@ const MODELS: Record<ArchKey, (g: Geo) => void> = {
   poplar: (g) => {
     boughs(g, 1.4, 7.3, 0.14, [[0.6, 3.3, 0.2], [-0.6, 3.7, 0.1], [0.1, 4.2, -0.6], [0.1, 3.6, 0.65], [0.5, 5.7, 0.1], [-0.4, 6, 0.2], [0.1, 6.4, -0.4]]);
     g.cyl(0, 0, 0, 0.18, 0.14, 1.4, 5, 0x8a6244, 0, 0, false).leavesFromHere();
-    g.ball(0, 3.2, 0, 0.95, 2.2, 0.95, 0xe8e8e8, LEAF).ball(0.05, 5.6, 0, 0.72, 2.3, 0.72, WHITE, LEAF);
+    g.ball(0, 3.2, 0, 0.95, 2.2, 0.95, 0xe8e8e8, CANOPY).ball(0.05, 5.6, 0, 0.72, 2.3, 0.72, WHITE, CANOPY);
   },
   bloom: (g) => {
     g.cyl(0, 0, 0, 0.42, 0, 0.3, 4, 0x6da14f, 0, 0, false);
@@ -833,11 +908,25 @@ const MODELS: Record<ArchKey, (g: Geo) => void> = {
   bigtree: (g) => {
     boughs(g, 3.1, 7.9, 0.33, [[1.75, 4.9, 0.7], [-1.8, 5, 0.6], [0.6, 5.1, -1.8], [-0.5, 5, 1.8], [2, 6.7, 1], [0.9, 7.1, 1.1], [-2, 6.9, -0.9], [-0.9, 7.2, -1.3], [-1, 7.1, 0.3], [0.7, 8, 0.1]]);
     g.cyl(0, 0, 0, 0.5, 0.34, 3.2, 6, 0x7d583f, 0, 0, false).leavesFromHere();
-    g.ball(0, 4.6, 0, 2.4, 1.9, 2.4, 0xe9e9e9, LEAF).ball(1.0, 6.2, 0.5, 1.7, 1.5, 1.7, WHITE, LEAF);
-    g.ball(-1.0, 6.4, -0.5, 1.8, 1.6, 1.8, 0xf6f6f6, LEAF).ball(0, 7.4, 0.2, 1.3, 1.2, 1.3, WHITE, LEAF);
+    g.ball(0, 4.6, 0, 2.4, 1.9, 2.4, 0xe9e9e9, CANOPY).ball(1.0, 6.2, 0.5, 1.7, 1.5, 1.7, WHITE, CANOPY);
+    g.ball(-1.0, 6.4, -0.5, 1.8, 1.6, 1.8, 0xf6f6f6, CANOPY).ball(0, 7.4, 0.2, 1.3, 1.2, 1.3, WHITE, CANOPY);
   },
   rock: (g) => void g.ball(0, 0.4, 0, 0.9, 0.7, 0.75, WHITE, T).ball(0.55, 0.25, 0.3, 0.45, 0.4, 0.4, 0xdddddd, T),
   hedge: (g) => void g.box(0, 0, 0, 4, 1.15, 0.8, WHITE, SHRUB, 0, 0.96),
+  // A dense hedge in a low trough of grey stone. Its pieces join end to end.
+  bedhedge: (g) => {
+    for (const z of [-0.52, 0.52]) g.box(0, 0, z, 4, 0.42, 0.16, 0xa8a59e);
+    g.box(0, 0, 0, 4, 0.34, 0.9, 0x6e5a48).box(0, 0.34, 0, 4, 0.66, 0.82, WHITE, SHRUB, 0, 0.96);
+  },
+  // High over the trams and the cars: a long bare trunk, and a broad crown that almost meets the one across the street.
+  planetree: (g) => {
+    boughs(g, 5.2, 12.2, 0.36, [[2.8, 8.4, 1.1], [-2.9, 8.6, 0.9], [0.9, 8.8, -2.8], [-0.8, 8.5, 2.9], [2.4, 10.8, -1.4], [-2.2, 11, -0.6], [0.2, 12.4, 0.3]]);
+    g.cyl(0, 0, 0, 0.4, 0.26, 6, 6, 0x8d7c62, 0, 0, false).leavesFromHere();
+    g.ball(2.2, 8.8, 0.8, 2.8, 2, 2.8, 0xe9e9e9, CANOPY).ball(-2.2, 9.1, -0.6, 2.8, 2.1, 2.8, WHITE, CANOPY);
+    g.ball(0.3, 10.9, -0.2, 3, 2.3, 3, 0xf6f6f6, CANOPY);
+  },
+  // A small tree clipped round.
+  balltree: (g) => void g.cyl(0, 0, 0, 0.14, 0.1, 2.4, 6, 0x7d6350, 0, 0, false).ball(0, 3.15, 0, 1.3, 1.2, 1.3, WHITE, LEAF),
   crag: (g) => {
     // Reaches below the ground, so that it grows out of a slope instead of lying on it.
     g.ball(-0.5, 1.2, 0, 2.3, 3.4, 2.1, WHITE, T).ball(1.4, 0.6, 0.6, 1.7, 2.3, 1.8, 0xe2e2e2, T).ball(-1.7, 0.3, 1.1, 1.4, 1.5, 1.4, 0xd2d2d2, T).ball(0.7, 0.4, -1.4, 1.5, 1.9, 1.2, 0xeeeeee, T);
@@ -1268,6 +1357,42 @@ export function carrier(g: Geo, y: number): Geo {
 
 const GRIMY: ReadonlySet<Category> = new Set<Category>(['vehicles', 'rail', 'civic']);
 
+/**
+ * Trees, and the height in metres from which their crown begins: all that is higher opens around the hole, what
+ * stands lower is the trunk and stays, so that one knows what is there to be eaten.
+ */
+export const CROWNS: Partial<Record<ArchKey, number>> = {
+  tree: 1.8,
+  pine: 1.05,
+  poplar: 0.95,
+  bigtree: 2.6,
+  balltree: 1.9,
+  appletree: 1,
+  magnolia: 1.65,
+  ficus: 3.4,
+  clipfig: 1.35,
+  datepalm: 6.6,
+  fanpalm: 1,
+  jacaranda: 3.1,
+  banyan: 2.2,
+  greatfig: 2.4,
+  columnpine: 3.6,
+  podocarp: 3.5,
+  yuletree: 1.35,
+  planetree: 5,
+  darktree: 3.35,
+  evergreen: 2.5,
+  umbrellapine: 8.5,
+  yucca: 2.05,
+  youngtree: 2.1,
+  olive: 1.4,
+  cypress: 0.85,
+};
+/** What the last number of `aSee` says of a vertex of a crown. It is a tree, which takes all the snow there is, as with 100. */
+export const CROWN = 101;
+/** The same of the trunk of a tree: what looms at the camera goes, but the trunk only where it hides the hole. */
+export const STEM = 99;
+
 export function buildModel(key: ArchKey): { geometry: BufferGeometry; triangles: number; veil: Veil } {
   const g = new Geo();
   g.grimy = GRIMY.has(ARCH[key].cat) && !AFLOAT.has(key);
@@ -1289,6 +1414,15 @@ export function buildModel(key: ArchKey): { geometry: BufferGeometry; triangles:
   for (let i = 0; i < position.count; i++) {
     see.set(steps, i * 4);
     see[i * 4 + 3] = snow[i]!;
+  }
+  const base = CROWNS[key];
+  if (base !== undefined) {
+    veil.crown = true;
+    for (let i = 0; i < position.count; i += 3) {
+      const low = Math.min(position.getY(i), position.getY(i + 1), position.getY(i + 2)) < base - 1e-5;
+      const mark = !low || g.aloft.some(([from, to]) => i >= from && i < to) ? CROWN : STEM;
+      for (let k = i; k < i + 3; k++) see[k * 4 + 3] = mark;
+    }
   }
   geometry.setAttribute('aSee', new BufferAttribute(see, 4, false));
   return { geometry, triangles: g.triangles, veil };

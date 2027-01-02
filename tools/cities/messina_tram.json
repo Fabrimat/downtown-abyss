@@ -1,0 +1,35 @@
+{
+  "stops": [
+    {
+      "stop": "Repubblica",
+      "why": "The tracks no longer go around Piazza della Repubblica. They run straight between Via Primo Settembre and Via La Farina, and the stop is in Via La Farina now. The map still has the old one. The city puts it in the first stretch of that street, shortly after the crossing with Via Primo Settembre; the metres are a guess.",
+      "date": "2026-12-30",
+      "name": "Via La Farina",
+      "at": [38.185352, 15.559503]
+    },
+    {
+      "stop": "Canottieri / Boccetta",
+      "why": "Trams to the south stop beyond the junction on the map, where the street beside them parts only after 45 m: there is no room for a tram between the two stop lines. So both directions stop before it, where the ones to the north do.",
+      "date": "2026-12-30",
+      "name": "Canottieri / Boccetta",
+      "at": [38.197769, 15.557859]
+    },
+    {
+      "stop": "Cairoli",
+      "why": "The two platforms in Piazza Cairoli face each other, as the map draws them. Its stopping points are some metres apart along the street, so both are put at the middle of the platforms.",
+      "date": "2027-01-01",
+      "name": "Cairoli",
+      "at": [38.185477, 15.555753]
+    }
+  ],
+  "open": [],
+  "buildings": [
+    {
+      "station": "Messina Centrale",
+      "why": "The map has the real building. Its wall is so many metres from the middle of the tracks, and the way through it to the square begins at the door, in metres of the game.",
+      "date": "2026-12-30",
+      "wall": 56,
+      "door": [573.8, 780.1]
+    }
+  ]
+}
