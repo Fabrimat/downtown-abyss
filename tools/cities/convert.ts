@@ -100,7 +100,9 @@ interface Recipe {
   paving?: { why: string; stone?: number[]; slabs?: number[]; grey?: number[]; /** Strips of the road hatched in white, from one end to the other: x and z of both. */ hatched?: [number, number, number, number][]; rubber?: number[]; bare?: boolean;
     /** Dark stone, the streets for people across it too. */
     dark?: number[]; /** A thin pale line set into a paving. */ inlay?: number[]; /** A promenade by the sea, and the paler bands across it. */ pink?: number[]; stripe?: number[];
-    /** Asphalt over the pavement, where a bay meets the road. */ tar?: number[] }[];
+    /** Asphalt over the pavement, where a bay meets the road. */ tar?: number[];
+    /** Every block whose middle lies in `rim` is paved so as a whole: no lawn, no parked cars, and nothing is strewn about. */
+    square?: 'stone' | 'slabs' | 'grey'; rim?: number[] }[];
   /**
    * Houses as somebody has seen them: the pieces whose middle lies in one of the boxes. They have a colour of their own, see
    * src/cities/paints.ts, or that one of the usual plasters, and so many floors.
@@ -872,6 +874,8 @@ const isBare = (at: XZ): boolean => (recipe.paving ?? []).some(({ bare, grey }) 
 const ringOf = (p: readonly number[]): XZ[] => Array.from({ length: p.length / 2 }, (_, k): XZ => [p[k * 2]!, p[k * 2 + 1]!]);
 /** Ways across dark paving are dark as well. */
 for (const k of foot) if ((recipe.paving ?? []).some(({ dark: p }) => p && inside(ringOf(p), ...middle(g.edges[k]!.pts)))) dark.add(k);
+/** How the block with this middle is paved, if it is part of a square. */
+const squareAt = (at: XZ): 'stone' | 'slabs' | 'grey' | undefined => (recipe.paving ?? []).find(({ square, rim }) => square && inside(ringOf(rim!), ...at))?.square;
 /** Does nothing stand here? */
 const bare = (x: number, z: number): boolean => (recipe.bare ?? []).some(({ rim }) => inside(ringOf(rim), x, z));
 /** The ways across such a square are grey as well. A way of our own, like that of a tram, keeps its light strip. */
@@ -1667,6 +1671,7 @@ function floorsIn(pts: XZ[]): number[][] {
     ...(recipe.paving ?? []).flatMap(({ pink, stripe }) => [['pink', pink], ['stripe', stripe]] as const).flatMap(([what, p]) => (p ? [{ what: floor(what), p: ringOf(p) }] : [])),
     // Grey is the whole of every block whose middle lies in it, up to the streets, which are painted over it.
     ...(onGrey(middle(pts)) ? [{ what: floor('grey'), p: pts }] : []),
+    ...(squareAt(middle(pts)) ? [{ what: floor(squareAt(middle(pts))!), p: pts }] : []),
     ...lawns.map((p) => ({ what: floor('lawn'), p })),
     ...(recipe.gardens ?? []).flatMap((h) => [[floor('earth'), h.earth ?? []], [floor('pond'), h.water ?? []]] as const).flatMap(([what, list]) => list.map((q) => {
       const p = Array.from({ length: q.length / 2 }, (_, k): XZ => [q[k * 2]!, q[k * 2 + 1]!]);
@@ -1815,7 +1820,7 @@ const blocks = sorted.map(({ ring, pts }) => {
     console.log(`hill at ${at.map(Math.round).join()}: ${Math.round(share * 100)} % green, ${Math.round(Math.abs(area2(pts)) / 2)} square metres`);
     if (share < (Math.abs(area2(pts)) / 2 > WIDEHILL.from ? WIDEHILL.share : GREEN)) hill = false;
   }
-  const park = real && !strict && (hill || (houseIn.length === 0 && greens.some((q) => inside(q, ...at))));
+  const park = real && !strict && !squareAt(at) && (hill || (houseIn.length === 0 && greens.some((q) => inside(q, ...at))));
   const floors = strict || recipe.sheets ? floorsIn(pts) : [];
   return {
     area: water ? 'water' : outside ? 'meadow' : ring.some(({ e }) => e.kind === 'shore') ? 'downtown' : park ? 'park' : 'oldtown',
@@ -1823,7 +1828,7 @@ const blocks = sorted.map(({ ring, pts }) => {
     // Where the streets are exact there is only what the source has. The quay keeps its own.
     ...(strict && !ring.some(({ e }) => e.kind === 'shore') ? { cars: Math.min(4, lots.filter((p) => inside(pts, ...p)).length), things: thingsIn(ring, pts) } : ring.some(({ e }) => railway.get(e)?.station) ? { cars: 0 } : {}),
     ...(floors.length > 0 ? { floors } : {}),
-    ...(alone || (!strict && real && isBare(at)) ? { cars: 0, things: [] } : {}),
+    ...(alone || squareAt(at) || (!strict && real && isBare(at)) ? { cars: 0, things: [] } : {}),
     ...(houseIn.length > 0 ? { houses: houseIn.flat() } : {}),
     ...(shut.length > 0 ? { shut } : {}),
     ...(houseIn.length > 0 && inCentre(at) ? shopsIn(pts) : {}),

@@ -31,6 +31,7 @@ import { camp, field, meadow, settle } from './farm';
 import { entrance, type Heap, type Pad } from './plot';
 import type { Round } from '../rounds';
 import { clearOf, type Yard } from './stands';
+import { courts } from './courts';
 import { settleIn, takeSeats } from './folk';
 import type { Climb } from './macro';
 import { LANDING } from './ferries';
@@ -1168,6 +1169,8 @@ function* real(l: Lot, { houses, shut, shops, named, trees, marks, cars, things,
     yield* strew('person', Math.round(3.4 * n), CLOTHES);
     return;
   }
+  // Behind and beside the houses the ground is in use.
+  if (yard && l.area !== 'park') yield* courts(l, houses, free);
   // Tables stand in front of whoever has some, as far as one knows.
   if (!shops) yield* beside('table', Math.round(3 * n), cloth, 1.4, 5);
   yield* beside('planter', Math.round(1.6 * n), LEAVES, 0.6, 4);
