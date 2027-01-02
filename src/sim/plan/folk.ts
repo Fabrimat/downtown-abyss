@@ -13,6 +13,11 @@ import { Nearby } from './nearby';
 
 /** Seats of a bench, a table, a log: to the left of its middle, in front of it, and which way they look. */
 const PLACES: Readonly<Partial<Record<ArchKey, readonly (readonly [number, number, number])[]>>> = {
+  // Under the roof of a stop in Messina.
+  straittramshelter: [
+    [-0.15, -0.14, 0],
+    [-1.1, -0.14, 0],
+  ],
   bench: [
     [0.45, 0.1, 0],
     [-0.45, 0.1, 0],
@@ -41,6 +46,8 @@ function move(p: Item, to: Item, left: number, front: number, turn: number): voi
   p.x = to.x + (left * c + front * s) * to.sx;
   p.z = to.z + (-left * s + front * c) * to.sz;
   p.yaw = to.yaw + turn;
+  // A bench on a platform: one sits on it from up there.
+  if (to.y !== undefined) p.y = to.y;
 }
 
 /** Has somebody sat down on this seat before? Restaurants bring their own guests. */
@@ -177,6 +184,13 @@ export function* settleIn(items: Item[], area: Area, seed: number, free: (x: num
     if (group.length === 1) alone();
     else group.forEach((q, k) => (q.folk = play ? { role: 'pupil', act: Act.Dance, held: 'none', day: true } : { ...(role ? { role } : {}), act: k === 0 ? Act.Talk : Act.Chat }));
   }
+}
+
+/** Somebody who sits on the first place of a bench or of a shelter, or on its other one. */
+export function sitter(on: Item, place: 0 | 1, tint: number): Item {
+  const p: Item = { arch: ARCH.person, x: 0, z: 0, yaw: 0, sx: 1, sy: 1, sz: 1, tint, folk: { act: Act.Sit, day: true } };
+  move(p, on, ...PLACES[on.arch.key]![place]!);
+  return p;
 }
 
 /** A few of the benches and tables along a street are taken. There are very many seats, and everybody more is a meal more. */

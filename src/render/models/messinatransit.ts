@@ -5,18 +5,21 @@
 import type { ArchKey } from '../../sim/archetypes';
 import type { Geo } from '../geometry';
 import { lineBoard } from './lineboard';
-import { ALWAYS, CREAM, DARK, LAMP, LIGHT, STEEL, TYRE, WOOD, YELLOW } from './parts';
+import { MESSINA_SHELTER } from './messinashelter';
+import { CREAM, LAMP, LIGHT, STEEL, TYRE, WHITE, YELLOW } from './parts';
 import { arm } from './trams';
 
-type Key = Extract<ArchKey, 'straitbus' | 'straittramcab' | 'straittrammid' | 'straittramlink' | 'straittramdeck' | 'straittramshelter'>;
+type Key = Extract<ArchKey, 'straitbus' | 'straittramcab' | 'straittrammid' | 'straittramlink' | 'straittramdeck' | 'straittramshelter' | 'straittramramp' | 'straittramsign' | 'straittramboard' | 'straittramlamp'>;
 
-const AMBER = 0xffb347;
 /** Red bodies below dark glass, as they drive in Messina today. */
 const BODY = 0xdc382f;
 const NIGHT = 0x29313d;
 const COAL = 0x383d48;
 const FOLD = 0x20242c;
 const BUMPER = 0x8b919b;
+const [STONE_GREY, BLUE] = [0xa7a9ad, 0x2559a8];
+/** The stone of a platform, cooler than the paving around it, its kerb, its ramp and what is below. */
+const [SLATE, KERB, SLOPE, PLINTH] = [0xe9f2fc, 0xffffff, 0xbccddd, 0x4e5561];
 
 /** A stretch of the tram from z0 to z1: red up to the windows, one band of dark glass, dark above, a thin yellow line between them. */
 function shell(g: Geo, z0: number, z1: number, posts: readonly number[]): void {
@@ -114,20 +117,48 @@ export const MESSINA_TRANSIT: Record<Key, (g: Geo) => void> = {
     wheels(g, 0);
     g.box(0, 3.0, 0, 1.6, 0.26, 1.1, BUMPER);
   },
+  // A plinth in shadow below a top of cool stone with a pale kerb, and the yellow strip with its studs at the track.
   straittramdeck: (g) => {
-    // Identical cross section at both ends, including the tactile strip.
-    for (const [from, to, colour] of [[-1, 0.48, 0xd3c6b1], [0.48, 0.71, YELLOW], [0.71, 0.86, STEEL], [0.86, 1, CREAM]] as const) {
-      g.box(0, 0, (from + to) / 2, 3.9, 0.15, to - from, colour);
+    // Identical cross section at both ends. The plinth is inset, so that no two sides lie in one plane.
+    g.box(0, 0, 0, 3.84, 0.22, 1.92, PLINTH);
+    for (const [from, to, colour] of [[-1, -0.76, KERB], [-0.76, -0.68, PLINTH], [-0.68, 0.38, SLATE], [0.38, 0.72, YELLOW], [0.72, 0.8, PLINTH], [0.8, 1, KERB]] as const) {
+      g.box(0, 0.21, (from + to) / 2, 3.9, 0.07, to - from, colour);
+    }
+    for (let k = 0; k < 8; k++) g.box(-1.65 + k * 0.47, 0.27, 0.55, 0.12, 0.035, 0.12, 0xc98f12);
+  },
+  // From the height of the platform down to the pavement, towards +x, with pale edges and grooves across. The same on both sides, so it can be turned round.
+  straittramramp: (g) => {
+    const [x, z, hi, lo] = [0.6, 1.025, 0.28, 0.015];
+    // One surface in pieces side by side: nothing lies on it that could be looked under.
+    const slope = (x0: number, x1: number, z0: number, z1: number, hex: number): void => {
+      const y = (at: number): number => hi + ((lo - hi) * (at + x)) / (2 * x);
+      g.quad([x0, y(x0), z1], [x1, y(x1), z1], [x1, y(x1), z0], [x0, y(x0), z0], hex);
+    };
+    const inner = z - 0.18;
+    for (const side of [-1, 1]) slope(-x, x, Math.min(side * inner, side * z), Math.max(side * inner, side * z), KERB);
+    const cuts = [-x, -0.39, -0.29, -0.05, 0.05, 0.29, 0.39, x];
+    for (let k = 0; k + 1 < cuts.length; k++) slope(cuts[k]!, cuts[k + 1]!, -inner, inner, k % 2 ? PLINTH : SLOPE);
+    g.quad([-x, 0, -z], [x, 0, -z], [x, 0, z], [-x, 0, z], PLINTH);
+    g.quad([-x, 0, z], [x, 0, z], [x, lo, z], [-x, hi, z], PLINTH);
+    g.quad([x, 0, -z], [-x, 0, -z], [-x, hi, -z], [x, lo, -z], PLINTH);
+    g.quad([x, 0, z], [x, 0, -z], [x, lo, -z], [x, lo, z], PLINTH);
+    g.quad([-x, 0, -z], [-x, 0, z], [-x, hi, z], [-x, hi, -z], PLINTH);
+  },
+  // The totem: a grey pillar with a notch, a poster on it, and at its top a small blue sign for the name of the stop.
+  straittramsign: (g) => {
+    g.box(-0.2, 0, 0, 0.56, 2.2, 0.3, STONE_GREY).box(-0.33, 2.2, 0, 0.3, 0.35, 0.3, STONE_GREY).box(-0.2, 2.55, 0, 0.56, 0.45, 0.3, STONE_GREY);
+    g.box(0.29, 2.62, 0, 0.42, 0.3, 0.08, BLUE);
+    for (const [y, w] of [[2.8, 0.3], [2.7, 0.2]] as const) g.box(0.29, y, 0, w, 0.045, 0.12, WHITE);
+    for (const s of [-1, 1]) {
+      g.box(-0.2, 0.75, s * 0.155, 0.42, 1.2, 0.03, CREAM);
+      g.box(-0.2, 0.86, s * 0.18, 0.34, 0.4, 0.02, 0x3b93b8).box(-0.2, 1.45, s * 0.18, 0.2, 0.2, 0.02, YELLOW);
     }
   },
-  // As the shelter of the game, flatter and in the dark grey of the tram.
-  straittramshelter: (g) => {
-    for (const x of [-1.95, 1.95]) g.box(x, 0, -0.36, 0.14, 2.56, 0.14, COAL).limb(x, 2.1, -0.36, x, 2.58, 0.36, 0.05, COAL, 0.05);
-    g.box(0, 2.56, 0, 5.3, 0.14, 1.04, COAL).box(0, 2.7, 0, 5.4, 0.12, 1.1, CREAM).box(0, 2.82, 0, 4.7, 0.08, 0.6, 0xc9c4ba);
-    g.box(0, 0.35, -0.45, 4.9, 1.75, 0.05, 0xa9cfd6).box(0, 2.1, -0.45, 5.0, 0.08, 0.09, COAL).box(0, 0.28, -0.45, 5.0, 0.08, 0.09, COAL);
-    g.box(-0.9, 0.42, -0.2, 2.2, 0.08, 0.38, WOOD);
-    for (const x of [-1.8, 0]) g.box(x, 0, -0.2, 0.08, 0.42, 0.3, DARK);
-    g.box(1.3, 2.14, 0.2, 1.2, 0.34, 0.12, DARK).box(1.3, 2.19, 0.2, 1.06, 0.24, 0.16, AMBER, 0, ALWAYS);
-    g.box(0, 2.52, 0.1, 3.6, 0.04, 0.12, LIGHT, 0, LAMP);
+  // A bright red ticket machine on a dark foot, with a small screen, keys and a slot.
+  straittramboard: (g) => {
+    g.box(0, 0, 0, 0.62, 0.12, 0.38, COAL).box(0, 0.12, 0, 0.72, 1.5, 0.4, BODY).box(0, 1.62, 0, 0.72, 0.14, 0.46, COAL);
+    g.box(-0.08, 1.12, 0.21, 0.38, 0.3, 0.02, NIGHT, 0, LAMP).box(0.23, 1.12, 0.21, 0.1, 0.3, 0.02, LIGHT);
+    g.box(0, 0.86, 0.21, 0.5, 0.08, 0.03, COAL).box(0, 0.35, 0.21, 0.36, 0.18, 0.02, FOLD);
   },
+  ...MESSINA_SHELTER,
 };

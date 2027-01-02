@@ -76,9 +76,10 @@ const read = <T>(file: string): T => JSON.parse(readFileSync(file, 'utf8')) as T
 const { local, line } = frame(read<{ origin: [number, number] }>(recipeFile).origin);
 const things = read<{ elements: Thing[] }>(tramFile).elements;
 
-const { stops: moved, open, buildings } = correctionsFile ? read<{ stops: Moved[]; open: { stop: string }[]; buildings: { station: string; wall: number; door: [number, number] }[] }>(correctionsFile) : { stops: [], open: [], buildings: [] };
+const { stops: moved, open, buildings } = correctionsFile ? read<{ stops: Moved[]; open: { stop: string; shelter?: boolean }[]; buildings: { station: string; wall: number; door: [number, number] }[] }>(correctionsFile) : { stops: [], open: [], buildings: [] };
 /** Stops without a shelter. */
-const bare = new Set(open.map((o) => o.stop));
+// A stop without a roof may be given a light one in its entry, with `shelter`.
+const bare = new Set(open.filter((o) => !o.shelter).map((o) => o.stop));
 for (const { stop } of [...moved, ...open]) if (!things.some((t) => t.type === 'node' && t.tags?.['name'] === stop)) throw new Error(`the map has no stop ${stop} to correct`);
 
 const files = [cityFile];

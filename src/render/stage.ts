@@ -735,7 +735,8 @@ export class CityStage implements Stage {
     pool.add(o);
     if (pool.ghost) this.folk.add(o);
     if (o.fronts.length > 0) this.fronts.add(o);
-    o.shadowSlot = o.arch.need > 0.42 || o.arch.cat === 'people' ? this.decals.add(o) : -1;
+    // A platform is ground that one stands on: a shadow of its own would lie on top of it.
+    o.shadowSlot = (o.arch.need > 0.42 && o.arch.key !== 'straittramdeck' && o.arch.key !== 'straittramramp') || o.arch.cat === 'people' ? this.decals.add(o) : -1;
     if (o.shadowSlot >= 0) this.shade(o);
   }
 

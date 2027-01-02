@@ -81,6 +81,7 @@
   ]}
  ],
  "absent": [
+    {"why":"the two cuts through the strip of Via Garibaldi in front of the town hall: the street is open there, without a junction","ways":[167351839,167351840]},
   {
    "why": "the inner roads of the old exhibition grounds, which gave way to the park on the seafront",
    "ways": [512075212, 512075213, 512075216, 512075217, 512075218, 580662203, 580662205, 669976388, 669976389, 669976390, 669976769, 168585963]
@@ -248,6 +249,7 @@
  ],
  "trading": {"why": "Via Tommaso Cannizzaro is a street of shops and doors, not of shutters in a row", "streets": ["Via Tommaso Cannizzaro"]},
  "bare": [
+    {"why":"the open asphalt of Via Garibaldi in front of the town hall, where nothing stands","rim":[209,-203,212,-203,207.5,-150,204.8,-150]},
   {"why": "the open paving before the cathedral", "rim": [-36,-20,-4,-11,13,-14,19,-3,31,34,50,40,28,63,-30,28.5,-42,14]},
   {"why": "Piazza Immacolata di Marmo, which has its own trees, benches and lamps", "rim": [6,-12,19,-17,22,-13,40,-14,76,-27,104,-36,70,-50,43,-63]},
   {"why": "the northern lawn of the west gardens, which has its own trees and lamps", "rim": [-73,-46,-25,-18,-36,0,-79,-26]},
@@ -305,6 +307,30 @@
   {"why": "nor in the Fiera park, and the places of its buildings stay free", "within": [[38.202066, 15.559686], [38.204067, 15.560463], [38.205239, 15.560989], [38.205239, 15.562521], [38.205059, 15.563035], [38.203923, 15.561972], [38.202201, 15.560886], [38.20194, 15.560623]]}
  ],
  "paving": [
+    {"why":"Piazza Unione Europea: the strip stops at both ends of the square, and between them the street is one piece of asphalt","tar":[209.1,-203.4,211.6,-203.4,209.5,-176,207,-176]},
+    {"why":"Piazza Unione Europea: the strip stops at both ends of the square, and between them the street is one piece of asphalt","tar":[207,-176,209.5,-176,207.4,-149.4,204.9,-149.4]},
+    {"why":"Piazza Unione Europea: the red nose with its kerb at the end of the strip of trees","nose":[209.55,-205.7,211.35,-205.7,211.3,-204.4,211,-203.85,210.45,-203.6,209.9,-203.85,209.6,-204.4]},
+    {"why":"Piazza Unione Europea: the red nose with its kerb at the end of the strip of trees","paint":[211.47,-205.7,211.42,-204.4,211.18,-204.4,211.23,-205.7]},
+    {"why":"Piazza Unione Europea: the red nose with its kerb at the end of the strip of trees","paint":[211.41,-204.34,211.11,-203.79,210.89,-203.91,211.19,-204.46]},
+    {"why":"Piazza Unione Europea: the red nose with its kerb at the end of the strip of trees","paint":[211.05,-203.74,210.5,-203.49,210.4,-203.71,210.95,-203.96]},
+    {"why":"Piazza Unione Europea: the red nose with its kerb at the end of the strip of trees","paint":[210.4,-203.49,209.85,-203.74,209.95,-203.96,210.5,-203.71]},
+    {"why":"Piazza Unione Europea: the red nose with its kerb at the end of the strip of trees","paint":[209.79,-203.79,209.49,-204.34,209.71,-204.46,210.01,-203.91]},
+    {"why":"Piazza Unione Europea: the red nose with its kerb at the end of the strip of trees","paint":[209.48,-204.4,209.43,-205.7,209.67,-205.7,209.72,-204.4]},
+    {"why":"Piazza Unione Europea: the red nose with its kerb at the end of the strip of trees","nose":[206.9,-147,205.15,-147,205.2,-148.4,205.5,-148.95,206.05,-149.2,206.6,-148.95,206.9,-148.4]},
+    {"why":"Piazza Unione Europea: the red nose with its kerb at the end of the strip of trees","paint":[205.03,-147,205.08,-148.4,205.32,-148.4,205.27,-147]},
+    {"why":"Piazza Unione Europea: the red nose with its kerb at the end of the strip of trees","paint":[205.09,-148.46,205.39,-149.01,205.61,-148.89,205.31,-148.34]},
+    {"why":"Piazza Unione Europea: the red nose with its kerb at the end of the strip of trees","paint":[205.45,-149.06,206,-149.31,206.1,-149.09,205.55,-148.84]},
+    {"why":"Piazza Unione Europea: the red nose with its kerb at the end of the strip of trees","paint":[206.1,-149.31,206.65,-149.06,206.55,-148.84,206,-149.09]},
+    {"why":"Piazza Unione Europea: the red nose with its kerb at the end of the strip of trees","paint":[206.71,-149.01,207.01,-148.46,206.79,-148.34,206.49,-148.89]},
+    {"why":"Piazza Unione Europea: the red nose with its kerb at the end of the strip of trees","paint":[207.02,-148.4,207.02,-147,206.78,-147,206.78,-148.4]},
+    {"why":"Piazza Unione Europea: the outline of the long painted island","paint":[208.85,-195.99,205.65,-155.99,205.47,-156.01,208.67,-196.01]},
+    {"why":"Piazza Unione Europea: the outline of the long painted island","paint":[210.93,-195.99,207.73,-155.99,207.55,-156.01,210.75,-196.01]},
+    {"why":"Piazza Unione Europea: the outline of the long painted island","paint":[208.68,-196.03,209.95,-199.53,210.11,-199.47,208.84,-195.97]},
+    {"why":"Piazza Unione Europea: the outline of the long painted island","paint":[210.75,-195.98,209.94,-199.48,210.12,-199.52,210.93,-196.02]},
+    {"why":"Piazza Unione Europea: the outline of the long painted island","paint":[205.65,-156.02,206.46,-152.52,206.28,-152.48,205.47,-155.98]},
+    {"why":"Piazza Unione Europea: the outline of the long painted island","paint":[207.72,-155.97,206.45,-152.47,206.29,-152.53,207.56,-156.03]},
+    {"why":"Piazza Unione Europea: the slanted bars of the painted island","hatched":[[209.8,-196,206.6,-156]]},
+    {"why":"Piazza Unione Europea: asphalt under the long crossing on the sea side, across the mouths of the open space","tar":[220.5,-196,223.7,-196,220.6,-156,217.4,-156]},
   {"why": "the north eastern bay of Piazza Antonello reaches the road: its mouth is asphalt up to the carriageway", "tar": [-14.5,-174.8,-8,-178.5,-13.2,-182.3,-18.2,-178.4]},
   {"why": "the same, the part on the road", "tar": [-18.2,-178.4,-13.2,-182.3,-17.5,-187.5,-22,-181]},
   {"why": "the south eastern bay reaches the road in the same way", "tar": [-29.5,-141.7,-28.8,-134.8,-34.5,-136,-34.5,-143]},
@@ -438,6 +464,11 @@
   {"why": "the south eastern lane, as the north eastern", "empty": true,"from": [-31, -162.5], "deep": 4, "lane": 2.8, "along": [[-12.6, -148.3], [-15.6, -144.2], [-22.7, -139.5], [-29.3, -138.8]]}
  ],
  "zebras": [
+    {"at":[203.8,-204],"turn":355,"half":5.5},
+    {"at":[216.5,-204],"turn":356,"half":5},
+    {"at":[199.6,-147.8],"turn":355,"half":5.5},
+    {"at":[212.1,-147.8],"turn":356,"half":5},
+    {"at":[220.6,-176],"turn":86,"half":19.5},
   {"at": [-28.8, -165.6], "turn": 155, "half": 8.6},
   {"at": [-33.6, -155.4], "turn": 155, "half": 8.6},
   {"at": [-21.1, -156.7], "turn": 69, "half": 3.4},
@@ -628,6 +659,7 @@
   "median": {
     "why": "Via Garibaldi has a strip with a row of trees between its two carriageways, where the aerial photo of 2013 shows it",
     "streets": ["Via Giuseppe Garibaldi", "Via Garibaldi"],
+    "open": [[38.194075, 38.193598]],
     "stretches": [[38.198755, 38.198494], [38.198422, 38.197309], [38.196967, 38.196482], [38.196401, 38.195934], [38.195853, 38.194461], [38.194416, 38.194075], [38.193598, 38.192332], [38.191865, 38.190913], [38.19085, 38.19005], [38.189844, 38.186852]]
   },
  "rows": [
@@ -672,6 +704,7 @@
   {"why": "the block to the south west is cream", "colour": "sand", "boxes": [[28, -1006, 50, -979]]}
 ],
 "landmarks": [
+    {"what":"buspost","at":[38.194093,15.556939],"turn":0,"room":[1,1]},
   {"at": [38.201566, 15.555996], "turn": 258, "tint": "e8e6e0", "parts": [["car", 0, 0, 0]]},
   {"at": [38.201575, 15.555941], "turn": 258, "tint": "4a6178", "parts": [["car", 0, 0, 0]]},
   {"at": [38.201584, 15.555887], "turn": 258, "tint": "d9d4c4", "parts": [["car", 0, 0, 0]]},

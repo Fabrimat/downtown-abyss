@@ -13,15 +13,16 @@
       "date": "2026-12-30",
       "name": "Canottieri / Boccetta",
       "at": [38.197769, 15.557859]
-    }
-  ],
-  "open": [
+    },
     {
       "stop": "Cairoli",
-      "why": "There is no roof over the stop in Piazza Cairoli any more, as somebody from Messina says.",
-      "date": "2026-12-30"
+      "why": "The two platforms in Piazza Cairoli face each other, as the map draws them. Its stopping points are some metres apart along the street, so both are put at the middle of the platforms.",
+      "date": "2027-01-01",
+      "name": "Cairoli",
+      "at": [38.185477, 15.555753]
     }
   ],
+  "open": [],
   "buildings": [
     {
       "station": "Messina Centrale",

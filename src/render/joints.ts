@@ -57,7 +57,9 @@ export const JOINTS: Readonly<Partial<Record<ArchKey, readonly Joint[]>>> = {
   tramlight: [over(2.4), over(1.2, CUT)],
   railsignal: [over(3.45, CUT), over(1.7, CUT)],
   stairs: [over(2.75, CUT), right(0, CUT)],
-  straittramshelter: wide(2.09, right(0, CUT)),
+  // The pergola first, then the roof and the posts: their feet and the bench stay for last.
+  straittramshelter: [over(2.96, CUT), { x: [-1.55, MAX], y: [1.84, 2.96], cut: true }, over(1.84, CUT)],
+  straittramlamp: [over(1.5, CUT)],
   tramshelter: wide(2.09, right(0, CUT)),
   // Boards
   billboard: wide(2.99, right(0)),
