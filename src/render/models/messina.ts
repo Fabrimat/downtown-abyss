@@ -101,7 +101,7 @@ const faces = (x: number, z: number, half: number): [Spot, Spot][] => {
  * the windows of a tower. `share` of each step is open, the upper `top` of the height is the arch, and `climb` metres
  * higher the row ends, for one that goes up under a gable.
  */
-export function arcade(g: Geo, a: Spot, b: Spot, y: number, n: number, h: number, hex: number, share = 0.7, top = 0.3, climb = 0): void {
+export function arcade(g: Geo, a: Spot, b: Spot, y: number, n: number, h: number, hex: number, share = 0.7, top = 0.3, climb = 0, glow = 0): void {
   const shape = [[-0.5, 0], [0.5, 0], [0.5, 1 - top], [0.3, 1 - top * 0.3], [0, 1], [-0.3, 1 - top * 0.3], [-0.5, 1 - top]] as const;
   for (let k = 0; k < n; k++) {
     const base = y + (climb * (k + 0.5)) / n;
@@ -109,7 +109,7 @@ export function arcade(g: Geo, a: Spot, b: Spot, y: number, n: number, h: number
       const [x, z] = within(a, b, (k + 0.5 + u * share) / n);
       return [x, base + v * h, z];
     });
-    for (let i = 1; i + 1 < p.length; i++) g.tri3(p[0]!, p[i]!, p[i + 1]!, hex, 0);
+    for (let i = 1; i + 1 < p.length; i++) g.tri3(p[0]!, p[i]!, p[i + 1]!, hex, glow);
   }
 }
 
@@ -412,19 +412,19 @@ export const MESSINA: Record<Key, (g: Geo) => void> = {
     // Two arches side by side under one frame, on a sill, with a round window above.
     for (const z of [13.6, 4.8, -4.4]) {
       arch(g, 3.6, 2.4, z, 2.2, 2.3, PALE, true, 0.2);
-      for (const u of [-0.48, 0.48]) arch(g, 3.66, 2.6, z + u, 0.72, 1.9, GLASS, true, 0.2, LAMP);
+      arcade(g, [3.73, z + 0.96], [3.73, z - 0.96], 2.6, 2, 2.25, GLASS, 0.75, 0.3, 0, LAMP);
       g.box(3.7, 2.2, z, 0.3, 0.2, 2.5, STONE);
     }
-    g.roll(3.62, 6.6, 13.6, 0.75, 0.2, 10, PALE, 0, true).roll(3.68, 6.6, 13.6, 0.52, 0.16, 10, GLASS, 0, true);
+    g.roll(3.62, 6.6, 13.6, 0.75, 0.2, 8, PALE, 0, true).roll(3.68, 6.6, 13.6, 0.52, 0.16, 8, GLASS, 0, true);
     // The door towards the street, at the far end.
     arch(g, 3.6, 0, -13, 2.2, 3.4, PALE, true, 0.24);
-    arch(g, 3.68, 0, -13, 1.5, 3.2, BRONZE, true, 0.16);
+    arcade(g, [3.75, -12.25], [3.75, -13.75], 0, 1, 3.9, BRONZE, 1, 0.25);
     // The end towards the square: the pair of arches with its round window, and a narrow one next to the church.
     arch(g, 0.9, 2.4, 18.27, 2.2, 2.3, PALE, false, 0.2);
-    for (const u of [-0.48, 0.48]) arch(g, 0.9 + u, 2.6, 18.33, 0.72, 1.9, GLASS, false, 0.2, LAMP);
+    arcade(g, [-0.06, 18.4], [1.86, 18.4], 2.6, 2, 2.25, GLASS, 0.75, 0.3, 0, LAMP);
     g.box(0.9, 2.2, 18.37, 2.5, 0.2, 0.3, STONE);
-    g.roll(0.9, 6.6, 18.3, 0.75, 0.2, 10, PALE).roll(0.9, 6.6, 18.36, 0.52, 0.16, 10, GLASS);
-    arch(g, -1.9, 2.4, 18.33, 0.75, 2.2, GLASS, false, 0.2, LAMP);
+    g.roll(0.9, 6.6, 18.3, 0.75, 0.2, 8, PALE).roll(0.9, 6.6, 18.36, 0.52, 0.16, 8, GLASS);
+    arcade(g, [-2.28, 18.33], [-1.52, 18.33], 2.4, 1, 2.55, GLASS, 1, 0.25, 0, LAMP);
   },
   // The long low wing on the north side: one floor of warm ochre with small framed windows, under its own tiles. Its outer wall is at +x.
   duomowing: (g) => wing(g, [-4.2, -1.4, 1.4, 4.2]),
