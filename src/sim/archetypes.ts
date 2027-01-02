@@ -293,7 +293,7 @@ const rows = {
   straittramlamp: ['rail', 0.26, 3.0, 0.26],
   straittramdeck: ['rail', 3.9, 0.28, 2.05],
   straittramramp: ['rail', 1.2, 0.28, 2.05],
-  straittramsign: ['rail', 1.0, 3.0, 0.34],
+  straittramsign: ['rail', 1.0, 3.0, 0.38],
   straittramboard: ['rail', 0.72, 1.76, 0.46],
   stairs: ['rail', 3.8, 3.6, 2.1, { need: 1.6 }],
   station: ['buildings', 30.0, 11.0, 9.0, { solid: true, need: 7 }],

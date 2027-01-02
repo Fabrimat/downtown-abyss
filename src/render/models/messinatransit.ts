@@ -151,14 +151,14 @@ export const MESSINA_TRANSIT: Record<Key, (g: Geo) => void> = {
     for (const [y, w] of [[2.8, 0.3], [2.7, 0.2]] as const) g.box(0.29, y, 0, w, 0.045, 0.12, WHITE);
     for (const s of [-1, 1]) {
       g.box(-0.2, 0.75, s * 0.155, 0.42, 1.2, 0.03, CREAM);
-      g.box(-0.2, 0.86, s * 0.17, 0.34, 0.4, 0.02, 0x3b93b8).box(-0.2, 1.45, s * 0.17, 0.2, 0.2, 0.02, YELLOW);
+      g.box(-0.2, 0.86, s * 0.18, 0.34, 0.4, 0.02, 0x3b93b8).box(-0.2, 1.45, s * 0.18, 0.2, 0.2, 0.02, YELLOW);
     }
   },
   // A bright red ticket machine on a dark foot, with a small screen, keys and a slot.
   straittramboard: (g) => {
     g.box(0, 0, 0, 0.62, 0.12, 0.38, COAL).box(0, 0.12, 0, 0.72, 1.5, 0.4, BODY).box(0, 1.62, 0, 0.72, 0.14, 0.46, COAL);
-    g.box(-0.08, 1.12, 0.205, 0.38, 0.3, 0.02, NIGHT, 0, LAMP).box(0.23, 1.12, 0.205, 0.1, 0.3, 0.02, LIGHT);
-    g.box(0, 0.86, 0.205, 0.5, 0.08, 0.03, COAL).box(0, 0.35, 0.205, 0.36, 0.18, 0.02, FOLD);
+    g.box(-0.08, 1.12, 0.21, 0.38, 0.3, 0.02, NIGHT, 0, LAMP).box(0.23, 1.12, 0.21, 0.1, 0.3, 0.02, LIGHT);
+    g.box(0, 0.86, 0.21, 0.5, 0.08, 0.03, COAL).box(0, 0.35, 0.21, 0.36, 0.18, 0.02, FOLD);
   },
   ...MESSINA_SHELTER,
 };

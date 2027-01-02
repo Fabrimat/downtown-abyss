@@ -58,14 +58,14 @@ export const MESSINA_SHELTER = {
     for (let x = -1.85; x < 2.3; x += 0.34) run(g, [x, over(x) + 0.1], [x + 0.13, over(x + 0.13) + 0.1], 0.06, -0.7, 0.49, METAL);
 
     // The lower jaw: a thin roof from half the height of the posts up to the tip.
-    run(g, [INNER + LEAN * 1.86, 1.86], [TIP[0], TIP[1] - 0.04], 0.1, -0.65, 0.35, 0x5a6373);
+    run(g, [INNER + LEAN * 1.86, 1.86], [TIP[0], TIP[1] - 0.04], 0.1, -0.53, 0.31, 0x5a6373);
 
     // One thin rod from the tip down to the platform.
-    bar(g, [1.9, 0], [TIP[0] - 0.04, TIP[1] + 0.02], 0.07, -0.54, -0.47, METAL);
+    bar(g, [1.9, 0], [TIP[0] - 0.04, TIP[1] + 0.02], 0.07, -0.5, -0.43, METAL);
 
     // The bench starts at the posts, dark slats over a plate, and ends on one curved leg.
     const start = INNER + LEAN * 0.45;
-    g.box((start + 0.65) / 2, 0.39, -0.24, 0.65 - start, 0.035, 0.37, DEEP);
+    g.box((start + 0.65) / 2, 0.39, -0.24, 0.65 - start, 0.035, 0.32, DEEP);
     for (const z of [-0.37, -0.24, -0.11]) g.box((start + 0.65) / 2, 0.42, z, 0.65 - start + 0.05, 0.05, 0.11, SEAT);
     const leg: readonly At[] = [[0.56, 0], [0.34, 0.12], [0.3, 0.26], [0.45, 0.4]];
     for (let k = 0; k + 1 < leg.length; k++) bar(g, leg[k]!, leg[k + 1]!, 0.08, -0.34, -0.14, METAL);
