@@ -99,6 +99,8 @@ export class InsideHud {
 
   /** The hall has been emptied. */
   all(): void {
+    // A desk that went with the last scraps has no points of its own to send to the counter.
+    this.taken = 0;
     this.stick(t('inside.all'), true);
   }
 
