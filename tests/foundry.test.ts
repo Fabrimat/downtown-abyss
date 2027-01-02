@@ -158,7 +158,7 @@ describe('going in and out', { timeout: 120_000 }, () => {
     v.wait(0.3);
     expect(v.game.insides.room).toBeNull();
     v.enter();
-    expect(v.said).toEqual([['enter', -1, 0]]);
+    expect(v.said.filter((s) => s[0] !== 'alarm')).toEqual([['enter', -1, 0]]);
   });
 
   test('an empty ring after half a second away, also when it was nearly full', () => {
@@ -207,7 +207,7 @@ describe('going in and out', { timeout: 120_000 }, () => {
     for (let k = 0; k < 90; k++) game.update(DT, 1, 0);
     expect(look()).toEqual(before);
     expect(game.score).toBeGreaterThan(score);
-    expect(v.said.filter((s) => s[0] === 'eaten').reduce((n, s) => n + s[2], 0)).toBe(game.score - score);
+    expect(v.said.filter((s) => s[0] === 'eaten' || s[0] === 'person').reduce((n, s) => n + s[2], 0)).toBe(game.score - score);
     v.leave();
     expect(look()).toEqual(before);
     expect(v.said.at(-1)).toEqual(['leave', -1, 0]);
@@ -379,7 +379,7 @@ describe('keeping it', { timeout: 120_000 }, () => {
     expect(room!.share).toBe(1);
     expect(v.heard('all')).toBe(1);
     expect(room!.gone.every((g) => g === 1)).toBe(true);
-    expect(v.said.filter((s) => s[0] === 'eaten' || s[0] === 'all').reduce((n, s) => n + s[2], 0)).toBe(v.game.score - score);
+    expect(v.said.filter((s) => s[0] === 'eaten' || s[0] === 'person' || s[0] === 'all').reduce((n, s) => n + s[2], 0)).toBe(v.game.score - score);
   });
 });
 

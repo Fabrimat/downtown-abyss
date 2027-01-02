@@ -172,20 +172,16 @@ export class People {
   }
 
   /**
-   * Everybody within `reach` metres of a place is drawn towards it, over whatever stands between, at `speed` metres a
-   * second. To be called in every step for as long as it lasts. Who is let go lands on the next free place and runs.
+   * For whatever draws people in, like a gulp: `move` gets everybody who is there, shifts `x` and `z` of whom it
+   * catches, and says whether it did. To be called in every step for as long as it lasts, before `update`. Who is let
+   * go lands on the next free place and runs.
    */
-  pull(x: number, z: number, reach: number, speed: number, dt: number): void {
+  draw(move: (b: Body) => boolean): void {
     for (const b of this.list) {
-      if (b.mood === Mood.Gone) continue;
-      const d = Math.hypot(x - b.x, z - b.z);
-      if (d > reach) continue;
+      if (b.mood === Mood.Gone || !move(b)) continue;
       if (b.mood !== Mood.Pulled) this.drop(b);
       this.to(b, Mood.Pulled, 0.25);
       b.settled = b.hop = false;
-      const k = d > 0 ? Math.min(1, (speed * dt) / d) : 0;
-      b.x += (x - b.x) * k;
-      b.z += (z - b.z) * k;
     }
   }
 

@@ -17,7 +17,7 @@ const step = (room: Room, me: Visitor | null, told: [RoomEvent, number][] = [], 
 /** What is wrong with where somebody is. */
 function wrong(room: Room, b: Body): string | null {
   if (b.mood === Mood.Gone || b.mood === Mood.Pulled) return null;
-  const where = `${b.post.area} ${b.post.job} ${Mood[b.mood as never] ?? b.mood} at ${b.x.toFixed(1)}, ${b.z.toFixed(1)}`;
+  const where = `${b.post.area} ${b.post.job} mood ${b.mood} at ${b.x.toFixed(1)}, ${b.z.toFixed(1)}`;
   if (b.settled || b.hop) {
     // On a chair, or between it and the free place beside it.
     return Math.hypot(b.x - b.post.x, b.z - b.post.z) < 2.4 ? null : `${where}: away from the seat`;
@@ -231,7 +231,14 @@ test('a pull draws them in over whatever stands there, and lets them land on fre
   const c = { x: b.x + 7, z: b.z + 1 };
   const before = Math.hypot(c.x - b.x, c.z - b.z);
   for (let k = 0; k < 10; k++) {
-    people.pull(c.x, c.z, 9, 8, DT);
+    people.draw((p) => {
+      const d = Math.hypot(c.x - p.x, c.z - p.z);
+      if (d > 9) return false;
+      const k = Math.min(1, (8 * DT) / d);
+      p.x += (c.x - p.x) * k;
+      p.z += (c.z - p.z) * k;
+      return true;
+    });
     people.update(DT, [], () => undefined, () => undefined);
     expect(b.mood).toBe(Mood.Pulled);
   }
