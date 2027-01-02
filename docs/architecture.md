@@ -395,6 +395,8 @@ The simulation is in `sim/inside/` and knows nothing of the city, the DOM or thr
 
 The sprayer warns with a striped cone, then sprays where it said, and whoever is in it narrows. A hole that drives over it is in a short duel: it is pushed off while it takes a second and a half to swallow the machine. The push does no harm, and every hit comes out of the cone after its warning. From 90 percent small things slide to a hole that is near, and above 97 percent the rest counts as eaten. `tests/foundry-run.test.ts` goes through all of it, up to the open headquarters.
 
+The people inside need nothing but a list. An interior names its `crews` (area, clothes, what they do, how many, and at which things), `posts.ts` finds a place for each of them: the chair before the desk, the free floor before the press, the way of whoever carries a crate. `ground.ts` is the grid they walk on. What has been eaten gives its place free, so a way that was found once stays good. `people.ts` lets them work, notice a hole, throw up their arms, run to a place whose way leads off from it, tell others and come back. They never hold a hole up. Who is swallowed is a bonus (points and a little growth) and does not count for the share of the building. `People.pull` draws everybody near a place towards it, for as long as it is called in every step. `render/inside/people.ts` dresses them and draws them with the people of the city in a handful of draws. A new interior needs its own `crews` and no other code.
+
 For a trial: `?debug&nosw&seed=3&at=522,-701&mass=18214` starts a new run with a hole of 8 m under the foundry. Press the start button and wait three seconds.
 
 ## Permits and progress

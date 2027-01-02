@@ -3,8 +3,10 @@
  * enough to remember what has gone. Metres, x to the right and z towards the camera, the middle of the hall at 0, 0.
  */
 import type { ArchKey } from '../archetypes';
+import { CORKWORKERS } from './crews';
 import { THINGS } from './numbers';
 import { DOORWAYS, OUTLINES, PATH, SHELL, WAY, edges, within, type AreaId, type Corner, type Side } from './plan';
+import type { Crew } from './posts';
 
 export type { AreaId };
 
@@ -70,6 +72,8 @@ export interface Interior {
   id: 'foundry';
   layout: number;
   floors: readonly Floor[];
+  /** Who works there, on the first floor. */
+  crews?: readonly Crew[];
 }
 
 /** The pieces of partitions, and those of them that are as high as a room. */
@@ -1338,6 +1342,6 @@ function foundry(): Floor {
   };
 }
 
-export const FOUNDRY: Interior = { id: 'foundry', layout: 3, floors: [foundry()] };
+export const FOUNDRY: Interior = { id: 'foundry', layout: 3, floors: [foundry()], crews: CORKWORKERS };
 
 export const INTERIORS: Partial<Record<ArchKey, Interior>> = { corkworks: FOUNDRY };

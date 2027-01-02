@@ -425,7 +425,8 @@ bool figure(out vec3 at, out float paint){
 const vec4 NOWHERE = vec4(0., 0., 2., 1.);
 `;
 
-const VERTEX = /* glsl */ `
+/** Also for a material without the city, see inside/people.ts. */
+export const figureVertex = /* glsl */ `
 #ifndef HAS_NORMAL
 #define HAS_NORMAL
 #endif
@@ -506,7 +507,7 @@ function texture(data: Float32Array, width: number, height: number, half: boolea
   return t;
 }
 
-interface Tables {
+export interface Tables {
   uMoves: { value: Texture };
   uTable: { value: Texture };
   uDyes: { value: Texture };
@@ -520,7 +521,7 @@ export function figureMaterial(tables: Tables): MeshLambertMaterial {
   m.onBeforeCompile = (s, renderer) => {
     city.call(m, s, renderer);
     Object.assign(s.uniforms, tables);
-    s.vertexShader = VERTEX;
+    s.vertexShader = figureVertex;
   };
   m.customProgramCacheKey = () => 'figure';
   return m;
@@ -575,7 +576,7 @@ class Batch {
   private seen: number[] = [];
   private dirty = false;
 
-  constructor(table: 'people' | 'gear', far: boolean, uMoves: Texture, uDyes: Texture) {
+  constructor(table: 'people' | 'gear', far: boolean, uMoves: Texture, uDyes: Texture, material: (tables: Tables) => MeshLambertMaterial) {
     const pos: number[] = [];
     const tag: number[] = [];
     const index: number[] = [];
@@ -609,7 +610,7 @@ class Batch {
     const tables: Tables = { uMoves: { value: uMoves }, uTable: { value: texture(data, width, rows.length, true) }, uDyes: { value: uDyes } };
     this.textures = [uMoves, tables.uTable.value, uDyes];
     this.bytes = this.allocate();
-    this.mesh = new Mesh(this.geometry, figureMaterial(tables));
+    this.mesh = new Mesh(this.geometry, material(tables));
     this.mesh.customDepthMaterial = figureShadow(tables);
     this.mesh.frustumCulled = false;
     // Until there is somebody to draw.
@@ -752,15 +753,15 @@ export class Crowd {
   force: 'near' | 'far' | null = null;
   detail = DETAIL;
 
-  constructor() {
+  constructor(material: (tables: Tables) => MeshLambertMaterial = figureMaterial) {
     const uMoves = texture(moves.data, moves.width, moves.rows, true);
     uMoves.minFilter = uMoves.magFilter = LinearFilter;
     const c = new Color();
     const uDyes = texture(new Float32Array(COLOUR_NAMES.flatMap((n) => [...c.setHex(COLOURS[n]).toArray(), 1])), COLOUR_NAMES.length, 1, true);
-    this.near = new Batch('people', false, uMoves, uDyes);
-    this.far = new Batch('people', true, uMoves, uDyes);
-    this.gearNear = new Batch('gear', false, uMoves, uDyes);
-    this.gearFar = new Batch('gear', true, uMoves, uDyes);
+    this.near = new Batch('people', false, uMoves, uDyes, material);
+    this.far = new Batch('people', true, uMoves, uDyes, material);
+    this.gearNear = new Batch('gear', false, uMoves, uDyes, material);
+    this.gearFar = new Batch('gear', true, uMoves, uDyes, material);
     this.batches = [this.near, this.far, this.gearNear, this.gearFar];
     this.group.add(...this.batches.map((b) => b.mesh));
   }

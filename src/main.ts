@@ -373,6 +373,10 @@ async function boot(): Promise<void> {
         sound.play('crunch');
         ui.inside.gain(points);
       }
+      else if (e === 'person') {
+        sound.play('people');
+        ui.inside.gain(points);
+      } else if (e === 'alarm') sound.play('scream', { gain: -5 });
       else if (e === 'all') {
         sound.play('win');
         ui.inside.all();

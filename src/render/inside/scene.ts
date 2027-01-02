@@ -24,12 +24,14 @@ import {
 import { damp } from '../../core/math';
 import { WALLS, areaAt, type Floor, type Interior, type Rect, type Thing, type ThingKind } from '../../sim/inside/layout';
 import { INSIDE, THINGS } from '../../sim/inside/numbers';
+import { postsOf } from '../../sim/inside/posts';
 import type { Room, Visitor } from '../../sim/inside/room';
-import { ahead, place, sight, target } from './camera';
+import { ahead, FOV, place, sight, target } from './camera';
 import { disc, Hole } from './hole';
 import { Litter } from './litter';
 import { GROUND, HOUSE, LOOKS, topOf } from './looks';
 import { glass, lamp, model, shutter, walls } from './models';
+import { Staff } from './people';
 import { cone, drawSprayer } from './sprayer';
 
 /** Seconds a thing takes to drop out of sight, and the walls of the office to go down. */
@@ -97,6 +99,7 @@ export class InsideView {
   private hole: Hole | null = null;
   private blobs: InstancedMesh | null = null;
   private litter: Litter | null = null;
+  private staff: Staff | null = null;
   private tint: Float32Array | null = null;
   private walling: Mesh[] = [];
   /** Red over the door of the boss while it is shut, green once it is open. */
@@ -163,6 +166,11 @@ export class InsideView {
         this.litter = new Litter(floor.things.length);
         this.scene.add(this.litter.mesh);
       },
+      () => {
+        if (!interior.crews) return;
+        this.staff = new Staff(interior, this.things);
+        this.staff.join(this.scene);
+      },
       () => void this.compile(),
     ];
   }
@@ -170,7 +178,9 @@ export class InsideView {
   /** One part a frame. True once all of it can be shown without a halt. */
   step(): boolean {
     this.jobs.shift()?.();
-    return this.ready;
+    // Beside it the places of the people, a little in every picture.
+    const posts = this.interior?.crews ? postsOf(this.interior) : null;
+    return (!posts || posts.step()) && this.ready;
   }
 
   render(room: Room, me: Visitor, dt: number, calm: boolean, aspect: number, shake = 0): void {
@@ -258,7 +268,8 @@ export class InsideView {
       this.scene.remove(o);
       o.traverse((c) => (c as Mesh).geometry?.dispose());
     }
-    this.hole = this.blobs = this.litter = this.room = null;
+    this.staff?.leave(this.scene);
+    this.hole = this.blobs = this.litter = this.staff = this.room = null;
     this.kinds = [];
     this.walling = [];
     this.lamps = [];
@@ -314,7 +325,9 @@ export class InsideView {
 
   /** A soft dark patch under each thing, and a warm one before the mouth of each furnace. One draw for all. */
   private shadows(floor: Floor): void {
-    const most = floor.things.length + floor.things.filter((t) => t.kind === 'furnace').length;
+    // And one under everybody who works there, and under what they push.
+    const people = this.interior?.crews?.reduce((n, c) => n + 2 * c.n, 0) ?? 0;
+    const most = floor.things.length + floor.things.filter((t) => t.kind === 'furnace').length + people;
     const tint = (this.tint = new Float32Array(most * 4));
     const geometry = new PlaneGeometry(1, 1).rotateX(-Math.PI / 2);
     geometry.setAttribute('aTint', new InstancedBufferAttribute(tint, 4));
@@ -434,6 +447,18 @@ void main(){
       area.needsUpdate = true;
     }
     this.litter!.end();
+    if (this.staff) {
+      this.renderer.getSize(size);
+      const pixels = (size.y * Math.min(2, globalThis.devicePixelRatio ?? 1)) / (2 * Math.tan((FOV * Math.PI) / 360));
+      this.staff.render(room, me, this.seen, dt, calm, this.camera, pixels, (x, z, wide, deep) => {
+        at.position.set(x, 0, z);
+        at.rotation.set(0, 0, 0);
+        at.scale.set(wide, 1, deep);
+        at.updateMatrix();
+        this.tint!.set(SHADE, blob * 4);
+        this.blobs!.setMatrixAt(blob++, at.matrix);
+      });
+    }
     this.blobs!.count = blob;
     this.blobs!.instanceMatrix.needsUpdate = true;
     this.blobs!.geometry.getAttribute('aTint').needsUpdate = true;

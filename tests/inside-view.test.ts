@@ -1,4 +1,4 @@
-import { Box3, InstancedMesh, Mesh, PerspectiveCamera, Raycaster, Vector2, type Scene, type Vector3, type WebGLRenderer } from 'three';
+import { Box3, InstancedBufferGeometry, InstancedMesh, Mesh, PerspectiveCamera, Raycaster, Vector2, type Scene, type Vector3, type WebGLRenderer } from 'three';
 import { describe, expect, it } from 'vitest';
 import { ACROSS, distance, FOV, place, PITCH, reach, target } from '../src/render/inside/camera';
 import { LOOKS } from '../src/render/inside/looks';
@@ -25,7 +25,7 @@ function paper(): { view: InsideView; drawn: Scene[] } {
 
 async function ready(view: InsideView): Promise<void> {
   view.prepare(FOUNDRY);
-  for (let i = 0; i < 90 && !view.step(); i++) await Promise.resolve();
+  for (let i = 0; i < 180 && !view.step(); i++) await Promise.resolve();
   expect(view.step()).toBe(true);
 }
 
@@ -37,7 +37,7 @@ function count(scene: Scene): { draws: number; triangles: number } {
     if (!(o instanceof Mesh)) return;
     const g = o.geometry;
     draws++;
-    triangles += ((g.index?.count ?? g.getAttribute('position').count) / 3) * (o instanceof InstancedMesh ? o.count : 1);
+    triangles += ((g.index?.count ?? g.getAttribute('position').count) / 3) * (o instanceof InstancedMesh ? o.count : g instanceof InstancedBufferGeometry ? g.instanceCount : 1);
   });
   return { draws, triangles };
 }
@@ -83,9 +83,9 @@ describe('the picture of the foundry', () => {
       }
     }
     console.log(`draws ${most.draws}, triangles ${most.triangles}`);
-    // The eyes in the hole draw three more, and with them there are at most sixty.
-    expect(most.draws).toBeLessThanOrEqual(57);
-    expect(most.triangles).toBeLessThanOrEqual(90_000);
+    // The eyes in the hole draw three more, and with them there are at most sixty, and eight for the people.
+    expect(most.draws).toBeLessThanOrEqual(65);
+    expect(most.triangles).toBeLessThanOrEqual(140_000);
   });
 
   it('shows at least 20 m across the middle and from front to back', () => {

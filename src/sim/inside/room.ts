@@ -6,10 +6,11 @@ import { clamp, damp } from '../../core/math';
 import type { Source } from '../difficulty';
 import type { Floor, Interior, Thing } from './layout';
 import { INSIDE, REACH, THINGS } from './numbers';
+import { PEOPLE, People } from './people';
 import { boxed, keepIn, type Side } from './plan';
 import { Sprayer } from './sprayer';
 
-/** A hole in there. `ix` and `iz` are its steering, `eaten` the weight it has taken, `hurt` the seconds it was hit. */
+/** A hole in there. `ix` and `iz` are its steering, `eaten` the weight it has taken, `bonus` that of people, `hurt` the seconds it was hit. */
 export interface Visitor {
   floor: number;
   x: number;
@@ -20,12 +21,13 @@ export interface Visitor {
   ix: number;
   iz: number;
   eaten: number;
+  bonus: number;
   hurt: number;
   out: boolean;
 }
 
-/** `all`: what was left has been counted as eaten, see `swept`. */
-export type RoomEvent = 'eaten' | 'open' | 'weak' | 'spray' | 'hit' | 'all';
+/** `all`: what was left has been counted as eaten, see `swept`. `person`: one was swallowed, by the number in `people`. */
+export type RoomEvent = 'person' | 'alarm' | 'eaten' | 'open' | 'weak' | 'spray' | 'hit' | 'all';
 
 /** `at`: the office. `v`: the layout the bits belong to. `gone`: hex, one bit a thing. */
 export interface KeptRoom {
@@ -33,6 +35,8 @@ export interface KeptRoom {
   v: number;
   gone: string;
   weak: boolean;
+  /** Hex, one bit for each of the people. Left out while all of them are there. */
+  away?: string;
 }
 
 /** How much of its radius a hole keeps between its middle and an outer wall. */
@@ -61,11 +65,12 @@ export class Room {
   private readonly sides: readonly (readonly Side[])[];
   private readonly total: number;
   private eaten = 0;
+  private staff: People | null = null;
 
   constructor(
     readonly interior: Interior,
     private readonly at: number,
-    kept?: KeptRoom,
+    private readonly kept?: KeptRoom,
   ) {
     this.things = interior.floors.flatMap((f) => f.things);
     this.sides = interior.floors.map((f) => (f.shell ?? boxed(f.w, f.d)).flat());
@@ -97,10 +102,20 @@ export class Room {
     return !boss || (this.eaten - boss) / this.total >= INSIDE.open;
   }
 
+  /** Those who work there. Made when somebody comes in, for most rooms are only asked how much of them is left. */
+  get people(): People {
+    if (this.staff) return this.staff;
+    const { kept } = this;
+    this.staff = new People(this.interior, this.at, this.gone, kept?.v === this.interior.layout ? kept.away : undefined);
+    this.staff.watch((i) => this.gone[i] === 1);
+    if (this.open) this.staff.unlock();
+    return this.staff;
+  }
+
   /** A new visitor, at the start. */
   admit(): Visitor {
     const { x, z } = this.interior.floors[0]!.start;
-    return { floor: 0, x, z, vx: 0, vz: 0, r: INSIDE.r, ix: 0, iz: 0, eaten: 0, hurt: 0, out: false };
+    return { floor: 0, x, z, vx: 0, vz: 0, r: INSIDE.r, ix: 0, iz: 0, eaten: 0, bonus: 0, hurt: 0, out: false };
   }
 
   update(
@@ -115,21 +130,23 @@ export class Room {
     if (this.share >= INSIDE.last) this.gather(dt, visitors);
     this.eat(dt, visitors, on);
     this.sweep(visitors, on);
+    this.meet(dt, visitors, on);
     for (const who of visitors) {
-      const grown = this.grown(who.eaten);
+      const grown = this.grown(who.eaten + who.bonus);
       if (who.r < grown) who.r = Math.min(grown, who.r + INSIDE.heal * dt);
       who.r = clamp(who.r, INSIDE.least, INSIDE.most);
     }
   }
 
   freeze(): KeptRoom {
+    const away = this.staff ? this.staff.freeze() : this.kept?.v === this.interior.layout ? this.kept.away : '';
     let gone = '';
     for (let i = 0; i < this.gone.length; i += 8) {
       let byte = 0;
       for (let k = 0; k < 8; k++) if (this.gone[i + k]) byte |= 1 << k;
       gone += byte.toString(16).padStart(2, '0');
     }
-    return { at: this.at, v: this.interior.layout, gone, weak: this.weak };
+    return { at: this.at, v: this.interior.layout, gone, weak: this.weak, ...(away && { away }) };
   }
 
   /** How wide a hole is that has taken this weight: most of it comes early, so that a big building is not slow. */
@@ -140,10 +157,24 @@ export class Room {
   private take(i: number, t: Thing): number {
     const { w } = THINGS[t.kind];
     this.gone[i] = 1;
+    this.staff?.free(i);
     this.eaten += w;
     this.share = this.eaten / this.total;
     if (t.kind === 'boss') this.weak = true;
     return w;
+  }
+
+  /** People are a bonus: a hole grows a little by them, but the share of the building does not. */
+  private meet(dt: number, visitors: readonly Visitor[], on: (e: RoomEvent, thing: number, who: Visitor) => void): void {
+    if (!this.interior.crews) return;
+    const { people } = this;
+    if (this.open) people.unlock();
+    people.update(dt, visitors, (i, k) => {
+      const by = visitors[k]!;
+      by.r = Math.min(INSIDE.most, by.r + this.grown(by.eaten + by.bonus + PEOPLE.w) - this.grown(by.eaten + by.bonus));
+      by.bonus += PEOPLE.w;
+      on('person', i, by);
+    }, () => on('alarm', -1, visitors[0]!));
   }
 
   private move(dt: number, who: Visitor): void {
@@ -248,7 +279,7 @@ export class Room {
       if (held[i]! < hold - 1e-4) continue;
       const weak = this.weak;
       const w = this.take(i, t);
-      by.r = Math.min(INSIDE.most, by.r + this.grown(by.eaten + w) - this.grown(by.eaten));
+      by.r = Math.min(INSIDE.most, by.r + this.grown(by.eaten + by.bonus + w) - this.grown(by.eaten + by.bonus));
       by.eaten += w;
       on('eaten', i, by);
       if (!this.open && this.share >= INSIDE.open) {

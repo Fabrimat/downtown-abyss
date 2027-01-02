@@ -876,6 +876,8 @@ export const CLIPS = {
   leash: body(1, 1, () => gesture([0, 0, 1], { armR: reach(LEAD[0], LEAD[1] - HIPS - BODY.waist + 0.02, LEAD[2], -0.6, -0.6, -1) })),
   trolley: body(1, 1, () => gesture([0, 0, 1], { armR: reach(-0.29, -0.09, -0.13, -0.5, 0.2, -1), holdR: [0.62, 0, 0] })),
   push: body(1, 1, () => gesture([0, 1, 1], { armL: reach(0.17, 0.1, 0.36, 0.7, -0.6, -0.8), armR: reach(-0.17, 0.1, 0.36, -0.7, -0.6, -0.8) })),
+  /** Both hands on keys or levers, one after the other. */
+  type: body(16, 0.7, (t) => gesture([0.5, 1, 1], { head: [0.22, 0.05 * wave(t), 0], armL: reach(0.12, 0.14 + 0.035 * wave(t), 0.34, 0.8, -0.7, -0.6), armR: reach(-0.12, 0.14 - 0.035 * wave(t), 0.34, -0.8, -0.7, -0.6) })),
   parcel: body(1, 1, () => gesture([0.2, 1, 1], { armL: reach(0.2, 0.17, 0.3, 0.8, -0.7, -0.6), armR: reach(-0.2, 0.17, 0.3, -0.8, -0.7, -0.6) })),
   cast: body(32, 5, (t) => {
     const tug = hold(t, 0.62, 0.72, 0.05);

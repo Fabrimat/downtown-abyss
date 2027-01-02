@@ -9,6 +9,7 @@ import { State, type Obj } from '../world';
 import type { Game } from '../game';
 import { INTERIORS } from './layout';
 import { INSIDE, THINGS } from './numbers';
+import { PEOPLE } from './people';
 import { Room, type KeptRoom, type RoomEvent, type Visitor } from './room';
 
 /** `t` from 0 to 1, `x` and `z` of the building. */
@@ -133,6 +134,9 @@ export class Insides {
       if (e === 'eaten') {
         const { kind } = room.things[thing]!;
         points = this.game.reward(kind === 'boss' ? INSIDE.boss : THINGS[kind].w * INSIDE.points);
+      } else if (e === 'person') {
+        points = this.game.reward(PEOPLE.points);
+        this.game.counts.people++;
       } else if (e === 'all') points = this.game.reward(room.swept);
       this.host.tell(e, thing, points);
     });
@@ -213,13 +217,15 @@ export class Insides {
 }
 
 /** A record of the hall as it is now, checked and with what follows from its bits. Null when it cannot be true. */
-function checked(at: number, gone: string): KeptRoom | null {
+function checked(at: number, gone: string, away: unknown): KeptRoom | null {
   const things = INTERIOR.floors.reduce((n, f) => n + f.things.length, 0);
   if (gone.length !== 2 * Math.ceil(things / 8) || !/^[0-9a-f]*$/i.test(gone)) return null;
   // No bits beyond the last thing.
   if (things % 8 && parseInt(gone.slice(-2), 16) >> things % 8) return null;
   const room = new Room(INTERIOR, at, { at, v: INTERIOR.layout, gone, weak: false });
-  return room.sound() ? { at, v: INTERIOR.layout, gone, weak: room.weak } : null;
+  // Of the people nothing more is asked: with bits that cannot be true all of them are there.
+  const some = typeof away === 'string' && away.length < 200 && /^[0-9a-f]+$/i.test(away);
+  return room.sound() ? { at, v: INTERIOR.layout, gone, weak: room.weak, ...(some && { away }) } : null;
 }
 
 /** The rooms of a kept run. A bad one is left out, and never refuses the run. */
@@ -229,11 +235,11 @@ export function parseRooms(v: unknown): KeptRoom[] {
   const full: KeptRoom[] = [];
   for (const e of v) {
     if (typeof e !== 'object' || e === null) continue;
-    const { at, v: layout, gone, weak } = e as Record<string, unknown>;
+    const { at, v: layout, gone, weak, away } = e as Record<string, unknown>;
     if (!Number.isSafeInteger(at) || !Number.isSafeInteger(layout) || typeof weak !== 'boolean') continue;
     if (typeof gone !== 'string') continue;
     if (layout === INTERIOR.layout) {
-      const k = checked(at as number, gone);
+      const k = checked(at as number, gone, away);
       if (k) full.push(k);
     } else if ((layout as number) < INTERIOR.layout && weak) flags.push({ at: at as number, v: 0, gone: '', weak });
   }
