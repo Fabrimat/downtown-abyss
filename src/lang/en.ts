@@ -2539,6 +2539,7 @@ export const en = {
     duomoarch: 'Cathedral archway',
     duomowing: 'Cathedral wing',
     duomogate: 'Cathedral side gate',
+    duomotreasury: 'Cathedral treasury',
     immacolata: 'Marble Madonna',
     umbrellapine: 'Umbrella pine',
     yucca: 'Yucca',

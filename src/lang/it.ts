@@ -2495,6 +2495,7 @@ export const it: Words = {
     duomoarch: 'Arco del Duomo',
     duomowing: 'Ala del Duomo',
     duomogate: 'Portale laterale del Duomo',
+    duomotreasury: 'Tesoro del Duomo',
     immacolata: 'Immacolata di marmo',
     umbrellapine: 'Pino domestico',
     yucca: 'Yucca',

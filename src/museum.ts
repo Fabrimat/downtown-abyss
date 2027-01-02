@@ -606,6 +606,7 @@ const PLACES = {
   duomoarch: null,
   duomowing: null,
   duomogate: null,
+  duomotreasury: null,
   immacolata: null,
   umbrellapine: null,
   yucca: null,

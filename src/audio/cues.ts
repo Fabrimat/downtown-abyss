@@ -312,6 +312,7 @@ export const OF: Readonly<Partial<Record<ArchKey, Matter>>> = {
   duomoarch: 'stone',
   duomowing: 'stone',
   duomogate: 'stone',
+  duomotreasury: 'stone',
   immacolata: 'stone',
   duomotower: 'stone',
   orion: 'stone',

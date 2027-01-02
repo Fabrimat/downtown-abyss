@@ -774,6 +774,7 @@ const rows = {
   rimbin: ['street', 0.7, 1.1, 0.7],
   duomowing: ['buildings', 8.6, 9.6, 11.6, { need: 4.4, solid: true, worth: 1.4 }],
   duomogate: ['buildings', 8.8, 9.6, 11.6, { need: 4.4, solid: true, worth: 1.4 }],
+  duomotreasury: ['buildings', 7.6, 9.0, 36.8, { need: 6, solid: true, worth: 2 }],
   immacolata: ['street', 9.2, 12.4, 9.2, { need: 3.6, solid: true, worth: 2 }],
   // In the gardens of the south, see models/planting.ts.
   umbrellapine: ['nature', 12.0, 13.8, 12.0, { need: 2.8 }],

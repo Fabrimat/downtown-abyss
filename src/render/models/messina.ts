@@ -11,7 +11,7 @@ import { GALLERY } from './gallery';
 
 type Key = Extract<
   ArchKey,
-  | 'duomofront' | 'duomonave' | 'duomoaisle' | 'duomotransept' | 'duomoapse' | 'duomoarch' | 'duomowing' | 'duomogate' | 'duomotower' | 'immacolata' | 'orion' | 'pierstatue' | 'senatefountain'
+  | 'duomofront' | 'duomonave' | 'duomoaisle' | 'duomotransept' | 'duomoapse' | 'duomoarch' | 'duomowing' | 'duomogate' | 'duomotreasury' | 'duomotower' | 'immacolata' | 'orion' | 'pierstatue' | 'senatefountain'
   | 'catalani' | 'palazzo' | 'palazzata' | 'zanca' | 'zancafront' | 'zancawing' | 'zancaglass' | 'zancaend' | 'zancaside' | 'harbourtower' | 'quaybay' | 'quaydoor'
   | 'lettera' | 'fortwall' | 'montaltofront' | 'montaltobody' | 'nettuno'
   | 'sanraineri' | 'teatrofront' | 'travertine' | 'galleriafront' | 'gallerywest' | 'galleryeast' | 'gallerydome' | 'galleryarm' | 'galleryhouse' | 'leonifront' | 'leonibay' | 'leoniside' | 'leonirear' | 'leonimid' | 'leoniglass' | 'leoninorth' | 'leoniend' | 'leonistub' | 'postefront' | 'postebay' | 'posteblock' | 'postewing' | 'postecourt' | 'zancacurve' | 'masotto'
@@ -358,6 +358,31 @@ export const MESSINA: Record<Key, (g: Geo) => void> = {
       const a = (k / 8) * Math.PI;
       g.box(Math.cos(a) * 8.35, 6, Math.sin(a) * 8.35, 0.9 + Math.abs(Math.cos(a)) * 0.3, 5.6, 0.9 + Math.abs(Math.sin(a)) * 0.3, k % 2 ? GLASS : PALE);
     }
+  },
+  // The treasury: one low body in bands of stone along the south aisle, under one flat roof. Its outer wall is at +x, its
+  // west end at +z, the other two sides are inside the church.
+  duomotreasury: (g) => {
+    g.box(0, 0, 0, 7.2, 8.2, 36.55, ASHLAR).box(0, 0, 0, 7.34, 0.8, 36.65, SMOKE);
+    for (let k = 0; k < 6; k++) g.box(0, 1.35 + k * 1.15, 0, 7.26, 0.4, 36.59, ROSE);
+    // The cornice, the terrace and its parapet.
+    g.box(0, 8.2, 0, 7.6, 0.35, 36.8, COPING).box(0, 8.55, 0, 7.1, 0.08, 36.3, PLINTH);
+    for (const s of [-1, 1]) g.box(s * 3.6, 8.55, 0, 0.3, 0.45, 36.75, COPING).box(0, 8.55, s * 18.22, 6.9, 0.45, 0.3, COPING);
+    // Two arches side by side under one frame, on a sill, with a round window above.
+    for (const z of [13.6, 4.8, -4.4]) {
+      arch(g, 3.6, 2.4, z, 2.2, 2.3, PALE, true, 0.2);
+      for (const u of [-0.48, 0.48]) arch(g, 3.66, 2.6, z + u, 0.72, 1.9, GLASS, true, 0.2, LAMP);
+      g.box(3.7, 2.2, z, 0.3, 0.2, 2.5, STONE);
+    }
+    g.roll(3.62, 6.6, 13.6, 0.75, 0.2, 10, PALE, 0, true).roll(3.68, 6.6, 13.6, 0.52, 0.16, 10, GLASS, 0, true);
+    // The door towards the street, at the far end.
+    arch(g, 3.6, 0, -13, 2.2, 3.4, PALE, true, 0.24);
+    arch(g, 3.68, 0, -13, 1.5, 3.2, BRONZE, true, 0.16);
+    // The end towards the square: the pair of arches with its round window, and a narrow one next to the church.
+    arch(g, 0.9, 2.4, 18.27, 2.2, 2.3, PALE, false, 0.2);
+    for (const u of [-0.48, 0.48]) arch(g, 0.9 + u, 2.6, 18.33, 0.72, 1.9, GLASS, false, 0.2, LAMP);
+    g.box(0.9, 2.2, 18.37, 2.5, 0.2, 0.3, STONE);
+    g.roll(0.9, 6.6, 18.3, 0.75, 0.2, 10, PALE).roll(0.9, 6.6, 18.36, 0.52, 0.16, 10, GLASS);
+    arch(g, -1.9, 2.4, 18.33, 0.75, 2.2, GLASS, false, 0.2, LAMP);
   },
   // The long low wing on the north side: one floor of warm ochre with small framed windows, under its own tiles. Its outer wall is at +x.
   duomowing: (g) => wing(g, [-4.2, -1.4, 1.4, 4.2]),
